@@ -108,7 +108,19 @@ export class AssistantTaskService {
   verify(input: DelegationTaskVerify, assignmentId?: string): TaskProjectionView {
     const current = this.store.projection(input.taskId)
     if (!current) throw new Error(`Unknown task ${input.taskId}`)
-    const projection = this.store.recordVerification(input, current.task.definitionVersion, assignmentId)
+    if (input.expectedDefinitionVersion !== undefined && input.expectedDefinitionVersion !== current.definitionVersion)
+      throw new Error('Task definition version changed; refresh before recording the review')
+    const latest = current.assignments.at(-1)
+    const result = latest?.result?.definitionVersion === current.definitionVersion ? latest.result : undefined
+    if (input.expectedResult && (!result || input.expectedResult.assignmentId !== latest?.id || input.expectedResult.manifestRevision !== result.manifestRevision))
+      throw new Error('The result revision changed; open the current result before recording the review')
+    if (input.verdict === 'accepted' && latest?.dispatchRequestId && (!result || !input.expectedResult))
+      throw new Error('Acceptance requires the completed result and its current manifest revision')
+    if (input.verdict === 'accepted' && input.expectedDefinitionVersion !== undefined && current.task.acceptance.some(criterion =>
+      !input.results?.some(item => item.criterionId === criterion.id && item.outcome === 'met')))
+      throw new Error('Confirm each current acceptance criterion before accepting the task')
+    const projection = this.store.recordVerification(input, current.definitionVersion, input.expectedResult?.assignmentId ?? assignmentId,
+      input.expectedResult ? result : undefined)
     this.host.changed(projection.task.id)
     return projection
   }

@@ -54,7 +54,9 @@ await verificationWorkflow('assistant-task-board', async run => {
 
   // 4 · A paused task resumes; pause is not offered twice.
   const paused = projection('paused', { control: { taskId: 't', action: 'pause', at: 1 } })
-  assert.deepEqual([...actionsFor(paused)], ['resume'], 'a paused task resumes')
+  assert.deepEqual([...actionsFor(paused)], ['resume', 'terminate'], 'a stopped Worker can resume or terminate')
+  const stopping = projection('stopping', { control: { taskId: 't', action: 'pause', at: 1 } })
+  assert.deepEqual([...actionsFor(stopping)], ['terminate'], 'a Worker still stopping cannot be resumed')
   scenes.push('F04-pause-and-resume-are-one-state')
 
   // 5 · The strip carries live work only, and never an empty group.

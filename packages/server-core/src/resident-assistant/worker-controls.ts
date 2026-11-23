@@ -42,12 +42,20 @@ export class WorkerControls {
       return { ...receipt, ...this.port.status?.(receipt) }
     })
   }
+  get(commandId: string): WorkerControlReceipt | undefined {
+    const row = this.db.prepare('SELECT receipt FROM worker_commands WHERE id=?').get(commandId) as { receipt: string } | undefined
+    if (!row) return undefined
+    const receipt = JSON.parse(row.receipt) as WorkerControlReceipt
+    return { ...receipt, ...this.port.status?.(receipt) }
+  }
   pendingMessage(id: string): boolean {
     return !!this.db.prepare("SELECT 1 FROM worker_commands WHERE work_id=? AND json_extract(command,'$.action')='message' AND COALESCE(json_extract(command,'$.delivery'),'queued')='queued' AND json_extract(receipt,'$.phase') IN ('accepted','waiting') LIMIT 1").get(id)
   }
-  async control(command: WorkerControl, actor: WorkerControlReceipt['actor'] = 'assistant', evidence?: WorkerControlReceipt['evidence']): Promise<WorkerControlResult> {
+  async control(command: WorkerControl, actor: WorkerControlReceipt['actor'] = 'assistant', evidence?: WorkerControlReceipt['evidence'], taskOwned = false): Promise<WorkerControlResult> {
     const fingerprint = createHash('sha256').update(canonicalJson(command)).digest('hex')
     const stored = this.db.prepare('SELECT fingerprint,command,receipt FROM worker_commands WHERE id=?').get(command.commandId) as CommandRow | undefined
+    if (!stored && !taskOwned && /^(task-revision|task-control):/.test(command.commandId))
+      throw new Error('This Worker command identity is reserved for Task operations')
     if (stored && stored.fingerprint !== fingerprint) throw new Error('Worker command identity has different content')
     if (stored && ['applied', 'rejected'].includes(this.receipt(stored).phase)) return { command: this.receipt(stored), work: await this.port.view(this.port.read(command.id)) }
     const existing = this.active.get(command.commandId)

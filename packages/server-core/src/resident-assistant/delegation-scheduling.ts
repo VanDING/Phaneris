@@ -26,7 +26,7 @@ export function assistantTaskCapacity(root: string): number {
 /** Uses the existing process-wide Tasks leases, including their wakeups. No
  * separate work store, Runtime slot or general-purpose lock service. */
 export class DelegationResources {
-  private readonly leases = new Map<string, { token: object; input: SessionDelegationInput; sessionId: string; scope: string }>()
+  private readonly leases = new Map<string, { token: object; input: SessionDelegationInput; sessionId: string; scope: ReturnType<typeof snapshotFileScope> }>()
   private readonly unsubscribe: () => void
   constructor(private readonly root: string, wake: () => void) { this.unsubscribe = onFileScopesReleased(wake) }
   private scope(input: SessionDelegationInput, sessionId: string) {
@@ -48,12 +48,18 @@ export class DelegationResources {
   acquire(receipt: AssistantDelegationReceipt, input: SessionDelegationInput): boolean {
     const previous = this.leases.get(receipt.id), token = previous?.token ?? {}, scope = this.scope(input, receipt.sessionId!)
     if (!acquireFileScopes(token, scope)) return false
-    this.leases.set(receipt.id, { token, input, sessionId: receipt.sessionId!, scope: JSON.stringify(scope) })
+    this.leases.set(receipt.id, { token, input, sessionId: receipt.sessionId!, scope })
     return true
+  }
+  blockingWorker(receipt: AssistantDelegationReceipt, input: SessionDelegationInput): { delegationId: string; sessionId: string } | undefined {
+    const scope = this.scope(input, receipt.sessionId!)
+    for (const [id, lease] of this.leases) {
+      if (id !== receipt.id && fileScopesConflict(scope, lease.scope)) return { delegationId: id, sessionId: lease.sessionId }
+    }
   }
   valid(id: string): boolean {
     const lease = this.leases.get(id)
-    return !!lease && lease.scope === JSON.stringify(this.scope(lease.input, lease.sessionId))
+    return !!lease && JSON.stringify(lease.scope) === JSON.stringify(this.scope(lease.input, lease.sessionId))
   }
   close(): void { this.unsubscribe(); for (const lease of this.leases.values()) releaseFileScopes(lease.token); this.leases.clear() }
 }

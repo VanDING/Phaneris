@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import type { AssistantDelegationReceipt } from './delegation-contracts'
+import type { TaskOutputReference } from './task-result-contracts'
 
 /**
  * Portable delegation-task contract shared by the Host and the model tools.
@@ -28,7 +30,9 @@ export type RequirementInput = z.infer<typeof RequirementInputSchema>
 
 export const DelegationTaskCreateSchema = z.object({
   requestId: id.describe('Stable identity for this delegation intent. Reuse unchanged on retry.'),
-  goalTitle: z.string().min(1).max(300).describe('What the user ultimately wants. A simple request still gets one Goal.'),
+  goalTitle: z.string().min(1).max(300).optional().describe('Title of a new Goal. Omit when attaching to an existing Goal.'),
+  goalId: id.optional().describe('Existing Goal ID from task_create. Use the same Goal ID for related deliverable Tasks.'),
+  successCriteria: z.array(z.string().min(1).max(2000)).max(32).optional().describe('Success criteria for a new Goal.'),
   title: z.string().min(1).max(300).describe('This independently acceptable result.'),
   scopeIn: z.array(z.string().min(1).max(2000)).max(32).optional().describe('Explicitly included content.'),
   scopeOut: z.array(z.string().min(1).max(2000)).max(32).optional().describe('Content the user excluded or must not be touched.'),
@@ -36,7 +40,8 @@ export const DelegationTaskCreateSchema = z.object({
   acceptance: z.array(z.string().min(1).max(2000)).max(32).optional().describe('Inspectable conditions for acceptance.'),
   deliverable: z.string().max(2000).optional().describe('Required form of the result, e.g. a self-contained HTML file.'),
   dependsOn: z.array(id).max(32).optional().describe('Tasks whose accepted result this one consumes.'),
-}).strict()
+}).strict().refine(input => !!input.goalTitle !== !!input.goalId, 'Provide a new goalTitle or an existing goalId')
+  .refine(input => !input.goalId || input.successCriteria === undefined, 'Provide successCriteria only when creating a Goal')
 export type DelegationTaskCreate = z.infer<typeof DelegationTaskCreateSchema>
 
 export const DelegationTaskAmendSchema = z.object({
@@ -45,6 +50,7 @@ export const DelegationTaskAmendSchema = z.object({
   requirements: z.array(RequirementInputSchema).max(64).optional().describe('Statements to add, or corrections via supersedes.'),
   withdraw: z.array(id).max(64).optional().describe('Existing requirement ids this input withdraws.'),
   keep: z.array(id).max(64).optional().describe('Existing requirement ids this input explicitly leaves in force.'),
+  dependsOn: z.array(id).max(32).optional().describe('Replace this Task’s prerequisite list. Use the Task IDs whose accepted results the next execution needs.'),
   reason: z.string().max(4000).optional(),
 }).strict()
 export type DelegationTaskAmend = z.infer<typeof DelegationTaskAmendSchema>
@@ -68,12 +74,18 @@ export type DelegationTaskControl = z.infer<typeof DelegationTaskControlSchema>
 export const DelegationTaskVerifySchema = z.object({
   requestId: id.describe('Stable identity for this review. Reuse unchanged on retry.'),
   taskId: id,
+  expectedDefinitionVersion: z.number().int().positive().optional().describe('The Task definition version actually reviewed.'),
+  expectedResult: z.object({ assignmentId: id, manifestRevision: z.number().int().positive() }).strict().optional()
+    .describe('The exact Assignment and output manifest displayed when reviewing a Worker result.'),
   results: z.array(z.object({ criterionId: id, outcome: z.enum(['met', 'gap', 'undecided']),
     evidence: z.string().max(4000).optional() }).strict()).max(32).optional(),
   verdict: z.enum(['accepted', 'rework', 'needs_user']).describe('needs_user preserves the decision for the user instead of closing it.'),
   reason: z.string().max(4000).optional(),
 }).strict()
 export type DelegationTaskVerify = z.infer<typeof DelegationTaskVerifySchema>
+
+export const DelegationTaskRetryDeliverySchema = z.object({ taskId: id, eventId: z.string().min(1).max(500), requestId: id }).strict()
+export type DelegationTaskRetryDelivery = z.infer<typeof DelegationTaskRetryDeliverySchema>
 
 /** Only an explicit control changes this record; execution and readiness never do. */
 export type TaskControlAction = 'pause' | 'resume' | 'terminate'
@@ -112,12 +124,29 @@ export interface ChangeView {
   inputMessageId?: string
   reason?: string
   items: Array<{ requirementId: string; action: 'added' | 'replaced' | 'withdrawn' | 'kept'; version: number }>
+  dependencies?: { before: string[]; after: string[] }
   /** Definition version this change produced. */
   producedVersion: number
   createdAt: number
 }
 
 export type AssignmentState = 'admitted' | 'queued' | 'running' | 'stopping' | 'stopped' | 'completed' | 'failed' | 'cancelled'
+
+export interface AssignmentResultView {
+  definitionVersion: number
+  manifestRevision: number
+  source: { messageId: string; sessionId: string }
+  outputs: TaskOutputReference[]
+}
+
+export interface TaskResultNotificationView {
+  eventId: string
+  phase: 'pending' | 'delivering' | 'waiting' | 'delivered' | 'exhausted'
+  attempts: number
+  lastAttemptAt?: number
+  nextAttemptAt?: number
+  error?: string
+}
 
 export interface AssignmentView {
   id: string
@@ -131,8 +160,14 @@ export interface AssignmentView {
   inputMessageId?: string
   /** Host delegation receipt id once execution was handed to a Session. */
   delegationId?: string
+  dispatchRequestId?: string
+  result?: AssignmentResultView
+  resultNotification?: TaskResultNotificationView
+  waitingFor?: AssistantDelegationReceipt['waitingFor']
+  recoveryRequired?: boolean
   /** Latest delivery/consumption fact for a newer definition version. */
-  definitionDelivery?: { version: number; phase: 'staged' | 'queued' | 'delivered' | 'consumed'; at: number }
+  definitionDelivery?: { version: number; phase: 'pending' | 'staged' | 'queued' | 'delivered' | 'consumed' | 'blocked'; at: number
+    commandId?: string; input?: { sessionId: string; messageId: string }; error?: string }
   error?: string
   createdAt: number
   updatedAt: number
@@ -154,6 +189,7 @@ export interface VerificationView {
   taskId: string
   definitionVersion: number
   assignmentId?: string
+  result?: AssignmentResultView
   verdict: 'accepted' | 'rework' | 'needs_user'
   results: Array<{ criterionId: string; outcome: 'met' | 'gap' | 'undecided'; evidence?: string }>
   reason?: string
@@ -191,7 +227,7 @@ export interface TaskProjectionView {
   changes: ChangeView[]
   assignments: AssignmentView[]
   ready?: ReadyView
-  control?: { taskId: string; action: TaskControlAction; at: number; reason?: string }
+  control?: { taskId: string; action: TaskControlAction; at: number; requestId?: string; reason?: string }
   verification?: VerificationView
   stage: TaskStage
   /** Newest recorded definition version. */
@@ -213,6 +249,7 @@ export interface TaskControlReceipt {
   taskId: string
   action: TaskControlAction
   previousAction?: TaskControlAction
+  assignments?: Array<{ assignmentId: string; state: AssignmentState; error?: string }>
 }
 export interface TaskControlResult { receipts: TaskControlReceipt[] }
 

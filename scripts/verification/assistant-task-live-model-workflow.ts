@@ -82,7 +82,9 @@ await verificationWorkflow('assistant-task-live-model', async run => {
     appearance: { mode: 'light', colorTheme: 'default', font: 'inter' },
   }))
   writeFileSync(join(root, 'config.json'), JSON.stringify({ ...workspace,
-    defaults: { permissionMode: 'allow-all', defaultLlmConnection: connection.slug, model: connection.defaultModel, workingDirectory: 'none' } }))
+    assistantMemory: { version: 1, learning: 'paused', use: true },
+    defaults: { permissionMode: 'allow-all', defaultLlmConnection: connection.slug, model: connection.defaultModel,
+      thinkingLevel: 'off', workingDirectory: 'none' } }))
   for (const file of ['credentials.enc', 'credentials.key', 'credentials.json'])
     if (existsSync(join(REAL_CONFIG, file))) copyFileSync(join(REAL_CONFIG, file), join(config, file))
   // safeStorage keeps its own master key in the Chromium user-data directory's
@@ -105,14 +107,13 @@ await verificationWorkflow('assistant-task-live-model', async run => {
   writeFileSync(join(run.directory, 'native.log'), out + err)
   assert.equal(code, 0, (out + err).slice(-8000))
   const result = JSON.parse(readFileSync(join(run.directory, 'live-evidence.json'), 'utf8')) as { scenes: string[] }
-  for (const shot of ['live-after-greeting.png', 'live-after-delegation.png', 'live-after-mixed.png']) {
+  for (const shot of ['live-after-greeting.png', 'live-after-delegation.png', 'live-after-mixed.png', 'live-pelican-browser.png']) {
     const file = join(run.directory, shot)
     assert(existsSync(file), `Missing ${shot}`)
     assert(readFileSync(file).byteLength > 20_000, `${shot} must contain a rendered conversation`)
   }
   run.complete(result.scenes, [
     'Model answer quality and task wording (the Host record is asserted, the prose is not)',
-    'Worker execution and the delivered file (this replay covers the entry)',
     'Cost and latency of the paid endpoint',
   ])
   console.log(JSON.stringify({ passed: result.scenes.length, connection: connection.slug, output: run.directory }))

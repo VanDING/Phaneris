@@ -47,7 +47,7 @@ export function ResidentAssistantControls({ workspaceId, sessionId }: { workspac
   }, [workspaceId]) // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => {
     if (!open) return
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape' && !preview) { event.preventDefault(); close() } }
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented && !preview) { event.preventDefault(); close() } }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [open, preview, close])

@@ -22,7 +22,7 @@ export async function handleTaskQuery(ctx: SessionToolContext, input: Delegation
   return ctx.delegationQuery ? successResponse(JSON.stringify(await ctx.delegationQuery(input))) : unavailable()
 }
 export async function handleTaskControl(ctx: SessionToolContext, input: DelegationTaskControl): Promise<ToolResult> {
-  return ctx.delegationControl ? successResponse(JSON.stringify(await ctx.delegationControl(input))) : unavailable()
+  return ctx.delegationControl ? successResponse(JSON.stringify(await ctx.delegationControl(input, ctx.toolExecutionId))) : unavailable()
 }
 export async function handleTaskVerify(ctx: SessionToolContext, input: DelegationTaskVerify): Promise<ToolResult> {
   return ctx.delegationVerify ? successResponse(JSON.stringify(await ctx.delegationVerify(input))) : unavailable()

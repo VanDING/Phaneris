@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
-  "channels": 450,
-  "centrallyValidatedMethods": 73,
-  "typedResultPorts": 87,
+  "channels": 451,
+  "centrallyValidatedMethods": 74,
+  "typedResultPorts": 88,
   "rows": [
     {
       "key": "appearance.GET_RICH_TOOL_DESCRIPTIONS",
@@ -5738,6 +5738,28 @@
             "workspaceId: string",
             "taskId: string",
             "request: import('@phaneris/session-tools-core/task-delegation-contracts').DelegationTaskDispatch"
+          ],
+          "result": "inferred by TypeScript; see handler return",
+          "owner": "authenticated host or handler-specific policy"
+        }
+      ]
+    },
+    {
+      "key": "residentAssistant.TASKS_RETRY_DELIVERY",
+      "channel": "residentAssistant:tasksRetryDelivery",
+      "domain": "residentAssistant",
+      "routing": "remote-eligible",
+      "kind": "method",
+      "runtimeValidation": "protocol input contract + existing domain checks",
+      "resultContract": "import('@phaneris/session-tools-core/task-delegation-contracts').TaskResultNotificationView",
+      "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
+      "sites": [
+        {
+          "file": "packages/server-core/src/handlers/rpc/resident-assistant.ts",
+          "line": 82,
+          "args": [
+            "workspaceId: string",
+            "command: import('@phaneris/session-tools-core/task-delegation-contracts').DelegationTaskRetryDelivery"
           ],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"

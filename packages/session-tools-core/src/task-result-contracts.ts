@@ -46,6 +46,7 @@ export interface TaskOutputReference {
 }
 export interface TaskOutputManifest {
   revision: number; summary: string; outputs: TaskOutputReference[]
+  taskDefinitionVersion?: number
   inputMessageId: string; producerSessionId: string; runOperationId: string
   result?: { sessionId: string; messageId: string }
   selectedKeys?: string[]

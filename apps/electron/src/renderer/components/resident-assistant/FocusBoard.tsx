@@ -67,6 +67,7 @@ export function FocusBoard({ workspaceId, surface = 'peek', onPreview, onOpenTas
   const { page, scheduling, deliverables, loading, error, refresh } = useAssistantTasks(workspaceId)
   const [selected, setSelected] = React.useState<string>()
   const [busy, setBusy] = React.useState(false)
+  const [actionError, setActionError] = React.useState<string>()
   const items = page.items
 
   // Follow the data: keep the selection when it still exists, otherwise open
@@ -77,6 +78,11 @@ export function FocusBoard({ workspaceId, surface = 'peek', onPreview, onOpenTas
   }, [items])
 
   const projection = items.find(item => item.task.id === selected)
+  const attempt = projection?.assignments.at(-1)
+  const waiting = attempt?.waitingFor
+  const result = attempt?.result?.definitionVersion === projection?.definitionVersion ? attempt?.result : undefined
+  const notification = attempt?.resultNotification
+  const notificationFailed = notification?.phase === 'exhausted'
   const segments = segmentsFor(items)
   const actions = projection ? actionsFor(projection) : []
   // Capacity is the Host's own scheduling record, not a count recomputed here:
@@ -88,25 +94,40 @@ export function FocusBoard({ workspaceId, surface = 'peek', onPreview, onOpenTas
   const control = (action: FocusAction) => {
     if (!projection || busy) return
     setBusy(true)
+    setActionError(undefined)
     const command = action === 'accept' || action === 'rework'
       ? window.electronAPI.verifyAssistantTask(workspaceId, {
-        requestId: `board:${action}:${projection.task.id}:${projection.definitionVersion}`,
+        requestId: crypto.randomUUID(),
         taskId: projection.task.id,
+        expectedDefinitionVersion: projection.definitionVersion,
+        expectedResult: attempt && result ? { assignmentId: attempt.id, manifestRevision: result.manifestRevision } : undefined,
         verdict: action === 'accept' ? 'accepted' : 'rework',
-        results: projection.task.acceptance.map(criterion => ({ criterionId: criterion.id, outcome: 'undecided' as const })),
+        results: projection.task.acceptance.map(criterion => ({ criterionId: criterion.id, outcome: action === 'accept' ? 'met' as const : 'undecided' as const })),
       })
       : window.electronAPI.controlAssistantTasks(workspaceId, {
-        requestId: `board:${action}:${projection.task.id}:${projection.definitionVersion}`,
+        requestId: crypto.randomUUID(),
         taskIds: [projection.task.id], action,
       })
-    void Promise.resolve(command).then(() => refresh()).finally(() => setBusy(false))
+    void Promise.resolve(command).catch(error => setActionError(error instanceof Error ? error.message : String(error)))
+      .finally(() => { setBusy(false); void refresh() })
   }
 
   const openArtifact = (artifactId: string, revision: string) => {
     if (!onPreview) return
+    setActionError(undefined)
     void window.electronAPI.getArtifact(workspaceId, artifactId, revision)
       .then(artifact => onPreview(artifact))
-      .catch(() => { /* a missing revision is reported by the panel's own error line */ })
+      .catch(error => setActionError(error instanceof Error ? error.message : String(error)))
+  }
+
+  const retryNotification = () => {
+    if (!projection || !notificationFailed || busy) return
+    setBusy(true)
+    setActionError(undefined)
+    void window.electronAPI.retryAssistantTaskDelivery(workspaceId, {
+      taskId: projection.task.id, eventId: notification.eventId, requestId: crypto.randomUUID(),
+    }).catch(error => setActionError(error instanceof Error ? error.message : String(error)))
+      .finally(() => { setBusy(false); void refresh() })
   }
 
   const record = projection && <div className="focus-scroll" data-testid="focus-record">
@@ -133,6 +154,16 @@ export function FocusBoard({ workspaceId, surface = 'peek', onPreview, onOpenTas
         <span className="focus-asked-label">{t('residentAssistant.board.asked.label')}</span>
         {t('residentAssistant.board.asked.unknown')}
       </div>}
+
+    {waiting && <div className="focus-asked" data-testid="focus-dispatch-wait">
+      <span className="focus-asked-label">{t('residentAssistant.tasks.waitingForDispatch')}</span>
+      <p>{waiting.detail ?? waiting.reason}</p>
+      {(waiting.taskId || waiting.sessionId || waiting.sourceSlug) &&
+        <p>{[waiting.taskId ?? waiting.sessionId, waiting.sourceSlug].filter(Boolean).join(' · ')}</p>}
+      {waiting.nextCheckAt && <p>{t('residentAssistant.tasks.waitingNextCheck', {
+        time: new Date(waiting.nextCheckAt).toLocaleTimeString(),
+      })}</p>}
+    </div>}
 
     {/* Requirement versions: a correction appends, and the old one stays readable. */}
     <h3 className="focus-label">{t('residentAssistant.tasks.requirements')}<span>{projection.requirements.length}</span></h3>
@@ -174,6 +205,23 @@ export function FocusBoard({ workspaceId, surface = 'peek', onPreview, onOpenTas
       </ol>
     </>}
 
+    {!!result?.outputs.length && onPreview && <>
+      <h3 className="focus-label">{t('residentAssistant.board.deliverables')}<span>{result.outputs.length}</span></h3>
+      {result.outputs.map(output => <button key={output.id} type="button" className="craft-control focus-file"
+        data-testid="focus-task-artifact" onClick={() => openArtifact(output.artifactId, output.revision)}>
+        <span className="focus-file-name">{output.title}</span>
+        <span className="focus-file-tag" title={output.revision}>{output.revision.slice(0, 12)}</span>
+      </button>)}
+    </>}
+
+    {notificationFailed && <div className="focus-asked" data-testid="focus-notification-exhausted">
+      <p>{t('residentAssistant.tasks.notificationFailed', { count: notification.attempts })}</p>
+      <button type="button" className="craft-control focus-secondary" disabled={busy}
+        data-testid="focus-retry-notification" onClick={retryNotification}>
+        {t('residentAssistant.tasks.retryNotification')}
+      </button>
+    </div>}
+
     {/* Assignments: which Session ran which version, and how it ended. */}
     <h3 className="focus-label">{t('residentAssistant.tasks.assignments')}<span>{projection.assignments.length}</span></h3>
     {projection.assignments.length
@@ -189,7 +237,7 @@ export function FocusBoard({ workspaceId, surface = 'peek', onPreview, onOpenTas
 
   const actionsBar = <div className="focus-actions" data-testid="focus-actions">
     {actions.includes('accept') && <button type="button" className="craft-control focus-primary"
-      data-testid="focus-accept" disabled={busy} onClick={() => control('accept')}>
+      data-testid="focus-accept" disabled={busy || !!attempt?.dispatchRequestId && !result} onClick={() => control('accept')}>
       {t('residentAssistant.board.accept')}</button>}
     {actions.includes('rework') && <button type="button" className="craft-control focus-secondary"
       data-testid="focus-rework" disabled={busy} onClick={() => control('rework')}>
@@ -287,7 +335,7 @@ export function FocusBoard({ workspaceId, surface = 'peek', onPreview, onOpenTas
         disabled={loading} onClick={() => void refresh()}>↻</button>
     </div>}
 
-    {error && <p role="alert" className="focus-error">{error}</p>}
+    {(error || actionError) && <p role="alert" className="focus-error">{error ?? actionError}</p>}
     {!error && !projection && <p className="focus-empty" data-testid="focus-empty">
       {t(loading ? 'residentAssistant.loading' : 'residentAssistant.tasks.empty')}</p>}
 

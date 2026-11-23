@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { getArtifact, registerCurrentArtifact } from '@phaneris/shared/artifacts'
+import { getArtifact, listArtifacts, registerCurrentArtifact, type ResolvedArtifact } from '@phaneris/shared/artifacts'
 import { getSessionPath } from '@phaneris/shared/sessions'
 import { canonicalJson } from '@phaneris/shared/durable-runtime/identity'
 import { AssistantPrivatePaths } from '@phaneris/shared/agent/assistant-private-paths'
@@ -39,7 +39,7 @@ export class TaskResultStore {
     })()
   }
   declare(receipt: AssistantDelegationReceipt, authority: {
-    inputMessageId: string; sessionId: string; runOperationId: string; workingDirectory: string; ownerSessionId: string
+    inputMessageId: string; sessionId: string; runOperationId: string; workingDirectory: string; ownerSessionId: string; taskDefinitionVersion?: number
   }, command: ReportTaskResult): TaskOutputManifest {
     if (!['submitting', 'submitted'].includes(receipt.state) || receipt.inputMessageId !== authority.inputMessageId || receipt.sessionId !== authority.ownerSessionId)
       throw new Error('Only the currently executing delegated input can declare task outputs')
@@ -73,7 +73,8 @@ export class TaskResultStore {
     })
     if (new Set(outputs.map(output => output.artifactId)).size !== outputs.length) throw new Error('The same Artifact cannot have multiple output roles in one manifest')
     const manifest: TaskOutputManifest = { revision: (existing?.revision ?? 0) + 1, summary: command.summary, outputs,
-      inputMessageId: authority.inputMessageId, producerSessionId: authority.sessionId, runOperationId: authority.runOperationId }
+      inputMessageId: authority.inputMessageId, producerSessionId: authority.sessionId, runOperationId: authority.runOperationId,
+      taskDefinitionVersion: authority.taskDefinitionVersion }
     this.db.transaction(() => {
       const current = this.get(receipt.id)
       if (current?.revision !== existing?.revision) throw new Error('Concurrent task result revision changed')
@@ -83,9 +84,41 @@ export class TaskResultStore {
     })()
     return manifest
   }
+  /** Called in the receipt settlement transaction. Only a successful revision of a previously declared result can recover its outputs. */
+  recoverRevision(receipt: AssistantDelegationReceipt, completion: { version: number; sessionId: string; runOperationId: string; summary?: string;
+    artifacts: readonly ResolvedArtifact[] }): void {
+    const binding = receipt.taskBinding, previous = this.get(receipt.id)
+    if (!binding || !previous || (previous.taskDefinitionVersion ?? binding.definitionVersion) >= completion.version) return
+    if (!previous.outputs.some(output => output.role !== 'intermediate' && completion.artifacts.some(value => value.artifact.id === output.artifactId))) return
+    const existing = listArtifacts({ workspaceRootPath: this.workspace.rootPath }, { sessionId: previous.producerSessionId })
+    const outputs: TaskOutputReference[] = []
+    let changed = false
+    for (const output of previous.outputs.filter(item => item.role !== 'intermediate')) {
+      const observed = completion.artifacts.find(value => value.artifact.id === output.artifactId)?.artifact
+      const artifact = observed ?? existing.find(value => value.artifact.id === output.artifactId)?.artifact
+      const revision = observed?.currentRevision ?? output.revision
+      if (!artifact || !existsSync(artifact.sourcePath) || artifact.status !== 'current' || artifact.currentRevision !== revision) return
+      const bytes = artifact.revisions.find(item => item.id === revision)
+      if (!bytes) return
+      changed ||= revision !== output.revision
+      outputs.push({ ...output, hidden: undefined, revision, size: bytes.size })
+    }
+    if (!changed) return
+    const requestId = `host-task-result:${completion.version}:${completion.runOperationId}`
+    const manifest: TaskOutputManifest = { revision: previous.revision + 1, summary: completion.summary?.trim().slice(0, 4000) || previous.summary,
+      outputs, inputMessageId: previous.inputMessageId, producerSessionId: completion.sessionId, runOperationId: completion.runOperationId,
+      taskDefinitionVersion: completion.version }
+    const body = JSON.stringify(manifest)
+    this.db.prepare('INSERT INTO task_result_revisions VALUES(?,?,?,?,?)').run(receipt.id, manifest.revision, requestId,
+      createHash('sha256').update(body).digest('hex'), body)
+    this.db.prepare('UPDATE task_results SET revision=?,body=?,review_event_id=NULL,selected=NULL,reviewed_at=NULL WHERE delegation_id=?')
+      .run(manifest.revision, body, receipt.id)
+  }
+
   seal(receipt: AssistantDelegationReceipt, result: { sessionId: string; messageId: string }): void {
     const manifest = this.get(receipt.id)
     if (!manifest || manifest.inputMessageId !== receipt.inputMessageId) return
+    if (receipt.taskBinding && receipt.resultDefinitionVersion !== (manifest.taskDefinitionVersion ?? receipt.taskBinding.definitionVersion)) return
     this.db.prepare('UPDATE task_results SET body=? WHERE delegation_id=?').run(JSON.stringify({ ...manifest, result }), receipt.id)
   }
   validateSelection(selection: TaskDeliverableSelection): TaskOutputManifest | undefined {

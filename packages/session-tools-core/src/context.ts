@@ -186,7 +186,7 @@ export interface SessionToolContext {
   delegationCreate?: (input: import('./task-delegation-contracts').DelegationTaskCreate, toolExecutionId?: string) => Promise<import('./task-delegation-contracts').TaskProjectionView>;
   delegationAmend?: (input: import('./task-delegation-contracts').DelegationTaskAmend, toolExecutionId?: string) => Promise<import('./task-delegation-contracts').TaskProjectionView>;
   delegationQuery?: (input: import('./task-delegation-contracts').DelegationTaskQuery) => Promise<import('./task-delegation-contracts').TaskPageView>;
-  delegationControl?: (input: import('./task-delegation-contracts').DelegationTaskControl) => Promise<import('./task-delegation-contracts').TaskControlResult>;
+  delegationControl?: (input: import('./task-delegation-contracts').DelegationTaskControl, toolExecutionId?: string) => Promise<import('./task-delegation-contracts').TaskControlResult>;
   delegationVerify?: (input: import('./task-delegation-contracts').DelegationTaskVerify) => Promise<import('./task-delegation-contracts').TaskProjectionView>;
   assistantMemoryRead?: (input: { sessionId: string; messageId: string; expectedContentHash?: string; offset?: number; maxChars?: number }) => Promise<unknown>;
   /** Scoped to one tool call; never shared between concurrent executions. */

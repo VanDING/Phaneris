@@ -35,7 +35,17 @@ await verificationWorkflow('assistant-task-goal-control', async run => {
   const scenes: string[] = [], evidence: unknown[] = []
   try {
     // M17 · The Goal and its plan are queryable before any Session exists.
-    const goal = service.create({ requestId: 'care-goal', goalTitle: '高品质养老调研：重养老轻医疗',
+    const first = service.create({ requestId: 'care-goal', goalTitle: '高品质养老调研：重养老轻医疗',
+      successCriteria: ['覆盖养老场景与案例', '汇总报告引用各分篇已验收版本', '成本口径可横向比较'],
+      title: '养老调研分篇：market', requirements: [{ statement: '独立调研 market', scope: 'task' }],
+      acceptance: ['market 分篇文件存在'], deliverable: 'single file' }, 'msg-care-goal', { directUser: true })
+    const goalId = first.goal.id
+    const parts = [first, ...['cost', 'operations', 'cases'].map(part => service.create({
+      requestId: `care-part-${part}`, goalId, title: `养老调研分篇：${part}`,
+      requirements: [{ statement: `独立调研 ${part}`, scope: 'task' },
+        { statement: '每篇输出单独文件', scope: 'task' }],
+      acceptance: [`${part} 分篇文件存在`], deliverable: 'single file' }, 'msg-care-goal', { directUser: true }))]
+    const goal = service.create({ requestId: 'care-summary', goalId,
       title: '养老调研汇总报告',
       scopeIn: ['重养老轻医疗', '居住、餐饮、活动三个重点', '案例深度', '汇总报告引用各分篇已验收版本'],
       scopeOut: ['医疗技术细节'],
@@ -45,20 +55,19 @@ await verificationWorkflow('assistant-task-goal-control', async run => {
         { statement: '案例要有深度', scope: 'goal' },
         { statement: '汇总报告必须引用分篇的已验收版本', scope: 'task' },
       ],
-      acceptance: ['汇总报告引用各分篇已验收版本', '成本口径可横向比较'] }, 'msg-care-goal', { directUser: true })
+      acceptance: ['汇总报告引用各分篇已验收版本', '成本口径可横向比较'],
+      dependsOn: parts.map(part => part.task.id) }, 'msg-care-goal', { directUser: true })
     assert(goal.stage === 'intake')
     assert(goal.activeRequirements.filter(item => item.scope === 'goal').length === 3)
     const summaryTask = goal.task.id
     scenes.push('C01-goal-and-plan-exist-before-any-session')
 
-    // M17 · Four independent research tasks plus dependencies on the summary.
-    const parts = ['market', 'cost', 'operations', 'cases'].map(part => service.create({
-      requestId: `care-part-${part}`, goalTitle: '高品质养老调研：重养老轻医疗', title: `养老调研分篇：${part}`,
-      requirements: [{ statement: `独立调研 ${part}`, scope: 'task' },
-        { statement: '每篇输出单独文件', scope: 'task' }],
-      acceptance: [`${part} 分篇文件存在`], deliverable: 'single file', dependsOn: [] }, `msg-${part}`, { directUser: true }))
-    assert.equal((await service.query({})).items.filter(item => item.stage === 'intake').length, 5)
-    scenes.push('C02-independent-parts-each-get-their-own-task')
+    const plan = await service.query({ goalId })
+    assert.equal(plan.items.filter(item => item.stage === 'intake' && !item.assignments.length).length, 5)
+    assert.deepEqual(goal.task.dependsOn, parts.map(part => part.task.id))
+    assert.equal(new Set(plan.items.map(part => part.task.goalId)).size, 1)
+    evidence.push({ goal: goal.goal, tasks: plan.items.map(item => item.task) })
+    scenes.push('C02-four-independent-tasks-and-a-dependent-summary-share-one-goal')
 
     // M18 · A mid-conversation requirement change lands on the affected definition.
     const purpose = service.amend({ requestId: 'care-purpose', taskId: summaryTask,
@@ -75,53 +84,70 @@ await verificationWorkflow('assistant-task-goal-control', async run => {
     const kept = service.amend({ requestId: 'care-keep-a', taskId: parts[0]!.task.id,
       keep: [parts[0]!.activeRequirements[0]!.id] }, 'msg-keep-a', { directUser: true })
     assert.equal(kept.stage, 'intake', 'Keeping A must not change A\'s execution state')
-    const unblocked = ['market', 'cost', 'operations'].map(() => undefined)
     // B/C/D are resource changes, not requirement changes: they are recorded as
     // separate control receipts so no definition is silently rewritten.
-    const resource = service.control({ requestId: 'care-unblock-bcd', taskIds: [parts[0]!.task.id, parts[1]!.task.id, parts[2]!.task.id], action: 'resume' })
+    const resource = service.control({ requestId: 'care-unblock-bcd', taskIds: parts.slice(1).map(part => part.task.id), action: 'resume' })
     assert.equal(resource.receipts.length, 3, 'Each blocked part needs its own receipt')
     const supplement = ['E', 'F', 'G', 'H'].map(part => service.create({ requestId: `care-supplement-${part}`,
-      goalTitle: '高品质养老调研：重养老轻医疗', title: `养老调研补充：${part}`,
-      requirements: [{ statement: `补充调研 ${part}`, scope: 'task' }], acceptance: [`${part} 文件存在`] }, `msg-${part}`, { directUser: true }))
+      goalId, title: `养老调研补充：${part}`,
+      requirements: [{ statement: `补充调研 ${part}`, scope: 'task' }], acceptance: [`${part} 文件存在`] }, 'msg-keep-a', { directUser: true }))
     assert.equal(supplement.length, 4)
-    assert.equal((await service.query({})).total, 9, 'A kept task is not duplicated; each supplement is one new task')
-    evidence.push({ resourceReceipts: resource.receipts, supplementIds: supplement.map(item => item.task.id), unblocked })
+    assert.equal((await service.query({ goalId })).total, 9, 'A kept task is not duplicated; each supplement is one new task')
+    assert(!resource.receipts.some(item => item.taskId === first.task.id))
+    evidence.push({ resourceReceipts: resource.receipts, supplementIds: supplement.map(item => item.task.id) })
     scenes.push('C04-keep-unblock-and-supplement-each-get-a-receipt')
 
     // M22 · Partial blocking: an unsatisfied dependency blocks only its own task.
+    const summaryDependencies = [...parts, ...supplement].map(part => part.task.id)
+    const expandedSummary = service.amend({ requestId: 'care-deps-supplement', taskId: summaryTask, dependsOn: summaryDependencies },
+      'msg-keep-a', { directUser: true })
+    assert.equal(expandedSummary.definitionVersion, purpose.definitionVersion + 1)
+    assert.deepEqual(expandedSummary.task.dependsOn, summaryDependencies)
+    assert.deepEqual(expandedSummary.changes.at(-1)?.dependencies, { before: parts.map(part => part.task.id), after: summaryDependencies })
+    assert.throws(() => service.amend({ requestId: 'care-cyclic-dependency', taskId: first.task.id, dependsOn: [summaryTask] },
+      'msg-invalid-dependency', { directUser: true }), /cycle/i)
+    assert.deepEqual(service.store.projection(first.task.id)?.task.dependsOn, [])
     const readySummary = await service.refreshReady(summaryTask)
-    assert(readySummary, 'The summary task must exist')
-    // Summary declares no dependsOn yet; record them, then re-check.
-    service.amend({ requestId: 'care-deps', taskId: summaryTask, keep: [html!.id] }, 'msg-deps', { directUser: true })
-    const dependent = service.store.recordAssignment({ id: 'asg-manual', taskId: summaryTask, definitionVersion: readySummary!.definitionVersion,
-      requirementIds: [], state: 'running', createdAt: Date.now(), updatedAt: Date.now() })
-    assert.equal(dependent.state, 'running')
+    assert.deepEqual(readySummary?.ready?.missing, summaryDependencies.map(id => `dependency_not_accepted:${id}`))
+    const independent = await service.refreshReady(first.task.id)
+    assert.equal(independent?.ready?.ready, true)
+    evidence.push({ summaryDependencies, dependencyChange: expandedSummary.changes.at(-1), missing: readySummary?.ready?.missing })
+    scenes.push('C08-supplements-extend-the-original-summary-dependencies-without-cycles')
+    const activePart = parts[3]!
+    const dependent = service.store.recordAssignment({ id: 'asg-manual', taskId: activePart.task.id, definitionVersion: activePart.definitionVersion,
+      requirementIds: activePart.activeRequirements.map(item => item.id), state: 'running', createdAt: Date.now(), updatedAt: Date.now() })
+    assert.throws(() => service.amend({ requestId: 'care-running-dependency', taskId: activePart.task.id, dependsOn: [first.task.id] },
+      'msg-defer-dependency', { directUser: true }), /Settle the current Assignment/)
+    assert.deepEqual(service.store.projection(activePart.task.id)?.task.dependsOn, [])
 
     // M20/M21 · Pause then terminate produces per-item receipts and closes revival.
     const paused = service.control({ requestId: 'care-pause', taskIds: [summaryTask, ...parts.map(item => item.task.id)], action: 'pause' })
     assert.equal(paused.receipts.length, 5)
-    assert((await service.query({ taskId: summaryTask })).items[0]!.stage === 'paused')
-    const terminated = service.control({ requestId: 'care-terminate', taskIds: [summaryTask], action: 'terminate' })
+    assert.equal((await service.query({ taskId: activePart.task.id })).items[0]!.stage, 'stopping')
+    const terminated = service.control({ requestId: 'care-terminate', taskIds: [activePart.task.id], action: 'terminate' })
     assert.equal(terminated.receipts[0]!.previousAction, 'pause', 'The old pause receipt must stay recorded')
-    const afterStop = (await service.query({ taskId: summaryTask })).items[0]!
-    assert.equal(afterStop.stage, 'cancelled')
+    const afterStop = (await service.query({ taskId: activePart.task.id })).items[0]!
+    assert.equal(afterStop.stage, 'stopping')
     assert.equal(afterStop.control!.action, 'terminate')
     // A terminated task cannot be resumed or amended, and its assignments stop moving.
-    assert.throws(() => service.control({ requestId: 'care-resume', taskIds: [summaryTask], action: 'resume' }), /terminated/)
-    assert.throws(() => service.amend({ requestId: 'care-after', taskId: summaryTask, keep: [html!.id] }, 'msg-after', { directUser: true }),
+    assert.throws(() => service.control({ requestId: 'care-resume', taskIds: [activePart.task.id], action: 'resume' }), /terminated/)
+    assert.throws(() => service.amend({ requestId: 'care-after', taskId: activePart.task.id, keep: [activePart.activeRequirements[0]!.id] }, 'msg-after', { directUser: true }),
       /terminated task cannot change requirements/)
     const lateReceipt = { id: 'late', workspaceId: 'eldercare', assistantSessionId: 'a', originMessageId: 'o', requestId: 'r', fingerprint: 'f',
       state: 'result_ready' as const, formatVersion: 2 as const, createdAt: 1, updatedAt: 2, seq: 1 }
     assert.equal(assignmentStateOf(lateReceipt), 'completed')
-    assert.equal((await service.query({ taskId: summaryTask })).items[0]!.stage, 'cancelled', 'A late receipt must not revive a terminated task')
+    service.store.recordAssignment({ ...dependent, state: assignmentStateOf(lateReceipt) })
+    assert.equal((await service.query({ taskId: activePart.task.id })).items[0]!.stage, 'cancelled', 'A late receipt must not revive a terminated task')
     scenes.push('C05-pause-then-terminate-with-per-item-receipts')
 
     // M23 · Goal convergence: accepted parts still leave the Goal unmet while a gap remains.
-    const verifyAll = parts.map((part, index) => service.verify({ requestId: `care-verify-${index}`, taskId: part.task.id,
+    const verifyAll = [...parts.slice(0, 3), supplement[0]!].map((part, index) => service.verify({ requestId: `care-verify-${index}`, taskId: part.task.id,
       verdict: index === 3 ? 'needs_user' : 'accepted',
       results: [{ criterionId: 'ac-1', outcome: index === 3 ? 'undecided' : 'met', evidence: `${part.task.title}` }] }))
     assert.equal(verifyAll.filter(item => item.stage === 'accepted').length, 3)
     assert.equal(verifyAll[3]!.stage, 'needs_user')
+    assert.deepEqual((await service.refreshReady(summaryTask))?.ready?.missing,
+      [activePart, ...supplement].map(part => `dependency_not_accepted:${part.task.id}`))
     const unresolved = (await service.query({})).items.filter(item => ['needs_user', 'intake', 'paused'].includes(item.stage))
     assert(unresolved.length >= 2, 'The Goal is not complete while parts remain open')
     evidence.push({ accepted: 3, needsUser: 1, open: unresolved.map(item => item.task.title) })

@@ -37,6 +37,7 @@ export function needsDecision(stage: TaskStage): boolean {
  */
 export function initialFocus(items: readonly TaskProjectionView[]): string | undefined {
   return items.find(item => focusGroupOf(item.stage) === 'needs')?.task.id
+    ?? items.find(item => item.assignments.at(-1)?.resultNotification?.phase === 'exhausted')?.task.id
     ?? items.find(item => focusGroupOf(item.stage) === 'active')?.task.id
     ?? items[0]?.task.id
 }
@@ -58,7 +59,7 @@ export function actionsFor(projection: TaskProjectionView): readonly FocusAction
   const control = projection.control?.action
   if (control === 'terminate') return []
   if (projection.verification?.verdict === 'accepted') return []
-  if (control === 'pause') return ['resume']
+  if (control === 'pause') return projection.stage === 'paused' ? ['resume', 'terminate'] : ['terminate']
   // A result to judge: acceptance replaces the execution controls.
   if (projection.stage === 'candidate_result' || projection.stage === 'rework') return ['accept', 'rework']
   if (projection.stage === 'accepted') return []
@@ -76,7 +77,8 @@ export function segmentsFor(items: readonly TaskProjectionView[]): Array<{
   taskId: string; title: string; group: FocusGroup; stage: TaskStage
 }> {
   return items
-    .filter(item => item.stage !== 'accepted' && item.stage !== 'cancelled')
+    .filter(item => (item.stage !== 'accepted' && item.stage !== 'cancelled')
+      || item.assignments.at(-1)?.resultNotification?.phase === 'exhausted')
     .map(item => ({ taskId: item.task.id, title: item.task.title, group: focusGroupOf(item.stage), stage: item.stage }))
 }
 
@@ -109,6 +111,8 @@ export function focusToneOf(stage: TaskStage): FocusTone {
  */
 export function askedReasonOf(projection: TaskProjectionView): string | undefined {
   if (!needsDecision(projection.stage)) return undefined
+  const recovery = projection.assignments.findLast(assignment => assignment.recoveryRequired)
+  if (recovery?.error) return recovery.error
   const invalidation = projection.verification?.reason
   if (invalidation) return invalidation
   if (projection.ready && !projection.ready.ready && projection.ready.missing.length) {

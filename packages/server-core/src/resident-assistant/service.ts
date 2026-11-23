@@ -1,19 +1,22 @@
 import { hasDirectUserAuthority } from '../sessions/input-contracts'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { storedToMessage, type Message } from '@phaneris/core/types'
-import { loadSession } from '@phaneris/shared/sessions'
+import { getSessionPath, loadSession } from '@phaneris/shared/sessions'
+import { resolveCanonicalPath } from '@phaneris/shared/utils'
 import type { DurableCanonicalModelContext, RuntimeEvent } from '@phaneris/shared/durable-runtime/types'
 import type { PermissionMode } from '@phaneris/shared/agent/mode-types'
 import { clampPermissionMode } from '@phaneris/shared/agent/mode-types'
 import type { SessionScopedToolCallbacks } from '@phaneris/shared/agent'
 import type { AssistantDispatch, AssistantWork } from '@phaneris/session-tools-core/delegation-contracts'
+import type { AssignmentView, DelegationTaskControl, DelegationTaskQuery, TaskControlReceipt } from '@phaneris/session-tools-core/task-delegation-contracts'
 import type { ModelContextPolicy } from '../runtime-adapters/pi-driver'
 import { AssistantContextStore } from './context-store'
 import { AssistantMemoryStore } from './memory-store'
 import { AssistantDelegation, type DelegationHost } from './delegation'
 import { AssistantTaskService, type TaskServiceHost } from '../assistant-tasks/service'
+import { assignmentStateOf, workerCompletionEvidence } from '../assistant-tasks/dispatch'
 import { resolveWorkerConfig } from './worker-config'
 import { buildResidentMemoryCallbacks } from './memory-callbacks'
 import { readWorkerOptions } from './worker-options'
@@ -46,6 +49,7 @@ export interface ResidentSessionPort {
   canonical(excludeOperationId?: string): DurableCanonicalModelContext
   work(): Promise<AssistantDelegation>
   dispatch(request: AssistantDispatch): Promise<AssistantWork>
+  taskChanged(taskId?: string): void
   memoryChanged(result: { record: { id: string }; version: number }): void
 }
 
@@ -92,7 +96,11 @@ export class ResidentAssistantService {
   }
   connect(host: DelegationHost): AssistantDelegation {
     this.assertOpen()
-    return this.delegation ??= new AssistantDelegation(this.workspace, { ...host, restoreDeliverables: async receipt => {
+    return this.delegation ??= new AssistantDelegation(this.workspace, { ...host, taskAdmissionBlock: receipt => {
+      const action = receipt.taskBinding && this.taskStore?.store.projection(receipt.taskBinding.taskId)?.control?.action
+      return action === 'pause' || action === 'terminate' ? { reason: 'configuration', owner: 'task', taskId: receipt.taskBinding?.taskId,
+        detail: `Task admission is closed by ${action}` } : undefined
+    }, restoreDeliverables: async receipt => {
       if (!receipt.sessionId) return
       const session = loadSession(this.workspace.rootPath, receipt.sessionId)
       if (!session?.delegationIds?.includes(receipt.id) || session.sessionKind) return
@@ -203,10 +211,12 @@ export class ResidentAssistantService {
       input.wake()
     }
     if (!input.handoffContinuing) {
-      if (!input.resident && input.completion.reason === 'complete' && input.messages.some(message => message.delegationInput)) {
-        await registerDelegatedDeliverables(this.workspace, input.sessionId, input.messages, input.inputIds).catch(error => this.delegation?.reportDeliveryError(error))
-      }
-      await this.delegation?.complete(input.completion)
+      const evidence = owner && !input.resident ? workerCompletionEvidence(facts, owner.operationId) : undefined
+      const revision = evidence?.consumedInputIds.some(id => id.startsWith('worker-control:task-revision:'))
+      const artifacts = !input.resident && input.completion.reason === 'complete' && input.messages.some(message => message.delegationInput)
+        ? await registerDelegatedDeliverables(this.workspace, input.sessionId, input.messages, input.inputIds, revision ? evidence?.toolOperations : undefined)
+          .catch(error => { this.delegation?.reportDeliveryError(error); return [] }) : []
+      await this.delegation?.complete(input.completion, owner && evidence ? { runOperationId: owner.operationId, consumedInputIds: evidence.consumedInputIds, artifacts } : undefined)
     }
     if (!input.resident && !this.stopping) this.memory.history({ limit: 1 })
     input.wake()
@@ -369,7 +379,7 @@ export class ResidentAssistantService {
         return { acknowledged: eventIds, reviewed: reviews.map(review => ({ delegationId: review.delegationId, outcome: review.outcome })) }
       },
       assistantWorkerOptionsFn: async query => readWorkerOptions(this.workspace.rootPath, query, session.executionMode()),
-      assistantDelegateFn: (request, toolExecutionId) => {
+      assistantDelegateFn: async (request, toolExecutionId) => {
         const input = session.input(), segment = session.runId() ? context.segmentForRun(session.runId()!) : undefined
         const sourceContinuation = input?.inputSource?.kind === 'runtime_continuation' && input.inputSource.reason === 'source_activation'
         const resultContinuation = input?.inputSource?.kind === 'resident_event' && !!request.continuationOf
@@ -378,7 +388,18 @@ export class ResidentAssistantService {
         if (!toolExecutionId) throw new Error('work_not_prepared: Delegation requires Host producer admission')
         context.assertContinuation(toolExecutionId, request.continuationOf)
         context.preparedTaskMaterials(toolExecutionId, request.context?.branchIds, request.context?.sources)
-        return session.dispatch({ ...request, workAdmissionId: toolExecutionId, directUserPreparationId: undefined })
+        const admitted = { ...request, workAdmissionId: toolExecutionId, directUserPreparationId: undefined }
+        const tasks = this.tasks(this.taskHost(session)), work = await session.work()
+        const priorWork = request.continuationOf ? (await work.query({ id: request.continuationOf })).items[0] : undefined
+        const priorTaskId = priorWork?.taskBinding?.taskId
+        const sourceIds = sourceContinuation && input.inputSource?.kind === 'runtime_continuation' ? input.inputSource.inputMessageIds : [input.id]
+        const recorded = [...new Set(sourceIds.flatMap(id => tasks.store.createdTaskIds(id)))]
+        if (!request.taskId && !priorTaskId && recorded.length > 1) throw new Error('This input created multiple Tasks; provide the Task ID for this assignment')
+        const taskId = request.taskId ?? priorTaskId ?? recorded[0]
+        if (!taskId) return session.dispatch(admitted)
+        if (request.continuationOf && taskId !== priorTaskId)
+          throw new Error('A continuation cannot change the original assignment’s Task')
+        return this.dispatchRecordedTask(session, tasks, work, taskId, admitted)
       },
       assistantWorkFn: async query => (await session.work()).query(query),
       assistantCancelWorkFn: async id => (await session.work()).cancel(id),
@@ -396,11 +417,59 @@ export class ResidentAssistantService {
       },
       delegationAmendFn: async (input, toolExecutionId) => {
         const origin = this.definitionInput(session, toolExecutionId)
-        return this.tasks(this.taskHost(session)).amend(input, origin?.id, { directUser: true, inputContent: origin?.content })
+        const tasks = this.tasks(this.taskHost(session))
+        if (input.dependsOn !== undefined && tasks.store.projection(input.taskId)?.assignments.some(assignment => assignment.dispatchRequestId)) {
+          await session.work()
+          this.refreshTaskAssignments(tasks, { taskId: input.taskId })
+        }
+        const amended = tasks.amend(input, origin.id, { directUser: true, inputContent: origin.content })
+        // Changed prerequisites are checked when the next Assignment is admitted.
+        if (amended.changes.at(-1)?.dependencies || !amended.assignments.some(assignment => assignment.dispatchRequestId)) return amended
+        const work = await session.work()
+        const current = tasks.store.projection(amended.task.id)!
+        if (current.definitionVersion !== amended.definitionVersion) return current
+        const assignment = current.assignments.at(-1)
+        const receipt = assignment && work.assignmentReceipt(assignment)
+        if (assignment?.dispatchRequestId && receipt?.sessionId && receipt.inputMessageId && assignment.definitionVersion < current.definitionVersion) {
+          const commandId = `task-revision:${assignment.id}:${current.definitionVersion}`
+          if (!work.controls.get(commandId)) {
+            const delivery = { version: current.definitionVersion, commandId, at: Date.now() }
+            tasks.store.recordAssignment({ ...assignment, definitionDelivery: { ...delivery, phase: 'pending' } })
+            try {
+              const source = this.memory.readSource({ sessionId: session.id, messageId: origin.id })
+              const change = amended.changes.at(-1)!
+              const difference = change.items.map(item => `${item.action}: ${amended.requirements.find(requirement => requirement.id === item.requirementId)!.statement}`).join('\n')
+              const message = `Task ${current.task.id}, definition v${current.definitionVersion}. Apply these newer direct user requirements to the same deliverable. Preserve unaffected requirements, update interim output as needed, and report the revised file.\n\n${difference}`
+              if (message.length > 6000) throw new Error('The recorded correction exceeds the Worker message limit')
+              await work.controls.control({ action: 'message', id: receipt.id, expectedSeq: receipt.seq, commandId,
+                message,
+              }, 'assistant', { sources: [{ sessionId: session.id, messageId: origin.id, contentHash: source.contentHash }], memories: [] }, true)
+            } catch (error) {
+              const latest = tasks.store.projection(current.task.id)?.assignments.find(item => item.id === assignment.id)
+              if (latest?.definitionDelivery?.commandId === commandId) tasks.store.recordAssignment({ ...latest,
+                definitionDelivery: { ...delivery, phase: 'blocked', error: error instanceof Error ? error.message : String(error) } })
+            }
+          }
+        }
+        this.refreshTaskAssignments(tasks, { taskId: current.task.id })
+        session.taskChanged(current.task.id)
+        return tasks.store.projection(current.task.id)!
       },
-      delegationQueryFn: async input => this.tasks(this.taskHost(session)).query(input),
-      delegationControlFn: async input => this.tasks(this.taskHost(session)).control(input),
-      delegationVerifyFn: async input => this.tasks(this.taskHost(session)).verify(input),
+      delegationQueryFn: async input => {
+        const tasks = this.tasks(this.taskHost(session))
+        this.refreshTaskAssignments(tasks, input)
+        return tasks.query(input)
+      },
+      delegationControlFn: async (input, toolExecutionId) => {
+        this.definitionInput(session, toolExecutionId)
+        return this.controlTasks(this.tasks(this.taskHost(session)), input, () => session.work())
+      },
+      delegationVerifyFn: async input => {
+        const tasks = this.tasks(this.taskHost(session))
+        this.refreshTaskAssignments(tasks, { taskId: input.taskId })
+        if (input.expectedDefinitionVersion === undefined) throw new Error('Include the Task version you reviewed; read task_query first')
+        return tasks.verify(input)
+      },
     }
   }
 
@@ -409,12 +478,127 @@ export class ResidentAssistantService {
    * in. An internal event, a worker report or a historical statement can move
    * execution facts, never the task definition.
    */
-  private definitionInput(session: ResidentSessionPort, toolExecutionId?: string): Message | undefined {
+  private definitionInput(session: ResidentSessionPort, toolExecutionId?: string): Message {
     const input = session.input()
     if (!input || input.role !== 'user' || input.hidden) throw new Error('task_authority: a definition change needs a direct user input')
     if (!hasDirectUserAuthority(input.inputSource)) throw new Error('task_authority: internal events cannot define or change work')
     if (!toolExecutionId) throw new Error('task_authority: definition changes require Host producer admission')
     return input
+  }
+
+  private async dispatchRecordedTask(session: ResidentSessionPort, tasks: AssistantTaskService, work: AssistantDelegation,
+    taskId: string, request: AssistantDispatch): Promise<AssistantWork> {
+    const assignmentId = `asg-${createHash('sha256').update(JSON.stringify([taskId, request.requestId])).digest('hex')}`
+    await tasks.refreshReady(taskId)
+    this.refreshTaskAssignments(tasks, { taskId })
+    const definition = tasks.store.projection(taskId)
+    if (!definition) throw new Error(`Unknown Task ${taskId}; use the Task ID from task_create or task_query`)
+    const existing = definition.assignments.find(assignment => assignment.id === assignmentId)
+    if (existing?.delegationId) return (await work.query({ id: existing.delegationId })).items[0]!
+    const { ready, definitionVersion } = definition
+    if (['pause', 'terminate'].includes(definition.control?.action ?? '') || definition.verification?.verdict === 'accepted')
+      throw new Error(`Task ${taskId} is paused, terminated or already accepted`)
+    if (definition.assignments.some(assignment => assignment.recoveryRequired))
+      throw new Error('Inspect the unsettled Worker execution before dispatching this Task again')
+    if (!ready?.ready || ready.definitionVersion !== definitionVersion)
+      throw new Error(`Task ${taskId} is not ready: ${ready?.missing.join(', ') || 'definition changed'}`)
+    if (existing && existing.definitionVersion !== definitionVersion) throw new Error('This dispatch request belongs to an older Task definition')
+    if (definition.assignments.some(item => item.id !== assignmentId && ['admitted', 'queued', 'running', 'stopping', 'stopped'].includes(item.state)))
+      throw new Error(`Task ${taskId} already has an active assignment; amend the Task instead`)
+    const taskBinding = { taskId, assignmentId, definitionVersion }
+    const assignment: AssignmentView = existing ?? { id: assignmentId, taskId, dispatchRequestId: request.requestId,
+      definitionVersion, requirementIds: definition.activeRequirements.map(requirement => requirement.id),
+      state: 'admitted', createdAt: Date.now(), updatedAt: Date.now() }
+    tasks.store.recordAssignment(assignment)
+    session.taskChanged(taskId)
+    const cwd = request.config.workingDirectory
+    // The Assistant's session folder is private. Asking to use it as the Worker
+    // folder means the ordinary Worker's own isolated directory instead.
+    const config = !request.targetSessionId && cwd && (cwd === '{{SESSION_PATH}}' || resolveCanonicalPath(cwd) === resolveCanonicalPath(getSessionPath(this.workspace.rootPath, session.id)))
+      ? { ...request.config, workingDirectory: 'none' } : request.config
+    const origin = session.input()
+    const goalQuote = request.goalQuote ?? (origin && !origin.hidden && hasDirectUserAuthority(origin.inputSource)
+      && definition.changes[0]?.inputMessageId === origin.id && origin.content.trim() === origin.content && origin.content.length <= 6000 ? origin.content : undefined)
+    const requirements = definition.activeRequirements.map(item => `${item.scope}: ${item.statement}`).join('\n')
+    try {
+      return await session.dispatch({ ...request, config, goalQuote, taskBinding,
+        instructions: `${request.instructions}\n\nRecorded Task ${taskId}, definition v${definitionVersion}, assignment ${assignmentId}. The current Task requirements govern this execution:\n${requirements}`,
+        acceptanceCriteria: definition.task.acceptance.map(item => item.statement) })
+    } catch (error) {
+      if (!work.assignmentReceipt(assignment)) tasks.store.recordAssignment({ ...assignment, state: 'failed',
+        error: error instanceof Error ? error.message : String(error), updatedAt: Date.now() })
+      throw error
+    } finally {
+      this.refreshTaskAssignments(tasks, { taskId })
+      const control = tasks.store.projection(taskId)?.control
+      if (control?.requestId && control.action !== 'resume') await this.applyTaskControl(tasks, work, control.requestId, { taskId, action: control.action })
+      session.taskChanged(taskId)
+    }
+  }
+
+  async controlTasks(tasks: AssistantTaskService, input: DelegationTaskControl, getWork: () => Promise<AssistantDelegation>) {
+    const result = tasks.control(input)
+    if (!result.receipts.some(item => tasks.store.projection(item.taskId)?.assignments.length)) return result
+    const work = await getWork()
+    for (const receipt of result.receipts) await this.applyTaskControl(tasks, work, input.requestId, receipt)
+    work.resumeQueue()
+    return result
+  }
+
+  private async applyTaskControl(tasks: AssistantTaskService, work: AssistantDelegation, requestId: string, control: TaskControlReceipt): Promise<void> {
+    const { taskId, action } = control
+    const assignments = tasks.store.projection(taskId)?.assignments ?? []
+    const errors = new Map<string, string>()
+    for (const assignment of assignments) {
+      if (tasks.store.projection(taskId)?.control?.requestId !== requestId) break
+      const receipt = work.assignmentReceipt(assignment)
+      if (!receipt || ['result_ready', 'failed', 'cancelled', 'cancel_requested'].includes(receipt.state)) continue
+      const commandId = `task-control:${createHash('sha256').update(JSON.stringify([requestId, receipt.id])).digest('hex')}`
+      try {
+        if (action === 'terminate') await work.cancel(receipt.id)
+        else if (receipt.inputMessageId && (action === 'pause' ? receipt.state !== 'paused' : receipt.state === 'paused')) {
+          const outcome = work.controls.get(commandId) ?? (await work.controls.control({ action, commandId, id: receipt.id,
+            expectedSeq: receipt.seq }, 'user', undefined, true)).command
+          if (outcome.error) errors.set(assignment.id, outcome.error)
+        }
+      } catch (error) {
+        errors.set(assignment.id, error instanceof Error ? error.message : String(error))
+      }
+    }
+    this.refreshTaskAssignments(tasks, { taskId })
+    control.assignments = tasks.store.projection(taskId)?.assignments.map(assignment => ({ assignmentId: assignment.id,
+      state: assignment.state, error: errors.get(assignment.id) }))
+  }
+
+  refreshTaskAssignments(tasks: AssistantTaskService, query: DelegationTaskQuery): void {
+    const work = this.delegation
+    if (!work) return
+    for (const item of tasks.store.list(query).items) for (const assignment of item.assignments) {
+      const receipt = work.assignmentReceipt(assignment)
+      if (!receipt) continue
+      let delivery = assignment.definitionDelivery
+      const command = delivery?.commandId ? work.controls.get(delivery.commandId) : undefined
+      if (delivery && command) delivery = { ...delivery, input: command.input,
+        phase: command.processedAt ? 'consumed' : command.phase === 'rejected' ? 'blocked' : command.delivery ?? 'pending',
+        at: command.processedAt ?? command.updatedAt, error: command.error }
+      const state = assignmentStateOf(receipt)
+      const recoveryRequired = work.requiresRecovery(receipt) || undefined
+      const resultNotification = work.resultNotification(receipt)
+      const manifest = state === 'completed' ? work.results.get(receipt.id) : undefined
+      const result = receipt.result && manifest?.result?.messageId === receipt.result.messageId && manifest.result.sessionId === receipt.result.sessionId
+        ? { definitionVersion: manifest.taskDefinitionVersion ?? receipt.resultDefinitionVersion ?? assignment.definitionVersion,
+          manifestRevision: manifest.revision, source: receipt.result, outputs: manifest.outputs.filter(output => output.role !== 'intermediate' && !output.hidden) }
+        : undefined
+      if (assignment.state !== state || assignment.delegationId !== receipt.id || assignment.sessionId !== receipt.sessionId
+        || assignment.inputMessageId !== receipt.inputMessageId || assignment.error !== receipt.error
+        || JSON.stringify(assignment.definitionDelivery) !== JSON.stringify(delivery) || JSON.stringify(assignment.result) !== JSON.stringify(result)
+        || assignment.recoveryRequired !== recoveryRequired
+        || JSON.stringify(assignment.waitingFor) !== JSON.stringify(receipt.waitingFor)
+        || JSON.stringify(assignment.resultNotification) !== JSON.stringify(resultNotification)) tasks.store.recordAssignment({ ...assignment, state,
+        delegationId: receipt.id, sessionId: receipt.sessionId, inputMessageId: receipt.inputMessageId, error: receipt.error,
+        definitionDelivery: delivery, result, resultNotification, waitingFor: receipt.waitingFor, recoveryRequired,
+        updatedAt: Math.max(receipt.updatedAt, delivery?.at ?? 0, resultNotification?.lastAttemptAt ?? 0) })
+    }
   }
 
   private taskHost(session: ResidentSessionPort): TaskServiceHost {
@@ -429,7 +613,7 @@ export class ResidentAssistantService {
         }
         return { permissionMode: mode, workingDirectory: this.workspace.rootPath, unsatisfiedDependencies: unsatisfied }
       },
-      changed: () => {},
+      changed: taskId => session.taskChanged(taskId),
     }
   }
   resolve(requested: Parameters<typeof resolveWorkerConfig>[1], parent: Parameters<typeof resolveWorkerConfig>[2]) {

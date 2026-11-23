@@ -8,7 +8,7 @@ import { MemoryMutationSchema, MemoryQuerySchema, MemorySourceReadSchema, Histor
 import { AssistantDispatchSchema, AssistantWorkQuerySchema } from '@phaneris/session-tools-core/delegation-contracts'
 import { ResidentContextSchema, ResidentEventsQuerySchema } from '@phaneris/session-tools-core/resident-context-contracts'
 import { TaskOutputVisibilitySchema } from '@phaneris/session-tools-core/task-result-contracts'
-import { DelegationTaskControlSchema, DelegationTaskDispatchSchema, DelegationTaskQuerySchema, DelegationTaskVerifySchema } from '@phaneris/session-tools-core/task-delegation-contracts'
+import { DelegationTaskControlSchema, DelegationTaskDispatchSchema, DelegationTaskQuerySchema, DelegationTaskRetryDeliverySchema, DelegationTaskVerifySchema } from '@phaneris/session-tools-core/task-delegation-contracts'
 import { WorkerControlSchema } from '@phaneris/session-tools-core/worker-control-contracts'
 import { SessionHistoryQuerySchema } from '@phaneris/session-tools-core/session-history-contracts'
 
@@ -58,6 +58,7 @@ export const RPC_INPUT_CONTRACTS = {
   [c.residentAssistant.TASKS_CONTROL]: tuple(id, DelegationTaskControlSchema),
   [c.residentAssistant.TASKS_DISPATCH]: tuple(id, id, DelegationTaskDispatchSchema),
   [c.residentAssistant.TASKS_VERIFY]: tuple(id, DelegationTaskVerifySchema),
+  [c.residentAssistant.TASKS_RETRY_DELIVERY]: tuple(id, DelegationTaskRetryDeliverySchema),
   [c.assistantMemory.QUERY]: tuple(id, MemoryQuerySchema),
   [c.assistantMemory.SUPPRESSION_EXPORT]: tuple(id, MemorySuppressionQuerySchema),
   [c.assistantMemory.SUPPRESSION_MERGE]: tuple(id, MemorySuppressionMergeSchema),

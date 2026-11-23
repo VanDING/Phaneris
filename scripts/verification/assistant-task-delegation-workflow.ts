@@ -142,7 +142,31 @@ await verificationWorkflow('assistant-task-delegation', async run => {
     assert.equal(projections[0]!.changes.length, 4)
     assert.equal(projections[0]!.stage, 'cancelled')
     scenes.push('A12-definition-and-history-survive-a-reopen')
-    run.json('delegation-state.json', { scenes, projection: projections[0] })
+
+    const first = reopened.create({ requestId: 'shared-goal-market', goalTitle: 'Care home research',
+      successCriteria: ['Compare costs and market evidence in the summary'], title: 'Market' }, 'msg-plan')
+    const second = reopened.create({ requestId: 'shared-goal-cost', goalId: first.goal.id, title: 'Costs' }, 'msg-plan')
+    const repeated = reopened.create({ requestId: 'shared-goal-cost-retry', goalId: first.goal.id, title: 'Costs' }, 'msg-plan')
+    const summary = reopened.create({ requestId: 'shared-goal-summary', goalId: first.goal.id, title: 'Summary',
+      dependsOn: [first.task.id, second.task.id] }, 'msg-plan')
+    assert.equal(repeated.task.id, second.task.id)
+    assert.deepEqual(summary.task.dependsOn, [first.task.id, second.task.id])
+    assert.equal(reopened.list({ goalId: first.goal.id }).total, 3)
+    assert.deepEqual(summary.goal.successCriteria, ['Compare costs and market evidence in the summary'])
+    scenes.push('A14-one-goal-has-distinct-idempotent-tasks-and-summary-dependencies')
+
+    const firstChange = reopened.amend({ requestId: 'combined-market', taskId: first.task.id,
+      requirements: [{ statement: 'Include Japan', scope: 'task' }] }, 'msg-combined')
+    const secondChange = reopened.amend({ requestId: 'combined-cost', taskId: second.task.id,
+      requirements: [{ statement: 'Use annual costs', scope: 'task' }] }, 'msg-combined')
+    assert.equal(firstChange.task.id, first.task.id)
+    assert.equal(secondChange.task.id, second.task.id)
+    assert.equal(secondChange.definitionVersion, 2)
+    assert(secondChange.activeRequirements.some(item => item.statement === 'Use annual costs'))
+    assert.throws(() => reopened.amend({ requestId: 'combined-market', taskId: second.task.id, keep: [] }, 'msg-combined'), /different.*target/)
+    scenes.push('A15-two-amendments-in-one-user-input-reach-their-own-tasks')
+
+    run.json('delegation-state.json', { scenes, projection: projections[0], plan: reopened.list({ goalId: first.goal.id }) })
   } finally { reopened.close() }
 
   writeFileSync(join(run.directory, 'delegation-summary.txt'), scenes.join('\n') + '\n')

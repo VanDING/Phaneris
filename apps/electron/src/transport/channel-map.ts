@@ -51,6 +51,7 @@ export const CHANNEL_MAP = {
   getAssistantTasks: invoke(RPC_CHANNELS.residentAssistant.TASKS),
   controlAssistantTasks: invoke(RPC_CHANNELS.residentAssistant.TASKS_CONTROL),
   verifyAssistantTask: invoke(RPC_CHANNELS.residentAssistant.TASKS_VERIFY),
+  retryAssistantTaskDelivery: invoke(RPC_CHANNELS.residentAssistant.TASKS_RETRY_DELIVERY),
   dispatchAssistantTask: invoke(RPC_CHANNELS.residentAssistant.TASKS_DISPATCH),
   queryAssistantMemory: invoke(RPC_CHANNELS.assistantMemory.QUERY),
   exportAssistantMemorySuppression: invoke(RPC_CHANNELS.assistantMemory.SUPPRESSION_EXPORT),

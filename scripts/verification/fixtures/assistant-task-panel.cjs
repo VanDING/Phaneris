@@ -178,6 +178,35 @@ const { firstBusinessWindow } = require('./electron-windows.cjs')
     assert(actions.some(entry => entry.accept), 'at least one task offers the acceptance decision')
     scenes.push('FB04-actions-follow-the-recorded-stage')
 
+    const taskWithFile = board.locator('[data-testid="focus-bar"][data-stage="candidate_result"]')
+    await taskWithFile.click()
+    await board.getByTestId('focus-task-artifact').click()
+    const preview = page.getByTestId('resident-deliverable-preview')
+    await preview.frameLocator('iframe').getByText('PANEL_PINNED_RESULT', { exact: true }).waitFor()
+    assert.equal(await preview.frameLocator('iframe').getByText('PANEL_LATER_FILE', { exact: true }).count(), 0)
+    await page.screenshot({ path: join(fixture.output, 'board-pinned-output.png') })
+    await preview.locator('[data-slot="dialog-close"]').click()
+    await preview.waitFor({ state: 'hidden' })
+    await board.getByTestId('focus-accept').click()
+    const seeded = JSON.parse(readFileSync(join(fixture.output, 'task-store-records.json'), 'utf8'))
+    await page.waitForFunction(async ({ workspaceId, taskId, artifactRevision }) => {
+      const state = (await window.electronAPI.getAssistantTasks(workspaceId, { taskId })).items[0]
+      return state?.stage === 'accepted' && state.verification?.result?.outputs[0]?.revision === artifactRevision
+    }, { workspaceId: fixture.workspaceId, taskId: seeded.taskIds[1], artifactRevision: seeded.candidate.outputs[0].revision })
+    scenes.push('FB06-card-opens-and-accepts-the-pinned-artifact-revision')
+
+    const selectTask = taskId => board.locator(`[data-testid="focus-bar"][data-task="${taskId}"]`).click()
+    await selectTask(seeded.taskIds[4])
+    const dispatchWait = board.getByTestId('focus-dispatch-wait')
+    assert.match(await dispatchWait.textContent(), /PANEL_WAITING_FOR_SOURCE.*panel-source-owner.*panel-source.*下次复查/)
+    scenes.push('FB07-dispatch-wait-shows-its-owner-and-next-inspection')
+    await selectTask(seeded.taskIds[5])
+    const failedNotification = board.getByTestId('focus-notification-exhausted')
+    assert.match(await failedNotification.textContent(), /结果通知尝试\s*3/)
+    assert.equal(await failedNotification.getByTestId('focus-retry-notification').isEnabled(), true)
+    await page.screenshot({ path: join(fixture.output, 'board-notification-exhausted.png') })
+    scenes.push('FB08-accepted-task-still-exposes-exhausted-notification')
+
     const unnamed = await board.evaluate(node => [...node.querySelectorAll('button')]
       .filter(button => !(button.getAttribute('aria-label') ?? button.textContent ?? '').trim()).length)
     assert.equal(unnamed, 0, 'every control has an accessible name')

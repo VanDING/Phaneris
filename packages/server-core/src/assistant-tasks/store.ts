@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { canonicalJson } from '@phaneris/shared/durable-runtime/identity'
 import type {
-  DelegationTaskAmend, AssignmentView, ChangeView, DelegationTaskCreate, GoalView, ReadyView, RequirementInput, RequirementView,
+  DelegationTaskAmend, AssignmentResultView, AssignmentView, ChangeView, DelegationTaskCreate, GoalView, ReadyView, RequirementInput, RequirementView,
   TaskControlAction, DelegationTaskControl, TaskControlResult, TaskPageView, TaskProjectionView, DelegationTaskQuery, TaskRecordView,
   DelegationTaskVerify, VerificationView,
 } from '@phaneris/session-tools-core/task-delegation-contracts'
@@ -11,7 +11,7 @@ import { countStages, projectTask } from './stage'
 import type { ApprovalInput, ApprovalRecord, MandateInput, MandateRecord } from './authority'
 import { openSqliteDatabase, type SqliteDatabase } from '../runtime/sqlite'
 
-const SCHEMA_VERSION = 2
+const SCHEMA_VERSION = 3
 
 /**
  * The single writer of delegation definitions in a workspace.
@@ -57,14 +57,22 @@ export class AssistantTaskStore {
       CREATE INDEX IF NOT EXISTS changes_task ON changes (task_id);
       CREATE INDEX IF NOT EXISTS assignments_task ON assignments (task_id);
       CREATE INDEX IF NOT EXISTS verifications_task ON verifications (task_id);
+      PRAGMA user_version=1;
       COMMIT;`)
     // v2 · record which trusted input produced a request, so one input cannot
     // define the same kind of work twice under a fresh request id.
     if (current < 2) this.db.exec(`BEGIN IMMEDIATE;
       ALTER TABLE requests ADD COLUMN input_message_id TEXT;
       CREATE INDEX IF NOT EXISTS requests_input_kind ON requests (input_message_id, kind);
+      PRAGMA user_version=2;
       COMMIT;`)
-    this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
+    if (current < 3) this.db.exec(`BEGIN IMMEDIATE;
+      ALTER TABLE requests ADD COLUMN intent_key TEXT NOT NULL DEFAULT '';
+      UPDATE requests SET intent_key=json_extract(result,'$.task.id') WHERE kind='amend';
+      CREATE INDEX IF NOT EXISTS requests_input_intent ON requests(input_message_id, kind, intent_key);
+      CREATE INDEX IF NOT EXISTS tasks_goal ON tasks(goal_id);
+      PRAGMA user_version=3;
+      COMMIT;`)
   }
 
   close(): void { this.db.close() }
@@ -78,17 +86,16 @@ export class AssistantTaskStore {
    * action it performs, and a replay under a new request id returns the
    * original result rather than producing another one.
    */
-  private replay<T>(requestId: string, kind: string, inputMessageId: string | undefined, produce: () => T): T {
-    const prior = this.db.prepare('SELECT kind, result FROM requests WHERE request_id=?').get(requestId) as { kind: string; result: string } | undefined
+  private replay<T>(requestId: string, kind: string, inputMessageId: string | undefined, produce: () => T, intentKey = ''): T {
+    const prior = this.db.prepare('SELECT kind, result, intent_key FROM requests WHERE request_id=?').get(requestId) as { kind: string; result: string; intent_key: string } | undefined
     if (prior) {
       if (prior.kind !== kind) throw new Error(`Request id ${requestId} was already used for a ${prior.kind} change`)
+      if (prior.intent_key !== intentKey) throw new Error(`Request id ${requestId} was already used for a different target`)
       return JSON.parse(prior.result) as T
     }
     if (inputMessageId) {
-      const sameInput = this.db.prepare('SELECT kind, result FROM requests WHERE input_message_id=? AND kind=?').get(inputMessageId, kind) as { kind: string; result: string } | undefined
-      // One trusted input may define or change a task once. A second attempt is
-      // a replay of that intent, not a new piece of work: return the record it
-      // already produced so the caller sees the Task that exists.
+      const sameInput = this.db.prepare('SELECT result FROM requests WHERE input_message_id=? AND kind=? AND intent_key=?')
+        .get(inputMessageId, kind, intentKey) as { result: string } | undefined
       if (sameInput) return JSON.parse(sameInput.result) as T
     }
     return produce()
@@ -115,6 +122,12 @@ export class AssistantTaskStore {
     return row ? JSON.parse(row.body) as VerificationView : undefined
   }
 
+  createdTaskIds(inputMessageId: string): string[] {
+    const rows = this.db.prepare("SELECT json_extract(result,'$.task.id') AS id FROM requests WHERE input_message_id=? AND kind='create'")
+      .all(inputMessageId) as Array<{ id: string }>
+    return rows.map(row => row.id)
+  }
+
   projection(taskId: string): TaskProjectionView | undefined {
     const task = this.body<TaskRecordView>('tasks', taskId)
     const goal = task && this.body<GoalView>('goals', task.goalId)
@@ -123,7 +136,7 @@ export class AssistantTaskStore {
     return projectTask({ task, goal, requirements, activeRequirements: requirements.filter(item => item.state === 'active'),
       changes: this.bodies<ChangeView>('changes', taskId), assignments: this.bodies<AssignmentView>('assignments', taskId),
       ready: this.body<ReadyView>('ready', taskId, 'task_id'),
-      control: this.body<{ taskId: string; action: TaskControlAction; at: number; reason?: string }>('controls', taskId, 'task_id'),
+      control: this.body<NonNullable<TaskProjectionView['control']>>('controls', taskId, 'task_id'),
       verification: this.latestVerification(taskId), definitionVersion: task.definitionVersion })
   }
 
@@ -154,33 +167,58 @@ export class AssistantTaskStore {
    * this is called; nothing here invents a task out of a greeting.
    */
   create(input: DelegationTaskCreate, inputMessageId?: string): TaskProjectionView {
+    const intentKey = input.goalId ? canonicalJson([input.goalId, input.title.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()]) : ''
     return this.replay(input.requestId, 'create', inputMessageId, () => this.transaction(() => {
-      const now = Date.now(), goalId = `goal-${randomUUID()}`, taskId = `task-${randomUUID()}`
+      if (!!input.goalTitle === !!input.goalId) throw new Error('Provide a new goalTitle or an existing goalId')
+      const now = Date.now(), goalId = input.goalId ?? `goal-${randomUUID()}`, taskId = `task-${randomUUID()}`
       for (const dependency of input.dependsOn ?? []) if (!this.body<TaskRecordView>('tasks', dependency)) throw new Error(`Unknown dependency task ${dependency}`)
-      const goal: GoalView = { id: goalId, title: input.goalTitle, successCriteria: [], createdAt: now, updatedAt: now }
+      if (input.goalId) {
+        if (!this.body<GoalView>('goals', goalId)) throw new Error(`Unknown Goal ${goalId}`)
+      } else {
+        const goal: GoalView = { id: goalId, title: input.goalTitle!, successCriteria: input.successCriteria ?? [], createdAt: now, updatedAt: now }
+        this.db.prepare('INSERT INTO goals (id, body) VALUES (?, ?)').run(goalId, JSON.stringify(goal))
+      }
       const task: TaskRecordView = { id: taskId, goalId, title: input.title, scopeIn: input.scopeIn ?? [], scopeOut: input.scopeOut ?? [],
         acceptance: (input.acceptance ?? []).map((statement, index) => ({ id: `ac-${index + 1}`, statement })),
         deliverable: input.deliverable, dependsOn: input.dependsOn ?? [], definitionVersion: 1, createdAt: now, updatedAt: now }
-      this.db.prepare('INSERT INTO goals (id, body) VALUES (?, ?)').run(goalId, JSON.stringify(goal))
       this.db.prepare('INSERT INTO tasks (id, goal_id, definition_version, body) VALUES (?, ?, 1, ?)').run(taskId, goalId, JSON.stringify(task))
       const items: ChangeView['items'] = []
       this.writeRequirements(taskId, input.requirements ?? [], inputMessageId, now, items)
-      this.db.prepare('INSERT INTO changes (id, task_id, request_id, body) VALUES (?, ?, ?, ?)')
-        .run(`chg-${randomUUID()}`, taskId, input.requestId, JSON.stringify({ id: `chg-${randomUUID()}`, taskId, requestId: input.requestId,
-          inputMessageId, items, producedVersion: 1, createdAt: now } satisfies ChangeView))
+      const change: ChangeView = { id: `chg-${randomUUID()}`, taskId, requestId: input.requestId,
+        inputMessageId, items, producedVersion: 1, createdAt: now }
+      this.db.prepare('INSERT INTO changes (id, task_id, request_id, body) VALUES (?, ?, ?, ?)').run(change.id, taskId, input.requestId, JSON.stringify(change))
       const projection = this.assertProjection(taskId)
-      this.db.prepare('INSERT INTO requests (request_id, kind, result, input_message_id) VALUES (?, ?, ?, ?)').run(input.requestId, 'create', JSON.stringify(projection), inputMessageId ?? null)
+      this.db.prepare('INSERT INTO requests (request_id, kind, result, input_message_id, intent_key) VALUES (?, ?, ?, ?, ?)')
+        .run(input.requestId, 'create', JSON.stringify(projection), inputMessageId ?? null, intentKey)
       return projection
-    }))
+    }), intentKey)
   }
 
-  /** Adds, replaces, withdraws or explicitly keeps requirements and bumps the definition version. */
+  /** Versions requirements and prerequisites together. */
   amend(input: DelegationTaskAmend, inputMessageId?: string): TaskProjectionView {
     return this.replay(input.requestId, 'amend', inputMessageId, () => this.transaction(() => {
       const task = this.body<TaskRecordView>('tasks', input.taskId)
       if (!task) throw new Error(`Unknown task ${input.taskId}`)
       if (this.body<{ action: TaskControlAction }>('controls', input.taskId, 'task_id')?.action === 'terminate')
         throw new Error('A terminated task cannot change requirements')
+      const dependsOn = input.dependsOn === undefined ? task.dependsOn : [...new Set(input.dependsOn)]
+      const dependencies = dependsOn.length !== task.dependsOn.length || dependsOn.some(id => !task.dependsOn.includes(id))
+        ? { before: task.dependsOn, after: dependsOn } : undefined
+      if (dependencies) {
+        const outstanding = this.bodies<AssignmentView>('assignments', task.id).some(assignment =>
+          assignment.recoveryRequired || ['admitted', 'queued', 'running', 'stopping', 'stopped'].includes(assignment.state))
+        if (outstanding) throw new Error('Settle the current Assignment before changing the Task prerequisites')
+        const pending = [...dependsOn], checked = new Set<string>()
+        while (pending.length) {
+          const id = pending.pop()!
+          if (id === task.id) throw new Error(`Task prerequisite cycle includes ${task.id}`)
+          if (checked.has(id)) continue
+          checked.add(id)
+          const prerequisite = this.body<TaskRecordView>('tasks', id)
+          if (!prerequisite) throw new Error(`Unknown dependency task ${id}`)
+          pending.push(...prerequisite.dependsOn)
+        }
+      }
       const now = Date.now(), items: ChangeView['items'] = [], existing = this.bodies<RequirementView>('requirements', input.taskId, 'version')
       const active = (requirementId: string): RequirementView => {
         const requirement = existing.find(item => item.id === requirementId)
@@ -195,17 +233,18 @@ export class AssistantTaskStore {
         items.push({ requirementId, action: 'withdrawn', version: requirement.version })
       }
       this.writeRequirements(input.taskId, input.requirements ?? [], inputMessageId, now, items)
-      if (!items.length) throw new Error('A requirement change must add, replace, withdraw or keep at least one requirement')
+      if (!items.length && !dependencies) throw new Error('A task change must update prerequisites or add, replace, withdraw or keep a requirement')
       const version = task.definitionVersion + 1
       this.db.prepare('UPDATE tasks SET definition_version=?, body=? WHERE id=?')
-        .run(version, JSON.stringify({ ...task, definitionVersion: version, updatedAt: now }), task.id)
+        .run(version, JSON.stringify({ ...task, dependsOn: dependencies?.after ?? task.dependsOn, definitionVersion: version, updatedAt: now }), task.id)
       const change: ChangeView = { id: `chg-${randomUUID()}`, taskId: task.id, requestId: input.requestId, inputMessageId,
-        reason: input.reason, items, producedVersion: version, createdAt: now }
+        reason: input.reason, items, dependencies, producedVersion: version, createdAt: now }
       this.db.prepare('INSERT INTO changes (id, task_id, request_id, body) VALUES (?, ?, ?, ?)').run(change.id, change.taskId, change.requestId, JSON.stringify(change))
       const projection = this.assertProjection(task.id)
-      this.db.prepare('INSERT INTO requests (request_id, kind, result, input_message_id) VALUES (?, ?, ?, ?)').run(input.requestId, 'amend', JSON.stringify(projection), inputMessageId ?? null)
+      this.db.prepare('INSERT INTO requests (request_id, kind, result, input_message_id, intent_key) VALUES (?, ?, ?, ?, ?)')
+        .run(input.requestId, 'amend', JSON.stringify(projection), inputMessageId ?? null, input.taskId)
       return projection
-    }))
+    }), input.taskId)
   }
 
   private writeRequirementState(requirement: RequirementView, state: RequirementView['state'], supersededBy?: string): void {
@@ -249,7 +288,7 @@ export class AssistantTaskStore {
         if (!this.body<TaskRecordView>('tasks', taskId)) throw new Error(`Unknown task ${taskId}`)
         const previous = this.body<{ action: TaskControlAction }>('controls', taskId, 'task_id')?.action
         if (previous === 'terminate' && input.action !== 'terminate') throw new Error(`Task ${taskId} is terminated; it cannot be paused or resumed`)
-        const record = { taskId, action: input.action, at: Date.now(), reason: input.reason }
+        const record = { taskId, action: input.action, requestId: input.requestId, at: Date.now(), reason: input.reason }
         this.db.prepare('INSERT INTO controls (task_id, body) VALUES (?, ?) ON CONFLICT(task_id) DO UPDATE SET body=?').run(taskId, JSON.stringify(record), JSON.stringify(record))
         receipts.push({ taskId, action: input.action, previousAction: previous })
       }
@@ -271,10 +310,10 @@ export class AssistantTaskStore {
     return rows.length ? JSON.parse(rows[0]!.body) as AssignmentView : undefined
   }
 
-  recordVerification(input: DelegationTaskVerify, definitionVersion: number, assignmentId?: string): TaskProjectionView {
+  recordVerification(input: DelegationTaskVerify, definitionVersion: number, assignmentId?: string, result?: AssignmentResultView): TaskProjectionView {
     return this.replay(input.requestId, 'verify', undefined, () => this.transaction(() => {
       if (!this.body<TaskRecordView>('tasks', input.taskId)) throw new Error(`Unknown task ${input.taskId}`)
-      const record: VerificationView = { id: `ver-${randomUUID()}`, taskId: input.taskId, definitionVersion, assignmentId,
+      const record: VerificationView = { id: `ver-${randomUUID()}`, taskId: input.taskId, definitionVersion, assignmentId, result,
         verdict: input.verdict, results: input.results ?? [], reason: input.reason, createdAt: Date.now() }
       this.db.prepare('INSERT INTO verifications (id, task_id, body) VALUES (?, ?, ?)').run(record.id, record.taskId, JSON.stringify(record))
       const projection = this.assertProjection(input.taskId)

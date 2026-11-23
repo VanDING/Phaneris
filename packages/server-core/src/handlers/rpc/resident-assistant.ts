@@ -5,7 +5,7 @@ import type { RequestContext } from '../../transport/types'
 import type { AssistantDispatch, AssistantWorkQuery } from '@phaneris/session-tools-core/delegation-contracts'
 
 export const HANDLED_CHANNELS = [RPC_CHANNELS.residentAssistant.GET, RPC_CHANNELS.residentAssistant.CONTEXT, RPC_CHANNELS.residentAssistant.EVENTS, RPC_CHANNELS.residentAssistant.DISPATCH,
-  RPC_CHANNELS.residentAssistant.WORK, RPC_CHANNELS.residentAssistant.CONTROL, RPC_CHANNELS.residentAssistant.ORIGINALS, RPC_CHANNELS.residentAssistant.EXECUTION_MODE, RPC_CHANNELS.residentAssistant.CANCEL_WORK, RPC_CHANNELS.residentAssistant.OUTPUT_VISIBILITY, RPC_CHANNELS.residentAssistant.TASKS, RPC_CHANNELS.residentAssistant.TASKS_CONTROL, RPC_CHANNELS.residentAssistant.TASKS_DISPATCH] as const
+  RPC_CHANNELS.residentAssistant.WORK, RPC_CHANNELS.residentAssistant.CONTROL, RPC_CHANNELS.residentAssistant.ORIGINALS, RPC_CHANNELS.residentAssistant.EXECUTION_MODE, RPC_CHANNELS.residentAssistant.CANCEL_WORK, RPC_CHANNELS.residentAssistant.OUTPUT_VISIBILITY, RPC_CHANNELS.residentAssistant.TASKS, RPC_CHANNELS.residentAssistant.TASKS_CONTROL, RPC_CHANNELS.residentAssistant.TASKS_DISPATCH, RPC_CHANNELS.residentAssistant.TASKS_VERIFY, RPC_CHANNELS.residentAssistant.TASKS_RETRY_DELIVERY] as const
 
 /** Identity/settings replies share the bounded Session metadata projection. */
 function residentMetadata(session: import('@phaneris/shared/protocol').ResidentAssistantMetadata): Session {
@@ -78,5 +78,9 @@ export function registerResidentAssistantHandlers(server: RpcServer, deps: Handl
   server.handle(RPC_CHANNELS.residentAssistant.TASKS_VERIFY, (ctx, workspaceId: string, command: import('@phaneris/session-tools-core/task-delegation-contracts').DelegationTaskVerify) => {
     assertWorkspace(ctx, workspaceId)
     return deps.sessionManager.verifyAssistantTask(workspaceId, command)
+  })
+  server.handle(RPC_CHANNELS.residentAssistant.TASKS_RETRY_DELIVERY, (ctx, workspaceId: string, command: import('@phaneris/session-tools-core/task-delegation-contracts').DelegationTaskRetryDelivery) => {
+    assertWorkspace(ctx, workspaceId)
+    return deps.sessionManager.retryAssistantTaskDelivery(workspaceId, command)
   })
 }

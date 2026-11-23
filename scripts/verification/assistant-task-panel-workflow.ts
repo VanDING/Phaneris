@@ -54,6 +54,8 @@ await verificationWorkflow('assistant-task-panel', async run => {
     { statement: 'Every figure cites its source', scope: 'task' as const },
   ]
   const { AssistantTaskStore } = await import('../../packages/server-core/src/assistant-tasks/store')
+  const { registerCurrentArtifact } = await import('@phaneris/shared/artifacts')
+  const { ensureSessionDir } = await import('@phaneris/shared/sessions')
   const store = new AssistantTaskStore(workspace)
   let taskIds: string[] = []
   try {
@@ -70,8 +72,19 @@ await verificationWorkflow('assistant-task-panel', async run => {
     // 3 · candidate_result — a real run finished and awaits acceptance.
     const running = store.create({ requestId: 'panel-candidate', goalTitle: 'PANEL_GOAL_ELDER_CARE', title: 'PANEL_TASK_AWAITING_ACCEPTANCE',
       scopeIn: ['one brief'], requirements: [requirements[0]!], acceptance: ['The brief is readable'], deliverable: 'one brief' }, 'msg-panel-candidate')
+    const sessionId = 'panel-worker-candidate', sessionRoot = ensureSessionDir(root, sessionId)
+    const file = join(sessionRoot, 'panel-brief.html')
+    const register = () => registerCurrentArtifact({ workspaceId: workspace.id, workspaceRootPath: root, contentRootPath: sessionRoot, allowedRoots: [sessionRoot] },
+      { sessionId, sourcePath: file, title: 'Rendered brief' }).artifact
+    writeFileSync(file, '<html><body><h1>PANEL_PINNED_RESULT</h1></body></html>')
+    const pinned = register(), revision = pinned.currentRevision!
+    writeFileSync(file, '<html><body><h1>PANEL_LATER_FILE</h1></body></html>')
+    assert.notEqual(register().currentRevision, revision)
+    const candidate = { definitionVersion: running.definitionVersion, manifestRevision: 1, source: { sessionId, messageId: 'panel-result' },
+      outputs: [{ id: 'panel-output', key: 'brief', role: 'final' as const, title: pinned.title, artifactId: pinned.id,
+        revision, sourcePath: file, mimeType: pinned.mimeType, size: pinned.revisions.find(item => item.id === revision)!.size }] }
     store.recordAssignment({ id: 'asg-panel-candidate-1', taskId: running.task.id, definitionVersion: running.definitionVersion,
-      requirementIds: running.activeRequirements.map(item => item.id), state: 'completed', sessionId: 'panel-worker-candidate',
+      requirementIds: running.activeRequirements.map(item => item.id), state: 'completed', sessionId, result: candidate,
       createdAt: Date.now(), updatedAt: Date.now() })
 
     // 4 · version ahead of execution — "v2 recorded, v1 executing" is a legal state.
@@ -88,7 +101,7 @@ await verificationWorkflow('assistant-task-panel', async run => {
     const paused = store.create({ requestId: 'panel-paused', goalTitle: 'PANEL_GOAL_ELDER_CARE', title: 'PANEL_TASK_PAUSED',
       scopeIn: ['one brief'], requirements: [requirements[0]!], acceptance: ['The brief is readable'] }, 'msg-panel-paused')
     store.recordAssignment({ id: 'asg-panel-paused-1', taskId: paused.task.id, definitionVersion: paused.definitionVersion,
-      requirementIds: paused.activeRequirements.map(item => item.id), state: 'running', sessionId: 'panel-worker-paused',
+      requirementIds: paused.activeRequirements.map(item => item.id), state: 'stopped', sessionId: 'panel-worker-paused',
       createdAt: Date.now(), updatedAt: Date.now() })
     store.control({ requestId: 'panel-paused-control', taskIds: [paused.task.id], action: 'pause' })
 
@@ -97,12 +110,19 @@ await verificationWorkflow('assistant-task-panel', async run => {
       scopeIn: ['one brief'], requirements: [requirements[1]!], acceptance: ['The brief is readable'] }, 'msg-panel-blocked')
     store.applyReady({ taskId: blocked.task.id, definitionVersion: blocked.definitionVersion, ready: false,
       missing: ['PANEL_MISSING_SOURCE_ACCESS'], authority: ['permissionMode: guarded'], checkedAt: Date.now() })
+    const waitingSince = Date.now()
+    store.recordAssignment({ id: 'asg-panel-waiting-1', taskId: blocked.task.id, definitionVersion: blocked.definitionVersion,
+      requirementIds: blocked.activeRequirements.map(item => item.id), state: 'queued',
+      waitingFor: { reason: 'source', owner: 'worker', sessionId: 'panel-source-owner', sourceSlug: 'panel-source',
+        detail: 'PANEL_WAITING_FOR_SOURCE', since: waitingSince, observedAt: waitingSince, nextCheckAt: waitingSince + 30_000 },
+      createdAt: waitingSince, updatedAt: waitingSince })
 
     // 7 · accepted — an acceptance decision bound to the version it judged.
     const accepted = store.create({ requestId: 'panel-accepted', goalTitle: 'PANEL_GOAL_ELDER_CARE', title: 'PANEL_TASK_ACCEPTED',
       scopeIn: ['one brief'], requirements: [requirements[0]!], acceptance: ['The brief is readable'] }, 'msg-panel-accepted')
     store.recordAssignment({ id: 'asg-panel-accepted-1', taskId: accepted.task.id, definitionVersion: accepted.definitionVersion,
       requirementIds: accepted.activeRequirements.map(item => item.id), state: 'completed', sessionId: 'panel-worker-accepted',
+      resultNotification: { eventId: 'panel-notification', phase: 'exhausted', attempts: 3, lastAttemptAt: Date.now() },
       createdAt: Date.now(), updatedAt: Date.now() })
     store.recordVerification({ requestId: 'panel-accepted-verify', taskId: accepted.task.id, verdict: 'accepted',
       results: [{ criterionId: 'ac-1', outcome: 'met', evidence: 'PANEL_EVIDENCE_READABLE' }] }, accepted.definitionVersion, 'asg-panel-accepted-1')
@@ -110,7 +130,7 @@ await verificationWorkflow('assistant-task-panel', async run => {
     taskIds = [intake.task.id, running.task.id, amended.task.id, paused.task.id, blocked.task.id, accepted.task.id]
     // Record what the store actually holds, so the browser half can prove the
     // screen matches the Host record rather than a hand-written expectation.
-    run.json('task-store-records.json', { taskIds, amendedVersion: corrected.definitionVersion, supersededId: amended.activeRequirements[0]!.id })
+    run.json('task-store-records.json', { taskIds, amendedVersion: corrected.definitionVersion, supersededId: amended.activeRequirements[0]!.id, candidate })
   } finally { store.close() }
 
   // The resident Session must exist before the panel can be opened; the desktop

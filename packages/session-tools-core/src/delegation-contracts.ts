@@ -52,6 +52,9 @@ export const AssistantDispatchSchema = z.object({
 }).strict().refine(input => !input.artifacts || !!input.targetSessionId, 'Artifact baselines require targetSessionId of the original owner')
   .refine(input => !input.artifacts || new Set(input.artifacts.map(item => item.artifactId)).size === input.artifacts.length, 'Duplicate Artifact baselines')
   .refine(input => !input.attachmentIds || new Set(input.attachmentIds).size === input.attachmentIds.length, 'Duplicate input attachments')
+export const AssistantModelDispatchSchema = AssistantDispatchSchema.safeExtend({
+  taskId: id.optional().describe('Task ID from task_create or task_query. A Worker receipt or Session ID addresses other tools.'),
+})
 export const AssistantWorkQuerySchema = z.object({
   id: id.optional(), after: z.number().int().nonnegative().optional(), limit: z.number().int().min(1).max(20).optional(),
   attemptsBefore: z.number().int().nonnegative().optional(), attemptLimit: z.number().int().min(1).max(20).optional(),
@@ -72,11 +75,13 @@ export type WorkerOptionsQuery = z.infer<typeof WorkerOptionsQuerySchema>
 export interface WorkerOptionsPage { items: Array<Record<string, unknown>>; nextOffset: number | null; catalogRevision: string; permissionCeiling: NonNullable<WorkerConfig['permissionMode']> }
 export type WorkerConfig = SessionExecutionConfig
 /** Host-only correlation, deliberately absent from the model input schema. */
-export type AssistantDispatch = z.infer<typeof AssistantDispatchSchema> & { workAdmissionId?: string; directUserPreparationId?: string }
+export type AssistantDispatch = z.infer<typeof AssistantModelDispatchSchema> & { workAdmissionId?: string; directUserPreparationId?: string; taskBinding?: AssistantTaskBinding }
+export interface AssistantTaskBinding { taskId: string; assignmentId: string; definitionVersion: number }
 export type AssistantWorkQuery = z.infer<typeof AssistantWorkQuerySchema>
 export type EffectiveWorkerConfig = ResolvedSessionExecutionConfig
 /** Delivery facts only. The referenced Session owns instructions, settings and result text. */
 export interface AssistantDelegationReceipt {
+  taskBinding?: AssistantTaskBinding
   branchIds?: string[]
   projectId?: string
   formatVersion: 2
@@ -88,8 +93,19 @@ export interface AssistantDelegationReceipt {
   pendingControlId?: string
   sessionId?: string; inputMessageId?: string; createdAt: number; updatedAt: number; seq: number; error?: string
   result?: { messageId: string; sessionId: string }
+  resultDefinitionVersion?: number
   /** Scheduler-owned resource decision; no duplicate Runtime execution state. */
-  waitingFor?: { delegationId?: string; sessionId?: string; reason: 'session' | 'source' | 'directory' | 'configuration' | 'capacity' | 'file_scope' | 'dependency'; detail?: string }
+  waitingFor?: DelegationWaitBlocker & { since?: number; observedAt?: number; nextCheckAt?: number }
+}
+
+export interface DelegationWaitBlocker {
+  reason: 'session' | 'source' | 'directory' | 'configuration' | 'capacity' | 'file_scope' | 'dependency'
+  owner?: 'scheduler' | 'worker' | 'workspace' | 'task'
+  delegationId?: string
+  sessionId?: string
+  taskId?: string
+  sourceSlug?: string
+  detail?: string
 }
 /** Read-time projection of the ordinary Session's input snapshot. Never persisted in the inbox. */
 export interface AssistantWork extends AssistantDelegationReceipt {
@@ -131,6 +147,6 @@ export interface AssistantWorkPage {
 export interface AssistantTaskOverview {
   observedAt: number
   scheduling: NonNullable<AssistantWorkPage['scheduling']>
-  items: Array<Pick<AssistantWork, 'id' | 'seq' | 'sessionId' | 'inputMessageId' | 'originMessageId' | 'branchIds' | 'title' | 'state' | 'waitingFor' | 'result' | 'error' | 'sessionStatus' | 'runtime'> & { goal?: string; ageMs: number; waitingMs?: number }>
+  items: Array<Pick<AssistantWork, 'id' | 'seq' | 'taskBinding' | 'sessionId' | 'inputMessageId' | 'originMessageId' | 'branchIds' | 'title' | 'state' | 'waitingFor' | 'result' | 'error' | 'sessionStatus' | 'runtime'> & { goal?: string; ageMs: number; waitingMs?: number }>
   total: number; omitted: number; lastSeq: number
 }

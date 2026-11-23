@@ -106,6 +106,7 @@ export interface RpcMethodResults {
   [c.residentAssistant.TASKS]: import('@phaneris/session-tools-core/task-delegation-contracts').TaskPageView
   [c.residentAssistant.TASKS_CONTROL]: import('@phaneris/session-tools-core/task-delegation-contracts').TaskControlResult
   [c.residentAssistant.TASKS_VERIFY]: import('@phaneris/session-tools-core/task-delegation-contracts').TaskProjectionView
+  [c.residentAssistant.TASKS_RETRY_DELIVERY]: import('@phaneris/session-tools-core/task-delegation-contracts').TaskResultNotificationView
   [c.residentAssistant.TASKS_DISPATCH]: { assignment: import('@phaneris/session-tools-core/task-delegation-contracts').AssignmentView; receipt: import('@phaneris/session-tools-core/delegation-contracts').AssistantDelegationReceipt }
   [c.assistantMemory.QUERY]: import('./assistant-memory').MemoryQueryResult
   [c.assistantMemory.SUPPRESSION_EXPORT]: import('./assistant-memory').MemorySuppressionPage
