@@ -109,7 +109,7 @@ await verificationWorkflow('pi-interruption-recovery', async evidence => {
     await manager.execution.finish(legacyHandle, 'interrupted')
     await deadline(manager.deliverMessage(legacy.id, 'CONTINUE_WITHOUT_REPLAYING_UNVERIFIED_SEND'))
     assert.equal(manager.durableRuntime.queries.unsettledTools(workspace, 'unverified-send').length, 1)
-    await assert.rejects(manager.durableRuntime.effects.prepareTool(workspace, { sessionId: legacy.id, runOperationId: 'unverified-send', providerToolCallId: 'repeat-send-call', toolName: 'mcp__session__send_agent_message', args: { sessionId: target.id, message: 'RECEIPT_RECOVERY_FIXTURE' } }), /unconfirmed outcome/)
+    await assert.rejects(manager.durableRuntime.effects.prepareTool(workspace, { sessionId: legacy.id, runOperationId: 'unverified-send', providerToolCallId: 'repeat-send-call', toolName: 'mcp__session__send_agent_message', args: { sessionId: target.id, message: 'RECEIPT_RECOVERY_FIXTURE' } }), { message: /^run_closed:/ })
     checks.push('matching-text-does-not-reconcile-or-replay-unverified-send')
   } finally { gate.resolve(); await manager.cleanup() }
 
@@ -138,14 +138,25 @@ await verificationWorkflow('pi-interruption-recovery', async evidence => {
   checks.push('parked-model-recovery-after-reopen', 'no-implicit-model-replay', 'unknown-model-cost-preserved')
 
   const unsafeSession = 'unknown-external-effect', unsafeRun = 'unsafe-run'
+  const write = { sessionId: unsafeSession, toolName: 'Write', args: { path: 'unknown.txt' } }
   await openModel(unsafeSession, unsafeRun)
-  await runtime.effects.prepareTool(workspace, { sessionId: unsafeSession, runOperationId: unsafeRun, providerToolCallId: 'external-write', toolName: 'Write', args: { path: 'unknown.txt' } })
+  await runtime.effects.prepareTool(workspace, { ...write, runOperationId: unsafeRun, providerToolCallId: 'external-write' })
   runtime.commands.completeRun(workspace, unsafeRun, 'interrupted')
   runtime.execution.recoverSession({ sessionId: unsafeSession, workspaceRootPath: workspace })
   runtime.execution.refreshRecovery(unsafeSession)
   assert.equal(runtime.execution.view(unsafeSession).blocked, false)
   assert.equal(runtime.queries.unsettledTools(workspace, unsafeRun).length, 1)
-  await assert.rejects(runtime.effects.prepareTool(workspace, { sessionId: unsafeSession, runOperationId: unsafeRun, providerToolCallId: 'repeat-write', toolName: 'Write', args: { path: 'unknown.txt' } }), /unconfirmed outcome/)
+  await assert.rejects(runtime.effects.prepareTool(workspace, { ...write, runOperationId: unsafeRun, providerToolCallId: 'repeat-write' }), { message: /^run_closed:/ })
+  checks.push('stopped-run-rejects-tool-dispatch')
+
+  const followupRun = 'new-run-after-unknown-effect'
+  await openModel(unsafeSession, followupRun)
+  await assert.rejects(runtime.effects.prepareTool(workspace, { ...write, runOperationId: followupRun, providerToolCallId: 'repeat-write' }), { message: /^effect_outcome_unknown:/ })
+  const independentWrite = await runtime.effects.prepareTool(workspace, {
+    ...write, runOperationId: followupRun, providerToolCallId: 'independent-write', args: { path: 'independent.txt' },
+  })
+  assert.equal(independentWrite.created, true)
+  observations.push({ scene: 'external-effect-recovery', facts: runtime.queries.events(workspace, { sessionId: unsafeSession }) })
   checks.push('unknown-external-effect-blocks-only-the-exact-repeated-action')
   await runtime.close()
 
