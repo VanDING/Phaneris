@@ -16,7 +16,8 @@
  * does not change while the user is reading it.
  */
 import * as React from 'react'
-import { Slot } from '@radix-ui/react-slot'
+import { useRender } from '@base-ui/react/use-render'
+import { overlayRender } from '../../lib/overlay-render'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '../../lib/utils'
 
@@ -27,7 +28,7 @@ const buttonVariants = cva(
       variant: {
         default: 'bg-foreground text-background hover:bg-foreground/90',
         destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
-        outline: 'border border-foreground/15 bg-background hover:bg-foreground/3',
+        outline: 'border border-foreground/15 bg-background shadow-xs hover:bg-foreground/3',
         secondary: 'bg-foreground/5 text-foreground hover:bg-foreground/10',
         ghost: 'hover:bg-foreground/3',
         link: 'text-foreground underline-offset-4 hover:underline',
@@ -52,32 +53,36 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean
+  render?: useRender.ComponentProps<"button">["render"]
   /** Keeps the label's width and accessible name while preventing duplicate submission. Not supported with asChild. */
   loading?: boolean
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, loading = false, disabled, children, ...props }, ref) => {
-    if (asChild && loading) throw new Error('Button loading requires a native button; compose loading content in the asChild element instead.')
-    const Comp = asChild ? Slot : 'button'
-    return (
-      <Comp
-        data-slot="button"
-        data-control-size={size ?? 'default'}
-        className={cn(buttonVariants({ variant, size, className }))}
-        ref={ref}
-        {...props}
-        disabled={disabled || loading}
-        aria-busy={loading || props['aria-busy']}
-      >
-        {asChild || !loading ? children : (
+  ({ className, variant, size, asChild, render, loading = false, disabled, children, ...props }, ref) => {
+    if ((asChild || render) && loading) throw new Error('Button loading requires its default button element.')
+    const composition = overlayRender(asChild, children)
+    return useRender({
+      defaultTagName: 'button',
+      render: render ?? composition.render,
+      ref,
+      props: {
+        type: render || composition.render ? undefined : 'button',
+        'data-slot': 'button',
+        'data-control-size': size ?? 'default',
+        'data-loading': loading ? '' : undefined,
+        className: cn(buttonVariants({ variant, size, className })),
+        ...props,
+        disabled: disabled || loading,
+        'aria-busy': loading || props['aria-busy'],
+        children: loading ? (
           <>
-            <span className={cn('craft-button-label', loading && 'opacity-0')}>{children}</span>
-            {loading && <span aria-hidden="true" className="craft-button-spinner" />}
+            <span className="craft-button-label opacity-0">{children}</span>
+            <span className="craft-button-spinner" aria-hidden="true" />
           </>
-        )}
-      </Comp>
-    )
+        ) : composition.children,
+      },
+    })
   },
 )
 Button.displayName = 'Button'

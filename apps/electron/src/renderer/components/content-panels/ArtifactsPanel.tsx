@@ -13,7 +13,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtom } from 'jotai'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import { AlertTriangle, Check, ChevronDown, Eye, FilePenLine, Package, RotateCcw, Trash2 } from 'lucide-react'
 import type { ArtifactDescriptor, ResolvedArtifact } from '@phaneris/shared/artifacts/browser'
 import { cn } from '@/lib/utils'

@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { CalendarDays, X } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
+import { Button } from "@/components/ui/button"
 import { Calendar } from '@/components/ui/calendar'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
@@ -24,8 +25,8 @@ export function DateField({ value, onChange, placeholder = 'Select date', disabl
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <div className="relative">
-        <PopoverTrigger asChild>
-          <button
+        <PopoverTrigger render={
+          <Button variant="outline"
             type="button"
             disabled={disabled}
             aria-label={ariaLabel}
@@ -38,8 +39,8 @@ export function DateField({ value, onChange, placeholder = 'Select date', disabl
           >
             <CalendarDays className="h-4 w-4 flex-none text-text-secondary" />
             <span className="min-w-0 flex-1 truncate">{selected ? format(selected, 'yyyy-MM-dd') : placeholder}</span>
-          </button>
-        </PopoverTrigger>
+          </Button>
+        } />
         {value && !disabled && (
           <button
             type="button"

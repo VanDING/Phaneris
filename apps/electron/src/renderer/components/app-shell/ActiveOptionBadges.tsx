@@ -484,9 +484,9 @@ function FilesPopoverButton({ sessionId, sessionFolderPath }: { sessionId?: stri
         <button
           type="button"
           className={cn(
-            "h-control-md pl-[12px] pr-[14px] text-meta font-medium rounded-shape-lg flex items-center gap-1.5 shrink-0",
+            "craft-control h-control-md pl-[12px] pr-[14px] text-meta font-medium rounded-shape-lg flex items-center gap-1.5 shrink-0",
             "outline-none select-none transition-colors shadow-minimal",
-            "hover:bg-foreground/5 data-[state=open]:bg-foreground/5",
+            "hover:bg-foreground/5 data-popup-open:bg-foreground/5",
             "bg-[color-mix(in_srgb,var(--background)_97%,var(--foreground)_3%)]",
             "text-foreground/80",
           )}

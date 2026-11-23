@@ -71,7 +71,7 @@ import { RenameDialog } from '@/components/ui/rename-dialog'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { getModelShortName, type ModelDefinition } from '@config/models'
 import { resolveMidStreamBehavior, type CustomEndpointApi, type MidStreamBehavior } from '@config/llm-connections'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 
 /**
  * Compact token count: 1234 → "1.2K", 1234567 → "1.2M". Used by the RTK
@@ -227,7 +227,7 @@ function ConnectionRow({ connection, usedForImages, isLastConnection, onRenameCl
       <DropdownMenu modal={false} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <button
-            className="craft-control p-1.5 rounded-md hover:bg-foreground/[0.04] data-[state=open]:bg-foreground/[0.04] transition-colors"
+            className="craft-control p-1.5 rounded-md hover:bg-foreground/[0.04] data-popup-open:bg-foreground/[0.04] transition-colors"
             data-state={menuOpen ? 'open' : 'closed'}
           >
             <MoreHorizontal className="h-4 w-4 text-text-secondary" />

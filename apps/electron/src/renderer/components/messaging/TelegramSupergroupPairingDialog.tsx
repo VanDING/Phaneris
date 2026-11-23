@@ -13,7 +13,7 @@
 import * as React from 'react'
 import { Copy, ExternalLink } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import {
   Dialog,
   DialogContent,

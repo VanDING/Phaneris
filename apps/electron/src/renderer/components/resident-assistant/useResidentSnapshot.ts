@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useAtomValue } from 'jotai'
 import { selectAtom } from 'jotai/utils'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'
 import type { AssistantWork } from '@phaneris/session-tools-core/delegation-contracts'
 import type { ResolvedArtifact } from '@phaneris/shared/artifacts'

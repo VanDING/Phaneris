@@ -203,7 +203,7 @@ export function PlaygroundApp() {
           <div className="flex items-center gap-2">
             <MotionToggle preference={motionPreference} onPreferenceChange={setMotionPreference} />
             <ThemeToggle />
-            <Select value={effectiveColorTheme ?? 'default'} onValueChange={handleThemeChange}>
+            <Select items={themeOptions} value={effectiveColorTheme ?? 'default'} onValueChange={handleThemeChange}>
               <SelectTrigger className="h-8 w-[170px] bg-foreground/5 border-border/50 text-xs">
                 <SelectValue placeholder="Theme" />
               </SelectTrigger>

@@ -1,7 +1,7 @@
 import type { TaskCreateRequest } from '@phaneris/shared/protocol'
 import * as React from 'react'
 import { ChevronLeft, ChevronDown, Sparkles, Plus, Trash2, Check, X, ExternalLink, RefreshCw, CheckCircle2, XCircle, CircleSlash, DatabaseZap, Zap, Folder } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { Spinner, LoadingIndicator, Markdown } from '@phaneris/ui'

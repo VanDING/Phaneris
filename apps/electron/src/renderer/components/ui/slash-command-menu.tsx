@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
-import { Command as CommandPrimitive } from 'cmdk'
+import { Command, CommandInput, CommandItem, CommandList, CommandEmpty } from '@/components/ui/command'
 import { Check, Minimize2, Shapes } from 'lucide-react'
 import { Icon_Folder } from '@phaneris/ui'
 import { cn } from '@/lib/utils'
@@ -256,18 +256,15 @@ export function SlashCommandMenu({
     return null
   }, [commands, commandGroups, filter])
 
-  // Get all commands for defaultValue calculation
+  // Flatten results for keyboard navigation
   const allFilteredCommands = filteredGroups
     ? filteredGroups.flatMap(g => g.commands)
     : (filteredCommands ?? [])
 
-  // Default to the first active command, or first command if none active
-  const defaultValue = activeCommands[0] ?? allFilteredCommands[0]?.id
-
   React.useEffect(() => {
     // Don't auto-focus the filter on touch devices — it pulls up the virtual keyboard
     const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0
-    if (showFilter && inputRef.current && !isTouchDevice) {
+    if (inputRef.current && !isTouchDevice) {
       inputRef.current.focus()
     }
   }, [showFilter])
@@ -278,44 +275,40 @@ export function SlashCommandMenu({
   const renderCommandItem = (cmd: SlashCommand) => {
     const isActive = activeCommands.includes(cmd.id)
     return (
-      <CommandPrimitive.Item
+      <CommandItem
         key={cmd.id}
         value={cmd.id}
-        onSelect={() => onSelect(cmd.id)}
+        onClick={() => onSelect(cmd.id)}
         data-tutorial={`permission-mode-${cmd.id}`}
         className={cn(
           MENU_ITEM_STYLE,
           'outline-none',
-          'data-[selected=true]:bg-foreground/5'
+          'data-highlighted:bg-foreground/5'
         )}
       >
         <CommandItemContent command={cmd} isActive={isActive} />
-      </CommandPrimitive.Item>
+      </CommandItem>
     )
   }
 
   return (
-    <CommandPrimitive
+    <Command value={filter} onValueChange={value => { if (showFilter) setFilter(value) }} items={allFilteredCommands.map(command => command.id)}
       className={cn(MENU_CONTAINER_STYLE, className)}
-      shouldFilter={false}
-      defaultValue={defaultValue}
     >
-      {showFilter && (
-        <div className="border-b border-border/50 px-3 py-2">
-          <CommandPrimitive.Input
+        <div className={showFilter ? "border-b border-border/50 px-3 py-2" : "sr-only"}>
+          <CommandInput
             ref={inputRef}
-            value={filter}
-            onValueChange={setFilter}
+            inputMode={showFilter ? undefined : 'none'}
+            aria-label={effectiveFilterPlaceholder}
             placeholder={effectiveFilterPlaceholder}
             className="w-full bg-transparent text-body outline-none placeholder:text-muted-foreground"
           />
         </div>
-      )}
-      <CommandPrimitive.List className={MENU_LIST_STYLE}>
+      <CommandList className={MENU_LIST_STYLE}>
         {allFilteredCommands.length === 0 ? (
-          <CommandPrimitive.Empty className="py-4 text-center text-body text-muted-foreground">
+          <CommandEmpty className="py-4 text-center text-body text-muted-foreground">
             No commands found
-          </CommandPrimitive.Empty>
+          </CommandEmpty>
         ) : filteredGroups ? (
           // Group-based rendering with smart separators
           filteredGroups.map((group, groupIndex) => (
@@ -331,8 +324,8 @@ export function SlashCommandMenu({
           // Flat list rendering
           filteredCommands?.map(renderCommandItem)
         )}
-      </CommandPrimitive.List>
-    </CommandPrimitive>
+      </CommandList>
+    </Command>
   )
 }
 

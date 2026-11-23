@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSetAtom } from 'jotai'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import { DECISION_SETTINGS_CHANGED_EVENT, guardedModeAvailableAtom } from '@/atoms/permission-modes'
 import { AI_SETTINGS_FOCUS_EVENT, AI_SETTINGS_FOCUS_KEY } from '@/lib/ai-settings-navigation'
 import type {

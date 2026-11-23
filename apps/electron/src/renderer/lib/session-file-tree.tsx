@@ -22,7 +22,7 @@ import type { SessionFile, SessionFileScope } from '../../shared/types'
 export type { SessionFile, SessionFileScope }
 import { MOTION_DURATION, MOTION_EASE, motionTween } from '@phaneris/ui/motion'
 import { cn } from '@/lib/utils'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import { getFileManagerName } from '@/lib/platform'
 
 /**

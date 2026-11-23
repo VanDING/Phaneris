@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'
 import type {
   LoadedPage,

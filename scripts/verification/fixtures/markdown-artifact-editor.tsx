@@ -5,7 +5,7 @@ import i18next from 'i18next'
 import { MarkdownArtifactEditor } from '../../../apps/electron/src/renderer/components/content-panels/MarkdownArtifactEditor'
 import { ArtifactWorkbench } from '../../../apps/electron/src/renderer/components/content-panels/ArtifactWorkbench'
 import { AppShellProvider, type AppShellContextType } from '../../../apps/electron/src/renderer/context/AppShellContext'
-import { Toaster } from 'sonner'
+import { Toaster } from '@phaneris/ui/ui/toast'
 import '../../../apps/electron/src/renderer/index.css'
 await i18next.init({ lng: 'en', resources: { en: { translation: { common: { save: 'Save', cancel: 'Cancel' }, artifact: { visualEditor: 'Visual', sourceEditor: 'Source', sourceRequired: 'Source required to preserve this document', edit: 'Edit', submit: 'Submit', accept: 'Accept', status: { draft: 'draft', ready: 'ready', accepted: 'accepted', conflict: 'conflict' } } } } } })
 const rpc = async (method: string, args: unknown[] = []) => {

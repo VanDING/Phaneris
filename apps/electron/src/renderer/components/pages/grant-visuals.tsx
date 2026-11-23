@@ -8,7 +8,7 @@
 
 import * as React from 'react'
 import { Globe2, ShieldAlert, TerminalSquare, type LucideIcon } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'
 import type { PageActionDescriptor, PageActionGrant } from '@phaneris/shared/pages/types'
 import { isPageGrantUsable } from '@phaneris/shared/pages/types'

@@ -24,7 +24,7 @@ await verificationWorkflow('task-publication-ui', async run => {
     await context.addInitScript(() => {
       localStorage.setItem('i18nextLng', 'en'); window.publicationToasts = []
       const seen = new Set<string>()
-      new MutationObserver(() => { for (const element of document.querySelectorAll('[data-sonner-toast]')) {
+      new MutationObserver(() => { for (const element of document.querySelectorAll('[data-slot="toast"]')) {
         const text = element.textContent ?? ''; if (text && !seen.has(text)) { seen.add(text); window.publicationToasts.push(text) }
       } }).observe(document, { childList: true, subtree: true, characterData: true })
     })
@@ -70,7 +70,7 @@ await verificationWorkflow('task-publication-ui', async run => {
     await editor.getByRole('button', { name: 'Create & Run', exact: true }).click()
     await page.getByText('Fixture run refused before execution', { exact: false }).first().waitFor()
     await page.mouse.move(10, 950)
-    await page.locator('[data-sonner-toast][data-visible="true"]').first().waitFor({ state: 'hidden', timeout: 20_000 })
+    await page.locator('[data-slot="toast"]:not([data-ending-style])').first().waitFor({ state: 'hidden', timeout: 20_000 })
     await editor.getByRole('button', { name: 'Create & Run', exact: true }).click()
     await page.getByText('Fixture run refused before execution', { exact: false }).first().waitFor()
     const runResponse = await fetch(base + '/__planning', { method: 'POST', headers: { authorization: `Bearer ${testSecret}`, 'content-type': 'application/json' }, body: JSON.stringify({ command: 'metrics' }) })
@@ -80,7 +80,7 @@ await verificationWorkflow('task-publication-ui', async run => {
     assert.equal(runFacts.taskPublications.at(-1)?.operationId, runFacts.taskPublications.at(-2)?.operationId)
     checks.push('adopted-draft-keeps-one-card-and-operation-after-run-refusal')
     await page.mouse.move(10, 950)
-    await page.locator('[data-sonner-toast][data-visible="true"]').first().waitFor({ state: 'hidden', timeout: 20_000 })
+    await page.locator('[data-slot="toast"]:not([data-ending-style])').first().waitFor({ state: 'hidden', timeout: 20_000 })
     await editor.getByPlaceholder('Name this task…', { exact: true }).fill('Publication run revised')
     await editor.getByRole('button', { name: 'Create', exact: true }).click()
     await editor.waitFor({ state: 'hidden' })

@@ -1,5 +1,4 @@
 import * as React from "react"
-import * as ContextMenuPrimitive from "@radix-ui/react-context-menu"
 import {
   ContextMenu,
   ContextMenuContent,
@@ -9,7 +8,6 @@ import {
   ContextMenuSub,
   ContextMenuSubTrigger,
   ContextMenuSubContent,
-  ContextMenuPortal,
 } from "./context-menu"
 import { cn } from "@/lib/utils"
 
@@ -94,7 +92,7 @@ export const StyledContextMenuSubTrigger = React.forwardRef<
   <ContextMenuSubTrigger
     ref={ref}
     className={cn(
-      "gap-3 pr-4 rounded-sm hover:bg-foreground/10 focus:bg-foreground/10 data-[state=open]:bg-foreground/10",
+      "gap-3 pr-4 rounded-sm hover:bg-foreground/10 focus:bg-foreground/10 data-popup-open:bg-foreground/10",
       "[&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0",
       className
     )}
@@ -105,27 +103,25 @@ StyledContextMenuSubTrigger.displayName = "StyledContextMenuSubTrigger"
 
 // Styled sub-menu content - matches StyledDropdownMenuSubContent
 interface StyledContextMenuSubContentProps
-  extends React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.SubContent> {
+  extends React.ComponentPropsWithoutRef<typeof ContextMenuSubContent> {
   /** Minimum width - defaults to min-w-36 */
   minWidth?: string
 }
 
 export const StyledContextMenuSubContent = React.forwardRef<
-  React.ComponentRef<typeof ContextMenuPrimitive.SubContent>,
+  React.ComponentRef<typeof ContextMenuSubContent>,
   StyledContextMenuSubContentProps
 >(({ className, minWidth = "min-w-36", sideOffset = -4, ...props }, ref) => (
-  <ContextMenuPortal>
-    <ContextMenuPrimitive.SubContent
+    <ContextMenuSubContent
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
         "popover-styled w-fit font-sans whitespace-nowrap text-meta flex flex-col gap-0.5 z-dropdown overflow-hidden p-1",
-        "motion-surface data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
+        "motion-surface transition-opacity data-[starting-style]:opacity-0 data-[ending-style]:opacity-0",
         minWidth,
         className
       )}
       {...props}
     />
-  </ContextMenuPortal>
 ))
 StyledContextMenuSubContent.displayName = "StyledContextMenuSubContent"

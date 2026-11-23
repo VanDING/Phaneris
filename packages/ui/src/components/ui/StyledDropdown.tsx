@@ -1,31 +1,33 @@
 /**
  * StyledDropdown - Shared styled dropdown components
  *
- * Pre-styled Radix dropdown wrappers matching the app's vibrancy style:
+ * Styled Base UI menu components matching the app's vibrancy style:
  * - popover-styled background with blur
  * - Consistent item spacing and subtle hover states (foreground/[0.03])
  * - Icon sizing standardization (3.5 × 3.5)
  *
- * Wraps raw @radix-ui/react-dropdown-menu primitives with the full class set
+ * Uses Base UI menu primitives with the full class set
  * (shadcn base layer + styled additions) so consumers get the correct look
  * without depending on the shadcn wrapper layer in apps/electron.
  */
 
 import * as React from 'react'
-import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
+import { MenuPopup } from './MenuPopup'
+import { overlayRender } from '../../lib/overlay-render'
+import { menuItemClick, popupFocus } from '../../lib/popup-events'
+import { Menu as DropdownMenuPrimitive } from '@base-ui/react/menu'
 import { ChevronRightIcon } from 'lucide-react'
 import { cn } from '../../lib/utils'
-import { PortalStackProvider, usePortalLayer } from '../../context/PortalStackContext'
 
 const SUPPORTED_HOVER_PREFIXES = ['bg-', 'text-', 'border-', 'ring-', 'opacity-']
 
 /**
- * Mirror hover styles to open-state styles for Radix triggers.
+ * Mirror hover styles to open-state styles for menu triggers.
  *
  * Example:
- * - hover:bg-foreground/5 -> data-[state=open]:bg-foreground/5
+ * - hover:bg-foreground/5 -> data-popup-open:bg-foreground/5
  *
- * Consumers can still provide explicit data-[state=open]:* classes to override.
+ * Consumers can still provide explicit data-popup-open:* classes to override.
  */
 export function mirrorHoverToOpenStateClasses(className?: string): string | undefined {
   if (!className) return className
@@ -42,7 +44,7 @@ export function mirrorHoverToOpenStateClasses(className?: string): string | unde
 
     if (!SUPPORTED_HOVER_PREFIXES.some(prefix => utility.startsWith(prefix))) continue
 
-    mirrored.push(token.replace('hover:', 'data-[state=open]:'))
+    mirrored.push(token.replace('hover:', 'data-popup-open:'))
   }
 
   return cn(...mirrored, className)
@@ -50,15 +52,17 @@ export function mirrorHoverToOpenStateClasses(className?: string): string | unde
 
 // Re-export raw primitives that need no styling
 const DropdownMenu = DropdownMenuPrimitive.Root
-const DropdownMenuSub = DropdownMenuPrimitive.Sub
+const DropdownMenuSub = DropdownMenuPrimitive.SubmenuRoot
 
-interface DropdownMenuTriggerProps extends React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Trigger> {
-  /** Auto-mirror hover:* classes to data-[state=open]:* while menu is open. Default: true */
-  autoMirrorHoverToOpen?: boolean
+interface DropdownMenuTriggerProps extends Omit<React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Trigger>, 'className'> {
+  /** Auto-mirror hover:* classes to data-popup-open:* while menu is open. Default: true */
+  className?: string
+    autoMirrorHoverToOpen?: boolean
+    asChild?: boolean
 }
 
 const DropdownMenuTrigger = React.forwardRef<
-  React.ComponentRef<typeof DropdownMenuPrimitive.Trigger>,
+  HTMLButtonElement,
   DropdownMenuTriggerProps
 >(({ className, autoMirrorHoverToOpen = true, asChild, children, ...props }, ref) => {
   const triggerClassName = autoMirrorHoverToOpen ? mirrorHoverToOpenStateClasses(className) : className
@@ -70,25 +74,19 @@ const DropdownMenuTrigger = React.forwardRef<
     return (
       <DropdownMenuPrimitive.Trigger
         ref={ref}
-        asChild
+        render={React.cloneElement(children as React.ReactElement<{ className?: string }>, { className: mergedChildClassName })}
         {...props}
-      >
-        {React.cloneElement(children as React.ReactElement<{ className?: string }>, {
-          className: mergedChildClassName,
-        })}
-      </DropdownMenuPrimitive.Trigger>
+      />
     )
   }
 
   return (
     <DropdownMenuPrimitive.Trigger
       ref={ref}
-      asChild={asChild}
+      {...overlayRender(asChild, children)}
       className={triggerClassName}
       {...props}
-    >
-      {children}
-    </DropdownMenuPrimitive.Trigger>
+    />
   )
 })
 DropdownMenuTrigger.displayName = 'DropdownMenuTrigger'
@@ -98,31 +96,32 @@ export { DropdownMenu, DropdownMenuTrigger, DropdownMenuSub }
 // ── Content ──────────────────────────────────────────────────────────────────
 
 interface StyledDropdownMenuContentProps
-  extends React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content> {
+  extends React.ComponentPropsWithoutRef<typeof MenuPopup> {
+  onCloseAutoFocus?: (event: Event) => void
   minWidth?: string
   /** Force light mode instead of dark */
   light?: boolean
 }
 
 export const StyledDropdownMenuContent = React.forwardRef<
-  React.ComponentRef<typeof DropdownMenuPrimitive.Content>,
+  React.ComponentRef<typeof MenuPopup>,
   StyledDropdownMenuContentProps
->(({ className, minWidth = 'min-w-40', light = false, sideOffset = 4, style, children, ...props }, ref) => {
-  const layer = usePortalLayer('dropdown', className)
+>(({ className, minWidth = 'min-w-40', light = false, sideOffset = 4, style, children, onCloseAutoFocus, ...props }, ref) => {
+
   return (
-  <DropdownMenuPrimitive.Portal>
-    <DropdownMenuPrimitive.Content
+    <MenuPopup
       ref={ref}
+      finalFocus={onCloseAutoFocus && popupFocus(onCloseAutoFocus)}
       sideOffset={sideOffset}
-      style={{ zIndex: layer, ...style }}
+      style={style}
       className={cn(
         // shadcn base layer
         'craft-popover popover-styled motion-surface overflow-x-hidden overflow-y-auto p-1 z-dropdown',
-        'max-h-(--radix-dropdown-menu-content-available-height)',
-        'origin-(--radix-dropdown-menu-content-transform-origin)',
-        'data-[state=open]:animate-in data-[state=closed]:animate-out',
-        'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
-        'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
+        'max-h-(--available-height)',
+        'origin-(--transform-origin)',
+        'data-[starting-style]:opacity-0 data-[ending-style]:opacity-0',
+        '',
+        '',
         'data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2',
         'data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
         // styled additions
@@ -131,24 +130,26 @@ export const StyledDropdownMenuContent = React.forwardRef<
         className,
       )}
       {...props}
-    ><PortalStackProvider layer={String(style?.zIndex ?? layer)}>{children}</PortalStackProvider></DropdownMenuPrimitive.Content>
-  </DropdownMenuPrimitive.Portal>
+    >{children}</MenuPopup>
   )
 })
 StyledDropdownMenuContent.displayName = 'StyledDropdownMenuContent'
 
 // ── Item ─────────────────────────────────────────────────────────────────────
 
+type LegacyItemProps = Omit<React.ComponentProps<typeof DropdownMenuPrimitive.Item>, 'className' | 'onSelect'> & { className?: string; onSelect?: (event: Event) => void }
+
 interface StyledDropdownMenuItemProps
-  extends React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Item> {
+  extends LegacyItemProps {
   variant?: 'default' | 'destructive'
 }
 
 export const StyledDropdownMenuItem = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.Item>,
   StyledDropdownMenuItemProps
->(({ className, variant = 'default', ...props }, ref) => (
+>(({ className, variant = 'default', onClick, onSelect, ...props }, ref) => (
   <DropdownMenuPrimitive.Item
+      onClick={menuItemClick(onClick, onSelect)}
     ref={ref}
     className={cn(
       // shadcn base layer
@@ -183,10 +184,10 @@ StyledDropdownMenuSeparator.displayName = 'StyledDropdownMenuSeparator'
 // ── Label ────────────────────────────────────────────────────────────────────
 
 export const StyledDropdownMenuLabel = React.forwardRef<
-  React.ComponentRef<typeof DropdownMenuPrimitive.Label>,
-  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Label>
+  React.ComponentRef<typeof DropdownMenuPrimitive.GroupLabel>,
+  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.GroupLabel>
 >(({ className, ...props }, ref) => (
-  <DropdownMenuPrimitive.Label
+  <DropdownMenuPrimitive.GroupLabel
     ref={ref}
     className={cn('px-2 py-1.5 text-micro font-medium text-text-tertiary', className)}
     {...props}
@@ -197,15 +198,15 @@ StyledDropdownMenuLabel.displayName = 'StyledDropdownMenuLabel'
 // ── Sub-menu trigger ─────────────────────────────────────────────────────────
 
 export const StyledDropdownMenuSubTrigger = React.forwardRef<
-  React.ComponentRef<typeof DropdownMenuPrimitive.SubTrigger>,
-  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubTrigger>
+  React.ComponentRef<typeof DropdownMenuPrimitive.SubmenuTrigger>,
+  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubmenuTrigger>
 >(({ className, children, ...props }, ref) => (
-  <DropdownMenuPrimitive.SubTrigger
+  <DropdownMenuPrimitive.SubmenuTrigger
     ref={ref}
     className={cn(
       'craft-menu-item relative flex cursor-default items-center gap-2 px-2 py-1.5 text-body outline-hidden select-none',
       '[&_svg]:pointer-events-none [&_svg]:shrink-0',
-      'pr-1.5 rounded-sm hover:bg-foreground/10 focus:bg-foreground/10 data-[state=open]:bg-foreground/10',
+      'pr-1.5 rounded-sm hover:bg-foreground/10 focus:bg-foreground/10 data-popup-open:bg-foreground/10',
       '[&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:shrink-0',
       className,
     )}
@@ -213,40 +214,39 @@ export const StyledDropdownMenuSubTrigger = React.forwardRef<
   >
     {children}
     <ChevronRightIcon className="ml-auto size-4" />
-  </DropdownMenuPrimitive.SubTrigger>
+  </DropdownMenuPrimitive.SubmenuTrigger>
 ))
 StyledDropdownMenuSubTrigger.displayName = 'StyledDropdownMenuSubTrigger'
 
 // ── Sub-menu content ─────────────────────────────────────────────────────────
 
 interface StyledDropdownMenuSubContentProps
-  extends React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubContent> {
+  extends React.ComponentPropsWithoutRef<typeof MenuPopup> {
   minWidth?: string
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 export const StyledDropdownMenuSubContent = React.forwardRef<
-  React.ComponentRef<typeof DropdownMenuPrimitive.SubContent>,
+  React.ComponentRef<typeof MenuPopup>,
   StyledDropdownMenuSubContentProps
 >(({ className, minWidth = 'min-w-36', sideOffset = -4, style, children, ...props }, ref) => {
-  const layer = usePortalLayer('dropdown', className)
+
   return (
-  <DropdownMenuPrimitive.Portal>
-    <DropdownMenuPrimitive.SubContent
+    <MenuPopup
       ref={ref}
       sideOffset={sideOffset}
-      style={{ zIndex: layer, ...style }}
+      style={style}
       className={cn(
         'craft-popover popover-styled motion-surface w-fit font-sans whitespace-nowrap text-meta flex flex-col gap-0.5 z-dropdown overflow-x-hidden overflow-y-auto p-1',
-        'max-h-(--radix-dropdown-menu-content-available-height)',
-        'data-[state=open]:animate-in data-[state=closed]:animate-out',
-        'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
-        'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
+        'max-h-(--available-height)',
+        'data-[starting-style]:opacity-0 data-[ending-style]:opacity-0',
+        '',
+        '',
         minWidth,
         className,
       )}
       {...props}
-    ><PortalStackProvider layer={String(style?.zIndex ?? layer)}>{children}</PortalStackProvider></DropdownMenuPrimitive.SubContent>
-  </DropdownMenuPrimitive.Portal>
+    >{children}</MenuPopup>
   )
 })
 StyledDropdownMenuSubContent.displayName = 'StyledDropdownMenuSubContent'

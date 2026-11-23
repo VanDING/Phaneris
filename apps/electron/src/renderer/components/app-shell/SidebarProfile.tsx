@@ -60,7 +60,7 @@ export function SidebarProfile({ isCollapsed = false, open, onOpenChange, onOpen
         <div
           data-state={open ? 'open' : 'closed'}
           data-collapsed={isCollapsed || undefined}
-          className="sidebar-profile relative min-w-0 rounded-md hover:bg-sidebar-hover focus-within:bg-sidebar-hover data-[state=open]:bg-sidebar-hover"
+          className="sidebar-profile relative min-w-0 rounded-md hover:bg-sidebar-hover focus-within:bg-sidebar-hover data-[state=open]:bg-sidebar-hover data-popup-open:bg-sidebar-hover"
         >
           <PopoverTrigger asChild>
             <button
@@ -82,7 +82,7 @@ export function SidebarProfile({ isCollapsed = false, open, onOpenChange, onOpen
             aria-label={t('settings.preferences.title')}
             onKeyDown={(event) => event.stopPropagation()}
             style={isCollapsed ? { width: 220 } : undefined}
-            className="isolate w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-16px)] max-h-[var(--radix-popover-content-available-height)] overflow-x-hidden overflow-y-auto rounded-2xl bg-popover p-0 ring-1 ring-foreground/5"
+            className="isolate w-[var(--anchor-width)] max-w-[calc(100vw-16px)] max-h-[var(--available-height)] overflow-x-hidden overflow-y-auto rounded-2xl bg-popover p-0 ring-1 ring-foreground/5"
           >
             <div
               aria-hidden="true"

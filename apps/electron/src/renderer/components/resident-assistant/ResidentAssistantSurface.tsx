@@ -1,5 +1,5 @@
 import * as React from 'react'
-import * as DialogPrimitive from '@radix-ui/react-dialog'
+import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { AnimatePresence, motion } from 'motion/react'
 import { useAtom, useAtomValue, useStore } from 'jotai'
 import { useTranslation } from 'react-i18next'
@@ -80,28 +80,29 @@ export function ResidentAssistantSurface() {
   const inset = parent.isCompactMode ? 0 : PANEL_EDGE_INSET
   const expandedClip = `inset(0px 0px 0px 0px round ${rootStyle.getPropertyValue('--shape-xl').trim()})`
   const clip = `inset(0px ${Math.max(0, window.innerWidth - inset - origin.left - origin.width)}px ${Math.max(0, window.innerHeight - topbarHeight - inset - origin.height)}px ${Math.max(0, origin.left - inset)}px round 8px)`
-  return <DialogPrimitive.Root modal={false} open={open} onOpenChange={next => { if (!next) close() }}>
-    <DialogPrimitive.Portal forceMount>
+  return <DialogPrimitive.Root modal={false} disablePointerDismissal open={open} onOpenChange={(next, details) => {
+    if (next) return
+    if (details.reason === "escape-key" && panelOpen) {
+      details.cancel()
+      const workspaceId = presentation.workspaceId
+      store.set(residentTaskPanelsAtom, current => ({ ...current, [workspaceId]: { ...current[workspaceId], open: false } }))
+    } else close()
+  }}>
+    <DialogPrimitive.Portal keepMounted>
       <AnimatePresence onExitComplete={() => setPresentation(current => current && !current.open ? { ...current, closing: false } : current)}>
-        {open && <DialogPrimitive.Content forceMount asChild aria-describedby={undefined}
-          onEscapeKeyDown={event => {
-            if (!panelOpen) return
-            event.preventDefault()
-            const workspaceId = presentation.workspaceId
-            store.set(residentTaskPanelsAtom, current => ({ ...current, [workspaceId]: { ...current[workspaceId], open: false } }))
-          }}
-          onOpenAutoFocus={event => event.preventDefault()}
-          onCloseAutoFocus={event => {
-            event.preventDefault()
+        {open && <DialogPrimitive.Popup aria-describedby={undefined} initialFocus={false}
+          finalFocus={() => {
             if (store.get(residentNavigationAtom)?.returnFocus) store.set(residentReturnFocusAtom, value => value + 1)
-          }} onInteractOutside={event => event.preventDefault()}>
-          <motion.section ref={surface} key={`${presentation.workspaceId}:${presentation.sessionId}`} id="resident-assistant-surface" className="resident-surface"
+            return false
+          }}
+          render={<motion.section ref={surface} key={`${presentation.workspaceId}:${presentation.sessionId}`} id="resident-assistant-surface" className="resident-surface"
             data-testid="resident-assistant-surface" data-resident-route={presentation.route} data-shell-platform={isWebUI ? 'browser' : isMac ? 'macos' : isWindows ? 'windows' : 'linux'}
             style={{ zIndex: layer, '--resident-surface-inset': `${inset}px` } as React.CSSProperties}
             initial={{ clipPath: clip, opacity: 0 }} animate={{ clipPath: expandedClip, opacity: 1 }}
             exit={{ clipPath: clip, opacity: 0, transition: { clipPath: { duration: reduce ? 0 : 0.32, ease: [0.32, 0.72, 0, 1] }, opacity: { duration: reduce ? 0 : 0.1, delay: reduce ? 0 : 0.22 } } }}
-            transition={{ clipPath: { duration: reduce ? 0 : 0.44, ease: [0.16, 1, 0.3, 1] }, opacity: { duration: reduce ? 0 : 0.1 } }}>
-            <DialogPrimitive.Title asChild><span className="sr-only">Phaneris</span></DialogPrimitive.Title>
+            transition={{ clipPath: { duration: reduce ? 0 : 0.44, ease: [0.16, 1, 0.3, 1] }, opacity: { duration: reduce ? 0 : 0.1 } }} />}
+        >
+            <DialogPrimitive.Title className="sr-only">Phaneris</DialogPrimitive.Title>
             <PortalStackProvider layer={layer}>
                 <StoplightProvider value={false}>
                   <AppShellProvider value={context}>
@@ -111,8 +112,7 @@ export function ResidentAssistantSurface() {
                   </AppShellProvider>
                 </StoplightProvider>
             </PortalStackProvider>
-          </motion.section>
-        </DialogPrimitive.Content>}
+          </DialogPrimitive.Popup>}
       </AnimatePresence>
     </DialogPrimitive.Portal>
   </DialogPrimitive.Root>

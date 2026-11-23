@@ -8,7 +8,7 @@ interface TableProps extends React.ComponentProps<'table'> {
 
 function Table({ className, noWrapper, ...props }: TableProps) {
   const table = (
-    <table
+    <table data-slot="table"
       className={cn('w-full caption-bottom text-body border-separate border-spacing-0', className)}
       {...props}
     />
@@ -19,7 +19,7 @@ function Table({ className, noWrapper, ...props }: TableProps) {
   }
 
   return (
-    <div className="relative w-full overflow-x-auto">
+    <div data-slot="table-container" className="relative w-full overflow-x-auto">
       {table}
     </div>
   )
@@ -27,8 +27,8 @@ function Table({ className, noWrapper, ...props }: TableProps) {
 
 function TableHeader({ className, ...props }: React.ComponentProps<'thead'>) {
   return (
-    <thead
-      className={cn('', className)}
+    <thead data-slot="table-header"
+      className={className}
       {...props}
     />
   )
@@ -36,7 +36,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<'thead'>) {
 
 function TableBody({ className, ...props }: React.ComponentProps<'tbody'>) {
   return (
-    <tbody
+    <tbody data-slot="table-body"
       className={cn('[&_tr:last-child]:border-0', className)}
       {...props}
     />
@@ -45,7 +45,7 @@ function TableBody({ className, ...props }: React.ComponentProps<'tbody'>) {
 
 function TableFooter({ className, ...props }: React.ComponentProps<'tfoot'>) {
   return (
-    <tfoot
+    <tfoot data-slot="table-footer"
       className={cn(
         'bg-muted/50 border-t font-medium [&>tr]:last:border-b-0',
         className
@@ -57,7 +57,7 @@ function TableFooter({ className, ...props }: React.ComponentProps<'tfoot'>) {
 
 function TableRow({ className, ...props }: React.ComponentProps<'tr'>) {
   return (
-    <tr
+    <tr data-slot="table-row"
       className={cn(
         'transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted',
         className
@@ -70,7 +70,7 @@ function TableRow({ className, ...props }: React.ComponentProps<'tr'>) {
 function TableHead({ className, ...props }: React.ComponentProps<'th'>) {
   // Use bg-card for sticky headers - it's always opaque unlike bg-background which may have transparency in scenic mode
   return (
-    <th
+    <th data-slot="table-head"
       className={cn(
         'relative p-1.5 text-left align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0 sticky top-0 z-component-chrome shadow-bottom-border bg-card',
         className
@@ -82,7 +82,7 @@ function TableHead({ className, ...props }: React.ComponentProps<'th'>) {
 
 function TableCell({ className, ...props }: React.ComponentProps<'td'>) {
   return (
-    <td
+    <td data-slot="table-cell"
       className={cn(
         'p-1.5 align-middle [&:has([role=checkbox])]:pr-0 shadow-bottom-border-thin',
         className
@@ -94,7 +94,7 @@ function TableCell({ className, ...props }: React.ComponentProps<'td'>) {
 
 function TableCaption({ className, ...props }: React.ComponentProps<'caption'>) {
   return (
-    <caption
+    <caption data-slot="table-caption"
       className={cn('mt-4 text-body text-muted-foreground', className)}
       {...props}
     />

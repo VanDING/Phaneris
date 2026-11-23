@@ -4,7 +4,7 @@ import { useState, useCallback, useRef } from "react"
 import { Check, FolderPlus, ExternalLink, ChevronDown, Cloud, CloudOff, Trash2 } from "lucide-react"
 import { AnimatePresence } from "motion/react"
 import { useSetAtom } from "jotai"
-import { toast } from "sonner"
+import { toast } from '@phaneris/ui/ui/toast'
 
 import { cn } from "@/lib/utils"
 import { fullscreenOverlayOpenAtom } from "@/atoms/overlay"
@@ -195,7 +195,7 @@ export function WorkspaceSwitcher({
             <button
               type="button"
               data-workspace-switcher="topbar"
-              className="craft-control header-icon-btn titlebar-no-drag ml-1 flex-1 min-w-0 flex items-center justify-start gap-0.5 h-control-md px-3 rounded-shape-lg border border-foreground/6 text-body text-text-secondary hover:bg-foreground/5 hover:text-foreground transition-colors cursor-pointer data-[state=open]:bg-foreground/5 data-[state=open]:text-foreground"
+              className="craft-control header-icon-btn titlebar-no-drag ml-1 flex-1 min-w-0 flex items-center justify-start gap-0.5 h-control-md px-3 rounded-shape-lg border border-foreground/6 text-body text-text-secondary hover:bg-foreground/5 hover:text-foreground transition-colors cursor-pointer data-popup-open:bg-foreground/5 data-popup-open:text-foreground"
               // The visible text is the workspace name, so a name of just
               // "选择 Workspace" hid which workspace you were in — the one thing
               // this control exists to tell you (label-content-name-mismatch, 29x).
@@ -227,7 +227,7 @@ export function WorkspaceSwitcher({
             <button
               className={cn(
                 "craft-control flex items-center gap-1 w-full min-w-0 justify-start px-2 py-1.5 rounded-md",
-                "text-foreground hover:bg-foreground/5 data-[state=open]:bg-foreground/5 transition-colors duration-150",
+                "text-foreground hover:bg-foreground/5 data-popup-open:bg-foreground/5 transition-colors duration-150",
                 "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                 isCollapsed && "h-9 w-9 shrink-0 justify-center p-0"
               )}

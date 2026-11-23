@@ -22,7 +22,7 @@ import { DataTableOverlay } from '@phaneris/ui'
 import { LabelIcon } from '@/components/ui/label-icon'
 import { cn } from '@/lib/utils'
 import { useTheme } from '@/hooks/useTheme'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import type { LabelConfig, AutoLabelRule } from '@phaneris/shared/labels'
 import { isSemanticAutoLabelRule, DEFAULT_SEMANTIC_RULE_THRESHOLD } from '@phaneris/shared/labels'
 

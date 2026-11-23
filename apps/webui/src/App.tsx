@@ -17,7 +17,7 @@ import { createClientPlatform, initializeClient } from '@/platform/client'
 import { Button, Center, Cluster, Stack } from '@phaneris/ui'
 import { ThemeProvider } from '@/context/ThemeContext'
 import { windowWorkspaceIdAtom } from '@/atoms/sessions'
-import { Toaster } from '@/components/ui/sonner'
+import { Toaster } from '@phaneris/ui/ui/toast'
 import { StartupBoundary } from '@/components/SplashScreen'
 
 // Lazy-load the Electron App after window.electronAPI is set up.

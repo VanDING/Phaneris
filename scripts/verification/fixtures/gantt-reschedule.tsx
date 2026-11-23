@@ -8,7 +8,7 @@ import { GanttView } from '@/components/app-shell/kanban/GanttView'
 import { AppShellProvider } from '@/context/AppShellContext'
 import { NavigationContext } from '@/context/NavigationContext'
 import { TooltipProvider } from '@phaneris/ui'
-import { Toaster } from 'sonner'
+import { Toaster } from '@phaneris/ui/ui/toast'
 import '@/index.css'
 
 const i18n = createInstance(); await i18n.init({ lng: 'en', keySeparator: false, resources: { en: { translation: en } } })

@@ -27,7 +27,7 @@ import {
 import { useFileTreeExpansion, useSessionFileTree } from '@/lib/use-session-file-tree'
 import { getPathBasename } from '@/lib/platform'
 import { getClientPlatform } from '@/platform/client'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 
 const TREE_ICON_CLASS = 'h-3.5 w-3.5 text-muted-foreground'
 

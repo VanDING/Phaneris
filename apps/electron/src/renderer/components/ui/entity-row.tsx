@@ -459,7 +459,7 @@ export function EntityRow({
                 <button
                   type="button"
                   onClick={() => setCompactMenuOpen(true)}
-                  className="craft-icon-button craft-row-actions inline-flex size-7 items-center justify-center hover:bg-foreground/10 data-[state=open]:bg-foreground/10 cursor-pointer"
+                  className="craft-icon-button craft-row-actions inline-flex size-7 items-center justify-center hover:bg-foreground/10 data-popup-open:bg-foreground/10 cursor-pointer"
                   aria-label={t('common.moreActions')}
                   aria-haspopup="dialog"
                   aria-expanded={compactMenuOpen}
@@ -469,7 +469,7 @@ export function EntityRow({
               ) : (
                 <DropdownMenu modal={true} open={menuOpen} onOpenChange={setMenuOpen}>
                   <DropdownMenuTrigger asChild>
-                    <button type="button" aria-label={t('common.moreActions')} className="craft-icon-button craft-row-actions inline-flex size-7 items-center justify-center hover:bg-foreground/10 data-[state=open]:bg-foreground/10 cursor-pointer">
+                    <button type="button" aria-label={t('common.moreActions')} className="craft-icon-button craft-row-actions inline-flex size-7 items-center justify-center hover:bg-foreground/10 data-popup-open:bg-foreground/10 cursor-pointer">
                       <MoreHorizontal className="h-4 w-4 text-text-secondary" />
                     </button>
                   </DropdownMenuTrigger>

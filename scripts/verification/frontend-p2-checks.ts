@@ -74,8 +74,8 @@ export async function verifyFrontendP2({ browser, url, directory, check, samples
         await copy.locator('.lucide-copy').waitFor({ timeout: 2_000 })
       })
       const targets = [
-        ['settings', '[data-testid="p2-settings"] [data-radix-scroll-area-viewport]', 28, 28],
-        ['list', '[data-testid="p2-list"] [data-radix-scroll-area-viewport]', 16, 0],
+        ['settings', '[data-testid="p2-settings"] [data-slot="scroll-area-viewport"]', 28, 28],
+        ['list', '[data-testid="p2-list"] [data-slot="scroll-area-viewport"]', 16, 0],
         ['sidebar', '[data-testid="p2-sidebar"]', 0, 28],
       ] as const
       for (const reduced of [false, true]) {

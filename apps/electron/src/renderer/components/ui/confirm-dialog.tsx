@@ -1,6 +1,6 @@
+import { AlertDialog } from "@base-ui/react/alert-dialog"
 import { useTranslation } from "react-i18next"
 import {
-  Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -65,10 +65,10 @@ export function ConfirmDialog({
 
   // Register with the modal registry so Cmd+W / the window X close this dialog
   // before they reach the panels or the window itself.
-  useRegisterModal(open, () => onOpenChange(false))
+  useRegisterModal(open, () => { if (!busy) onOpenChange(false) })
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
+    <AlertDialog.Root open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
       <DialogContent className="sm:max-w-md" showCloseButton={!busy}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -88,6 +88,6 @@ export function ConfirmDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
-    </Dialog>
+    </AlertDialog.Root>
   )
 }

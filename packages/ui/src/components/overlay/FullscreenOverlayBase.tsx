@@ -20,7 +20,7 @@
  *   Content padding clears the header at rest so nothing is clipped initially.
  *
  * Layout:
- *   Dialog.Content (fixed inset-0, relative)
+ *   Dialog.Popup (fixed inset-0, relative)
  *   ├── Masked area (absolute inset-0, CSS mask gradient)
  *   │   └── Scroll container (h-full, overflow-y-auto, paddingTop = header + fade)
  *   │       └── {error banner}
@@ -31,7 +31,7 @@
  */
 
 import { useEffect, useRef, type ReactNode } from 'react'
-import * as Dialog from '@radix-ui/react-dialog'
+import { Dialog } from '@base-ui/react/dialog'
 import { usePlatform } from '../../context/PlatformContext'
 import { PortalStackProvider, usePortalLayer } from '../../context/PortalStackContext'
 import { cn } from '../../lib/utils'
@@ -122,7 +122,7 @@ export function FullscreenOverlayBase({
 
     return bridge.registerLayer({
       id: overlayIdRef.current,
-      type: 'radix-dialog',
+      type: 'dialog',
       priority: 100,
       close: onClose,
     })
@@ -142,26 +142,27 @@ export function FullscreenOverlayBase({
   const contentPaddingTop = hasHeader ? HEADER_HEIGHT + FADE_SIZE : FADE_SIZE
 
   return (
-    <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
+    <Dialog.Root open={isOpen} onOpenChange={(open, details) => {
+      if (open) return
+      if (details.reason === "escape-key" && handleFullscreenEscapeWithStack()) {
+        details.cancel()
+        details.event.stopPropagation()
+        return
+      }
+      onClose()
+    }}>
       <Dialog.Portal>
-        <Dialog.Content
+        <Dialog.Popup
           className={cn(
             'fixed inset-0 overflow-hidden outline-none',
             'bg-foreground-3 fullscreen-overlay-background',
             className
           )}
           style={{ zIndex: layer }}
-          onOpenAutoFocus={(e) => e.preventDefault()}
-          onEscapeKeyDown={(event) => {
-            const handled = handleFullscreenEscapeWithStack()
-            if (!handled) return
-
-            event.preventDefault()
-            event.stopPropagation()
-          }}
+          initialFocus={false}
         >
           <PortalStackProvider layer={layer}>
-          {/* Visually hidden title for accessibility - required by Radix Dialog */}
+          {/* Visually hidden title for accessibility - names the dialog */}
           <Dialog.Title className="sr-only">{accessibleTitle}</Dialog.Title>
 
           {/* Full-viewport masked scroll area — covers the entire dialog including behind the header.
@@ -215,7 +216,7 @@ export function FullscreenOverlayBase({
             </div>
           )}
           </PortalStackProvider>
-        </Dialog.Content>
+        </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
   )

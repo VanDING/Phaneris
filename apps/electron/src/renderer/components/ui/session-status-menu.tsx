@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
-import { Command as CommandPrimitive } from 'cmdk'
+import { Command, CommandInput, CommandItem, CommandList, CommandEmpty } from '@/components/ui/command'
 import { Archive, ArchiveRestore, Ban } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
@@ -19,7 +19,7 @@ export { type SessionStatusId, type SessionStatus, getStateIcon, getStateColor }
 // ============================================================================
 
 const MENU_CONTAINER_STYLE = 'min-w-[180px] overflow-hidden rounded-shape-lg bg-background text-foreground shadow-modal-small'
-const MENU_LIST_STYLE = 'max-h-[240px] overflow-y-auto p-1 [&_[cmdk-list-sizer]]:space-y-px'
+const MENU_LIST_STYLE = 'max-h-[240px] overflow-y-auto p-1 space-y-px'
 const MENU_ITEM_STYLE = 'flex cursor-pointer select-none items-center gap-3 rounded-shape-md px-3 py-1.5 text-body'
 
 // ============================================================================
@@ -85,85 +85,87 @@ export function SessionStatusMenu({
     return () => clearTimeout(timer)
   }, [])
 
-  // Find default value - prefer active state, otherwise first item
-  const defaultValue = activeState || states[0]?.id
+  const matchingStates = states.filter(state => state.label.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()))
+  const canClear = !filter && !!onClear
+  const canChangeArchive = !filter && !!(isArchived ? onUnarchive : onArchive)
+  const archiveCommand = isArchived ? 'unarchive' : 'archive'
+  const items = [
+    ...matchingStates.map(state => state.id),
+    ...(canClear ? ['clear-status'] : []),
+    ...(canChangeArchive ? [archiveCommand] : []),
+  ]
 
   return (
-    <CommandPrimitive
-      className={cn(MENU_CONTAINER_STYLE, className)}
-      defaultValue={defaultValue}
-    >
+    <Command value={filter} onValueChange={setFilter} items={items} className={cn(MENU_CONTAINER_STYLE, className)}>
       <div className="border-b border-border/50 px-3 py-2">
-        <CommandPrimitive.Input
+        <CommandInput
           ref={inputRef}
-          value={filter}
-          onValueChange={setFilter}
           placeholder={t("status.filterStatuses")}
           className="w-full bg-transparent text-body outline-none placeholder:text-text-secondary"
         />
       </div>
-      <CommandPrimitive.List className={MENU_LIST_STYLE}>
-        <CommandPrimitive.Empty className="py-3 text-center text-body text-muted-foreground">
+      <CommandList className={MENU_LIST_STYLE}>
+        {items.length === 0 && <CommandEmpty className="py-3 text-center text-body text-muted-foreground">
           No status found
-        </CommandPrimitive.Empty>
-        {states.map((state) => {
+        </CommandEmpty>}
+        {matchingStates.map((state) => {
           const isActive = activeState === state.id
           return (
-            <CommandPrimitive.Item
+            <CommandItem
               key={state.id}
-              value={state.label}
-              onSelect={() => onSelect(state.id)}
+              value={state.id}
+              onClick={() => onSelect(state.id)}
               className={cn(
                 MENU_ITEM_STYLE,
                 'outline-none',
-                isActive ? 'bg-foreground/7' : 'data-[selected=true]:bg-foreground/3'
+                isActive ? 'bg-foreground/7' : 'data-highlighted:bg-foreground/3'
               )}
             >
               <StateItemContent state={state} />
-            </CommandPrimitive.Item>
+            </CommandItem>
           )
         })}
         {/* Clear item - only shown when handler provided and no filter active */}
-        {!filter && onClear && (
+        {canClear && (
           <>
             <div className="border-t border-border/50 mx-2 my-1" />
-            <CommandPrimitive.Item
+            <CommandItem
               value="clear-status"
-              onSelect={() => onClear()}
+              onClick={onClear}
               className={cn(
                 MENU_ITEM_STYLE,
                 'outline-none',
-                !activeState ? 'bg-foreground/7' : 'data-[selected=true]:bg-foreground/3'
+                !activeState ? 'bg-foreground/7' : 'data-highlighted:bg-foreground/3'
               )}
             >
               <span className="shrink-0 flex items-center opacity-60">
                 <Ban className="w-3.5 h-3.5" />
               </span>
               <div className="flex-1 min-w-0">{clearLabel ?? 'Clear'}</div>
-            </CommandPrimitive.Item>
+            </CommandItem>
           </>
         )}
         {/* Archive/Unarchive item - only shown when handler provided and no filter active */}
-        {!filter && (isArchived ? onUnarchive : onArchive) && (
+        {canChangeArchive && (
           <>
             <div className="border-t border-border/50 mx-2 my-1" />
-            <CommandPrimitive.Item
-              value={isArchived ? "unarchive" : "archive"}
-              onSelect={() => isArchived ? onUnarchive?.() : onArchive?.()}
+            <CommandItem
+              value={archiveCommand}
+              onClick={() => isArchived ? onUnarchive?.() : onArchive?.()}
               className={cn(
                 MENU_ITEM_STYLE,
                 'outline-none',
-                'data-[selected=true]:bg-foreground/3'
+                'data-highlighted:bg-foreground/3'
               )}
             >
               <span className="shrink-0 flex items-center opacity-60">
                 {isArchived ? <ArchiveRestore className="w-3.5 h-3.5" /> : <Archive className="w-3.5 h-3.5" />}
               </span>
               <div className="flex-1 min-w-0">{isArchived ? 'Unarchive' : 'Archive'}</div>
-            </CommandPrimitive.Item>
+            </CommandItem>
           </>
         )}
-      </CommandPrimitive.List>
-    </CommandPrimitive>
+      </CommandList>
+    </Command>
   )
 }

@@ -543,7 +543,7 @@ export function MarkdownDatatableBlock({ code, className }: MarkdownDatatableBlo
         <button
           className={cn('craft-row-actions motion-interactive p-1 rounded-shape-md transition-[color,background-color,box-shadow,opacity,transform] select-none',
             'bg-background shadow-minimal',
-            'data-[state=open]:opacity-100',
+            'data-popup-open:opacity-100',
             hasActiveControls
               ? 'opacity-100 bg-accent/5 text-accent shadow-tinted'
               : alwaysVisible

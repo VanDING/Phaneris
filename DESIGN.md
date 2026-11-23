@@ -243,7 +243,7 @@ Rules:
   dialog the user just opened from a page that just loaded, which is why the
   rule exists. A surface that takes focus does it through
   `useInitialFocus()` (`@phaneris/ui`): a stable callback ref that focuses on
-  the next frame, so it wins its race with a Radix focus scope deterministically
+  the next frame, so it wins its race with the floating surface’s focus scope deterministically
   instead of stealing focus at mount. Policy: a surface the user opened may take
   focus and returns it to the trigger on close; nothing on initial load takes
   focus; a list field opts in with `useInitialFocus(index === 0)`.
@@ -282,6 +282,15 @@ Rules:
   found three times over.
 - An icon that carries state also carries `aria-label` and a tooltip; an icon
   that decorates adjacent text is `aria-hidden`.
+
+## Component composition
+
+Phaneris uses COSS UI composition patterns on Base UI. Keep the typography,
+control sizes, and semantic colors defined in this file. Use a trigger with
+`render` for composition and put portal positioning and focus on the primitive
+that owns the popup. The shared portal stack assigns nested layer order across
+Electron and WebUI. Product behavior such as command filtering, editor selection,
+and sticky table headers stays with the corresponding feature.
 
 ## Tooltips
 
@@ -454,7 +463,7 @@ contract, `text-` + a Tailwind scale word is drift.
   scroll container fades at the top and bottom.
 - **Composite fields** — `.craft-field-shell` around icon + input + action; the
   shell owns the focus ring and the inner control drops its own.
-- **Toasts** — Sonner, themed; never a bespoke banner for a transient result.
+- **Toasts** — Base UI Toast, themed, for transient results.
 - **Panel chrome** — one chrome row per panel, ≤75px from the panel top to its
   content. Filters share the view-tab row; a second bar has to earn its height.
 

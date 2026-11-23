@@ -15,7 +15,7 @@ import { SourceMenu } from '@/components/app-shell/SourceMenu'
 import { cn } from '@/lib/utils'
 import { routes, navigate } from '@/lib/navigate'
 import { useNavigation } from '@/context/NavigationContext'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import {
   Info_Page,
   Info_Section,

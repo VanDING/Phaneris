@@ -31,7 +31,7 @@ import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
 import { PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER } from '@phaneris/shared/agent/mode-types'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { SourceAvatar } from '@/components/ui/source-avatar'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 
 import {
   SettingsSection,

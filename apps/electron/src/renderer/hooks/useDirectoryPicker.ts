@@ -2,7 +2,7 @@ import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RPC_CHANNELS } from '@phaneris/shared/protocol'
 import { useTransportConnectionState } from './useTransportConnectionState'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 
 type ServerBrowserMode = 'browse' | 'manual'
 

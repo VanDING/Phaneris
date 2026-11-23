@@ -234,7 +234,7 @@ await verificationWorkflow('session-image-sharing', async run => {
       assert.equal(await page.getByRole('button', { name: '横向', exact: true }).getAttribute('aria-pressed'), 'true')
     })
     await check('SI10b-flat-narrow-settings', async () => {
-      await page.waitForFunction(() => !document.querySelector('[data-sonner-toast]'))
+      await page.waitForFunction(() => !document.querySelector('[data-slot="toast"]'))
       await page.setViewportSize({ width: 600, height: 900 })
       const positions = await page.locator('.share-settings').evaluate(settings => ({
         right: settings.getBoundingClientRect().right, bottom: settings.getBoundingClientRect().bottom,

@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { PanelsTopLeft, Plus, Sparkles } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import { useAtom, useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { useAppShellContext } from '@/context/AppShellContext'

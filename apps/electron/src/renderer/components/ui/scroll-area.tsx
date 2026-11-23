@@ -1,5 +1,5 @@
 import * as React from "react"
-import * as ScrollAreaPrimitive from "@radix-ui/react-scroll-area"
+import { ScrollArea as ScrollAreaPrimitive } from "@base-ui/react/scroll-area"
 import { cn } from "@/lib/utils"
 
 interface ScrollAreaProps extends React.ComponentProps<typeof ScrollAreaPrimitive.Root> {
@@ -23,7 +23,7 @@ function ScrollArea({
     const viewport = resolvedViewportRef.current
     if (!viewport || !viewportClassName) return
 
-    // Radix keeps overflow: scroll on its viewport. When content shrinks, its
+    // Base UI keeps overflow: scroll on its viewport. When content shrinks, its
     // scroll timeline can retain the previous filled frame at a zero range.
     const updateOverflow = () => {
       viewport.dataset.scrollableY = String(viewport.scrollHeight > viewport.clientHeight)
@@ -43,9 +43,10 @@ function ScrollArea({
     >
       <ScrollAreaPrimitive.Viewport
         ref={resolvedViewportRef}
+        data-slot="scroll-area-viewport"
         className={cn("h-full w-full rounded-[inherit]", viewportClassName)}
       >
-        {children}
+        <ScrollAreaPrimitive.Content className="min-w-0">{children}</ScrollAreaPrimitive.Content>
       </ScrollAreaPrimitive.Viewport>
       <ScrollBar />
       <ScrollAreaPrimitive.Corner />
@@ -57,23 +58,23 @@ function ScrollBar({
   className,
   orientation = "vertical",
   ...props
-}: React.ComponentProps<typeof ScrollAreaPrimitive.ScrollAreaScrollbar>) {
+}: React.ComponentProps<typeof ScrollAreaPrimitive.Scrollbar>) {
   return (
-    <ScrollAreaPrimitive.ScrollAreaScrollbar
+    <ScrollAreaPrimitive.Scrollbar
       data-slot="scroll-bar"
       orientation={orientation}
       className={cn(
-        "flex touch-none select-none transition-colors",
+        "absolute z-component-content flex touch-none select-none transition-colors",
         orientation === "vertical" &&
-          "h-full w-2 border-l border-l-transparent p-[1px]",
+          "inset-y-0 end-0 w-2 border-l border-l-transparent p-[1px]",
         orientation === "horizontal" &&
-          "h-2.5 flex-col border-t border-t-transparent p-[1px]",
+          "inset-x-0 bottom-0 h-2.5 flex-col border-t border-t-transparent p-[1px]",
         className
       )}
       {...props}
     >
-      <ScrollAreaPrimitive.ScrollAreaThumb className="relative flex-1 rounded-full bg-border" />
-    </ScrollAreaPrimitive.ScrollAreaScrollbar>
+      <ScrollAreaPrimitive.Thumb className="relative h-(--scroll-area-thumb-height) w-(--scroll-area-thumb-width) rounded-full bg-border" />
+    </ScrollAreaPrimitive.Scrollbar>
   )
 }
 

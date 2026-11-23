@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { AlertTriangle, ArrowLeft, Check, FolderKanban, FolderOpen, Globe2, KeyRound, MoreHorizontal, Pencil, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { useAppShellContext } from '@/context/AppShellContext'
@@ -314,7 +314,7 @@ export function PageView({ pageSlug }: PageViewProps) {
               <button
                 type="button"
                 aria-label={t('common.more')}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-foreground/5 hover:text-foreground data-[state=open]:bg-foreground/5"
+                className="craft-icon-button flex h-7 w-7 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-foreground/5 hover:text-foreground data-popup-open:bg-foreground/5"
               >
                 <MoreHorizontal className="h-4 w-4" />
               </button>

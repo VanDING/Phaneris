@@ -136,7 +136,7 @@ function SettingsItemRow({ item, isSelected, isFirst, onSelect }: SettingsItemRo
                 <button
                   type="button"
                   aria-label={t('common.moreActions')}
-                  className="craft-icon-button craft-focus rounded-md p-1.5 hover:bg-foreground/10 data-[state=open]:bg-foreground/10"
+                  className="craft-icon-button craft-focus rounded-md p-1.5 hover:bg-foreground/10 data-popup-open:bg-foreground/10"
                 >
                   <MoreHorizontal className="h-4 w-4 text-text-secondary" />
                 </button>

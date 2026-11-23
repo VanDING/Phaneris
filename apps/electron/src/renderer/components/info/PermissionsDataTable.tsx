@@ -18,7 +18,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@phaneris/ui'
 import { DataTableOverlay } from '@phaneris/ui'
 import { cn } from '@/lib/utils'
 import { useTheme } from '@/hooks/useTheme'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 
 export type PermissionAccess = 'allowed' | 'blocked'
 export type PermissionType = 'tool' | 'bash' | 'api' | 'mcp'

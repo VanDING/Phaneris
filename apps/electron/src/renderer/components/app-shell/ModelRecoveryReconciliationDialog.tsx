@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import type { ModelReconciliationDecision } from '@phaneris/shared/durable-runtime'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -65,7 +65,7 @@ export function ModelRecoveryReconciliationDialog({
           <div className="break-all rounded-md border p-2 font-mono text-meta">{modelOperationId}</div>
           <div className="grid gap-1.5">
             <Label>{t('recovery.dialog.decision')}</Label>
-            <Select value={decision} onValueChange={value => setDecision(value as ModelReconciliationDecision)} disabled={submitting}>
+            <Select items={[{ value: 'provider_not_billed', label: t('recovery.model.providerNotBilled') }, { value: 'billed_response_unavailable', label: t('recovery.model.billedUnavailable') }, { value: 'manual_abandon', label: t('recovery.decision.manual_abandon') }]} value={decision} onValueChange={value => setDecision(value as ModelReconciliationDecision)} disabled={submitting}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="provider_not_billed">{t('recovery.model.providerNotBilled')}</SelectItem>

@@ -6,7 +6,7 @@ import { setupI18n, changeAppLanguage } from '../../packages/shared/src/i18n'
 import { PermissionRequest } from '../../apps/electron/src/renderer/components/app-shell/input/structured/PermissionRequest'
 import { RtkUpdateDialog, RtkUpdatePrompt, type RtkStatusInfo } from '../../apps/electron/src/renderer/components/RtkUpdateDialog'
 import { ModalProvider } from '../../apps/electron/src/renderer/context/ModalContext'
-import { Toaster } from 'sonner'
+import { Toaster } from '@phaneris/ui/ui/toast'
 import '../../apps/electron/src/renderer/index.css'
 
 setupI18n([initReactI18next])

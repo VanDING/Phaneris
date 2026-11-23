@@ -1,10 +1,14 @@
 import * as React from "react"
-import * as SelectPrimitive from "@radix-ui/react-select"
+import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { Check, ChevronDown, ChevronUp } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { PortalStackProvider, usePortalLayer } from '@phaneris/ui/context'
 
-const Select = SelectPrimitive.Root
+function Select({ onValueChange, ...props }: Omit<SelectPrimitive.Root.Props<string>, "onValueChange"> & {
+  onValueChange?: (value: string) => void
+}) {
+  return <SelectPrimitive.Root {...props} onValueChange={(value) => { if (value !== null) onValueChange?.(value) }} />
+}
 
 const SelectGroup = SelectPrimitive.Group
 
@@ -19,15 +23,13 @@ function SelectTrigger({
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        "craft-control craft-field-input flex h-control-lg w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border px-3 py-2 text-body placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 select-none data-[state=open]:ring-1 data-[state=open]:ring-foreground/30",
+        "craft-control craft-field-input flex h-control-lg w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border shadow-xs px-3 py-2 text-body placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 select-none data-popup-open:ring-1 data-popup-open:ring-foreground/30",
         className
       )}
       {...props}
     >
       {children}
-      <SelectPrimitive.Icon asChild>
-        <ChevronDown className="size-4 opacity-50" />
-      </SelectPrimitive.Icon>
+      <SelectPrimitive.Icon render={<ChevronDown className="size-4 opacity-50" />} />
     </SelectPrimitive.Trigger>
   )
 }
@@ -35,9 +37,9 @@ function SelectTrigger({
 function SelectScrollUpButton({
   className,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.ScrollUpButton>) {
+}: React.ComponentProps<typeof SelectPrimitive.ScrollUpArrow>) {
   return (
-    <SelectPrimitive.ScrollUpButton
+    <SelectPrimitive.ScrollUpArrow
       data-slot="select-scroll-up-button"
       className={cn(
         "flex cursor-default items-center justify-center py-1",
@@ -46,16 +48,16 @@ function SelectScrollUpButton({
       {...props}
     >
       <ChevronUp className="size-4" />
-    </SelectPrimitive.ScrollUpButton>
+    </SelectPrimitive.ScrollUpArrow>
   )
 }
 
 function SelectScrollDownButton({
   className,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.ScrollDownButton>) {
+}: React.ComponentProps<typeof SelectPrimitive.ScrollDownArrow>) {
   return (
-    <SelectPrimitive.ScrollDownButton
+    <SelectPrimitive.ScrollDownArrow
       data-slot="select-scroll-down-button"
       className={cn(
         "flex cursor-default items-center justify-center py-1",
@@ -64,47 +66,36 @@ function SelectScrollDownButton({
       {...props}
     >
       <ChevronDown className="size-4" />
-    </SelectPrimitive.ScrollDownButton>
+    </SelectPrimitive.ScrollDownArrow>
   )
 }
 
 function SelectContent({
-  className,
-  children,
-  position = "popper",
-  container,
-  style,
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.Content> & { container?: HTMLElement | null }) {
-  const layer = usePortalLayer('dropdown', className)
+  className, children, container, style, side, align, sideOffset = 4, ...props
+}: Omit<React.ComponentProps<typeof SelectPrimitive.Popup>, "className" | "style"> &
+  Pick<SelectPrimitive.Positioner.Props, "side" | "align" | "sideOffset"> & {
+    container?: HTMLElement | null
+    className?: string
+    style?: React.CSSProperties
+  }) {
+  const layer = usePortalLayer("dropdown", className)
+  const zIndex = style?.zIndex ?? layer
   return (
     <SelectPrimitive.Portal container={container}>
-      <PortalStackProvider layer={layer}>
-      <SelectPrimitive.Content
-        data-slot="select-content"
-        style={{ zIndex: layer, ...style }}
-        className={cn(
-          "craft-popover popover-styled motion-surface relative z-dropdown max-h-[min(24rem,var(--radix-select-content-available-height))] min-w-[8rem] overflow-hidden data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
-          position === "popper" &&
-            "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
-          className
-        )}
-        position={position}
-        {...props}
-      >
-        <SelectScrollUpButton />
-        <SelectPrimitive.Viewport
-          className={cn(
-            "p-1",
-            position === "popper" &&
-              "h-[var(--radix-select-trigger-height)] w-full min-w-[var(--radix-select-trigger-width)]"
-          )}
+      <SelectPrimitive.Positioner side={side} align={align} sideOffset={sideOffset} alignItemWithTrigger={false} className="isolate" style={{ zIndex }}>
+        <SelectPrimitive.Popup
+          data-slot="select-content"
+          style={style}
+          className={cn("craft-popover popover-styled motion-surface relative min-w-(--anchor-width) origin-(--transform-origin) overflow-hidden outline-none transition-opacity data-[starting-style]:opacity-0 data-[ending-style]:opacity-0", className)}
+          {...props}
         >
-          {children}
-        </SelectPrimitive.Viewport>
-        <SelectScrollDownButton />
-      </SelectPrimitive.Content>
-      </PortalStackProvider>
+          <PortalStackProvider layer={String(zIndex)}>
+            <SelectScrollUpButton />
+            <SelectPrimitive.List className="max-h-[min(24rem,var(--available-height))] overflow-y-auto p-1">{children}</SelectPrimitive.List>
+            <SelectScrollDownButton />
+          </PortalStackProvider>
+        </SelectPrimitive.Popup>
+      </SelectPrimitive.Positioner>
     </SelectPrimitive.Portal>
   )
 }
@@ -112,9 +103,9 @@ function SelectContent({
 function SelectLabel({
   className,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Label>) {
+}: React.ComponentProps<typeof SelectPrimitive.GroupLabel>) {
   return (
-    <SelectPrimitive.Label
+    <SelectPrimitive.GroupLabel
       data-slot="select-label"
       className={cn("px-2 py-1.5 text-body font-semibold", className)}
       {...props}
@@ -131,7 +122,7 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "craft-menu-item relative flex w-full cursor-default select-none items-center rounded-sm py-[var(--theme-menu-item-padding-y)] pl-2 pr-8 text-body outline-none focus:bg-foreground/5 data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+        "craft-menu-item relative flex w-full cursor-default select-none items-center rounded-sm py-[var(--theme-menu-item-padding-y)] pl-2 pr-8 text-body outline-none data-highlighted:bg-foreground/5 data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
         className
       )}
       {...props}

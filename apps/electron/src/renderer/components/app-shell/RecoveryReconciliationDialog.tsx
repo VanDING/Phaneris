@@ -2,7 +2,7 @@ import * as React from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 
 import type {
   DurableRecoveryEvidenceSnapshot,
@@ -176,7 +176,7 @@ export function RecoveryReconciliationDialog({
         <div className="grid gap-4">
           <div className="grid gap-1.5">
             <Label htmlFor="recovery-decision">{t('recovery.dialog.decision')}</Label>
-            <Select value={decision} onValueChange={value => setDecision(value as ToolReconciliationDecision)} disabled={isSubmitting}>
+            <Select items={DECISIONS.map(value => ({ value, label: t(decisionKey(value)) }))} value={decision} onValueChange={value => setDecision(value as ToolReconciliationDecision)} disabled={isSubmitting}>
               <SelectTrigger id="recovery-decision">
                 <SelectValue />
               </SelectTrigger>

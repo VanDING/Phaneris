@@ -157,7 +157,7 @@ await verificationWorkflow('client-platform', async run => {
     await new Promise(resolve => setTimeout(resolve, 750))
     await page.getByText('Governance workspace', { exact: true }).first().click()
     await page.getByRole('menuitem', { name: 'Second workspace' }).click()
-    await page.locator('[data-sonner-toast][data-type="error"]').first().waitFor()
+    await page.locator('[data-slot="toast"][data-type="error"]').first().waitFor()
     assert.equal(await page.evaluate(() => window.electronAPI.getWindowWorkspace()), 'fixture')
     assert.equal(await composer.textContent(), 'Draft edited while offline')
     checks.push('offline workspace switch reports failure and preserves binding and draft')

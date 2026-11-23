@@ -26,7 +26,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import { extractLabelId, toggleLabelInList } from '@phaneris/shared/labels'
 import type { SessionMeta } from '@/atoms/sessions'
 import type { ContextPolicy } from '@phaneris/shared/agent/context-policy'

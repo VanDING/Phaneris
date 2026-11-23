@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { Field as FieldPrimitive } from '@base-ui/react/field'
 import { cn } from '@/lib/utils'
 
 export interface FieldOptions {
@@ -9,7 +10,9 @@ export interface FieldOptions {
   'aria-invalid'?: React.AriaAttributes['aria-invalid']
 }
 
-/** IDs only: no provider, cloned children or input state ownership. */
+export const Field = FieldPrimitive.Root
+
+/** Keep IDs available for descriptions outside the control, such as character counts. */
 export function useField({ id, description, error, 'aria-describedby': describedBy, 'aria-invalid': invalid }: FieldOptions) {
   const generatedId = React.useId()
   const controlId = id ?? generatedId
@@ -27,11 +30,11 @@ export function FieldHeader({ id, label, description, descriptionId }: {
 }) {
   if (!label && !description) return null
   return <div className="craft-field-header">
-    {label && <label htmlFor={id} className="craft-field-label">{label}</label>}
-    {description && <p id={descriptionId} className="craft-field-description">{description}</p>}
+    {label && <FieldPrimitive.Label htmlFor={id} className="craft-field-label">{label}</FieldPrimitive.Label>}
+    {description && <FieldPrimitive.Description id={descriptionId} className="craft-field-description">{description}</FieldPrimitive.Description>}
   </div>
 }
 
 export function FieldError({ id, children, className }: { id?: string; children?: React.ReactNode; className?: string }) {
-  return children ? <p id={id} className={cn('craft-field-error', className)}>{children}</p> : null
+  return children ? <FieldPrimitive.Error match={true} id={id} className={cn('craft-field-error', className)}>{children}</FieldPrimitive.Error> : null
 }

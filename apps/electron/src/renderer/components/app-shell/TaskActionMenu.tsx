@@ -8,7 +8,7 @@ import {
 } from '@/components/ui/styled-dropdown'
 import { Spinner } from '@phaneris/ui'
 import { cn } from '@/lib/utils'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import type { BackgroundTask } from './ActiveTasksBar'
 import { backgroundTasksAtomFamily } from '@/atoms/sessions'
 

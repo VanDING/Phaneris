@@ -17,7 +17,7 @@ import {
 import { motion, AnimatePresence } from "motion/react"
 import { MOTION_DURATION, MOTION_EASE } from '@phaneris/ui/motion'
 import { useScrollBehavior } from '@phaneris/ui/scroll-intent'
-import { toast } from "sonner"
+import { toast } from '@phaneris/ui/ui/toast'
 import { useAtom, useSetAtom } from "jotai"
 
 import { ScrollArea } from "@/components/ui/scroll-area"

@@ -1095,7 +1095,7 @@ export function EditPopover({
         <PopoverContent
             side={side}
             align={align}
-            sticky="always"
+            sticky
             className="p-0"
             style={{
               width: containerSize.width,

@@ -1,7 +1,7 @@
 import { navigate, routes } from '@/lib/navigate'
 import { dispatchFocusInputEvent } from '@/components/app-shell/input/focus-input-events'
 import type { Message } from '../../../shared/types'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import { t } from 'i18next'
 
 export type ErrorMessageAction = NonNullable<Message['errorActions']>[number]

@@ -1,7 +1,7 @@
 import { useInputDraft } from './use-input-draft'
 import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
 import * as React from 'react'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import { checkAttachmentSizes, checkAttachmentPayload, formatAttachmentBytes, type AttachmentSizeProblem } from '@phaneris/shared/protocol'
 import { useTranslation } from "react-i18next"
 import { AnimatePresence, motion } from 'motion/react'
@@ -2222,7 +2222,7 @@ export function FreeFormInput({
                         </div>
                       </StyledDropdownMenuSubTrigger>
                       {isAuthenticated && (
-                        <StyledDropdownMenuSubContent className="min-w-[220px] max-w-[min(360px,calc(100vw-24px))] overflow-y-auto overscroll-contain" style={{ maxHeight: "min(420px, calc(100vh - 32px), var(--radix-dropdown-menu-content-available-height))" }}>
+                        <StyledDropdownMenuSubContent className="min-w-[220px] max-w-[min(360px,calc(100vw-24px))] overflow-y-auto overscroll-contain" style={{ maxHeight: "min(420px, calc(100vh - 32px), var(--available-height))" }}>
                           {/* Show models for this connection - use provider-specific models as fallback */}
                           {(conn.models || MODEL_REGISTRY).map((model) => {
                             const modelId = typeof model === 'string' ? model : model.id

@@ -19,7 +19,7 @@ import * as storage from '@/lib/local-storage'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { getFileManagerName } from '@/lib/platform'
 import { getClientPlatform } from '@/platform/client'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import { cn } from '@/lib/utils'
 import {
   collectDirectoryPaths,

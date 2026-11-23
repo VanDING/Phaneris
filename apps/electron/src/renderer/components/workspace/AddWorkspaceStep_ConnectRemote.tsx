@@ -331,7 +331,8 @@ export function AddWorkspaceStep_ConnectRemote({
             </label>
             <div className="bg-background shadow-minimal rounded-lg">
               <Select
-                value={selectedValue ?? ''}
+                items={remoteWorkspaces.map(ws => ({ value: ws.id, label: ws.name }))}
+                value={selectedValue ?? null}
                 onValueChange={setSelectedValue}
                 disabled={isCreating}
               >

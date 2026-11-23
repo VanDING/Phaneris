@@ -30,7 +30,7 @@ async function capture(path: string) {
       element.scrollTop = 0
     }
     const settings = document.querySelector<HTMLElement>('[data-testid="settings"]')!
-    const viewport = settings.querySelector<HTMLElement>('[data-radix-scroll-area-viewport]')!
+    const viewport = settings.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!
     settings.style.height = `${viewport.scrollHeight + 70}px`
     viewport.scrollTop = 0
     window.scrollTo(0, 0)

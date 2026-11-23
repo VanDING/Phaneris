@@ -33,7 +33,7 @@ export function BranchDropdown({ onBranch }: BranchDropdownProps) {
             // footer quiet, only the target grows.
             "craft-icon-button inline-flex size-control-sm items-center justify-center rounded-shape-sm transition-colors select-none",
             "text-muted-foreground hover:text-foreground hover:bg-foreground/5",
-            "data-[state=open]:text-foreground data-[state=open]:bg-foreground/5",
+            "data-popup-open:text-foreground data-popup-open:bg-foreground/5",
             "focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           )}
         >

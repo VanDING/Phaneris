@@ -126,7 +126,7 @@ export function SearchableModelInput({
             onKeyDown={handleOptionNavigation}
             sideOffset={4}
             collisionPadding={8}
-            className="p-1.5 w-[var(--radix-popover-trigger-width)]"
+            className="p-1.5 w-[var(--anchor-width)]"
             style={{ minWidth: 280 }}
           >
             {fetchError && <p role="status" className="craft-field-error px-2 py-2">{t("common.errorLoadingContent")}</p>}

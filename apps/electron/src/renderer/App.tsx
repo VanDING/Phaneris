@@ -90,7 +90,7 @@ import {
 import { getFileManagerName } from '@/lib/platform'
 import { rendererLog } from '@/lib/logger'
 import { ActionRegistryProvider } from '@/actions'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 
 type AppState = 'loading' | 'onboarding' | 'reauth' | 'workspace-picker' | 'ready'
 

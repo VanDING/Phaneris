@@ -1,4 +1,4 @@
-export type DismissibleLayerType = 'radix-dialog' | 'radix-popover' | 'island' | 'modal' | 'custom'
+export type DismissibleLayerType = 'dialog' | 'popover' | 'island' | 'modal' | 'custom'
 
 export interface DismissibleLayerRegistration {
   id: string

@@ -71,7 +71,7 @@ export function ProjectMultiSelectFilter({
         <Button variant="outline" size="sm"
           type="button"
           className={cn(
-            'min-w-0 max-w-[200px] gap-1.5 data-[state=open]:bg-foreground/5',
+            'min-w-0 max-w-[200px] gap-1.5 data-popup-open:bg-foreground/5',
             className
           )}
         >

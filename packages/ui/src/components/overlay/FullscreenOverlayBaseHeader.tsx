@@ -4,7 +4,7 @@
  * Builds a badge row from structured props (typeBadge, filePath, title, subtitle).
  * The file path badge has a dual-trigger menu:
  * - Left-click → Radix DropdownMenu with "Open" / "Reveal in {file manager}"
- * - Right-click → Radix ContextMenu with the same items
+ * - Right-click → ContextMenu with the same items
  *
  * Both menus share one internal items array, just wrapped differently.
  * onOpenFileExternal and onRevealInFinder come from PlatformContext — no per-overlay callbacks.
@@ -12,7 +12,8 @@
 
 import { useState, useCallback, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import * as ContextMenu from '@radix-ui/react-context-menu'
+import { ContextMenu } from '@base-ui/react/context-menu'
+import { MenuPopup } from '../ui/MenuPopup'
 import { Check, Copy, ExternalLink, FolderOpen, type LucideIcon } from 'lucide-react'
 import { PreviewHeader, PreviewHeaderBadge, PreviewHeaderIconButton, type PreviewBadgeVariant } from '../ui/PreviewHeader'
 import {
@@ -94,7 +95,7 @@ interface FilePathBadgeProps {
  * FilePathBadge - Badge that opens a menu on both left-click and right-click.
  *
  * Implementation: Wraps a Radix DropdownMenu (left-click trigger) inside a
- * Radix ContextMenu (right-click trigger). Both render the same menu items.
+ * ContextMenu (right-click trigger). Both render the same menu items.
  * Uses onOpenFileExternal (not onOpenFile) from PlatformContext — when already
  * viewing a file in an overlay, "Open" should launch the system editor directly,
  * not re-trigger the in-app preview interceptor.
@@ -134,13 +135,13 @@ function FilePathBadge({ filePath }: FilePathBadgeProps) {
   const contextItems = (
     <>
       {onOpenFileExternal && (
-        <ContextMenu.Item className={contextMenuItemClasses} onSelect={handleOpen}>
+        <ContextMenu.Item className={contextMenuItemClasses} onClick={handleOpen}>
           <ExternalLink />
           Open
         </ContextMenu.Item>
       )}
       {onRevealInFinder && (
-        <ContextMenu.Item className={contextMenuItemClasses} onSelect={handleReveal}>
+        <ContextMenu.Item className={contextMenuItemClasses} onClick={handleReveal}>
           <FolderOpen />
           {revealLabel}
         </ContextMenu.Item>
@@ -158,11 +159,10 @@ function FilePathBadge({ filePath }: FilePathBadgeProps) {
   // Wrap: ContextMenu (right-click) wraps DropdownMenu (left-click) wraps the badge
   return (
     <ContextMenu.Root>
-      <ContextMenu.Trigger asChild>
-        <DropdownMenu>
+      <DropdownMenu>
           <DropdownMenuTrigger asChild>
             {/* Badge that responds to left-click (dropdown) and right-click (context menu) */}
-            <button
+            <ContextMenu.Trigger render={<button type="button" className="craft-control" />}
               className={cn(
                 'flex items-center gap-1.5 h-control-sm px-2.5 rounded-shape-md',
                 'font-sans text-body font-medium text-text-secondary',
@@ -172,18 +172,13 @@ function FilePathBadge({ filePath }: FilePathBadgeProps) {
               title={filePath}
             >
               <span className="truncate group-hover:underline">{display}</span>
-            </button>
+            </ContextMenu.Trigger>
           </DropdownMenuTrigger>
           <StyledDropdownMenuContent sideOffset={6} align="center" style={{ zIndex: 'var(--z-floating-menu, 400)' }}>
             {dropdownItems}
           </StyledDropdownMenuContent>
         </DropdownMenu>
-      </ContextMenu.Trigger>
-      <ContextMenu.Portal>
-        <ContextMenu.Content className={contextMenuContentClasses}>
-          {contextItems}
-        </ContextMenu.Content>
-      </ContextMenu.Portal>
+      <MenuPopup isContextMenu className={contextMenuContentClasses}>{contextItems}</MenuPopup>
     </ContextMenu.Root>
   )
 }

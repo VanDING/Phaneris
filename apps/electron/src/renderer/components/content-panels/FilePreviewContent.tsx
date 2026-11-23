@@ -6,7 +6,7 @@ import { resolveFileFormat } from '@phaneris/shared/artifacts/browser'
 import { useTranslation } from 'react-i18next'
 import { ShikiCodeViewer } from '@/components/shiki/ShikiCodeViewer'
 import { getLanguageFromPath } from '@/lib/file-utils'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 
 
 const PdfPreview = lazy(() => import('./PdfFilePreview'))

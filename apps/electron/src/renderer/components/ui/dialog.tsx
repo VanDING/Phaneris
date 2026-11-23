@@ -1,5 +1,6 @@
 import * as React from "react"
-import * as DialogPrimitive from "@radix-ui/react-dialog"
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import { overlayRender } from "@phaneris/ui/overlay-render"
 import { XIcon } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
@@ -12,10 +13,8 @@ function Dialog({
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
 }
 
-function DialogTrigger({
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
-  return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />
+function DialogTrigger({ asChild, children, ...props }: React.ComponentProps<typeof DialogPrimitive.Trigger> & { asChild?: boolean }) {
+  return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...overlayRender(asChild, children)} {...props} />
 }
 
 function DialogPortal({
@@ -24,20 +23,18 @@ function DialogPortal({
   return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />
 }
 
-function DialogClose({
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Close>) {
-  return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
+function DialogClose({ asChild, children, ...props }: React.ComponentProps<typeof DialogPrimitive.Close> & { asChild?: boolean }) {
+  return <DialogPrimitive.Close data-slot="dialog-close" {...overlayRender(asChild, children)} {...props} />
 }
 
 function DialogOverlay({
   className,
   style,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+}: Omit<React.ComponentProps<typeof DialogPrimitive.Backdrop>, 'className' | 'style'> & { className?: string; style?: React.CSSProperties }) {
   const layer = usePortalLayer('modal', className)
   return (
-    <DialogPrimitive.Overlay
+    <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       style={{ zIndex: layer, ...style }}
       className={cn(
@@ -55,7 +52,7 @@ function DialogContent({
   style,
   showCloseButton = true,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & {
+}: Omit<React.ComponentProps<typeof DialogPrimitive.Popup>, 'className' | 'style'> & { className?: string; style?: React.CSSProperties } & {
   showCloseButton?: boolean
 }) {
   const { t } = useTranslation()
@@ -64,7 +61,7 @@ function DialogContent({
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
       <PortalStackProvider layer={String(style?.zIndex ?? layer)}>
-      <DialogPrimitive.Content
+      <DialogPrimitive.Popup
         data-slot="dialog-content"
         style={{ zIndex: layer, ...style }}
         className={cn(
@@ -77,13 +74,13 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            className="craft-icon-button ring-offset-background focus:ring-ring data-[state=open]:bg-foreground/5 absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+            className="craft-icon-button ring-offset-background focus:ring-ring data-open:bg-foreground/5 absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon />
             <span className="sr-only">{t("common.close")}</span>
           </DialogPrimitive.Close>
         )}
-      </DialogPrimitive.Content>
+      </DialogPrimitive.Popup>
       </PortalStackProvider>
     </DialogPortal>
   )

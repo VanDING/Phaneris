@@ -12,7 +12,7 @@ import { AddWorkspaceStep_CreateNew } from "./AddWorkspaceStep_CreateNew"
 import { AddWorkspaceStep_OpenFolder } from "./AddWorkspaceStep_OpenFolder"
 import { AddWorkspaceStep_ConnectRemote } from "./AddWorkspaceStep_ConnectRemote"
 import type { Workspace } from "../../../shared/types"
-import { toast } from "sonner"
+import { toast } from '@phaneris/ui/ui/toast'
 
 type CreationStep = 'choice' | 'create' | 'open' | 'remote'
 

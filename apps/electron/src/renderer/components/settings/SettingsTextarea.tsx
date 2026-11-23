@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { Textarea } from '@/components/ui/textarea'
-import { FieldHeader, FieldError, useField } from '@/components/ui/field'
+import { Field, FieldHeader, FieldError, useField } from '@/components/ui/field'
 import { cn } from '@/lib/utils'
 export interface SettingsTextareaProps extends React.AriaAttributes {
   id?: string
@@ -21,7 +21,7 @@ export function SettingsTextarea({ label, description, value, onChange, placehol
   const field = useField({ ...native, description, error })
   const overLimit = maxLength !== undefined && value.length > maxLength
   const countId = field.id + '-count'
-  return <div className={cn('craft-field', inCard && 'craft-settings-padding', className)}>
+  return <Field invalid={!!error || overLimit || undefined} className={cn('craft-field', inCard && 'craft-settings-padding', className)}>
     <FieldHeader {...field} label={label} description={description} />
     <div className="craft-field-surface">
       <Textarea {...native} {...field.controlProps} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} rows={rows} disabled={disabled}
@@ -33,5 +33,5 @@ export function SettingsTextarea({ label, description, value, onChange, placehol
       <FieldError id={field.errorId}>{error}</FieldError>
       {maxLength !== undefined && <span id={countId} className={cn('ml-auto text-meta tabular-nums', overLimit ? 'text-destructive-text' : 'text-text-secondary')}>{value.length}/{maxLength}</span>}
     </div>
-  </div>
+  </Field>
 }

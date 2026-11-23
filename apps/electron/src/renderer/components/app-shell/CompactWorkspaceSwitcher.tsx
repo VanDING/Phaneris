@@ -4,7 +4,7 @@ import { useState, useCallback, useRef } from "react"
 import { Check, FolderPlus, ExternalLink, ChevronDown, Cloud, CloudOff, Trash2 } from "lucide-react"
 import { AnimatePresence } from "motion/react"
 import { useSetAtom } from "jotai"
-import { toast } from "sonner"
+import { toast } from '@phaneris/ui/ui/toast'
 
 import { cn } from "@/lib/utils"
 import { fullscreenOverlayOpenAtom } from "@/atoms/overlay"
@@ -182,7 +182,7 @@ export function CompactWorkspaceSwitcher({
           <button
             type="button"
             data-workspace-switcher="topbar"
-            className="titlebar-no-drag ml-1 h-9 flex-1 min-w-0 flex items-center justify-start gap-1 px-3 rounded-shape-lg border border-foreground/6 text-body text-text-secondary hover:bg-foreground/5 hover:text-foreground transition-colors cursor-pointer data-[state=open]:bg-foreground/5 data-[state=open]:text-foreground"
+            className="craft-control titlebar-no-drag ml-1 h-9 flex-1 min-w-0 flex items-center justify-start gap-1 px-3 rounded-shape-lg border border-foreground/6 text-body text-text-secondary hover:bg-foreground/5 hover:text-foreground transition-colors cursor-pointer data-popup-open:bg-foreground/5 data-popup-open:text-foreground"
             aria-label={t('workspace.selectWorkspace')}
           >
             <WorkspaceAvatar

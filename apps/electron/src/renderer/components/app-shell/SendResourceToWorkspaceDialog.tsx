@@ -13,7 +13,7 @@
 import * as React from 'react'
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { Cloud, CloudOff, Monitor, Send } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import {
   Dialog,
   DialogContent,

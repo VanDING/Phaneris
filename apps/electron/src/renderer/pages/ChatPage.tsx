@@ -25,7 +25,7 @@ import { Button } from '@/components/ui/button'
 import { DEFAULT_SHARE_OPTIONS, type ShareOptions } from '../../shared/share-image'
 import '@/components/chat/share-images.css'
 const SharePanel = React.lazy(() => import('@/components/chat/SharePanel'))
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import { PanelHeaderCenterButton } from '@/components/ui/PanelHeaderCenterButton'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { StyledDropdownMenuContent, StyledDropdownMenuItem, StyledDropdownMenuSeparator } from '@/components/ui/styled-dropdown'

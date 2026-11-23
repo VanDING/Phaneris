@@ -10,7 +10,7 @@ import {
   Hash,
   Clock3,
 } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import { cn } from '@/lib/utils'
 import { getModelShortName } from '@config/models'
 import {
@@ -194,8 +194,8 @@ function SelectButton({
     <button
       type="button"
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-lg border border-border bg-background font-medium text-foreground',
-        'transition-colors hover:bg-foreground/[0.04] data-[state=open]:bg-foreground/[0.04]',
+        'craft-control inline-flex items-center gap-1.5 rounded-lg border border-border bg-background font-medium text-foreground',
+        'transition-colors hover:bg-foreground/[0.04] data-[state=open]:bg-foreground/[0.04] data-popup-open:bg-foreground/[0.04]',
         size === 'sm' ? 'h-7 px-2 text-[11.5px]' : 'h-8 px-2.5 text-[12.5px]',
         className
       )}

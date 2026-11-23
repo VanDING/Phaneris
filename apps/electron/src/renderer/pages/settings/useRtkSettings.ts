@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import type { RtkStatusInfo } from '@/components/RtkUpdateDialog'
 
 export interface RtkGain {

@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { AlertTriangle, Check, Eye, FilePenLine, RotateCcw, Save, Send, Trash2, X } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useArtifacts } from '@/hooks/useArtifacts'

@@ -11,7 +11,7 @@
 import i18n from 'i18next'
 import { SUPPORTED_LANGUAGE_CODES } from '@phaneris/shared/i18n/languages'
 import { changeAppLanguage } from '@phaneris/shared/i18n'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import { openExternalUrl } from '@phaneris/ui'
 import { WsRpcClient } from '@phaneris/server-core/transport/client'
 import { buildClientApi } from '../../../electron/src/transport/build-api'

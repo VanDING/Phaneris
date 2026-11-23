@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Command as CommandPrimitive } from 'cmdk'
+import { Command, CommandInput, CommandItem, CommandList, CommandEmpty } from '@/components/ui/command'
 import { Check, X } from 'lucide-react'
 import { Icon_Folder } from '@phaneris/ui'
 
@@ -113,20 +113,9 @@ export function WorkingDirectorySelector({
     onClose: closePopover,
   })
 
-  // Autofocus the filter input on popover open. Lives in the consumer (not
-  // the hook) because the compact drawer surface has no autofocus.
-  React.useEffect(() => {
-    if (popoverOpen && showFilter) {
-      const timer = setTimeout(() => {
-        inputRef.current?.focus()
-      }, 0)
-      return () => clearTimeout(timer)
-    }
-  }, [popoverOpen, showFilter])
-
   // Styles matching todo-filter-menu.tsx for consistency
   const MENU_CONTAINER_STYLE = 'min-w-[200px] max-w-[400px] overflow-hidden rounded-shape-lg bg-background text-foreground shadow-modal-small p-0'
-  const MENU_LIST_STYLE = 'max-h-[200px] overflow-y-auto p-1 [&_[cmdk-list-sizer]]:space-y-px'
+  const MENU_LIST_STYLE = 'max-h-[200px] overflow-y-auto p-1 space-y-px'
   const MENU_ITEM_STYLE = 'flex cursor-pointer select-none items-center gap-2 rounded-shape-md px-3 py-1.5 text-body outline-none'
 
   return (
@@ -135,25 +124,23 @@ export function WorkingDirectorySelector({
         <PopoverTrigger asChild>
           {renderTrigger({ open: popoverOpen, hasFolder, folderName, workingDirectory, homeDir, gitBranch })}
         </PopoverTrigger>
-        <PopoverContent side={side} align={align} sideOffset={sideOffset} className={MENU_CONTAINER_STYLE}>
-          <CommandPrimitive shouldFilter={showFilter}>
+        <PopoverContent side={side} align={align} sideOffset={sideOffset} className={MENU_CONTAINER_STYLE} initialFocus={inputRef}>
+          <Command value={filter} onValueChange={value => { if (showFilter) setFilter(value) }} items={filteredRecent}>
             {/* Filter input - only shown when more than 5 recent folders */}
-            {showFilter && (
-              <div className="border-b border-border/50 px-3 py-2">
-                <CommandPrimitive.Input
+              <div className={showFilter ? "border-b border-border/50 px-3 py-2" : "sr-only"}>
+                <CommandInput
                   ref={inputRef}
-                  value={filter}
-                  onValueChange={setFilter}
+                  inputMode={showFilter ? undefined : 'none'}
+                  aria-label={t('chat.filterFolders')}
                   placeholder={t('chat.filterFolders')}
                   className="w-full bg-transparent text-body outline-none placeholder:text-text-secondary placeholder:select-none"
                 />
               </div>
-            )}
 
-            <CommandPrimitive.List className={MENU_LIST_STYLE}>
+            <CommandList className={MENU_LIST_STYLE}>
               {/* Current Folder Display - shown at top with checkmark */}
               {hasFolder && (
-                <CommandPrimitive.Item
+                <CommandItem
                   value={`current-${workingDirectory}`}
                   className={cn(MENU_ITEM_STYLE, 'pointer-events-none bg-foreground/5')}
                   disabled
@@ -164,7 +151,7 @@ export function WorkingDirectorySelector({
                     <span className="text-muted-foreground ml-1.5">{formatPathForDisplay(workingDirectory, homeDir)}</span>
                   </span>
                   <Check className="h-4 w-4 shrink-0" />
-                </CommandPrimitive.Item>
+                </CommandItem>
               )}
 
               {/* Separator after current folder */}
@@ -176,11 +163,11 @@ export function WorkingDirectorySelector({
               {filteredRecent.map((path) => {
                 const recentFolderName = getPathBasename(path) || 'Folder'
                 return (
-                  <CommandPrimitive.Item
+                  <CommandItem
                     key={path}
-                    value={`${recentFolderName} ${path}`}
-                    onSelect={() => handleSelectRecent(path)}
-                    className={cn(MENU_ITEM_STYLE, 'group/item data-[selected=true]:bg-foreground/5')}
+                    value={path}
+                    onClick={() => handleSelectRecent(path)}
+                    className={cn(MENU_ITEM_STYLE, 'group/item data-highlighted:bg-foreground/5')}
                   >
                     <Icon_Folder className="h-4 w-4 shrink-0 text-muted-foreground" />
                     <span className="flex-1 min-w-0 truncate">
@@ -195,17 +182,17 @@ export function WorkingDirectorySelector({
                     >
                       <X className="h-3 w-3" />
                     </button>
-                  </CommandPrimitive.Item>
+                  </CommandItem>
                 )
               })}
 
               {/* Empty state when filtering */}
-              {showFilter && (
-                <CommandPrimitive.Empty className="py-3 text-center text-body text-muted-foreground">
+              {showFilter && filteredRecent.length === 0 && (
+                <CommandEmpty className="py-3 text-center text-body text-muted-foreground">
                   {t('chat.noFoldersFound')}
-                </CommandPrimitive.Empty>
+                </CommandEmpty>
               )}
-            </CommandPrimitive.List>
+            </CommandList>
 
             {/* Bottom actions - always visible, outside scrollable area */}
             <div className="border-t border-border/50 p-1">
@@ -226,7 +213,7 @@ export function WorkingDirectorySelector({
                 </button>
               )}
             </div>
-          </CommandPrimitive>
+          </Command>
         </PopoverContent>
       </Popover>
       <ServerDirectoryBrowser

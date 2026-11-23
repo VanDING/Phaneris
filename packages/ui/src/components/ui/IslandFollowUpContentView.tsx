@@ -80,24 +80,6 @@ export function IslandFollowUpContentView({
   const [inputOverflow, setInputOverflow] = React.useState(false)
   const [submitMenuOpen, setSubmitMenuOpen] = React.useState(false)
 
-  const handleSubmitMenuInteractOutside = React.useCallback((event: unknown) => {
-    const dismissEvent = event as {
-      preventDefault?: () => void
-      detail?: {
-        originalEvent?: {
-          preventDefault?: () => void
-          stopPropagation?: () => void
-        }
-      }
-    }
-
-    // Dismiss only the Save & Send popup. Do not let this outside tap
-    // cascade into the parent island's outside-dismiss behavior.
-    dismissEvent.preventDefault?.()
-    dismissEvent.detail?.originalEvent?.preventDefault?.()
-    dismissEvent.detail?.originalEvent?.stopPropagation?.()
-    setSubmitMenuOpen(false)
-  }, [])
 
   React.useLayoutEffect(() => {
     const measure = measureTextareaRef.current
@@ -233,14 +215,20 @@ export function IslandFollowUpContentView({
                   {submitLabel}
                 </button>
 
-                <DropdownMenu open={submitMenuOpen} onOpenChange={(open) => { if (!isEmpty) setSubmitMenuOpen(open) }}>
+                <DropdownMenu open={submitMenuOpen} onOpenChange={(open, details) => {
+                  if (details.reason === "outside-press") {
+                    details.event.preventDefault()
+                    details.event.stopPropagation()
+                  }
+                  if (!isEmpty) setSubmitMenuOpen(open)
+                }}>
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
                       disabled={isEmpty}
                       aria-label={t('chat.moreSubmitActions')}
                       title={t('chat.moreSubmitActions')}
-                      className="h-8 w-6 border-l border-border/50 inline-flex items-center justify-center text-text-secondary hover:text-foreground hover:bg-foreground/2 data-[state=open]:bg-foreground/2 data-[state=open]:text-foreground disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-text-secondary"
+                      className="craft-icon-button h-8 w-6 border-l border-border/50 inline-flex items-center justify-center text-text-secondary hover:text-foreground hover:bg-foreground/2 data-popup-open:bg-foreground/2 data-popup-open:text-foreground disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-text-secondary"
                     >
                       <ChevronDown className="h-3 w-3" />
                     </button>
@@ -252,7 +240,6 @@ export function IslandFollowUpContentView({
                     sideOffset={6}
                     minWidth=""
                     style={{ zIndex: 'var(--z-island-popover, 410)' }}
-                    onInteractOutside={handleSubmitMenuInteractOutside}
                     data-ca-annotation-island="true"
                   >
                     <StyledDropdownMenuItem

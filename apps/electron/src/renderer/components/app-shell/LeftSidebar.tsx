@@ -239,7 +239,7 @@ export function LeftSidebar({ links, isCollapsed, getItemProps, focusedItemId, i
             : null
 
           // Wrap with context menu if configured, scoped to button only.
-          // ContextMenuTrigger with asChild sets data-state="open" on the button
+          // ContextMenuTrigger with asChild sets data-popup-open on the button
           // so only the clicked item highlights, not the entire section.
           const content = (
             <div className="group/section sidebar-section">
@@ -275,7 +275,7 @@ export function LeftSidebar({ links, isCollapsed, getItemProps, focusedItemId, i
                 buttonElement
               )}
               {/* Expandable subitems — outside context menu scope so only the
-                * clicked button gets data-state="open", not nested children */}
+                * clicked button gets data-popup-open, not nested children */}
               {link.expandable && link.items && (
                 <AnimatePresence initial={false}>
                   {!isCollapsed && link.expanded && (
@@ -487,7 +487,7 @@ interface SidebarButtonProps {
 }
 
 // forwardRef is required so Radix's ContextMenuTrigger (asChild) can attach its ref
-// and pass props like data-state="open" directly onto this button element.
+// and pass props like data-popup-open directly onto this button element.
 const SidebarButton = React.forwardRef<HTMLButtonElement, SidebarButtonProps & React.ButtonHTMLAttributes<HTMLButtonElement>>(
   ({ link, itemProps, isOverlay, isCollapsed = false, className: extraClassName, ...radixProps }, forwardedRef) => {
     const [tooltipOpen, setTooltipOpen] = React.useState(false)
@@ -498,7 +498,7 @@ const SidebarButton = React.forwardRef<HTMLButtonElement, SidebarButtonProps & R
           const { ref: _itemRef, ...rest } = itemProps || { ref: undefined }
           return rest
         })())}
-        // Spread Radix props (data-state, onContextMenu, onPointerDown, etc.)
+        // Spread trigger props (data-popup-open, onContextMenu, onPointerDown, etc.)
         {...radixProps}
         ref={(el) => {
           // Merge forwarded ref (from Radix) and itemProps ref (for keyboard nav)
@@ -527,7 +527,7 @@ const SidebarButton = React.forwardRef<HTMLButtonElement, SidebarButtonProps & R
           link.variant === "default"
             ? "bg-foreground/[0.06] font-medium"
             // Highlight on hover, context menu open (data-state), or EditPopover active (data-edit-active)
-            : "hover:bg-sidebar-hover data-[state=open]:bg-sidebar-hover data-[edit-active=true]:bg-sidebar-hover",
+            : "hover:bg-sidebar-hover data-popup-open:bg-sidebar-hover data-[edit-active=true]:bg-sidebar-hover",
           extraClassName,
         )}
       >
@@ -569,13 +569,13 @@ const SidebarButton = React.forwardRef<HTMLButtonElement, SidebarButtonProps & R
         <span className="sidebar-label truncate" title={link.title}>{link.title}</span>
         {/* After-title element: type indicator icon, right-aligned before count badge, revealed on hover */}
         {!isCollapsed && link.afterTitle && (
-          <span data-touch-reveal="true" className="ml-auto opacity-0 group-hover/section:opacity-100 group-data-[state=open]:opacity-100 group-data-[edit-active=true]:opacity-100 transition-opacity">
+          <span data-touch-reveal="true" className="ml-auto opacity-0 group-hover/section:opacity-100 group-data-popup-open:opacity-100 group-data-[edit-active=true]:opacity-100 transition-opacity">
             {link.afterTitle}
           </span>
         )}
         {/* Label Badge: Shows count or status on the right, revealed on section hover */}
         {!isCollapsed && link.label && (
-          <span data-touch-reveal="true" className={cn(link.afterTitle ? 'ml-0' : 'ml-auto', 'text-meta text-text-secondary opacity-0 group-hover/section:opacity-100 group-data-[state=open]:opacity-100 group-data-[edit-active=true]:opacity-100 transition-opacity')}>
+          <span data-touch-reveal="true" className={cn(link.afterTitle ? 'ml-0' : 'ml-auto', 'text-meta text-text-secondary opacity-0 group-hover/section:opacity-100 group-data-popup-open:opacity-100 group-data-[edit-active=true]:opacity-100 transition-opacity')}>
             {link.label}
           </span>
         )}

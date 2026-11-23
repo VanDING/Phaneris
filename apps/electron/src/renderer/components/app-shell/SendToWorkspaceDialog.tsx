@@ -15,7 +15,7 @@ import * as React from 'react'
 import { useTranslation } from "react-i18next"
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { Cloud, CloudOff, Laptop, Send } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import {
   Dialog,
   DialogContent,

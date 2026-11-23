@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { Globe2, Lock, RefreshCw, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import {

@@ -138,7 +138,30 @@
     border-radius: var(--theme-radius, 0.5rem);
     overflow-wrap: anywhere;
   }
-  .craft-toast { border-radius: var(--theme-radius, 0.5rem); box-shadow: var(--shadow-modal-small); }
+  .craft-toast-viewport { position: fixed; inset: 0; z-index: var(--z-toast); pointer-events: none; }
+  .craft-toast-stack { position: absolute; display: flex; flex-direction: column; gap: 8px; width: min(340px, calc(100vw - 32px)); }
+  .craft-toast-stack[data-position^="top"] { top: calc(var(--topbar-height, 0px) + 16px); }
+  .craft-toast-stack[data-position^="bottom"] { bottom: 16px; flex-direction: column-reverse; }
+  .craft-toast-stack[data-position$="right"] { right: 16px; }
+  .craft-toast-stack[data-position$="left"] { left: 16px; }
+  .craft-toast-stack[data-position$="center"] { left: 50%; translate: -50% 0; }
+  .craft-toast {
+    position: relative;
+    pointer-events: auto;
+    -webkit-app-region: no-drag;
+    padding: 12px 34px 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--theme-radius, 0.5rem);
+    background: var(--popover-solid, var(--background));
+    color: var(--popover-foreground, var(--foreground));
+    box-shadow: var(--shadow-modal-small);
+    translate: var(--toast-swipe-movement-x, 0px) 0;
+  }
+  .craft-toast[data-limited] { display: none; }
+  .craft-toast[data-type="error"] { border-inline-start-color: var(--destructive); }
+  .craft-toast[data-type="warning"] { border-inline-start-color: var(--info); }
+  .craft-toast[data-type="success"] { border-inline-start-color: var(--success); }
+
   /* A standalone composer (not wrapped by InputContainer) owns its focus ring;
      the wrapped composer gets the same ring from .theme-composer-surface. */
   .composer-standalone:focus-within {

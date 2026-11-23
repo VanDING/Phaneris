@@ -139,7 +139,7 @@ import { buildLabelTree, getDescendantIds, getLabelDisplayName, flattenLabels, e
 import type { LabelConfig, LabelTreeNode } from "@phaneris/shared/labels"
 import { resolveEntityColor } from "@phaneris/shared/colors"
 import * as storage from "@/lib/local-storage"
-import { toast } from "sonner"
+import { toast } from '@phaneris/ui/ui/toast'
 import { navigate, routes } from "@/lib/navigate"
 import { useWorkspaceChatStarters } from '@/hooks/useWorkspaceChatStarters'
 import { buildNavigatorRootRoute, hasNavigator, fitColumns } from "@/lib/nav-helpers"
@@ -1583,14 +1583,14 @@ function AppShellContent({
   const editLabelTargetId = useRef<string | undefined>(undefined)
 
   // Stores the trigger element (button) so we can keep it highlighted while the
-  // EditPopover is open (after Radix removes data-state="open" on context menu close).
+  // EditPopover is open (after Base UI clears data-popup-open on context menu close).
   const editPopoverTriggerRef = useRef<Element | null>(null)
 
   // Captures the bounding rect of the currently-open context menu trigger (the button).
-  // Radix sets data-state="open" on the button (via ContextMenuTrigger asChild)
+  // Base UI adds data-popup-open on the button (via ContextMenuTrigger asChild)
   // while the menu is visible, so we can locate it in the DOM at click time.
   const captureContextMenuPosition = useCallback(() => {
-    const trigger = document.querySelector('.group\\/section > [data-state="open"]')
+    const trigger = document.querySelector('.group\\/section > [data-popup-open]')
     if (trigger) {
       const rect = trigger.getBoundingClientRect()
       editPopoverAnchorY.current = rect.top
@@ -1600,7 +1600,7 @@ function AppShellContent({
 
   // Sync data-edit-active attribute on the trigger element with EditPopover open state.
   // This keeps the sidebar item visually highlighted while the popover is shown,
-  // since Radix's data-state="open" disappears when the context menu closes.
+  // since the trigger’s data-popup-open disappears when the context menu closes.
   useEffect(() => {
     const el = editPopoverTriggerRef.current
     if (!el) return
