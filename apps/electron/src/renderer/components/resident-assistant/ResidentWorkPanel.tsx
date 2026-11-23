@@ -88,9 +88,7 @@ export function ResidentWorkPanel({ workspaceId, sessionId, onClose, onPreview }
         </section>}
         {data.error && <p role="alert" className="resident-panel-notice text-label text-destructive-text">{data.error}</p>}
         {data.hasUpdates && <Button size="sm" variant="ghost" onClick={() => void data.refresh()}>{t('residentAssistant.panel.newUpdates')}</Button>}
-        {/* The board is the same component the titlebar peek renders, so the
-            two surfaces cannot drift. */}
-        {view === 'tasks' && !detailId && <FocusBoard workspaceId={workspaceId} onPreview={onPreview} />}
+        {view === 'tasks' && !detailId && <FocusBoard key={workspaceId} workspaceId={workspaceId} surface="dock" onPreview={onPreview} />}
         {view !== 'tasks' && <section data-testid={view === 'deliverables' ? 'resident-section-artifacts' : 'resident-section-work'} aria-busy={data.loading}>
           <div className="resident-section-heading"><span className="text-meta text-text-secondary" role="status">{t('residentAssistant.panel.loadedCount', { count: loaded, total: data.page.total ?? loaded })}</span></div>
           {view !== 'deliverables' && data.page.items.map(work => {

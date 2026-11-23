@@ -14,7 +14,15 @@ import { navigate } from '@/lib/navigate'
 import { isMac, isWindows, isWebUI } from '@/lib/platform'
 import ChatPage from '@/pages/ChatPage'
 import { PANEL_EDGE_INSET } from '../app-shell/panel-constants'
-import { residentNavigationAtom, residentOriginAtom, residentReturnFocusAtom } from './resident-navigation'
+import { residentNavigationAtom, residentOriginAtom, residentReturnFocusAtom, residentTaskPanelsAtom } from './resident-navigation'
+
+// Keep the breakpoint aligned with the task panel layout in resident-assistant.css.
+const compactTaskPanel = '(max-width: 899px)'
+function subscribeTaskPanelWidth(onChange: () => void) {
+  const query = window.matchMedia(compactTaskPanel)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
 
 /** A focused assistant view; the previous workspace stays mounted for restoration. */
 export function ResidentAssistantSurface() {
@@ -22,6 +30,8 @@ export function ResidentAssistantSurface() {
   const parent = useAppShellContext()
   const store = useStore()
   const [presentation, setPresentation] = useAtom(residentNavigationAtom)
+  const panels = useAtomValue(residentTaskPanelsAtom)
+  const compact = React.useSyncExternalStore(subscribeTaskPanelWidth, () => window.matchMedia(compactTaskPanel).matches)
   const origin = useAtomValue(residentOriginAtom)
   const primary = useAtomValue(primarySurfaceAtom)
   const primaryId = useAtomValue(primarySessionIdAtom)
@@ -34,6 +44,7 @@ export function ResidentAssistantSurface() {
   }, []), () => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const layer = 'calc(var(--z-panel) + 1)'
   const open = !!presentation?.open && presentation.workspaceId === parent.activeWorkspaceId
+  const panelOpen = !!(open && presentation && panels[presentation.workspaceId]?.open)
   const primaryMeta = primaryId ? metadata.get(primaryId) : undefined
 
   React.useLayoutEffect(() => {
@@ -73,6 +84,12 @@ export function ResidentAssistantSurface() {
     <DialogPrimitive.Portal forceMount>
       <AnimatePresence onExitComplete={() => setPresentation(current => current && !current.open ? { ...current, closing: false } : current)}>
         {open && <DialogPrimitive.Content forceMount asChild aria-describedby={undefined}
+          onEscapeKeyDown={event => {
+            if (!panelOpen) return
+            event.preventDefault()
+            const workspaceId = presentation.workspaceId
+            store.set(residentTaskPanelsAtom, current => ({ ...current, [workspaceId]: { ...current[workspaceId], open: false } }))
+          }}
           onOpenAutoFocus={event => event.preventDefault()}
           onCloseAutoFocus={event => {
             event.preventDefault()
@@ -88,7 +105,7 @@ export function ResidentAssistantSurface() {
             <PortalStackProvider layer={layer}>
                 <StoplightProvider value={false}>
                   <AppShellProvider value={context}>
-                    <motion.div className="resident-surface-chat @container/panel" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.1 } }} transition={{ duration: reduce ? 0 : 0.2, delay: reduce ? 0 : 0.1 }}>
+                    <motion.div className="resident-surface-chat @container/panel" inert={compact && panelOpen} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.1 } }} transition={{ duration: reduce ? 0 : 0.2, delay: reduce ? 0 : 0.1 }}>
                       <ChatPage sessionId={presentation.sessionId} />
                     </motion.div>
                   </AppShellProvider>

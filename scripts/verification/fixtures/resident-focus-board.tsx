@@ -1,26 +1,19 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { createInstance } from 'i18next'
+import { TooltipProvider } from '@phaneris/ui'
 import { I18nextProvider } from 'react-i18next'
 import en from '../../../packages/shared/src/i18n/locales/en.json'
 import { FocusBoard } from '@/components/resident-assistant/FocusBoard'
 import '@/index.css'
 
-/**
- * The implemented FocusBoard, rendered on both of its surfaces with Host
- * projections shaped exactly like session-tools-core's contracts.
- *
- * What this checks is the *shipped* component and CSS, not a mock of them:
- * the peek must stay a two-column popover, the dock must be a right-anchored
- * floating panel stacked top to bottom, and the gauge must keep one equal-height
- * bar per task with its state in the fill.
- */
 declare global {
   interface Window {
     focusBoardData: { items: unknown[]; deliverables: unknown[]; scheduling: unknown }
     focusBoardSurface: (surface: 'peek' | 'dock') => void
     /** Render the same surfaces with an empty projection (no tasks in play). */
     focusBoardEmpty: (empty: boolean) => void
+    focusBoardMode: (dark: boolean) => void
   }
 }
 
@@ -48,6 +41,7 @@ Object.assign(window, {
 })
 
 let surface: 'peek' | 'dock' = 'peek'
+let dark = false
 let generation = 0
 const container = document.getElementById('root')!
 let root = createRoot(container)
@@ -57,16 +51,19 @@ function render() {
      would silently keep showing tasks). */
   if (generation > 0) { root.unmount(); root = createRoot(container) }
   generation += 1
-  root.render(<I18nextProvider i18n={i18n}>
-    <div className="h-screen bg-background" data-mode="light" data-surface={surface}
+  root.render(<I18nextProvider i18n={i18n}><TooltipProvider>
+    <div data-mode={dark ? 'dark' : 'light'} className={dark ? 'dark h-screen bg-background' : 'h-screen bg-background'} data-surface={surface}
       style={{ display: 'flex', justifyContent: surface === 'dock' ? 'flex-end' : 'center',
         alignItems: surface === 'dock' ? 'stretch' : 'flex-start', padding: surface === 'dock' ? 12 : 24 }}>
-      <div style={surface === 'dock' ? { width: 384, display: 'flex', borderRadius: 'var(--shape-xl)', overflow: 'hidden', boxShadow: '0 0 0 1px var(--border)' } : { width: 620, display: 'flex', borderRadius: 'var(--shape-xl)', overflow: 'hidden', boxShadow: '0 0 0 1px var(--border)' }}>
-        <FocusBoard key={`${surface}-${generation}`} workspaceId="fixture" surface={surface} />
+      <div style={surface === 'dock' ? { width: 'min(384px, 100%)', display: 'flex', borderRadius: 'var(--shape-xl)', overflow: 'hidden', boxShadow: '0 0 0 1px var(--border)' } : { width: 'min(420px, 100%)', display: 'flex', borderRadius: 'var(--shape-xl)', overflow: 'hidden', boxShadow: '0 0 0 1px var(--border)' }}>
+        {surface === 'peek'
+          ? <FocusBoard workspaceId="fixture" surface="peek" onOpenTask={() => { surface = 'dock'; render() }} />
+          : <FocusBoard workspaceId="fixture" surface="dock" onPreview={() => {}} />}
       </div>
     </div>
-  </I18nextProvider>)
+  </TooltipProvider></I18nextProvider>)
 }
+window.focusBoardMode = value => { dark = value; document.documentElement.classList.toggle('dark', dark); render() }
 window.focusBoardSurface = next => { surface = next; render() }
 window.focusBoardEmpty = next => { empty = next; render() }
 render()

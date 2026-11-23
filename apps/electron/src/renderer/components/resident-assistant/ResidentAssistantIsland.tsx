@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue, useStore } from 'jotai'
-import { ChevronDown, ArrowRight } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { upsertSessionMetadataAtom } from '@/atoms/sessions'
@@ -9,7 +9,7 @@ import { useTheme } from '@/context/ThemeContext'
 import { navigate, routes } from '@/lib/navigate'
 import { ResidentPixelField } from './ResidentPixelField'
 import { FocusBoard } from './FocusBoard'
-import { residentNavigationAtom, residentOriginAtom, residentReturnFocusAtom } from './resident-navigation'
+import { residentNavigationAtom, residentOriginAtom, residentReturnFocusAtom, residentTaskPanelsAtom } from './resident-navigation'
 import { useResidentSnapshot } from './useResidentSnapshot'
 import './resident-assistant.css'
 
@@ -86,7 +86,7 @@ export function ResidentAssistantIsland() {
     return () => { observer.disconnect(); window.removeEventListener('resize', measure) }
   }, [store])
 
-  async function open() {
+  async function open(taskPanel?: { taskId?: string }) {
     if (!snapshot.workspaceId || opening.current) return
     const presentation = store.get(residentNavigationAtom)
     if (presentation?.open && presentation.workspaceId === snapshot.workspaceId) {
@@ -103,6 +103,7 @@ export function ResidentAssistantIsland() {
       const session = await window.electronAPI.getResidentAssistantMetadata(workspaceId)
       if (latestWorkspace.current !== workspaceId) return
       store.set(upsertSessionMetadataAtom, session)
+      if (taskPanel) store.set(residentTaskPanelsAtom, current => ({ ...current, [workspaceId]: { open: true, ...taskPanel } }))
       navigate(routes.view.allSessions(session.id))
     } catch (error) { toast.error(t('residentAssistant.openError'), { description: String(error) }) }
     finally { opening.current = false; setBusy(false) }
@@ -156,25 +157,29 @@ export function ResidentAssistantIsland() {
       }} onEscapeKeyDown={() => { returnFocusOnClose.current = !!card.current?.contains(document.activeElement); dismiss() }}
       onInteractOutside={event => { if (event.target instanceof Node && button.current?.contains(event.target)) event.preventDefault() }}
       onPointerEnter={() => { clearTimeout(intent.current); clearTimeout(close.current) }} onPointerLeave={event => leave(event.relatedTarget)}
-      onKeyDown={event => { if (event.key === 'Tab' && event.shiftKey) { event.preventDefault(); button.current?.focus() } }}
+      onKeyDown={event => {
+        const first = card.current?.querySelector('button:not([disabled])')
+        if (event.key === 'Tab' && event.shiftKey && event.target === first) {
+          event.preventDefault()
+          button.current?.focus()
+        }
+      }}
       onFocusCapture={() => clearTimeout(close.current)} onBlurCapture={event => leave(event.relatedTarget)}>
       <div className="resident-peek-heading">
-        <div><h2 id={titleId} className="text-reading font-semibold">{t('residentAssistant.title')}</h2><p className="text-meta text-text-secondary">{status}</p></div>
-        <span className="text-meta tabular-nums text-info-text">{pending}</span>
+        <h2 id={titleId} className="text-body font-semibold">
+          {t(snapshot.workspaceId ? 'residentAssistant.board.activity' : 'residentAssistant.title')}
+        </h2>
+        {snapshot.pendingCount > 0 && <span className="text-meta tabular-nums text-info-text">{pending}</span>}
       </div>
-      {/* The same board the assistant view shows: the peek is the second
-          surface of one component, so the two can never drift apart. */}
       <div className="resident-peek-board" data-testid="resident-peek-board">
         {snapshot.workspaceId
-          ? <FocusBoard workspaceId={snapshot.workspaceId} surface="peek" onOpenTask={() => void open()} />
+          ? <FocusBoard key={snapshot.workspaceId} workspaceId={snapshot.workspaceId} surface="peek"
+            onOpenTask={taskId => void open({ taskId })} />
           : <dl className="resident-peek-rows text-label">
             <div><dt>{t('residentAssistant.currentWork')}</dt><dd data-testid="resident-current-work">{snapshot.loading ? t('residentAssistant.loading') : snapshot.error ? t('residentAssistant.status.unavailable') : snapshot.current ?? t('residentAssistant.noCurrentWork')}</dd></div>
             <div><dt>{t('residentAssistant.recentDelivery')}</dt><dd data-testid="resident-recent-delivery">{snapshot.loading ? t('residentAssistant.loading') : snapshot.error ? t('residentAssistant.status.unavailable') : snapshot.recent ?? t('residentAssistant.noWork')}</dd></div>
           </dl>}
       </div>
-      <button type="button" className="craft-control resident-peek-open text-label" onClick={() => void open()} disabled={!snapshot.workspaceId || !snapshot.connected || busy}>
-        {t('residentAssistant.openConversation')}<ArrowRight className="size-3.5" aria-hidden="true" />
-      </button>
     </PopoverContent>
   </Popover>
 }

@@ -38,6 +38,8 @@ export function needsDecision(stage: TaskStage): boolean {
 export function initialFocus(items: readonly TaskProjectionView[]): string | undefined {
   return items.find(item => focusGroupOf(item.stage) === 'needs')?.task.id
     ?? items.find(item => item.assignments.at(-1)?.resultNotification?.phase === 'exhausted')?.task.id
+    ?? items.find(item => item.stage === 'failed')?.task.id
+    ?? items.find(item => item.stage === 'running' || item.stage === 'stopping')?.task.id
     ?? items.find(item => focusGroupOf(item.stage) === 'active')?.task.id
     ?? items[0]?.task.id
 }
