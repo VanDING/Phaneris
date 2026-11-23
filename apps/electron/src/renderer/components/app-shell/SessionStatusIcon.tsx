@@ -1,9 +1,10 @@
-import { useState } from "react"
+import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { ThinkingIndicator, Tooltip, TooltipContent, TooltipTrigger } from "@phaneris/ui"
 import { cn } from "@/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { SessionStatusMenu } from "@/components/ui/session-status-menu"
-import { getStateIcon, getStateIconStyle } from "@/config/session-status-config"
+import { DEFAULT_STATUS_IDS, SessionStatusMenu } from "@/components/ui/session-status-menu"
+import { getStateIcon, getStateIconStyle, getStateLabel } from "@/config/session-status-config"
 import { useSessionListContext } from "@/context/SessionListContext"
 import type { SessionMeta } from "@/atoms/sessions"
 import { getSessionStatus } from "@/utils/session"
@@ -16,7 +17,16 @@ export function SessionStatusIcon({ item }: SessionStatusIconProps) {
   const { t } = useTranslation()
   const ctx = useSessionListContext()
   const [open, setOpen] = useState(false)
+  const [tooltipOpen, setTooltipOpen] = useState(false)
+  const showTooltip = tooltipOpen && !open
+  const descriptionId = useId()
   const status = getSessionStatus(item)
+  const statusLabel = getStateLabel(status, ctx.sessionStatuses)
+  const label = DEFAULT_STATUS_IDS.has(status) ? t(`status.${status}`, statusLabel) : statusLabel
+  const changeLabel = t("status.change")
+  const statusDescription = item.isProcessing
+    ? t("session.statusButton.processing", { status: label })
+    : t("session.statusButton.current", { status: label })
 
   const handleSelect = (state: import("@/config/session-status-config").SessionStatusId) => {
     setOpen(false)
@@ -25,30 +35,42 @@ export function SessionStatusIcon({ item }: SessionStatusIconProps) {
 
   return (
     <Popover modal={true} open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className={cn(
-            // 24×24 hit area (WCAG 2.2 SC 2.5.8); the glyph stays 20px so the row's
-            // visual rhythm is unchanged — only the target grew.
-            "craft-icon-button size-control-sm shrink-0 flex items-center justify-center rounded-full transition-colors cursor-pointer",
-            "hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-            "[&>svg]:w-5 [&>svg]:h-5 [&>img]:w-5 [&>img]:h-5 [&>span]:text-reading",
-          )}
-          style={getStateIconStyle(status, ctx.sessionStatuses)}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          aria-label={t("status.change")}
-          onMouseDown={event => event.stopPropagation()}
-          onKeyDown={event => event.stopPropagation()}
-          onContextMenu={(e) => {
-            e.preventDefault()
-            e.stopPropagation()
-          }}
-        >
-          {getStateIcon(status, ctx.sessionStatuses)}
-        </button>
-      </PopoverTrigger>
+      <Tooltip open={showTooltip} onOpenChange={setTooltipOpen}>
+        <PopoverTrigger asChild>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              className={cn(
+                "craft-icon-button size-control-sm shrink-0 flex items-center justify-center rounded-full transition-colors cursor-pointer",
+                "hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                "[&>svg]:w-5 [&>svg]:h-5 [&>img]:w-5 [&>img]:h-5 [&>span]:text-reading",
+              )}
+              style={item.isProcessing ? undefined : getStateIconStyle(status, ctx.sessionStatuses)}
+              aria-haspopup="menu"
+              aria-expanded={open}
+              aria-label={changeLabel}
+              aria-describedby={showTooltip ? undefined : descriptionId}
+              onMouseDown={event => event.stopPropagation()}
+              onKeyDown={event => event.stopPropagation()}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+              }}
+            >
+              {item.isProcessing ? (
+                <span aria-hidden="true" className="inline-flex text-info">
+                  <ThinkingIndicator className="size-3" />
+                </span>
+              ) : getStateIcon(status, ctx.sessionStatuses)}
+              <span id={descriptionId} hidden>{statusDescription}</span>
+            </button>
+          </TooltipTrigger>
+        </PopoverTrigger>
+        <TooltipContent aria-label={statusDescription} className="max-w-xs wrap-break-word">
+          <div>{changeLabel}</div>
+          <div className="text-text-secondary">{statusDescription}</div>
+        </TooltipContent>
+      </Tooltip>
       <PopoverContent
         className="w-auto p-0 border-0 shadow-none bg-transparent"
         align="start"

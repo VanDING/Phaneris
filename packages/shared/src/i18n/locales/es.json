@@ -1737,6 +1737,8 @@
   "session.results": "{{count}} resultados",
   "session.searchUnavailable": "Búsqueda no disponible",
   "session.selectConversation": "Selecciona una conversación para comenzar",
+  "session.statusButton.current": "Estado actual: {{status}}",
+  "session.statusButton.processing": "Procesando · Estado actual: {{status}}",
   "session.subtasksAttention": "Las subtareas requieren atención",
   "session.subtasksRunning": "{{count}} en ejecución",
   "session.unreadGroup": "No leídos ({{count}})",

@@ -247,11 +247,10 @@ export function SessionItem({
           <div className={cn(
             "flex items-center justify-center overflow-hidden gap-1",
             "motion-content transition-opacity",
-            (item.isProcessing || hasUnreadMeta(item) || item.lastMessageRole === 'plan' || hasPendingPrompt)
+            (hasUnreadMeta(item) || item.lastMessageRole === 'plan' || hasPendingPrompt)
               ? "opacity-100 ml-0"
               : "!w-0 opacity-0 -ml-[10px]"
           )}>
-            {item.isProcessing && <ThinkingIndicator className="size-3" />}
             {hasUnreadMeta(item) && (
               <svg className="text-accent-text h-3.5 w-3.5" viewBox="0 0 25 24" fill="currentColor">
                 <g transform="translate(1.748, 0.7832)">

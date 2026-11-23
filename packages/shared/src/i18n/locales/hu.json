@@ -1737,6 +1737,8 @@
   "session.results": "{{count}} találat",
   "session.searchUnavailable": "A keresés nem érhető el",
   "session.selectConversation": "Válassz egy beszélgetést a kezdéshez",
+  "session.statusButton.current": "Jelenlegi állapot: {{status}}",
+  "session.statusButton.processing": "Feldolgozás folyamatban · Jelenlegi állapot: {{status}}",
   "session.subtasksAttention": "Az alfeladatok figyelmet igényelnek",
   "session.subtasksRunning": "{{count}} fut",
   "session.unreadGroup": "Olvasatlan ({{count}})",

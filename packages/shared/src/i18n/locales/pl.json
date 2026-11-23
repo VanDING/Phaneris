@@ -1737,6 +1737,8 @@
   "session.results": "{{count}} wyników",
   "session.searchUnavailable": "Wyszukiwanie niedostępne",
   "session.selectConversation": "Wybierz rozmowę, aby rozpocząć",
+  "session.statusButton.current": "Bieżący status: {{status}}",
+  "session.statusButton.processing": "Przetwarzanie · Bieżący status: {{status}}",
   "session.subtasksAttention": "Podzadania wymagają uwagi",
   "session.subtasksRunning": "W toku: {{count}}",
   "session.unreadGroup": "Nieprzeczytane ({{count}})",

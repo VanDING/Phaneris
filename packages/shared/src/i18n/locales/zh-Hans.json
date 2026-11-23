@@ -1737,6 +1737,8 @@
   "session.results": "{{count}} 个结果",
   "session.searchUnavailable": "搜索不可用",
   "session.selectConversation": "选择一个对话开始",
+  "session.statusButton.current": "当前状态：{{status}}",
+  "session.statusButton.processing": "正在处理 · 当前状态：{{status}}",
   "session.subtasksAttention": "子任务有待处理消息",
   "session.subtasksRunning": "{{count}} 个运行中",
   "session.unreadGroup": "未读 ({{count}})",
