@@ -8,9 +8,17 @@ import { createResidentTaskHost, taskModelResponse } from './fixtures/resident-t
 await verificationWorkflow('resident-assistant-scheduling', async run => {
   const gates = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>()
   const intervals: Array<{ tag: string; start: number; end?: number }> = []
+  const foregroundEntered = Promise.withResolvers<void>()
+  const releaseForeground = Promise.withResolvers<void>()
+  let heldForeground = false
   const hold = (tag: string) => { const gate = Promise.withResolvers<void>(); gates.set(tag, gate); return gate }
   const fixture = await createResidentTaskHost(run.directory, async (body, request) => {
     const text = JSON.stringify(body.messages), main = text.includes('resident_assistant_role')
+    if (main && text.includes('FOREGROUND_CLOCK_SENTINEL') && !heldForeground) {
+      heldForeground = true
+      foregroundEntered.resolve()
+      await releaseForeground.promise
+    }
     const tag = !main ? text.match(/RUN_[A-Z0-9]+/)?.[0] : undefined
     const interval = tag ? { tag, start: Date.now(), end: undefined as number | undefined } : undefined
     if (interval) intervals.push(interval)
@@ -25,6 +33,29 @@ await verificationWorkflow('resident-assistant-scheduling', async run => {
   const settled = async (id: string) => until(async () => (await fixture.work(id)).state === 'result_ready')
   const control = async (id: string, action: string, extra = {}) => fixture.control({ commandId: crypto.randomUUID(), id, expectedSeq: (await fixture.work(id)).seq, action, ...extra })
   try {
+    const origin = { kind: 'direct_user' as const, channel: 'host' as const }
+    const main = fixture.manager.submitInput(fixture.assistant.id, { text: 'FOREGROUND_CLOCK_SENTINEL' }, origin)
+    const input = await main.accepted
+    await until(() => heldForeground)
+    await foregroundEntered.promise
+    const clockStart = (await fixture.manager.getSession(fixture.assistant.id))?.assistantTurn
+    assert.equal(clockStart?.inputId, input.messageId)
+    assert(clockStart?.startedAt)
+    const followUp = fixture.manager.submitInput(fixture.assistant.id, { text: `FOLLOWUP_CLOCK_SENTINEL ${fixture.goal}` }, origin)
+    const queuedInput = await followUp.accepted
+    const whileQueued = await fixture.manager.getSession(fixture.assistant.id)
+    assert.equal(whileQueued?.messages.find(message => message.id === queuedInput.messageId)?.isQueued, true)
+    assert.deepEqual(whileQueued?.assistantTurn, clockStart)
+    releaseForeground.resolve()
+    await main.finished
+    await followUp.finished
+    await until(async () => {
+      const session = await fixture.manager.getSession(fixture.assistant.id)
+      return !!session && !session.assistantTurn && !session.messages.some(message => message.isQueued)
+    })
+    snapshots.push({ foreground: clockStart })
+    scenes.push('TM10a-assistant-clock-is-bound-to-the-current-foreground-input')
+
     // TM11 · Every admitted slot fills, and the request past the ceiling waits
     // for capacity instead of starting. The count comes from the Host's own
     // published capacity, so raising the default never silently stops testing it.
@@ -103,6 +134,30 @@ await verificationWorkflow('resident-assistant-scheduling', async run => {
     assert(!started('RUN_LEASED')); releaseFileScopes(token); await settled(leased.id)
     scenes.push('TM12-reuses-process-file-leases-and-wakes-on-release')
 
+    const parked = await fixture.dispatch('RUN_OLDREAD', { config: writer, startPaused: true })
+    await fixture.cancel(parked.id)
+    await until(async () => (await fixture.work(parked.id)).state === 'cancelled')
+    const runtime = fixture.durableRuntime
+    const runId = 'fixture-interrupted-local-read'
+    const oldSessionId = parked.sessionId!
+    runtime.commands.acceptRun({ workspaceRootPath: fixture.root, sessionId: oldSessionId, turnId: runId,
+      operationId: runId, userMessageId: parked.inputMessageId!, userMessage: 'Read a local fixture file', acceptedAt: Date.now() })
+    const read = await runtime.effects.boundaryFor(fixture.root).prepare({ sessionId: oldSessionId, turnId: runId,
+      runOperationId: runId, providerToolCallId: 'fixture-local-read', toolName: 'Read', args: { path: join(cwd, 'old.txt') } })
+    assert.equal(runtime.commands.completeRun(fixture.root, runId, 'interrupted').kind, 'parked')
+    assert(runtime.queries.unsettledSessionIds(fixture.root).includes(oldSessionId))
+    const next = await fixture.dispatch('RUN_AFTERREAD', { config: writer })
+    await settled(next.id)
+    const settledRead = runtime.queries.events(fixture.root, { operationId: runId }).find(event =>
+      event.type === 'tool_outcome_committed'
+      && (event.payload as { operationId?: string }).operationId === read.operationId)
+    assert.equal((settledRead?.payload as { isError?: boolean } | undefined)?.isError, true)
+    assert(!runtime.queries.unsettledSessionIds(fixture.root).includes(oldSessionId))
+    assert.equal(intervals.filter(item => item.tag === 'RUN_AFTERREAD').length, 1)
+    assert(!started('RUN_OLDREAD'))
+    snapshots.push({ settledRead, next: await fixture.work(next.id) })
+    scenes.push('TM12-cancelled-read-only-worker-releases-the-directory-with-one-successor-start')
+
     const predecessor = await fixture.dispatch('RUN_PREDECESSOR'); await settled(predecessor.id)
     const dependent = await fixture.dispatch('RUN_DEPENDENT', { dependencySessionIds: [predecessor.sessionId!] })
     await until(async () => (await fixture.work(dependent.id)).waitingFor?.reason === 'dependency')
@@ -137,6 +192,7 @@ await verificationWorkflow('resident-assistant-scheduling', async run => {
     scenes.push('TM14-host-clock-and-capacity-projection-are-published')
     run.complete(scenes, ['Paid model management quality (separate live workflow)', 'Operating-system sandboxing; file scopes are scheduling contracts'])
   } finally {
+    releaseForeground.resolve()
     for (const gate of gates.values()) gate.resolve()
     run.json('scheduling-evidence.json', { scenes, intervals, snapshots })
     await fixture.close()

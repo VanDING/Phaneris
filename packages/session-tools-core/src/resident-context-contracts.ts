@@ -32,6 +32,8 @@ export const ResidentContextSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('recover'), requestId: z.string().min(1).max(200), expectedGeneration: z.number().int().positive() }).strict(),
   z.object({ action: z.literal('receipt'), operationId: z.string().min(1).max(200) }).strict(),
   z.object({ action: z.literal('reconcile'), operationId: z.string().min(1).max(200) }).strict(),
+  z.object({ action: z.literal('manage_branches'), limit: z.number().int().min(1).max(50).optional(), offset: z.number().int().nonnegative().optional() }).strict(),
+  z.object({ action: z.literal('delete_branches'), branchIds: z.array(z.string().min(1).max(200)).min(1).max(200) }).strict(),
   z.object({ action: z.literal('topics'), limit: z.number().int().min(1).max(50).optional(), offset: z.number().int().nonnegative().optional() }).strict(),
   z.object({ action: z.literal('resume'), topicId: z.string().min(1).max(200), anchors: z.array(ResidentSourceSchema).max(32).optional() }).strict(),
   z.object({ action: z.literal('anchors'), anchors: z.array(ResidentSourceSchema).max(32) }).strict(),
@@ -97,6 +99,8 @@ export interface ResidentContextState {
   activeSegment?: ResidentSegment
   topics?: { items: Array<Omit<ResidentTopic, 'anchors' | 'originalInputIds'> & { anchorCount: number; originalInputCount: number }>; nextOffset: number | null }
   branches?: { items: ContextBranch[]; total: number; nextOffset: number | null }
+  /** UI-only blockers on the workspace context route. */
+  branchHolders?: Array<{ branchId: string; title: string; sessionId?: string }>
   branchSources?: { branchId: string; items: Array<ResidentSource & { role: string; contentHash?: string; unclassified?: boolean }>; total: number; nextOffset: number | null }
   selectedBranchIds?: string[]
   preparation?: ResidentWorkPreparation

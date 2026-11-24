@@ -6,7 +6,23 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ThinkingIndicator } from '@phaneris/ui'
+import type { Session } from '@phaneris/shared/protocol'
 import { ContentSwap } from '@/components/ui/content-swap'
+import { AssistantAssignmentStatus } from '@/components/resident-assistant/AssistantAssignmentStatus'
+
+export function SessionTurnIndicator({ session, workspaceId }: { session: Session; workspaceId?: string }) {
+  const resident = session.sessionKind === 'resident_assistant'
+  if (!session.isProcessing) {
+    const staged = !resident && workspaceId ? session.messages.findLast(message => message.role === 'user' && !message.hidden) : undefined
+    return workspaceId && staged?.inputSource?.kind === 'delegation' && !staged.delegationInput?.submittedAt
+      ? <AssistantAssignmentStatus workspaceId={workspaceId} sessionId={session.id} delegationId={staged.inputSource.delegationId} />
+      : null
+  }
+  if (resident && !session.assistantTurn) return null
+  const startedAt = resident ? session.assistantTurn?.startedAt
+    : session.messages.findLast(message => message.role === 'user' && !message.hidden && !message.isQueued)?.timestamp
+  return <ProcessingIndicator startTime={startedAt} statusMessage={session.currentStatus?.message} />
+}
 
 const PROCESSING_MESSAGE_KEYS = [
   'chat.processing.thinking',

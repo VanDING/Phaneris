@@ -132,6 +132,7 @@ export class ContextMetadataStore {
   protected contextChanged(_command: ResidentContextCommand, _currentInputId?: string): void {}
   command(command: ResidentContextCommand, messages: readonly Message[], currentInputId?: string, currentProjectId?: string, operationId?: string): ResidentContextState {
     if (command.action === 'get') return this.get()
+    if (command.action === 'manage_branches') return { ...this.get(false), branches: this.directory('', command.offset, command.limit) }
     if (command.action === 'branches' || command.action === 'topics') {
       if (command.action === 'branches' && command.branchId) {
         this.branch(command.branchId)
@@ -289,7 +290,32 @@ export class ContextMetadataStore {
     const row = id ? this.db.prepare('SELECT body FROM views WHERE id=?').get(id) as { body: string } | undefined : undefined
     return row ? JSON.parse(row.body) as ResidentSegment : undefined
   }
-  revisionsValid(revisions: Record<string, number> = {}) { return Object.entries(revisions).every(([id, revision]) => this.branch(id).revision === revision) }
+  revisionsValid(revisions: Record<string, number> = {}) {
+    const find = this.db.prepare("SELECT json_extract(body,'$.revision') AS revision FROM branches WHERE session_id=? AND id=?")
+    return Object.entries(revisions).every(([id, revision]) => (find.get(this.sessionId, id) as { revision: number } | undefined)?.revision === revision)
+  }
+
+  deleteBranches(ids: readonly string[]): void {
+    const removed = new Set(ids)
+    this.db.transaction(() => {
+      for (const id of removed) {
+        this.db.prepare('DELETE FROM associations WHERE session_id=? AND branch_id=?').run(this.sessionId, id)
+        this.db.prepare('DELETE FROM checkpoints WHERE session_id=? AND branch_id=?').run(this.sessionId, id)
+        this.db.prepare('DELETE FROM branches WHERE session_id=? AND id=?').run(this.sessionId, id)
+      }
+      const state = this.pointer()
+      state.revision += 1
+      state.selectedBranchIds = state.selectedBranchIds?.filter(id => !removed.has(id))
+      if (state.temporary?.branchIds.some(id => removed.has(id))) state.temporary = undefined
+      if (state.focus.topicId && removed.has(state.focus.topicId)) {
+        state.focus = { label: 'Current conversation', projectId: state.focus.projectId, anchors: [] }
+      }
+      state.preparationId = undefined
+      state.selectedForInput = undefined
+      state.activeSegmentId = undefined
+      this.savePointer(state)
+    })()
+  }
   recordTurn(messages: readonly Message[], inputIds: readonly string[], segment = this.get().activeSegment) {
     if (!segment || !inputIds.includes(segment.inputMessageId)) return
     const ids = segment.branchIds ?? [], start = messages.findIndex(m => m.id === segment.inputMessageId)

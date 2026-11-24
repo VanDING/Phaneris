@@ -215,6 +215,7 @@
 
 .resident-sheet-scrim { display: none; }
 .resident-task-panel {
+  --resident-task-panel-top-shadow: 0 -3px 9px color-mix(in srgb, var(--theme-shadow-color) 14%, transparent);
   position: relative;
   z-index: var(--z-component-panel);
   display: flex;
@@ -225,7 +226,7 @@
   overflow: hidden;
   border-radius: var(--shape-xl);
   background: var(--popover-solid);
-  box-shadow: 0 0 0 1px var(--border);
+  box-shadow: var(--resident-task-panel-top-shadow), 0 0 0 var(--edge-hairline) var(--border);
 }
 
 @media (max-width: 899px) {
@@ -241,6 +242,6 @@
     inset: 8px 8px 8px auto;
     width: min(384px, calc(100% - 16px));
     margin: 0;
-    box-shadow: var(--shadow-modal-small);
+    box-shadow: var(--resident-task-panel-top-shadow), var(--shadow-modal-small);
   }
 }

@@ -65,6 +65,8 @@ export interface Session extends SessionPlanningFields {
   lastMessageAt: number
   messages: Message[]
   isProcessing: boolean
+  /** Live, user-visible Assistant turn. Null clears the renderer projection. */
+  assistantTurn?: { inputId: string; startedAt: number } | null
   isFlagged?: boolean
   /** Permission mode for this session ('safe', 'ask', 'guarded', 'allow-all') */
   permissionMode?: PermissionMode
@@ -491,7 +493,7 @@ export type SessionEvent =
   | { type: 'name_changed'; sessionId: string; name?: string }
   | { type: 'session_model_changed'; sessionId: string; model: string | null }
   | { type: 'session_status_changed'; sessionId: string; sessionStatus: SessionStatus }
-  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'workerPermissionMode' | 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'thinkingLevel' | 'activePlugin' | 'contextPolicy' | 'contextHandoff' | 'handoffRootSessionId' | 'handoffFromSessionId' | 'handoffSequence' | 'description' | 'acceptanceCriteria' | 'startAt' | 'dueAt' | 'progress' | 'dependencySessionIds' | 'isMilestone' | 'parentSessionId'>> }
+  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'assistantTurn' | 'workerPermissionMode' | 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'thinkingLevel' | 'activePlugin' | 'contextPolicy' | 'contextHandoff' | 'handoffRootSessionId' | 'handoffFromSessionId' | 'handoffSequence' | 'description' | 'acceptanceCriteria' | 'startAt' | 'dueAt' | 'progress' | 'dependencySessionIds' | 'isMilestone' | 'parentSessionId'>> }
   | { type: 'session_deleted'; sessionId: string }
   | { type: 'session_created'; sessionId: string }
   | { type: 'session_shared'; sessionId: string; sharedUrl: string }

@@ -3,12 +3,14 @@ import { useTranslation } from 'react-i18next'
 import { useAtomValue, useStore } from 'jotai'
 import { ChevronDown } from 'lucide-react'
 import { toast } from '@phaneris/ui/ui/toast'
+import type { ResolvedArtifact } from '@phaneris/shared/artifacts'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { upsertSessionMetadataAtom } from '@/atoms/sessions'
 import { useTheme } from '@/context/ThemeContext'
 import { navigate, routes } from '@/lib/navigate'
 import { ResidentPixelField } from './ResidentPixelField'
 import { FocusBoard } from './FocusBoard'
+import { ResidentArtifactPreview } from './ResidentAssistantControls'
 import { residentNavigationAtom, residentOriginAtom, residentReturnFocusAtom, residentTaskPanelsAtom } from './resident-navigation'
 import { useResidentSnapshot } from './useResidentSnapshot'
 import './resident-assistant.css'
@@ -20,6 +22,7 @@ export function ResidentAssistantIsland() {
   const [expanded, setExpanded] = React.useState(false)
   const [hovered, setHovered] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
+  const [preview, setPreview] = React.useState<{ workspaceId: string; artifact: ResolvedArtifact }>()
   const snapshot = useResidentSnapshot(expanded)
   const presentation = useAtomValue(residentNavigationAtom)
   const surfaceOpen = !!presentation?.open && presentation.workspaceId === snapshot.workspaceId
@@ -109,9 +112,9 @@ export function ResidentAssistantIsland() {
     finally { opening.current = false; setBusy(false) }
   }
 
-  const status = t(`residentAssistant.status.${snapshot.status}`)
+  const status = snapshot.statusLabel || t(`residentAssistant.status.${snapshot.status}`)
   const pending = t('residentAssistant.pendingCount', { count: snapshot.pendingCount })
-  return <Popover open={expanded} onOpenChange={open => { if (!open) dismiss() }}>
+  return <><Popover open={expanded} onOpenChange={open => { if (!open) dismiss() }}>
     <div className="resident-entry titlebar-no-drag" data-resident-mode={isDark ? 'dark' : 'light'} data-peeking={expanded || hovered}>
       <PopoverAnchor asChild>
         <button ref={button} type="button" className="craft-control resident-island" data-testid="resident-brand-entry"
@@ -174,12 +177,20 @@ export function ResidentAssistantIsland() {
       <div className="resident-peek-board" data-testid="resident-peek-board">
         {snapshot.workspaceId
           ? <FocusBoard key={snapshot.workspaceId} workspaceId={snapshot.workspaceId} surface="peek"
-            onOpenTask={taskId => void open({ taskId })} />
+            onOpenTask={taskId => void open({ taskId })} onOpenOutput={output => {
+              const workspaceId = snapshot.workspaceId!
+              dismiss()
+              void window.electronAPI.getArtifact(workspaceId, output.artifactId, output.revision).then(
+                artifact => { if (latestWorkspace.current === workspaceId) setPreview({ workspaceId, artifact }) },
+                error => toast.error(String(error)),
+              )
+            }} />
           : <dl className="resident-peek-rows text-label">
             <div><dt>{t('residentAssistant.currentWork')}</dt><dd data-testid="resident-current-work">{snapshot.loading ? t('residentAssistant.loading') : snapshot.error ? t('residentAssistant.status.unavailable') : snapshot.current ?? t('residentAssistant.noCurrentWork')}</dd></div>
             <div><dt>{t('residentAssistant.recentDelivery')}</dt><dd data-testid="resident-recent-delivery">{snapshot.loading ? t('residentAssistant.loading') : snapshot.error ? t('residentAssistant.status.unavailable') : snapshot.recent ?? t('residentAssistant.noWork')}</dd></div>
           </dl>}
       </div>
     </PopoverContent>
-  </Popover>
+  </Popover><ResidentArtifactPreview preview={preview?.workspaceId === snapshot.workspaceId ? preview?.artifact : undefined}
+    onClose={() => setPreview(undefined)} /></>
 }

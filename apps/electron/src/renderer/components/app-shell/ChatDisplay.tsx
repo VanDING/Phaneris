@@ -79,7 +79,7 @@ import { CHAT_LAYOUT } from "@/config/layout"
 import { collectFileChangesFromActivities, getFirstFileChangeIdForActivity } from "@/lib/file-changes"
 import { handleErrorMessageAction } from "./error-message-actions"
 import { ErrorMessage } from './ChatErrorMessage'
-import { ProcessingIndicator, ScrollOnMount } from './ChatProcessingIndicator'
+import { SessionTurnIndicator, ScrollOnMount } from './ChatProcessingIndicator'
 import {
   MAX_HIGHLIGHT_RANGES,
   applyHighlightRanges,
@@ -1866,17 +1866,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                     </AnimatePresence>
                   </motion.div>
                 </AnimatePresence>
-                {/* Processing Indicator - always visible while processing */}
-                {session.isProcessing && (() => {
-                  // Find the last user message timestamp for accurate elapsed time
-                  const lastUserMsg = [...session.messages].reverse().find(m => m.role === 'user')
-                  return (
-                    <ProcessingIndicator
-                      startTime={lastUserMsg?.timestamp}
-                      statusMessage={session.currentStatus?.message}
-                    />
-                  )
-                })()}
+                <SessionTurnIndicator session={session} workspaceId={workspaceId} />
                 {/* Scroll Anchor: For auto-scroll to bottom */}
                 <div ref={messagesEndRef} />
               </div>

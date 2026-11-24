@@ -707,6 +707,7 @@ interface ManagedSession extends SessionPlanningFields {
   workspace: Workspace
   sessionFolderPath: string
   runtime: SessionRuntimeView
+  assistantTurn?: Session['assistantTurn']
   messages: Message[]
   lastMessageAt: number
   streamingText: string
@@ -1122,6 +1123,7 @@ function managedToSession(m: ManagedSession, overrides?: Partial<Session>): Sess
     workspaceName: m.workspace.name,
     messages: [],
     isProcessing: m.runtime.isProcessing,
+    ...(m.sessionKind === 'resident_assistant' ? { assistantTurn: m.runtime.isProcessing ? m.assistantTurn ?? null : null } : {}),
     sessionFolderPath: m.sessionFolderPath,
     supportsBranching: resolveSupportsBranching(m),
     ...overrides,
@@ -3132,6 +3134,27 @@ export class SessionManager implements ISessionManager {
     return result
   }
 
+  private async settleInterruptedWorkerReads(sessionId: string): Promise<void> {
+    const managed = this.sessions.get(sessionId)
+    if (!managed || managed.runtime.isProcessing) return
+    await this.execution.admission(sessionId, async () => {
+      const root = managed.workspace.rootPath
+      if (managed.runtime.isProcessing || this.durableRuntime.queries.hasPendingReceipts(root, sessionId)) return
+      const unsettled = this.durableRuntime.queries.unsettledTools(root, undefined, sessionId)
+      const reads = unsettled.map(item => item.dispatch
+        && this.durableRuntime.evidence.getRecoveryEvidence(root, item.dispatch.operationId))
+      if (!reads.length || reads.some(read => !read || read.runOperation.phase !== 'recovery_parked'
+        || read.verdict.kind !== 'reconcile_required' || read.verdict.dispatch.recoveryMode !== 'safe_replay'
+        || !['read', 'grep', 'find', 'ls'].includes(read.verdict.dispatch.toolName.toLowerCase()))) return
+      for (const read of reads) {
+        if (read?.verdict.kind !== 'reconcile_required') continue
+        this.reconcileTool({ sessionId, toolOperationId: read.verdict.dispatch.operationId,
+          actor: { type: 'system', id: 'assistant-worker-scheduler' }, decision: 'manual_abandon', evidence: [],
+          reason: 'Worker stopped with an unfinished read-only operation. Its result was not collected.' })
+      }
+    })
+  }
+
   private applyToolReconciliation(
     managed: ManagedSession,
     result: import('@phaneris/shared/durable-runtime').ToolReconciliationResult,
@@ -3320,8 +3343,14 @@ export class SessionManager implements ISessionManager {
   async assistantContext(workspaceId: string, command: import('@phaneris/session-tools-core/resident-context-contracts').ResidentContextCommand) {
     const assistant = await this.getResidentAssistantMetadata(workspaceId)
     const managed = this.sessions.get(assistant.id)!
+    if (command.action === 'manage_branches') {
+      const context = this.withResidentContext(managed, store => store.command(command, [], undefined, managed.projectId))
+      return { ...context, branchHolders: (await this.residentWork(workspaceId)).branchHolders() }
+    }
     await this.ensureMessagesLoaded(managed)
-    if (command.action === 'get' || command.action === 'topics' || command.action === 'branches') return this.withResidentContext(managed, context => context.command(command, managed.messages, undefined, managed.projectId))
+    if (command.action === 'get' || command.action === 'topics' || command.action === 'branches') {
+      return this.withResidentContext(managed, store => store.command(command, managed.messages, undefined, managed.projectId))
+    }
     if (command.action === 'focus' && command.projectId && command.projectId !== managed.projectId) throw new Error('Select this project using the existing assistant project control before setting its context focus')
     if (command.action === 'resume' && this.withResidentContext(managed, context => context.topic(command.topicId).projectId) !== managed.projectId) throw new Error('Select the saved topic project using the existing assistant project control before resuming its working set')
     this.residentForegroundAdmissions.add(assistant.id)
@@ -3333,6 +3362,15 @@ export class SessionManager implements ISessionManager {
       }
       return await this.execution.admission(assistant.id, async () => {
         if (managed.runtime.isProcessing) throw new Error('Stop the current assistant response before changing its working set')
+        if (command.action === 'delete_branches') {
+          const delegations = await this.residentWork(workspaceId)
+          const blockers = delegations.branchHolders().filter(item => command.branchIds.includes(item.branchId))
+          if (blockers.length) throw new Error(blockers.map(item => item.title).join(', '))
+          return this.withResidentContext(managed, context => {
+            context.deleteBranches(command.branchIds)
+            return context.get()
+          })
+        }
         return this.withResidentContext(managed, context => context.command(command.action === 'focus' ? { ...command, projectId: command.projectId ?? managed.projectId } : command, managed.messages, undefined, managed.projectId))
       })
     } finally {
@@ -3636,7 +3674,7 @@ export class SessionManager implements ISessionManager {
       target.lastMessageRole = 'user'
       if (reopenReviewed) await this.setSessionStatus(target.id, 'todo', { automatic: true })
       else { this.persistSession(target); await this.flushSession(target.id) }
-      this.sendEvent({ type: 'user_message', sessionId: target.id, message: input, status: 'accepted' }, target.workspace.id)
+      this.sendEvent({ type: 'user_message', sessionId: target.id, message: input, status: 'queued' }, target.workspace.id)
     })
     return { sessionId: target.id, inputMessageId, branchIds }
   }
@@ -3862,6 +3900,7 @@ export class SessionManager implements ISessionManager {
         await this.flushSession(target.id)
         return { sessionId: target.id, inputMessageId: input.id }
       },
+      settleInterruptedReads: id => this.settleInterruptedWorkerReads(id),
       heldSessionIds: () => {
         const roots = new Set(this.durableRuntime.queries.unsettledSessionIds(managed.workspace.rootPath))
         for (const session of this.sessions.values()) if (session.workspace.id === managed.workspace.id && session.runtime.isProcessing) roots.add(session.id)
@@ -4068,7 +4107,20 @@ export class SessionManager implements ISessionManager {
     const managed = await this.ensureResidentAssistant(workspaceId)
     const service = this.residentService(managed.workspace), tasks = service.tasks(this.taskServiceHost(managed))
     service.refreshTaskAssignments(tasks, query)
-    return tasks.query(query)
+    const page = await tasks.query(query)
+    for (const task of page.items) {
+      if (task.stage !== 'running') continue
+      const attempt = task.assignments.at(-1)
+      const worker = attempt?.sessionId ? this.sessions.get(attempt.sessionId) : undefined
+      if (!worker?.runtime.isProcessing || worker.workspace.id !== workspaceId || !attempt?.inputMessageId) continue
+      const inputIds = attributedRuntimeInputIds(worker.messages, worker.lastSentMessageIds)
+      if (!inputIds.includes(attempt.inputMessageId)) continue
+      const turnStart = worker.messages.findLastIndex(message => worker.lastSentMessageIds?.includes(message.id))
+      if (turnStart < 0) continue
+      const progress = worker.messages.findLastIndex(message => !message.hidden && message.isIntermediate && message.turnId?.includes('__progress'))
+      if (progress > turnStart) task.currentProgress = worker.messages[progress]!.content.slice(0, 240)
+    }
+    return page
   }
 
   /** Direct user control from the task card; independent of any model turn. */
@@ -8861,6 +8913,18 @@ initialSources: {
       const replayedMessages = existingMessageId ? managed.replayMergedMessages?.get(existingMessageId) : undefined
       if (existingMessageId) managed.replayMergedMessages?.delete(existingMessageId)
       managed.lastSentMessageIds = (replayedMessages ?? [userMessage]).map(item => item.id)
+      if (userMessage.inputSource?.kind === 'delegation') {
+        userMessage.timestamp = this.monotonic()
+        this.sendEvent({ type: 'user_message', sessionId, message: userMessage, status: 'processing' }, managed.workspace.id)
+      }
+      if (managed.sessionKind === 'resident_assistant') {
+        const ids = attributedRuntimeInputIds(managed.messages, managed.lastSentMessageIds)
+        const origin = managed.messages.findLast(item => ids.includes(item.id) && item.role === 'user' && !item.hidden && isDirectUserSource(item.inputSource))
+        managed.assistantTurn = origin ? { inputId: origin.id, startedAt: Date.now() } : null
+        if (managed.assistantTurn) {
+          this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { assistantTurn: managed.assistantTurn } }, managed.workspace.id)
+        }
+      }
       managed.projectMaterialsStale = false
       const preTurnDecisions = this.startPreTurnDecisions(managed, message, options, { activationResend: !!activationRetry, authRetry: !!_isAuthRetry, attachments: storedAttachments ?? attachments })
 
@@ -9518,6 +9582,10 @@ initialSources: {
     const sessionId = event.handle.sessionId
     const managed = this.sessions.get(sessionId)
     if (!managed || !this.execution.isCurrent(event.handle)) return
+    if (managed.assistantTurn) {
+      managed.assistantTurn = null
+      this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { assistantTurn: null } }, managed.workspace.id)
+    }
     const reason = event.reason
     this.flushDelta(sessionId, managed.workspace.id)
     const partial = takeInterruptedThinking(managed, this.monotonic())

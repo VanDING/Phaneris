@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { AssistantDispatch } from '@phaneris/session-tools-core/delegation-contracts'
+import type { DurableRuntime } from '../../../packages/server-core/src/durable-runtime'
 
 export interface TaskModelRequest {
   model: string; messages: Array<{ role: string; content?: unknown }>
@@ -41,9 +42,13 @@ export async function createResidentTaskHost(directory: string,
   const { getCredentialManager } = await import('@phaneris/shared/credentials')
   await getCredentialManager().setLlmApiKey('fixture', 'loopback-only')
   let manager!: InstanceType<typeof SessionManager>
+  let durableRuntime!: DurableRuntime
   const boot = () => bootstrapServer({ serverToken: 'task-management-fixture-token', rpcHost: '127.0.0.1', rpcPort: 0, bundledAssetsRoot: resolve('apps/electron'),
     applyPlatformToSubsystems(platform) { platform.logger = { info() {}, warn() {}, debug() {}, error() {} }; setSessionPlatform(platform); setSessionRuntimeHooks({ updateBadgeCount() {}, captureException() {} }) },
-    createSessionManager: runtime => (manager = new SessionManager(runtime)), createHandlerDeps: deps => deps,
+    createSessionManager: runtime => {
+      durableRuntime = runtime
+      return (manager = new SessionManager(runtime))
+    }, createHandlerDeps: deps => deps,
     registerAllRpcHandlers: (server, deps) => registerCoreRpcHandlers(server, deps), initializeSessionManager: manager => manager.initialize(),
     bindRpcServer: (manager, server) => manager.setRpcServer(server), setSessionEventSink: (manager, sink) => manager.setEventSink(sink),
     initModelRefreshService: () => ({ startAll() {}, stopAll() {} }), cleanupSessionManager: async manager => { await manager.flushAllSessions(); await manager.cleanup() },
@@ -64,7 +69,7 @@ export async function createResidentTaskHost(directory: string,
   await sendMain(goal)
   return {
     workspace, root, config, assistant, goal, until, sendMain,
-    get manager() { return manager }, get client() { return client },
+    get manager() { return manager }, get client() { return client }, get durableRuntime() { return durableRuntime },
     dispatch: (id: string, extra: Partial<AssistantDispatch> = {}) => client.invoke(RPC_CHANNELS.residentAssistant.DISPATCH, 'alpha', {
       requestId: id, title: id, instructions: id, goalQuote: goal,
       config: { llmConnection: 'fixture', model, thinkingLevel: 'off', permissionMode: 'safe', workingDirectory: 'none' }, ...extra,

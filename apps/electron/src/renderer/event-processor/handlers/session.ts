@@ -611,7 +611,7 @@ export function handleUserMessage(
           ...m,
           backendMessageId: message.id,
           inputReception: message.inputReception ?? m.inputReception,
-          ...(status === 'processing' ? { timestamp: message.timestamp } : {}),
+          ...(status === 'processing' ? { timestamp: message.timestamp, delegationInput: message.delegationInput ?? m.delegationInput } : {}),
           isPending: false,
           isQueued: status === 'queued',
         }
@@ -636,7 +636,8 @@ export function handleUserMessage(
         lastMessageAt: Date.now(),
         lastMessageRole: 'user',  // Clear plan badge when user responds
         // Set isProcessing when message is accepted/processing (enables multi-window sync)
-        isProcessing: status === 'accepted' || status === 'processing',
+        isProcessing: session.sessionKind === 'resident_assistant' && (message.hidden || status === 'queued')
+          ? session.isProcessing : status === 'accepted' || status === 'processing',
       },
       streaming,
     },
@@ -792,7 +793,7 @@ export function handleSessionMetadataChanged(
     : []
   return {
     state: {
-      session: { ...session, ...event.changes },
+      session: { ...session, ...event.changes, ...(event.changes.assistantTurn ? { isProcessing: true } : {}) },
       streaming,
     },
     effects,

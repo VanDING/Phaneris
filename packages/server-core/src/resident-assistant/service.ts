@@ -242,7 +242,7 @@ export class ResidentAssistantService {
           catch (error) { selection = context.prepareDiagnostic(session.canonical(operationId), operationId!, session.input()?.id ?? '', error instanceof Error ? error.message : String(error),
             !['resident_event', 'memory_maintenance'].includes(session.input()?.inputSource?.kind ?? '')) }
         }
-        if (!maintenance) selection.resident!.contextText += `\n<resident_capabilities>\n${JSON.stringify(session.capabilities())}\n</resident_capabilities>\n<resident_tasks>\n${JSON.stringify(this.delegation?.overview() ?? { observedAt: Date.now(), items: [], total: 0, omitted: 0 })}\n</resident_tasks>`
+        if (!maintenance) selection.resident!.contextText += `\n<resident_capabilities>\n${JSON.stringify(session.capabilities())}\n</resident_capabilities>\n<resident_tasks>\n${JSON.stringify(this.delegation?.overview() ?? { observedAt: Date.now(), items: [], total: 0, omitted: 0 })}\n</resident_tasks>\nReport Worker status from the host receipt. Accepted means queued, submitting means starting. Report execution only if the matching Worker has runtime evidence. If waitingFor is present, give the reason and identify the blocker.`
         return selection
       },
       valid: request => {

@@ -478,28 +478,20 @@ contract, `text-` + a Tailwind scale word is drift.
   elevation, focus treatment and tooltip. Close removes the open view and
   preserves the session and its draft.
 
-### Resident assistant overview
+### Resident assistant task summary
 
-More opens a non-modal, resizable overview anchored to the assistant header.
-Presentation belongs to the current workspace and stays visible while using the
-assistant. Leaving that page hides the overview immediately; reopening restores
-its presentation. File inspection uses the existing file preview content.
+The header's panel icon opens a 384px sidebar. A narrow window presents the same
+summary as an overlay. A soft upward shadow separates the sidebar's top edge
+from the assistant surface. The current workspace owns panel visibility and
+task selection.
 
-Use PanelHeader, existing header controls, FileTypeIcon, contract typography and
-semantic status colors. The width starts at 384px, with a 320–640px resize range
-and a viewport clamp. Height follows content up to the available space. Pending
-decisions appear in Current; SegmentedTabs switch Current, Deliverables and History
-within one scroll area. Lists use bounded backend pages; History and Deliverables
-search on the server. A compact task row opens a detail view with a back action;
-configuration, runtime evidence and process material belong there. Preserve the
-list position and focus when returning. Deliverables are explicitly selected final
-outputs grouped by task, with supporting files disclosed underneath and pinned
-revision previews. Legacy artifacts do not implicitly enter this list. Memory and context
-are excluded from this surface.
-
-Context management is internal to the assistant. Do not add a separate context
-inspector, branch picker or source-attribution form to the conversation header;
-it keeps the standard More, Share and Close actions.
+Use the shared header controls, FileTypeIcon, contract typography and semantic
+status colors. One scroll area holds Todo, Task outputs and References.
+The task selector changes all three sections in place. Show measured task
+progress, a concrete reason for waiting, and direct links to the Worker session
+or the pinned file revision. The titlebar preview uses the same task states
+and opens the selected task in the sidebar. Keep context management in workspace
+settings and detailed execution records in the existing diagnostic surfaces.
 
 Messaging collapses bound channel management by default. An unbound assistant has one connection entry;
 available platforms appear only in its transient picker. Setup, pairing and

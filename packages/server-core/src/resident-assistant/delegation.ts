@@ -51,6 +51,7 @@ export interface DelegationHost {
   start(receipt: AssistantDelegationReceipt, maySubmit: () => boolean): Promise<void>
   /** A stopped receipt must not hide a live lease or an unsettled external effect. */
   heldSessionIds?(): readonly string[]
+  settleInterruptedReads?(sessionId: string): Promise<void>
   rejectStaged(receipt: AssistantDelegationReceipt, reason: string): Promise<void>
   /** Only cancel execution owned by this input, never an unrelated human turn. */
   cancel(receipt: AssistantDelegationReceipt): Promise<boolean>
@@ -558,6 +559,13 @@ export class AssistantDelegation {
           ageMs: Math.max(0, observedAt - work.createdAt), ...(work.state === 'accepted' ? { waitingMs: Math.max(0, observedAt - work.createdAt) } : {}) }
       }) }
   }
+  branchHolders(): Array<{ branchId: string; title: string; sessionId?: string }> {
+    return this.db.prepare(`SELECT branches.value AS branchId, COALESCE(i.title, w.id) AS title,
+      json_extract(w.body,'$.sessionId') AS sessionId
+      FROM work w LEFT JOIN work_index i ON w.id=i.id, json_each(json_extract(w.body,'$.branchIds')) branches
+      WHERE json_extract(w.body,'$.state') IN ('preparing','accepted','submitting','submitted','cancel_requested','pause_requested','paused','needs_attention')`).all() as Array<{ branchId: string; title: string; sessionId?: string }>
+  }
+
   scheduling(): NonNullable<AssistantWorkPage['scheduling']> {
     const counts = this.db.prepare(`SELECT
       sum(json_extract(body,'$.state') IN ('submitting','submitted','cancel_requested','pause_requested')) AS occupied,
@@ -605,7 +613,16 @@ export class AssistantDelegation {
         .map(row => JSON.parse(row.body) as AssistantDelegationReceipt)
       const waiting = (this.db.prepare("SELECT body FROM work WHERE json_extract(body,'$.state') IN ('needs_attention','pause_requested')").all() as Array<{ body: string }>)
         .map(row => JSON.parse(row.body) as AssistantDelegationReceipt)
-      const holders = this.host.heldSessionIds?.() ?? []
+      let holders = this.host.heldSessionIds?.() ?? []
+      if (holders.length && this.host.settleInterruptedReads) {
+        const stopped = this.db.prepare(`SELECT DISTINCT json_extract(body,'$.sessionId') AS sessionId FROM work
+          WHERE json_extract(body,'$.sessionId') IN (SELECT value FROM json_each(?))
+          AND json_extract(body,'$.state') IN ('cancelled','failed')`).all(JSON.stringify(holders)) as Array<{ sessionId: string }>
+        for (const { sessionId } of stopped) {
+          await this.host.settleInterruptedReads(sessionId).catch(error => this.host.reportError(error))
+        }
+        if (stopped.length) holders = this.host.heldSessionIds?.() ?? []
+      }
       let settledCancellation = false
       for (const pending of active) {
         if (pending.state !== 'cancel_requested' || pending.sessionId && holders.includes(pending.sessionId)) continue

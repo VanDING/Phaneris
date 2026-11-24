@@ -157,7 +157,7 @@ p.focus-context, p.focus-error { margin-block: 12px 0; }
 .focus-context button { justify-self: start; }
 .focus-detail-section { margin-block: 16px; }
 .focus-detail-section h4, .focus-context h4 { margin: 0; font-size: var(--type-body-size); font-weight: var(--font-weight-semibold); }
-.focus-output { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.focus-output { grid-template-columns: auto minmax(0, 1fr) auto; }
 .focus-output-name { font-size: var(--type-body-size); overflow-wrap: anywhere; line-height: 1.5; }
 .focus-output small, .focus-criteria small, .focus-history small { display: block; margin-block-start: 2px; overflow-wrap: anywhere; }
 .focus-criteria, .focus-history { margin: 0; padding: 0; list-style: none; }
@@ -191,7 +191,7 @@ p.focus-context, p.focus-error { margin-block: 12px 0; }
   list-style: none;
 }
 .focus-disclosure > summary::-webkit-details-marker { display: none; }
-.focus-disclosure > summary > :first-child { margin-inline-start: auto; }
+.focus-disclosure > summary > svg { flex: none; }
 .focus-disclosure[open] > summary > svg { rotate: 90deg; }
 .focus-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; margin: 4px 4px 8px; }
 .focus-facts dt { color: var(--text-secondary); font-size: var(--type-label-size); }

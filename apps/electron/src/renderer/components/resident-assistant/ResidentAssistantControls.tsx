@@ -2,7 +2,7 @@ import * as React from 'react'
 import { createPortal } from 'react-dom'
 import { useAtom, useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
-import { MoreHorizontal } from 'lucide-react'
+import { PanelRight } from 'lucide-react'
 import { PreviewHeaderIconButton } from '@phaneris/ui'
 import type { ResolvedArtifact } from '@phaneris/shared/artifacts'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
@@ -43,9 +43,9 @@ export function ResidentAssistantControls({ workspaceId }: { workspaceId: string
 
   return <>
     <PreviewHeaderIconButton ref={trigger} data-testid="resident-details-trigger"
-      tooltip={t('residentAssistant.board.taskList')} aria-label={t('residentAssistant.board.taskList')}
+      tooltip={t('residentAssistant.summary.title')} aria-label={t('residentAssistant.summary.title')}
       aria-expanded={open} aria-controls={open ? 'resident-work-panel' : undefined}
-      onClick={() => setOpen(!open)}><MoreHorizontal className="size-4" /></PreviewHeaderIconButton>
+      onClick={() => setOpen(!open)}><PanelRight className="size-4" /></PreviewHeaderIconButton>
     {open && host && createPortal(<>
       <div className="resident-sheet-scrim" aria-hidden="true" onClick={() => setOpen(false)} />
       <aside id="resident-work-panel" data-testid="resident-work-panel" aria-labelledby="resident-work-panel-title" className="resident-task-panel">
@@ -53,7 +53,13 @@ export function ResidentAssistantControls({ workspaceId }: { workspaceId: string
           selection={{ taskId: panel.taskId, onChange: selectTask }} onClose={() => setOpen(false)} onPreview={setPreview} />
       </aside>
     </>, host)}
-    <Dialog open={!!preview && open} onOpenChange={next => { if (!next) setPreview(undefined) }}>
+    <ResidentArtifactPreview preview={open ? preview : undefined} onClose={() => setPreview(undefined)} />
+  </>
+}
+
+export function ResidentArtifactPreview({ preview, onClose }: { preview?: ResolvedArtifact; onClose(): void }) {
+  const { t } = useTranslation()
+  return <Dialog open={!!preview} onOpenChange={next => { if (!next) onClose() }}>
       <DialogContent className="resident-deliverable-preview sm:max-w-5xl" data-testid="resident-deliverable-preview">
         <DialogHeader><DialogTitle>{preview?.artifact.title}</DialogTitle><DialogDescription>{t('residentAssistant.panel.previewHint')}</DialogDescription></DialogHeader>
         {preview && <React.Suspense fallback={<p role="status">{t('residentAssistant.loading')}</p>}>
@@ -61,6 +67,5 @@ export function ResidentAssistantControls({ workspaceId }: { workspaceId: string
             fileSize={preview.artifact.revisions.find(revision => revision.id === preview.viewedRevision)?.size} />
         </React.Suspense>}
       </DialogContent>
-    </Dialog>
-  </>
+  </Dialog>
 }

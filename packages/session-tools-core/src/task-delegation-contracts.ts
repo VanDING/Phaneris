@@ -230,6 +230,8 @@ export interface TaskProjectionView {
   control?: { taskId: string; action: TaskControlAction; at: number; requestId?: string; reason?: string }
   verification?: VerificationView
   stage: TaskStage
+  /** Last progress statement observed in the currently executing assignment. */
+  currentProgress?: string
   /** Newest recorded definition version. */
   definitionVersion: number
   /** Newest definition version an assignment actually consumed. */

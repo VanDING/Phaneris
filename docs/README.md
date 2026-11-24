@@ -20,6 +20,8 @@ Documents are filed by **kind and lifecycle**. The [implementation value registe
 
 ## Start here
 
+[Assistant 任务摘要、对话计时与历史管理](architecture/assistant-settings-history-and-run-state-2026-11-24.md)（2026-11-24）。
+
 常驻助手工作连续性修复（2026-11-17）：[实施与验证](verification/resident-work-continuity-implementation-2026-11-17.md)、[先行失败矩阵](verification/resident-work-continuity-failure-matrix-2026-11-17.md)。保留前台 HEAD，贯通原话要求、准备视图、实际 producer 与业务准入；部署及生产修复边界见验证记录。
 
 架构重构（2026-11-16）：[实施记录](architecture/refactoring-progress.md)、[提交确认与恢复边界](architecture/mutation-boundaries.md)、[会话与任务 RPC 工作区范围](architecture/rpc-workspace-scope.md)。已批准方案正在独立架构分支实施和全项目复审；本地证据与平台限制见实施记录。
