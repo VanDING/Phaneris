@@ -1,6 +1,6 @@
 {
   "name": "@phaneris/shared",
-  "version": "0.6.8",
+  "version": "0.6.9",
   "license": "Apache-2.0",
   "description": "Shared business logic for Phaneris - agent, auth, config, credentials, MCP integration",
   "type": "module",

@@ -1,6 +1,6 @@
 {
   "name": "@phaneris/server-core",
-  "version": "0.6.8",
+  "version": "0.6.9",
   "license": "Apache-2.0",
   "description": "Reusable headless server infrastructure for Phaneris",
   "type": "module",
