@@ -18,7 +18,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../tooltip'
 export const PreviewHeaderIconButton = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttributes<HTMLButtonElement> & { tooltip?: React.ReactNode }>(
   ({ className, type = 'button', tooltip, ...props }, ref) => {
     const button = <button ref={ref} type={type} className={cn(
-      'craft-icon-button p-1.5 rounded-shape-md bg-background shadow-minimal cursor-pointer',
+      'craft-icon-button inline-flex items-center justify-center p-1.5 rounded-shape-md bg-background shadow-minimal cursor-pointer',
       'opacity-70 hover:opacity-100 transition-opacity',
       'focus:outline-none focus-visible:ring-1 focus-visible:ring-ring',
       'disabled:pointer-events-none disabled:opacity-50',

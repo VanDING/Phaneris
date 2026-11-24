@@ -247,51 +247,49 @@ export function TaskTile({
             ))}
         </div>
 
-        {(subtaskCount > 0 || onAddSubtask) && (
+        {subtaskCount > 0 && (
           <div className="relative mt-2.5 border-t border-border/40 pt-2">
-            {subtaskCount > 0 && (
-              <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-no-dnd="true"
+                onClick={e => {
+                  e.stopPropagation()
+                  onToggleSubtasks?.()
+                }}
+                className="craft-control craft-focus flex min-w-0 flex-1 items-center gap-1.5 text-text-secondary transition-colors hover:text-text-secondary"
+                aria-expanded={expanded}
+                aria-label={t('kanban.subtasks')}
+              >
+                <ChevronRight
+                  className={cn('h-3 w-3 shrink-0 transition-transform', expanded && 'rotate-90')}
+
+                />
+                <SubtaskProgress subtasks={task.subtasks} total={task.subtaskTotal} accent={accent} className="min-w-0 flex-1" />
+              </button>
+              {onRunSubtasks && (
                 <button
                   type="button"
                   data-no-dnd="true"
                   onClick={e => {
                     e.stopPropagation()
-                    onToggleSubtasks?.()
+                    onRunSubtasks()
                   }}
-                  className="craft-control craft-focus flex min-w-0 flex-1 items-center gap-1.5 text-text-secondary transition-colors hover:text-text-secondary"
-                  aria-expanded={expanded}
-                  aria-label={t('kanban.subtasks')}
+                  disabled={!canRunSubtasks}
+                  title={t('kanban.runSubtasks')}
+                  aria-label={t('kanban.runSubtasks')}
+                  // No `disabled:pointer-events-none`: it would let clicks pass THROUGH the
+                  // disabled button to the card underneath (which opens the session list).
+                  // A disabled button that keeps pointer events swallows the click instead.
+                  className="craft-control craft-focus grid h-5 w-5 shrink-0 place-items-center rounded text-text-secondary transition-colors hover:bg-foreground/10 hover:text-text-secondary disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-text-secondary"
                 >
-                  <ChevronRight
-                    className={cn('h-3 w-3 shrink-0 transition-transform', expanded && 'rotate-90')}
-                   
-                  />
-                  <SubtaskProgress subtasks={task.subtasks} total={task.subtaskTotal} accent={accent} className="min-w-0 flex-1" />
+                  <Play className="h-3 w-3" />
                 </button>
-                {onRunSubtasks && (
-                  <button
-                    type="button"
-                    data-no-dnd="true"
-                    onClick={e => {
-                      e.stopPropagation()
-                      onRunSubtasks()
-                    }}
-                    disabled={!canRunSubtasks}
-                    title={t('kanban.runSubtasks')}
-                    aria-label={t('kanban.runSubtasks')}
-                    // No `disabled:pointer-events-none`: it would let clicks pass THROUGH the
-                    // disabled button to the card underneath (which opens the session list).
-                    // A disabled button that keeps pointer events swallows the click instead.
-                    className="craft-control craft-focus grid h-5 w-5 shrink-0 place-items-center rounded text-text-secondary transition-colors hover:bg-foreground/10 hover:text-text-secondary disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-text-secondary"
-                  >
-                    <Play className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-            )}
+              )}
+            </div>
 
-            {(expanded || subtaskCount === 0) && (
-              <div className={cn('pl-1', subtaskCount > 0 && 'mt-1')}>
+            {expanded && (
+              <div className="mt-1 pl-1">
                 {task.subtasks.map(subtask => {
                   // Synthetic rows (spec nodes not yet run) have no session to open.
                   const sessionId = subtask.sessionId
@@ -315,10 +313,22 @@ export function TaskTile({
           </div>
         )}
 
-        <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/40 pt-2">
-          {task.model ? <ModelChip model={task.model} /> : <span />}
+        <div className={cn(
+          'relative mt-2.5 flex flex-wrap items-start justify-between gap-x-2 gap-y-1 border-t border-border/40 pt-1.5',
+          subtaskCount > 0 && 'items-center pt-2',
+        )}>
+          <div className="min-w-0">
+            {subtaskCount === 0 && onAddSubtask && (
+              <AddSubtask
+                onAdd={onAddSubtask}
+                modelGroups={subtaskModelGroups}
+                defaultModel={defaultSubtaskModel}
+              />
+            )}
+            {task.model && <ModelChip model={task.model} />}
+          </div>
           {(relativeTime || hasMessages) && (
-            <div className="flex shrink-0 items-center gap-2 text-meta text-text-secondary">
+            <div className="ml-auto flex min-h-control-sm shrink-0 items-center gap-2 text-meta text-text-secondary">
               {relativeTime && (
                 <span className="inline-flex items-center gap-0.5 tabular-nums">
                   <Clock className="h-3 w-3" />
@@ -464,7 +474,7 @@ function AddSubtask({
           e.stopPropagation()
           setComposing(true)
         }}
-        className="craft-control craft-focus mt-1 flex h-control-sm w-full items-center gap-1 text-meta font-medium text-text-secondary transition-colors hover:text-text-secondary"
+        className="craft-control craft-focus flex h-control-sm w-full items-center gap-1 text-meta font-medium text-text-secondary transition-colors hover:text-text-secondary"
       >
         <Plus className="h-3 w-3" />
         {t('kanban.addSubtask')}

@@ -3,6 +3,7 @@ import { CheckSquare, Link2, Search, Square, Trash2 } from 'lucide-react'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { projectsAtom } from '@/atoms/projects'
+import { useSurfacePresentation } from '@/context/SurfacePresentationContext'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { confirmDialog } from '@/components/ConfirmDialogHost'
 import { useCompensateForStoplight } from '@/context/StoplightContext'
@@ -17,7 +18,8 @@ import { ProjectSelectMenu } from '../../projects/ProjectSelectMenu'
 import { projectToolbarProps } from '../project-toolbar'
 
 export function WorkItemListView() {
-  const { activeWorkspaceId, sessionStatuses, trailingAction, expandButton } = useAppShellContext()
+  const { activeWorkspaceId, sessionStatuses } = useAppShellContext()
+  const { trailingAction } = useSurfacePresentation()
   const compensateForStoplight = useCompensateForStoplight()
   const { t } = useTranslation()
   const projects = useAtomValue(projectsAtom)
@@ -109,7 +111,6 @@ export function WorkItemListView() {
             statuses={sessionStatuses ?? []}
           />
           {trailingAction}
-          {expandButton}
         </div>
       </div>
 

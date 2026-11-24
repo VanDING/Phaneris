@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { FreeFormInput, type FreeFormInputProps } from './FreeFormInput'
 import { StructuredInput } from './StructuredInput'
 import type { RichTextInputHandle } from '@/components/ui/rich-text-input'
-import { useOptionalAppShellContext } from '@/context/AppShellContext'
+import { useSurfacePresentation } from '@/context/SurfacePresentationContext'
 import type { StructuredInputState, StructuredResponse, InputMode } from './structured/types'
 import { getStructuredInputMaxHeight } from './structured-height'
 import { BackgroundFinishedChip } from '../BackgroundFinishedChip'
@@ -84,9 +84,8 @@ export function InputContainer({
   onAnimatedHeightChange,
   ...freeFormProps
 }: InputContainerProps) {
-  const appShellContext = useOptionalAppShellContext()
   const reduceMotion = useReducedMotionConfig()
-  const isFocusedPanel = appShellContext?.isFocusedPanel ?? true
+  const isFocusedPanel = useSurfacePresentation().isFocusedPanel ?? true
   const mode: InputMode = structuredInput ? 'structured' : 'freeform'
   const measureRef = React.useRef<HTMLDivElement>(null)
   // Separate height states: freeform uses callback, structured uses measuring div

@@ -2,7 +2,8 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { createInstance } from 'i18next'
 import { I18nextProvider } from 'react-i18next'
-import { Provider } from 'jotai'
+import { Provider, createStore } from 'jotai'
+import { projectsStateAtom } from '@/atoms/projects'
 import { Inbox, Tag, DatabaseZap, Zap, Shapes, FolderKanban, PanelsTopLeft, ListTodo } from 'lucide-react'
 import { ThinkingIndicator, TooltipProvider } from '@phaneris/ui'
 import { LeftSidebar } from '@/components/app-shell/LeftSidebar'
@@ -23,6 +24,18 @@ import en from '../../../packages/shared/src/i18n/locales/en.json'
 const i18n = createInstance()
 await i18n.init({ lng: 'en', keySeparator: false, resources: { en: { translation: en } } })
 const noop = () => {}
+const store = createStore()
+store.set(projectsStateAtom, {
+  workspaceId: 'fixture',
+  status: 'ready',
+  projects: [{
+    config: { id: 'project', slug: 'project', name: 'Project', createdAt: 1, updatedAt: 1 },
+    folderPath: '/fixture/projects/project',
+    assetsPath: '/fixture/projects/project/assets',
+    workspaceRootPath: '/fixture',
+    workspaceId: 'fixture',
+  }],
+})
 const allFileIconAssets = import.meta.glob<string>('../../../apps/electron/src/renderer/assets/file-icons/*.svg', { eager: true, query: '?url', import: 'default' })
 const navigation: NonNullable<React.ContextType<typeof NavigationContext>> = {
   navigate: noop, navigateToSession: noop, navigateToSource: noop, goBack: noop, goForward: noop,
@@ -81,7 +94,6 @@ function Fixture() {
           <DropdownMenuTrigger className="rounded-control border border-border px-3 py-2 text-sm">Session options</DropdownMenuTrigger>
           <StyledDropdownMenuContent align="start" side="bottom">
             <DropdownMenuProvider><SessionMenu item={item} sessionStatuses={statuses} labels={[{ id: 'work', name: 'Work', color: 'accent' }]}
-              projects={[{ id: 'project', slug: 'project', name: 'Project' }]} onSetProjectId={noop}
               onRename={() => setAction('Rename selected')} onFlag={noop} onUnflag={noop} onArchive={noop} onUnarchive={noop}
               onMarkUnread={noop} onSessionStatusChange={noop} onOpenInNewWindow={noop} onOpenSideBySide={noop} onDelete={noop} />
             </DropdownMenuProvider>
@@ -96,6 +108,6 @@ function Fixture() {
     </div>
   </main>
 }
-createRoot(document.getElementById('root')!).render(<I18nextProvider i18n={i18n}><Provider><NavigationContext.Provider value={navigation}>
+createRoot(document.getElementById('root')!).render(<I18nextProvider i18n={i18n}><Provider store={store}><NavigationContext.Provider value={navigation}>
   <TooltipProvider><Fixture /></TooltipProvider>
 </NavigationContext.Provider></Provider></I18nextProvider>)

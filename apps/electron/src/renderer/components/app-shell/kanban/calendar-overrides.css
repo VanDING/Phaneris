@@ -158,11 +158,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
+  min-width: 22px;
   height: 22px;
+  padding-inline: 4px;
   border-radius: var(--shape-round);
   background: var(--accent);
-  color: var(--accent-foreground);
+  color: var(--on-accent);
 }
 
 /* ------------------------------------------------------------ event chips --- */
@@ -505,7 +506,7 @@
 .pg-rail__button--primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: var(--accent-foreground);
+  color: var(--on-accent);
 }
 
 .pg-rail__button:disabled {

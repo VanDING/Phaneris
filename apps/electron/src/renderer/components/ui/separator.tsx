@@ -11,7 +11,7 @@ function Separator({
   return (
     <SeparatorPrimitive
       data-slot="separator"
-      role={decorative ? "none" : "separator"}
+      aria-hidden={decorative || undefined}
       orientation={orientation}
       className={cn(
         "shrink-0 bg-border",

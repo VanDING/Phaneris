@@ -7,15 +7,6 @@ import { useTranslation } from 'react-i18next'
 import { PRODUCT_NAME, REPOSITORY_URL } from '../../../../packages/shared/src/identity.generated'
 import phanerisMark from '../../../electron/resources/icon.svg'
 
-/**
- * PhanerisLogo - the Phaneris mark used in the viewer header
- */
-function PhanerisLogo({ className }: { className?: string }) {
-  return (
-    <img src={phanerisMark} className={className} alt={PRODUCT_NAME} />
-  )
-}
-
 interface HeaderProps {
   hasSession: boolean
   sessionTitle?: string
@@ -27,31 +18,31 @@ interface HeaderProps {
 export function Header({ hasSession, sessionTitle, isDark, onToggleTheme, onClear }: HeaderProps) {
   const { t } = useTranslation()
   return (
-    <header className="shrink-0 grid grid-cols-[auto_1fr_auto] items-center px-4 py-3">
+    <header className="shrink-0 grid grid-cols-[minmax(6.5rem,1fr)_minmax(0,3fr)_minmax(6.5rem,1fr)] items-center px-4 py-3">
       {/* Logo - links to main site */}
       <a
         href={REPOSITORY_URL}
-        className="hover:opacity-80 transition-opacity"
+        className="justify-self-start hover:opacity-80 transition-opacity"
         title={PRODUCT_NAME}
       >
-        <PhanerisLogo className="w-6 h-6 text-[#9570BE]" />
+        <img src={phanerisMark} className="size-6" alt={PRODUCT_NAME} />
       </a>
 
       {/* Session title - centered */}
-      <div className="flex justify-center">
+      <div className="flex min-w-0 justify-center">
         {sessionTitle && (
-          <span className="text-body font-semibold text-foreground truncate max-w-md">
+          <span className="text-body font-semibold text-foreground truncate max-w-md" title={sessionTitle}>
             {sessionTitle}
           </span>
         )}
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center justify-self-end gap-2">
         {/* Clear button (when session is loaded) */}
         {hasSession && (
           <button
             onClick={onClear}
-            className="craft-icon-button p-1.5 bg-background shadow-minimal text-muted-foreground hover:text-foreground transition-colors"
+            className="craft-icon-button inline-flex items-center justify-center p-1.5 bg-background shadow-minimal text-muted-foreground hover:text-foreground transition-colors"
             aria-label={t('viewer.clearSession')}
             title={t('viewer.clearSession')}
           >
@@ -62,9 +53,9 @@ export function Header({ hasSession, sessionTitle, isDark, onToggleTheme, onClea
         {/* Theme toggle */}
         <button
           onClick={onToggleTheme}
-          className="craft-icon-button p-1.5 bg-background shadow-minimal text-muted-foreground hover:text-foreground transition-colors"
-          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-          title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          className="craft-icon-button inline-flex items-center justify-center p-1.5 bg-background shadow-minimal text-muted-foreground hover:text-foreground transition-colors"
+          aria-label={t(isDark ? 'viewer.switchToLight' : 'viewer.switchToDark')}
+          title={t(isDark ? 'viewer.switchToLight' : 'viewer.switchToDark')}
         >
           {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </button>

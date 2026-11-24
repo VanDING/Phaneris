@@ -24,7 +24,8 @@ import {
   removeForegroundSessionAtom,
   type SurfaceRenderEntry,
 } from '@/atoms/workbench'
-import { useAppShellContext, AppShellProvider } from '@/context/AppShellContext'
+import { useAppShellContext } from '@/context/AppShellContext'
+import { SurfacePresentationContext } from '@/context/SurfacePresentationContext'
 import { PanelHeaderCenterButton } from '@/components/ui/PanelHeaderCenterButton'
 import { PreviewHeaderIconButton } from '@phaneris/ui'
 import { MainContentPanel } from './MainContentPanel'
@@ -131,12 +132,10 @@ export function SurfaceSlot({
   // Override AppShellContext so page headers receive surface controls and
   // session input behavior follows the currently focused surface.
   const contextOverride = useMemo(() => ({
-    ...parentContext,
     trailingAction: closeButton,
-    expandButton: undefined,
     leadingAction: backButton,
     isFocusedPanel: isFocusedPanel && !assistantOpen,
-  }), [parentContext, closeButton, backButton, isFocusedPanel, assistantOpen])
+  }), [closeButton, backButton, isFocusedPanel, assistantOpen])
 
   const handlePointerDown = useCallback(() => {
     if (entry.surfaceRole === 'primary' && entry.sessionId) activateForegroundSession(entry.sessionId)
@@ -217,7 +216,7 @@ export function SurfaceSlot({
             <h1 className="sr-only">{t(surfaceLauncherLabelKey(entry.panelType as SurfaceLauncherKind))}</h1>
           )}
           <div className="min-h-0 flex-1">
-            <AppShellProvider value={contextOverride}>
+            <SurfacePresentationContext.Provider value={contextOverride}>
               {isBoundPanelType(entry.panelType) ? (
                 <BoundPanelContent entry={entry} />
               ) : (
@@ -226,7 +225,7 @@ export function SurfaceSlot({
                   isSidebarAndNavigatorHidden={isSidebarAndNavigatorHidden}
                 />
               )}
-            </AppShellProvider>
+            </SurfacePresentationContext.Provider>
           </div>
         </div>
       </div>

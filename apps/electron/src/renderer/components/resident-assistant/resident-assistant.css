@@ -63,6 +63,16 @@
 /* WorkspaceSwitcher owns the bar's control height, including scale and touch. */
 .resident-topbar { --resident-entry-width: 360px; --resident-entry-height: calc(var(--control-height-md) * var(--ui-scale)); }
 .resident-workspace-slot > button { max-width: 100%; }
+.resident-topbar-start { max-width: calc(50vw - var(--resident-entry-width) / 2 - 12px); }
+@media (max-width: 600px) {
+  .resident-topbar[data-compact] .resident-topbar-start { max-width: none; }
+  .resident-topbar[data-compact] .resident-entry {
+    position: static;
+    flex: none;
+    transform: none;
+    margin-inline-end: 12px;
+  }
+}
 .resident-entry {
   position: fixed;
   left: 50%;

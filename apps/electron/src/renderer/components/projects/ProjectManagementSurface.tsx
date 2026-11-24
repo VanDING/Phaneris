@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import * as React from 'react'
+import { useAtomValue } from 'jotai'
+import { projectsAtom } from '@/atoms/projects'
 import type { ProjectsNavigationState } from '../../../shared/types'
 import ProjectInfoPage from '@/pages/ProjectInfoPage'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
@@ -27,6 +29,7 @@ function assertNeverProjectManagementView(view: never): never {
  */
 export function ProjectManagementSurface({ state }: ProjectManagementSurfaceProps) {
   const { t } = useTranslation()
+  const projects = useAtomValue(projectsAtom)
   /*
    * Detail routes now fall through to their projection. The two full-page editors
    * they used to render were replaced by the shared Task Definition overlay, so
@@ -61,9 +64,11 @@ export function ProjectManagementSurface({ state }: ProjectManagementSurfaceProp
             title={t('sidebar.projects')}
             centerTitleInPanel
           />
-          <div className="flex flex-1 items-center justify-center text-muted-foreground">
-            <p className="text-body">{t('projectsList.noProjectSelected')}</p>
-          </div>
+          {projects.length > 0 && (
+            <div className="flex flex-1 items-center justify-center text-muted-foreground">
+              <p className="text-body">{t('projectsList.noProjectSelected')}</p>
+            </div>
+          )}
         </div>
       )
       break

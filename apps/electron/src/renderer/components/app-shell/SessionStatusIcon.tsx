@@ -58,7 +58,7 @@ export function SessionStatusIcon({ item }: SessionStatusIconProps) {
               }}
             >
               {item.isProcessing ? (
-                <span aria-hidden="true" className="inline-flex text-info">
+                <span aria-hidden="true" className="inline-flex text-foreground">
                   <ThinkingIndicator className="size-3" />
                 </span>
               ) : getStateIcon(status, ctx.sessionStatuses)}

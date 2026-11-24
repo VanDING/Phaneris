@@ -67,6 +67,7 @@ import {
   isCompatProvider,
   modelSupportsImages,
 } from '@config/llm-connections'
+import { useSurfacePresentation } from '@/context/SurfacePresentationContext'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { EditPopover, getEditConfig } from '@/components/ui/EditPopover'
 import { SourceAvatar } from '@/components/ui/source-avatar'
@@ -444,8 +445,7 @@ export function FreeFormInput({
   }, [appShellCtx, workspaceId])
 
   // Read surface focus state from context for inactive styling.
-  const appShellContext = useOptionalAppShellContext()
-  const isFocusedPanel = appShellContext?.isFocusedPanel ?? true
+  const isFocusedPanel = useSurfacePresentation().isFocusedPanel ?? true
 
   // Shuffle placeholder order once per mount so each session feels fresh.
   // In compact mode, suppress desktop-keyboard guidance that is noisy or misleading

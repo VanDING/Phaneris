@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { PortalStackProvider } from '@phaneris/ui/context'
 import { PreviewHeaderIconButton } from '@phaneris/ui'
+import { SurfacePresentationContext } from '@/context/SurfacePresentationContext'
 import { AppShellProvider, useAppShellContext } from '@/context/AppShellContext'
 import { StoplightProvider } from '@/context/StoplightContext'
 import { primarySurfaceAtom, primarySessionIdAtom } from '@/atoms/workbench'
@@ -62,19 +63,20 @@ export function ResidentAssistantSurface() {
   const close = React.useCallback(() => {
     setPresentation(current => current ? { ...current, open: false, closing: true, returnFocus: true } : null)
   }, [setPresentation])
-  const context = React.useMemo(() => ({
-    ...parent,
+  const presentationContext = React.useMemo(() => ({
     residentAssistantPresentation: true,
     isFocusedPanel: open,
-    leadingAction: undefined,
     trailingAction: <PreviewHeaderIconButton tooltip={t('common.close')} aria-label={t('common.close')} data-testid="resident-close" onClick={close}><X className="size-4" /></PreviewHeaderIconButton>,
-    expandButton: undefined,
+  }), [open, t, close])
+  const context = React.useMemo(() => ({
+    ...parent,
     chatDisplayRef: undefined,
     sessionListSearchQuery: undefined,
     isSearchModeActive: false,
     onChatMatchInfoChange: undefined,
-  }), [parent, open, close, t])
+  }), [parent])
   if (!presentation || presentation.workspaceId !== parent.activeWorkspaceId) return null
+  const enterWithoutMotion = isWebUI && presentation.startup
   const rootStyle = getComputedStyle(document.documentElement)
   const topbarHeight = parseFloat(rootStyle.getPropertyValue('--topbar-height'))
   const inset = parent.isCompactMode ? 0 : PANEL_EDGE_INSET
@@ -98,18 +100,20 @@ export function ResidentAssistantSurface() {
           render={<motion.section ref={surface} key={`${presentation.workspaceId}:${presentation.sessionId}`} id="resident-assistant-surface" className="resident-surface"
             data-testid="resident-assistant-surface" data-resident-route={presentation.route} data-shell-platform={isWebUI ? 'browser' : isMac ? 'macos' : isWindows ? 'windows' : 'linux'}
             style={{ zIndex: layer, '--resident-surface-inset': `${inset}px` } as React.CSSProperties}
-            initial={{ clipPath: clip, opacity: 0 }} animate={{ clipPath: expandedClip, opacity: 1 }}
+            initial={enterWithoutMotion ? false : { clipPath: clip, opacity: 0 }} animate={{ clipPath: expandedClip, opacity: 1 }}
             exit={{ clipPath: clip, opacity: 0, transition: { clipPath: { duration: reduce ? 0 : 0.32, ease: [0.32, 0.72, 0, 1] }, opacity: { duration: reduce ? 0 : 0.1, delay: reduce ? 0 : 0.22 } } }}
             transition={{ clipPath: { duration: reduce ? 0 : 0.44, ease: [0.16, 1, 0.3, 1] }, opacity: { duration: reduce ? 0 : 0.1 } }} />}
         >
             <DialogPrimitive.Title className="sr-only">Phaneris</DialogPrimitive.Title>
             <PortalStackProvider layer={layer}>
                 <StoplightProvider value={false}>
-                  <AppShellProvider value={context}>
-                    <motion.div className="resident-surface-chat @container/panel" inert={compact && panelOpen} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.1 } }} transition={{ duration: reduce ? 0 : 0.2, delay: reduce ? 0 : 0.1 }}>
-                      <ChatPage sessionId={presentation.sessionId} />
-                    </motion.div>
-                  </AppShellProvider>
+                  <SurfacePresentationContext.Provider value={presentationContext}>
+                    <AppShellProvider value={context}>
+                      <motion.div className="resident-surface-chat @container/panel" inert={compact && panelOpen} initial={enterWithoutMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.1 } }} transition={{ duration: reduce ? 0 : 0.2, delay: reduce ? 0 : 0.1 }}>
+                        <ChatPage sessionId={presentation.sessionId} />
+                      </motion.div>
+                    </AppShellProvider>
+                  </SurfacePresentationContext.Provider>
                 </StoplightProvider>
             </PortalStackProvider>
           </DialogPrimitive.Popup>}

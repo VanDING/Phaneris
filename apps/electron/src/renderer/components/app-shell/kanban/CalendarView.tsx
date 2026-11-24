@@ -54,6 +54,7 @@ import { planDayKeyFromDate } from '@phaneris/shared/work-items/browser'
 import * as storage from '@/lib/local-storage'
 import { KEYS } from '@/lib/local-storage'
 import { fromEventDates, oneHourAfter, toEventInput } from '@/lib/calendar-events'
+import { useSurfacePresentation } from '@/context/SurfacePresentationContext'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useCompensateForStoplight } from '@/context/StoplightContext'
 import { useNavigation } from '@/context/NavigationContext'
@@ -110,7 +111,8 @@ const FC_LOCALE: Record<string, typeof deLocale | undefined> = {
 }
 
 export function CalendarView() {
-  const { activeWorkspaceId, trailingAction, expandButton } = useAppShellContext()
+  const { activeWorkspaceId } = useAppShellContext()
+  const { trailingAction } = useSurfacePresentation()
   const compensateForStoplight = useCompensateForStoplight()
   const { t, i18n } = useTranslation()
   // Date labels follow the UI language, not the host locale.
@@ -628,7 +630,6 @@ export function CalendarView() {
           </Button>
           {/* Surface-injected close + fullscreen controls. */}
           {trailingAction}
-          {expandButton}
         </div>
       </div>
 
@@ -819,11 +820,9 @@ export function CalendarView() {
               // Real React JSX: the connector renders it, so the chips keep the
               // app's own markup, colours and focus behaviour.
               <span className="pg-calendar-event">
-                <span
-                  className="h-2 w-2 flex-none rounded-full"
-                  style={{ backgroundColor: 'var(--accent)' }}
-                  aria-hidden="true"
-                />
+                {mode !== 'month' && (
+                  <span className="h-2 w-2 flex-none rounded-full bg-accent" aria-hidden="true" />
+                )}
                 {info.timeText && (
                   <span className="flex-none text-micro font-semibold tabular-nums opacity-75">{info.timeText}</span>
                 )}

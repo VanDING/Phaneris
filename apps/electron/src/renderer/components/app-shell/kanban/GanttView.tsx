@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { Locale } from '@svar-ui/react-core'
 import { Gantt, Material, type IApi, type ILink, type ITask, type IZoomConfig } from '@svar-ui/react-gantt'
 import {
   isoWeekNumber,
@@ -20,6 +21,7 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { projectsAtom } from '@/atoms/projects'
 import { kanbanEditorTargetAtom } from '@/atoms/kanban'
+import { useSurfacePresentation } from '@/context/SurfacePresentationContext'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useNavigation } from '@/context/NavigationContext'
 import { useWorkItems } from '@/hooks/useWorkItems'
@@ -135,6 +137,7 @@ const ZOOM_LEVEL_FOR: Record<ScalePreset, number> = { year: 0, quarter: 1, month
 
 /** Two-line task rows need room for a title and quiet date/status metadata. */
 const CELL_HEIGHT = 48
+const ISO_CALENDAR = { calendar: { weekStart: 1 } }
 /**
  * Task-list width.
  *
@@ -432,7 +435,8 @@ function TimelineBar({ data }: { data: ITask }) {
  */
 export function GanttView() {
   const { t, i18n } = useTranslation()
-  const { activeWorkspaceId, sessionStatuses, trailingAction, expandButton } = useAppShellContext()
+  const { activeWorkspaceId, sessionStatuses } = useAppShellContext()
+  const { trailingAction } = useSurfacePresentation()
   const { navigate, navigateToSession } = useNavigation()
   const { items: loadedItems, isLoading: collectionLoading, update } = useWorkItems(activeWorkspaceId ?? null)
   const pendingChanges = React.useSyncExternalStore(subscribeGanttChanges, ganttChangesSnapshot)
@@ -1092,7 +1096,6 @@ export function GanttView() {
           </button>
           {/* Surface-injected close + fullscreen controls. */}
           {trailingAction}
-          {expandButton}
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-hidden p-3">
@@ -1118,30 +1121,32 @@ export function GanttView() {
               {() => (
                 <GanttTaskCellContext.Provider value={taskCellContext}>
                   <div className="h-full min-h-0 overflow-hidden">
-                    <Gantt
-                      key={ganttEpoch}
-                      init={initGantt}
-                      ref={ganttRef as never}
-                      tasks={gesture?.tasks ?? tasks}
-                      links={gesture?.links ?? links}
-                      cellBorders="column"
-                      cellHeight={CELL_HEIGHT}
-                      lengthUnit="day"
-                      durationUnit="day"
-                      gridWidth={effectiveGridWidth}
-                      start={gesture?.start ?? windowStart}
-                      end={gesture?.end ?? windowEnd}
-                      zoom={{ level: ZOOM_LEVEL_FOR[scale], levels: zoomLevels }}
-                      taskTemplate={TimelineBar}
-                      columns={[
-                        {
-                          id: 'text',
-                          header: { text: t('kanban.workItemTitle'), cell: GanttTaskHeaderCell },
-                          flexgrow: 1,
-                          cell: GanttTaskTitleCell,
-                        },
-                      ]}
-                    />
+                    <Locale words={ISO_CALENDAR}>
+                      <Gantt
+                        key={ganttEpoch}
+                        init={initGantt}
+                        ref={ganttRef as never}
+                        tasks={gesture?.tasks ?? tasks}
+                        links={gesture?.links ?? links}
+                        cellBorders="column"
+                        cellHeight={CELL_HEIGHT}
+                        lengthUnit="day"
+                        durationUnit="day"
+                        gridWidth={effectiveGridWidth}
+                        start={gesture?.start ?? windowStart}
+                        end={gesture?.end ?? windowEnd}
+                        zoom={{ level: ZOOM_LEVEL_FOR[scale], levels: zoomLevels }}
+                        taskTemplate={TimelineBar}
+                        columns={[
+                          {
+                            id: 'text',
+                            header: { text: t('kanban.workItemTitle'), cell: GanttTaskHeaderCell },
+                            flexgrow: 1,
+                            cell: GanttTaskTitleCell,
+                          },
+                        ]}
+                      />
+                    </Locale>
                   </div>
                 </GanttTaskCellContext.Provider>
               )}

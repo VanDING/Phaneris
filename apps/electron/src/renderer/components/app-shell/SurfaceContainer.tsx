@@ -48,8 +48,10 @@ const COMPACT_PANEL_TOP_GAP = 8
 interface SurfaceContainerProps {
   sidebarSlot: React.ReactNode
   sidebarWidth: number
+  onSidebarKeyDown?: React.KeyboardEventHandler<HTMLDivElement>
   navigatorSlot: React.ReactNode
   navigatorWidth: number
+  navigatorResizeHandle?: React.ReactNode
   isSidebarAndNavigatorHidden: boolean
   isCompact?: boolean
   isResizing?: boolean
@@ -58,8 +60,10 @@ interface SurfaceContainerProps {
 export function SurfaceContainer({
   sidebarSlot,
   sidebarWidth,
+  onSidebarKeyDown,
   navigatorSlot,
   navigatorWidth,
+  navigatorResizeHandle,
   isSidebarAndNavigatorHidden,
   isCompact = false,
   isResizing,
@@ -232,6 +236,7 @@ export function SurfaceContainer({
           data-panel-role="sidebar"
           role="navigation"
           aria-label={t('sidebar.navigation')}
+          onKeyDown={onSidebarKeyDown}
           inert={!hasSidebar}
           aria-hidden={!hasSidebar || undefined}
           initial={false}
@@ -260,7 +265,7 @@ export function SurfaceContainer({
             opacity: hasNavigator ? 1 : 0,
           }}
           transition={transition}
-          className={cn('relative z-component-header h-full shrink-0 overflow-hidden bg-paper shadow-middle')}
+          className="relative z-component-header h-full shrink-0 bg-paper shadow-middle"
           style={{
             borderTopLeftRadius: RADIUS_INNER,
             borderBottomLeftRadius: !hasSidebar ? RADIUS_EDGE : RADIUS_INNER,
@@ -268,7 +273,8 @@ export function SurfaceContainer({
             borderBottomRightRadius: RADIUS_INNER,
           }}
         >
-          <div className="h-full" style={{ width: navigatorWidth }}>{navigatorSlot}</div>
+          <div className="h-full w-full overflow-hidden rounded-[inherit]">{navigatorSlot}</div>
+          {navigatorResizeHandle}
         </motion.div>
 
         <WorkbenchLayout

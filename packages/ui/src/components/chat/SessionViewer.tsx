@@ -261,9 +261,11 @@ export function SessionViewer({
           <div className="h-full overflow-y-auto">
             <div className={cn(CHAT_LAYOUT.maxWidth, "mx-auto", CHAT_LAYOUT.containerPadding, CHAT_LAYOUT.messageSpacing)}>
             {turns.map((turn, index) => {
+              const deferPaint = mode === 'readonly' && index >= 24 && turns.length > 48
+              const deferredClass = deferPaint ? '[content-visibility:auto] [contain-intrinsic-block-size:auto_120px]' : undefined
               if (turn.type === 'user') {
                 return (
-                  <div key={turn.message.id} className={CHAT_LAYOUT.userMessagePadding}>
+                  <div key={turn.message.id} className={cn(CHAT_LAYOUT.userMessagePadding, deferredClass)}>
                     <UserMessageBubble
                       content={turn.message.content}
                       attachments={turn.message.attachments}
@@ -292,22 +294,23 @@ export function SessionViewer({
               if (turn.type === 'assistant') {
                 const assistantUiKey = getAssistantTurnUiKey(turn, index)
                 return (
-                  <ViewerTurnCard
-                    key={assistantUiKey}
-                    turnKey={assistantUiKey}
-                    turn={turn}
-                    isExpanded={expandedTurns.has(assistantUiKey)}
-                    expandedActivityGroups={expandedActivityGroups}
-                    platformActions={platformActions}
-                    sessionId={session.id}
-                    sessionFolderPath={sessionFolderPath}
-                    annotationInteractionMode={mode === 'readonly' ? 'tooltip-only' : 'interactive'}
-                    onToggleExpanded={handleExpandedChange}
-                    onOpenTurnDetails={handleOpenTurnDetails}
-                    onOpenActivityDetails={handleOpenActivityDetails}
-                    onExpandedActivityGroupsChange={handleExpandedActivityGroupsChange}
-                    onOpenMultiFileDiff={platformActions.onOpenMultiFileDiff ? handleOpenMultiFileDiff : undefined}
-                  />
+                  <div key={assistantUiKey} className={deferredClass}>
+                    <ViewerTurnCard
+                      turnKey={assistantUiKey}
+                      turn={turn}
+                      isExpanded={expandedTurns.has(assistantUiKey)}
+                      expandedActivityGroups={expandedActivityGroups}
+                      platformActions={platformActions}
+                      sessionId={session.id}
+                      sessionFolderPath={sessionFolderPath}
+                      annotationInteractionMode={mode === 'readonly' ? 'tooltip-only' : 'interactive'}
+                      onToggleExpanded={handleExpandedChange}
+                      onOpenTurnDetails={handleOpenTurnDetails}
+                      onOpenActivityDetails={handleOpenActivityDetails}
+                      onExpandedActivityGroupsChange={handleExpandedActivityGroupsChange}
+                      onOpenMultiFileDiff={platformActions.onOpenMultiFileDiff ? handleOpenMultiFileDiff : undefined}
+                    />
+                  </div>
                 )
               }
 

@@ -10,15 +10,19 @@
 import * as React from 'react'
 import { useState, useCallback, useRef, useEffect } from 'react'
 import type { StoredSession } from '@phaneris/core'
+import { useTranslation } from 'react-i18next'
 import { Upload, FileJson, AlertCircle } from 'lucide-react'
 import { decodePublicSession, looksLikePublicSession } from '../decode-session'
 
 interface SessionUploadProps {
   onSessionLoad: (session: StoredSession) => void
+  onPrepare: () => void
 }
 
-export function SessionUpload({ onSessionLoad }: SessionUploadProps) {
+export function SessionUpload({ onSessionLoad, onPrepare }: SessionUploadProps) {
+  const { t } = useTranslation()
   const [isDragging, setIsDragging] = useState(false)
+  const uploadTitle = t(isDragging ? 'viewer.uploadDrop' : 'viewer.uploadTitle')
   const [error, setError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -26,23 +30,24 @@ export function SessionUpload({ onSessionLoad }: SessionUploadProps) {
     setError(null)
 
     if (!file.name.endsWith('.json')) {
-      setError('Please upload a JSON file')
+      setError('viewer.uploadWrongType')
       return
     }
 
+    onPrepare()
     try {
       const text = await file.text()
       const data = decodePublicSession(JSON.parse(text))
       if (!data) {
-        setError('Invalid session format')
+        setError('viewer.uploadInvalid')
         return
       }
 
       onSessionLoad(data)
     } catch {
-      setError('Failed to parse JSON file')
+      setError('viewer.uploadMalformed')
     }
-  }, [onSessionLoad])
+  }, [onSessionLoad, onPrepare])
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -76,8 +81,9 @@ export function SessionUpload({ onSessionLoad }: SessionUploadProps) {
   }, [parseSessionFile])
 
   const handleClick = useCallback(() => {
+    onPrepare()
     fileInputRef.current?.click()
-  }, [])
+  }, [onPrepare])
 
   // Handle paste from clipboard
   useEffect(() => {
@@ -89,11 +95,11 @@ export function SessionUpload({ onSessionLoad }: SessionUploadProps) {
         const value: unknown = JSON.parse(text)
         if (!looksLikePublicSession(value)) return
         const data = decodePublicSession(value)
-        if (!data) { setError('Invalid session format'); return }
+        if (!data) { setError('viewer.uploadInvalid'); return }
         setError(null)
         onSessionLoad(data)
       } catch {
-        if (text.trimStart().startsWith('{') && /"messages"\s*:/.test(text)) setError('Failed to parse JSON file')
+        if (text.trimStart().startsWith('{') && /"messages"\s*:/.test(text)) setError('viewer.uploadMalformed')
       }
     }
 
@@ -103,21 +109,16 @@ export function SessionUpload({ onSessionLoad }: SessionUploadProps) {
 
   return (
     <div className="w-full max-w-xl">
-      <div
-        role="button"
-        tabIndex={0}
-        aria-label="Choose a session file or drop one here"
+      <button
+        type="button"
+        aria-label={uploadTitle}
+        aria-describedby="viewer-upload-help"
         onClick={handleClick}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' && event.key !== ' ') return
-          event.preventDefault()
-          handleClick()
-        }}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         className={`
-          drop-zone cursor-pointer rounded-lg border-2 border-dashed p-12
+          drop-zone craft-control craft-focus w-full cursor-pointer rounded-lg border-2 border-dashed p-12
           flex flex-col items-center justify-center gap-4
           ${isDragging
             ? 'active border-accent bg-accent/5'
@@ -125,7 +126,7 @@ export function SessionUpload({ onSessionLoad }: SessionUploadProps) {
           }
         `}
       >
-        <div className={`
+        <span className={`
           p-4 rounded-full
           ${isDragging ? 'bg-accent/10 text-accent' : 'bg-foreground/5 text-text-secondary'}
         `}>
@@ -134,16 +135,17 @@ export function SessionUpload({ onSessionLoad }: SessionUploadProps) {
           ) : (
             <Upload className="w-8 h-8" />
           )}
-        </div>
+        </span>
 
-        <div className="text-center">
-          <p className="text-title font-medium text-foreground">
-            {isDragging ? 'Drop session file here' : 'Upload session JSON'}
-          </p>
-          <p className="mt-1 text-body text-text-secondary">
-            Drag and drop, click to browse, or paste from clipboard
-          </p>
-        </div>
+        <span className="text-center">
+          <span className="block text-title font-medium text-foreground">
+            {uploadTitle}
+          </span>
+          <span id="viewer-upload-help" className="mt-1 block text-body text-text-secondary">
+            {t('viewer.uploadHelp')}
+          </span>
+        </span>
+      </button>
 
         <input
           ref={fileInputRef}
@@ -152,18 +154,16 @@ export function SessionUpload({ onSessionLoad }: SessionUploadProps) {
           onChange={handleFileSelect}
           className="hidden"
         />
-      </div>
 
       {error && (
-        <div className="mt-4 flex items-center gap-2 p-3 rounded-lg bg-destructive/10 text-destructive text-body">
+        <div role="alert" className="mt-4 flex items-center gap-2 p-3 rounded-lg bg-destructive/10 text-destructive-text text-body">
           <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
+          <span>{t(error)}</span>
         </div>
       )}
 
       <div className="mt-6 text-center text-meta text-text-secondary">
-        <p>Session files are processed locally in your browser.</p>
-        <p>No data is uploaded to any server.</p>
+        <p>{t('viewer.uploadPrivacy')}</p>
       </div>
     </div>
   )

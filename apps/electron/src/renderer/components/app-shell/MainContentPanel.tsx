@@ -404,7 +404,7 @@ export function MainContentPanel({
     }
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
-        <PanelEmptyState title={t(automations.length === 0 ? "emptyState.nothingYet" : "emptyState.selectItem")} />
+        {automations.length > 0 && <PanelEmptyState title={t("emptyState.selectItem")} />}
       </Panel>
     )
   }

@@ -9,31 +9,24 @@
  * - /s/{id} - View shared session
  */
 
-import { useState, useCallback, useEffect, useLayoutEffect, useMemo } from 'react'
+import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FileText } from 'lucide-react'
 import type { StoredSession } from '@phaneris/core'
-import {
-  SessionViewer,
-  GenericOverlay,
-  CodePreviewOverlay,
-  MultiDiffPreviewOverlay,
-  TerminalPreviewOverlay,
-  JSONPreviewOverlay,
-  DocumentFormattedMarkdownOverlay,
-  TooltipProvider,
-  ShikiThemeProvider,
-  extractOverlayData,
-  detectLanguage,
-  openExternalUrl,
-  type PlatformActions,
-  type ActivityItem,
-  type OverlayData,
-  type FileChange,
-} from '@phaneris/ui'
 import { SessionUpload } from './components/SessionUpload'
 import { Header } from './components/Header'
 import { decodePublicSession } from './decode-session'
+
+let readerModule: Promise<typeof import('./SessionReader')> | undefined
+function loadReader() {
+  return readerModule ??= import('./SessionReader').catch(error => {
+    readerModule = undefined
+    throw error
+  })
+}
+
+function prepareReader() {
+  void loadReader().catch(() => {})
+}
 
 /** Default session ID for development */
 const DEV_SESSION_ID = 'tz5-13I84pwK_he'
@@ -59,8 +52,13 @@ function getSessionIdFromUrl(): string | null {
 
 export function App() {
   const { t } = useTranslation()
-  const [session, setSession] = useState<StoredSession | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
+  const [transcript, setTranscript] = useState<{
+    session: StoredSession
+    Reader: typeof import('./SessionReader').SessionReader
+  } | null>(null)
+  const session = transcript?.session ?? null
+  const loadGeneration = useRef(0)
+  const [isLoading, setIsLoading] = useState(() => /^\/s\/[a-zA-Z0-9_-]+$/.test(window.location.pathname))
   const [error, setError] = useState<string | null>(null)
   const [sessionId, setSessionId] = useState<string | null>(() => getSessionIdFromUrl())
   const [mode, setMode] = useState(readMode)
@@ -82,6 +80,7 @@ export function App() {
     const fetchSession = async () => {
       setIsLoading(true)
       setError(null)
+      setTranscript(null)
 
       try {
         const response = await fetch(`/s/api/${sessionId}`, { signal: controller.signal })
@@ -95,9 +94,10 @@ export function App() {
           return
         }
 
-        const data = decodePublicSession(await response.json())
+        const [raw, { SessionReader }] = await Promise.all([response.json(), loadReader()])
+        const data = decodePublicSession(raw)
         if (!data) throw new Error('Invalid session format')
-        if (!controller.signal.aborted) setSession(data)
+        if (!controller.signal.aborted) setTranscript({ session: data, Reader: SessionReader })
       } catch (err) {
         if (controller.signal.aborted) return
         console.error('Failed to fetch session:', err)
@@ -117,7 +117,7 @@ export function App() {
       const newId = getSessionIdFromUrl()
       setSessionId(newId)
       if (!newId) {
-        setSession(null)
+        setTranscript(null)
         setError(null)
       }
     }
@@ -142,12 +142,23 @@ export function App() {
     return () => mediaQuery.removeEventListener('change', handler)
   }, [])
 
-  const handleSessionLoad = useCallback((loadedSession: StoredSession) => {
-    setSession(loadedSession)
-  }, [])
+  const handleSessionLoad = useCallback(async (loadedSession: StoredSession) => {
+    const generation = ++loadGeneration.current
+    setIsLoading(true)
+    try {
+      const { SessionReader } = await loadReader()
+      if (generation === loadGeneration.current) setTranscript({ session: loadedSession, Reader: SessionReader })
+    } catch (error) {
+      console.error('Failed to initialize session reader:', error)
+      if (generation === loadGeneration.current) setError(t('errors.failedToLoadSession'))
+    } finally {
+      if (generation === loadGeneration.current) setIsLoading(false)
+    }
+  }, [t])
 
   const handleClear = useCallback(() => {
-    setSession(null)
+    ++loadGeneration.current
+    setTranscript(null)
     setSessionId(null)
     setError(null)
     // Update URL to root
@@ -158,65 +169,7 @@ export function App() {
     setMode(isDark ? 'light' : 'dark')
   }, [isDark])
 
-  // State for overlay
-  const [overlayActivity, setOverlayActivity] = useState<ActivityItem | null>(null)
-  // State for multi-diff overlay (Edit/Write activities shown as diffs)
-  const [multiDiffState, setMultiDiffState] = useState<{ changes: FileChange[] } | null>(null)
-
-  // Handle activity click - Edit/Write opens multi-diff, others use extractOverlayData
-  const handleActivityClick = useCallback((activity: ActivityItem) => {
-    if (activity.toolName === 'Edit' || activity.toolName === 'Write') {
-      const input = activity.toolInput as Record<string, unknown> | undefined
-      // Claude fields are primary; PI fields are additive fallbacks.
-      const filePath = (input?.file_path as string) || (input?.path as string) || 'unknown'
-      const change: FileChange = {
-        id: activity.id,
-        filePath,
-        toolType: activity.toolName,
-        original: activity.toolName === 'Edit'
-          ? ((input?.old_string as string) || (input?.oldText as string) || '')
-          : '',
-        modified: activity.toolName === 'Edit'
-          ? ((input?.new_string as string) || (input?.newText as string) || '')
-          : ((input?.content as string) || ''),
-        error: activity.error || undefined,
-      }
-      setMultiDiffState({ changes: [change] })
-    } else {
-      setOverlayActivity(activity)
-    }
-  }, [])
-
-  const handleCloseOverlay = useCallback(() => {
-    setOverlayActivity(null)
-    setMultiDiffState(null)
-  }, [])
-
-  // Extract overlay data using shared parser (non-Edit/Write tools only)
-  const overlayData: OverlayData | null = useMemo(() => {
-    if (!overlayActivity) return null
-    return extractOverlayData(overlayActivity)
-  }, [overlayActivity])
-
-  // Platform actions for the viewer (limited functionality)
-  const platformActions: PlatformActions = {
-    onOpenUrl: (url) => {
-      const result = openExternalUrl(url)
-      if (!result.opened) {
-        const detail = result.reason === 'dangerous' ? result.detail : result.reason
-        console.warn('[viewer:onOpenUrl] blocked URL:', detail, url)
-      }
-    },
-    onCopyToClipboard: async (text) => {
-      await navigator.clipboard.writeText(text)
-    },
-  }
-
-  const theme = isDark ? 'dark' : 'light'
-
   return (
-    <ShikiThemeProvider shikiTheme={isDark ? 'github-dark' : 'github-light'} revision={`viewer-default-v1:${theme}`}>
-    <TooltipProvider>
     <div className="h-full flex flex-col bg-foreground-2 text-foreground">
       <Header
         hasSession={!!session}
@@ -229,7 +182,7 @@ export function App() {
       {isLoading ? (
         <div className="flex-1 flex items-center justify-center p-8">
           <div className="text-center text-muted-foreground">
-            <div className="animate-pulse">Loading session...</div>
+            <div role="status" className="animate-pulse">{t('common.loading')}</div>
           </div>
         </div>
       ) : error ? (
@@ -240,114 +193,18 @@ export function App() {
               onClick={handleClear}
               className="px-4 py-2 rounded-md bg-background text-foreground shadow-sm border border-border hover:bg-foreground/5 transition-colors"
             >
-              Go back
+              {t('common.back')}
             </button>
           </div>
         </div>
-      ) : session ? (
-        <SessionViewer
-          session={session}
-          mode="readonly"
-          platformActions={platformActions}
-          defaultExpanded={false}
-          className="flex-1 min-h-0"
-          onActivityClick={handleActivityClick}
-        />
+      ) : transcript ? (
+        <transcript.Reader key={transcript.session.id} session={transcript.session} isDark={isDark} />
       ) : (
         <div className="flex-1 flex items-center justify-center p-8">
-          <SessionUpload onSessionLoad={handleSessionLoad} />
+          <SessionUpload onSessionLoad={handleSessionLoad} onPrepare={prepareReader} />
         </div>
       )}
 
-      {/* Code preview overlay for Read/Write tools */}
-      {overlayData?.type === 'code' && (
-        <CodePreviewOverlay
-          isOpen={!!overlayActivity}
-          onClose={handleCloseOverlay}
-          content={overlayData.content}
-          filePath={overlayData.filePath}
-          mode={overlayData.mode}
-          startLine={overlayData.startLine}
-          totalLines={overlayData.totalLines}
-          numLines={overlayData.numLines}
-          theme={theme}
-          error={overlayData.error}
-          command={overlayData.command}
-        />
-      )}
-
-      {/* Multi-diff preview overlay for Edit/Write tools */}
-      {multiDiffState && (
-        <MultiDiffPreviewOverlay
-          isOpen={true}
-          onClose={handleCloseOverlay}
-          changes={multiDiffState.changes}
-          consolidated={false}
-          theme={theme}
-        />
-      )}
-
-      {/* Terminal preview overlay for Bash/Grep/Glob tools */}
-      {overlayData?.type === 'terminal' && (
-        <TerminalPreviewOverlay
-          isOpen={!!overlayActivity}
-          onClose={handleCloseOverlay}
-          command={overlayData.command}
-          output={overlayData.output}
-          exitCode={overlayData.exitCode}
-          toolType={overlayData.toolType}
-          description={overlayData.description}
-          theme={theme}
-        />
-      )}
-
-      {/* JSON preview overlay for tools returning JSON data */}
-      {overlayData?.type === 'json' && (
-        <JSONPreviewOverlay
-          isOpen={!!overlayActivity}
-          onClose={handleCloseOverlay}
-          data={overlayData.data}
-          title={overlayData.title}
-          theme={theme}
-          error={overlayData.error}
-        />
-      )}
-
-      {/* Document overlay for formatted markdown content (Write tool on .md/.txt, WebSearch results) */}
-      {overlayData?.type === 'document' && (
-        <DocumentFormattedMarkdownOverlay
-          isOpen={!!overlayActivity}
-          onClose={handleCloseOverlay}
-          content={overlayData.content}
-          filePath={overlayData.filePath}
-          typeBadge={{ icon: FileText, label: overlayData.toolName, variant: 'default' }}
-          onOpenUrl={platformActions.onOpenUrl}
-          error={overlayData.error}
-        />
-      )}
-
-      {/* Generic overlay for unknown tools - route markdown to fullscreen viewer */}
-      {overlayData?.type === 'generic' && (
-        detectLanguage(overlayData.content) === 'markdown' ? (
-          <DocumentFormattedMarkdownOverlay
-            isOpen={!!overlayActivity}
-            onClose={handleCloseOverlay}
-            content={overlayData.content}
-            onOpenUrl={platformActions.onOpenUrl}
-            error={overlayData.error}
-          />
-        ) : (
-          <GenericOverlay
-            isOpen={!!overlayActivity}
-            onClose={handleCloseOverlay}
-            content={overlayData.content}
-            title={overlayData.title}
-            theme={theme}
-          />
-        )
-      )}
     </div>
-    </TooltipProvider>
-    </ShikiThemeProvider>
   )
 }

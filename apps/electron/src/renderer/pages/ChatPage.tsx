@@ -29,6 +29,7 @@ import { toast } from '@phaneris/ui/ui/toast'
 import { PanelHeaderCenterButton } from '@/components/ui/PanelHeaderCenterButton'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { StyledDropdownMenuContent, StyledDropdownMenuItem, StyledDropdownMenuSeparator } from '@/components/ui/styled-dropdown'
+import { useSurfacePresentation } from '@/context/SurfacePresentationContext'
 import { useAppShellContext, usePendingPermission, usePendingCredential, usePendingQuestion, useSessionOptionsFor } from '@/context/AppShellContext'
 import { rendererPerf } from '@/lib/perf'
 import { navigate, routes } from '@/lib/navigate'
@@ -88,16 +89,13 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     onUnarchiveSession,
     onSessionStatusChange,
     onDeleteSession,
-    trailingAction,
-    leadingAction,
     isCompactMode,
     sessionListSearchQuery,
     isSearchModeActive,
     chatDisplayRef,
     onChatMatchInfoChange,
-    isFocusedPanel,
-    residentAssistantPresentation,
   } = useAppShellContext()
+  const { trailingAction, leadingAction, isFocusedPanel, residentAssistantPresentation } = useSurfacePresentation()
 
   // Use the unified session options hook for clean access
   const {
@@ -767,6 +765,45 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     ? <div className="resident-conversation-actions">{headerActions}{trailingAction}</div>
     : <PanelHeader title={displayTitle} titleContent={inlineTitle} titleAlignment={isDesktopClient ? "start" : "center"} actionCount={isDesktopClient ? (canShareImages ? 2 : 1) : 1} titleMenu={isDesktopClient ? undefined : titleMenu} compactTitleMenu={isDesktopClient ? undefined : compactTitleMenu} leadingAction={leadingAction} actions={headerActions} trailingAction={trailingAction} isRegeneratingTitle={isAsyncOperationOngoing} />
 
+  const sharedChatProps = {
+    onOpenFile: handleOpenFile,
+    onOpenUrl: handleOpenUrl,
+    currentModel: effectiveModel,
+    onModelChange: handleModelChange,
+    onRespondToPermission: onRespondToPermission,
+    onRespondToCredential: onRespondToCredential,
+    onRespondToAskUser: onRespondToAskUser,
+    thinkingLevel: sessionOpts.thinkingLevel,
+    onThinkingLevelChange: (level) => setOption('thinkingLevel', level),
+    permissionMode: displayedPermissionMode,
+    previousPermissionMode: sessionOpts.previousPermissionMode,
+    onPermissionModeChange: changeExecutionMode,
+    enabledModes: enabledModes,
+    inputValue: inputValue,
+    onInputChange: handleInputChange,
+    attachmentsValue: attachmentsValue,
+    onAttachmentsChange: handleAttachmentsChange,
+    sources: enabledSources,
+    skills: skills,
+    chatStarters: chatStarters,
+    plugins: plugins,
+    sessionStatuses: sessionStatuses,
+    onSessionStatusChange: handleSessionStatusChange,
+    workspaceId: activeWorkspaceId || undefined,
+    onSourcesChange: (slugs) => onSessionSourcesChange?.(sessionId, slugs),
+    onWorkingDirectoryChange: handleWorkingDirectoryChange,
+    messagesLoading: messageLoadState.messagesLoading || (messagesRetrying && !messageLoadState.messagesReady),
+    messagesLoadError: messageLoadState.error,
+    messagesRetrying: messagesRetrying,
+    onRetryMessagesLoad: handleRetryMessagesLoad,
+    searchQuery: sessionListSearchQuery,
+    isSearchModeActive: isSearchModeActive,
+    onMatchInfoChange: onChatMatchInfoChange,
+    connectionUnavailable: connectionUnavailable,
+    compactMode: Boolean(isCompactMode),
+    enableCompactModelPicker: Boolean(isCompactMode),
+  } satisfies Partial<React.ComponentProps<typeof ChatDisplay>>
+
   // Handle missing session - loading or deleted
   if (!session) {
     if (sessionMeta) {
@@ -792,50 +829,15 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
             {pageChrome}
             <div className="flex-1 flex flex-col min-h-0">
               <ChatDisplay
+                {...sharedChatProps}
                 ref={chatDisplayRef}
                 session={skeletonSession}
                 onSendMessage={() => {}}
-                onOpenFile={handleOpenFile}
-                onOpenUrl={handleOpenUrl}
-                currentModel={effectiveModel}
-                onModelChange={handleModelChange}
 
                 pendingPermission={undefined}
-                onRespondToPermission={onRespondToPermission}
                 pendingCredential={undefined}
-                onRespondToCredential={onRespondToCredential}
                 pendingQuestion={undefined}
-                onRespondToAskUser={onRespondToAskUser}
-                thinkingLevel={sessionOpts.thinkingLevel}
-                onThinkingLevelChange={(level) => setOption('thinkingLevel', level)}
-                permissionMode={displayedPermissionMode}
-                previousPermissionMode={sessionOpts.previousPermissionMode}
-                onPermissionModeChange={changeExecutionMode}
-                enabledModes={enabledModes}
-                inputValue={inputValue}
-                onInputChange={handleInputChange}
-                attachmentsValue={attachmentsValue}
-                onAttachmentsChange={handleAttachmentsChange}
-                sources={enabledSources}
-                skills={skills}
-                chatStarters={chatStarters}
-                plugins={plugins}
-                sessionStatuses={sessionStatuses}
-                onSessionStatusChange={handleSessionStatusChange}
-                workspaceId={activeWorkspaceId || undefined}
-                onSourcesChange={(slugs) => onSessionSourcesChange?.(sessionId, slugs)}
                 workingDirectory={sessionMeta.workingDirectory}
-                onWorkingDirectoryChange={handleWorkingDirectoryChange}
-                messagesLoading={messageLoadState.messagesLoading || (messagesRetrying && !messageLoadState.messagesReady)}
-                messagesLoadError={messageLoadState.error}
-                messagesRetrying={messagesRetrying}
-                onRetryMessagesLoad={handleRetryMessagesLoad}
-                searchQuery={sessionListSearchQuery}
-                isSearchModeActive={isSearchModeActive}
-                onMatchInfoChange={onChatMatchInfoChange}
-                connectionUnavailable={connectionUnavailable}
-                compactMode={!!isCompactMode}
-                enableCompactModelPicker={!!isCompactMode}
               />
             </div>
           </div>
@@ -863,6 +865,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
         {pageChrome}
         <div className="flex-1 flex flex-col min-h-0">
           <ChatDisplay
+            {...sharedChatProps}
             ref={chatDisplayRef}
             session={session}
             onShareMessage={canShareImages ? openImageShare : undefined}
@@ -880,52 +883,16 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
                 return onSendMessage(session.id, message, attachments, skillSlugs)
               }
             }}
-            onOpenFile={handleOpenFile}
-            onOpenUrl={handleOpenUrl}
-            currentModel={effectiveModel}
-            onModelChange={handleModelChange}
 
             pendingPermission={pendingPermission}
-            onRespondToPermission={onRespondToPermission}
             pendingCredential={pendingCredential}
-            onRespondToCredential={onRespondToCredential}
             pendingQuestion={pendingQuestion}
-            onRespondToAskUser={onRespondToAskUser}
-            thinkingLevel={sessionOpts.thinkingLevel}
-            onThinkingLevelChange={(level) => setOption('thinkingLevel', level)}
-            permissionMode={displayedPermissionMode}
-            previousPermissionMode={sessionOpts.previousPermissionMode}
-            onPermissionModeChange={changeExecutionMode}
-            enabledModes={enabledModes}
-            inputValue={inputValue}
-            onInputChange={handleInputChange}
-            attachmentsValue={attachmentsValue}
-            onAttachmentsChange={handleAttachmentsChange}
-            sources={enabledSources}
-            skills={skills}
-            chatStarters={chatStarters}
-            plugins={plugins}
             activePlugin={session?.activePlugin}
             onActivePluginChange={(name) => onActivePluginChange?.(sessionId, name)}
             labels={labels}
             onLabelsChange={(newLabels) => onSessionLabelsChange?.(sessionId, newLabels)}
-            sessionStatuses={sessionStatuses}
-            onSessionStatusChange={handleSessionStatusChange}
-            workspaceId={activeWorkspaceId || undefined}
-            onSourcesChange={(slugs) => onSessionSourcesChange?.(sessionId, slugs)}
             workingDirectory={workingDirectory}
-            onWorkingDirectoryChange={handleWorkingDirectoryChange}
             sessionFolderPath={session?.sessionFolderPath}
-            messagesLoading={messageLoadState.messagesLoading || (messagesRetrying && !messageLoadState.messagesReady)}
-            messagesLoadError={messageLoadState.error}
-            messagesRetrying={messagesRetrying}
-            onRetryMessagesLoad={handleRetryMessagesLoad}
-            searchQuery={sessionListSearchQuery}
-            isSearchModeActive={isSearchModeActive}
-            onMatchInfoChange={onChatMatchInfoChange}
-            connectionUnavailable={connectionUnavailable}
-            compactMode={!!isCompactMode}
-            enableCompactModelPicker={!!isCompactMode}
           />
         </div>
         </div>

@@ -24,7 +24,7 @@ import { RtkUpdatePrompt } from '@/components/RtkUpdateDialog'
 import { TooltipProvider } from '@phaneris/ui'
 import { FocusProvider } from '@/context/FocusContext'
 import { ModalProvider } from '@/context/ModalContext'
-import { ConfirmDialogHost } from '@/components/ConfirmDialogHost'
+import { ConfirmDialogHost, confirmDialog } from '@/components/ConfirmDialogHost'
 import { DismissibleLayerProvider } from '@/context/DismissibleLayerContext'
 import { useWindowCloseHandler } from '@/hooks/useWindowCloseHandler'
 import { useOnboarding } from '@/hooks/useOnboarding'
@@ -1304,21 +1304,18 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
   // Deep link navigation is initialized later after handleInputChange is defined
 
-  const handleDeleteSession = useCallback(async (sessionId: string, skipConfirmation = false): Promise<boolean> => {
-    // Show confirmation dialog before deleting (unless skipped or session is empty)
-    if (!skipConfirmation) {
-      // Check if session has any messages using session metadata from Jotai store
-      // We use store.get() instead of closing over sessions to prevent memory leaks
-      // (closures would retain the full sessions array with all messages)
-      const metaMap = store.get(sessionMetaMapAtom)
-      const meta = metaMap.get(sessionId)
-      // Session is empty if it has no lastFinalMessageId (no assistant responses) and no name (set on first user message)
-      const isEmpty = !meta || (!meta.lastFinalMessageId && !meta.name)
+  const handleDeleteSession = useCallback(async (sessionId: string): Promise<boolean> => {
+    // Check if session has any messages using session metadata from Jotai store
+    // We use store.get() instead of closing over sessions to prevent memory leaks
+    // (closures would retain the full sessions array with all messages)
+    const metaMap = store.get(sessionMetaMapAtom)
+    const meta = metaMap.get(sessionId)
+    // Session is empty if it has no lastFinalMessageId (no assistant responses) and no name (set on first user message)
+    const isEmpty = !meta || (!meta.lastFinalMessageId && !meta.name)
 
-      if (!isEmpty) {
-        const confirmed = await window.electronAPI.showDeleteSessionConfirmation(meta?.name || 'Untitled')
-        if (!confirmed) return false
-      }
+    if (!isEmpty) {
+      const confirmed = await window.electronAPI.showDeleteSessionConfirmation(meta?.name || 'Untitled')
+      if (!confirmed) return false
     }
 
     await window.electronAPI.deleteSession(sessionId)
@@ -1326,6 +1323,56 @@ export default function App({ onReady }: { onReady?: () => void }) {
     removeSession(sessionId)
     return true
   }, [store, removeSession])
+
+  const batchDeleteInProgress = useRef(false)
+  const handleDeleteSessions = useCallback(async (ids: string[]): Promise<boolean> => {
+    if (ids.length === 0 || batchDeleteInProgress.current) return false
+    batchDeleteInProgress.current = true
+
+    try {
+      const metadata = store.get(sessionMetaMapAtom)
+      const names = ids.slice(0, 3).map(id => metadata.get(id)?.name || t('settings.workspace.untitled'))
+      const confirmed = await confirmDialog({
+        title: t('dialog.deleteSessions.title', { count: ids.length }),
+        description: (
+          <span className="block break-words">
+            {names.join(' · ')}{ids.length > names.length ? ' …' : ''}
+            <span className="mt-2 block">{t('dialog.deleteSession.detail')}</span>
+          </span>
+        ),
+        confirmLabel: t('common.delete'),
+      })
+      if (!confirmed) return false
+
+      let remaining = ids
+      while (remaining.length > 0) {
+        const failed: string[] = []
+        for (const id of remaining) {
+          try {
+            await window.electronAPI.deleteSession(id)
+            removeSession(id)
+          } catch (error) {
+            console.error('[Sessions] Failed to delete session:', error)
+            failed.push(id)
+          }
+        }
+        remaining = failed
+        if (remaining.length === 0) {
+          toast.success(t('dialog.deleteSessions.completed', { count: ids.length }))
+          break
+        }
+        const retry = await confirmDialog({
+          title: t('dialog.deleteSessions.incomplete', { deleted: ids.length - remaining.length, failed: remaining.length }),
+          confirmLabel: t('common.retry'),
+          variant: 'default',
+        })
+        if (!retry) break
+      }
+      return true
+    } finally {
+      batchDeleteInProgress.current = false
+    }
+  }, [store, removeSession, t])
 
   // Auto-delete handler for empty sessions (fire-and-forget, no confirmation)
   const handleAutoDeleteEmptySession = useCallback((sessionId: string) => {
@@ -2057,6 +2104,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
     onSetActiveViewingSession: handleSetActiveViewingSession,
     onSessionStatusChange: handleSessionStatusChange,
     onDeleteSession: handleDeleteSession,
+    onDeleteSessions: handleDeleteSessions,
     onRespondToPermission: handleRespondToPermission,
     onRespondToCredential: handleRespondToCredential,
     onRespondToAskUser: handleRespondToAskUser,
@@ -2104,6 +2152,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
     handleSetActiveViewingSession,
     handleSessionStatusChange,
     handleDeleteSession,
+    handleDeleteSessions,
     handleRespondToPermission,
     handleRespondToCredential,
     handleRespondToAskUser,

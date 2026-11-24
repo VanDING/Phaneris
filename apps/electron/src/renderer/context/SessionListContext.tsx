@@ -14,11 +14,9 @@ export interface SessionListContextValue {
   onArchive?: (sessionId: string) => void
   onUnarchive?: (sessionId: string) => void
   onMarkUnread: (sessionId: string) => void
-  onDelete: (sessionId: string, skipConfirmation?: boolean) => Promise<boolean>
+  onDelete: (sessionId: string) => Promise<boolean>
   onLabelsChange?: (sessionId: string, labels: string[]) => void
-  /** Set or clear the project binding for a session (null = unbind) */
-  onSetProjectId?: (sessionId: string, projectId: string | null) => void
-  /** Available workspace projects for the context-menu submenu */
+  /** Project metadata for row color and labels. */
   projects?: Array<{ id: string; slug: string; name: string; color?: string }>
   onSelectSessionById: (sessionId: string) => void
   onOpenSideBySide?: (item: SessionMeta) => void

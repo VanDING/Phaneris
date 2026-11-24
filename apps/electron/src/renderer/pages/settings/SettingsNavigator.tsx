@@ -91,6 +91,7 @@ function SettingsItemRow({ item, isSelected, isFirst, onSelect }: SettingsItemRo
         <button
           type="button"
           onClick={onSelect}
+          aria-current={isSelected ? 'page' : undefined}
           className={cn(
             'craft-control flex w-full items-start gap-2 pl-2 pr-4 py-3 text-left text-body outline-none rounded-lg',
             // Fast hover transition (75ms vs default 150ms)

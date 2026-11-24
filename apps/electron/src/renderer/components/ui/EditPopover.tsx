@@ -1142,9 +1142,9 @@ export function EditPopover({
                   onRespondToCredential={onRespondToCredential}
                   pendingQuestion={pendingQuestion}
                   onRespondToAskUser={onRespondToAskUser}
+                  variant="edit"
                   compactMode={true}
                   placeholder={placeholder}
-                  emptyStateLabel={displayLabel || context.label}
                 />
               </div>
             </div>

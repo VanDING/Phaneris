@@ -5,9 +5,7 @@
  * `pages:changed` broadcast (pushed whenever any page.json changes — create,
  * update, delete, content save, or a refresh-script run completing).
  *
- * Unlike `useProjects`, the atom is the ONLY state: consumers read
- * `pagesAtom` (or this hook's passthrough) and there is no duplicate local
- * list to drift.
+ * Consumers read the same workspace snapshot through pagesAtom.
  */
 
 import { useCallback, useEffect, useRef } from 'react'

@@ -288,10 +288,8 @@ function AppShellContent({
   const [sidebarWidth, setSidebarWidth] = React.useState(() => {
     return storage.get(storage.KEYS.sidebarWidth, SIDEBAR_DEFAULT_WIDTH)
   })
-  // Session list width in pixels (min 240, max 480)
-  const [sessionListWidth, setSessionListWidth] = React.useState(() => {
-    return storage.get(storage.KEYS.sessionListWidth, 300)
-  })
+  // Preserve the preferred width when the window has less space.
+  const [sessionListWidth, setSessionListWidth] = React.useState(() => storage.get(storage.KEYS.sessionListWidth, 300))
 
   // Hides both sidebar and navigator (CMD+. toggle)
   // Seed from either focused window param or persisted preference, then keep it toggleable.
@@ -312,7 +310,10 @@ function AppShellContent({
   const sidebarRailWidth = coarsePointer ? SIDEBAR_TOUCH_RAIL_WIDTH : SIDEBAR_RAIL_WIDTH
   // Content never yields; the sidebar falls back to its rail, navigator narrows first.
   const columns = fitColumns(shellWidth, sidebarWidth, sidebarRailWidth, sessionListWidth)
-  const effectiveSidebarWidth = effectiveSidebarAndNavigatorHidden ? 0 : (isSidebarVisible && !columns.sidebarRail ? sidebarWidth : sidebarRailWidth)
+  const maxNavigatorWidth = fitColumns(shellWidth, sidebarWidth, sidebarRailWidth, 480).navigator
+  const minNavigatorWidth = Math.min(240, maxNavigatorWidth)
+  const isSidebarExpanded = isSidebarVisible && !columns.sidebarRail
+  const effectiveSidebarWidth = effectiveSidebarAndNavigatorHidden ? 0 : isSidebarExpanded ? sidebarWidth : sidebarRailWidth
   const reduceSidebarMotion = useReducedMotionConfig()
   const sidebarSashTransition = reduceSidebarMotion ? undefined : 'left 280ms cubic-bezier(0.2, 0, 0, 1)'
 
@@ -321,7 +322,7 @@ function AppShellContent({
   const [sessionListHandleY, setSessionListHandleY] = React.useState<number | null>(null)
   const resizeHandleRef = React.useRef<HTMLDivElement>(null)
   const sessionListHandleRef = React.useRef<HTMLDivElement>(null)
-  const resizeStartRef = React.useRef({ x: 0, width: 0 })
+  const resizeStartRef = React.useRef({ x: 0, width: 0, preferredWidth: 0 })
   const [session, setSession] = useSession()
   const { resolvedMode, isDark, setMode, presetTheme } = useTheme()
   const hasThemedNavigatorSurface = presetTheme !== null && (
@@ -354,6 +355,8 @@ function AppShellContent({
   // full-width in the content area — there is no pages navigator list.
   const isPagesView = isPagesNavigation(navState)
   const isCurrentNavigatorVisible = isSessionsListVisible ? isNavigatorVisible : isManagementNavigatorVisible
+  const showDesktopNavigator = !effectiveSidebarAndNavigatorHidden && !isFullWidthView && !isPagesView && !isWorkbenchFullWidth && isCurrentNavigatorVisible
+  const navigatorWidth = isAutoCompact ? sessionListWidth : showDesktopNavigator ? columns.navigator : 0
   const navigatorRoot = buildNavigatorRootRoute(navState)
   const previousNavigator = useRef({ root: navigatorRoot, kind: navState.navigator })
   const previousRevealRequest = useRef(navigatorRevealRequest)
@@ -668,20 +671,12 @@ function AppShellContent({
     getAutomationHistory, handleReplayAutomation,
   } = useAutomations(activeWorkspaceId)
 
-  const { projects } = useProjects(activeWorkspaceId)
+  const { projects, status: projectsStatus, refresh: refreshProjects } = useProjects(activeWorkspaceId)
   const { pages } = usePages(activeWorkspaceId)
   const projectMenuOptions = useMemo(
     () => projects.map(p => ({ id: p.config.id, slug: p.config.slug, name: p.config.name, color: p.config.color })),
     [projects],
   )
-  const handleSessionProjectChange = useCallback(async (sessionId: string, projectId: string | null) => {
-    try {
-      await window.electronAPI.sessionCommand(sessionId, { type: 'setProjectId', projectId })
-    } catch (err) {
-      console.error('[AppShell] Failed to update session project:', err)
-      toast.error(t('toast.failedToUpdateProject'))
-    }
-  }, [t])
 
   // Whether local MCP servers are enabled (affects stdio source status)
   const [localMcpEnabled, setLocalMcpEnabled] = React.useState(true)
@@ -803,17 +798,13 @@ function AppShellContent({
 
   // Load dynamic statuses from workspace config
   const { statuses: statusConfigs, isLoading: isLoadingStatuses } = useStatuses(activeWorkspace?.id || null)
-  const [sessionStatuses, setSessionStatuses] = React.useState<SessionStatus[]>([])
-
-  // Convert StatusConfig to SessionStatus with resolved icons
-  React.useEffect(() => {
-    if (!activeWorkspace?.id || statusConfigs.length === 0) {
-      setSessionStatuses([])
-      return
-    }
-
-    setSessionStatuses(statusConfigsToSessionStatuses(statusConfigs, activeWorkspace.id, isDark))
-  }, [statusConfigs, activeWorkspace?.id, isDark])
+  const sessionStatuses = useMemo(() => activeWorkspace?.id
+    ? statusConfigsToSessionStatuses(statusConfigs, activeWorkspace.id, isDark).map(status => {
+        const key = `status.${status.id}`
+        const defaultLabel = t(key, { lng: 'en', defaultValue: '' })
+        return defaultLabel && status.label === defaultLabel ? { ...status, label: t(key) } : status
+      })
+    : [], [statusConfigs, activeWorkspace?.id, isDark, t])
 
   // Optimistic status order: immediately reflects drag-drop order while IPC propagates.
   // Cleared when statusConfigs changes (config watcher is source of truth).
@@ -1115,8 +1106,9 @@ function AppShellContent({
           setSidebarHandleY(e.clientY - rect.top)
         }
       } else if (isResizing === 'session-list') {
-        const newWidth = Math.min(Math.max(resizeStartRef.current.width + e.clientX - resizeStartRef.current.x, 240), 480)
-        setSessionListWidth(newWidth)
+        const { x, width, preferredWidth } = resizeStartRef.current
+        const newWidth = Math.min(Math.max(width + e.clientX - x, minNavigatorWidth), maxNavigatorWidth)
+        setSessionListWidth(newWidth === width ? preferredWidth : newWidth)
         if (sessionListHandleRef.current) {
           const rect = sessionListHandleRef.current.getBoundingClientRect()
           setSessionListHandleY(e.clientY - rect.top)
@@ -1146,18 +1138,24 @@ function AppShellContent({
     isResizing,
     sidebarWidth,
     sessionListWidth,
+    minNavigatorWidth,
+    maxNavigatorWidth,
   ])
 
   const beginResize = (event: React.MouseEvent, target: 'sidebar' | 'session-list') => {
     event.preventDefault()
-    resizeStartRef.current = { x: event.clientX, width: target === 'sidebar' ? sidebarWidth : sessionListWidth }
+    resizeStartRef.current = {
+      x: event.clientX,
+      width: target === 'sidebar' ? sidebarWidth : navigatorWidth,
+      preferredWidth: target === 'sidebar' ? sidebarWidth : sessionListWidth,
+    }
     setIsResizing(target)
   }
 
   const resizeWithKeyboard = (event: React.KeyboardEvent, target: 'sidebar' | 'session-list') => {
-    const width = target === 'sidebar' ? sidebarWidth : sessionListWidth
-    const minimum = target === 'sidebar' ? 180 : 240
-    const maximum = target === 'sidebar' ? 320 : 480
+    const width = target === 'sidebar' ? sidebarWidth : navigatorWidth
+    const minimum = target === 'sidebar' ? 180 : minNavigatorWidth
+    const maximum = target === 'sidebar' ? 320 : maxNavigatorWidth
     let requested: number
     if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') requested = width - 16
     else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') requested = width + 16
@@ -1170,7 +1168,7 @@ function AppShellContent({
     if (target === 'sidebar') {
       setSidebarWidth(next)
       storage.set(storage.KEYS.sidebarWidth, next)
-    } else {
+    } else if (next !== width) {
       setSessionListWidth(next)
       storage.set(storage.KEYS.sessionListWidth, next)
     }
@@ -1380,12 +1378,12 @@ function AppShellContent({
 
   // Wrap delete handler to clear selection when deleting the currently selected session
   // This prevents stale state during re-renders that could cause crashes
-  const handleDeleteSession = useCallback(async (sessionId: string, skipConfirmation?: boolean): Promise<boolean> => {
-    // Clear selection first if this is the selected session
-    if (session.selected === sessionId) {
+  const handleDeleteSession = useCallback(async (sessionId: string): Promise<boolean> => {
+    const deleted = await onDeleteSession(sessionId)
+    if (deleted && session.selected === sessionId) {
       setSession({ selected: null })
     }
-    return onDeleteSession(sessionId, skipConfirmation)
+    return deleted
   }, [session.selected, setSession, onDeleteSession])
 
   // Extend context value with shell-local data and callbacks.
@@ -1404,7 +1402,6 @@ function AppShellContent({
     sessionStatuses: effectiveSessionStatuses,
     onSessionSourcesChange: handleSessionSourcesChange,
     onJumpToTaskSessions: handleJumpToTaskSessions,
-    trailingAction: null,
     isCompactMode: isAutoCompact,
     // Search state for ChatDisplay highlighting
     sessionListSearchQuery: searchActive ? searchQuery : undefined,
@@ -1911,8 +1908,8 @@ function AppShellContent({
     result.push({ id: 'nav:profile', type: 'nav', action: () => setProfileCardOpen(open => !open) })
     result.push({ id: 'nav:settings', type: 'nav', action: () => handleSettingsClick() })
 
-    return isSidebarVisible ? result : result.filter(item => ['nav:allSessions', 'nav:labels', 'nav:sources', 'nav:skills', 'nav:plugins', 'nav:projects', 'nav:pages', 'nav:automations', 'nav:profile', 'nav:settings'].includes(item.id))
-  }, [isSidebarVisible, handleAllSessionsClick, handleFlaggedClick, handleArchivedClick, handleSessionStatusClick, effectiveSessionStatuses, handleLabelClick, labelTree, handleSourcesClick, handleSkillsClick, handlePluginsClick, handleProjectsClick, handlePagesClick, handleAutomationsClick, handleSettingsClick])
+    return isSidebarExpanded ? result : result.filter(item => ['nav:allSessions', 'nav:labels', 'nav:sources', 'nav:skills', 'nav:plugins', 'nav:projects', 'nav:pages', 'nav:automations', 'nav:profile', 'nav:settings'].includes(item.id))
+  }, [isSidebarExpanded, handleAllSessionsClick, handleFlaggedClick, handleArchivedClick, handleSessionStatusClick, effectiveSessionStatuses, handleLabelClick, labelTree, handleSourcesClick, handleSkillsClick, handlePluginsClick, handleProjectsClick, handlePagesClick, handleAutomationsClick, handleSettingsClick])
 
   // Toggle folder expanded state
   const handleToggleFolder = React.useCallback((path: string) => {
@@ -2070,7 +2067,7 @@ function AppShellContent({
         return t("sidebar.flagged")
       case 'state': {
         const state = effectiveSessionStatuses.find(s => s.id === sessionFilter.stateId)
-        return state ? t(`status.${state.id}`, state.label) : t("sidebar.allSessions")
+        return state ? state.label : t("sidebar.allSessions")
       }
       case 'label':
         return sessionFilter.labelId === '__all__' ? t("sidebar.labels") : getLabelDisplayName(labelConfigs, sessionFilter.labelId)
@@ -2192,10 +2189,9 @@ function AppShellContent({
                 "h-full font-sans relative sidebar-navigation",
                 hasThemedNavigatorSurface && "bg-navigator",
               )}
-              data-collapsed={!isSidebarVisible || undefined}
+              data-collapsed={!isSidebarExpanded || undefined}
               data-focus-zone="sidebar"
               tabIndex={sidebarFocused ? 0 : -1}
-              onKeyDown={handleSidebarKeyDown}
             >
             <div className="flex h-full flex-col select-none">
               {/* Sidebar Top Section */}
@@ -2232,7 +2228,7 @@ function AppShellContent({
                 {/* pb-4 provides clearance so the last item scrolls above the mask-fade-bottom gradient */}
                 <div className="sidebar-scroll flex-1 overflow-y-auto min-h-0 mask-fade-bottom pb-4">
                 <LeftSidebar
-                  isCollapsed={!isSidebarVisible}
+                  isCollapsed={!isSidebarExpanded}
                   getItemProps={getSidebarItemProps}
                   focusedItemId={focusedSidebarItemId}
                   links={[
@@ -2272,7 +2268,7 @@ function AppShellContent({
                         // Status items (sortable via SortableStatusList)
                         ...effectiveSessionStatuses.map(state => ({
                           id: `nav:state:${state.id}`,
-                          title: t(`status.${state.id}`, state.label),
+                          title: state.label,
                           label: String(sessionStatusCounts[state.id] || 0),
                           icon: state.icon,
                           iconColor: state.resolvedColor,
@@ -2504,7 +2500,7 @@ function AppShellContent({
               {/* Personal identity and settings, pinned to the sidebar footer. */}
               <div className="sidebar-footer shrink-0 pt-2">
                 <SidebarProfile
-                  isCollapsed={!isSidebarVisible}
+                  isCollapsed={!isSidebarExpanded}
                   open={profileCardOpen}
                   onOpenChange={setProfileCardOpen}
                   onOpenProfile={() => handleSettingsClick('preferences')}
@@ -2517,11 +2513,9 @@ function AppShellContent({
           </div>
           }
           sidebarWidth={effectiveSidebarWidth}
+          onSidebarKeyDown={handleSidebarKeyDown}
           navigatorSlot={
-            <div
-              style={{ width: isAutoCompact ? '100%' : sessionListWidth }}
-              className="h-full flex flex-col min-w-0 relative z-panel"
-            >
+            <div className="h-full w-full flex flex-col min-w-0 relative z-panel">
             <PanelHeader
               title={listTitle}
               headingLevel={navigatorOwnsH1(navState, { isSessionsListVisible, isWorkbenchFullWidth }) ? 1 : 2}
@@ -3327,6 +3321,8 @@ function AppShellContent({
               /* Projects List */
               <ProjectsListPanel
                 projects={projects}
+                status={projectsStatus}
+                onRetry={refreshProjects}
                 workspaceId={activeWorkspaceId}
                 onProjectClick={(slug) => navigate(routes.view.projects(slug))}
                 onAddProject={openAddProject}
@@ -3351,7 +3347,7 @@ function AppShellContent({
             {isSettingsNavigation(navState) && (
               /* Settings Navigator */
               <SettingsNavigator
-                selectedSubpage={navState.subpage}
+                selectedSubpage={navState.subpage ?? (isAutoCompact ? null : 'app')}
                 onSelectSubpage={(subpage) => handleSettingsClick(subpage)}
               />
             )}
@@ -3405,7 +3401,6 @@ function AppShellContent({
                   labels={displayLabelConfigs}
                   onLabelsChange={handleSessionLabelsChange}
                   projects={projectMenuOptions}
-                  onSetProjectId={handleSessionProjectChange}
                   groupingMode={chatGroupingMode}
                   workspaceId={activeWorkspaceId ?? undefined}
                   statusFilter={listFilter}
@@ -3424,7 +3419,41 @@ function AppShellContent({
             )}
             </div>
           }
-          navigatorWidth={isAutoCompact ? sessionListWidth : (effectiveSidebarAndNavigatorHidden || isFullWidthView || isPagesView || isWorkbenchFullWidth || !isCurrentNavigatorVisible ? 0 : columns.navigator)}
+          navigatorWidth={navigatorWidth}
+          navigatorResizeHandle={showDesktopNavigator && maxNavigatorWidth > minNavigatorWidth && (
+            <div
+              ref={sessionListHandleRef}
+              role="slider"
+              aria-orientation="horizontal"
+              aria-label={t('sidebar.resizeNavigator')}
+              aria-valuemin={minNavigatorWidth}
+              aria-valuemax={maxNavigatorWidth}
+              aria-valuenow={navigatorWidth}
+              tabIndex={0}
+              onKeyDown={(event) => resizeWithKeyboard(event, 'session-list')}
+              onMouseDown={(event) => beginResize(event, 'session-list')}
+              onMouseMove={(e) => {
+                if (sessionListHandleRef.current) {
+                  const rect = sessionListHandleRef.current.getBoundingClientRect()
+                  setSessionListHandleY(e.clientY - rect.top)
+                }
+              }}
+              onMouseLeave={() => { if (isResizing !== 'session-list') setSessionListHandleY(null) }}
+              className="craft-row-focus absolute inset-y-0 cursor-col-resize z-panel flex justify-center"
+              style={{
+                width: PANEL_SASH_HIT_WIDTH,
+                right: -(PANEL_GAP / 2 + PANEL_SASH_HALF_HIT_WIDTH),
+              }}
+            >
+              <div
+                className="h-full"
+                style={{
+                  ...getResizeGradientStyle(sessionListHandleY, sessionListHandleRef.current?.clientHeight ?? null),
+                  width: PANEL_SASH_LINE_WIDTH,
+                }}
+              />
+            </div>
+          )}
           isSidebarAndNavigatorHidden={effectiveSidebarAndNavigatorHidden}
           isCompact={isAutoCompact}
           isResizing={!!isResizing}
@@ -3443,7 +3472,7 @@ function AppShellContent({
           aria-label={t('sidebar.panelLayout')}
           className="pointer-events-none absolute inset-0"
         >
-        {!effectiveSidebarAndNavigatorHidden && isSidebarVisible && (
+        {!effectiveSidebarAndNavigatorHidden && isSidebarExpanded && (
         <div
           ref={resizeHandleRef}
           role="slider"
@@ -3467,9 +3496,7 @@ function AppShellContent({
             width: PANEL_SASH_HIT_WIDTH,
             top: PANEL_STACK_VERTICAL_OVERFLOW,
             bottom: PANEL_STACK_VERTICAL_OVERFLOW,
-            left: isSidebarVisible
-              ? sidebarWidth + (SIDEBAR_GAP / 2) - PANEL_SASH_HALF_HIT_WIDTH
-              : -PANEL_GAP,
+            left: sidebarWidth + (SIDEBAR_GAP / 2) - PANEL_SASH_HALF_HIT_WIDTH,
             transition: isResizing ? undefined : sidebarSashTransition,
           }}
         >
@@ -3483,48 +3510,6 @@ function AppShellContent({
         </div>
         )}
 
-        {/* Navigator resize handle (hidden in focused/full-width views and when the navigator is hidden). */}
-        {!effectiveSidebarAndNavigatorHidden && !isFullWidthView && !isPagesView && !isWorkbenchFullWidth && isCurrentNavigatorVisible && (
-        <div
-          ref={sessionListHandleRef}
-          role="slider"
-          aria-orientation="horizontal"
-          aria-label={t('sidebar.resizeNavigator')}
-          aria-valuemin={240}
-          aria-valuemax={480}
-          aria-valuenow={sessionListWidth}
-          tabIndex={0}
-          onKeyDown={(event) => resizeWithKeyboard(event, 'session-list')}
-          onMouseDown={(event) => beginResize(event, 'session-list')}
-          onMouseMove={(e) => {
-            if (sessionListHandleRef.current) {
-              const rect = sessionListHandleRef.current.getBoundingClientRect()
-              setSessionListHandleY(e.clientY - rect.top)
-            }
-          }}
-          onMouseLeave={() => { if (isResizing !== 'session-list') setSessionListHandleY(null) }}
-          className="craft-row-focus pointer-events-auto absolute cursor-col-resize z-panel flex justify-center"
-          style={{
-            width: PANEL_SASH_HIT_WIDTH,
-            top: PANEL_STACK_VERTICAL_OVERFLOW,
-            bottom: PANEL_STACK_VERTICAL_OVERFLOW,
-            left:
-              (effectiveSidebarWidth > 0 ? effectiveSidebarWidth + SIDEBAR_GAP : PANEL_EDGE_INSET) +
-              sessionListWidth +
-              (PANEL_GAP / 2) -
-              PANEL_SASH_HALF_HIT_WIDTH,
-            transition: isResizing ? undefined : sidebarSashTransition,
-          }}
-        >
-          <div
-            className="h-full"
-            style={{
-              ...getResizeGradientStyle(sessionListHandleY, sessionListHandleRef.current?.clientHeight ?? null),
-              width: PANEL_SASH_LINE_WIDTH,
-            }}
-          />
-        </div>
-        )}
         </div>
       </div>
 

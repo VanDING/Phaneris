@@ -443,11 +443,11 @@ contract, `text-` + a Tailwind scale word is drift.
   (`underline` for panel views, `segment` for filters); never hand-roll a
   `role="tablist"`. A tab is not a button, so `.craft-segment` owns its contract
   height and focus ring and does **not** inherit `craft-control`'s min-height.
-- **Board columns** — progress, not decoration: neutral until started, `info`
-  while active, `success` when done; identity is a 2px dot/bar, never a filled
-  header or a whole-column tint. A finished column above a screenful starts
-  collapsed with an explicit toggle that keeps the count. An empty column states
-  that it is empty and offers the new-task action.
+- **Board columns** — the column header and quiet body tint carry the
+  workspace's column identity. The card label reports the session state
+  independently of column placement. Cards with no subtasks share one footer
+  for adding a subtask and showing metadata. Expanded subtasks get their own
+  list. Keep the quick-add entry and drag affordances visible and reachable.
 - **List rows** — one identity channel (a 2px project stripe) and one state
   channel (the status icon). Never paint a project colour as text; group headers
   always report their count.

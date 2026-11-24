@@ -3,6 +3,7 @@ import { Plus, Search } from 'lucide-react'
 import { toast } from '@phaneris/ui/ui/toast'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
+import { useSurfacePresentation } from '@/context/SurfacePresentationContext'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useCompensateForStoplight } from '@/context/StoplightContext'
 import { sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/atoms/sessions'
@@ -50,8 +51,8 @@ function deriveRunState(child: SessionMeta, statusesById: Map<string, SessionSta
  * Live Kanban view of Session planning projections and their ordinary subtasks.
  */
 export function KanbanBoardContainer() {
-  const { activeWorkspaceId, llmConnections, workspaceDefaultLlmConnection, sessionStatuses, onCreateSession, onSendMessage, onJumpToTaskSessions, trailingAction, expandButton } =
-    useAppShellContext()
+  const { activeWorkspaceId, llmConnections, workspaceDefaultLlmConnection, sessionStatuses, onCreateSession, onSendMessage, onJumpToTaskSessions } = useAppShellContext()
+  const { trailingAction } = useSurfacePresentation()
   const compensateForStoplight = useCompensateForStoplight()
   const { t } = useTranslation()
   const metaMap = useAtomValue(sessionMetaMapAtom)
@@ -578,7 +579,6 @@ export function KanbanBoardContainer() {
           </button>
           {/* Surface-injected close + fullscreen controls. */}
           {trailingAction}
-          {expandButton}
         </div>
       </div>
       <div className="min-h-0 flex-1">

@@ -2,7 +2,7 @@
  * EntityRow — Reusable visual skeleton for list items.
  *
  * Extracted from SessionItem/SourceItem/SkillItem which all share the same layout:
- * - Absolutely-positioned icon on the left
+ * - Optional independent action on the left
  * - Title + badge/subtitle row
  * - Optional trailing content (timestamp, count)
  * - Hover-visible MoreHorizontal dropdown + context menu
@@ -54,13 +54,10 @@ export interface EntityRowProps {
   title: React.ReactNode
   /** Additional className on the title wrapper (e.g. shimmer animation) */
   titleClassName?: string
-  /** Content rendered inline after the title (e.g. timestamp). On hover, swapped with the more button.
-   *  When set, the title row becomes single-line (truncated) and the absolute more button is hidden. */
+  /** Trailing metadata (e.g. timestamp), swapped with the more button on hover. */
   titleTrailing?: React.ReactNode
-  /** Content rendered inline immediately after the title, on the same row.
-   *  Lives between the title and the trailing slot. Use for tiny, high-priority
-   *  inline chips (e.g. platform bindings) that should read as part of the title
-   *  area, not as badges below. `shrink-0` so long titles truncate first. */
+  /** Inline metadata after the title. Rows with independent leading actions
+   *  give it the space left over by the title. */
   titleSuffix?: React.ReactNode
   /** Optional subtitle line beneath the title */
   subtitle?: React.ReactNode
@@ -121,7 +118,7 @@ export interface EntityRowProps {
   /** Additional props spread onto the <button> (aria attrs, keyboard handlers, tabIndex, ref) */
   buttonProps?: Record<string, unknown>
   /** Data attributes on the outer wrapper div */
-  dataAttributes?: Record<string, string | undefined>
+  dataAttributes?: { role?: React.AriaRole; [key: `data-${string}`]: string | undefined }
   /** Outer wrapper className */
   className?: string
   /** Separator padding class (default: 'pl-12 pr-4') */
@@ -278,10 +275,29 @@ export function EntityRow({
   const resolvedContextMenu = useCompactMenu
     ? null
     : contextMenuContent ?? menuContent
+  const hasMoreButton = (menuContent || useCompactMenu) && !hideMoreButton
+  const titleMetadata = titleTrailing && (
+    <span className={cn(
+      hasMoreButton && 'craft-row-timestamp',
+      leadingAction && 'block min-w-0',
+      menuOpen || contextMenuOpen || compactMenuOpen
+        ? 'invisible'
+        : hasMoreButton && !useCompactMenu && 'group-hover:invisible group-focus-within:invisible',
+    )}>
+      {titleTrailing}
+    </span>
+  )
+  const moreButtonClass = cn(
+    'craft-icon-button craft-row-actions inline-flex items-center justify-center hover:bg-foreground/10 data-popup-open:bg-foreground/10 cursor-pointer',
+    leadingAction ? 'size-control-sm' : 'size-7',
+  )
 
   // Build the inner content (shared between with-context-menu and without)
   const innerContent = (
-    <div className="relative group select-none pl-2 mr-2">
+    <div className={cn(
+      'relative group select-none pl-2 mr-2',
+      leadingAction && 'grid grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[var(--entity-row-padding)_auto_auto_var(--entity-row-padding)] gap-x-1.5 pr-2 [--entity-row-padding:calc(var(--theme-row-padding-y)*0.6)]',
+    )}>
       {/* Selection indicator bar — suppressed when an outer wrapper draws its
           own leading stripe (e.g. project color) so they don't stack on top of
           each other. Background tint on the inner button still indicates selection. */}
@@ -292,11 +308,11 @@ export function EntityRow({
       {/* A row whose leading control is its own button (a status chip with a
           menu) cannot be a single interactive element: a listbox option must not
           contain other controls. The chip is rendered here, as a sibling of the
-          row button, and the row's left padding makes space for it. */}
+           row button, aligned to the same grid track as the title and menu. */}
       {leadingAction && (
         <div
           role="presentation"
-          className="absolute left-2 top-[var(--theme-row-padding-y)] z-component-chrome"
+          className="col-start-1 row-start-2 self-center z-component-chrome"
           onMouseDown={event => event.stopPropagation()}
           onClick={event => event.stopPropagation()}
           onKeyDown={event => event.stopPropagation()}
@@ -311,10 +327,11 @@ export function EntityRow({
         tabIndex={0}
         {...(buttonProps as React.HTMLAttributes<HTMLDivElement>)}
         className={cn(
-          "craft-focus craft-row-focus entity-row-btn flex w-full items-start gap-2 pl-2 pr-4 py-[var(--theme-row-padding-y)] text-left text-body rounded-lg",
+          "craft-focus craft-row-focus entity-row-btn w-full min-w-0 text-left text-body rounded-lg",
           "motion-interactive transition-[background-color]",
-          leadingAction && "pl-11",
-          beforeMenu && "pr-[96px]",
+          leadingAction
+            ? 'entity-row-action-body col-[1/-1] row-[1/5] grid grid-cols-subgrid grid-rows-subgrid'
+            : cn('flex items-start gap-2 pl-2 pr-4 py-[var(--theme-row-padding-y)]', beforeMenu && 'pr-[96px]'),
           (isSelected || isInMultiSelect)
             ? "bg-foreground/3"
             : "hover:bg-foreground/2",
@@ -339,82 +356,73 @@ export function EntityRow({
         }}
       >
         {/* Content column */}
-        <div className="flex flex-col gap-1.5 min-w-0 flex-1">
-          {/* Title */}
-          {titleTrailing ? (
-            <div className="flex items-center gap-[10px] w-full min-w-0">
-              {icon && (
-                <div className={iconSlotClass}>
-                  {icon}
-                </div>
-              )}
-              <div className={cn("font-sans truncate min-w-0", titleClassName)}>
+        <div className={leadingAction ? 'contents' : 'flex flex-col gap-1.5 min-w-0 flex-1'}>
+          <div className={cn(
+            'flex items-center w-full min-w-0',
+            leadingAction ? 'col-start-2 row-start-2 gap-1.5' : cn('gap-[10px]', !titleTrailing && 'pr-6'),
+          )}>
+            {icon && <div className={iconSlotClass}>{icon}</div>}
+            <div className={leadingAction ? 'flex min-w-0 items-center' : 'contents'}>
+              <div className={cn(
+                'font-sans min-w-0',
+                leadingAction ? 'shrink-0 max-w-full truncate' : titleTrailing ? 'truncate' : 'font-medium line-clamp-2 -mb-[2px]',
+                titleClassName,
+              )}>
                 {title}
               </div>
-              {titleSuffix && <div className="shrink-0 flex items-center">{titleSuffix}</div>}
-              <div className="shrink-0 ml-auto relative -mr-1">
-                <span className={cn(
-                  (menuContent || useCompactMenu) && 'craft-row-timestamp',
-                  menuOpen || contextMenuOpen || compactMenuOpen
-                    ? "invisible"
-                    : useCompactMenu || !menuContent ? undefined : "group-hover:invisible group-focus-within:invisible",
-                )}>
-                  {titleTrailing}
-                </span>
-
-              </div>
+              {titleSuffix && (
+                <div className={leadingAction ? 'min-w-0 overflow-hidden' : 'shrink-0 flex items-center'}>
+                  {titleSuffix}
+                </div>
+              )}
             </div>
-          ) : (
-            <div className="flex items-center gap-[10px] w-full pr-6 min-w-0">
-              {icon && (
-                <div className={iconSlotClass}>
-                  {icon}
-                </div>
-              )}
-              <div className={cn("font-medium font-sans line-clamp-2 min-w-0 -mb-[2px]", titleClassName)}>
-                {title}
-              </div>
-              {titleSuffix && <div className="shrink-0 self-center flex items-center">{titleSuffix}</div>}
+            {!leadingAction && titleMetadata && (
+              <div className="shrink-0 ml-auto relative -mr-1">{titleMetadata}</div>
+            )}
+          </div>
+          {leadingAction && titleMetadata && (
+            <div className="col-start-3 row-start-2 self-center justify-self-end min-w-0">
+              {titleMetadata}
             </div>
           )}
 
-          {/* Subtitle line */}
-          {subtitle && (
-            <div className="flex items-start gap-[10px] w-full text-label text-text-secondary min-w-0 -mt-1">
-              {icon && (
-                <div className={cn(iconSlotClass, 'invisible')} aria-hidden="true">
-                  {!resourceIcon && icon}
+          {(subtitle || badges || trailing) && (
+            <div className={leadingAction ? 'col-start-2 col-span-2 row-start-3 min-w-0 flex flex-col gap-1 pt-1' : 'contents'}>
+              {subtitle && (
+                <div className={cn('flex items-start gap-[10px] w-full text-label text-text-secondary min-w-0', !leadingAction && '-mt-1')}>
+                  {icon && !leadingAction && (
+                    <div className={cn(iconSlotClass, 'invisible')} aria-hidden="true">
+                      {!resourceIcon && icon}
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1 line-clamp-2 leading-[1.35]">
+                    {subtitle}
+                  </div>
                 </div>
               )}
-              <div className="min-w-0 flex-1 line-clamp-2 leading-[1.35]">
-                {subtitle}
-              </div>
-            </div>
-          )}
-
-          {/* Badges / metadata row */}
-          {(badges || trailing) && (
-            <div className="flex items-center gap-[10px] text-meta text-text-secondary w-full -mb-[2px] min-w-0">
-              {/* Invisible spacer matching icon container width */}
-              {icon && (
-                <div className={cn(iconSlotClass, 'invisible')} aria-hidden="true">
-                  {!resourceIcon && icon}
-                </div>
-              )}
-              {badges && (
-                <div
-                  className="flex-1 flex items-center gap-1 min-w-0 overflow-x-auto scrollbar-hide"
-                  style={{
-                    maskImage: 'linear-gradient(to right, black calc(100% - 16px), transparent 100%)',
-                    WebkitMaskImage: 'linear-gradient(to right, black calc(100% - 16px), transparent 100%)',
-                  }}
-                >
-                  {badges}
-                </div>
-              )}
-              {trailing && (
-                <div className="shrink-0 flex items-center gap-1 ml-auto">
-                  {trailing}
+              {(badges || trailing) && (
+                <div className={cn('flex items-center gap-[10px] text-meta text-text-secondary w-full min-w-0', !leadingAction && '-mb-[2px]')}>
+                  {icon && !leadingAction && (
+                    <div className={cn(iconSlotClass, 'invisible')} aria-hidden="true">
+                      {!resourceIcon && icon}
+                    </div>
+                  )}
+                  {badges && (
+                    <div
+                      className="flex-1 flex items-center gap-1 min-w-0 overflow-x-auto scrollbar-hide"
+                      style={{
+                        maskImage: 'linear-gradient(to right, black calc(100% - 16px), transparent 100%)',
+                        WebkitMaskImage: 'linear-gradient(to right, black calc(100% - 16px), transparent 100%)',
+                      }}
+                    >
+                      {badges}
+                    </div>
+                  )}
+                  {trailing && (
+                    <div className="shrink-0 flex items-center gap-1 ml-auto">
+                      {trailing}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -428,17 +436,20 @@ export function EntityRow({
       {/* Overlay (e.g. match count badge) */}
       {overlay}
 
-      <div className="absolute right-2 top-2 z-component-chrome flex items-center gap-1">
+      <div className={cn(
+        'z-component-chrome flex items-center gap-1',
+        leadingAction ? 'col-start-3 row-start-2 self-center justify-self-end' : 'absolute right-2 top-2',
+      )}>
         {beforeMenu && (
           /* Presentation wrapper: it only shields the row's click from the
              control inside. */
-          <div role="presentation" className="w-14 shrink-0" onMouseDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
+          <div role="presentation" className={cn('shrink-0', !leadingAction && 'w-14')} onMouseDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
             {beforeMenu}
           </div>
         )}
 
         {/* More menu button — visible on hover, keyboard focus, or while the menu is open */}
-        {(menuContent || useCompactMenu) && !hideMoreButton && (
+        {hasMoreButton && (
           /* Presentation wrapper: it stops the row's mousedown from starting a
              drag; the menu buttons inside carry the semantics. */
           <div
@@ -454,12 +465,12 @@ export function EntityRow({
             )}
             onMouseDown={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center rounded-lg border border-transparent hover:border-border/50">
+            <div className={cn('flex items-center rounded-lg', !leadingAction && 'border border-transparent hover:border-border/50')}>
               {useCompactMenu ? (
                 <button
                   type="button"
                   onClick={() => setCompactMenuOpen(true)}
-                  className="craft-icon-button craft-row-actions inline-flex size-7 items-center justify-center hover:bg-foreground/10 data-popup-open:bg-foreground/10 cursor-pointer"
+                  className={moreButtonClass}
                   aria-label={t('common.moreActions')}
                   aria-haspopup="dialog"
                   aria-expanded={compactMenuOpen}
@@ -469,7 +480,7 @@ export function EntityRow({
               ) : (
                 <DropdownMenu modal={true} open={menuOpen} onOpenChange={setMenuOpen}>
                   <DropdownMenuTrigger asChild>
-                    <button type="button" aria-label={t('common.moreActions')} className="craft-icon-button craft-row-actions inline-flex size-7 items-center justify-center hover:bg-foreground/10 data-popup-open:bg-foreground/10 cursor-pointer">
+                    <button type="button" aria-label={t('common.moreActions')} className={moreButtonClass}>
                       <MoreHorizontal className="h-4 w-4 text-text-secondary" />
                     </button>
                   </DropdownMenuTrigger>

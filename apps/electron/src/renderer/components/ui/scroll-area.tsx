@@ -7,6 +7,8 @@ interface ScrollAreaProps extends React.ComponentProps<typeof ScrollAreaPrimitiv
   viewportRef?: React.RefObject<HTMLDivElement | null>
   /** Classes for the element that actually scrolls (e.g. scroll-driven masks). */
   viewportClassName?: string
+  /** Keep vertically scrolling content within the viewport's inline size. */
+  constrainContentWidth?: boolean
 }
 
 function ScrollArea({
@@ -14,6 +16,7 @@ function ScrollArea({
   children,
   viewportRef,
   viewportClassName,
+  constrainContentWidth,
   ...props
 }: ScrollAreaProps) {
   const fallbackViewportRef = React.useRef<HTMLDivElement>(null)
@@ -46,7 +49,9 @@ function ScrollArea({
         data-slot="scroll-area-viewport"
         className={cn("h-full w-full rounded-[inherit]", viewportClassName)}
       >
-        <ScrollAreaPrimitive.Content className="min-w-0">{children}</ScrollAreaPrimitive.Content>
+        <ScrollAreaPrimitive.Content style={constrainContentWidth ? { minWidth: 0 } : undefined}>
+          {children}
+        </ScrollAreaPrimitive.Content>
       </ScrollAreaPrimitive.Viewport>
       <ScrollBar />
       <ScrollAreaPrimitive.Corner />

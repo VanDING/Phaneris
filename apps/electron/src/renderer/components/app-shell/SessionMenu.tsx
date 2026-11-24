@@ -47,12 +47,6 @@ import { MessagingSessionMenuItem } from '@/components/messaging/MessagingSessio
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
 import { MenuIcon } from '@/components/ui/MenuIcon'
 
-export interface SessionMenuProjectOption {
-  id: string
-  slug: string
-  name: string
-}
-
 export interface SessionMenuProps {
   /** Session data — display state is derived from this */
   item: SessionMeta
@@ -64,10 +58,6 @@ export interface SessionMenuProps {
   onLabelsChange?: (labels: string[]) => void
   /** Whether multiple workspaces exist (enables "Send to Workspace" item) */
   hasTransferTargets?: boolean
-  /** Workspace projects (omit to hide the submenu) */
-  projects?: SessionMenuProjectOption[]
-  /** Callback for binding/unbinding the session to a project. `null` = unbind. */
-  onSetProjectId?: (projectId: string | null) => void
   /** Callbacks */
   onRename: () => void
   onFlag: () => void
@@ -103,8 +93,6 @@ export function SessionMenu({
   onSendToWorkspace,
   onDelete,
   hasTransferTargets,
-  projects = [],
-  onSetProjectId,
 }: SessionMenuProps) {
   const { t } = useTranslation()
 
@@ -205,30 +193,19 @@ export function SessionMenu({
         </Sub>
       )}
 
-      {/* Projects submenu - workspace projects + "No project" to clear binding */}
-      {projects.length > 0 && onSetProjectId && (
+      {actions.projectOptions.length > 0 && (
         <Sub>
           <SubTrigger className="pr-2">
             <MenuIcon><FolderKanban /></MenuIcon>
             <span className="flex-1">{t("sessionMenu.projects")}</span>
           </SubTrigger>
           <SubContent>
-            <MenuItem onClick={() => onSetProjectId(null)}>
-              {!item.projectId && <MenuIcon><Check /></MenuIcon>}
-              <span className={item.projectId ? 'flex-1 ml-6' : 'flex-1'}>
-                {t("sessionMenu.noProject")}
-              </span>
-            </MenuItem>
-            <Separator />
-            {projects.map((p) => {
-              const isBound = item.projectId === p.id
-              return (
-                <MenuItem key={p.id} onClick={() => onSetProjectId(p.id)}>
-                  {isBound && <MenuIcon><Check /></MenuIcon>}
-                  <span className={isBound ? 'flex-1' : 'flex-1 ml-6'}>{p.name}</span>
-                </MenuItem>
-              )
-            })}
+            {actions.projectOptions.map(project => (
+              <MenuItem key={project.id ?? 'none'} onClick={() => void actions.setProject(project.id)}>
+                {project.selected && <MenuIcon><Check /></MenuIcon>}
+                <span className={project.selected ? 'flex-1' : 'ml-6 flex-1'}>{project.name}</span>
+              </MenuItem>
+            ))}
           </SubContent>
         </Sub>
       )}

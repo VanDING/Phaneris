@@ -26,6 +26,8 @@ export interface NavigateOptions {
   skipAutoSelect?: boolean
   /** Create a new session as an additional foreground conversation. */
   newPanel?: boolean
+  /** The default route is entering with the startup handoff. */
+  startup?: boolean
 }
 
 /**

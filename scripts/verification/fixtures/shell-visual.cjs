@@ -96,12 +96,100 @@ const { _electron } = require('playwright')
     writeFileSync(join(fixture.output, `${id}-frames.json`), JSON.stringify(frames, null, 2))
     return frames
   }
+  const dragSash = async (name, delta) => {
+    const sash = page.getByRole('slider', { name, exact: true })
+    const rect = await sash.boundingBox()
+    const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2
+    await page.mouse.move(x, y); await page.mouse.down()
+    await page.mouse.move(x + delta, y, { steps: 4 }); await page.mouse.up(); await settle()
+  }
+  const navigatorSash = page.getByRole('slider', { name: '调整导航列表宽度', exact: true })
+  const resizeByKey = async key => { await page.keyboard.press(key); await page.waitForTimeout(350); await settle() }
+  const verifySessionList = async () => {
+    await navigatorSash.focus()
+    await resizeByKey('Home')
+    target('navigator width slider keyboard lower bound', Math.abs((await measure()).navigator.width - 240) < 1, await measure())
+    const sessionListGeometry = () => page.evaluate(() => {
+      const panel = document.querySelector('[data-panel-role="navigator"]')
+      const viewport = panel.querySelector('[data-slot="scroll-area-viewport"]')
+      const row = viewport.querySelector('.session-item')
+      const title = row.querySelector('.entity-row-btn .font-sans').getBoundingClientRect()
+      const status = row.querySelector('button[aria-haspopup="menu"]').getBoundingClientRect()
+      const more = row.querySelector('button.craft-row-actions').getBoundingClientRect()
+      const panelBox = panel.getBoundingClientRect()
+      const sash = panel.querySelector('[role="slider"]')
+      const sashBox = sash.getBoundingClientRect()
+      const sashCenter = sashBox.x + sashBox.width / 2
+      return {
+        panelWidth: panelBox.width,
+        viewportWidth: viewport.clientWidth,
+        scrollWidth: viewport.scrollWidth,
+        rightInset: panelBox.right - more.right,
+        statusGap: title.left - status.right,
+        statusOffset: (status.top + status.height / 2) - (title.top + title.height / 2),
+        moreOffset: (more.top + more.height / 2) - (title.top + title.height / 2),
+        sashOffset: sashCenter - panelBox.right,
+        sashHit: document.elementFromPoint(sashCenter, sashBox.top + sashBox.height / 2)?.closest('[role="slider"]') === sash,
+        sidebarIsRail: document.querySelector('.sidebar-navigation').hasAttribute('data-collapsed'),
+        savedWidth: JSON.parse(localStorage.getItem('craft-session-list-width')),
+      }
+    })
+    const narrow = await sessionListGeometry()
+    target('240px session list fits and aligns its row actions', narrow.scrollWidth === narrow.viewportWidth
+      && narrow.rightInset > 0 && narrow.statusGap <= 8 && Math.abs(narrow.statusOffset) < 1 && Math.abs(narrow.moreOffset) < 1, narrow)
+    const moreActions = page.locator('.session-item button.craft-row-actions').first()
+    await moreActions.focus()
+    await page.keyboard.press('Enter')
+    await page.getByRole('menu').waitFor()
+    await page.keyboard.press('Escape')
+    checks.push('narrow session row menu opens from the keyboard')
+    await snapshot('session-list-at-minimum-width')
+    await dragSash('调整导航列表宽度', 32)
+    const resized = await sessionListGeometry()
+    target('dragging the navigator uses its visible seam', Math.abs(resized.panelWidth - 272) < 1
+      && resized.sashHit && resized.savedWidth === 272, resized)
+    await navigatorSash.focus()
+    await resizeByKey('End')
+    target('navigator width slider keyboard upper bound', Math.abs((await measure()).navigator.width - 480) < 1, await measure())
+    await nativeWindow.evaluate(window => window.setContentSize(820, 900))
+    await page.waitForFunction(() => {
+      const sash = document.querySelector('[data-panel-role="navigator"] [role="slider"]')
+      const width = Number(sash?.getAttribute('aria-valuenow'))
+      return width > 240 && width < 300
+    })
+    await page.waitForTimeout(350)
+    const compressed = await sessionListGeometry()
+    target('window compression fits the navigator and moves its sash to the seam', compressed.savedWidth === 480
+      && Math.abs(compressed.panelWidth - compressed.viewportWidth) < 1
+      && compressed.scrollWidth === compressed.viewportWidth && compressed.rightInset > 0
+      && Math.abs(compressed.sashOffset - 3) < 1 && compressed.sashHit, compressed)
+    target('automatic sidebar compression renders rail controls', compressed.sidebarIsRail, compressed)
+    await snapshot('compressed-session-list')
+    await page.keyboard.press('ControlOrMeta+1')
+    await page.waitForFunction(() => document.activeElement?.matches('.sidebar-nav-button'))
+    const firstRailItem = await page.evaluate(() => document.activeElement.getAttribute('aria-label'))
+    await page.keyboard.press('ArrowDown')
+    await page.waitForFunction(previous => document.activeElement?.matches('.sidebar-nav-button')
+      && document.activeElement.getAttribute('aria-label') !== previous, firstRailItem)
+    checks.push('automatic sidebar rail keeps keyboard navigation')
+    await nativeWindow.evaluate(window => window.setContentSize(1440, 1000))
+    await page.waitForTimeout(350)
+    const restored = await sessionListGeometry()
+    target('widening the window restores the preferred navigator width and expanded sidebar', Math.abs(restored.panelWidth - 480) < 1 && !restored.sidebarIsRail, restored)
+  }
+
   try {
     await page.waitForFunction(() => document.documentElement.dataset.clientPlatform === 'electron', null, { timeout: 90_000 })
     await nativeWindow.evaluate(window => window.setContentSize(1440, 1000))
     await page.getByText(fixture.name, { exact: true }).first().click({ timeout: 60_000 })
     await page.locator('[data-panel-role="content"] h1').waitFor()
     await choose('default')
+    if (process.env.PHANERIS_SHELL_VISUAL_SESSION_LIST_ONLY === '1') {
+      await verifySessionList()
+      assert.deepEqual(errors, [])
+      checks.push('no native renderer errors')
+      return
+    }
     const initial = await snapshot('default-light-expanded')
     target('panel title centers align', Math.abs(initial.navTitle.centerY - initial.contentTitle.centerY) <= 1, initial)
     target('new-session top aligns with panel top', Math.abs(initial.button.y - initial.navigator.y) < .1, initial)
@@ -126,13 +214,6 @@ const { _electron } = require('playwright')
     target('native default panel radius', Math.abs(parseFloat(initial.navigator.radius[0]) - nativeRadius) < .01, initial.navigator.radius)
     target('native default edge radius', Math.abs(parseFloat(initial.content.radius[2]) - (process.platform === 'darwin' ? 8 : 6)) < .01, initial.content.radius)
     checks.push(...await require('./workbench-motion.cjs').verifyWorkbenchMotion(page, nativeWindow, { ...fixture, quick: true }))
-    const dragSash = async (name, delta) => {
-      const sash = page.getByRole('slider', { name, exact: true })
-      const rect = await sash.boundingBox()
-      const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2
-      await page.mouse.move(x, y); await page.mouse.down()
-      await page.mouse.move(x + delta, y, { steps: 4 }); await page.mouse.up(); await settle()
-    }
     await dragSash('调整侧栏宽度', 32)
     target('sidebar drag follows pointer delta without seam jump', Math.abs((await measure()).sidebar.width - 232) < 1, await measure())
     await dragSash('调整侧栏宽度', -32)
@@ -249,8 +330,6 @@ const { _electron } = require('playwright')
     }
     await choose('default')
     const sidebarSash = page.getByRole('slider', { name: '调整侧栏宽度', exact: true })
-    const navigatorSash = page.getByRole('slider', { name: '调整导航列表宽度', exact: true })
-    const resizeByKey = async key => { await page.keyboard.press(key); await page.waitForTimeout(350); await settle() }
     await sidebarSash.focus(); await resizeByKey('ArrowRight')
     target('sidebar width slider keyboard adjusts and persists', Math.abs((await measure()).sidebar.width - 216) < 1 && await page.evaluate(() => JSON.parse(localStorage.getItem('craft-sidebar-width')) === 216), await measure())
     const sashFocus = await sidebarSash.evaluate(element => ({ visible: element.matches(':focus-visible'), outline: getComputedStyle(element).outlineStyle }))
@@ -261,10 +340,7 @@ const { _electron } = require('playwright')
     target('sidebar width slider keyboard upper bound', Math.abs((await measure()).sidebar.width - 320) < 1, await measure())
     await navigatorSash.focus(); await resizeByKey('ArrowRight')
     target('navigator width slider keyboard adjusts and persists', Math.abs((await measure()).navigator.width - 316) < 1 && await page.evaluate(() => JSON.parse(localStorage.getItem('craft-session-list-width')) === 316), await measure())
-    await resizeByKey('Home')
-    target('navigator width slider keyboard lower bound', Math.abs((await measure()).navigator.width - 240) < 1, await measure())
-    await resizeByKey('End')
-    target('navigator width slider keyboard upper bound', Math.abs((await measure()).navigator.width - 480) < 1, await measure())
+    await verifySessionList()
     await page.evaluate(() => localStorage.setItem('craft-sidebar-width', '256'))
     await page.evaluate(() => localStorage.removeItem('craft-session-list-width'))
     await page.reload(); await page.locator('.sidebar-new-session').waitFor(); await settle()

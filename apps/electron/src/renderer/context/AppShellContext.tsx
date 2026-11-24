@@ -104,7 +104,8 @@ export interface AppShellContextType {
   /** Track which session user is viewing (for unread state machine) */
   onSetActiveViewingSession: (sessionId: string) => void
   onSessionStatusChange: (sessionId: string, state: SessionStatus) => void
-  onDeleteSession: (sessionId: string, skipConfirmation?: boolean) => Promise<boolean>
+  onDeleteSession: (sessionId: string) => Promise<boolean>
+  onDeleteSessions: (ids: string[]) => Promise<boolean>
 
   // Permission handling
   onRespondToPermission?: (
@@ -157,21 +158,6 @@ export interface AppShellContextType {
 
   // Open a new chat with optional agent, name, and pre-filled input
   openNewChat?: (params?: NewChatActionParams) => Promise<void>
-
-  // Surface-level trailing action injected into page headers (normally close).
-  trailingAction?: React.ReactNode
-
-  // Fullscreen-expand button for workbench headers (SurfaceSlot injects it; expands
-  // the workbench item into ExpandedWorkbenchOverlay)
-  expandButton?: React.ReactNode
-
-  // Leading action button for panel header (e.g., back button in compact mode)
-  leadingAction?: React.ReactNode
-
-  /** Whether this surface currently owns keyboard focus. */
-  isFocusedPanel?: boolean
-  /** The resident conversation is presented in its independent fullscreen layer. */
-  residentAssistantPresentation?: boolean
 
   /** Whether the shell is currently in compact/narrow mode */
   isCompactMode?: boolean

@@ -95,7 +95,7 @@ await verificationWorkflow('client-platform', async run => {
     await page.getByText('Governance session', { exact: true }).first().click()
     await page.waitForFunction(() => document.querySelector('[contenteditable="true"]')?.textContent === 'Draft remains with its session')
     checks.push('session switching preserves separate persisted input drafts')
-    const selectedRow = page.getByText('Other governance session', { exact: true }).first().locator('xpath=ancestor::*[@role="option"][1]')
+    const selectedRow = page.getByText('Other governance session', { exact: true }).first().locator('xpath=ancestor::*[@data-session-open][1]')
     assert.equal(await selectedRow.count(), 1, 'Session row exposes its actual keyboard target')
     await selectedRow.focus()
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
@@ -104,7 +104,7 @@ await verificationWorkflow('client-platform', async run => {
     run.json('keyboard-state.json', await page.evaluate(async ids => ({
       url: location.href, focused: document.activeElement?.outerHTML.slice(0, 2000),
       inputs: [...document.querySelectorAll('[contenteditable="true"]')].map(element => ({ text: element.textContent, visible: element.getClientRects().length > 0 })),
-      rows: [...document.querySelectorAll('[role="option"]')].map(element => ({ text: element.textContent, selected: element.getAttribute('aria-selected') })),
+      rows: [...document.querySelectorAll('[data-session-open]')].map(element => ({ text: element.textContent, selected: element.getAttribute('aria-current') })),
       drafts: await Promise.all(ids.map(id => window.electronAPI.getDraft(id))),
     }), [session.id, other.id]))
     await page.waitForFunction(() => document.querySelector('[contenteditable="true"]')?.textContent === 'Other independent draft')

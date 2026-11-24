@@ -82,7 +82,7 @@ import { getFileManagerName } from '@/lib/platform'
 import { useMessagingConnect, type MessagingPlatform } from '@/components/messaging/MessagingSessionMenuItem'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
 
-type View = 'root' | 'status' | 'labels' | 'share' | 'messaging' | 'context'
+type View = 'root' | 'status' | 'labels' | 'share' | 'messaging' | 'context' | 'project'
 
 export interface CompactSessionMenuProps {
   /** Title text shown in the trigger button + drawer header. */
@@ -222,6 +222,7 @@ export function CompactSessionMenu({
     switch (view) {
       case 'status':    return t('sessionMenu.status')
       case 'labels':    return t('sessionMenu.labels')
+      case 'project':   return t('sessionMenu.projects')
       case 'share':     return t('sessionMenu.shared')
       case 'messaging': return t('sessionMenu.connectMessaging')
       case 'context':   return t('sessionMenu.contextStrategy')
@@ -311,6 +312,7 @@ export function CompactSessionMenu({
               onOpenMessagingSub={() => setView('messaging')}
               onOpenStatusSub={() => setView('status')}
               onOpenLabelsSub={() => setView('labels')}
+              onOpenProjectSub={actions.projectOptions.length > 0 ? () => setView('project') : undefined}
               onFlag={closeAfter(onFlag)}
               onUnflag={closeAfter(onUnflag)}
               onArchive={closeAfter(onArchive)}
@@ -360,6 +362,18 @@ export function CompactSessionMenu({
             />
           )}
 
+          {view === 'project' && (
+            actions.projectOptions.map(project => (
+              <Row
+                key={project.id ?? 'none'}
+                icon={<FolderOpen className="h-4 w-4" />}
+                label={project.name}
+                radioSelected={project.selected}
+                onTap={() => { void actions.setProject(project.id); setOpen(false) }}
+              />
+            ))
+          )}
+
           {view === 'share' && sharedUrl && (
             <SharePane
               onOpenInBrowser={closeAfter(actions.openSharedInBrowser)!}
@@ -398,6 +412,7 @@ interface RootPaneProps {
   onOpenMessagingSub: () => void
   onOpenStatusSub: () => void
   onOpenLabelsSub: () => void
+  onOpenProjectSub?: () => void
   onFlag?: () => void
   onUnflag?: () => void
   onArchive?: () => void
@@ -433,6 +448,7 @@ function RootPane({
   onOpenMessagingSub,
   onOpenStatusSub,
   onOpenLabelsSub,
+  onOpenProjectSub,
   onFlag,
   onUnflag,
   onArchive,
@@ -502,6 +518,14 @@ function RootPane({
           trailing={labelsCount > 0 ? <CountBadge count={labelsCount} /> : undefined}
           chevron
           onTap={onOpenLabelsSub}
+        />
+      )}
+      {onOpenProjectSub && (
+        <Row
+          icon={<FolderOpen className="h-4 w-4" />}
+          label={t('sessionMenu.projects')}
+          trailing={<ChevronRight className="h-4 w-4" />}
+          onTap={onOpenProjectSub}
         />
       )}
 

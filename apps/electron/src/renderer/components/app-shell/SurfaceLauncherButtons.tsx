@@ -131,7 +131,7 @@ export function SurfaceLauncherButtons({
                 <TopBarButton
                   aria-label={t('session.newSessionInPanel')}
                   onClick={onNewSession}
-                  className="h-control-xs w-[22px] rounded-md text-text-secondary"
+                  className="min-h-6 min-w-6 rounded-md text-text-secondary"
                 >
                   <SquarePenRounded className="h-3.5 w-3.5" />
                 </TopBarButton>
@@ -159,7 +159,7 @@ export function SurfaceLauncherButtons({
                     }
                   }}
                   className={cn(
-                    'h-control-xs w-[22px] rounded-md',
+                    'min-h-6 min-w-6 rounded-md',
                     browserPresent ? 'text-foreground' : 'text-text-secondary',
                   )}
                 >
@@ -182,7 +182,7 @@ export function SurfaceLauncherButtons({
                 isActive={state === 'focused'}
                 onClick={() => handleClick(kind)}
                 className={cn(
-                  'h-control-xs w-[22px] rounded-md',
+                  'min-h-6 min-w-6 rounded-md',
                   state === 'focused' && 'text-foreground',
                   state === 'open' && 'text-text-secondary',
                   (state === 'closed' || state === 'background') && 'text-text-secondary',

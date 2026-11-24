@@ -28,7 +28,7 @@ export type { ClientConfirmSpec }
 /** One renderer-local confirmation request. */
 export interface LocalConfirmRequest {
   title: string
-  description?: string
+  description?: React.ReactNode
   /** Label of the committing button. */
   confirmLabel: string
   /** Defaults to `common.cancel`. */

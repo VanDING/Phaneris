@@ -19,9 +19,9 @@ import { cn } from '@/lib/utils'
  * `packages/ui/src/styles/motion.css` collapses every animation to 1ms and one
  * iteration under `prefers-reduced-motion`, which lands on the settled state.
  *
- * Callers must gate on: no messages, not loading, no load error, not compact.
+ * Callers must gate on: no messages, not loading, no load error.
  */
-export const NewSessionLanding = React.memo(function NewSessionLanding() {
+export const NewSessionLanding = React.memo(function NewSessionLanding({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation()
 
   return (
@@ -35,10 +35,11 @@ export const NewSessionLanding = React.memo(function NewSessionLanding() {
             tone="accent" shades the five faces from the theme accent, so the mark
             has depth AND follows whatever theme is selected — a fixed-colour
             lockup here read as a stuck purple logo under every non-purple theme. */}
-        <PhanerisSymbol tone="accent" className="logo-mark craft-hero-mark logo-relief w-[118px] text-accent" />
+        <PhanerisSymbol tone="accent" className={cn("logo-mark craft-hero-mark logo-relief text-accent", compact ? "w-[76px]" : "w-[118px]")} />
         <p
           className={cn(
-            'craft-hero-copy mt-[22px] max-w-[24rem] text-center',
+            'craft-hero-copy max-w-[24rem] text-center',
+            compact ? 'mt-4' : 'mt-[22px]',
             // The app sets a negative base letter-spacing (-0.006em, tuned for
             // Latin UI text). The slogan is set at display size and is Chinese in
             // the zh-Hans locale, where the marks need room rather than tightening.

@@ -52,7 +52,7 @@ export type ChatGroupingMode = 'date' | 'status' | 'unread' | 'project'
 
 interface SessionListProps {
   items: SessionMeta[]
-  onDelete: (sessionId: string, skipConfirmation?: boolean) => Promise<boolean>
+  onDelete: (sessionId: string) => Promise<boolean>
   onFlag?: (sessionId: string) => void
   onUnflag?: (sessionId: string) => void
   onArchive?: (sessionId: string) => void
@@ -87,7 +87,6 @@ interface SessionListProps {
   /** Workspace projects (for the Projects submenu in SessionMenu) */
   projects?: Array<{ id: string; slug: string; name: string; color?: string }>
   /** Callback to bind/unbind a session to a project (null = unbind) */
-  onSetProjectId?: (sessionId: string, projectId: string | null) => void
   /** How to group sessions: 'date' (default) or 'status' */
   groupingMode?: ChatGroupingMode
   /** Workspace ID for content search (optional - if not provided, content search is disabled) */
@@ -148,7 +147,6 @@ export function SessionList({
   labels = [],
   onLabelsChange,
   projects,
-  onSetProjectId,
   groupingMode = 'date',
   workspaceId,
   statusFilter,
@@ -735,7 +733,6 @@ export function SessionList({
     onDelete: handleDeleteWithToast,
     onLabelsChange,
     projects,
-    onSetProjectId,
     onSelectSessionById: handleSelectSessionById,
     onOpenInNewWindow: handleOpenInNewWindow,
     onOpenSideBySide: onOpenSideBySide ? handleOpenSideBySide : undefined,
@@ -757,7 +754,7 @@ export function SessionList({
     onFlag, handleFlagWithToast, onUnflag, handleUnflagWithToast,
     onArchive, handleArchiveWithToast, onUnarchive, handleUnarchiveWithToast,
     onMarkUnread, handleDeleteWithToast, onLabelsChange,
-    projects, onSetProjectId,
+    projects,
     handleSelectSessionById, handleOpenInNewWindow, handleOpenSideBySide, onOpenSideBySide, setSendToWorkspace, handleFocusZone, handleKeyDown,
     sessionStatuses, flatLabels, labels, resolvedSearchQuery,
     focusedSessionId, selectionStore.state.selected, isMultiSelectActive,
@@ -813,7 +810,14 @@ export function SessionList({
         <SessionItem
           item={item}
 
-          itemProps={{ ...rowProps.buttonProps, 'aria-selected': rowProps.isSelected || rowProps.isInMultiSelect }}
+          itemProps={{
+            ...rowProps.buttonProps,
+            role: 'button',
+            'data-session-open': '',
+            'aria-selected': undefined,
+            'aria-current': rowProps.isSelected ? 'true' : undefined,
+            'aria-pressed': isMultiSelectActive ? rowProps.isInMultiSelect : undefined,
+          }}
           isSelected={rowProps.isSelected}
           isFirstInGroup={isFirstInGroup || depth > 0}
           isInMultiSelect={rowProps.isInMultiSelect ?? false}
@@ -900,8 +904,8 @@ export function SessionList({
         containerProps={{
           'data-focus-zone': 'navigator',
           'data-list-role': 'sessions',
-          role: 'listbox',
-          'aria-label': 'Sessions',
+          role: 'list',
+          'aria-label': t('sidebar.allSessions'),
         }}
         scrollAreaClassName="select-none"
         scrollViewportClassName="mask-fade-top-short"

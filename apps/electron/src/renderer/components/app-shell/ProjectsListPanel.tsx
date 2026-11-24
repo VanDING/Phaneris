@@ -26,6 +26,8 @@ import type { LoadedProject } from '@phaneris/shared/projects/types'
 export interface ProjectsListPanelProps {
   projects: LoadedProject[]
   workspaceId: string
+  status: 'loading' | 'ready' | 'error'
+  onRetry: () => void
   onProjectClick: (slug: string) => void
   onAddProject?: () => void
   /** Jump to All Sessions filtered by this project's id. */
@@ -37,6 +39,8 @@ export interface ProjectsListPanelProps {
 export function ProjectsListPanel({
   projects,
   workspaceId,
+  status,
+  onRetry,
   onProjectClick,
   onAddProject,
   onJumpToSessions,
@@ -61,6 +65,19 @@ export function ProjectsListPanel({
       toast.error(t('projectsList.deleteFailed'))
     }
   }, [workspaceId, t])
+
+  const loadError = status === 'error' && (
+    <div role="status" className="flex items-center justify-between gap-2 px-4 py-3 text-meta text-destructive-text">
+      {t('projectsList.loadFailed')}
+      <button type="button" className="craft-control craft-focus rounded-control px-2" onClick={onRetry}>
+        {t('common.retry')}
+      </button>
+    </div>
+  )
+
+  if (projects.length === 0 && status !== 'ready') {
+    return loadError || <p role="status" className="px-4 py-3 text-meta text-text-secondary">{t('common.loading')}</p>
+  }
 
   if (projects.length === 0) {
     return (
@@ -87,6 +104,7 @@ export function ProjectsListPanel({
 
   return (
     <div className={cn('flex flex-col flex-1 min-h-0', className)}>
+      {loadError}
       <ScrollArea className="flex-1">
         <div className="pb-2" data-list-role="projects">
           <div className="pt-1">

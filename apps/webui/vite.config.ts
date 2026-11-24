@@ -28,6 +28,12 @@ export default defineConfig({
         main: resolve(import.meta.dirname, 'src/index.html'),
         login: resolve(import.meta.dirname, 'src/login.html'),
       },
+      output: {
+        assetFileNames: ({ names }) =>
+          names.some(name => name === 'login.css' || /^(inter|jetbrains-mono)-.*\.woff2$/.test(name))
+            ? 'login-assets/[name]-[hash][extname]'
+            : 'assets/[name]-[hash][extname]',
+      },
       // Suppress warnings for Node.js externalized modules — these are
       // referenced by shared code but only used in server/Electron codepaths.
       onwarn(warning, warn) {

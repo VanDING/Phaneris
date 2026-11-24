@@ -885,7 +885,7 @@ export function NavigationProvider({
         if (parseSessionIdFromSurfaceRoute(store.get(primarySurfaceAtom).route) === assistantId) {
           store.set(setPrimarySurfaceRouteAtom, routes.view.allSessions())
         }
-        store.set(residentNavigationAtom, { workspaceId, sessionId: assistantId, route: route as ViewRoute, open: true })
+        store.set(residentNavigationAtom, { workspaceId, sessionId: assistantId, route: route as ViewRoute, open: true, startup: options?.startup })
         return
       }
       store.set(residentNavigationAtom, current => current?.open ? { ...current, open: false, closing: true, returnFocus: false } : current)
@@ -1075,7 +1075,7 @@ export function NavigationProvider({
 
     // If nothing was in the URL, navigate to default.
     if (!pendingNavigationRef.current && (!params.get('route') || params.get('route') === 'allSessions') && !params.get('panels')) {
-      navigate(routes.view.allSessions(resident.sessionId))
+      navigate(routes.view.allSessions(resident.sessionId), { startup: true })
     }
 
     // Initialize history with seq=0 (replaceState so we don't create an extra entry)

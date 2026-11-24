@@ -72,6 +72,7 @@ import type { RichTextInputHandle } from "@/components/ui/rich-text-input"
 import { useBackgroundTasks } from "@/hooks/useBackgroundTasks"
 import { useTurnCardExpansion } from "@/hooks/useTurnCardExpansion"
 import { useNavigation } from "@/context/NavigationContext"
+import { useSurfacePresentation } from '@/context/SurfacePresentationContext'
 import { useAppShellContext } from "@/context/AppShellContext"
 import { navigate, routes } from "@/lib/navigate"
 import { CHAT_LAYOUT } from "@/config/layout"
@@ -257,8 +258,8 @@ interface ChatDisplayProps {
   enableCompactModelPicker?: boolean
   /** Custom placeholder for input (used in compact mode for edit context) */
   placeholder?: string | string[]
-  /** Label shown as empty state in compact mode (e.g., "Permission Settings") */
-  emptyStateLabel?: string
+  /** Selects the empty prompt independently of the layout width. */
+  variant?: 'conversation' | 'edit'
   /** When true, the session's locked connection has been removed - disables send and shows unavailable state */
   connectionUnavailable?: boolean
 }
@@ -365,7 +366,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   compactMode = false,
   enableCompactModelPicker = false,
   placeholder,
-  emptyStateLabel,
+  variant = 'conversation',
   // Connection unavailable
   connectionUnavailable = false,
 }, ref) {
@@ -381,7 +382,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
   // Surface focus state gates auto-scroll and input focus while Workbench is active.
   const appShellContext = useAppShellContext()
-  const isFocusedPanel = appShellContext?.isFocusedPanel ?? true
+  const isFocusedPanel = useSurfacePresentation().isFocusedPanel ?? true
 
   // Input is only disabled when explicitly disabled (e.g., agent needs activation)
   // User can type during streaming - submitting will stop the stream and send
@@ -1308,10 +1309,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // previous session's messages still loaded (`messagesLoading` true) and with
   // lazy-loaded history not yet arrived, so a bare `messages.length === 0` test
   // would flash the hero over an existing conversation.
-  // compactMode is excluded on purpose — EditPopover's mini sessions reach
-  // `turns.length === 0` too, and a hero does not belong in a 400px popover.
+  // Edit sessions use their own prompt instead of the conversation landing.
   const showNewSessionLanding = !!session
-    && !compactMode
+    && variant === 'conversation'
     && !messagesLoading
     && !messagesLoadError
     && session.messages.length === 0
@@ -1525,8 +1525,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                       skipSmoothScrollUntilRef.current = Date.now() + 500
                     }}
                   />
-                  {/* Empty state for compact mode - inviting conversational prompt, centered in full popover */}
-                  {compactMode && turns.length === 0 && (
+                  {/* Edit sessions ask what to change, even when the composer is narrow. */}
+                  {variant === 'edit' && turns.length === 0 && (
                     <div className="absolute inset-0 flex flex-col items-center justify-center select-none gap-1 pointer-events-none">
                       <span className="text-body text-muted-foreground">{t("editPopover.whatToChange")}</span>
                       <span className="text-meta text-text-secondary">{t("editPopover.justDescribe")}</span>
@@ -1888,7 +1888,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
               Same grid cell as the transcript, not a child of it: the ScrollArea's
               content layer is `display: table` (so `h-full` cannot fill it) and the
               mask wrapper above would fade the outer 32px of the mark. */}
-          {showNewSessionLanding && <NewSessionLanding />}
+          {showNewSessionLanding && <NewSessionLanding compact={compactMode} />}
           </div>
 
           {/* === INPUT CONTAINER: FreeForm or Structured Input === */}

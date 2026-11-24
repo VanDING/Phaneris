@@ -1,64 +1,50 @@
-/**
- * useProjects
- *
- * Loads workspace-scoped projects and keeps them in sync via the
- * `projects:changed` broadcast. Mirrors the lightweight half of `useAutomations`.
- */
-
-import { useState, useEffect, useCallback, useRef } from 'react'
-import { useSetAtom } from 'jotai'
-import { projectsAtom } from '@/atoms/projects'
+import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useAtom } from 'jotai'
+import { projectsStateAtom } from '@/atoms/projects'
+import { readAfterReconnect } from '@/lib/read-after-reconnect'
 import type { LoadedProject } from '@phaneris/shared/projects/types'
 
-export interface UseProjectsResult {
-  projects: LoadedProject[]
-  refresh: () => Promise<void>
-}
-
-export function useProjects(activeWorkspaceId: string | null | undefined): UseProjectsResult {
-  const [projects, setProjects] = useState<LoadedProject[]>([])
-  const setProjectsAtom = useSetAtom(projectsAtom)
-  const requestVersion = useRef(0)
+/** The shell owns project reads. Other surfaces subscribe to projectsAtom. */
+export function useProjects(workspaceId: string | null | undefined) {
+  const [state, setState] = useAtom(projectsStateAtom)
+  const generation = useRef(0)
+  const active = useRef<string | null | undefined>(undefined)
 
   const refresh = useCallback(async () => {
-    const version = ++requestVersion.current
-    if (!activeWorkspaceId) {
-      setProjects([])
-      setProjectsAtom([])
-      return
-    }
+    if (!workspaceId || active.current !== workspaceId) return
+    const version = ++generation.current
+    setState(previous => ({ ...previous, status: 'loading' }))
     try {
-      const result = await window.electronAPI.getProjects(activeWorkspaceId)
-      if (version !== requestVersion.current) return
-      const list = Array.isArray(result) ? (result as LoadedProject[]) : []
-      setProjects(list)
-      setProjectsAtom(list)
-    } catch (err) {
-      if (version !== requestVersion.current) return
-      console.error('[useProjects] Failed to load projects:', err)
-      setProjects([])
-      setProjectsAtom([])
+      const projects = await readAfterReconnect(() => window.electronAPI.getProjects(workspaceId))
+      if (active.current === workspaceId && generation.current === version) setState({ workspaceId, projects, status: 'ready' })
+    } catch (error) {
+      if (active.current !== workspaceId || generation.current !== version) return
+      console.error('[Projects] Failed to load projects:', error)
+      setState(previous => ({ ...previous, status: 'error' }))
     }
-  }, [activeWorkspaceId, setProjectsAtom])
+  }, [workspaceId, setState])
 
-  useEffect(() => {
-    void refresh()
-    return () => { requestVersion.current += 1 }
-  }, [refresh])
-
-  useEffect(() => {
-    if (!activeWorkspaceId) return
-    const off = window.electronAPI.onProjectsChanged((wsId: string, list: unknown) => {
-      if (wsId !== activeWorkspaceId) return
-      requestVersion.current++
-      const projects = Array.isArray(list) ? (list as LoadedProject[]) : []
-      setProjects(projects)
-      setProjectsAtom(projects)
+  useLayoutEffect(() => {
+    active.current = workspaceId
+    setState({ workspaceId: workspaceId ?? null, projects: [], status: 'loading' })
+    if (!workspaceId) return
+    const unsubscribe = window.electronAPI.onProjectsChanged((id, projects) => {
+      if (id !== workspaceId) {
+        // Web handshakes accept the workspace slug; notifications carry the config ID.
+        if (import.meta.env.IS_WEBUI) void refresh()
+        return
+      }
+      ++generation.current
+      setState({ workspaceId, projects, status: 'ready' })
     })
+    void refresh()
     return () => {
-      if (typeof off === 'function') off()
+      active.current = undefined
+      unsubscribe()
     }
-  }, [activeWorkspaceId, setProjectsAtom])
+  }, [workspaceId, refresh, setState])
 
-  return { projects, refresh }
+  return state.workspaceId === workspaceId
+    ? { ...state, refresh }
+    : { projects: [] as LoadedProject[], status: 'loading' as const, refresh }
 }

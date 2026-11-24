@@ -91,6 +91,7 @@ export function SessionItem({
     return ctx.flatLabels.some(l => l.id === labelId)
   }))
   const hasPendingPrompt = ctx.hasPendingPrompt?.(item.id) ?? false
+  const hasUnread = hasUnreadMeta(item)
   const previewText = isCompactMode ? getSessionPreviewText(item) : null
   const messagingBindingsBySession = useAtomValue(messagingBindingsBySessionAtom)
   const sessionBindings = messagingBindingsBySession.get(item.id) ?? []
@@ -151,10 +152,10 @@ export function SessionItem({
   return (
     <SessionProjectColorWrapper color={projectColor} treatment={projectColorTreatment}>
     <EntityRow
-      className="session-item"
-      dataAttributes={{ 'data-session-id': item.id }}
+      className="session-item @container/session-row"
+      dataAttributes={{ role: 'listitem', 'data-session-id': item.id }}
       showSeparator={!isFirstInGroup}
-      separatorClassName="pl-[38px] pr-4"
+      separatorClassName="pl-[calc(var(--control-height-sm)*var(--ui-scale)+0.875rem)] pr-4"
       isSelected={isSelected}
       isInMultiSelect={isInMultiSelect}
       // When a project stripe is drawn at the leading edge, suppress EntityRow's
@@ -179,7 +180,7 @@ export function SessionItem({
               aria-controls={subtasksExpanded ? `session-children-${item.id}` : undefined}
               aria-label={t(subtasksExpanded ? 'trajectory.map.collapse' : 'trajectory.map.expand') + ` (${subtaskCount})`}
               onClick={onToggleSubtasks}
-              className={cn('craft-icon-button flex h-7 w-full items-center justify-center gap-1 rounded-md text-meta tabular-nums hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-ring', containsActiveSubtask ? 'bg-accent/10 text-accent-text' : 'text-text-secondary')}
+              className={cn('craft-icon-button flex h-control-sm items-center justify-center gap-1 rounded-md px-1.5 text-meta tabular-nums hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-ring', containsActiveSubtask ? 'bg-accent/10 text-accent-text' : 'text-text-secondary')}
             >
               {subtaskRunningCount > 0 ? <ThinkingIndicator className="size-3" /> : subtaskNeedsAttention ? <ShieldAlert className="size-3 text-info" /> : null}
               <span>{subtaskCount}</span>
@@ -212,8 +213,6 @@ export function SessionItem({
           onSendToWorkspace={ctx.onSendToWorkspace ? () => ctx.onSendToWorkspace!([item.id]) : undefined}
           hasTransferTargets={canSendToWorkspace}
           onDelete={() => ctx.onDelete(item.id)}
-          projects={ctx.projects}
-          onSetProjectId={ctx.onSetProjectId ? (pid) => ctx.onSetProjectId!(item.id, pid) : undefined}
         />
       }
       contextMenuContent={ctx.isMultiSelectActive && isInMultiSelect ? <BatchSessionMenu /> : undefined}
@@ -242,16 +241,9 @@ export function SessionItem({
           onDelete={() => ctx.onDelete(item.id)}
         />
       )}
-      icon={
-        <>
-          <div className={cn(
-            "flex items-center justify-center overflow-hidden gap-1",
-            "motion-content transition-opacity",
-            (hasUnreadMeta(item) || item.lastMessageRole === 'plan' || hasPendingPrompt)
-              ? "opacity-100 ml-0"
-              : "!w-0 opacity-0 -ml-[10px]"
-          )}>
-            {hasUnreadMeta(item) && (
+      icon={(hasUnread || item.lastMessageRole === 'plan' || hasPendingPrompt || handoffContinues) ? (
+          <div className="flex items-center gap-1">
+            {hasUnread && (
               <svg className="text-accent-text h-3.5 w-3.5" viewBox="0 0 25 24" fill="currentColor">
                 <g transform="translate(1.748, 0.7832)">
                   <path fillRule="nonzero" d="M10.9952443,22 C8.89638276,22 7.01311428,21.5426195 5.34543882,20.6278586 C4.85718403,21.0547471 4.29283758,21.3901594 3.65239948,21.6340956 C3.01196138,21.8780319 2.3651823,22 1.71206226,22 C1.5028102,22 1.34111543,21.9466389 1.22697795,21.8399168 C1.11284047,21.7331947 1.05735697,21.6016979 1.06052745,21.4454262 C1.06369794,21.2891545 1.13820435,21.1347886 1.28404669,20.9823285 C1.5693904,20.6621622 1.77547197,20.3400901 1.9022914,20.0161123 C2.02911082,19.6921344 2.09252054,19.3090783 2.09252054,18.8669439 C2.09252054,18.4553015 2.02276985,18.0646223 1.88326848,17.6949064 C1.74376711,17.3251906 1.5693904,16.9383229 1.36013835,16.5343035 C1.15088629,16.1302841 0.941634241,15.6748094 0.732382188,15.1678794 C0.523130134,14.6609494 0.348753423,14.0682606 0.209252054,13.3898129 C0.0697506845,12.7113652 0,11.9147609 0,11 C0,9.40679141 0.271076524,7.93936244 0.813229572,6.5977131 C1.35538262,5.25606376 2.11946966,4.09164934 3.1054907,3.10446985 C4.09151175,2.11729037 5.25507998,1.35308385 6.59619542,0.811850312 C7.93731085,0.270616771 9.40366047,0 10.9952443,0 C12.5868281,0 14.0531777,0.270616771 15.3942931,0.811850312 C16.7354086,1.35308385 17.900562,2.11729037 18.8897536,3.10446985 C19.8789451,4.09164934 20.6446174,5.25606376 21.1867704,6.5977131 C21.7289235,7.93936244 22,9.40679141 22,11 C22,12.5932086 21.7289235,14.0606376 21.1867704,15.4022869 C20.6446174,16.7439362 19.8805303,17.9083507 18.8945093,18.8955301 C17.9084883,19.8827096 16.74492,20.6469161 15.4038046,21.1881497 C14.0626891,21.7293832 12.593169,22 10.9952443,22 Z" />
@@ -264,15 +256,6 @@ export function SessionItem({
               </svg>
             )}
             {hasPendingPrompt && <ShieldAlert className="h-3.5 w-3.5 text-info" />}
-          </div>
-        </>
-      }
-      title={ctx.searchQuery ? highlightMatch(title, ctx.searchQuery) : title}
-      titleClassName={cn("text-body", item.isAsyncOperationOngoing && "animate-shimmer-text")}
-      subtitle={previewText}
-      titleSuffix={
-        (projectName || hasMessagingBinding || handoffContinues) ? (
-          <div className="flex items-center gap-1">
             {handoffContinues && (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -283,35 +266,20 @@ export function SessionItem({
                 <TooltipContent>{handoffLabel}</TooltipContent>
               </Tooltip>
             )}
-            {projectName && (
-              <span
-                // Identity lives in the 2px stripe. Rendering the project colour
-                // as the label's text colour failed AA for 7 of 8 shipped project
-                // colours (2.15–4.47:1) and made a hovered row look like a state.
-                className="text-meta text-text-secondary whitespace-nowrap truncate max-w-[120px] opacity-0 group-hover:opacity-100 transition-opacity duration-150"
-                title={projectName}
-              >
-                {projectName}
-              </span>
-            )}
-            {hasMessagingBinding && sessionBindings.map((binding) => {
-              const pill = PLATFORM_PILL[binding.platform]
-              if (!pill) return null
-              return (
-                <EntityListBadge
-                  key={binding.id}
-                  variant="text"
-                  colorClass={pill.colorClass}
-                  tooltip={`Connected to ${pill.label}`}
-                >
-                  {pill.label}
-                </EntityListBadge>
-              )
-            })}
           </div>
-        ) : undefined
-      }
-      titleTrailing={subtaskCount > 0 ? <span /> : hasMatch ? (
+      ) : undefined}
+      title={ctx.searchQuery ? highlightMatch(title, ctx.searchQuery) : title}
+      titleClassName={cn("text-body", item.isAsyncOperationOngoing && "animate-shimmer-text")}
+      subtitle={previewText}
+      titleSuffix={projectName ? (
+        <span
+          className="hidden max-w-32 truncate pl-1.5 text-meta text-text-secondary @min-[280px]/session-row:group-hover:block @min-[280px]/session-row:group-focus-within:block"
+          title={projectName}
+        >
+          {projectName}
+        </span>
+      ) : undefined}
+      titleTrailing={subtaskCount > 0 ? undefined : hasMatch ? (
         <span
           className={cn(
             "inline-flex items-center justify-center min-w-[24px] px-1 py-0.5 rounded-shape-md text-micro font-medium tabular-nums leading-tight whitespace-nowrap shadow-tinted",
@@ -342,11 +310,24 @@ export function SessionItem({
           <Flag className="h-3.5 w-3.5 text-info" />
         </div>
       ) : item.lastMessageAt ? (
-        <span className="text-meta text-text-secondary whitespace-nowrap">
+        <span className="block max-w-16 truncate text-meta text-text-secondary">
           {formatDistanceToNowStrict(new Date(item.lastMessageAt), { locale: shortTimeLocale as Locale, roundingMethod: 'floor' })}
         </span>
       ) : undefined}
-      badges={hasLabels ? <SessionBadges item={item} /> : undefined}
+      badges={hasLabels || hasMessagingBinding ? (
+        <>
+          {hasLabels && <SessionBadges item={item} />}
+          {sessionBindings.map((binding) => {
+            const pill = PLATFORM_PILL[binding.platform]
+            if (!pill) return null
+            return (
+              <EntityListBadge key={binding.id} colorClass={pill.colorClass} tooltip={`Connected to ${pill.label}`}>
+                {pill.label}
+              </EntityListBadge>
+            )
+          })}
+        </>
+      ) : undefined}
     />
     </SessionProjectColorWrapper>
   )

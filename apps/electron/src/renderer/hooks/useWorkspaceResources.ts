@@ -1,161 +1,115 @@
-/**
- * Workspace resources: sources, skills, plugins.
- *
- * These three used to live inline in AppShell as three `useState` pairs, three
- * atom-sync effects and three fetch effects — roughly 100 lines in a file that is
- * already the largest in the renderer, and all of it the same shape:
- *
- *   fetch → store → mirror into an atom for NavigationContext → subscribe to
- *   patch events → clear on workspace switch.
- *
- * The only part that is not mechanical is `loaded`: an empty array means two
- * different things (this workspace has none, or the request has not answered
- * yet), and the list panels must not render "no skills configured" for the
- * second. Each resource therefore reports `{ items, loaded }` rather than a bare
- * array, so the distinction cannot be lost at the call site.
- *
- * `readAfterReconnect` wraps the fetch because a request issued while the
- * transport is reconnecting would otherwise reject and be reported as "empty".
- */
-import * as React from 'react'
-import { useAtomValue, useSetAtom } from 'jotai'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useAtom, type PrimitiveAtom } from 'jotai'
 import { sourcesAtom } from '@/atoms/sources'
 import { skillsAtom } from '@/atoms/skills'
 import { pluginsAtom, pluginLoadErrorsAtom } from '@/atoms/plugins'
 import { readAfterReconnect } from '@/lib/read-after-reconnect'
 import { invalidateResourceIcons } from '@/lib/icon-cache'
-import type { LoadedSkill, LoadedSource, PluginLoadError, PluginSummary, PluginsListResult } from '../../shared/types'
+import type { LoadedSource, LoadedSkill, PluginsListResult } from '../../shared/types'
 
-export interface LoadedResource<T> {
-  items: T[]
-  /** The first request has answered (successfully or not). */
-  loaded: boolean
+function useWorkspaceResource<T>(
+  workspaceId: string | null | undefined,
+  target: PrimitiveAtom<T[]>,
+  read: (workspaceId: string) => Promise<T[]>,
+  subscribe: (callback: (workspaceId: string, items: T[]) => void) => () => void,
+  iconKind: 'source' | 'skill',
+  rereadOnPush = false,
+) {
+  const [items, setItems] = useAtom(target)
+  const [loaded, setLoaded] = useState(false)
+
+  useLayoutEffect(() => {
+    setItems([])
+    setLoaded(false)
+    if (!workspaceId) return
+
+    let version = 0
+    let active = true
+    const refresh = async () => {
+      const request = ++version
+      try {
+        const items = await readAfterReconnect(() => read(workspaceId))
+        if (active && request === version) setItems(items)
+      } catch (error) {
+        if (active && request === version) console.error('[Workspace] Failed to load resource:', iconKind, error)
+      } finally {
+        if (active && request === version) setLoaded(true)
+      }
+    }
+
+    const unsubscribe = subscribe((id, next) => {
+      if (id !== workspaceId) {
+        if (import.meta.env.IS_WEBUI) void refresh()
+        return
+      }
+      invalidateResourceIcons(iconKind)
+      if (rereadOnPush) { void refresh(); return }
+      ++version
+      setItems(next)
+      setLoaded(true)
+    })
+    void refresh()
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [workspaceId, setItems, read, subscribe, iconKind, rereadOnPush])
+
+  return { items, loaded }
 }
 
-interface WorkspaceResources {
-  sources: LoadedResource<LoadedSource>
-  skills: LoadedResource<LoadedSkill>
-  plugins: LoadedResource<PluginSummary>
-  pluginLoadErrors: PluginLoadError[]
-  reloadPlugins: (workspaceId: string) => Promise<void>
-}
+const readSources = (workspaceId: string) => window.electronAPI.getSources(workspaceId)
+const subscribeToSources = (callback: (id: string, items: LoadedSource[]) => void) =>
+  window.electronAPI.onSourcesChanged(callback)
+const subscribeToSkills = (callback: (id: string, items: LoadedSkill[]) => void) =>
+  window.electronAPI.onSkillsChanged(callback)
 
 export function useWorkspaceResources(
-  activeWorkspaceId: string | null | undefined,
+  workspaceId: string | null | undefined,
   workingDirectory: string | undefined,
-): WorkspaceResources {
-  const [sources, setSources] = React.useState<LoadedSource[]>([])
-  const [sourcesLoaded, setSourcesLoaded] = React.useState(false)
-  const [skills, setSkills] = React.useState<LoadedSkill[]>([])
-  const [skillsLoaded, setSkillsLoaded] = React.useState(false)
-  const [plugins, setPlugins] = React.useState<PluginSummary[]>([])
-  const [pluginLoadErrors, setPluginLoadErrors] = React.useState<PluginLoadError[]>([])
+) {
+  const readSkills = useCallback((id: string) => window.electronAPI.getSkills(id, workingDirectory), [workingDirectory])
+  const sources = useWorkspaceResource(workspaceId, sourcesAtom, readSources, subscribeToSources, 'source')
+  const skills = useWorkspaceResource(workspaceId, skillsAtom, readSkills, subscribeToSkills, 'skill', Boolean(workingDirectory))
+  const [plugins, setPlugins] = useAtom(pluginsAtom)
+  const [pluginLoadErrors, setPluginLoadErrors] = useAtom(pluginLoadErrorsAtom)
+  const pluginGeneration = useRef(0)
+  const active = useRef<string | null | undefined>(undefined)
+  const applyPlugins = useCallback((payload: PluginsListResult) => {
+    setPlugins(payload.plugins)
+    setPluginLoadErrors(payload.errors)
+  }, [setPlugins, setPluginLoadErrors])
 
-  const setSourcesAtom = useSetAtom(sourcesAtom)
-  const setSkillsAtom = useSetAtom(skillsAtom)
-  const setPluginsAtom = useSetAtom(pluginsAtom)
-  const setPluginLoadErrorsAtom = useSetAtom(pluginLoadErrorsAtom)
-
-  // Mirror into atoms so NavigationContext can auto-select without prop drilling.
-  React.useEffect(() => { setSourcesAtom(sources) }, [sources, setSourcesAtom])
-  React.useEffect(() => { setSkillsAtom(skills) }, [skills, setSkillsAtom])
-  React.useEffect(() => { setPluginsAtom(plugins) }, [plugins, setPluginsAtom])
-  React.useEffect(() => { setPluginLoadErrorsAtom(pluginLoadErrors) }, [pluginLoadErrors, setPluginLoadErrorsAtom])
-
-  React.useEffect(() => {
-    if (!activeWorkspaceId) return
-    let cancelled = false
-    setSourcesLoaded(false)
-    readAfterReconnect(() => window.electronAPI.getSources(activeWorkspaceId)).then((loaded) => {
-      if (cancelled) return
-      setSources(loaded || [])
-      setSourcesLoaded(true)
-    }).catch((err) => {
-      if (cancelled) return
-      // The request answered (with a failure): the list is genuinely empty, not pending.
-      setSourcesLoaded(true)
-      console.error('[Chat] Failed to load sources:', err)
-    })
-    return () => { cancelled = true }
-  }, [activeWorkspaceId])
-
-  React.useEffect(() => {
-    if (!activeWorkspaceId) return
-    let cancelled = false
-    setSkillsLoaded(false)
-    readAfterReconnect(() => window.electronAPI.getSkills(activeWorkspaceId, workingDirectory)).then((loaded) => {
-      if (cancelled) return
-      setSkills(loaded || [])
-      setSkillsLoaded(true)
-    }).catch((err) => {
-      if (cancelled) return
-      setSkillsLoaded(true)
-      console.error('[Chat] Failed to load skills:', err)
-    })
-    return () => { cancelled = true }
-  }, [activeWorkspaceId, workingDirectory])
-
-  // Live updates: sources/skills can be added or removed while the app is open.
-  React.useEffect(() => {
-    const cleanup = window.electronAPI.onSourcesChanged((workspaceId, updatedSources) => {
-      if (workspaceId !== activeWorkspaceId) return
-      // Icons are cached by source id and would keep the stale glyph otherwise.
-      invalidateResourceIcons('source')
-      setSources(updatedSources || [])
-    })
-    return cleanup
-  }, [activeWorkspaceId])
-
-  React.useEffect(() => {
-    const cleanup = window.electronAPI.onSkillsChanged((workspaceId, updatedSkills) => {
-      if (workspaceId !== activeWorkspaceId) return
-      invalidateResourceIcons('skill')
-      setSkills(updatedSkills || [])
-    })
-    return cleanup
-  }, [activeWorkspaceId])
-
-  const reloadPlugins = React.useCallback(async (workspaceId: string) => {
+  const reloadPlugins = useCallback(async (id: string) => {
+    if (id !== active.current) return
+    const version = ++pluginGeneration.current
     try {
-      const result = await window.electronAPI.getPlugins(workspaceId)
-      setPlugins(result?.plugins ?? [])
-      setPluginLoadErrors(result?.errors ?? [])
-    } catch (err) {
-      console.error('[Plugins] Failed to load plugins:', err)
-      setPlugins([])
-      setPluginLoadErrors([])
+      const payload = await readAfterReconnect(() => window.electronAPI.getPlugins(id))
+      if (active.current === id && pluginGeneration.current === version) applyPlugins(payload)
+    } catch (error) {
+      if (active.current === id && pluginGeneration.current === version) console.error('[Plugins] Failed to load plugins:', error)
     }
-  }, [])
+  }, [applyPlugins])
 
-  React.useEffect(() => {
-    if (!activeWorkspaceId) {
-      setPlugins([])
-      setPluginLoadErrors([])
-      return
-    }
-    void reloadPlugins(activeWorkspaceId)
-  }, [activeWorkspaceId, reloadPlugins])
-
-  // A bundle can change without the plugin list being replaced wholesale: edits
-  // and reinstalls happen on disk. `plugins:changed` also carries the payload.
-  React.useEffect(() => {
-    const cleanup = window.electronAPI.onPluginsChanged((workspaceId: string, payload: PluginsListResult) => {
-      if (workspaceId !== activeWorkspaceId) return
+  useLayoutEffect(() => {
+    active.current = workspaceId
+    applyPlugins({ plugins: [], errors: [] })
+    if (!workspaceId) return
+    const unsubscribe = window.electronAPI.onPluginsChanged((id, payload) => {
+      if (id !== workspaceId) {
+        if (import.meta.env.IS_WEBUI) void reloadPlugins(workspaceId)
+        return
+      }
+      ++pluginGeneration.current
       invalidateResourceIcons('plugin')
-      setPlugins(payload?.plugins ?? [])
-      setPluginLoadErrors(payload?.errors ?? [])
+      applyPlugins(payload)
     })
-    return cleanup
-  }, [activeWorkspaceId])
+    void reloadPlugins(workspaceId)
+    return () => {
+      active.current = undefined
+      unsubscribe()
+    }
+  }, [workspaceId, applyPlugins, reloadPlugins])
 
-  return {
-    sources: { items: sources, loaded: sourcesLoaded },
-    skills: { items: skills, loaded: skillsLoaded },
-    // Plugins have no separate loaded flag: an empty list is a legitimate
-    // "nothing installed", and a bundle that fails to load still appears.
-    plugins: { items: plugins, loaded: true },
-    pluginLoadErrors,
-    reloadPlugins,
-  }
+  return { sources, skills, plugins: { items: plugins }, pluginLoadErrors, reloadPlugins }
 }
-

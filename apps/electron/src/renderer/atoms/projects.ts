@@ -1,10 +1,10 @@
-/**
- * Jotai atom for the active workspace's projects (read once on workspace switch,
- * refreshed on `projects:changed` broadcast). Components that need projects in
- * isolation from AppShell read this atom.
- */
-
 import { atom } from 'jotai'
 import type { LoadedProject } from '@phaneris/shared/projects/types'
 
-export const projectsAtom = atom<LoadedProject[]>([])
+export const projectsStateAtom = atom<{
+  workspaceId: string | null
+  projects: LoadedProject[]
+  status: 'loading' | 'ready' | 'error'
+}>({ workspaceId: null, projects: [], status: 'loading' })
+
+export const projectsAtom = atom(get => get(projectsStateAtom).projects)

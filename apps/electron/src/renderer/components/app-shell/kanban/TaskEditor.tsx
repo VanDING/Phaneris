@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import { Spinner, LoadingIndicator, Markdown } from '@phaneris/ui'
 import { getModelShortName } from '@config/models'
 import { useAtomValue, useStore } from 'jotai'
-import { useProjects } from '@/hooks/useProjects'
+import { projectsAtom } from '@/atoms/projects'
 import { useStatuses } from '@/hooks/useStatuses'
 import { useWorkItems } from '@/hooks/useWorkItems'
 import {
@@ -518,7 +518,7 @@ export function TaskEditor({
   const editSessionId = target.mode === 'edit' ? target.sessionId : undefined
   const groups = modelGroups
   const fallbackModel = (modelToConnection.has(defaultModel) ? defaultModel : undefined) || groups[0]?.models[0]?.id || ''
-  const { projects } = useProjects(workspaceId)
+  const projects = useAtomValue(projectsAtom)
   const [tab, setTab] = React.useState<Tab>('definition')
   const [mode, setMode] = React.useState<Mode>('manual')
   const [title, setTitle] = React.useState('')

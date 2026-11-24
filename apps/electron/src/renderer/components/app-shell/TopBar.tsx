@@ -103,9 +103,9 @@ export function TopBar({
 }: TopBarProps) {
   const { t } = useTranslation()
   const [maxVisibleBrowserBadges, setMaxVisibleBrowserBadges] = useState(3)
-  const [denseToolbar, setDenseToolbar] = useState(() => window.matchMedia('(max-width: 1400px)').matches)
+  const [denseToolbar, setDenseToolbar] = useState(() => window.matchMedia('(max-width: 1400px), (pointer: coarse)').matches)
   useEffect(() => {
-    const media = window.matchMedia('(max-width: 1400px)')
+    const media = window.matchMedia('(max-width: 1400px), (pointer: coarse)')
     const update = () => setDenseToolbar(media.matches)
     media.addEventListener('change', update)
     return () => media.removeEventListener('change', update)
@@ -175,6 +175,7 @@ export function TopBar({
     <div
       role="banner"
       aria-label={t('topBar.label')}
+      data-compact={isCompact || undefined}
       className="resident-topbar fixed top-0 left-0 right-0 z-panel titlebar-drag-region"
       style={{
         height: 'var(--topbar-height)',
@@ -191,8 +192,8 @@ export function TopBar({
       {/* In compact mode the right slot is hidden, so we add right padding here
           so the workspace pill doesn't run flush against the viewport edge. */}
       <div
-        className="pointer-events-auto flex min-w-0 flex-1 items-center gap-0.5"
-        style={{ paddingLeft: menuLeftPadding, paddingRight: isCompact ? 12 : 0, maxWidth: 'calc(50vw - var(--resident-entry-width) / 2 - 12px)' }}
+        className="resident-topbar-start pointer-events-auto flex min-w-0 flex-1 items-center gap-0.5"
+        style={{ paddingLeft: menuLeftPadding }}
       >
         <div className="flex items-center gap-0.5">
         {!isCompact && (

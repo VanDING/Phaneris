@@ -30,6 +30,8 @@ import { toast } from '@phaneris/ui/ui/toast'
 import { extractLabelId, toggleLabelInList } from '@phaneris/shared/labels'
 import type { SessionMeta } from '@/atoms/sessions'
 import type { ContextPolicy } from '@phaneris/shared/agent/context-policy'
+import { useAtomValue } from 'jotai'
+import { projectsAtom } from '@/atoms/projects'
 import { useNavigation } from '@/context/NavigationContext'
 
 export interface UseSessionMenuActionsOptions {
@@ -38,6 +40,8 @@ export interface UseSessionMenuActionsOptions {
 }
 
 export interface SessionMenuActions {
+  projectOptions: { id: string | null; name: string; selected: boolean }[]
+  setProject: (id: string | null) => Promise<void>
   /** Set of base label IDs currently applied (optimistic). */
   appliedLabelIds: Set<string>
   /** Toggle a label (add if absent, remove all entries with this base ID if present). */
@@ -82,6 +86,26 @@ export function useSessionMenuActions({
   const sessionId = item.id
   const sharedUrl = item.sharedUrl
   const propLabels = item.labels
+  const projects = useAtomValue(projectsAtom)
+  const projectOptions = projects.length > 0 || item.projectId
+    ? [
+        { id: null, name: t('sessionMenu.noProject'), selected: !item.projectId },
+        ...projects.map(({ config }) => ({
+          id: config.id,
+          name: config.name,
+          selected: item.projectId === config.id,
+        })),
+      ]
+    : []
+
+  const setProject = async (projectId: string | null) => {
+    try {
+      await window.electronAPI.sessionCommand(sessionId, { type: 'setProjectId', projectId })
+    } catch (error) {
+      console.error('[Sessions] Failed to update session project:', error)
+      toast.error(t('toast.failedToUpdateProject'))
+    }
+  }
 
   const [optimisticLabels, setOptimisticLabels] = React.useState<string[]>(() => propLabels ?? [])
   // Mirror of `optimisticLabels` so toggles can read the latest value
@@ -213,6 +237,8 @@ export function useSessionMenuActions({
   }, [item.contextHandoff?.childSessionId, navigateToSession])
 
   return {
+    projectOptions,
+    setProject,
     appliedLabelIds,
     toggleLabel,
     showInFinder,

@@ -46,7 +46,7 @@ export function BatchSessionMenu({ onSendToWorkspace }: BatchSessionMenuProps = 
     onFlagSession,
     onUnflagSession,
     onSessionLabelsChange,
-    onDeleteSession,
+    onDeleteSessions,
     workspaces,
     sessionStatuses = [],
     labels = [],
@@ -146,17 +146,8 @@ export function BatchSessionMenu({ onSendToWorkspace }: BatchSessionMenuProps = 
 
   // Batch delete
   const handleBatchDelete = useCallback(async () => {
-    const count = selectedIds.size
-    const ids = [...selectedIds]
-    // Delete one-by-one (first shows confirmation, rest skip if first is confirmed)
-    const firstDeleted = await onDeleteSession(ids[0])
-    if (!firstDeleted) return // User cancelled
-    for (let i = 1; i < ids.length; i++) {
-      await onDeleteSession(ids[i], true) // skip confirmation for remaining
-    }
-    clearMultiSelect()
-    toast(`${count} ${count === 1 ? 'session' : 'sessions'} deleted`)
-  }, [selectedIds, onDeleteSession, clearMultiSelect])
+    if (await onDeleteSessions([...selectedIds])) clearMultiSelect()
+  }, [selectedIds, onDeleteSessions, clearMultiSelect])
 
   // Resolve current status icon for the submenu trigger
   const statusIcon = activeStatusId

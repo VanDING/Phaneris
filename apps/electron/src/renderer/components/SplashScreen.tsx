@@ -9,6 +9,7 @@ interface SplashScreenProps {
   onExitComplete: () => void
   /** The early native surface fades its whole window at handoff. */
   native?: boolean
+  skipReveal?: boolean
 }
 
 /** Shared by the Electron and browser shells; survives App's loading branches. */
@@ -29,11 +30,11 @@ export function StartupBoundary({ children }: { children: (onReady: () => void) 
     })()
     return () => { cancelled = true }
   }, [requested])
-  return <>{children(markReady)}{!hidden && <SplashScreen ready={ready} onExitComplete={hideStartup} />}</>
+  return <>{children(markReady)}{!hidden && <SplashScreen ready={ready} onExitComplete={hideStartup} skipReveal={import.meta.env.IS_WEBUI === 'true'} />}</>
 }
 
 /** Fixed white brand surface; it never changes the workspace's theme. */
-export function SplashScreen({ ready, onExitComplete, native = false }: SplashScreenProps) {
+export function SplashScreen({ ready, onExitComplete, native = false, skipReveal = false }: SplashScreenProps) {
   const [reduced, setReduced] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [painted, setPainted] = useState(false)
   const [contextLost, setContextLost] = useState(false)
@@ -57,8 +58,8 @@ export function SplashScreen({ ready, onExitComplete, native = false }: SplashSc
     else setExiting(true)
   }, [native, reduced, onExitComplete])
   useEffect(() => {
-    if (ready && reduced) entranceComplete()
-  }, [ready, reduced, entranceComplete])
+    if (ready && (reduced || skipReveal)) entranceComplete()
+  }, [ready, reduced, skipReveal, entranceComplete])
   return (
     <div data-testid="app-splash" data-startup-phase={exiting ? 'exiting' : ready ? 'revealing' : 'loading'}
       className={`startup-surface${exiting ? ' startup-exiting' : ''}`}
@@ -71,7 +72,7 @@ export function SplashScreen({ ready, onExitComplete, native = false }: SplashSc
         </div>)}
       </div>}
       <div ref={field} className="startup-field" aria-hidden="true">
-        {!contextLost && <LetterGlitch lightMode baseColor="#766a83" glitchColors={['#7851a9', '#9879b7', '#533665']}
+        {!skipReveal && !contextLost && <LetterGlitch lightMode baseColor="#766a83" glitchColors={['#7851a9', '#9879b7', '#533665']}
           fontSize={15} spacing={0.65} density={0.85} baseOpacity={0.17} glitchAmount={0.2076}
           speed={reduced ? 0 : 0.55} smooth interactive={!reduced} cursorRadius={140} clickEffect="tear"
           loading={!ready} loadingColor="#4c296f"
@@ -83,7 +84,7 @@ export function SplashScreen({ ready, onExitComplete, native = false }: SplashSc
         data-testid="startup-loading-fallback" aria-hidden="true">
         <span>{Array.from('LOADING').map((letter, i) => <span key={i}>{letter}</span>)}</span>
       </div>}
-      {ready && <div className="startup-logo" aria-hidden="true" data-testid="startup-logo">
+      {ready && !skipReveal && <div className="startup-logo" aria-hidden="true" data-testid="startup-logo">
         <PhanerisSymbol className="startup-quiet" />
         <div className="startup-ink" onAnimationEnd={event => {
           if (event.target === event.currentTarget) entranceComplete()

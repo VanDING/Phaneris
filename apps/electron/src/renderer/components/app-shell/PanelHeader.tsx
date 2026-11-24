@@ -34,6 +34,7 @@ import { motionSpring, motionTween } from '@phaneris/ui/motion'
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useCompensateForStoplight } from '@/context/StoplightContext'
+import { useSurfacePresentation } from '@/context/SurfacePresentationContext'
 import { useAppShellContext } from '@/context/AppShellContext'
 import {
   DropdownMenu,
@@ -139,21 +140,19 @@ export function PanelHeader({
 }: PanelHeaderProps) {
   const TitleHeading = (headingLevel === 1 ? 'h1' : 'h2') as 'h1' | 'h2'
   const reduceMotion = useReducedMotionConfig()
-  // Fall back to AppShellContext.leadingAction so per-panel back buttons (set by
+  // Fall back to the surface's leading action so per-panel back buttons (set by
   // SurfaceSlot in compact mode) propagate to every page's PanelHeader without each
   // page having to forward the prop manually. ChatPage explicitly passes its own
   // value, which overrides the context.
   const {
     leadingAction: contextLeadingAction,
-    isCompactMode,
     trailingAction: contextTrailingAction,
-    expandButton: contextExpandButton,
-  } = useAppShellContext()
+  } = useSurfacePresentation()
+  const { isCompactMode } = useAppShellContext()
   const leadingAction = explicitLeadingAction ?? contextLeadingAction
   // Context fallback lets SurfaceSlot inject workbench close + expand buttons
   // into every page header (content panels and ChatPage alike).
   const resolvedTrailingAction = trailingAction ?? contextTrailingAction
-  const resolvedExpandButton = contextExpandButton
 
   // Use context as fallback when prop is not explicitly set.
   // Skip stoplight compensation when leadingAction is present — the back button
@@ -242,7 +241,7 @@ export function PanelHeader({
   // The side insets are based on the actual number of control slots so a long
   // title truncates before the right-side action cluster instead of overlapping it.
   const compactLeadingControlCount = leadingAction ? 1 : 0
-  const compactTrailingControlCount = [centerButton, resolvedExpandButton, resolvedTrailingAction].filter(Boolean).length + (actions ? actionCount : 0)
+  const compactTrailingControlCount = [centerButton, resolvedTrailingAction].filter(Boolean).length + (actions ? actionCount : 0)
   const compactTitleInsetStyle = isCompactMode
     ? {
         left: compactTitleInset(compactLeadingControlCount),
@@ -268,11 +267,6 @@ export function PanelHeader({
           {actions}
         </div>
       )}
-      {resolvedExpandButton && (
-        <div className="titlebar-no-drag shrink-0 z-component-overlay">
-          {resolvedExpandButton}
-        </div>
-      )}
       {resolvedTrailingAction && (
         <div className="titlebar-no-drag shrink-0 z-component-overlay">
           {resolvedTrailingAction}
@@ -293,7 +287,6 @@ export function PanelHeader({
       <div className="flex-1" />
       {centerButton && <div className="titlebar-no-drag shrink-0 z-component-overlay">{centerButton}</div>}
       {actions && <div className="titlebar-no-drag shrink-0 z-component-overlay">{actions}</div>}
-      {resolvedExpandButton && <div className="titlebar-no-drag shrink-0 z-component-overlay">{resolvedExpandButton}</div>}
       {resolvedTrailingAction && <div className="titlebar-no-drag shrink-0 z-component-overlay">{resolvedTrailingAction}</div>}
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
         <div className="pointer-events-auto max-w-[45%] overflow-hidden">{titleNode}</div>
@@ -319,11 +312,6 @@ export function PanelHeader({
       {actions && (
         <div className="titlebar-no-drag shrink-0">
           {actions}
-        </div>
-      )}
-      {resolvedExpandButton && (
-        <div className="titlebar-no-drag shrink-0">
-          {resolvedExpandButton}
         </div>
       )}
       {resolvedTrailingAction && (

@@ -93,7 +93,7 @@ export interface EntityListProps<T> {
 function SectionHeader({ label }: { label: string }) {
   return (
     <div className="px-4 py-2">
-      <span className="text-meta font-medium text-muted-foreground uppercase tracking-wider">
+      <span className="text-meta font-medium text-muted-foreground uppercase tracking-wider wrap-anywhere">
         {label}
       </span>
     </div>
@@ -126,11 +126,11 @@ function CollapsibleGroupHeader({
           <div className="absolute inset-y-0.5 left-2 right-2 rounded-shape-md group-hover/header:bg-foreground/2 transition-colors pointer-events-none" />
           <ChevronRight
             className={cn(
-              "h-3 w-3 text-text-secondary transition-transform relative",
+              "h-3 w-3 shrink-0 text-text-secondary transition-transform relative",
               !isCollapsed && "rotate-90"
             )}
           />
-          <span className="text-meta font-medium uppercase tracking-wider text-muted-foreground relative">
+          <span className="min-w-0 wrap-anywhere text-left text-meta font-medium uppercase tracking-wider text-muted-foreground relative">
             {/* The count is always visible: a group header that only reports its
                 size when collapsed hides the one number that helps a scan. */}
             {label} · <span className="text-text-secondary">{itemCount}</span>
@@ -197,7 +197,7 @@ export function EntityList<T>({
   return (
     <div className={cn('flex flex-col flex-1 min-h-0', className)} aria-busy={loading || undefined}>
       {header}
-      <ScrollArea className={cn('flex-1', scrollAreaClassName)} viewportRef={viewportRef} viewportClassName={scrollViewportClassName}>
+      <ScrollArea constrainContentWidth className={cn('flex-1', scrollAreaClassName)} viewportRef={viewportRef} viewportClassName={scrollViewportClassName}>
         <div
           ref={containerRef}
           className="flex flex-col pb-2"

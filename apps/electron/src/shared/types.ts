@@ -906,7 +906,7 @@ export interface ElectronAPI {
   setWorkspaceDefaultLlmConnection(workspaceId: string, slug: string | null): Promise<{ success: boolean; error?: string }>
 
   // Projects (workspace-scoped)
-  getProjects(workspaceId: string): Promise<unknown>
+  getProjects(workspaceId: string): Promise<import('@phaneris/shared/projects/types').LoadedProject[]>
   getProject(workspaceId: string, projectIdOrSlug: string): Promise<unknown | null>
   createProject(workspaceId: string, input: import('@phaneris/shared/projects/types').CreateProjectInput): Promise<import('@phaneris/shared/projects/types').ProjectConfig>
   updateProject(workspaceId: string, projectSlug: string, patch: Partial<Omit<import('@phaneris/shared/projects/types').ProjectConfig, 'id' | 'slug' | 'createdAt'>>): Promise<import('@phaneris/shared/projects/types').ProjectConfig>
@@ -914,7 +914,7 @@ export interface ElectronAPI {
   listProjectAssets(workspaceId: string, projectSlug: string): Promise<unknown>
   uploadProjectAsset(workspaceId: string, projectSlug: string, input: { filename: string; base64?: string; text?: string; sourcePath?: string }): Promise<import('@phaneris/shared/projects/types').ProjectAsset>
   deleteProjectAsset(workspaceId: string, projectSlug: string, filename: string): Promise<void>
-  onProjectsChanged(callback: (workspaceId: string, projects: unknown) => void): () => void
+  onProjectsChanged(callback: (workspaceId: string, projects: import('@phaneris/shared/projects/types').LoadedProject[]) => void): () => void
 
   // Pages (workspace-scoped mini dashboards)
   getPages(workspaceId: string): Promise<import('@phaneris/shared/pages/types').LoadedPage[]>

@@ -64,16 +64,6 @@
       "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
     },
     {
-      "file": "apps/electron/src/renderer/components/app-shell/AppShell.tsx",
-      "rule": "jsx-a11y/no-static-element-interactions",
-      "message": "Avoid non-native interactive elements. If using native HTML is not possible, add an appropriate role and support for tabbing, mouse, keyboard, and touch inputs to an interactive content element.",
-      "fingerprint": "e4cbafd231345618da75c9cfa7749e8277ea6532353241662ed8b7967ba4c314",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing interaction markup; some controls delegate semantics to Radix, keyboard focus scopes or composite rows. Preserve the exact node until its keyboard/assistive-technology behavior is verified.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
       "file": "apps/electron/src/renderer/components/app-shell/ChatDisplay.tsx",
       "rule": "theme-contracts/roles",
       "message": "literal",
@@ -3141,16 +3131,6 @@
       "count": 1,
       "owner": "Viewer host",
       "reason": "Existing owned shadow/material or third-party geometry. Replace with an equivalent named elevation after visual comparison.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/viewer/src/components/Header.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "literal",
-      "fingerprint": "f05da9bc6ea1d8beaffcd2a7eaaab2c8037d2a9b1d64dc36257c919cc846ec3f",
-      "count": 1,
-      "owner": "Viewer host",
-      "reason": "Existing component type/shape or owned drawing/color primitive. Geometry and content identity are preserved; new literals require an explicit reviewed entry.",
       "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
     },
     {

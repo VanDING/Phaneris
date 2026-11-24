@@ -19,7 +19,7 @@ import {
   StyledDropdownMenuSubContent,
   StyledDropdownMenuSubTrigger,
 } from '@/components/ui/styled-dropdown'
-import { useProjects } from '@/hooks/useProjects'
+import { projectsAtom } from '@/atoms/projects'
 import type { LoadedPage, PageDataSnapshot, PageRenderLease } from '@phaneris/shared/pages/types'
 import { PageFrame } from './PageFrame'
 import { PageFreshness, PageKindBadge } from './page-visuals'
@@ -155,7 +155,7 @@ export function PageView({ pageSlug }: PageViewProps) {
   const [shareOpen, setShareOpen] = React.useState(false)
   const [grantsOpen, setGrantsOpen] = React.useState(false)
   const { sharingEnabled } = usePageShareCapabilities()
-  const { projects } = useProjects(activeWorkspaceId)
+  const projects = useAtomValue(projectsAtom)
 
   // Inline rename: null = display mode, string = the draft being edited.
   const [nameDraft, setNameDraft] = React.useState<string | null>(null)

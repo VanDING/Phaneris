@@ -21,7 +21,7 @@ const hostContext: AppShellContextType = {
   workspaces:[],activeWorkspaceId:null,activeWorkspaceSlug:null,llmConnections:[],sessionOptions:new Map(),
   pendingPermissions:new Map(),pendingCredentials:new Map(),pendingQuestions:new Map(),refreshLlmConnections:async()=>{},
   getDraft:()=>'',getDraftAttachmentRefs:()=>[],hydrateDraftAttachments:async()=>[],
-  onCreateSession:async()=>unexpectedHostAction(),onDeleteSession:async()=>unexpectedHostAction(),
+  onCreateSession:async()=>unexpectedHostAction(),onDeleteSession:async()=>unexpectedHostAction(),onDeleteSessions:async()=>unexpectedHostAction(),
   onSendMessage:unexpectedHostAction,onRenameSession:unexpectedHostAction,onFlagSession:unexpectedHostAction,onUnflagSession:unexpectedHostAction,
   onArchiveSession:unexpectedHostAction,onUnarchiveSession:unexpectedHostAction,onMarkSessionRead:unexpectedHostAction,onMarkSessionUnread:unexpectedHostAction,
   onSetActiveViewingSession:unexpectedHostAction,onSessionStatusChange:unexpectedHostAction,onOpenFile:unexpectedHostAction,onOpenUrl:unexpectedHostAction,
