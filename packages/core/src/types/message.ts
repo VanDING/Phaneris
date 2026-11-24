@@ -382,6 +382,7 @@ export interface Message {
   errorDetails?: string[];
   errorOriginal?: string;
   errorCanRetry?: boolean;
+  retryInputId?: string;
   errorActions?: Array<{
     key: string;
     label: string;
@@ -488,6 +489,7 @@ export interface StoredMessage {
   errorDetails?: string[];
   errorOriginal?: string;
   errorCanRetry?: boolean;
+  retryInputId?: string;
   errorActions?: Array<{
     key: string;
     label: string;

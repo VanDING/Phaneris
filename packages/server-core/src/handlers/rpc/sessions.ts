@@ -429,6 +429,10 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         return sessionManager.setSessionPermissionMode(sessionId, command.mode)
       case 'setContextPolicy':
         return sessionManager.setSessionContextPolicy(sessionId, command.policy)
+      case 'getPendingInputRequests':
+        return sessionManager.getPendingInputRequests(sessionId)
+      case 'retrySavedInput':
+        return sessionManager.retrySavedInput(sessionId, command.inputId)
       case 'retryContextHandoff':
         return sessionManager.retryContextHandoff(sessionId)
       case 'recoverImageContext':

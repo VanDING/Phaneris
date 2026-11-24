@@ -155,5 +155,6 @@ export async function handleAskUser(
     );
   } finally {
     if (timer !== undefined) clearTimeout(timer);
+    ctx.callbacks.onAskUserSettled?.(requestId);
   }
 }

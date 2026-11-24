@@ -32,6 +32,8 @@ export interface ContextHandoffState {
   id: string
   documentPath?: string
   childSessionId?: string
+  /** Explicit user inputs incorporated into the saved successor seed. */
+  forwardedInputIds?: string[]
   error?: string
   /**
    * Transcript position the document describes. Messages committed after it

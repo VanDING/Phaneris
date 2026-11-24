@@ -2,7 +2,7 @@ import { useInputDraft } from './use-input-draft'
 import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
 import * as React from 'react'
 import { toast } from '@phaneris/ui/ui/toast'
-import { checkAttachmentSizes, checkAttachmentPayload, formatAttachmentBytes, type AttachmentSizeProblem } from '@phaneris/shared/protocol'
+import { generateMessageId, checkAttachmentSizes, checkAttachmentPayload, formatAttachmentBytes, type AttachmentSizeProblem } from '@phaneris/shared/protocol'
 import { useTranslation } from "react-i18next"
 import { AnimatePresence, motion } from 'motion/react'
 import {
@@ -100,7 +100,6 @@ import {
 } from './model-picker-helpers'
 import { useModelVisionToggle } from './useModelVisionToggle'
 import { WorkingDirectoryBadge, cmdKey, formatFollowUpChipText, shuffleArray } from './composer-badges'
-import { restoreRejectedDraft } from './submit-draft'
 
 
 export interface FollowUpInputItem {
@@ -121,7 +120,7 @@ export interface FreeFormInputProps {
   /** Whether the session is currently processing */
   isProcessing?: boolean
   /** Callback when message is submitted (skillSlugs from @mentions) */
-  onSubmit: (message: string, attachments?: FileAttachment[], skillSlugs?: string[]) => void | Promise<boolean | void>
+  onSubmit: (message: string, attachments?: FileAttachment[], skillSlugs?: string[], inputId?: string) => void | Promise<boolean | void>
   /** Callback to stop processing. Pass silent=true to skip "Response interrupted" message */
   onStop?: (silent?: boolean) => void
   /** External ref for the input */
@@ -476,7 +475,7 @@ export function FreeFormInput({
   // Sync TO parent on blur/submit (debounced persistence)
   const { input, setInput, inputRef, prevInputValueRef, syncTimeoutRef, syncToParent, clearInputDraft, consumeInputDraftSnapshot } = useInputDraft(inputValue, onInputChange)
   const [attachments, setAttachments] = React.useState<FileAttachment[]>(attachmentsValue ?? [])
-  const submissionRef = React.useRef(false)
+  const submissionsInFlight = React.useRef(new Set<string>())
   const draftSessionRef = React.useRef(sessionId)
   draftSessionRef.current = sessionId
 
@@ -1216,10 +1215,11 @@ export function FreeFormInput({
     }
   }
 
+  const retrySubmission = React.useRef<{ sessionId?: string; text: string; attachments: FileAttachment[]; inputId: string } | undefined>(undefined)
   // Submit message - backend handles queueing and interruption
   const submitMessage = React.useCallback(async () => {
     const hasContent = input.trim() || attachments.length > 0 || followUpItems.length > 0
-    if (!hasContent || disabled || submissionRef.current) return false
+    if (!hasContent || disabled) return false
 
     // Tutorial may disable sending to guide user through specific steps
     if (disableSend) return false
@@ -1245,43 +1245,35 @@ export function FreeFormInput({
     const submittedText = input
 
     const submittedSession = sessionId
-    submissionRef.current = true
-    // Clear before awaiting: `onSubmit` resolves only after the IPC round trip (and
-    // every attachment store), so clearing on acknowledgement left the sent text
-    // in the field for ~0.5s. A refused send restores it below.
-    if (inputRef.current === submittedText) clearInputDraft()
-    if (attachmentSnapshot.length > 0) {
-      setAttachments([])
-      onAttachmentsChange?.([])
-    }
-    const restore = () => restoreRejectedDraft({
-      text: submittedText,
-      attachments: attachmentSnapshot,
-      submittedSession,
-      currentSession: draftSessionRef.current,
-      currentInput: inputRef.current,
-      currentAttachments: attachmentsRef.current,
-      setInput,
-      syncToParent,
-      setAttachments,
-      onAttachmentsChange,
-    })
+    const previous = retrySubmission.current
+    const sameDraft = previous !== undefined && previous.sessionId === submittedSession && previous.text === submittedText
+      && previous.attachments.length === attachmentSnapshot.length
+      && previous.attachments.every((attachment, index) => attachment === attachmentSnapshot[index])
+    const inputId = sameDraft ? previous.inputId : generateMessageId()
+    if (submissionsInFlight.current.has(inputId)) return false
+    retrySubmission.current = { sessionId: submittedSession, text: submittedText, attachments: attachmentSnapshot, inputId }
+    submissionsInFlight.current.add(inputId)
     try {
       const accepted = await onSubmit(
         submittedText.trim(),
         attachmentSnapshot.length > 0 ? attachmentSnapshot : undefined,
-        mentions.skills.length > 0 ? mentions.skills : undefined
+        mentions.skills.length > 0 ? mentions.skills : undefined,
+        inputId
       )
-      if (accepted === false || draftSessionRef.current !== submittedSession) {
-        if (accepted === false) restore()
-        return false
+      if (accepted !== true) return false
+      if (retrySubmission.current?.inputId === inputId) retrySubmission.current = undefined
+      if (draftSessionRef.current !== submittedSession) return false
+      if (inputRef.current === submittedText) clearInputDraft()
+      const remainingAttachments = attachmentsRef.current.filter(attachment => !attachmentSnapshot.includes(attachment))
+      if (remainingAttachments.length !== attachmentsRef.current.length) {
+        setAttachments(remainingAttachments)
+        onAttachmentsChange?.(remainingAttachments)
       }
     } catch (error) {
-      restore()
       toast.error(error instanceof Error ? error.message : String(error))
       return false
     } finally {
-      submissionRef.current = false
+      submissionsInFlight.current.delete(inputId)
     }
 
     // Restore focus after state updates
@@ -1290,7 +1282,7 @@ export function FreeFormInput({
     })
 
     return true
-  }, [input, attachments, followUpItems, disabled, disableSend, showAttachmentSizeProblem, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, richInputRef, inputRef, clearInputDraft, setInput, syncToParent, sessionId])
+  }, [input, attachments, followUpItems, disabled, disableSend, showAttachmentSizeProblem, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, richInputRef, inputRef, clearInputDraft, sessionId])
 
   // Listen for craft:submit-input events (simulate pressing the Send button)
   React.useEffect(() => {

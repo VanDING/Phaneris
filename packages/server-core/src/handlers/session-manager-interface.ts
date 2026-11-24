@@ -227,6 +227,8 @@ export interface ISessionManager {
     options?: PermissionResponseOptions,
   ): boolean
   respondToCredential(sessionId: string, requestId: string, response: CredentialResponse): Promise<boolean>
+  getPendingInputRequests(sessionId: string): import('@phaneris/shared/protocol').PendingInputRequest[]
+  retrySavedInput(sessionId: string, inputId: string): Promise<void>
   respondToAskUser(sessionId: string, requestId: string, response: AskUserResponse): boolean
   getSessionPermissionModeState(sessionId: string): PermissionModeState | null
 

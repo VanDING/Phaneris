@@ -89,19 +89,6 @@ export function handleComplete(
     })
   }
 
-  // Clear isQueued from any user messages once the turn completes. Pi's steer
-  // path never emits a 'processing' status update to clear it (the message is
-  // injected mid-stream and absorbed into the current response), so this is
-  // the natural place to drop the indicator. Claude's queued path has already
-  // cleared via the 'processing' status update before this fires; this is
-  // a safe no-op for that case.
-  const hasQueuedUserBubbles = updatedMessages.some(m => m.role === 'user' && m.isQueued)
-  if (hasQueuedUserBubbles) {
-    updatedMessages = updatedMessages.map(m =>
-      m.role === 'user' && m.isQueued ? { ...m, isQueued: false } : m
-    )
-  }
-
   return {
     state: {
       session: {
@@ -165,11 +152,11 @@ export function handleTypedError(
   state: SessionState,
   event: TypedErrorEvent
 ): ProcessResult {
-  const session = clearRetryStatus(state.session)
+  const session = event.deliveryOnly ? state.session : clearRetryStatus(state.session)
 
   // Fail-safe: Mark any running tools as failed
   const messagesWithFailedTools = session.messages.map(m =>
-    m.role === 'tool' && m.toolResult === undefined && m.toolStatus !== 'completed' && m.toolStatus !== 'error'
+    !event.deliveryOnly && m.role === 'tool' && m.toolResult === undefined && m.toolStatus !== 'completed' && m.toolStatus !== 'error'
       ? { ...m, toolStatus: 'error' as const, toolResult: 'Error occurred', isError: true }
       : m
   )
@@ -185,6 +172,7 @@ export function handleTypedError(
     errorTitle: event.error.title,
     errorDetails: event.error.details,
     errorOriginal: event.error.originalError,
+    retryInputId: event.retryInputId,
     errorCanRetry: event.error.canRetry,
     errorActions: event.error.actions?.map(a => ({
       key: a.key,
@@ -200,10 +188,9 @@ export function handleTypedError(
       session: {
         ...session,
         messages: [...messagesWithFailedTools, errorMessage],
-        isProcessing: false,
-        currentStatus: undefined,  // Clear any lingering status
+        ...(event.deliveryOnly ? {} : { isProcessing: false, currentStatus: undefined }),
       },
-      streaming: null,
+      streaming: event.deliveryOnly ? state.streaming : null,
     },
     effects: [],
   }
@@ -573,7 +560,7 @@ export function handleUserMessage(
   if (event.receptionOnly) {
     if (existingIndex < 0) return { state, effects: [] }
     return { state: { ...state, session: { ...session, messages: session.messages.map((m, index) => index === existingIndex
-      ? { ...m, inputReception: message.inputReception ?? m.inputReception } : m) } }, effects: [] }
+      ? { ...m, isQueued: message.isQueued ?? m.isQueued, inputReception: message.inputReception ?? m.inputReception } : m) } }, effects: [] }
   }
 
   let updatedMessages: Message[]
@@ -636,8 +623,8 @@ export function handleUserMessage(
         lastMessageAt: Date.now(),
         lastMessageRole: 'user',  // Clear plan badge when user responds
         // Set isProcessing when message is accepted/processing (enables multi-window sync)
-        isProcessing: session.sessionKind === 'resident_assistant' && (message.hidden || status === 'queued')
-          ? session.isProcessing : status === 'accepted' || status === 'processing',
+        isProcessing: status === 'queued' || (session.sessionKind === 'resident_assistant' && message.hidden)
+          ? session.isProcessing : true,
       },
       streaming,
     },

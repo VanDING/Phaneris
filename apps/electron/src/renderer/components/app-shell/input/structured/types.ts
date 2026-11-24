@@ -30,6 +30,7 @@ export type StructuredInputData =
  * State for structured input
  */
 export interface StructuredInputState {
+  requestId?: string
   type: StructuredInputType
   data: PermissionRequest | CredentialRequest | AdminApprovalRequestData | AskUserRequest
 }

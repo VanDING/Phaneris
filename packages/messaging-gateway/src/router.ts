@@ -41,6 +41,7 @@ export interface RouterDeps {
   /** Optional pending-senders store; rejected attempts are recorded here so
    *  the Settings UI can surface them with one-click "Allow" buttons. */
   pendingStore?: PendingSendersStore
+  replayPending?: (adapter: PlatformAdapter, binding: import('./types').ChannelBinding) => Promise<void>
 }
 
 export class Router {
@@ -77,6 +78,51 @@ export class Router {
         return
       }
 
+      if (/^\s*\/pending(?:@\w+)?\s*$/i.test(msg.text) && this.deps.replayPending) {
+        await this.deps.replayPending(adapter, binding)
+        return
+      }
+      const reply = /^\s*\/(answer|skip)(?:@\w+)?\s+(\S+)(?:\s+([\s\S]*))?\s*$/i.exec(msg.text)
+      if (reply) {
+        const [, action, requestId, text = ''] = reply
+        const request = this.sessionManager.getPendingInputRequests(binding.sessionId)
+          .find(event => event.type === 'ask_user_request' && event.request.requestId === requestId)
+        const cancelled = action.toLowerCase() === 'skip'
+        let response = 'This question is no longer pending.'
+        if (request?.type === 'ask_user_request') {
+          const values = text.split(/\r?\n/).map(value => value.trim())
+          if (!cancelled && (values.length !== request.request.questions.length || values.some(value => !value))) {
+            response = `Provide one answer per question on separate lines, or send /skip ${requestId}.`
+          } else {
+            const answers = []
+            for (const [index, question] of request.request.questions.entries()) {
+              if (cancelled) break
+              const value = values[index]!
+              const selected = question.options?.find(option => option.label === value)
+              const numbers = !selected && question.options?.length && /^#(\d+(?:\s*,\s*\d+)*)$/.exec(value)
+              if (numbers) {
+                const choices = [...new Set(numbers[1]!.split(',').map(number => Number(number.trim())))]
+                const labels = choices.flatMap(number => {
+                  const option = question.options?.[number - 1]
+                  return option ? [option.label] : []
+                })
+                if (labels.length !== choices.length || labels.length > 1 && !question.multiSelect) break
+                answers.push({ id: question.id, selected: labels })
+              } else {
+                answers.push({ id: question.id, selected: selected ? [selected.label] : [], ...(selected ? {} : { custom: value }) })
+              }
+            }
+            if (!cancelled && answers.length !== request.request.questions.length) {
+              response = 'Use an offered option number and select multiple options only when the question allows it.'
+            } else if (this.sessionManager.respondToAskUser(binding.sessionId, requestId!, { answers, cancelled })) {
+              response = cancelled ? 'Question skipped.' : 'Answer delivered.'
+            }
+          }
+        }
+        await adapter.sendText(msg.channelId, response, { threadId: msg.threadId })
+        return
+      }
+
       try {
         const fileAttachments = this.resolveAttachments(msg)
         this.log.info('routing inbound chat message to session', {
@@ -88,7 +134,8 @@ export class Router {
           bindingId: binding.id,
           attachmentCount: fileAttachments?.length ?? 0,
         })
-        await this.sessionManager.submitInput(binding.sessionId, { text: msg.text, attachments: fileAttachments },
+        await this.sessionManager.submitInput(binding.sessionId, { text: msg.text, attachments: fileAttachments,
+          clientInputId: JSON.stringify([msg.platform, binding.id, msg.channelId, msg.threadId, msg.senderId, msg.messageId]) },
           { kind: 'direct_user', channel: 'messaging' }).accepted
       } catch (err) {
         const errorMsg = err instanceof Error ? err.message : 'Unknown error'

@@ -59,6 +59,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     llmConnections,
     workspaceDefaultLlmConnection,
     onSendMessage,
+    onRetrySend,
+    llmConnectionsLoaded,
     onOpenFile,
     onOpenUrl,
     workspaces,
@@ -325,8 +327,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
 
   // Check if session's locked connection has been removed
   const connectionUnavailable = React.useMemo(() =>
-    isSessionConnectionUnavailable(session?.llmConnection, llmConnections),
-    [session?.llmConnection, llmConnections]
+    !!llmConnectionsLoaded && isSessionConnectionUnavailable(session?.llmConnection ?? sessionMeta?.llmConnection, llmConnections),
+    [llmConnectionsLoaded, session?.llmConnection, sessionMeta?.llmConnection, llmConnections]
   )
 
   // Effective model for this session (session-specific or global fallback)
@@ -800,6 +802,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     isSearchModeActive: isSearchModeActive,
     onMatchInfoChange: onChatMatchInfoChange,
     connectionUnavailable: connectionUnavailable,
+    onRetrySend: onRetrySend ? (inputId: string) => onRetrySend(sessionId, inputId) : undefined,
     compactMode: Boolean(isCompactMode),
     enableCompactModelPicker: Boolean(isCompactMode),
   } satisfies Partial<React.ComponentProps<typeof ChatDisplay>>
@@ -832,7 +835,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
                 {...sharedChatProps}
                 ref={chatDisplayRef}
                 session={skeletonSession}
-                onSendMessage={() => {}}
+                onSendMessage={(message, attachments, skillSlugs, inputId) => onSendMessage(sessionId, message, attachments, skillSlugs, undefined, inputId)}
 
                 pendingPermission={undefined}
                 pendingCredential={undefined}
@@ -878,9 +881,9 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
                 <Button size="sm" disabled={!shareSelected.size} onClick={() => setSharePreview(true)}>{t('chat.imageShare.preview')}</Button>
               </div>
             </footer>}
-            onSendMessage={(message, attachments, skillSlugs) => {
+            onSendMessage={(message, attachments, skillSlugs, inputId) => {
               if (session) {
-                return onSendMessage(session.id, message, attachments, skillSlugs)
+                return onSendMessage(session.id, message, attachments, skillSlugs, undefined, inputId)
               }
             }}
 

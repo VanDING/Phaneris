@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { verificationWorkflow } from './verification-artifacts'
+import type { SessionInputIntent, InputOrigin } from '../../packages/server-core/src/sessions/input-contracts'
 
 await verificationWorkflow('harness-input-continuity', async evidence => {
   const config = join(evidence.directory, 'config'), rootPath = join(evidence.directory, 'workspace')
@@ -94,7 +95,12 @@ await verificationWorkflow('harness-input-continuity', async evidence => {
     writeFileSync(documentPath, '# Goal\nContinue the report.\n# Completed\nNo external changes.\n# State\nThe original chapter three is preserved.\n# Next\nOnly revise the conclusion and verify citations.\n# References\nUse the original session history and all preserved user instructions.\n')
     managed.contextHandoff = { id: 'handoff', phase: 'ready', documentPath, cutoffMessageId: 'original' }
     let successorSeed = ''
-    manager.sendMessage = async (_id: string, message: string, ...args: any[]) => { successorSeed = message; args[5]?.('admitted') }
+    const submit = manager.submitInput.bind(manager)
+    manager.submitInput = (id: string, input: SessionInputIntent, origin: InputOrigin) => {
+      if (origin.kind !== 'runtime_continuation' || origin.reason !== 'context_handoff') return submit(id, input, origin)
+      successorSeed = input.text
+      return { accepted: Promise.resolve({ accepted: true as const, messageId: input.replay!.messageId }), finished: Promise.resolve() }
+    }
     await manager.startContextSuccessor(managed)
     const child = [...manager.sessions.values()].find((candidate: any) => candidate.handoffFromSessionId === session.id) as any
     assert(child, 'Real host must create a successor')

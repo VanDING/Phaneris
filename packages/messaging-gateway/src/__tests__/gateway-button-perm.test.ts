@@ -248,20 +248,17 @@ describe('MessagingGateway — perm: button (#726)', () => {
     const h = await makeHarness()
     await registerPrompt(h.gateway, { requestId: 'req-1' })
 
-    // Desktop resolves first → agent moves on, emitting a tool_start. The
-    // gateway sweep on this event drops the entry and clears the keyboard.
+    // Desktop resolves first. The Host publishes settlement for the exact request.
     h.gateway.onSessionEvent(
       'session:event',
       { to: 'workspace', workspaceId: 'ws-test' },
-      { type: 'tool_start', sessionId: 'sess-A', toolName: 'Bash' } as SessionEvent,
+      { type: 'input_request_resolved', sessionId: 'sess-A', requestId: 'req-1' } as SessionEvent,
     )
     await Promise.resolve()
     await Promise.resolve()
 
     expect(h.adapter.clearButtons).toHaveBeenCalledTimes(1)
 
-    // Snapshot how many texts the renderer's progress bubble already posted
-    // for the tool_start event, so we can isolate the press-side ack count.
     const ackCountBeforePress = h.adapter.calls.filter((c) => c.kind === 'sendText').length
 
     // User now taps the (already-cleared) Telegram button.
@@ -270,9 +267,6 @@ describe('MessagingGateway — perm: button (#726)', () => {
     // No respondToPermission → no duplicate desktop-side flush.
     expect(h.sessionManager.respondToPermission).not.toHaveBeenCalled()
 
-    // No ack message — we don't lie about an action that didn't take effect.
-    // Compare against the pre-press snapshot so the renderer's own progress
-    // bubble for tool_start doesn't contaminate the assertion.
     const sendTexts = h.adapter.calls.filter((c) => c.kind === 'sendText')
     expect(sendTexts).toHaveLength(ackCountBeforePress)
     expect(sendTexts.some((c) => /Allowed|Denied/.test(c.text ?? ''))).toBe(false)
@@ -292,25 +286,17 @@ describe('MessagingGateway — perm: button (#726)', () => {
     expect(acks).toHaveLength(0)
   })
 
-  it('superseded prompt: a new permission_request for the same session sweeps the old entry', async () => {
+  it('parallel prompts remain actionable until the Host settles each request', async () => {
     const h = await makeHarness()
     await registerPrompt(h.gateway, { requestId: 'req-1' })
 
-    // Agent resolved req-1 silently and is now asking for a fresh permission.
     await registerPrompt(h.gateway, { requestId: 'req-2' })
-
-    // The old req-1 keyboard was cleared; req-2's keyboard is live.
-    expect(h.adapter.clearButtons).toHaveBeenCalledTimes(1)
-
-    // A late tap on req-1 is a no-op.
+    expect(h.adapter.clearButtons).not.toHaveBeenCalled()
     await h.adapter.fireButton(pressFor('perm:allow:req-1'))
-    expect(h.sessionManager.respondToPermission).not.toHaveBeenCalled()
-
-    // A tap on req-2 is honored.
     await h.adapter.fireButton(pressFor('perm:allow:req-2'))
-    expect(h.sessionManager.respondToPermission).toHaveBeenCalledTimes(1)
+    expect(h.sessionManager.respondToPermission).toHaveBeenCalledTimes(2)
     const respondMock = h.sessionManager.respondToPermission as unknown as ReturnType<typeof mock>
-    expect(respondMock.mock.calls[0]?.[1]).toBe('req-2')
+    expect(respondMock.mock.calls.map(call => call[1])).toEqual(['req-1', 'req-2'])
   })
 
   it('malformed buttonId: silently dropped (no entry, no respondToPermission)', async () => {
@@ -328,7 +314,7 @@ describe('MessagingGateway — perm: button (#726)', () => {
     expect(acks).toHaveLength(0)
   })
 
-  it('non-permission-request events do NOT sweep entries from other sessions', async () => {
+  it('turn completion only sweeps prompts owned by that session', async () => {
     const h = await makeHarness()
 
     // Register a second session bound to a different chat with its own prompt.
@@ -347,7 +333,7 @@ describe('MessagingGateway — perm: button (#726)', () => {
     h.gateway.onSessionEvent(
       'session:event',
       { to: 'workspace', workspaceId: 'ws-test' },
-      { type: 'tool_start', sessionId: 'sess-A', toolName: 'Bash' } as SessionEvent,
+      { type: 'complete', sessionId: 'sess-A' } as SessionEvent,
     )
     await Promise.resolve()
     await Promise.resolve()

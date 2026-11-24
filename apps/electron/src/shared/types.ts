@@ -230,6 +230,7 @@ import type {
   TaskResultsDto,
   FileAttachment,
   SendMessageOptions,
+  SendMessageReceipt,
   SessionEvent,
   PermissionResponseOptions,
   CredentialResponse,
@@ -363,7 +364,7 @@ export interface ElectronAPI {
   readAssistantMemorySource(workspaceId: string, source: import('@phaneris/shared/protocol').MemorySourceRead): Promise<import('@phaneris/shared/protocol').MemorySourcePage>
   onAssistantMemoryChanged(callback: (event: import('@phaneris/shared/protocol').MemoryChanged) => void): () => void
   deleteSession(sessionId: string): Promise<void>
-  sendMessage(sessionId: string, message: string, attachments?: FileAttachment[], storedAttachments?: StoredAttachmentType[], options?: SendMessageOptions): Promise<void>
+  sendMessage(sessionId: string, message: string, attachments?: FileAttachment[], storedAttachments?: StoredAttachmentType[], options?: SendMessageOptions): Promise<SendMessageReceipt>
   cancelProcessing(sessionId: string, silent?: boolean): Promise<void>
   killShell(sessionId: string, shellId: string): Promise<{ success: boolean; error?: string }>
   getTaskOutput(taskId: string): Promise<string | null>
@@ -390,6 +391,7 @@ export interface ElectronAPI {
   // command whose result the caller must read (it decides who sends the approval),
   // so it is typed separately from the fire-and-forget commands.
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'markPendingPlanExecutionDispatched' }>): Promise<boolean>
+  sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'getPendingInputRequests' }>): Promise<import('@phaneris/shared/protocol').PendingInputRequest[]>
   sessionCommand(sessionId: string, command: Extract<SessionCommand, { type: 'recoverImageContext' }>): Promise<{ sessionId: string }>
   sessionCommand(sessionId: string, command: Exclude<SessionCommand, { type: 'markPendingPlanExecutionDispatched' }>): Promise<void | ShareResult | RefreshTitleResult | { count: number }>
 

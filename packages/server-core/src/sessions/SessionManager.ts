@@ -23,6 +23,7 @@ import { prepareSessionSourceResources, type SessionSourceResources } from './so
 import { createSessionSourceActivation } from '../sources/session-source-activation'
 import { attributedRuntimeInputIds, runtimeInputAliases } from '../runtime-adapters/input-lineage'
 import { prepareDelegationRefresh } from '../resident-assistant/delegation-refresh'
+import { WriterLeaseBusyError } from '../runtime/writer-lease'
 import { hasAssistantStorage } from '../resident-assistant/storage-migration'
 import { copyAssignmentAttachments, assignmentAttachmentsValid } from '../resident-assistant/assignment-attachments'
 import { createObservationVerifier } from '../resident-assistant/source-observation'
@@ -43,8 +44,8 @@ import { RemoteBrowserPaneManager } from './RemoteBrowserPaneManager'
 import { validateFilePath, getWorkspaceAllowedDirs } from '@phaneris/server-core/handlers'
 import { createScopedLogger, CONSOLE_LOGGER, type PlatformServices, type Logger } from '@phaneris/server-core/runtime'
 import { basename, dirname, extname, join } from 'path'
-import { existsSync } from 'fs'
-import { readFile, writeFile, mkdir, rename } from 'fs/promises'
+import { existsSync, realpathSync } from 'fs'
+import { readFile, writeFile, mkdir, rename, copyFile } from 'fs/promises'
 import { randomUUID, createHash } from 'node:crypto'
 import { setPermissionMode, clampPermissionMode, planExecutionMode, hydratePreviousPermissionMode, getPermissionModeDiagnostics, type PermissionMode, unregisterSessionScopedToolCallbacks, mergeSessionScopedToolCallbacks, AbortReason, type AuthRequest, type AuthResult, type CredentialAuthRequest, type BrowserPaneFns, generateConversationSummary, resolveKeepBackgroundTasksAlive } from '@phaneris/shared/agent'
 import {
@@ -157,7 +158,7 @@ import { getCredentialManager } from '@phaneris/shared/credentials'
 import { CraftMcpClient, McpClientPool, McpPoolServer } from '@phaneris/shared/mcp'
 import { type Session, type SessionEvent, type FileAttachment, type SendMessageOptions, type UnreadSummary, type RemoteSessionTransferPayload, type ImportRemoteSessionTransferResult, RPC_CHANNELS, generateMessageId } from '@phaneris/shared/protocol'
 import { storedToMessage, type AgentEvent, type Message, type StoredAttachment, type ToolDisplayMeta, type TokenUsage, type PiUsage } from '@phaneris/core/types'
-import { formatPathsToRelative, formatToolInputPaths, perf, encodeIconToDataUrlAsync, getEmojiIcon, resolveToolIcon, readFileAttachment, selectSpreadMessages, normalizePath } from '@phaneris/shared/utils'
+import { formatPathsToRelative, formatToolInputPaths, perf, encodeIconToDataUrlAsync, getEmojiIcon, resolveToolIcon, readFileAttachment, selectSpreadMessages, normalizePath, isPathWithin } from '@phaneris/shared/utils'
 import { loadAllSkills, loadSkillBySlug, invalidateSkillsCache, type LoadedSkill } from '@phaneris/shared/skills'
 import { loadPluginByName, summarizePluginsForRenderer } from '@phaneris/shared/plugins'
 import { invalidateContextFileCache } from '@phaneris/shared/prompts/system'
@@ -1354,6 +1355,7 @@ export class SessionManager implements ISessionManager {
    * belongs to, so an answer arriving for a stale or foreign session is dropped
    * instead of being delivered to the wrong agent.
    */
+  private readonly pendingInputRequests = new Map<string, import('@phaneris/shared/protocol').PendingInputRequest>()
   private pendingAskUserRequests: Map<string, { sessionId: string }> = new Map()
   // Privileged approval binding + audit logger
   private privilegedExecutionBroker = new PrivilegedExecutionBroker(sessionLog)
@@ -2253,8 +2255,11 @@ export class SessionManager implements ISessionManager {
       for (const workspace of workspaces) if (hasAssistantStorage(workspace.rootPath)) {
         try { this.residentService(workspace) }
         catch (error) {
-          this.residentStorageErrors.set(workspace.id, error instanceof Error ? error : new Error(String(error)))
-          sessionLog.error('Assistant storage is quarantined for this workspace:', workspace.id, error)
+          if (error instanceof WriterLeaseBusyError) sessionLog.info('Assistant writer is currently busy:', workspace.id)
+          else {
+            this.residentStorageErrors.set(workspace.id, error instanceof Error ? error : new Error(String(error)))
+            sessionLog.error('Assistant storage is quarantined for this workspace:', workspace.id, error)
+          }
         }
       }
       const recoveries = await this.durableRuntime.admin.start(workspaces.map(workspace => workspace.rootPath),
@@ -5481,12 +5486,26 @@ export class SessionManager implements ISessionManager {
       if (managed.contextHandoff?.phase === 'cancelled' || managed.runtime.stopRequested) return
       await this.ensureMessagesLoaded(child)
       await this.updateContextHandoff(managed, { ...state, phase: 'starting', childSessionId: child.id })
-      // The seed is flushed to disk before the parent records 'complete', so a
-      // persisted user message on the successor is proof the dispatch happened.
-      // Re-sending it blindly after a crash would duplicate work with side effects.
-      if (child.messages.some(message => message.role === 'user')) {
+      const seedId = `handoff:${state.id}`
+      const savedSeed = child.messages.find(message => message.id === seedId && message.inputSource?.kind === 'runtime_continuation'
+        && message.inputSource.reason === 'context_handoff')
+      const completeHandoff = async (forwardedIds: readonly string[]) => {
+        for (const input of managed.messages) {
+          if (!input.isQueued || !forwardedIds.includes(input.id)) continue
+          input.isQueued = false
+          input.inputReception = { disposition: 'handled', reason: 'forwarded_to_successor' }
+          this.sendEvent({ type: 'user_message', sessionId: managed.id, message: input, status: 'accepted', receptionOnly: true }, managed.workspace.id)
+        }
         await this.updateContextHandoff(managed, { ...managed.contextHandoff!, phase: 'complete' })
+        this.execution.clearQueue(managed.id)
+      }
+      if (savedSeed && (this.durableRuntime.queries.inputAdmission(child.workspace.rootPath, child.id, seedId)?.deliveryObserved
+        || child.lastSentMessageIds?.includes(seedId) || child.runtime.messageQueue.some(input => input.messageId === seedId))) {
+        await completeHandoff(state.forwardedInputIds ?? [])
         return
+      }
+      if (child.messages.some(message => message.role === 'user' && message.id !== seedId)) {
+        throw new Error('New input already owns the successor. The original Session can still receive new messages.')
       }
       // Everything committed after the cutoff was never part of the document.
       // Queued messages are identified by their own marker rather than a snapshot,
@@ -5495,6 +5514,7 @@ export class SessionManager implements ISessionManager {
       // user history into the successor.
       const cutoff = managed.messages.findIndex(message => message.id === state.cutoffMessageId)
       const late = managed.messages.filter((message, index) => message.role === 'user'
+        && message.inputReception?.disposition !== 'rejected' && message.inputReception?.disposition !== 'unknown'
         && (message.isQueued === true || (cutoff >= 0 && index > cutoff)))
       const continuity = projectTaskContinuity({ task: this.sessionModelTaskContext(managed), messages: managed.messages,
         artifacts: sessionArtifactContext(managed.workspace.rootPath, managed.id) })
@@ -5524,29 +5544,42 @@ export class SessionManager implements ISessionManager {
       const original = root.messages.find(message => message.delegationInput && message.inputSource?.kind === 'delegation'
         && attributedRuntimeInputIds(root.messages, root.lastSentMessageIds).includes(message.id))
       const snapshot = original ? latestDelegationInput([...root.messages, ...managed.messages], original.id)?.delegationInput : undefined
-      const seedId = `handoff:${state.id}`
-      child.messages.push({ id: seedId, role: 'user', content: seed, timestamp: this.monotonic(),
-        projectScope: { projectId: child.projectId ?? null },
+      const forwardedIds = state.forwardedInputIds ?? late.map(message => message.id)
+      const storedAttachments = savedSeed?.attachments ?? [...new Map(
+        late.flatMap(message => message.attachments ?? []).map(file => [file.storedPath, file]),
+      ).values()]
+      const skillSlugs = savedSeed?.skillSlugs ?? [...new Set([...selection.skills, ...selection.invalidSkills,
+        ...late.flatMap(message => message.skillSlugs ?? []),
+      ])]
+      const attachments = storedAttachments.map(file => this.readSavedInputAttachment(child, file))
+      if (!savedSeed) await this.updateContextHandoff(managed, { ...managed.contextHandoff!, forwardedInputIds: forwardedIds })
+      if (!savedSeed) child.messages.push({ id: seedId, role: 'user', content: seed, timestamp: this.monotonic(),
+        projectScope: { projectId: child.projectId ?? null }, skillSlugs, attachments: storedAttachments,
+        inputReception: { disposition: 'saved' },
         inputSource: { kind: 'runtime_continuation', reason: 'context_handoff', inputMessageIds: original ? [original.id] : managed.lastSentMessageIds ?? [] },
         ...(snapshot ? { delegationInput: { ...snapshot, submittedAt: Date.now(), baseMessageId: child.messages.at(-1)?.id } } : {}) })
+      const seedText = savedSeed?.content ?? seed
+      this.durableRuntime.commands.recordUserInputAdmission({ workspaceRootPath: child.workspace.rootPath,
+        sessionId: child.id, messageId: seedId, content: seedText, createdAt: savedSeed?.timestamp ?? child.messages.at(-1)!.timestamp,
+        attachments: storedAttachments, options: { skillSlugs }, inputSource: (savedSeed ?? child.messages.at(-1))?.inputSource })
       this.persistSession(child)
       await this.flushSession(child.id)
-      const turn = this.submitInput(child.id, { text: seed, options: { skillSlugs: [...selection.skills, ...selection.invalidSkills] },
+      const turn = this.submitInput(child.id, { text: seedText, options: { skillSlugs }, attachments, storedAttachments,
         replay: { messageId: seedId } }, { kind: 'runtime_continuation', reason: 'context_handoff', inputMessageIds: original ? [original.id] : managed.lastSentMessageIds ?? [] })
       void turn.finished.catch(error => sessionLog.warn('Successor execution failed after saved admission:', error))
       await turn.accepted
       if (this.sessions.get(managed.id) !== managed || this.sessions.get(managed.id)?.contextHandoff?.phase === 'cancelled' || managed.runtime.stopRequested) await this.cancelProcessing(child.id, true)
-      else {
-        await this.updateContextHandoff(managed, { ...managed.contextHandoff!, phase: 'complete' })
-        this.execution.clearQueue(managed.id)
-      }
+      else await completeHandoff(forwardedIds)
 
     } catch (error) {
       if (managed.contextHandoff && managed.contextHandoff.phase !== 'cancelled') {
         await this.updateContextHandoff(managed, { ...managed.contextHandoff, phase: 'failed', error: error instanceof Error ? error.message : String(error) })
       }
       sessionLog.error('Context handoff successor failed', error)
-    } finally { this.handoffStarts.delete(managed.id) }
+    } finally {
+      this.handoffStarts.delete(managed.id)
+      if (managed.contextHandoff?.phase === 'failed') this.execution.resumeQueue(managed.id)
+    }
   }
 
   /**
@@ -5611,6 +5644,9 @@ export class SessionManager implements ISessionManager {
    * 4. fallback: no connection configured
    */
   private async getOrCreateAgent(managed: ManagedSession): Promise<AgentInstance> {
+    if (managed.llmConnection && !getLlmConnection(managed.llmConnection)) {
+      throw new Error('This Session’s model connection is unavailable. Select an available connection to continue.')
+    }
     await this.tryRefreshAgentRuntime(managed, 'send-path refresh')
     const driver = await this.execution.ensureDriver(managed.id, async () => {
       try { await this.buildSessionAgent(managed) }
@@ -6385,6 +6421,10 @@ initialSources: {
       // Publish ask_user questions to the renderer. The agent's tool handler is
       // blocked on the matching promise; the renderer answers over
       // sessions:respondToAskUser, which routes back through respondToAskUser().
+      backend.onAskUserSettled = requestId => {
+        this.pendingAskUserRequests.delete(requestId)
+        this.resolveInputRequest(managed.id, requestId)
+      }
       backend.onAskUserRequest = (requestId: string, questions: import('@phaneris/session-tools-core').AskUserQuestion[]) => {
         sessionLog.info(`Ask-user request for session ${managed.id}: ${requestId} (${questions.length} question(s))`)
         this.pendingAskUserRequests.set(requestId, { sessionId: managed.id })
@@ -8347,6 +8387,7 @@ initialSources: {
     this.clearAdminRememberApprovalsForSession(sessionId)
     this.clearPendingPermissionRequestsForSession(sessionId)
     this.clearPendingAskUserRequestsForSession(sessionId)
+    this.clearInputRequests(sessionId)
 
     // Cancel queued snapshots and let an already-started atomic write finish
     // before removing its directory.
@@ -8432,12 +8473,12 @@ initialSources: {
   }
 
   submitInput(sessionId: string, input: SessionInputIntent, origin: InputOrigin): InputTurn {
-    const receipt = Promise.withResolvers<{ accepted: true; messageId: string }>()
-    let accepted = false
-    const finished = this.runInputSubmission(sessionId, input, origin, messageId => {
+    const receipt = Promise.withResolvers<Awaited<InputTurn['accepted']>>()
+    let accepted: Awaited<InputTurn['accepted']> | undefined
+    const finished = this.runInputSubmission(sessionId, input, origin, (messageId, ownerSessionId) => {
       if (accepted) return
-      accepted = true
-      receipt.resolve({ accepted: true, messageId })
+      accepted = { accepted: true, messageId, ...(ownerSessionId && ownerSessionId !== sessionId ? { sessionId: ownerSessionId } : {}) }
+      receipt.resolve(accepted)
     })
     // Every turn owns both promises even when its caller only needs one wait point.
     void receipt.promise.catch(() => {})
@@ -8446,10 +8487,13 @@ initialSources: {
     }, error => {
       if (!accepted) { receipt.reject(error); return }
       sessionLog.error('Accepted input failed during execution:', error)
-      if (origin.callerClientId) {
-        this.eventSink?.(RPC_CHANNELS.sessions.EVENT, { to: 'client', clientId: origin.callerClientId },
-          { type: 'error', sessionId, error: error instanceof Error ? error.message : 'Unknown error' })
-        this.eventSink?.(RPC_CHANNELS.sessions.EVENT, { to: 'client', clientId: origin.callerClientId }, { type: 'complete', sessionId })
+      if (origin.kind === 'direct_user') {
+        const owner = this.sessions.get(accepted.sessionId ?? sessionId)
+        if (owner) this.sendEvent({ type: 'typed_error', sessionId: owner.id, deliveryOnly: true, retryInputId: accepted.messageId,
+          error: { code: 'unknown_error', title: 'Saved message could not start',
+            message: error instanceof Error ? error.message : String(error),
+            actions: [{ key: 'r', label: 'Retry', action: 'retry' }], canRetry: true },
+        }, owner.workspace.id)
       }
     })
     return { accepted: receipt.promise, finished }
@@ -8468,8 +8512,18 @@ initialSources: {
     await turn.finished
   }
 
-  private async runInputSubmission(sessionId: string, input: SessionInputIntent, origin: InputOrigin, onAck: (messageId: string) => void): Promise<void> {
-    const { text: message, attachments, storedAttachments, options, messageId: admissionMessageId } = input
+  private async runInputSubmission(sessionId: string, input: SessionInputIntent, origin: InputOrigin, onAck: (messageId: string, ownerSessionId?: string) => void): Promise<void> {
+    const { text: message, attachments, storedAttachments, options } = input
+    const clientInputId = origin.kind === 'direct_user' ? input.clientInputId ?? options?.clientInputId : undefined
+    const admissionMessageId = input.messageId ?? (clientInputId && 'client-input:' + createHash('sha256')
+      .update(canonicalJson([sessionId, origin.kind, origin.kind === 'direct_user' ? origin.channel : null, clientInputId])).digest('hex'))
+    const fingerprint = clientInputId ? createHash('sha256').update(canonicalJson({
+      message, skills: options?.skillSlugs, thinking: options?.thinkingLevel, hidden: options?.hidden,
+      attachments: (attachments?.length ? attachments : storedAttachments)?.map(attachment => [
+        attachment.name, attachment.type, attachment.mimeType, attachment.size,
+        'path' in attachment ? attachment.base64 ?? attachment.text ?? attachment.path : attachment.storedPath,
+      ]),
+    })).digest('hex') : undefined
     const existingMessageId = input.replay?.messageId, _isAuthRetry = input.replay?.authRetry
     const { callerClientId, ...attributedSource } = origin
     const rpcContext = { callerClientId }
@@ -8486,7 +8540,10 @@ initialSources: {
           coordinator?.complete({ sessionId: managed.id, workspaceId: managed.workspace.id, inputMessageIds: [input.delegationRefresh.originalInputId], reason: 'interrupted' })
         }
       }
-      if (managed?.sessionKind === 'resident_assistant' && !managed.messages.some(input => input.id === existingMessageId && input.inputSource?.kind === 'runtime_continuation')) this.residentService(managed.workspace).context(managed.id).cancelRefresh()
+      if (managed?.sessionKind === 'resident_assistant' && !managed.messages.some(input => input.id === existingMessageId && input.inputSource?.kind === 'runtime_continuation')) {
+        try { this.residentService(managed.workspace).context(managed.id).cancelRefresh() }
+        catch (error) { sessionLog.warn('Assistant context refresh could not be cancelled:', error) }
+      }
       if (managed?.sessionKind === 'resident_assistant' && managed.runtime.isProcessing
         && managed.messages.some(input => managed.lastSentMessageIds?.includes(input.id) && (input.inputSource?.kind === 'memory_maintenance'
           || input.inputSource?.kind === 'runtime_continuation' && input.inputSource.reason === 'memory_refresh'))) await this.cancelProcessing(sessionId, true)
@@ -8495,9 +8552,9 @@ initialSources: {
         attachments,
         storedAttachments,
         options,
-        onAccepted: messageId => {
+        onAccepted: (messageId, ownerSessionId) => {
           receipted = true
-          onAck(messageId)
+          onAck(messageId, ownerSessionId)
           if (origin.kind === 'direct_user' && managed && !managed.sessionKind && !existingMessageId && !_isAuthRetry && !options?.hidden) {
             this.residentServices.get(managed.workspace.id)?.delegation?.directUserInput(managed.handoffRootSessionId ?? managed.id)
             this.retireQueuedWorkerInputs(managed, undefined, 'A later direct user input superseded this staged management continuation')
@@ -8506,20 +8563,22 @@ initialSources: {
         },
         rpcContext,
         messageId: admissionMessageId,
+        fingerprint,
         inputSource,
-        replay: { messageId: existingMessageId, authRetry: _isAuthRetry }
+        replay: { messageId: existingMessageId, authRetry: _isAuthRetry, userRetry: input.replay?.userRetry }
       }))
     } finally { this.residentForegroundAdmissions.delete(sessionId) }
-    if (!receipted && admitted?.receipt) onAck(admitted.receipt.messageId)
+    if (!receipted && admitted?.receipt) onAck(admitted.receipt.messageId, admitted.receipt.sessionId)
     await admitted?.finished
   }
 
   private async admitSessionInput(sessionId: string, request: Omit<SessionInputIntent, 'replay'> & {
-    replay?: { messageId?: string; authRetry?: boolean }
-    onAccepted?: (messageId: string) => void
+    replay?: { messageId?: string; authRetry?: boolean; userRetry?: boolean }
+    onAccepted?: (messageId: string, ownerSessionId?: string) => void
     rpcContext?: { callerClientId?: string }
     inputSource?: Message['inputSource']
-  }): Promise<{ finished?: Promise<void>; receipt?: { messageId: string; delivery: 'delivered' | 'queued'; targetBusy: boolean } } | void> {
+    fingerprint?: string
+  }): Promise<{ finished?: Promise<void>; receipt?: { messageId: string; sessionId?: string; delivery: 'delivered' | 'queued'; targetBusy: boolean } } | void> {
     let { text: message, attachments, storedAttachments, options, messageId: admissionMessageId, inputSource } = request
     const { onAccepted: onAck, rpcContext } = request
     let existingMessageId = request.replay?.messageId
@@ -8528,19 +8587,24 @@ initialSources: {
     if (!managed) {
       throw new Error(`Session ${sessionId} not found`)
     }
-    const successorId = managed.contextHandoff?.phase === 'complete' ? managed.contextHandoff.childSessionId : undefined
-    if (successorId) {
+    const handoff = managed.contextHandoff
+    const successorId = handoff?.phase === 'complete' && !request.replay?.userRetry ? handoff.childSessionId : undefined
+    const successor = successorId ? this.sessions.get(successorId) : undefined
+    if (successorId && (!successor || successorId === sessionId || successor.workspace.id !== managed.workspace.id || successor.handoffFromSessionId !== sessionId)) {
+      await this.updateContextHandoff(managed, { ...handoff!, phase: 'failed', childSessionId: undefined,
+        error: 'The successor Session is unavailable. New input can continue here.' })
+    } else if (successorId) {
       // The task continues in the successor, and the message travels verbatim.
       // The parent's composer still gets a confirmation: the user typed into the
       // thread they can see, so the optimistic bubble must not stay pending. This
       // echo is renderer-only — the parent's transcript stays frozen at the
       // handoff point, because the message now belongs to the successor.
-      return this.execution.admission(successorId, () => this.admitSessionInput(successorId, {
+      const forwarded = await this.execution.admission(successorId, () => this.admitSessionInput(successorId, {
         text: message,
         attachments,
         storedAttachments,
         options,
-        onAccepted: (messageId) => {
+        onAccepted: (messageId, ownerSessionId = successorId) => {
           this.sendEvent({
             type: 'user_message',
             sessionId,
@@ -8554,17 +8618,22 @@ initialSources: {
               skillSlugs: options?.skillSlugs,
             },
             status: 'accepted',
+            receptionOnly: true,
             optimisticMessageId: options?.optimisticMessageId,
           }, managed.workspace.id)
-          onAck?.(messageId)
+          onAck?.(messageId, ownerSessionId)
         },
         rpcContext,
         messageId: admissionMessageId,
+        fingerprint: request.fingerprint,
         inputSource
       }))
+      return forwarded?.receipt ? { ...forwarded, receipt: { ...forwarded.receipt, sessionId: forwarded.receipt.sessionId ?? successorId } } : forwarded
     }
     this.setLastMessageClientId(sessionId, rpcContext?.callerClientId)
     const savedInput = existingMessageId ? managed.messages.find(input => input.id === existingMessageId) : undefined
+    if (request.replay?.userRetry && (savedInput?.isQueued || managed.runtime.isProcessing && managed.lastSentMessageIds?.includes(existingMessageId!)))
+      throw new Error('This input is already queued or running')
     if (savedInput?.inputSource?.kind === 'runtime_continuation' && savedInput.inputSource.reason === 'worker_control') {
       if (savedInput.inputReception?.disposition === 'rejected') throw new Error('This queued Worker revision was superseded')
       const rootId = managed.handoffRootSessionId ?? managed.id
@@ -8578,7 +8647,7 @@ initialSources: {
     // duplicate that arrives from a legacy renderer still running the client-side
     // auto_retry. The first matching caller wins (server timer or legacy RPC,
     // whichever arrives first), subsequent matching calls within the deadline drop.
-    const activationRetry = managed.autoRetryPending && Date.now() < managed.autoRetryPending.deadlineMs
+    const activationRetry = (inputSource?.kind !== 'direct_user' || inputSource.channel === 'legacy') && managed.autoRetryPending && Date.now() < managed.autoRetryPending.deadlineMs
       && (message === managed.autoRetryPending.content || message === managed.autoRetryPending.retryContent)
       ? managed.autoRetryPending : undefined
     if (activationRetry) {
@@ -8589,11 +8658,6 @@ initialSources: {
       options = { ...activationRetry.options, hidden: true }
       inputSource = { kind: 'runtime_continuation', reason: 'source_activation', inputMessageIds: activationRetry.originalInputIds ?? [] }
     }
-
-    // Clear any pending plan execution state when a new user message is sent.
-    // This acts as a safety valve - if the user moves on, we don't want to
-    // auto-execute an old plan later.
-    await this.clearPendingPlanExecution(sessionId)
 
     // Ensure messages are loaded before we try to add new ones
     await this.ensureMessagesLoaded(managed)
@@ -8608,14 +8672,23 @@ initialSources: {
     if (admissionMessageId) {
       const previous = this.durableRuntime.queries.inputAdmission(managed.workspace.rootPath, sessionId, admissionMessageId)
       if (previous) {
-        if (previous.content !== message) throw new Error('Delivery identity was reused with different message content')
-        const original = managed.messages.find(input => input.id === admissionMessageId)
+        if (previous.content !== message || previous.fingerprint !== request.fingerprint) throw new Error('Delivery identity was reused with different input')
+        let original = managed.messages.find(input => input.id === admissionMessageId)
+        if (!original && request.fingerprint && !previous.deliveryObserved) {
+          // The ledger may have won a race with the JSONL flush on the first
+          // attempt. Recover exactly that input under the same identity.
+          original = { id: admissionMessageId, role: 'user', content: message, timestamp: this.monotonic(),
+            projectScope: admittedProjectScope, attachments: previous.attachments as StoredAttachment[] | undefined,
+            badges: options?.badges, skillSlugs: options?.skillSlugs, inputSource, hidden: options?.hidden,
+            inputReception: { disposition: 'saved' } }
+          managed.messages.push(original)
+        }
         if (!original) throw new Error('Admitted delivery requires input recovery before its receipt can be returned')
         this.persistSession(managed)
         await this.flushSession(managed.id)
         const queued = original.isQueued === true
         const starting = managed.runtime.isProcessing && managed.lastSentMessageIds?.includes(admissionMessageId)
-        if (previous.deliveryObserved || queued || starting) {
+        if (previous.deliveryObserved || queued || starting || original.inputReception?.disposition === 'rejected' || original.inputReception?.disposition === 'unknown') {
           return { receipt: { messageId: admissionMessageId, delivery: queued ? 'queued' : 'delivered', targetBusy: managed.runtime.isProcessing } }
         }
         // A prior flush failed before dispatch. Reuse that input rather than
@@ -8624,13 +8697,28 @@ initialSources: {
       }
     }
 
+    if (!existingMessageId && inputSource?.kind === 'direct_user') await this.clearPendingPlanExecution(sessionId)
+
     // A real late T2 can restore the durable checkpoint after a stop parked the
     // foreground slot. Recover historical accounting without acquiring foreground ownership.
     this.execution.refreshRecovery(sessionId)
 
+    if (inputSource?.kind === 'direct_user' && inputSource.channel === 'messaging' && attachments?.length && !storedAttachments?.length && !existingMessageId) {
+      const directory = getSessionAttachmentsPath(managed.workspace.rootPath, sessionId)
+      await mkdir(directory, { recursive: true })
+      storedAttachments = await Promise.all(attachments.map(async attachment => {
+        const id = randomUUID()
+        const storedPath = join(directory, id + extname(attachment.name).replace(/[^.a-zA-Z0-9]/g, ''))
+        // The gateway supplies the path obtained from its authenticated adapter.
+        await copyFile(attachment.path, storedPath)
+        return { id, storedPath, name: attachment.name, type: attachment.type, mimeType: attachment.mimeType, size: attachment.size }
+      }))
+      attachments = attachments.map((attachment, index) => ({ ...attachment, storedPath: storedAttachments![index]!.storedPath }))
+    }
+
     // Claim only after admission succeeds, so a rejected attempt cannot consume
     // the dedup slot and silently discard a subsequent automatic resend.
-    if (claimAutoRetryPending(managed, message) === 'drop') {
+    if ((inputSource?.kind !== 'direct_user' || inputSource.channel === 'legacy') && claimAutoRetryPending(managed, message) === 'drop') {
       sessionLog.info(`sendMessage: dropped duplicate source-activation retry for ${sessionId}`)
       return
     }
@@ -8655,7 +8743,7 @@ initialSources: {
       // During a handoff the turn is the handoff's, not the user's: queue so the
       // message is forwarded to the successor instead of interrupting generation.
       const behavior = managed.contextHandoff && CONTEXT_HANDOFF_ACTIVE_PHASES[managed.contextHandoff.phase]
-        ? 'queue' : managed.sessionKind === 'resident_assistant' || inputSource?.kind === 'runtime_continuation' && inputSource.reason === 'worker_control'
+        ? 'queue' : this.getPendingInputRequests(sessionId).length > 0 || managed.sessionKind === 'resident_assistant' || inputSource?.kind === 'runtime_continuation' && inputSource.reason === 'worker_control'
           ? 'queue' : connection ? resolveMidStreamBehavior(connection) : 'steer'
 
       const agent = managed.runtime.agent
@@ -8684,7 +8772,7 @@ initialSources: {
         managed.messages.push(userMessage)
         this.durableRuntime.commands.recordUserInputAdmission({ workspaceRootPath: managed.workspace.rootPath,
           sessionId, messageId: userMessage.id, content: userMessage.content, createdAt: userMessage.timestamp,
-          attachments: storedAttachments, options, inputSource: userMessage.inputSource })
+          attachments: storedAttachments, options, inputSource: userMessage.inputSource, fingerprint: request.fingerprint })
       }
 
       // Admit the original input before either delivery path can reach the model.
@@ -8710,16 +8798,6 @@ initialSources: {
       // own complete answer was cut off.
       const delivery = resolveMidStreamDeliveryOutcome(attemptedSteer ? 'steer' : 'queue', steered)
 
-      // Emit to UI — 'accepted' iff a steer succeeded; 'queued' otherwise
-      // (covers both queue-direct and queue-after-abort paths).
-      this.sendEvent({
-        type: 'user_message',
-        sessionId,
-        message: userMessage,
-        status: delivery.shouldQueue && !deliveryUnknown ? 'queued' : 'accepted',
-        optimisticMessageId: options?.optimisticMessageId
-      }, managed.workspace.id)
-
       if (deliveryUnknown) {
         this.sendEvent({ type: 'info', sessionId, message: 'SDK input acknowledgement is unavailable. The original input is saved; review the turn before retrying.', level: 'warning' }, managed.workspace.id)
       } else if (delivery.shouldQueue) {
@@ -8743,9 +8821,20 @@ initialSources: {
       // before we tell the renderer "accepted" — `persistSession` only
       // enqueues with a 500ms debounce. (#616 reliability fix.)
       await this.flushSession(managed.id)
+      // Stop can hold this input while the admission flush is in progress.
+      const queued = userMessage.isQueued === true
+      this.sendEvent({
+        type: 'user_message',
+        sessionId,
+        message: userMessage,
+        status: queued ? 'queued' : 'accepted',
+        receptionOnly: userMessage.inputReception?.disposition === 'rejected',
+        optimisticMessageId: options?.optimisticMessageId,
+      }, managed.workspace.id)
+
       onAck?.(userMessage.id)
-      if (delivery.shouldQueue && !deliveryUnknown && !managed.runtime.isProcessing) void this.processNextQueuedMessage(sessionId)
-      return { receipt: { messageId: userMessage.id, delivery: delivery.shouldQueue ? 'queued' : 'delivered', targetBusy: true } }
+      if (queued && !managed.runtime.isProcessing) void this.processNextQueuedMessage(sessionId)
+      return { receipt: { messageId: userMessage.id, delivery: queued ? 'queued' : 'delivered', targetBusy: managed.runtime.isProcessing } }
     }
 
     // Add user message with stored attachments for persistence
@@ -8757,8 +8846,13 @@ initialSources: {
       if (!userMessage) {
         throw new Error(`Existing message ${existingMessageId} not found`)
       }
+      if (request.replay?.userRetry) {
+        userMessage.inputReception = { disposition: 'saved' }
+        this.persistSession(managed)
+      }
       await this.flushSession(managed.id)
       onAck?.(userMessage.id)
+      if (request.replay?.userRetry) this.sendEvent({ type: 'user_message', sessionId, message: userMessage, status: 'processing' }, managed.workspace.id)
     } else {
       // Create new message
       userMessage = {
@@ -8779,7 +8873,7 @@ initialSources: {
       managed.messages.push(userMessage)
       this.durableRuntime.commands.recordUserInputAdmission({ workspaceRootPath: managed.workspace.rootPath,
         sessionId, messageId: userMessage.id, content: userMessage.content, createdAt: userMessage.timestamp,
-        attachments: storedAttachments, options, inputSource: userMessage.inputSource })
+        attachments: storedAttachments, options, inputSource: userMessage.inputSource, fingerprint: request.fingerprint })
 
       // Update lastMessageRole for badge display. Skip for hidden messages so the
       // session-list preview isn't briefly driven by an invisible system nudge.
@@ -8825,8 +8919,7 @@ initialSources: {
         managed.autoTitle = initialTitle
         this.broadcastPlanningChanged(managed.workspace.id)
         this.persistSession(managed)
-        // Flush immediately so disk is authoritative before notifying renderer
-        await this.flushSession(managed.id)
+        void this.flushSession(managed.id).catch(error => sessionLog.warn('Could not flush the generated title:', error))
         this.sendEvent({
           type: 'title_generated',
           sessionId,
@@ -9067,7 +9160,7 @@ initialSources: {
       }
 
       sendSpan.mark('chat.starting')
-      const durableRunOperationId = `run_${userMessage.id}_${myGeneration}`
+      const durableRunOperationId = `run_${userMessage.id}_${randomUUID()}`
       this.execution.accept(handle, { operationId: durableRunOperationId,
         turnId: userMessage.id, userMessageId: userMessage.id, userMessage: userMessage.content,
         ...(userMessage.inputSource?.kind === 'resident_event' || userMessage.inputSource?.kind === 'memory_maintenance' ? { kind: 'system' as const } : {}) })
@@ -9295,7 +9388,10 @@ initialSources: {
   async cancelProcessing(sessionId: string, silent = false): Promise<void> {
     for (const request of this.imageRequests.get(sessionId) ?? []) request.abort()
     const managed = this.sessions.get(sessionId)
-    if (!silent && managed?.sessionKind === 'resident_assistant') this.residentService(managed.workspace).context(managed.id).cancelRefresh()
+    if (!silent && managed?.sessionKind === 'resident_assistant') {
+      try { this.residentService(managed.workspace).context(managed.id).cancelRefresh() }
+      catch (error) { sessionLog.warn('Assistant context refresh could not be cancelled:', error) }
+    }
     if (managed?.autoRetryPending && !managed.autoRetryPending.committed) {
       const pending = managed.autoRetryPending
       if (managed.autoRetryTimer) clearTimeout(managed.autoRetryTimer)
@@ -9303,7 +9399,8 @@ initialSources: {
       if (!managed.runtime.isProcessing) this.interruptSourceContinuation(managed, pending.originalInputIds)
     }
     if (managed?.contextHandoff?.phase === 'complete' && managed.contextHandoff.childSessionId) {
-      return this.cancelProcessing(managed.contextHandoff.childSessionId, silent)
+      const target = this.sessions.get(managed.contextHandoff.childSessionId)
+      if (target?.handoffFromSessionId === managed.id && target.workspace.id === managed.workspace.id) return this.cancelProcessing(target.id, silent)
     }
     if (managed?.contextHandoff && CONTEXT_HANDOFF_ACTIVE_PHASES[managed.contextHandoff.phase]) {
       await this.updateContextHandoff(managed, { ...managed.contextHandoff, phase: 'cancelled' })
@@ -9315,10 +9412,9 @@ initialSources: {
     sessionLog.info('Cancelling processing for session:', sessionId, silent ? '(silent)' : '')
 
     // Collect queued message text for input restoration before clearing
-    const queuedTexts = managed.runtime.messageQueue.map(q => q.message)
+    const queuedTexts = managed.runtime.messageQueue.filter(q => !q.messageId).map(q => q.message)
 
-    // Collect queued message IDs so we can remove them from the messages array
-    // (they were added when sendMessage was called during processing)
+    // Keep saved queue entries as individually retryable inputs.
     const queuedMessageIds = new Set(
       managed.runtime.messageQueue.map(q => q.messageId).filter((id): id is string => !!id)
     )
@@ -9326,13 +9422,17 @@ initialSources: {
     // Clear queue - user explicitly stopped, don't process queued messages
     this.execution.clearQueue(managed.id)
 
-    // Remove queued user messages from the persisted messages array
-    if (queuedMessageIds.size > 0) {
-      managed.messages = managed.messages.filter(m => !queuedMessageIds.has(m.id))
+    for (const input of managed.messages) {
+      if (!queuedMessageIds.has(input.id)) continue
+      input.isQueued = false
+      input.inputReception = { disposition: 'rejected', reason: 'stopped_before_delivery' }
+      this.sendEvent({ type: 'user_message', sessionId, message: input, status: 'accepted', receptionOnly: true }, managed.workspace.id)
     }
+    if (queuedMessageIds.size) this.persistSession(managed)
 
-    // Signal intent to stop - let the event loop drain remaining events before clearing isProcessing
-    // This prevents losing in-flight messages after soft interrupt
+    const stoppedInput = silent ? undefined : managed.messages.findLast(input =>
+      input.role === 'user' && !input.hidden && isDirectUserSource(input.inputSource) && managed.lastSentMessageIds?.includes(input.id))
+    // Let the event loop drain remaining events after requesting the stop.
     this.execution.requestStop(managed.id, AbortReason.UserStop)
     managed.preTurnDecisionAbort?.abort()
     managed.thinkingTrace = undefined
@@ -9349,8 +9449,10 @@ initialSources: {
         role: 'info',
         content: 'Response interrupted',
         timestamp: this.monotonic(),
+        retryInputId: stoppedInput?.id,
       }
       managed.messages.push(interruptedMessage)
+      this.persistSession(managed)
       this.sendEvent({
         type: 'interrupted',
         sessionId,
@@ -9368,7 +9470,8 @@ initialSources: {
       }, managed.workspace.id)
     }
 
-    // Host owns the cancellation deadline and durable settlement.
+    // Request Stop before the flush, then persist the exact held messages before acknowledging it.
+    if (queuedMessageIds.size) await this.flushSession(managed.id)
   }
 
   /**
@@ -9755,9 +9858,12 @@ initialSources: {
     }
 
     // Host schedules this adapter after convergence; re-enter ordinary admission.
-    return this.submitInput(sessionId, { text: next.message, attachments: next.attachments, storedAttachments: next.storedAttachments,
+    return Promise.resolve().then(() => this.submitInput(sessionId, { text: next.message,
+      attachments: next.attachments ?? next.storedAttachments?.map(file => {
+        return this.readSavedInputAttachment(managed, file)
+      }), storedAttachments: next.storedAttachments,
       options: next.options, ...(next.messageId ? { replay: { messageId: next.messageId } } : {}) },
-      { kind: 'runtime_continuation', reason: 'decision', inputMessageIds: next.messageId ? [next.messageId] : [] }).finished.catch(err => {
+      { kind: 'runtime_continuation', reason: 'decision', inputMessageIds: next.messageId ? [next.messageId] : [] }).finished).catch(err => {
         sessionLog.error('replay failed', {
           sessionId,
           messageId: next.messageId,
@@ -9770,6 +9876,8 @@ initialSources: {
         this.sendEvent({
           type: 'typed_error',
           sessionId,
+          retryInputId: next.messageId,
+          deliveryOnly: true,
           error: {
             code: 'queued_message_replay_failed',
             title: 'Queued message could not be sent',
@@ -9779,8 +9887,55 @@ initialSources: {
             originalError: err instanceof Error ? err.message : String(err),
           },
         }, managed.workspace.id)
+        for (const entry of entries) {
+          const input = managed.messages.find(message => message.id === entry.messageId)
+          if (!input) continue
+          input.inputReception = { disposition: 'rejected', reason: 'queue_delivery_failed' }
+          this.sendEvent({ type: 'user_message', sessionId, message: input, status: 'accepted', receptionOnly: true }, managed.workspace.id)
+        }
+        this.persistSession(managed)
+        this.execution.resumeQueue(sessionId)
         // Admission failure does not grant ownership of any newer foreground run.
       })
+  }
+
+  private readSavedInputAttachment(managed: ManagedSession, file: StoredAttachment): FileAttachment {
+    const owners = new Set([managed.id])
+    for (let previousId = managed.handoffFromSessionId; previousId && !owners.has(previousId); ) {
+      const previous = this.sessions.get(previousId)
+      if (!previous || previous.workspace.id !== managed.workspace.id) break
+      owners.add(previousId)
+      previousId = previous.handoffFromSessionId
+    }
+    const path = existsSync(file.storedPath) ? realpathSync(file.storedPath) : null
+    const belongsToInputSession = path && [...owners].some(sessionId => {
+      const directory = getSessionAttachmentsPath(managed.workspace.rootPath, sessionId)
+      return existsSync(directory) && isPathWithin(realpathSync(directory), path)
+    })
+    if (!path || !belongsToInputSession) throw new Error(`Attachment is unavailable: ${file.name}`)
+    if (file.markdownPath && (!existsSync(file.markdownPath) || !isPathWithin(dirname(path), realpathSync(file.markdownPath))))
+      throw new Error(`Converted attachment is unavailable: ${file.name}`)
+    const attachment = readFileAttachment(path)
+    if (!attachment) throw new Error(`Attachment is unavailable: ${file.name}`)
+    return { ...attachment, ...file, path }
+  }
+
+  async retrySavedInput(sessionId: string, inputId: string): Promise<void> {
+    const managed = this.sessions.get(sessionId)
+    if (!managed) throw new Error('Session not found')
+    await this.ensureMessagesLoaded(managed)
+    const input = managed.messages.find(message => message.id === inputId && message.role === 'user' && !message.hidden && isDirectUserSource(message.inputSource))
+    if (!input || input.isQueued || (managed.runtime.isProcessing && managed.lastSentMessageIds?.includes(input.id))) throw new Error('This input is unavailable or is already running')
+    const saved = this.durableRuntime.queries.inputAdmission(managed.workspace.rootPath, sessionId, input.id)
+    const storedAttachments = input.attachments ?? (saved?.attachments as StoredAttachment[] | undefined)
+    const attachments = storedAttachments?.map(file => this.readSavedInputAttachment(managed, file))
+    const options = saved?.options as SendMessageOptions | undefined
+    const text = saved?.deliveryObserved
+      ? `${input.content}\n\n<system-reminder>Resume this original request. Check existing outputs and receipts before continuing. Do not repeat completed effects or effects with an unknown outcome.</system-reminder>`
+      : input.content
+    await this.submitInput(sessionId, { text, attachments, storedAttachments, options: {
+      ...options, optimisticMessageId: undefined, clientInputId: undefined, skillSlugs: options?.skillSlugs ?? input.skillSlugs,
+    }, replay: { messageId: input.id, userRetry: true } }, { kind: 'direct_user', channel: 'host' }).accepted
   }
 
   async killShell(sessionId: string, shellId: string): Promise<{ success: boolean; error?: string }> {
@@ -9987,6 +10142,7 @@ initialSources: {
     const managed = this.sessions.get(sessionId)
     if (managed?.runtime.agent) {
       this.pendingPermissionRequests.delete(requestId)
+      this.resolveInputRequest(sessionId, requestId)
 
       if (requestMeta.type === 'admin_approval') {
         const brokerResult = this.privilegedExecutionBroker.resolveApproval(requestId, allowed, {
@@ -10008,6 +10164,8 @@ initialSources: {
       }
       return delivered
     } else {
+      this.pendingPermissionRequests.delete(requestId)
+      this.resolveInputRequest(sessionId, requestId)
       sessionLog.warn(`Cannot respond to permission - no agent for session ${sessionId}`)
       return false
     }
@@ -10035,6 +10193,7 @@ initialSources: {
       return false
     }
     this.pendingAskUserRequests.delete(requestId)
+    this.resolveInputRequest(sessionId, requestId)
 
     const managed = this.sessions.get(sessionId)
     if (!managed?.runtime.agent) {
@@ -10061,6 +10220,7 @@ initialSources: {
     if (managed?.pendingAuthRequest && managed.pendingAuthRequest.requestId === requestId) {
       sessionLog.info(`Credential response (unified flow) for ${requestId}: cancelled=${response.cancelled}`)
       await this.handleCredentialInput(sessionId, requestId, response)
+      this.resolveInputRequest(sessionId, requestId)
       return true
     }
 
@@ -11716,12 +11876,15 @@ initialSources: {
           errorDetails: event.error.details,
           errorOriginal: event.error.originalError,
           errorCanRetry: event.error.canRetry,
+          errorActions: event.error.actions,
+          retryInputId: managed.lastSentMessageIds?.[0],
         }
         managed.messages.push(typedErrorMessage)
         // Send typed_error event with full structure for renderer to handle
         this.sendEvent({
           type: 'typed_error',
           sessionId,
+          retryInputId: typedErrorMessage.retryInputId,
           error: {
             code: event.error.code,
             title: event.error.title,
@@ -12093,10 +12256,33 @@ initialSources: {
     }
   }
 
+  getPendingInputRequests(sessionId: string): import('@phaneris/shared/protocol').PendingInputRequest[] {
+    return [...this.pendingInputRequests.values()].filter(event => event.sessionId === sessionId)
+  }
+
+  private resolveInputRequest(sessionId: string, requestId: string): void {
+    const pending = this.pendingInputRequests.get(requestId)
+    if (pending?.sessionId !== sessionId) return
+    this.pendingInputRequests.delete(requestId)
+    this.sendEvent({ type: 'input_request_resolved', sessionId, requestId }, this.sessions.get(sessionId)?.workspace.id)
+  }
+
+  private clearInputRequests(sessionId: string): void {
+    for (const event of this.getPendingInputRequests(sessionId)) this.resolveInputRequest(sessionId, event.request.requestId)
+  }
+
   private sendEvent(event: SessionEvent, workspaceId?: string): void {
     const owner = this.sessions.get(event.sessionId)
     if (event.type !== 'user_message' && event.type !== 'session_deleted'
       && owner?.messages.some(message => owner.lastSentMessageIds?.includes(message.id) && message.inputSource?.kind === 'memory_maintenance')) return
+    if (event.type === 'permission_request' || event.type === 'ask_user_request' || event.type === 'credential_request') {
+      this.pendingInputRequests.set(event.request.requestId, event)
+    }
+    if (event.type === 'complete' || event.type === 'interrupted') {
+      this.clearPendingPermissionRequestsForSession(event.sessionId)
+      this.clearPendingAskUserRequestsForSession(event.sessionId)
+      this.clearInputRequests(event.sessionId)
+    }
     if (!this.eventSink) {
       sessionLog.warn('Cannot send event - no event sink')
       return
@@ -12673,6 +12859,7 @@ resources: {
 
     this.pendingPermissionRequests.clear()
     this.pendingAskUserRequests.clear()
+    this.pendingInputRequests.clear()
     this.adminRememberApprovals.clear()
 
     // Clean up session-scoped tool callbacks for all sessions

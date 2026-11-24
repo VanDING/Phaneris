@@ -664,7 +664,7 @@ export class DurableRuntimeCoordinator {
   recordUserInputAdmission(input: {
     workspaceRootPath: string; sessionId: string; messageId: string; content: string;
     // Actor policy belongs to Host; the kernel retains its opaque product metadata.
-    createdAt: number; attachments?: unknown; options?: unknown; inputSource?: unknown;
+    createdAt: number; attachments?: unknown; options?: unknown; inputSource?: unknown; fingerprint?: string;
   }): number {
     return this.storeFor(input.workspaceRootPath).appendEvents([{
       eventId: `input:${input.messageId}:admitted`, operationId: `input:${input.messageId}`,
@@ -672,11 +672,12 @@ export class DurableRuntimeCoordinator {
       schemaVersion: 1, modelVisible: false, partial: false,
       payload: { messageId: input.messageId, content: input.content,
         attachments: input.attachments ?? [], options: input.options ?? {}, deliveryTrackingVersion: 1,
+        ...(input.fingerprint ? { fingerprint: input.fingerprint } : {}),
         ...(input.inputSource ? { inputSource: input.inputSource } : {}) }, createdAt: input.createdAt,
     }])[0]!
   }
 
-  getInputAdmission(workspaceRootPath: string, sessionId: string, messageId: string): { messageId: string; content: string; deliveryObserved: boolean } | undefined {
+  getInputAdmission(workspaceRootPath: string, sessionId: string, messageId: string): { messageId: string; content: string; attachments?: unknown; options?: unknown; fingerprint?: string; deliveryObserved: boolean } | undefined {
     const store = this.storeFor(workspaceRootPath)
     const event = store.getEvent(`input:${messageId}:admitted`)
     if (event?.type !== 'user_input_admitted' || event.sessionId !== sessionId) return undefined

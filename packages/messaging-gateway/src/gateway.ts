@@ -201,6 +201,14 @@ export class MessagingGateway {
       {
         getWorkspaceConfig: this.accessDeps.getWorkspaceConfig,
         pendingStore: this.pendingStore,
+        replayPending: async (adapter, binding) => {
+          const pending = this.sessionManager.getPendingInputRequests(binding.sessionId)
+          if (!pending.length) {
+            await adapter.sendText(binding.channelId, 'No questions or approvals are pending.', { threadId: binding.threadId })
+            return
+          }
+          for (const event of pending) await this.renderer.handle(event, binding, adapter)
+        },
       },
     )
     this.planTokens = new PlanTokenRegistry()
@@ -355,12 +363,7 @@ export class MessagingGateway {
       void this.finishPendingCompactAccept(event.sessionId)
     }
 
-    // Drop stale permission prompts for this session. The agent halts while
-    // a permission is pending, so any non-permission_request event implies
-    // the prior prompt was resolved (from the desktop, an MCP allow-list,
-    // remember-window auto-approval, etc.). Without this sweep the inline
-    // keyboard stays live in Telegram and users keep tapping stale buttons,
-    // which is the visible side of #726.
+    // Only the Host can settle a prompt. Unrelated updates may arrive while it waits.
     this.sweepStalePermissions(event)
 
     const bindings = this.bindingStore.findBySession(event.sessionId)
@@ -390,27 +393,11 @@ export class MessagingGateway {
     }
   }
 
-  /**
-   * Drop entries from `permissionMessages` whose requestId differs from the
-   * event's current permission request (or all of them, for non-permission
-   * events). For each dropped entry we also fire-and-forget a `clearButtons`
-   * so Telegram won't deliver any further callbacks for the stale prompt.
-   *
-   * Same-requestId `permission_request` events are preserved so a re-render
-   * (rare but possible when the renderer retries) doesn't blow away the
-   * record we'd then need to re-create.
-   */
   private sweepStalePermissions(event: SessionEvent): void {
-    if (this.permissionMessages.size === 0) return
-
-    const eventRequestId =
-      event.type === 'permission_request'
-        ? ((event.request as { requestId?: string } | undefined)?.requestId ?? null)
-        : null
-
+    if (event.type !== 'input_request_resolved' && event.type !== 'complete' && event.type !== 'interrupted' && event.type !== 'session_deleted') return
     for (const [requestId, record] of this.permissionMessages) {
       if (record.sessionId !== event.sessionId) continue
-      if (requestId === eventRequestId) continue
+      if (event.type === 'input_request_resolved' && requestId !== event.requestId) continue
       this.permissionMessages.delete(requestId)
 
       const adapter = this.adapters.get(record.platform)
@@ -535,12 +522,6 @@ export class MessagingGateway {
     }
     this.permissionMessages.delete(requestId)
 
-    // Clear the inline keyboard before doing anything else so Telegram won't
-    // deliver further callbacks for this prompt at all.
-    if (adapter.clearButtons) {
-      await adapter.clearButtons(record.channelId, record.messageId).catch(() => {})
-    }
-
     const allowed = action === 'allow'
     const delivered = this.sessionManager.respondToPermission(
       record.sessionId,
@@ -548,6 +529,8 @@ export class MessagingGateway {
       allowed,
       false,
     )
+
+    if (adapter.clearButtons) void adapter.clearButtons(record.channelId, record.messageId).catch(() => {})
 
     this.log.info('perm response routed to session manager', {
       event: 'perm_response_routed',

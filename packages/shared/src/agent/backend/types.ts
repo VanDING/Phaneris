@@ -693,6 +693,7 @@ export interface AgentBackend {
 
   /** Called when the agent asks the user a question (publish it for the UI) */
   onAskUserRequest: AskUserRequestCallback | null;
+  onAskUserSettled?: ((requestId: string) => void) | null;
 
   /** Called when a source config changes */
   onSourceChange: SourceChangeCallback | null;

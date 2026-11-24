@@ -35,6 +35,7 @@ import { flushInputDrafts } from '@/lib/input-draft-flush'
 import { useUpdateChecker } from '@/hooks/useUpdateChecker'
 import { NavigationProvider } from '@/context/NavigationContext'
 import { navigate, routes } from './lib/navigate'
+import { useRestorePendingInputRequests } from './hooks/useRestorePendingInputRequests'
 import { attachmentFromContentRef, toDraftRef } from './lib/drafts'
 import { stripMarkdown } from './utils/text'
 import { coerceInputText } from './lib/input-text'
@@ -378,6 +379,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
   // LLM connections with authentication status (for provider selection)
   const [llmConnections, setLlmConnections] = useState<LlmConnectionWithStatus[]>([])
+  const [llmConnectionsLoaded, setLlmConnectionsLoaded] = useState(false)
   // Workspace default LLM connection (for new sessions)
   const [workspaceDefaultLlmConnection, setWorkspaceDefaultLlmConnection] = useState<string | undefined>()
   // Global default LLM connection slug (from app config)
@@ -396,6 +398,21 @@ export default function App({ onReady }: { onReady?: () => void }) {
   const [pendingCredentials, setPendingCredentials] = useState<Map<string, CredentialRequest[]>>(new Map())
   // ask_user questions per session (queue; the agent's tool call stays open until answered)
   const [pendingQuestions, setPendingQuestions] = useState<Map<string, AskUserRequest[]>>(new Map())
+  const requestRevisions = useRef(new Map<string, number>())
+  const resolvePendingInput = useCallback((sessionId: string, requestId: string) => {
+    const remove = <T extends { requestId: string },>(current: Map<string, T[]>) => {
+      const items = current.get(sessionId)
+      if (!items?.some(item => item.requestId === requestId)) return current
+      const remaining = items.filter(item => item.requestId !== requestId)
+      const next = new Map(current)
+      if (remaining.length) next.set(sessionId, remaining)
+      else next.delete(sessionId)
+      return next
+    }
+    setPendingPermissions(remove)
+    setPendingCredentials(remove)
+    setPendingQuestions(remove)
+  }, [])
   // Draft composer state per session (text + attachment refs), preserved across mode
   // switches, conversation changes, and app restarts. Using a ref avoids re-renders
   // during typing; attachments are stored as lightweight refs (path + name) and
@@ -729,11 +746,15 @@ export default function App({ onReady }: { onReady?: () => void }) {
     const [connections, settings] = await Promise.all([
       window.electronAPI.listLlmConnectionsWithStatus(),
       windowWorkspaceId ? window.electronAPI.getWorkspaceSettings(windowWorkspaceId) : Promise.resolve(null),
-    ])
+    ]).catch(error => {
+      if (request === connectionRefreshSequence.current && windowWorkspaceId === connectionRefreshWorkspace.current) setLlmConnectionsLoaded(false)
+      throw error
+    })
     if (request !== connectionRefreshSequence.current || windowWorkspaceId !== connectionRefreshWorkspace.current) return
     // Commit one complete snapshot; a failed or superseded read retains the
     // previous values instead of mixing connections with another workspace.
     setLlmConnections(connections)
+    setLlmConnectionsLoaded(true)
     setDefaultLlmConnectionSlug(resolveDefaultConnectionSlug(connections))
     setWorkspaceDefaultLlmConnection(settings?.defaultLlmConnection)
   }, [resolveDefaultConnectionSlug, windowWorkspaceId])
@@ -857,6 +878,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
     // Load LLM connections with authentication status
     window.electronAPI.listLlmConnectionsWithStatus().then((connections) => {
       setLlmConnections(connections)
+      setLlmConnectionsLoaded(true)
       setDefaultLlmConnectionSlug(resolveDefaultConnectionSlug(connections))
     }).catch(error => console.warn('Connection refresh failed; retaining current connections:', error))
     // Load persisted input drafts into ref (no re-render needed).
@@ -1073,7 +1095,17 @@ export default function App({ onReady }: { onReady?: () => void }) {
         return
       }
 
+      if (event.type === 'input_request_resolved' || event.type === 'permission_request' || event.type === 'ask_user_request'
+        || event.type === 'credential_request' || event.type === 'complete' || event.type === 'interrupted') {
+        requestRevisions.current.set(sessionId, (requestRevisions.current.get(sessionId) ?? 0) + 1)
+        if (event.type === 'input_request_resolved') {
+          resolvePendingInput(sessionId, event.requestId)
+          return
+        }
+      }
+
       if (event.type === 'session_deleted') {
+        requestRevisions.current.delete(sessionId)
         removeSession(sessionId)
         return
       }
@@ -1211,8 +1243,13 @@ export default function App({ onReady }: { onReady?: () => void }) {
     syncSessionOptionsFromSession,
     applyPermissionModeState,
     reconcilePermissionModeState,
+    resolvePendingInput,
     handleInputChange,
   ])
+
+  useRestorePendingInputRequests({ ready: appState === 'ready', workspaceId: windowWorkspaceId,
+    selectedSessionId: sessionSelection.selected, revisions: requestRevisions,
+    setPendingPermissions, setPendingCredentials, setPendingQuestions })
 
   // Transport reconnect recovery — refresh session metadata plus active/processing
   // session content after stale reconnects.
@@ -1443,7 +1480,12 @@ export default function App({ onReady }: { onReady?: () => void }) {
     window.electronAPI.sessionCommand(sessionId, { type: 'rename', name })
   }, [updateSessionById])
 
-  const handleSendMessage = useCallback(async (sessionId: string, message: string, attachments?: FileAttachment[], skillSlugs?: string[], externalBadges?: ContentBadge[]) => {
+  const selectionAtReceipt = useRef(sessionSelection.selected)
+  selectionAtReceipt.current = sessionSelection.selected
+  const failedSubmissions = useRef(new Map<string, { sessionId: string; message: string; attachments?: FileAttachment[];
+    skillSlugs?: string[]; badges?: ContentBadge[] }>())
+  const handleSendMessage = useCallback(async (sessionId: string, message: string, attachments?: FileAttachment[], skillSlugs?: string[], externalBadges?: ContentBadge[], inputId = generateMessageId()) => {
+    let storedAttachments: StoredAttachment[] | undefined
     try {
       // Capture pre-send processing state so we can flag mid-stream sends
       // for the queued badge (#616 follow-up — covers Pi steer path which
@@ -1467,7 +1509,6 @@ export default function App({ onReady }: { onReady?: () => void }) {
       }
 
       // Step 1: Store attachments and get persistent metadata
-      let storedAttachments: StoredAttachment[] | undefined
       let processedAttachments: FileAttachment[] | undefined
 
       if (attachments?.length) {
@@ -1575,7 +1616,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
       // which confirms it). Cleared by 'processing' status or when the current
       // turn ends.
       const userMessage: Message = {
-        id: generateMessageId(),
+        id: inputId,
         role: 'user',
         content: message,
         timestamp: Date.now(),
@@ -1585,10 +1626,10 @@ export default function App({ onReady }: { onReady?: () => void }) {
         isQueued: sendingMidStream,
       }
 
-      // Optimistic UI update - add user message and set processing state
       updateSessionById(sessionId, (s) => ({
-        messages: [...s.messages, userMessage],
-        isProcessing: true,
+        messages: s.messages.some(item => item.id === inputId)
+          ? s.messages.map(item => item.id === inputId && !item.backendMessageId ? userMessage : item)
+          : [...s.messages, userMessage],
         lastMessageAt: Date.now()
       }))
 
@@ -1603,18 +1644,37 @@ export default function App({ onReady }: { onReady?: () => void }) {
           )
         }
       }
-      await window.electronAPI.sendMessage(sessionId, message, processedAttachments, storedAttachments, {
+      const receipt = await window.electronAPI.sendMessage(sessionId, message, processedAttachments, storedAttachments, {
         skillSlugs,
         badges: badges.length > 0 ? badges : undefined,
         optimisticMessageId: userMessage.id,
+        clientInputId: inputId,
       })
+      if (!receipt?.accepted) throw new Error('Host did not acknowledge the input')
+      updateSessionById(sessionId, current => ({
+        messages: current.messages.map(item => item.id === inputId && item.isPending
+          ? { ...item, isPending: false, backendMessageId: receipt.messageId } : item),
+      }))
+      if (receipt.sessionId && selectionAtReceipt.current === sessionId) {
+        navigate(routes.view.allSessions(receipt.sessionId))
+      }
+      failedSubmissions.current.delete(inputId)
       return true
     } catch (error) {
+      const confirmed = store.get(sessionAtomFamily(sessionId))?.messages.some(item => item.id === inputId && item.backendMessageId)
+      if (confirmed) {
+        failedSubmissions.current.delete(inputId)
+        return true
+      }
       console.error('Failed to send message:', error)
+      failedSubmissions.current.set(inputId, { sessionId, message, attachments, skillSlugs, badges: externalBadges })
       updateSessionById(sessionId, (s) => ({
-        isProcessing: false,
         messages: [
-          ...s.messages,
+          ...s.messages.filter(item => item.id !== inputId || item.backendMessageId),
+          ...(!s.messages.some(item => item.id === inputId && item.backendMessageId) ? [{
+            id: inputId, role: 'user' as const, content: message, timestamp: Date.now(), skillSlugs, attachments: storedAttachments,
+            inputReception: { disposition: 'rejected' as const, reason: 'client_send_failed' },
+          }] : []),
           {
             id: generateMessageId(),
             role: 'error' as const,
@@ -1626,6 +1686,12 @@ export default function App({ onReady }: { onReady?: () => void }) {
       return false
     }
   }, [updateSessionById, skills, sources, windowWorkspaceSlug, store])
+
+  const handleRetrySend = useCallback(async (sessionId: string, inputId: string) => {
+    const failed = failedSubmissions.current.get(inputId)
+    if (!failed || failed.sessionId !== sessionId) return false
+    return handleSendMessage(sessionId, failed.message, failed.attachments, failed.skillSlugs, failed.badges, inputId)
+  }, [handleSendMessage])
 
   /**
    * Unified handler for all session option changes.
@@ -1750,99 +1816,25 @@ export default function App({ onReady }: { onReady?: () => void }) {
     alwaysAllow: boolean,
     options?: import('../shared/types').PermissionResponseOptions,
   ) => {
-    const success = await window.electronAPI.respondToPermission(sessionId, requestId, allowed, alwaysAllow, options)
-
-    if (success) {
-      // Remove only the first permission from the queue (the one we just responded to)
-      setPendingPermissions(prev => {
-        const next = new Map(prev)
-        const queue = next.get(sessionId) || []
-        const remainingQueue = queue.slice(1) // Remove first item
-        if (remainingQueue.length === 0) {
-          next.delete(sessionId)
-        } else {
-          next.set(sessionId, remainingQueue)
-        }
-        return next
-      })
-      // Note: No need to force session refresh - per-session atoms update automatically
-    } else {
-      // Response failed (agent/session gone) - clear the permission anyway
-      // to avoid UI being stuck with stale permission
-      setPendingPermissions(prev => {
-        const next = new Map(prev)
-        const queue = next.get(sessionId) || []
-        const remainingQueue = queue.slice(1)
-        if (remainingQueue.length === 0) {
-          next.delete(sessionId)
-        } else {
-          next.set(sessionId, remainingQueue)
-        }
-        return next
-      })
-    }
-  }, [])
+    try {
+      await window.electronAPI.respondToPermission(sessionId, requestId, allowed, alwaysAllow, options)
+      resolvePendingInput(sessionId, requestId)
+    } catch (error) { toast.error(String(error)) }
+  }, [resolvePendingInput])
 
   const handleRespondToCredential = useCallback(async (sessionId: string, requestId: string, response: CredentialResponse) => {
-    const success = await window.electronAPI.respondToCredential(sessionId, requestId, response)
+    try {
+      await window.electronAPI.respondToCredential(sessionId, requestId, response)
+      resolvePendingInput(sessionId, requestId)
+    } catch (error) { toast.error(String(error)) }
+  }, [resolvePendingInput])
 
-    if (success) {
-      // Remove only the first credential from the queue (the one we just responded to)
-      setPendingCredentials(prev => {
-        const next = new Map(prev)
-        const queue = next.get(sessionId) || []
-        const remainingQueue = queue.slice(1) // Remove first item
-        if (remainingQueue.length === 0) {
-          next.delete(sessionId)
-        } else {
-          next.set(sessionId, remainingQueue)
-        }
-        return next
-      })
-      // Note: No need to force session refresh - per-session atoms update automatically
-    } else {
-      // Response failed (agent/session gone) - clear the credential anyway
-      // to avoid UI being stuck with stale credential request
-      setPendingCredentials(prev => {
-        const next = new Map(prev)
-        const queue = next.get(sessionId) || []
-        const remainingQueue = queue.slice(1)
-        if (remainingQueue.length === 0) {
-          next.delete(sessionId)
-        } else {
-          next.set(sessionId, remainingQueue)
-        }
-        return next
-      })
-    }
-  }, [])
-
-  /**
-   * Answer (or dismiss) an ask_user question.
-   *
-   * Either way the question is removed from the queue: a dismissed question is
-   * still settled on the agent side (as `cancelled`), so keeping it mounted
-   * would show a panel whose answer can no longer be delivered.
-   */
-  const handleRespondToAskUser = useCallback(async (
-    sessionId: string,
-    requestId: string,
-    response: AskUserResponse,
-  ) => {
-    await window.electronAPI.respondToAskUser(sessionId, requestId, response)
-
-    setPendingQuestions(prev => {
-      const next = new Map(prev)
-      const queue = next.get(sessionId) || []
-      const remainingQueue = queue.slice(1) // Remove only the question just answered
-      if (remainingQueue.length === 0) {
-        next.delete(sessionId)
-      } else {
-        next.set(sessionId, remainingQueue)
-      }
-      return next
-    })
-  }, [])
+  const handleRespondToAskUser = useCallback(async (sessionId: string, requestId: string, response: AskUserResponse) => {
+    try {
+      await window.electronAPI.respondToAskUser(sessionId, requestId, response)
+      resolvePendingInput(sessionId, requestId)
+    } catch (error) { toast.error(String(error)) }
+  }, [resolvePendingInput])
 
   // Shared fallback panel state and explicit external-open actions.
   const linkInterceptor = useLinkInterceptor({
@@ -2028,6 +2020,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
       // 4. Clear pending permissions/credentials (not relevant to new workspace)
       setPendingPermissions(new Map())
       setPendingCredentials(new Map())
+      setPendingQuestions(new Map())
 
       // 5. Clear session options from previous workspace
       // (session IDs are unique UUIDs, but clearing prevents unbounded memory growth
@@ -2082,6 +2075,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
     activeWorkspaceId: windowWorkspaceId,
     activeWorkspaceSlug: windowWorkspaceSlug,
     llmConnections,
+    llmConnectionsLoaded,
     workspaceDefaultLlmConnection,
     refreshLlmConnections,
     pendingPermissions,
@@ -2094,6 +2088,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
     // Session callbacks
     onCreateSession: handleCreateSession,
     onSendMessage: handleSendMessage,
+    onRetrySend: handleRetrySend,
     onRenameSession: handleRenameSession,
     onFlagSession: handleFlagSession,
     onUnflagSession: handleUnflagSession,
@@ -2131,6 +2126,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
     windowWorkspaceId,
     windowWorkspaceSlug,
     llmConnections,
+    llmConnectionsLoaded,
     workspaceDefaultLlmConnection,
     refreshLlmConnections,
     pendingPermissions,
@@ -2142,6 +2138,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
     sessionOptions,
     handleCreateSession,
     handleSendMessage,
+    handleRetrySend,
     handleRenameSession,
     handleFlagSession,
     handleUnflagSession,

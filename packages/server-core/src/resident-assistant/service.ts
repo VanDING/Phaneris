@@ -245,22 +245,26 @@ export class ResidentAssistantService {
             !['resident_event', 'memory_maintenance'].includes(session.input()?.inputSource?.kind ?? '')) }
         }
         if (!maintenance) {
-          const tasks = this.tasks(this.taskHost(session))
-          const overview = this.delegation?.overview() ?? { observedAt: Date.now(), items: [], total: 0, omitted: 0 }
-          const taskIds = [...new Set([
-            ...tasks.store.recentlyUserControlledTaskIds(12),
-            ...overview.items.flatMap(item => item.taskBinding ? [item.taskBinding.taskId] : []),
-          ])]
-          if (taskIds.length) this.refreshTaskAssignments(tasks, { taskIds })
-          const definitions = taskIds.flatMap(id => {
-            const task = tasks.store.projection(id)
-            if (!task) return []
-            const assignment = task.assignments.at(-1)
-            return [{ id, title: task.task.title.slice(0, 160), stage: task.stage, definitionVersion: task.definitionVersion,
-              control: task.control && { action: task.control.action, actor: task.control.actor, at: task.control.at },
-              assignmentId: assignment?.id, workerState: assignment?.workerState }]
-          })
-          selection.resident!.contextText += `\n<resident_capabilities>\n${JSON.stringify(session.capabilities())}\n</resident_capabilities>\n<resident_tasks>\n${JSON.stringify({ ...overview, definitions })}\n</resident_tasks>\nUse the current Task definition and its control as authoritative, including Tasks without a Worker. Respect user pauses and terminations. Report Worker status from the host receipt. Accepted means queued, submitting means starting. Report execution only if the matching Worker has runtime evidence. If waitingFor is present, give the reason and identify the blocker.`
+          try {
+            const tasks = this.tasks(this.taskHost(session))
+            const overview = this.delegation?.overview() ?? { observedAt: Date.now(), items: [], total: 0, omitted: 0 }
+            const taskIds = [...new Set([
+              ...tasks.store.recentlyUserControlledTaskIds(12),
+              ...overview.items.flatMap(item => item.taskBinding ? [item.taskBinding.taskId] : []),
+            ])]
+            if (taskIds.length) this.refreshTaskAssignments(tasks, { taskIds })
+            const definitions = taskIds.flatMap(id => {
+              const task = tasks.store.projection(id)
+              if (!task) return []
+              const assignment = task.assignments.at(-1)
+              return [{ id, title: task.task.title.slice(0, 160), stage: task.stage, definitionVersion: task.definitionVersion,
+                control: task.control && { action: task.control.action, actor: task.control.actor, at: task.control.at },
+                assignmentId: assignment?.id, workerState: assignment?.workerState }]
+            })
+            selection.resident!.contextText += `\n<resident_capabilities>\n${JSON.stringify(session.capabilities())}\n</resident_capabilities>\n<resident_tasks>\n${JSON.stringify({ ...overview, definitions })}\n</resident_tasks>\nUse the current Task definition and its control as authoritative, including Tasks without a Worker. Respect user pauses and terminations. Report Worker status from the host receipt. Accepted means queued, submitting means starting. Report execution only if the matching Worker has runtime evidence. If waitingFor is present, give the reason and identify the blocker.`
+          } catch {
+            selection.resident!.contextText += "\nTask overview is unavailable. State this if relevant to the user's request. Continue with current input and verifiable context."
+          }
         }
         return selection
       },

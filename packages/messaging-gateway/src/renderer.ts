@@ -188,7 +188,21 @@ export class Renderer {
       await this.handlePermissionRequest(event, binding, adapter, this.getState(binding.id))
       return
     }
-    if (event.type === 'credential_request') {
+    if (event.type === 'ask_user_request') {
+      const request = event.request as import('@phaneris/core').AskUserRequest
+      const questions = request.questions.map((question, index) => {
+        const options = question.options?.map((option, choice) =>
+          `  #${choice + 1} ${option.label}${option.description ? ` (${option.description})` : ''}`).join('\n')
+        return [`${index + 1}. ${question.question}`, question.detail, options].filter(Boolean).join('\n')
+      }).join('\n\n')
+      await this.sendText(adapter, binding, [
+        questions,
+        `Reply with /answer ${request.requestId} followed by one answer per line, or send /skip ${request.requestId}.`,
+        'Use the option label or its number, such as #1. For multiple selections in one question, use #1,2.',
+      ].join('\n\n'))
+      return
+    }
+    if (event.type === 'auth_request' || event.type === 'credential_request') {
       await this.handleCredentialRequest(binding, adapter)
       return
     }
@@ -654,7 +668,6 @@ Approve in the desktop app to continue.`,
     binding: ChannelBinding,
     adapter: PlatformAdapter,
   ): Promise<void> {
-    if (binding.platform !== 'whatsapp') return
     await adapter.sendText(
       binding.channelId,
       '🔐 Credentials are required to continue. Open the desktop app to review and submit them securely.',
@@ -726,9 +739,10 @@ Approve in the desktop app to continue.`,
     state: RenderState,
   ): Promise<void> {
     const errorMsg = extractErrorMessage(event.error)
-    this.cancelEditTimer(state)
+    const deliveryOnly = event.type === 'typed_error' && event.deliveryOnly === true
+    if (!deliveryOnly) this.cancelEditTimer(state)
     await adapter.sendText(binding.channelId, `❌ ${errorMsg}`, bindingOpts(binding))
-    this.resetRun(state)
+    if (!deliveryOnly) this.resetRun(state)
   }
   // ---------------------------------------------------------------------------
   // Adapter helpers

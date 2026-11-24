@@ -27,11 +27,16 @@ export class AssistantTaskStore {
     const path = join(workspace.rootPath, 'assistant', 'tasks.db')
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
     this.db = openSqliteDatabase(path)
-    this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000')
-    this.migrate()
-    const owner = this.db.prepare('SELECT workspace_id FROM owner WHERE singleton=1').get() as { workspace_id: string } | undefined
-    if (!owner) this.db.prepare('INSERT INTO owner (singleton, workspace_id) VALUES (1, ?)').run(workspace.id)
-    else if (owner.workspace_id !== workspace.id) throw new Error('Assistant task database belongs to another workspace')
+    try {
+      this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000')
+      this.migrate()
+      const owner = this.db.prepare('SELECT workspace_id FROM owner WHERE singleton=1').get() as { workspace_id: string } | undefined
+      if (!owner) this.db.prepare('INSERT INTO owner (singleton, workspace_id) VALUES (1, ?)').run(workspace.id)
+      else if (owner.workspace_id !== workspace.id) throw new Error('Assistant task database belongs to another workspace')
+    } catch (error) {
+      this.db.close()
+      throw error
+    }
   }
 
   private migrate(): void {

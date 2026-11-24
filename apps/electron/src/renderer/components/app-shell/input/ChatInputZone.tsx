@@ -58,7 +58,7 @@ export function ChatInputZone({
 }: ChatInputZoneProps) {
   const [autoOpenLabelId, setAutoOpenLabelId] = React.useState<string | null>(null)
   const shouldShowOptionBadges = showOptionBadges ?? !compactMode
-  const inputResetKey = `${sessionId}::${inputProps.structuredInput?.type ?? 'freeform'}`
+  const inputResetKey = sessionId
 
   const handleClearDraft = React.useCallback(() => {
     inputProps.onInputChange?.('')
@@ -110,6 +110,9 @@ export function ChatInputZone({
         />
       )}
 
+      {inputProps.structuredInput && <div key={inputProps.structuredInput.requestId} className="mb-2">
+        <InputContainer {...inputProps} compactMode={false} onAnimatedHeightChange={undefined} />
+      </div>}
       <InputErrorBoundary
         sessionId={sessionId}
         resetKey={inputResetKey}
@@ -117,6 +120,7 @@ export function ChatInputZone({
       >
         <InputContainer
           {...inputProps}
+          structuredInput={undefined}
           compactMode={compactMode}
           permissionMode={permissionMode}
           previousPermissionMode={previousPermissionMode}

@@ -30,7 +30,7 @@ interface MessageBubbleProps {
   onPopOut?: (message: Message) => void
   /** Compact mode - reduces padding for popover embedding */
   compactMode?: boolean
-  /** Callback to resend the user message that preceded an error */
+  /** Retry the exact input associated with this row. */
   onRetry?: () => void
   onReconcileModel?: (message: Message) => void
 }
@@ -51,6 +51,7 @@ export function MessageBubble({
   // === USER MESSAGE: Right-aligned bubble with attachments above ===
   if (message.role === 'user') {
     return (
+      <>
       <UserMessageBubble
         messageId={message.id}
         content={message.content}
@@ -62,6 +63,8 @@ export function MessageBubble({
         onFileClick={onOpenFile}
         compactMode={compactMode}
       />
+      {onRetry && <div className="flex justify-end"><button type="button" className="craft-control text-meta" onClick={onRetry}>{t('common.retry')}</button></div>}
+      </>
     )
   }
 
@@ -161,6 +164,7 @@ export function MessageBubble({
           <Icon className="w-3 h-3" />
         </div>
         <span>{message.content}</span>
+        {onRetry && <button type="button" className="craft-control text-meta" onClick={onRetry}>{t('common.retry')}</button>}
       </div>
     )
   }

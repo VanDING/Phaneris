@@ -86,6 +86,7 @@ export interface SessionContextOptions {
    * unanswerable instead of blocking forever.
    */
   onAskUser?: (requestId: string, questions: AskUserQuestion[]) => Promise<AskUserResponse>;
+  onAskUserSettled?: (requestId: string) => void;
 }
 
 /**
@@ -99,7 +100,7 @@ export interface SessionContextOptions {
  * - Icon management
  */
 export function createSessionContext(options: SessionContextOptions): SessionToolContext {
-  const { sessionId, workspacePath, workspaceId, onPlanSubmitted, onAuthRequest, onAskUser } = options;
+  const { sessionId, workspacePath, workspaceId, onPlanSubmitted, onAuthRequest, onAskUser, onAskUserSettled } = options;
 
   // File system implementation
   const fs: FileSystemInterface = {
@@ -123,6 +124,7 @@ export function createSessionContext(options: SessionContextOptions): SessionToo
     onPlanSubmitted,
     onAuthRequest: (request) => onAuthRequest(request),
     ...(onAskUser === undefined ? {} : { onAskUser }),
+    ...(onAskUserSettled === undefined ? {} : { onAskUserSettled }),
   };
 
   // Validators implementation

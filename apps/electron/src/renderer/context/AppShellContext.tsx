@@ -43,6 +43,8 @@ export interface AppShellContextType {
   activeWorkspaceSlug: string | null
   /** All LLM connections with authentication status */
   llmConnections: LlmConnectionWithStatus[]
+  llmConnectionsLoaded?: boolean
+  onRetrySend?: (sessionId: string, inputId: string) => Promise<boolean>
   /** Default LLM connection slug for the current workspace */
   workspaceDefaultLlmConnection?: string
   /** Refresh LLM connections from config */
@@ -93,7 +95,7 @@ export interface AppShellContextType {
 
   // Session callbacks
   onCreateSession: (workspaceId: string, options?: import('../../shared/types').CreateSessionOptions) => Promise<Session>
-  onSendMessage: (sessionId: string, message: string, attachments?: FileAttachment[], skillSlugs?: string[], badges?: import('@phaneris/core').ContentBadge[]) => void | Promise<boolean | void>
+  onSendMessage: (sessionId: string, message: string, attachments?: FileAttachment[], skillSlugs?: string[], badges?: import('@phaneris/core').ContentBadge[], inputId?: string) => void | Promise<boolean | void>
   onRenameSession: (sessionId: string, name: string) => void
   onFlagSession: (sessionId: string) => void
   onUnflagSession: (sessionId: string) => void

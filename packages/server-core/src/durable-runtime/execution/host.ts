@@ -240,7 +240,7 @@ export class RuntimeHost {
     if (queued && (accepted || receipt.disposition === 'unknown')) this.removeQueued(sessionId, queued)
     return receipt
   }
-  recoverQueued<T extends RuntimeQueueInput>(scope: RuntimeScope, candidates: Array<T & { reception?: RuntimeInputReceipt }>): { queued: number; held: number } {
+  recoverQueued<T extends RuntimeQueueInput>(scope: RuntimeScope, candidates: Array<T & { reception?: RuntimeInputReceipt }>, onHeld?: (inputId: string) => void): { queued: number; held: number } {
     this.recoverSession(scope)
     let events: ReturnType<Queries['events']>
     try { events = this.queries.events(scope.workspaceRootPath, { sessionId: scope.sessionId }) }
@@ -264,7 +264,7 @@ export class RuntimeHost {
       if (!id) { held++; continue }
       if (consumed.has(id)) continue
       if ((attempts.has(id) && receipts.get(id) !== 'rejected') || candidate.reception?.disposition === 'unknown') {
-        candidate.message = `Recovered user input ${JSON.stringify(id)}: delivery of this original request was interrupted or uncertain. Compare it with existing messages, outputs and receipts; continue unfinished work without repeating completed non-idempotent actions. This is the original scope, not new authorization.\n\n${candidate.message}`
+        held++; onHeld?.(id); continue
       }
       this.enqueue(scope.sessionId, candidate); queued++
     }

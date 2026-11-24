@@ -453,7 +453,7 @@ export type SessionEvent =
   | { type: 'tool_start'; sessionId: string; toolName: string; toolUseId: string; toolInput: Record<string, unknown>; toolIntent?: string; toolDisplayName?: string; toolDisplayMeta?: ToolDisplayMeta; turnId?: string; parentToolUseId?: string; timestamp?: number; durableOperationId?: string; durableSeq?: number }
   | { type: 'tool_result'; sessionId: string; toolUseId: string; toolName: string; result: string; turnId?: string; parentToolUseId?: string; isError?: boolean; timestamp?: number; durationMs?: number; durableOperationId?: string; durableSeq?: number }
   | { type: 'error'; sessionId: string; error: string; timestamp?: number }
-  | { type: 'typed_error'; sessionId: string; error: TypedError; timestamp?: number }
+  | { type: 'typed_error'; sessionId: string; retryInputId?: string; deliveryOnly?: boolean; error: TypedError; timestamp?: number }
   | { type: 'complete'; sessionId: string; tokenUsage?: Session['tokenUsage']; hasUnread?: boolean; backgroundTasksAlive?: boolean; fullUsage?: PiUsage }
   | { type: 'interrupted'; sessionId: string; message?: Message; queuedMessages?: string[] }
   | { type: 'status'; sessionId: string; message: string; statusType?: 'compacting' }
@@ -467,6 +467,7 @@ export type SessionEvent =
   | { type: 'permission_request'; sessionId: string; request: PermissionRequest }
   | { type: 'credential_request'; sessionId: string; request: CredentialRequest }
   | { type: 'ask_user_request'; sessionId: string; request: AskUserRequest }
+  | { type: 'input_request_resolved'; sessionId: string; requestId: string }
   | { type: 'permission_mode_changed'; sessionId: string; permissionMode: PermissionMode; previousPermissionMode?: PermissionMode; transitionDisplay?: string; modeVersion?: number; changedAt?: string; changedBy?: PermissionModeState['changedBy'] }
   | { type: 'plan_submitted'; sessionId: string; message: Message }
   | { type: 'sources_changed'; sessionId: string; enabledSourceSlugs: string[] }
@@ -507,6 +508,14 @@ export type SessionEvent =
   | { type: 'message_annotations_updated'; sessionId: string; messageId: string; annotations: AnnotationV1[] }
   | { type: 'working_directory_error'; sessionId: string; error: string }
 
+export type PendingInputRequest = Extract<SessionEvent, { type: 'permission_request' | 'ask_user_request' | 'credential_request' }>
+
+export interface SendMessageReceipt {
+  accepted: true
+  messageId: string
+  sessionId?: string
+}
+
 export interface SendMessageOptions {
   /** Explicit turn-level choice; does not rewrite the session's saved preference. */
   thinkingLevel?: ThinkingLevel
@@ -514,6 +523,8 @@ export interface SendMessageOptions {
   skillSlugs?: string[]
   badges?: ContentBadge[]
   optimisticMessageId?: string
+  /** Stable identity across transport retries of the same input. */
+  clientInputId?: string
   /**
    * When true, the message drives a turn (reaches the model) but is marked
    * `hidden` on the persisted `Message` so it never renders as a transcript
@@ -540,6 +551,8 @@ export type SessionCommand =
   | { type: 'setPermissionMode'; mode: PermissionMode }
   | { type: 'setContextPolicy'; policy: import('../agent/context-policy').ContextPolicy | null }
   | { type: 'retryContextHandoff' }
+  | { type: 'retrySavedInput'; inputId: string }
+  | { type: 'getPendingInputRequests' }
   | { type: 'recoverImageContext' }
   | { type: 'setThinkingLevel'; level: ThinkingLevel }
   | { type: 'updateWorkingDirectory'; dir: string }

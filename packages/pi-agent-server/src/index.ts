@@ -86,8 +86,10 @@ import { streamSimple } from '@earendil-works/pi-ai/compat';
  */
 let piCacheRetention: CacheRetention = 'short';
 
+const boundedResidentRequests = new WeakSet<object>();
+
 function withDurableAccounting(stream: StreamFn, purposeInput?: 'cache_warm' | (() => 'compaction' | undefined)): StreamFn {
-  return withCustomEndpointOutputPolicy(wrapDurableModelStream(stream, async (model, context, requestObservation) => {
+  const metered = wrapDurableModelStream(stream, async (model, context, requestObservation) => {
     const purpose = typeof purposeInput === 'function' ? purposeInput() : purposeInput;
     const contextScope = initConfig ? JSON.stringify([initConfig.workspaceRootPath, initConfig.sessionId]) : undefined;
     const requestSeq = ++promptSnapshotSeq;
@@ -97,7 +99,8 @@ function withDurableAccounting(stream: StreamFn, purposeInput?: 'cache_warm' | (
     const consumedInputIds = mainContext ? nativeInputs.snapshot() : [];
     const occupancy = main && mainContext ? readContextUsage(main) : undefined;
     const reserve = occupancy?.compactionSettings?.reserveTokens;
-    const { canonicalRequestHash, contextSnapshot, systemPrompt } = prepareRequestDiagnostics(model, context, reserve, occupancy?.contextUsage?.tokens);
+    const bounded = boundedResidentRequests.has(context);
+    const { canonicalRequestHash, contextSnapshot, systemPrompt } = prepareRequestDiagnostics(model, context, reserve, bounded ? undefined : occupancy?.contextUsage?.tokens);
     const capacity = contextSnapshot.capacity;
     if (!purpose) rememberPromptSnapshot(requestSeq, systemPrompt, contextSnapshot);
     const providerRequestId = String(requestSeq);
@@ -106,7 +109,7 @@ function withDurableAccounting(stream: StreamFn, purposeInput?: 'cache_warm' | (
       if (purpose === 'cache_warm') throw new Error('Cache warming requires durable accounting');
       return async message => { Object.assign(message, { durableRequestSeq: requestSeq }); };
     }
-    if (initConfig.sessionKind === 'resident_assistant' && capacity.availableInputTokens < 1000) throw new Error('Resident context capacity is exhausted. Reduce the working set or select a new topic; original requirements were not truncated.');
+    if (initConfig.sessionKind === 'resident_assistant' && capacity.availableInputTokens === 0) throw new Error('This request exceeds the model context window. Your input is saved. Try a smaller input or a model with a larger context window.');
     const prepared = await requestDurableModelPrepare(
       providerRequestId, model.provider, model.id, canonicalRequestHash, purpose, durableRun, contextSnapshot,
     );
@@ -124,7 +127,37 @@ function withDurableAccounting(stream: StreamFn, purposeInput?: 'cache_warm' | (
       });
       if (!purpose) rememberDurableToolBatch(message, prepared.operationId, capacity);
     };
-  }, () => piCacheRetention, () => initConfig?.sessionKind === 'resident_assistant' || contextFenced));
+  }, () => piCacheRetention, () => initConfig?.sessionKind === 'resident_assistant' || contextFenced);
+  return withCustomEndpointOutputPolicy((model, context, options) => {
+    const purpose = typeof purposeInput === 'function' ? purposeInput() : purposeInput;
+    if (purpose || initConfig?.sessionKind !== 'resident_assistant' || !residentContext) return metered(model, context, options);
+    const usage = sessionLifecycle.current && readContextUsage(sessionLifecycle.current);
+    const reserve = usage?.compactionSettings?.reserveTokens;
+    if (requestCapacity(model, context, reserve, usage?.contextUsage?.tokens).availableInputTokens >= 1000) return metered(model, context, options);
+
+    const selected = residentContext.contextText;
+    const smaller = selected.replace(/<(resident_tasks|resident_capabilities)>[\s\S]*?<\/\1>/g, '');
+    let bounded = { ...context, messages: context.messages.map(message => message.role === 'user'
+      && typeof message.content === 'string' && message.content.includes(selected)
+      ? { ...message, content: message.content.replace(selected, smaller) } : message) };
+    if (!residentContext.preparation && requestCapacity(model, bounded, reserve).availableInputTokens < 1000) {
+      // Keep the verbatim current user input, including images. A reduced view
+      // can explain and clarify but carries no authority to run tools.
+      const current = context.messages.slice().reverse().find(message => message.role === 'user' && (typeof message.content === 'string'
+        ? message.content === workingInput : message.content.some(part => part.type === 'text' && part.text === workingInput)));
+      if (current) {
+        residentConversationOnly = true;
+        bounded = { ...context, messages: [
+          ...context.messages.flatMap(message => message.role === 'system'
+            ? [{ ...message, toolsAdded: undefined, toolsRemoved: undefined }] : []),
+          { role: 'system', content: 'Reply to the current user message. Earlier workspace context is unavailable for this response. Do not claim to have inspected it or performed work.', timestamp: 0 },
+          current,
+        ] };
+      }
+    }
+    boundedResidentRequests.add(bounded);
+    return metered(model, bounded, options);
+  });
 }
 
 registerPiSdkRuntime(withDurableAccounting(streamSimple));
@@ -245,6 +278,7 @@ let contextFenced = false;
 let refreshedWorkingContext: DurableCanonicalModelContext | undefined;
 let workingContextApplied = false;
 let workingInput = '';
+let residentConversationOnly = false;
 let baseTaskInstructions: string[] = [];
 let nativeCompactedSelection: DurableCanonicalModelContext | undefined;
 
@@ -958,6 +992,7 @@ async function requestDurableToolPrepare(
   signal?: AbortSignal,
   readOnly = false,
 ): Promise<PreparedDurableTool> {
+  if (residentConversationOnly) throw new Error('The reduced context can answer the current question but cannot run tools.');
   if (!initConfig || !currentDurableRunOperationId || !currentDurableTurnId) {
     throw new Error(`Durable tool boundary is unavailable for "${toolName}"`);
   }
@@ -1778,6 +1813,7 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
   refreshedWorkingContext = undefined;
   nativeCompactedSelection = undefined;
   workingInput = msg.message;
+  residentConversationOnly = false;
   baseTaskInstructions = [msg.taskPreparation?.instructions ?? '', msg.taskPreparation?.sourceContext ?? ''];
   let received = false;
   lengthContinuationTracker.reset();

@@ -31,6 +31,10 @@ export function TaskCardDetails({ task, workspaceId, connected, onRefresh, waitT
   const inFlight = React.useRef(false)
   const [error, setError] = React.useState<string>()
   const [confirming, setConfirming] = React.useState(false)
+  const keepTask = React.useRef<HTMLButtonElement>(null)
+  React.useEffect(() => {
+    if (confirming) keepTask.current?.focus()
+  }, [confirming])
   const attempt = task.assignments.at(-1)
   const workerId = attempt?.sessionId
   const candidate = attempt?.result?.definitionVersion === task.definitionVersion ? attempt.result : undefined
@@ -110,9 +114,9 @@ export function TaskCardDetails({ task, workspaceId, connected, onRefresh, waitT
     {error && <p className="focus-card-error" role="alert">{error}</p>}
     {confirming ? <div className="focus-card-actions">
       <p>{t('residentAssistant.summary.confirmTerminate')}</p>
-      <Button autoFocus size="sm" variant="ghost" className="focus-card-destructive" data-testid="focus-confirm-terminate"
+      <Button size="sm" variant="ghost" className="focus-card-destructive" data-testid="focus-confirm-terminate"
         disabled={disabled} onClick={() => control('terminate')}>{t('residentAssistant.summary.confirmTerminateAction')}</Button>
-      <Button size="sm" variant="outline" onClick={() => setConfirming(false)}>{t('residentAssistant.summary.keepTask')}</Button>
+      <Button ref={keepTask} size="sm" variant="outline" onClick={() => setConfirming(false)}>{t('residentAssistant.summary.keepTask')}</Button>
     </div> : (actions.length > 0 || showWorker) && <div className="focus-card-actions" aria-busy={!!pending}>
       {actions.map(action => {
         const label = t(action === 'pause' && task.stage === 'queued' ? 'residentAssistant.summary.pauseQueue' : ACTION_LABEL[action])

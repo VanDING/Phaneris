@@ -105,7 +105,7 @@ await verificationWorkflow('durable-continuation', async evidence => {
     try {
       rt.commands.recordUserInputAdmission({ workspaceRootPath: workspace, sessionId: 's', messageId: 'late', content: 'Keep citations.', createdAt: Date.now() })
       const recovered = rt.execution.recoverQueued({ workspaceRootPath: workspace, sessionId: 's' }, [{ messageId: 'late', message: 'Keep citations.', reception: { disposition: 'unknown' } }])
-      check('RC07 uncertain unconsumed input is recovered without user review', () => { assert.equal(recovered.queued, 1); assert.equal(recovered.held, 0) })
+      check('RC07 uncertain unconsumed input is held for review', () => { assert.equal(recovered.queued, 0); assert.equal(recovered.held, 1) })
     } finally { await rt.close() }
   }
   {

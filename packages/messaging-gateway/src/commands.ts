@@ -655,6 +655,7 @@ export class Commands {
       '/unbind — disconnect this chat\n' +
       '/status — show current binding\n' +
       '/stop — abort current agent run\n' +
+      '/pending — show open questions and approvals\n' +
       '/help — show this message',
       replyOpts,
     )

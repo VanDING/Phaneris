@@ -273,6 +273,8 @@ export interface PlanSubmittedEvent {
  */
 export interface TypedErrorEvent {
   type: 'typed_error'
+  retryInputId?: string
+  deliveryOnly?: boolean
   sessionId: string
   error: TypedError
   /** Timestamp from main process for consistent ordering */

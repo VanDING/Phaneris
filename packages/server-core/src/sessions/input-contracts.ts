@@ -1,5 +1,5 @@
 import type { Message, StoredAttachment } from '@phaneris/core/types'
-import type { SendMessageOptions, FileAttachment } from '@phaneris/shared/protocol'
+import type { SendMessageOptions, SendMessageReceipt, FileAttachment } from '@phaneris/shared/protocol'
 
 /** A trusted Host caller supplies provenance separately from client options. */
 export type InputOrigin = NonNullable<Message['inputSource']> & { callerClientId?: string }
@@ -11,10 +11,12 @@ export interface SessionInputIntent {
   /** Stable identity for an idempotent internal delivery. */
   messageId?: string
   /** Resume an already stored input without attributing it to a new actor. */
-  replay?: { messageId: string; authRetry?: boolean }
+  replay?: { messageId: string; authRetry?: boolean; userRetry?: boolean }
+  /** Trusted, stable scope for platform deliveries. */
+  clientInputId?: string
 }
 export interface InputTurn {
-  accepted: Promise<{ accepted: true; messageId: string }>
+  accepted: Promise<SendMessageReceipt>
   finished: Promise<void>
 }
 

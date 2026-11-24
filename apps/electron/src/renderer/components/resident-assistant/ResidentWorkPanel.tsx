@@ -80,7 +80,7 @@ export function ResidentWorkPanel({ workspaceId, sessionId, onClose, onPreview }
       {actionError && <p role="alert" className="resident-panel-notice text-label text-destructive-text">{actionError}</p>}
       {detailId ? <ResidentTaskDetail key={detailId} workspaceId={workspaceId} id={detailId} connected={data.connected} assistantBusy={!!metadata.get(sessionId)?.isProcessing}
         onBack={back} onSession={openSession} onPreview={preview} onChanged={() => void data.refresh('background')}
-        onRetry={work => window.electronAPI.sendMessage(sessionId, t('residentAssistant.panel.recoveryMessage', { title: work.title ?? t('residentAssistant.panel.untitled'), id: work.id, sessionId: work.sessionId }))} /> : <>
+        onRetry={async work => { await window.electronAPI.sendMessage(sessionId, t('residentAssistant.panel.recoveryMessage', { title: work.title ?? t('residentAssistant.panel.untitled'), id: work.id, sessionId: work.sessionId })); }} /> : <>
         {view === 'current' && !!needsDecision.length && <section className="resident-pending-requests" data-testid="resident-section-attention">
           {needsDecision.map(id => <button key={id} className="craft-control resident-panel-row text-left" onClick={() => openSession(id)}>
             <CircleAlert className="size-4 text-info" aria-hidden="true" /><span className="min-w-0 flex-1 truncate">{metadata.get(id)?.name ?? t('residentAssistant.title')}</span>

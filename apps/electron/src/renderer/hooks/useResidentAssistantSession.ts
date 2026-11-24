@@ -9,12 +9,25 @@ export function useResidentAssistantSession(workspaceId: string | null, enabled:
   React.useEffect(() => {
     if (!workspaceId || !enabled) return
     let cancelled = false
-    window.electronAPI.getResidentAssistantMetadata(workspaceId).then(session => {
-      if (cancelled) return
-      store.set(upsertSessionMetadataAtom, session)
-      setState({ workspaceId, sessionId: session.id })
-    }).catch(error => { if (!cancelled) setState({ workspaceId, error: String(error) }) })
-    return () => { cancelled = true }
+    let request = 0
+    let retry: number | undefined
+    const refresh = async () => {
+      window.clearTimeout(retry)
+      const revision = ++request
+      try {
+        const session = await window.electronAPI.getResidentAssistantMetadata(workspaceId)
+        if (cancelled || revision !== request) return
+        store.set(upsertSessionMetadataAtom, session)
+        setState({ workspaceId, sessionId: session.id })
+      } catch (error) {
+        if (cancelled || revision !== request) return
+        setState(previous => ({ workspaceId, sessionId: previous?.workspaceId === workspaceId ? previous.sessionId : undefined, error: String(error) }))
+        retry = window.setTimeout(() => { void refresh() }, 5000)
+      }
+    }
+    void refresh()
+    const unsubscribe = window.electronAPI.onReconnected(() => { void refresh() })
+    return () => { cancelled = true; window.clearTimeout(retry); unsubscribe() }
   }, [workspaceId, enabled, store])
   return state?.workspaceId === workspaceId ? { ...state, ready: true } : { ready: false }
 }

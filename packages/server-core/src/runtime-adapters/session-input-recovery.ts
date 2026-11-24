@@ -12,18 +12,30 @@ export function recoverSessionQueue(runtime: DurableRuntime, scope: RuntimeScope
       const payload = event.payload as { messageId: string; options?: SendMessageOptions; attachments?: StoredAttachment[] }
       return [payload.messageId, payload] as const
     }))
+  const committedInputs = new Set(events.filter(event => event.type === 'user_message_committed')
+    .map(event => (event.payload as { messageId: string }).messageId))
   const candidates = messages.filter(message => message.role === 'user'
     && (!message.delegationInput || message.delegationInput.submittedAt !== undefined)
-    && (message.isQueued === true || message.inputReception?.disposition === 'unknown')).map(message => ({
+    && message.inputReception?.disposition !== 'rejected'
+    && (message.isQueued === true || message.inputReception?.disposition === 'unknown'
+      || (message.inputReception?.disposition === 'saved' && (message.inputSource?.kind === 'direct_user'
+        || message.inputSource?.kind === 'runtime_continuation' && message.inputSource.reason === 'context_handoff')
+        && admissions.has(message.id) && !committedInputs.has(message.id)))).map(message => ({
     message: message.content, messageId: message.id, storedAttachments: message.attachments ?? admissions.get(message.id)?.attachments,
     options: admissions.get(message.id)?.options ?? (message.hidden ? { hidden: true } : undefined),
     reception: message.inputReception as RuntimeInputReceipt | undefined,
   } satisfies QueuedSessionInput & { reception?: RuntimeInputReceipt }))
-  const recovered = runtime.execution.recoverQueued(scope, candidates)
+  const byId = new Map(messages.map(message => [message.id, message]))
+  const recovered = runtime.execution.recoverQueued(scope, candidates, inputId => {
+    const input = byId.get(inputId)
+    if (!input) return
+    input.isQueued = false
+    input.inputReception = { disposition: 'unknown', reason: 'delivery_unconfirmed_after_restart' }
+  })
   if (recovered.held) {
     const id = `recovery-inputs:${scope.sessionId}`
     if (!messages.some(message => message.id === id)) messages.push({ id, role: 'warning', timestamp: Date.now(),
-      content: 'Some legacy inputs have no stable message identity. Their original text remains in history; independent work can continue.' })
+      content: 'Some inputs have uncertain delivery. Review their original messages and existing effects before continuing the affected work.' })
   }
   return recovered
 }

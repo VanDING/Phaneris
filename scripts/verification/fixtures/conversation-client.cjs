@@ -48,7 +48,26 @@ exports.verifyConversation = async function verifyConversation(page, fixture, ou
     await page.getByRole('button', { name: 'Allow', exact: true }).waitFor({ timeout: 60000 })
     assert(!existsSync(fixture.filePath), 'Permission wait must precede the actual file effect')
     checks.push(`${host} permission waits before real file effect`)
+    const pendingApproval = () => page.evaluate(id => window.electronAPI.sessionCommand(id, { type: 'getPendingInputRequests' }), fixture.session)
+    const approval = (await pendingApproval()).find(event => event.type === 'permission_request')
+    assert(approval, 'The waiting approval must be discoverable by request ID')
+    const approvalClicks = []
+    await page.exposeFunction('__recordGovernanceApprovalClick', click => approvalClicks.push(click))
+    await page.evaluate(() => document.addEventListener('click', event => {
+      if (event.target instanceof Element && event.target.closest('[data-tutorial="permission-allow-button"]')) {
+        window.__recordGovernanceApprovalClick({ trusted: event.isTrusted, detail: event.detail, at: Date.now() })
+      }
+    }, true))
+    await input.fill('Draft while approval is pending')
+    assert((await pendingApproval()).some(event => event.request.requestId === approval.request.requestId),
+      `Editing settled a pending approval. Observed clicks: ${JSON.stringify(approvalClicks)}`)
+    await page.evaluate(() => window.electronAPI.reconnectTransport())
+    await wait(page, async () => (await window.electronAPI.getTransportConnectionState()).status === 'connected')
+    assert((await pendingApproval()).some(event => event.request.requestId === approval.request.requestId),
+      `Reconnect settled a pending approval. Observed clicks: ${JSON.stringify(approvalClicks)}`)
+    assert.equal(await input.textContent(), 'Draft while approval is pending')
     await page.getByRole('button', { name: 'Allow', exact: true }).click()
+    checks.push(`${host} reconnect and draft editing preserve the same live approval`)
     await page.getByText('GOVERNANCE_PERMISSION_DONE', { exact: true }).waitFor({ timeout: 60000 })
     await idle()
     assert.equal(readFileSync(fixture.filePath, 'utf8'), 'GOVERNANCE_WRITE_EVIDENCE\n')
@@ -89,7 +108,12 @@ exports.verifyConversation = async function verifyConversation(page, fixture, ou
     await page.getByText('GOVERNANCE_CANCEL_RUNNING', { exact: true }).waitFor({ timeout: 60000 })
     await page.getByRole('button', { name: 'Stop response', exact: true }).click()
     await idle()
-    checks.push(`${host} actual response cancellation returns the session to idle`)
+    const cancelled = await page.evaluate(id => window.electronAPI.getSessionMessages(id), fixture.session)
+    const inputId = cancelled.messages.find(message => message.role === 'user' && message.content.startsWith('GOVERNANCE_CANCEL:'))?.id
+    assert(inputId, 'The original interrupted input must remain in the session')
+    assert(cancelled.messages.some(message => message.content === 'Response interrupted' && message.retryInputId === inputId))
+    await page.getByText('Response interrupted', { exact: true }).last().locator('..').getByRole('button', { name: 'Retry', exact: true }).waitFor()
+    checks.push(`${host} actual response cancellation returns the session to idle and offers an exact retry`)
     await send('GOVERNANCE_THINKING: show thinking before the answer.')
     await page.getByRole('button', { name: /GOVERNANCE_THINKING_CONTENT/ }).click({ timeout: 60000 })
     const thinking = page.locator('[data-activity-type="thinking"]').last()

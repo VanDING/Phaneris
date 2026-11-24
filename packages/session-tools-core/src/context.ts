@@ -71,6 +71,7 @@ export interface SessionToolCallbacks {
    * blocking forever.
    */
   onAskUser?(requestId: string, questions: AskUserQuestion[]): Promise<AskUserResponse>;
+  onAskUserSettled?(requestId: string): void;
 }
 
 // ============================================================

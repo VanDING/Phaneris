@@ -22,7 +22,7 @@ const attachment: z.ZodType<FileAttachment> = z.object({
   thumbnailBase64: text.optional(),
 }).passthrough()
 const sendOptions: z.ZodType<SendMessageOptions> = z.object({
-  skillSlugs: strings.optional(), optimisticMessageId: text.optional(), hidden: z.boolean().optional(),
+  skillSlugs: strings.optional(), clientInputId: text.min(1).max(512).optional(), optimisticMessageId: text.optional(), hidden: z.boolean().optional(),
   thinkingLevel: z.enum(THINKING_LEVEL_IDS).optional(),
 }).passthrough()
 const credential: z.ZodType<CredentialResponse> = z.object({

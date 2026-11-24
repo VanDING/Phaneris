@@ -1,6 +1,6 @@
 /** Typed response ports reuse the authoritative DTOs. Dynamic extension channels return unknown. */
 import { RPC_CHANNELS as c } from './channels'
-import type { Session, RemoteSessionTransferPayload, TestAutomationResult, WorkspaceSettings, SendMessageOptions, FileAttachment, SessionCommand, CreateSessionOptions } from './dto'
+import type { Session, RemoteSessionTransferPayload, TestAutomationResult, WorkspaceSettings, SendMessageOptions, SendMessageReceipt, FileAttachment, SessionCommand, CreateSessionOptions } from './dto'
 import type { SessionReadChunk } from './session-read'
 import type { ResolvedArtifact, AcceptArtifactResult } from '../artifacts/types'
 import type { WorkItem, CreateWorkItemInput, UpdateWorkItemInput } from '../work-items/types'
@@ -134,7 +134,7 @@ export interface RpcMethodResults {
   [c.sessions.GET]: Session[]
   [c.sessions.GET_MESSAGES]: Session | null
   [c.sessions.READ_MESSAGES]: SessionReadChunk | null
-  [c.sessions.SEND_MESSAGE]: { accepted: true; messageId: string }
+  [c.sessions.SEND_MESSAGE]: SendMessageReceipt
   [c.sessions.CREATE]: Session
   [c.sessions.EXPORT_REMOTE_TRANSFER]: RemoteSessionTransferPayload | null
   [c.workspaces.GET]: Workspace[]

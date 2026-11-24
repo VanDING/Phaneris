@@ -22,7 +22,6 @@ import { useAtom, useSetAtom } from "jotai"
 
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
-import { coerceInputText, appendRestoredInput } from "@/lib/input-text"
 import { observeChatScrollAnchor } from '@/lib/chat-scroll-anchor'
 import { contextBadgeUsage } from '@/lib/context-usage'
 import { confirmDialog } from '@/components/ConfirmDialogHost'
@@ -139,7 +138,8 @@ interface ChatDisplayProps {
   onShareMessage?: (messageId: string) => void
   shareSelectionBar?: React.ReactNode
   session: Session | null
-  onSendMessage: (message: string, attachments?: FileAttachment[], skillSlugs?: string[]) => void | Promise<boolean | void>
+  onRetrySend?: (inputId: string) => Promise<boolean>
+  onSendMessage: (message: string, attachments?: FileAttachment[], skillSlugs?: string[], inputId?: string) => void | Promise<boolean | void>
   onOpenFile: (path: string) => void
   onOpenUrl: (url: string) => void
   // Model selection
@@ -303,6 +303,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   shareSelectionBar,
   session,
   onSendMessage,
+  onRetrySend,
   onOpenFile,
   onOpenUrl,
   currentModel,
@@ -993,7 +994,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
   // Handle message submission from InputContainer
   // Backend handles interruption and queueing if currently processing
-  const handleSubmit = async (message: string, attachments?: FileAttachment[], skillSlugs?: string[]) => {
+  const handleSubmit = async (message: string, attachments?: FileAttachment[], skillSlugs?: string[], inputId?: string) => {
     const hasBaseMessage = message.trim().length > 0
     const followUpSection = formatFollowUpSection(pendingFollowUpAnnotations, {
       includeTopSeparator: hasBaseMessage,
@@ -1005,7 +1006,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
     // Force stick-to-bottom when user sends a message
     isStickToBottomRef.current = true
-    if (await onSendMessage(normalizedMessage, attachments, skillSlugs) === false) return false
+    if (await onSendMessage(normalizedMessage, attachments, skillSlugs, inputId) !== true) return false
 
     // Persist sent marker on follow-up annotations so TurnCard can distinguish
     // sent vs pending follow-ups. If user edits a follow-up later, TurnCard
@@ -1078,20 +1079,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     }
     if (!session?.isProcessing) return
 
-    // Explicit Stop (not a redirect/new-message send): put the in-flight prompt
-    // back in the input so the user can tweak and resend. Append to any draft.
-    // Exclude isQueued messages — those are restored separately by the backend
-    // `restore_input` effect (App.tsx) and would otherwise double up here.
-    if (!silent) {
-      const lastUserMsg = [...session.messages].reverse().find(m => m.role === 'user' && !m.isQueued)
-      const restoredText = coerceInputText(lastUserMsg?.content)
-      if (restoredText) {
-        onInputChange?.(appendRestoredInput(inputValue, restoredText))
-      }
-    }
-
     window.electronAPI.cancelProcessing(session.id, silent).catch(error => {
-      console.error('[ChatDisplay] Failed to cancel processing:', error)
+      toast.error(String(error))
     })
   }
 
@@ -1154,6 +1143,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       if (pendingPermission.type === 'admin_approval') {
         return {
           type: 'admin_approval',
+          requestId: pendingPermission.requestId,
           data: {
             appName: pendingPermission.appName || pendingPermission.toolName || 'System action',
             reason: pendingPermission.reason || pendingPermission.description,
@@ -1164,13 +1154,13 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
           },
         }
       }
-      return { type: 'permission', data: pendingPermission }
+      return { type: 'permission', requestId: pendingPermission.requestId, data: pendingPermission }
     }
     if (pendingQuestion) {
-      return { type: 'question', data: pendingQuestion }
+      return { type: 'question', requestId: pendingQuestion.requestId, data: pendingQuestion }
     }
     if (pendingCredential) {
-      return { type: 'credential', data: pendingCredential }
+      return { type: 'credential', requestId: pendingCredential.requestId, data: pendingCredential }
     }
     return undefined
   }, [pendingPermission, pendingQuestion, pendingCredential])
@@ -1583,6 +1573,15 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             onOpenUrl={onOpenUrl}
                             sessionId={session?.id}
                             compactMode={compactMode}
+                            onRetry={turn.message.inputReception?.disposition === 'rejected' ? () => {
+                              const input = turn.message
+                              if (input.inputReception?.reason === 'client_send_failed' && onRetrySend) {
+                                void onRetrySend(input.id)
+                              } else {
+                                void window.electronAPI.sessionCommand(session.id, { type: 'retrySavedInput', inputId: input.backendMessageId ?? input.id })
+                                  .catch(error => toast.error(String(error)))
+                              }
+                            } : undefined}
                           />
                         </div>
                       )
@@ -1608,14 +1607,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             onOpenFile={onOpenFile}
                             onOpenUrl={onOpenUrl}
                             sessionId={session?.id}
-                            onRetry={turn.message.role === 'error' ? () => {
-                              const msgs = session?.messages
-                              if (!msgs) return
-                              const errorIdx = msgs.findIndex(m => m.id === turn.message.id)
-                              const lastUserMsg = msgs.slice(0, errorIdx).findLast(m => m.role === 'user')
-                              if (lastUserMsg) {
-                                onSendMessage(lastUserMsg.content)
-                              }
+                            onRetry={turn.message.retryInputId ? () => {
+                              void window.electronAPI.sessionCommand(session.id, { type: 'retrySavedInput', inputId: turn.message.retryInputId! })
+                                .catch(error => toast.error(String(error)))
                             } : undefined}
                           />
                         </div>

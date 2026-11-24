@@ -171,13 +171,13 @@ try {
   await runtime.execution.finish(inputHandle, 'interrupted')
   const safe = { messageId: 'saved-only', message: 'never attempted', options: { hidden: true } }
   runtime.commands.recordUserInputAdmission({ ...inputScope, messageId: safe.messageId, content: safe.message, createdAt: 2, options: safe.options })
-  assert.deepEqual(runtime.execution.recoverQueued(inputScope, [candidate, safe, { messageId: 'legacy', message: 'no receipt' }]), { queued: 3, held: 0 })
-  assert.equal(runtime.execution.queued(inputScope.sessionId).length, 3)
-  assert.equal(runtime.execution.queued(inputScope.sessionId)[1], safe)
+  assert.deepEqual(runtime.execution.recoverQueued(inputScope, [candidate, safe, { messageId: 'legacy', message: 'no receipt' }]), { queued: 2, held: 1 })
+  assert.equal(runtime.execution.queued(inputScope.sessionId).length, 2)
+  assert.equal(runtime.execution.queued(inputScope.sessionId)[0], safe)
   const admission = runtime.queries.events(root, { sessionId: inputScope.sessionId }).find(event => event.type === 'user_input_admitted')!
   assert.deepEqual((admission.payload as any).attachments, candidate.attachments)
   assert.deepEqual((admission.payload as any).options, candidate.options)
-  check('F08/F09', 'Unconsumed input recovers automatically with original attachments and hidden options')
+  check('F08/F09', 'Only inputs known to be unattempted recover automatically, with their original metadata')
 
   for (const stopReason of ['length', 'error', 'aborted'] as const) {
     const scope = { ...session, sessionId: `stop-${stopReason}` }, handle = runtime.execution.begin(scope), runId = `run-${stopReason}`

@@ -2066,6 +2066,10 @@ export class PiAgent extends BaseAgent {
         return this.onAuthRequest(request as any);
       },
       onAskUser: (requestId: string, questions: AskUserQuestion[]) => this.awaitUserAnswer(requestId, questions),
+      onAskUserSettled: requestId => {
+        this.pendingAskUser.delete(requestId);
+        this.onAskUserSettled?.(requestId);
+      },
     });
 
     // Attach session self-management bindings (lazy getters from callback registry)

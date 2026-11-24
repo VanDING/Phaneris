@@ -260,6 +260,7 @@ export abstract class BaseAgent implements AgentBackend {
   onAuthRequest: AuthCallback | null = null;
   /** Publishes an ask_user question so the host can render it while the tool waits. */
   onAskUserRequest: AskUserRequestCallback | null = null;
+  onAskUserSettled: ((requestId: string) => void) | null = null;
   onSourceChange: SourceChangeCallback | null = null;
   onSourcesListChange: ((sources: LoadedSource[]) => void) | null = null;
   onConfigValidationError: ((file: string, errors: string[]) => void) | null = null;
