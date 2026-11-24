@@ -110,11 +110,13 @@ export class ResidentAssistantService {
       if (input && final && messages.indexOf(final) > messages.indexOf(input)) await registerDelegatedDeliverables(this.workspace, session.id, messages, [input.id])
     } })
   }
-  async dispatch(sessionId: string, messages: readonly Message[], request: AssistantDispatch): Promise<AssistantWork> {
+  async dispatch(sessionId: string, messages: readonly Message[], request: AssistantDispatch, originMessageId?: string): Promise<AssistantWork> {
     const identityRequest = request, prior = await this.delegation!.existingDispatch(sessionId, request)
     if (prior) return prior
     const continuation = request.continuationOf ? await this.delegation!.continuation(request.continuationOf, sessionId) : undefined
-    const origin = continuation ? messages.find(message => message.id === continuation.receipt.originMessageId)
+    const pinnedOrigin = continuation?.receipt.originMessageId ?? originMessageId
+    const origin = pinnedOrigin ? messages.find(message => message.id === pinnedOrigin
+      && message.role === 'user' && !message.hidden && hasDirectUserAuthority(message.inputSource))
       : messages.findLast(message => message.role === 'user' && !message.hidden && hasDirectUserAuthority(message.inputSource)
       && !/^(?:assistant-work:|agent-message:)/.test(message.id) && !/^\s*\[Message from session\b/i.test(message.content))
     if (!origin) throw new Error('Delegation requires a direct user instruction in the resident assistant')
@@ -242,7 +244,24 @@ export class ResidentAssistantService {
           catch (error) { selection = context.prepareDiagnostic(session.canonical(operationId), operationId!, session.input()?.id ?? '', error instanceof Error ? error.message : String(error),
             !['resident_event', 'memory_maintenance'].includes(session.input()?.inputSource?.kind ?? '')) }
         }
-        if (!maintenance) selection.resident!.contextText += `\n<resident_capabilities>\n${JSON.stringify(session.capabilities())}\n</resident_capabilities>\n<resident_tasks>\n${JSON.stringify(this.delegation?.overview() ?? { observedAt: Date.now(), items: [], total: 0, omitted: 0 })}\n</resident_tasks>\nReport Worker status from the host receipt. Accepted means queued, submitting means starting. Report execution only if the matching Worker has runtime evidence. If waitingFor is present, give the reason and identify the blocker.`
+        if (!maintenance) {
+          const tasks = this.tasks(this.taskHost(session))
+          const overview = this.delegation?.overview() ?? { observedAt: Date.now(), items: [], total: 0, omitted: 0 }
+          const taskIds = [...new Set([
+            ...tasks.store.recentlyUserControlledTaskIds(12),
+            ...overview.items.flatMap(item => item.taskBinding ? [item.taskBinding.taskId] : []),
+          ])]
+          if (taskIds.length) this.refreshTaskAssignments(tasks, { taskIds })
+          const definitions = taskIds.flatMap(id => {
+            const task = tasks.store.projection(id)
+            if (!task) return []
+            const assignment = task.assignments.at(-1)
+            return [{ id, title: task.task.title.slice(0, 160), stage: task.stage, definitionVersion: task.definitionVersion,
+              control: task.control && { action: task.control.action, actor: task.control.actor, at: task.control.at },
+              assignmentId: assignment?.id, workerState: assignment?.workerState }]
+          })
+          selection.resident!.contextText += `\n<resident_capabilities>\n${JSON.stringify(session.capabilities())}\n</resident_capabilities>\n<resident_tasks>\n${JSON.stringify({ ...overview, definitions })}\n</resident_tasks>\nUse the current Task definition and its control as authoritative, including Tasks without a Worker. Respect user pauses and terminations. Report Worker status from the host receipt. Accepted means queued, submitting means starting. Report execution only if the matching Worker has runtime evidence. If waitingFor is present, give the reason and identify the blocker.`
+        }
         return selection
       },
       valid: request => {
@@ -461,8 +480,14 @@ export class ResidentAssistantService {
         return tasks.query(input)
       },
       delegationControlFn: async (input, toolExecutionId) => {
-        this.definitionInput(session, toolExecutionId)
-        return this.controlTasks(this.tasks(this.taskHost(session)), input, () => session.work())
+        const origin = this.definitionInput(session, toolExecutionId)
+        const tasks = this.tasks(this.taskHost(session))
+        for (const taskId of input.taskIds) {
+          const control = tasks.store.projection(taskId)?.control
+          if (control?.actor === 'user' && control.at >= origin.timestamp)
+            throw new Error('A newer direct user control supersedes this instruction; read task_query for the current status')
+        }
+        return this.controlTasks(tasks, input, () => session.work(), 'assistant')
       },
       delegationVerifyFn: async input => {
         const tasks = this.tasks(this.taskHost(session))
@@ -486,8 +511,8 @@ export class ResidentAssistantService {
     return input
   }
 
-  private async dispatchRecordedTask(session: ResidentSessionPort, tasks: AssistantTaskService, work: AssistantDelegation,
-    taskId: string, request: AssistantDispatch): Promise<AssistantWork> {
+  async dispatchRecordedTask(session: Pick<ResidentSessionPort, 'id' | 'input' | 'dispatch' | 'taskChanged'>, tasks: AssistantTaskService, work: AssistantDelegation,
+    taskId: string, request: AssistantDispatch, options?: { expectedDefinitionVersion: number; requiresReportedResult: boolean }): Promise<AssistantWork> {
     const assignmentId = `asg-${createHash('sha256').update(JSON.stringify([taskId, request.requestId])).digest('hex')}`
     await tasks.refreshReady(taskId)
     this.refreshTaskAssignments(tasks, { taskId })
@@ -496,6 +521,8 @@ export class ResidentAssistantService {
     const existing = definition.assignments.find(assignment => assignment.id === assignmentId)
     if (existing?.delegationId) return (await work.query({ id: existing.delegationId })).items[0]!
     const { ready, definitionVersion } = definition
+    if (options && options.expectedDefinitionVersion !== definitionVersion)
+      throw new Error('Task definition changed; refresh before starting it')
     if (['pause', 'terminate'].includes(definition.control?.action ?? '') || definition.verification?.verdict === 'accepted')
       throw new Error(`Task ${taskId} is paused, terminated or already accepted`)
     if (definition.assignments.some(assignment => assignment.recoveryRequired))
@@ -507,6 +534,7 @@ export class ResidentAssistantService {
       throw new Error(`Task ${taskId} already has an active assignment; amend the Task instead`)
     const taskBinding = { taskId, assignmentId, definitionVersion }
     const assignment: AssignmentView = existing ?? { id: assignmentId, taskId, dispatchRequestId: request.requestId,
+      requiresReportedResult: options?.requiresReportedResult,
       definitionVersion, requirementIds: definition.activeRequirements.map(requirement => requirement.id),
       state: 'admitted', createdAt: Date.now(), updatedAt: Date.now() }
     tasks.store.recordAssignment(assignment)
@@ -536,8 +564,8 @@ export class ResidentAssistantService {
     }
   }
 
-  async controlTasks(tasks: AssistantTaskService, input: DelegationTaskControl, getWork: () => Promise<AssistantDelegation>) {
-    const result = tasks.control(input)
+  async controlTasks(tasks: AssistantTaskService, input: DelegationTaskControl, getWork: () => Promise<AssistantDelegation>, actor: 'user' | 'assistant') {
+    const result = tasks.control(input, actor)
     if (!result.receipts.some(item => tasks.store.projection(item.taskId)?.assignments.length)) return result
     const work = await getWork()
     for (const receipt of result.receipts) await this.applyTaskControl(tasks, work, input.requestId, receipt)
@@ -570,7 +598,7 @@ export class ResidentAssistantService {
       state: assignment.state, error: errors.get(assignment.id) }))
   }
 
-  refreshTaskAssignments(tasks: AssistantTaskService, query: DelegationTaskQuery): void {
+  refreshTaskAssignments(tasks: AssistantTaskService, query: DelegationTaskQuery & { taskIds?: readonly string[] }): void {
     const work = this.delegation
     if (!work) return
     for (const item of tasks.store.list(query).items) for (const assignment of item.assignments) {
@@ -589,13 +617,13 @@ export class ResidentAssistantService {
         ? { definitionVersion: manifest.taskDefinitionVersion ?? receipt.resultDefinitionVersion ?? assignment.definitionVersion,
           manifestRevision: manifest.revision, source: receipt.result, outputs: manifest.outputs.filter(output => output.role !== 'intermediate' && !output.hidden) }
         : undefined
-      if (assignment.state !== state || assignment.delegationId !== receipt.id || assignment.sessionId !== receipt.sessionId
+      if (assignment.state !== state || assignment.workerState !== receipt.state || assignment.delegationId !== receipt.id || assignment.sessionId !== receipt.sessionId
         || assignment.inputMessageId !== receipt.inputMessageId || assignment.error !== receipt.error
         || JSON.stringify(assignment.definitionDelivery) !== JSON.stringify(delivery) || JSON.stringify(assignment.result) !== JSON.stringify(result)
         || assignment.recoveryRequired !== recoveryRequired
         || JSON.stringify(assignment.waitingFor) !== JSON.stringify(receipt.waitingFor)
         || JSON.stringify(assignment.resultNotification) !== JSON.stringify(resultNotification)) tasks.store.recordAssignment({ ...assignment, state,
-        delegationId: receipt.id, sessionId: receipt.sessionId, inputMessageId: receipt.inputMessageId, error: receipt.error,
+        delegationId: receipt.id, workerState: receipt.state, sessionId: receipt.sessionId, inputMessageId: receipt.inputMessageId, error: receipt.error,
         definitionDelivery: delivery, result, resultNotification, waitingFor: receipt.waitingFor, recoveryRequired,
         updatedAt: Math.max(receipt.updatedAt, delivery?.at ?? 0, resultNotification?.lastAttemptAt ?? 0) })
     }

@@ -3557,7 +3557,8 @@ export class SessionManager implements ISessionManager {
     plan: SessionDelegationPlan, bind: (sessionId: string) => void): Promise<{ sessionId: string; inputMessageId: string; branchIds?: string[] }> {
     const context = this.residentService(assistant.workspace).context(assistant.id)
     const reader = getSourceReader(assistant.workspace.rootPath), beforeRead = reader.metrics()
-    const directInput = assistant.messages.findLast(message => message.role === 'user' && !message.hidden && isDirectUserSource(message.inputSource))
+    const directInput = assistant.messages.find(message => message.id === receipt.originMessageId
+      && message.role === 'user' && !message.hidden && isDirectUserSource(message.inputSource))
     const scope = request.workAdmissionId ? context.admittedScope(request.workAdmissionId) : undefined
     if (scope && (!assistant.lastSentMessageIds?.includes(scope.inputId)
       || assistant.messages.some(message => message.role === 'user' && message.isQueued && isDirectUserSource(message.inputSource)))) {
@@ -4064,7 +4065,7 @@ export class SessionManager implements ISessionManager {
     return coordinator
   }
 
-  async dispatchAssistantWork(workspaceId: string, request: AssistantDispatch): Promise<AssistantWork> {
+  async dispatchAssistantWork(workspaceId: string, request: AssistantDispatch, originMessageId?: string): Promise<AssistantWork> {
     await this.residentWork(workspaceId)
     const assistant = await this.getResidentAssistantMetadata(workspaceId)
     const managed = this.sessions.get(assistant.id)!
@@ -4074,10 +4075,11 @@ export class SessionManager implements ISessionManager {
     const service = this.residentService(managed.workspace), context = service.context(assistant.id)
     const replay = await service.delegation!.existingDispatch(assistant.id, request)
     if (replay) return replay
-    const origin = managed.messages.findLast(message => message.role === 'user' && !message.hidden && isDirectUserSource(message.inputSource))
+    const origin = managed.messages.findLast(message => (!originMessageId || message.id === originMessageId)
+      && message.role === 'user' && !message.hidden && isDirectUserSource(message.inputSource))
     if (!origin || origin.isQueued) throw new Error('work_input_pending: A direct current user instruction is required')
     const continuation = request.continuationOf ? await service.continuationContext(assistant.id, request.continuationOf) : undefined
-    const selected = request.context?.branchIds ?? continuation?.branchIds ?? context.get(false).selectedBranchIds ?? []
+    const selected = request.context?.branchIds ?? continuation?.branchIds ?? (originMessageId ? [] : context.get(false).selectedBranchIds ?? [])
     const id = `direct:${request.requestId}`
     if (!continuation && request.goalQuote && !origin.content.includes(request.goalQuote)) throw new Error('Task goal quote must match the original direct user input exactly')
     const command = { action: 'prepare' as const, requestId: id, continuationOf: request.continuationOf, target: selected.length
@@ -4087,7 +4089,7 @@ export class SessionManager implements ISessionManager {
     context.command(command, managed.messages, origin.id, managed.projectId, undefined, continuation)
     context.prepare(this.durableRuntime.queries.getCanonicalModelContext(managed.workspace.rootPath, managed.id), managed.messages, `direct-work:${managed.id}:${request.requestId}`, origin.id)
     context.directUserPreparation(id, origin.id)
-    return service.dispatch(assistant.id, managed.messages, { ...request, workAdmissionId: undefined, directUserPreparationId: id })
+    return service.dispatch(assistant.id, managed.messages, { ...request, workAdmissionId: undefined, directUserPreparationId: id }, originMessageId)
   }
 
   async getAssistantWork(workspaceId: string, query: AssistantWorkQuery): Promise<AssistantWorkPage> {
@@ -4127,7 +4129,7 @@ export class SessionManager implements ISessionManager {
   async controlAssistantTasks(workspaceId: string, command: import('@phaneris/session-tools-core/task-delegation-contracts').DelegationTaskControl) {
     const managed = await this.ensureResidentAssistant(workspaceId)
     const service = this.residentService(managed.workspace)
-    return service.controlTasks(service.tasks(this.taskServiceHost(managed)), command, () => this.residentWork(workspaceId))
+    return service.controlTasks(service.tasks(this.taskServiceHost(managed)), command, () => this.residentWork(workspaceId), 'user')
   }
 
   /**
@@ -4169,39 +4171,28 @@ export class SessionManager implements ISessionManager {
   async dispatchAssistantTask(workspaceId: string, taskId: string, request: import('@phaneris/session-tools-core/task-delegation-contracts').DelegationTaskDispatch) {
     const managed = await this.ensureResidentAssistant(workspaceId)
     const service = this.residentService(managed.workspace), tasks = service.tasks(this.taskServiceHost(managed))
-    await this.residentWork(workspaceId)
-    service.refreshTaskAssignments(tasks, { taskId })
+    const work = await this.residentWork(workspaceId)
     const projection = tasks.store.projection(taskId)
     if (!projection) throw new Error(`Unknown task ${taskId}`)
-    // Termination and pause are Host records that outrank any readiness verdict
-    // recorded earlier; a stale `ready` must never authorize new execution.
-    if (projection.control?.action === 'terminate') throw new Error(`Task ${taskId} is terminated and cannot be dispatched`)
-    if (projection.control?.action === 'pause') throw new Error(`Task ${taskId} is paused; resume it before dispatching`)
-    if (projection.verification?.verdict === 'accepted') throw new Error(`Task ${taskId} is already accepted`)
-    if (projection.assignments.some(assignment => assignment.recoveryRequired))
-      throw new Error('Inspect the unsettled Worker execution before dispatching this Task again')
-    const ready = projection.ready
-    if (!ready || ready.definitionVersion !== projection.task.definitionVersion || !ready.ready)
-      throw new Error(`Task ${taskId} has no readiness record for version ${projection.task.definitionVersion}; check its preconditions first`)
-    const existing = tasks.store.projection(taskId)!.assignments.length
-    const assignment = { id: `asg-${taskId}-${existing + 1}`, taskId, definitionVersion: projection.task.definitionVersion,
-      requirementIds: projection.activeRequirements.map(item => item.id), state: 'admitted' as const, createdAt: Date.now(), updatedAt: Date.now() }
-    tasks.store.recordAssignment(assignment)
-    const requirements = projection.activeRequirements.map(item => `${item.scope}: ${item.statement}`).join('\n')
+    const origin = projection.changes[0]?.inputMessageId
+    if (request.expectedDefinitionVersion !== undefined && !origin)
+      throw new Error('The original user instruction is unavailable for this Task')
     const instructions = [`Task: ${projection.task.title}`, projection.task.scopeIn.length ? `Include: ${projection.task.scopeIn.join('; ')}` : '',
       projection.task.scopeOut.length ? `Exclude: ${projection.task.scopeOut.join('; ')}` : '',
-      `Requirements (v${projection.task.definitionVersion}):`, requirements,
       projection.task.deliverable ? `Deliverable: ${projection.task.deliverable}` : ''].filter(Boolean).join('\n')
-    const receipt: AssistantDelegationReceipt = await this.dispatchAssistantWork(workspaceId, { requestId: request.requestId, title: projection.task.title, instructions,
-      acceptanceCriteria: projection.task.acceptance.map(item => item.statement), config: request.config,
-      taskBinding: { taskId, assignmentId: assignment.id, definitionVersion: projection.definitionVersion },
-      ...(request.targetSessionId ? { targetSessionId: request.targetSessionId } : {}),
-      ...(request.continuationOf ? { continuationOf: request.continuationOf } : {}) })
-    const bound = tasks.store.recordAssignment({ ...assignment,
-      state: receipt.state === 'preparing' ? 'admitted' : receipt.state === 'accepted' ? 'queued' : receipt.state === 'failed' ? 'failed' : 'running',
-      delegationId: receipt.id, sessionId: receipt.sessionId, inputMessageId: receipt.inputMessageId, error: receipt.error, updatedAt: Date.now() })
-    this.broadcastAssistantTasksChanged(managed.workspace.id, taskId)
-    return { assignment: bound, receipt }
+    const receipt = await service.dispatchRecordedTask({
+      id: managed.id,
+      input: () => undefined,
+      dispatch: command => this.dispatchAssistantWork(workspaceId, command, request.expectedDefinitionVersion === undefined ? undefined : origin),
+      taskChanged: id => this.broadcastAssistantTasksChanged(workspaceId, id),
+    }, tasks, work, taskId, {
+      requestId: request.requestId, title: projection.task.title, instructions, config: request.config,
+      targetSessionId: request.targetSessionId, continuationOf: request.continuationOf,
+    }, { expectedDefinitionVersion: request.expectedDefinitionVersion ?? projection.definitionVersion,
+      requiresReportedResult: request.expectedDefinitionVersion !== undefined })
+    const assignment = tasks.store.projection(taskId)?.assignments.find(item => item.id === receipt.taskBinding?.assignmentId)
+    if (!assignment) throw new Error('The Worker receipt has no recorded Task assignment')
+    return { assignment, receipt }
   }
 
   /**

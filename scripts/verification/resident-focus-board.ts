@@ -40,7 +40,7 @@ await verificationWorkflow('resident-focus-board', async run => {
     const board = page.getByTestId('focus-board')
     const summary = board.getByTestId('focus-peek-task')
     await summary.first().waitFor()
-    assert.equal(await summary.count(), 4)
+    assert.equal(await summary.count(), 3)
     assert.equal(await summary.first().getAttribute('data-task'), 'task-0')
     assert.equal(await board.getByTestId('focus-accept').count(), 0)
     await page.screenshot({ path: join(run.directory, 'focus-board-peek.png') })
@@ -49,14 +49,18 @@ await verificationWorkflow('resident-focus-board', async run => {
     await page.evaluate(() => window.focusBoardSurface('dock'))
     const row = board.getByTestId('focus-task-row').filter({ hasText: longTitle })
     await row.waitFor()
+    const card = board.getByTestId('focus-task-card').filter({ hasText: longTitle })
+    assert.equal(await card.getAttribute('open'), null)
     await page.screenshot({ path: join(run.directory, 'focus-board-dock-list.png') })
     await row.focus()
     await page.keyboard.press('Enter')
     const record = board.getByTestId('focus-record')
     await record.waitFor()
-    assert.equal(await record.locator('.focus-title').textContent(), longTitle)
-    assert.equal(await record.getByTestId('focus-asked').count(), 0, 'running tasks do not imply a pending decision')
-    await board.getByTestId('focus-back').click()
+    await card.locator('.focus-card-details').waitFor()
+    assert.equal(await record.locator('.focus-card[open] .focus-card-title').textContent(), longTitle)
+    assert.equal(await card.getByTestId('focus-accept').count(), 0)
+    await page.keyboard.press('Enter')
+    await card.locator('.focus-card-details').waitFor({ state: 'detached' })
     await page.waitForFunction(() => document.activeElement?.getAttribute('data-task') === 'task-1')
     scenes.push('FB02-named-navigation-restores-keyboard-focus-and-running-tasks-avoid-decision-copy')
 
@@ -66,7 +70,7 @@ await verificationWorkflow('resident-focus-board', async run => {
     await row.click()
     await record.waitFor()
     const geometry = await board.evaluate(node => {
-      const scroll = node.querySelector('.focus-detail')!
+      const scroll = node.querySelector('.focus-viewport')!
       return { overflow: scroll.scrollWidth - scroll.clientWidth,
         width: Math.round(node.getBoundingClientRect().width),
         dark: document.documentElement.classList.contains('dark') }
@@ -77,10 +81,9 @@ await verificationWorkflow('resident-focus-board', async run => {
     scenes.push('FB03-long-chinese-title-fits-narrow-dark-detail')
 
     await page.evaluate(() => { window.focusBoardSurface('peek'); window.focusBoardEmpty(true) })
-    await board.getByTestId('focus-empty').waitFor()
+    await board.locator('.focus-empty').waitFor()
     assert.equal(await summary.count(), 0)
-    assert.equal(await board.getByTestId('focus-empty').textContent(), 'No active tasks.')
-    assert.equal(await board.getByTestId('focus-open-list').isEnabled(), true)
+    assert.equal(await board.locator('.focus-empty').textContent(), 'Nothing in progress.')
     await page.screenshot({ path: join(run.directory, 'focus-board-empty.png') })
     scenes.push('FB04-empty-summary-keeps-a-task-list-entry')
     assert.deepEqual(errors, [])

@@ -44,7 +44,7 @@ export function initialFocus(items: readonly TaskProjectionView[]): string | und
     ?? items[0]?.task.id
 }
 
-export type FocusAction = 'accept' | 'rework' | 'pause' | 'resume' | 'terminate'
+export type FocusAction = 'start' | 'accept' | 'rework' | 'pause' | 'resume' | 'terminate'
 
 /**
  * The actions the Host would actually honour for this projection.
@@ -64,7 +64,8 @@ export function actionsFor(projection: TaskProjectionView): readonly FocusAction
   if (control === 'pause') return projection.stage === 'paused' ? ['resume', 'terminate'] : ['terminate']
   // A result to judge: acceptance replaces the execution controls.
   if (projection.stage === 'candidate_result' || projection.stage === 'rework') return ['accept', 'rework']
-  if (projection.stage === 'accepted') return []
+  if (projection.stage === 'accepted' || projection.stage === 'cancelled') return []
+  if (projection.stage === 'ready') return ['start', 'terminate']
   return ['pause', 'terminate']
 }
 

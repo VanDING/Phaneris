@@ -161,6 +161,11 @@ export class AssistantTaskStore {
     return { observedAt: Date.now(), items, counts: countStages(items), total: items.length }
   }
 
+  recentlyUserControlledTaskIds(limit: number): string[] {
+    return (this.db.prepare("SELECT task_id FROM controls WHERE json_extract(body, '$.actor')='user' ORDER BY json_extract(body, '$.at') DESC LIMIT ?")
+      .all(limit) as Array<{ task_id: string }>).map(row => row.task_id)
+  }
+
   /**
    * Commits a Goal, a Task, its first requirement versions and the Change that
    * produced them, in one transaction. An unclear target must be resolved before
@@ -281,14 +286,14 @@ export class AssistantTaskStore {
   }
 
   /** One durable control receipt per task; latest wins, idempotent by request id. */
-  control(input: DelegationTaskControl): TaskControlResult {
+  control(input: DelegationTaskControl, actor?: 'user' | 'assistant'): TaskControlResult {
     return this.replay(input.requestId, 'control', undefined, () => this.transaction(() => {
       const receipts: TaskControlResult['receipts'] = []
       for (const taskId of input.taskIds) {
         if (!this.body<TaskRecordView>('tasks', taskId)) throw new Error(`Unknown task ${taskId}`)
         const previous = this.body<{ action: TaskControlAction }>('controls', taskId, 'task_id')?.action
         if (previous === 'terminate' && input.action !== 'terminate') throw new Error(`Task ${taskId} is terminated; it cannot be paused or resumed`)
-        const record = { taskId, action: input.action, requestId: input.requestId, at: Date.now(), reason: input.reason }
+        const record = { taskId, action: input.action, requestId: input.requestId, at: Date.now(), reason: input.reason, actor }
         this.db.prepare('INSERT INTO controls (task_id, body) VALUES (?, ?) ON CONFLICT(task_id) DO UPDATE SET body=?').run(taskId, JSON.stringify(record), JSON.stringify(record))
         receipts.push({ taskId, action: input.action, previousAction: previous })
       }

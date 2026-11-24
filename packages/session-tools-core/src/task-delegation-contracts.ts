@@ -161,6 +161,9 @@ export interface AssignmentView {
   /** Host delegation receipt id once execution was handed to a Session. */
   delegationId?: string
   dispatchRequestId?: string
+  /** Older direct dispatch callers can accept results recovered from the Worker Session. */
+  requiresReportedResult?: boolean
+  workerState?: AssistantDelegationReceipt['state']
   result?: AssignmentResultView
   resultNotification?: TaskResultNotificationView
   waitingFor?: AssistantDelegationReceipt['waitingFor']
@@ -227,7 +230,7 @@ export interface TaskProjectionView {
   changes: ChangeView[]
   assignments: AssignmentView[]
   ready?: ReadyView
-  control?: { taskId: string; action: TaskControlAction; at: number; requestId?: string; reason?: string }
+  control?: { taskId: string; action: TaskControlAction; at: number; requestId?: string; reason?: string; actor?: 'user' | 'assistant' }
   verification?: VerificationView
   stage: TaskStage
   /** Last progress statement observed in the currently executing assignment. */
@@ -264,6 +267,7 @@ export interface TaskControlResult { receipts: TaskControlReceipt[] }
  */
 export const DelegationTaskDispatchSchema = z.object({
   requestId: id.describe('Stable identity for this dispatch. Reuse unchanged on retry.'),
+  expectedDefinitionVersion: z.number().int().positive().optional(),
   /** Present when continuing an already reviewed result within its own grant. */
   continuationOf: id.optional(),
   config: z.object({

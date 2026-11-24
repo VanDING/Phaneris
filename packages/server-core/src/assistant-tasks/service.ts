@@ -99,8 +99,8 @@ export class AssistantTaskService {
     return this.store.applyReady(checkReady(projection, await this.host.readyFacts(projection)))
   }
 
-  control(input: DelegationTaskControl): TaskControlResult {
-    const result = this.store.control(input)
+  control(input: DelegationTaskControl, actor?: 'user' | 'assistant'): TaskControlResult {
+    const result = this.store.control(input, actor)
     for (const receipt of result.receipts) this.host.changed(receipt.taskId)
     return result
   }
@@ -114,7 +114,7 @@ export class AssistantTaskService {
     const result = latest?.result?.definitionVersion === current.definitionVersion ? latest.result : undefined
     if (input.expectedResult && (!result || input.expectedResult.assignmentId !== latest?.id || input.expectedResult.manifestRevision !== result.manifestRevision))
       throw new Error('The result revision changed; open the current result before recording the review')
-    if (input.verdict === 'accepted' && latest?.dispatchRequestId && (!result || !input.expectedResult))
+    if (input.verdict === 'accepted' && latest?.dispatchRequestId && latest.requiresReportedResult !== false && (!result || !input.expectedResult))
       throw new Error('Acceptance requires the completed result and its current manifest revision')
     if (input.verdict === 'accepted' && input.expectedDefinitionVersion !== undefined && current.task.acceptance.some(criterion =>
       !input.results?.some(item => item.criterionId === criterion.id && item.outcome === 'met')))
