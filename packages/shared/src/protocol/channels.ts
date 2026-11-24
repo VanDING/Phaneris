@@ -364,6 +364,7 @@ export const RPC_CHANNELS = {
     SUBMIT: 'artifacts:submit',
     REVISE: 'artifacts:revise',
     ACCEPT: 'artifacts:accept',
+    SAVE_COPY: 'artifacts:saveCopy',
     DISCARD: 'artifacts:discard',
     ACQUIRE_LEASE: 'artifacts:acquireLease',
     RELEASE_LEASE: 'artifacts:releaseLease',

@@ -189,7 +189,7 @@ import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from './r
 import { prepareAttachmentsForModelInput } from './model-image-input'
 import { auxiliaryModelEffect } from '../services/auxiliary-model-effect'
 import { validateArchiveTarget } from './archive-guards'
-import { renderOfficeArtifactPreview, sessionArtifactContext } from '../services/artifact-preview'
+import { tryRenderOfficeArtifactPreview, sessionArtifactContext } from '../services/artifact-preview'
 import {
   generateImage,
   resolveConfiguredImageGeneration,
@@ -2056,9 +2056,9 @@ export class SessionManager implements ISessionManager {
     this.eventSink(RPC_CHANNELS.residentAssistant.TASKS_CHANGED, { to: 'workspace', workspaceId }, workspaceId, taskId)
   }
 
-  private broadcastArtifactsChanged(workspaceId: string): void {
+  private broadcastArtifactsChanged(workspaceId: string, sessionId?: string, artifactId?: string): void {
     if (!this.eventSink) return
-    this.eventSink(RPC_CHANNELS.artifacts.CHANGED, { to: 'workspace', workspaceId }, workspaceId)
+    this.eventSink(RPC_CHANNELS.artifacts.CHANGED, { to: 'workspace', workspaceId }, workspaceId, sessionId, artifactId)
   }
 
   /**
@@ -6736,7 +6736,7 @@ initialSources: {
             undefined,
             managed.id,
           )
-          this.broadcastArtifactsChanged(managed.workspace.id)
+          this.broadcastArtifactsChanged(managed.workspace.id, managed.id, leased.artifact.id)
           return artifactEventResult(leased)
         },
         artifactApplyFn: async (artifactId, input) => {
@@ -6747,7 +6747,7 @@ initialSources: {
             { expectedRevision: input.expectedRevision, operation: input.operation, leaseId },
             managed.id,
           )
-          this.broadcastArtifactsChanged(managed.workspace.id)
+          this.broadcastArtifactsChanged(managed.workspace.id, managed.id, updated.artifact.id)
           return artifactEventResult(updated)
         },
         artifactInspectFn: async (artifactId) => {
@@ -6757,8 +6757,8 @@ initialSources: {
             sessionId: managed.id,
             leaseId,
           })
-          const rendered = await renderOfficeArtifactPreview(scope, inspected)
-          this.broadcastArtifactsChanged(managed.workspace.id)
+          const rendered = await tryRenderOfficeArtifactPreview(scope, inspected)
+          this.broadcastArtifactsChanged(managed.workspace.id, managed.id, rendered.artifact.id)
           return artifactEventResult(rendered)
         },
         artifactSubmitFn: async (artifactId, expectedRevision) => {
@@ -6768,13 +6768,13 @@ initialSources: {
             sessionId: managed.id,
             leaseId,
           })
-          await renderOfficeArtifactPreview(scope, inspected)
+          await tryRenderOfficeArtifactPreview(scope, inspected)
           const submitted = submitArtifact(scope, artifactId, {
             sessionId: managed.id,
-            expectedRevision,
+            expectedRevision: expectedRevision ?? inspected.artifact.draftRevision ?? undefined,
             leaseId,
           })
-          this.broadcastArtifactsChanged(managed.workspace.id)
+          this.broadcastArtifactsChanged(managed.workspace.id, managed.id, submitted.artifact.id)
           return artifactEventResult(submitted)
         },
         imageGenerateFn: async (input) => {
@@ -6861,7 +6861,7 @@ initialSources: {
             sessionId: managed.id,
             expectedRevision: created.artifact.draftRevision ?? undefined,
           })
-          this.broadcastArtifactsChanged(managed.workspace.id)
+          this.broadcastArtifactsChanged(managed.workspace.id, managed.id, submitted.artifact.id)
           return artifactEventResult(submitted, {
             imageGeneration: {
               provider,

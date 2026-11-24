@@ -117,7 +117,7 @@ describe('artifact RPC handlers', () => {
     )
     expect(ready.artifact.status).toBe('ready')
 
-    const result = await accept(context, workspaceFixture.id, created.artifact.id)
+    const result = await accept(context, workspaceFixture.id, created.artifact.id, ready.artifact.draftRevision)
     expect(result.accepted).toBe(true)
     expect(readFileSync(join(contentRoot, 'report.txt'), 'utf8')).toBe('accepted content')
 
@@ -149,6 +149,7 @@ describe('artifact RPC handlers', () => {
       context,
       workspaceFixture.id,
       created.artifact.id,
+      created.artifact.draftRevision,
     )
     expect(result.accepted).toBe(false)
     expect(result.artifact.artifact.status).toBe('conflict')
@@ -191,6 +192,7 @@ describe('artifact RPC handlers', () => {
       context,
       workspaceFixture.id,
       created.artifact.id,
+      ready.artifact.draftRevision,
     )
     expect(accepted.accepted).toBe(true)
     const delivered = XLSX.read(readFileSync(targetPath), { type: 'buffer' })

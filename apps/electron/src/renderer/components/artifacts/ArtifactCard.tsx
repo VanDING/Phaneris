@@ -1,146 +1,98 @@
-import * as React from 'react'
-import { AlertTriangle, Archive, Check, ChevronDown, ChevronRight, FileArchive, FileAudio, FileImage, FileText, FileVideo, Maximize2, RotateCcw, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { AlertCircle, Check, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { ArtifactEventSnapshot, ResolvedArtifact } from '@phaneris/shared/artifacts/browser'
-import { MarkdownDocBlock, MarkdownHtmlBlock, MarkdownImageBlock, MarkdownPdfBlock } from '@phaneris/ui'
+import { artifactRevision, getRegisteredExtension, type ArtifactEventSnapshot, type ResolvedArtifact } from '@phaneris/shared/artifacts/browser'
+import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
+import { getPathBasename } from '@/lib/platform'
 import { cn } from '@/lib/utils'
-import { FilePreviewContent } from '@/components/content-panels/FilePreviewContent'
 
-interface ArtifactCardProps {
+const thumbnails = new Map<string, Promise<string>>()
+
+function ArtifactThumbnail({ path, prominent }: { path: string; prominent: boolean }) {
+  const target = useRef<HTMLSpanElement>(null)
+  const [image, setImage] = useState<string>()
+  useEffect(() => {
+    let active = true
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return
+      observer.disconnect()
+      let preview = thumbnails.get(path)
+      if (!preview) {
+        if (thumbnails.size >= 24) thumbnails.delete(thumbnails.keys().next().value!)
+        preview = window.electronAPI.readFilePreviewDataUrl(path, 256)
+        thumbnails.set(path, preview)
+      }
+      void preview.then(value => { if (active) setImage(value) }, () => {
+        if (thumbnails.get(path) === preview) thumbnails.delete(path)
+      })
+    })
+    if (target.current) observer.observe(target.current)
+    return () => { active = false; observer.disconnect() }
+  }, [path])
+
+  return <span ref={target} className={cn('flex shrink-0 items-center overflow-hidden rounded-shape-md', prominent && image && 'bg-muted')}>
+    {image && <img src={image} alt="" draggable={false}
+      className={prominent ? 'max-h-36 max-w-full object-contain' : 'size-control-xl object-cover'} />}
+  </span>
+}
+
+export function ArtifactCard({ event, live, prominent, disambiguate, onOpen }: {
   event: ArtifactEventSnapshot
   live?: ResolvedArtifact
-  onOpen: () => void
-  onAccept?: () => Promise<void> | void
-  onDiscard?: () => Promise<void> | void
-  onRevise?: () => Promise<void> | void
-}
-
-function ArtifactIcon({ kind }: { kind: ArtifactEventSnapshot['kind'] }) {
-  if (kind === 'image') return <FileImage className="h-5 w-5" />
-  if (kind === 'pdf') return <FileArchive className="h-5 w-5" />
-  if (kind === 'audio') return <FileAudio className="h-5 w-5" />
-  if (kind === 'video') return <FileVideo className="h-5 w-5" />
-  if (kind === 'archive') return <Archive className="h-5 w-5" />
-  return <FileText className="h-5 w-5" />
-}
-
-export function ArtifactCard({ event, live, onOpen, onAccept, onDiscard, onRevise }: ArtifactCardProps) {
+  prominent: boolean
+  disambiguate: boolean
+  onOpen: (trigger: HTMLButtonElement) => void
+}) {
   const { t } = useTranslation()
-  const [busy, setBusy] = React.useState(false)
-  const [expanded, setExpanded] = React.useState(true)
   const current = live?.artifact
-  // Tool results and workspace broadcasts travel independently. Never let an
-  // older live projection overwrite the newer replayable event snapshot.
-  const liveIsCurrent = Boolean(current && current.updatedAt >= event.timestamp)
-  const status = liveIsCurrent && current ? current.status : event.status
-  const validation = liveIsCurrent && current ? current.validation : event.validation
-  const previewPath = liveIsCurrent ? (live?.activePath ?? event.previewPath) : (event.previewPath ?? live?.activePath)
-  const mimeType = liveIsCurrent && current ? current.mimeType : (event.mimeType ?? current?.mimeType)
-  const previewSpec = previewPath ? JSON.stringify({ src: previewPath, title: event.title }) : ''
-  const isMarkdown = Boolean(previewPath && (/\.md(?:own)?$/i.test(previewPath) || mimeType === 'text/markdown'))
+  const latest = current && artifactRevision(current)
+  const historical = Boolean(event.revision && latest && latest !== event.revision)
+  const isLive = current && current.updatedAt >= event.timestamp && !historical
+  const status = isLive ? current.status : event.status
+  const validation = isLive ? current.validation : event.validation
+  const name = getPathBasename(event.sourcePath)
+  const extension = getRegisteredExtension(name).toUpperCase()
+  const parent = getPathBasename(event.sourcePath.slice(0, -name.length).replace(/[\\/]+$/, ''))
+  const oldWithoutVersion = !event.revision
+  const warning = Boolean(validation?.errors.length || validation?.warnings.length)
+  const label = historical ? t('artifact.newerAvailable')
+    : oldWithoutVersion ? t('artifact.currentOnly')
+    : status === 'draft' && current?.lease?.owner === 'agent' && current.lease.expiresAt > Date.now()
+      ? t('artifact.agentEditing') : t(`artifact.status.${status}`)
+  const action = historical ? t('artifact.viewVersion')
+    : status === 'conflict' ? t('artifact.resolveConflict')
+    : status === 'ready' ? t('artifact.review') : t('artifact.view')
+  // Use the path from this event for history and the matching immutable projection
+  // for current and copied sessions, whose on-disk path may have changed.
+  const imagePath = event.kind === 'image' && event.revision
+    ? (isLive ? live?.activePath ?? event.previewPath : event.previewPath) : undefined
 
-  const run = async (action: (() => Promise<void> | void) | undefined) => {
-    if (!action || busy) return
-    setBusy(true)
-    try { await action() } finally { setBusy(false) }
-  }
-
-  return (
-    <section data-artifact-id={event.artifactId} className="mt-3 border-t border-border/50 pt-2.5">
-      <div className="flex items-center">
-        <button
-          type="button"
-          onClick={onOpen}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1.5 text-left hover:bg-foreground/[0.02]"
-        >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <ArtifactIcon kind={event.kind} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-body font-semibold">{event.title}</span>
-            <span className="block truncate text-meta text-muted-foreground">{event.sourcePath}</span>
-            {event.provenance?.model && (
-              <span className="block truncate text-micro text-muted-foreground" title={event.provenance.prompt}>
-                {[event.provenance.provider, event.provenance.model].filter(Boolean).join(' · ')}
-              </span>
-            )}
-          </span>
-          <span className={cn(
-            'rounded-full px-2 py-0.5 text-micro font-semibold uppercase tracking-wide',
-            status === 'ready' && 'bg-info/12 text-info-text',
-            status === 'accepted' && 'bg-success/12 text-success-text',
-            status === 'conflict' && 'bg-destructive/10 text-destructive',
-            (status === 'draft' || status === 'current') && 'bg-primary/10 text-primary',
-            status === 'discarded' && 'bg-foreground/8 text-muted-foreground',
-          )}>
-            {t(`artifact.status.${status}`)}
-          </span>
-          <Maximize2 className="h-4 w-4 shrink-0 text-muted-foreground" />
-        </button>
-        <button
-          type="button"
-          aria-label={expanded ? t('contentPanel.collapse') : t('contentPanel.expand')}
-          onClick={() => setExpanded((value) => !value)}
-          className="ml-1 rounded-md p-1 text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
-        >
-          {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-        </button>
-      </div>
-
-      {expanded && previewPath && (
-        <div className="mt-2 overflow-hidden rounded-lg bg-foreground/[0.02]">
-          {event.kind === 'image' ? (
-            <MarkdownImageBlock
-              code={previewSpec}
-              className="m-0"
-            />
-          ) : event.kind === 'pdf' || mimeType === 'application/pdf' ? (
-            <MarkdownPdfBlock code={previewSpec} className="m-0" />
-          ) : event.kind === 'html' || mimeType === 'text/html' ? (
-            <MarkdownHtmlBlock code={previewSpec} className="m-0" />
-          ) : isMarkdown ? (
-            <MarkdownDocBlock code={previewSpec} className="m-0" />
-          ) : (
-            <div className="h-80">
-              <FilePreviewContent
-                filePath={previewPath}
-                mimeType={mimeType}
-                onFileClick={() => onOpen()}
-              />
-            </div>
-          )}
-        </div>
-      )}
-
-      {expanded && (validation || ['draft', 'ready', 'conflict'].includes(status)) && (
-        <div className="mt-2 flex flex-wrap items-center gap-2 px-1 py-1 text-meta text-muted-foreground">
-          {validation && (
-            <span className="inline-flex items-center gap-1">
-              {validation.valid
-                ? <Check className="h-3 w-3 text-success" />
-                : <AlertTriangle className="h-3 w-3 text-destructive" />}
-              {validation.summary}
-            </span>
-          )}
-          <span className="ml-auto flex items-center gap-3">
-            {status === 'ready' && onRevise && (
-              <button type="button" disabled={busy} onClick={() => void run(onRevise)} className="inline-flex items-center gap-1 font-semibold hover:text-foreground disabled:opacity-50">
-                <RotateCcw className="h-3 w-3" /> {t('artifact.revise')}
-              </button>
-            )}
-            {['draft', 'ready', 'conflict'].includes(status) && onDiscard && (
-              <button type="button" disabled={busy} onClick={() => void run(onDiscard)} className="inline-flex items-center gap-1 font-semibold text-destructive disabled:opacity-50">
-                <Trash2 className="h-3 w-3" /> {t('artifact.discard')}
-              </button>
-            )}
-            {status === 'ready' && onAccept && (
-              <button type="button" disabled={busy} onClick={() => void run(onAccept)} className="inline-flex items-center gap-1 rounded-md bg-primary px-2 py-1 font-semibold text-primary-foreground disabled:opacity-50">
-                <Check className="h-3 w-3" /> {t('artifact.accept')}
-              </button>
-            )}
-          </span>
-        </div>
-      )}
-    </section>
-  )
+  return <li data-artifact-id={event.artifactId} className="min-w-0 border-b border-border/60 last:border-b-0">
+    <button type="button" onClick={e => onOpen(e.currentTarget)}
+      className="craft-control craft-focus flex w-full min-w-0 flex-col gap-2 rounded-shape-md px-3 py-2 text-left hover:bg-foreground/5 active:bg-foreground/10">
+      {imagePath && prominent && <ArtifactThumbnail key={imagePath} path={imagePath} prominent />}
+      <span className="flex min-h-control-xl w-full min-w-0 items-center gap-2">
+        {imagePath && !prominent
+          ? <ArtifactThumbnail key={imagePath} path={imagePath} prominent={false} /> : null}
+        <FileTypeIcon name={name} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-body font-semibold" title={event.title}>{event.title}</span>
+          {(name !== event.title || extension || disambiguate) && <span className="block truncate text-meta text-text-secondary">
+            {[disambiguate && parent, name !== event.title ? name : extension].filter(Boolean).join(' / ')}
+          </span>}
+        </span>
+        <span className={cn('flex max-w-[32%] shrink-0 items-center gap-1 text-right text-meta text-text-secondary',
+          !historical && status === 'ready' && 'text-info-text',
+          !historical && status === 'conflict' && 'text-destructive-text',
+          !historical && status === 'accepted' && 'text-success-text')}>
+          {warning ? <AlertCircle className="size-3.5 shrink-0 text-info" aria-label={t('artifact.validationWarnings')} />
+            : !historical && status === 'accepted' && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
+          {label}
+        </span>
+        <span className="flex max-w-[30%] shrink-0 items-center gap-0.5 text-right text-label text-foreground">
+          {action}<ChevronRight className="size-3.5" aria-hidden="true" />
+        </span>
+      </span>
+    </button>
+  </li>
 }

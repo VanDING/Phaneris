@@ -44,3 +44,12 @@ export async function renderOfficeArtifactPreview(
     kind: 'markdown',
   })
 }
+
+/** Structural validation and semantic extraction have different failure modes. */
+export async function tryRenderOfficeArtifactPreview(scope: ArtifactStorageScope, inspected: ResolvedArtifact): Promise<ResolvedArtifact> {
+  if (!inspected.artifact.validation?.valid) return inspected
+  return renderOfficeArtifactPreview(scope, inspected).catch((cause: unknown) => {
+    console.warn('[artifacts] Could not extract Office preview', cause)
+    return inspected
+  })
+}

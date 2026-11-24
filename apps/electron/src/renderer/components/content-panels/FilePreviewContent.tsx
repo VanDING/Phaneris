@@ -21,6 +21,8 @@ interface FilePreviewContentProps {
   onFileClick?: (path: string) => void
   mimeType?: string
   fileSize?: number
+  allowExternal?: boolean
+  onPreviewSettled?: () => void
   /** Resolve links relative to the source document, not its immutable snapshot. */
   sourcePath?: string
 }
@@ -51,6 +53,14 @@ function FilePreview(props: FilePreviewContentProps) {
   const [error, setError] = useState<string>()
   const tooLarge = fileSize !== undefined && fileSize > READ_LIMIT
   const loadText = textFile || mode === 'source'
+  const { onPreviewSettled } = props
+  const settled = tooLarge || Boolean(error) || (loadText ? text !== undefined
+    : format.preview === 'pdf' ? Boolean(bytes)
+    : media || format.preview === 'image' ? Boolean(url) : true)
+
+  useEffect(() => {
+    if (settled) onPreviewSettled?.()
+  }, [onPreviewSettled, settled])
 
   useEffect(() => {
     if (tooLarge) return
@@ -133,16 +143,16 @@ function FilePreview(props: FilePreviewContentProps) {
   </div>
 
   return <div className="flex h-full min-h-0 flex-col">
-    <div className="flex shrink-0 items-center gap-1 border-b border-border px-3 py-2">
+    {(canSwitch || props.allowExternal !== false) && <div className="flex shrink-0 items-center gap-1 border-b border-border/60 px-3 py-1">
       {canSwitch && <div role="group" aria-label={t('filePreview.viewMode')} className="flex gap-1">
         {(['preview', 'source'] as const).map(value => <button key={value} type="button" aria-pressed={mode === value}
-          className={`rounded px-2 py-1 text-meta ${mode === value ? 'bg-foreground/10' : 'hover:bg-foreground/5'}`}
+          className={`craft-segment craft-focus h-control-xs rounded-shape-sm px-2 text-meta ${mode === value ? 'bg-foreground/10' : 'hover:bg-foreground/5'}`}
           onClick={() => setMode(value)}>{t(`filePreview.${value}`)}</button>)}
       </div>}
-      <button type="button" className="ml-auto inline-flex items-center gap-1 text-meta text-muted-foreground hover:text-foreground" onClick={() => void openExternal()}>
+      {props.allowExternal !== false && <button type="button" className="craft-control craft-focus ml-auto inline-flex h-control-xs items-center gap-1 text-meta text-text-secondary hover:text-foreground" onClick={() => void openExternal()}>
         <ExternalLink className="size-3" />{t('filePreview.openExternal')}
-      </button>
-    </div>
+      </button>}
+    </div>}
     <div className="min-h-0 flex-1 overflow-hidden">{content}</div>
   </div>
 }

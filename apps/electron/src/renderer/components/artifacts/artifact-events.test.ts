@@ -56,6 +56,6 @@ describe('artifactEventsForTurn', () => {
       activity('artifact_create', first, '1'),
       activity('artifact_create', second, '2'),
       activity('artifact_submit', final, '3'),
-    ])).toEqual([second, final])
+    ])).toEqual([final, second])
   })
 })

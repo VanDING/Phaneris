@@ -249,7 +249,11 @@ export const routes = {
     preview: () => 'preview' as const,
 
     /** Revisioned Artifact workbench. Artifact id is part of the durable route. */
-    artifact: (artifactId: string) => `artifact/${encodeURIComponent(artifactId)}` as const,
+    artifact: (artifactId: string, revision?: string, sessionId?: string) => (
+      revision
+        ? `artifact/${[artifactId, revision, ...(sessionId ? [sessionId] : [])].map(encodeURIComponent).join('/')}` as const
+        : `artifact/${encodeURIComponent(artifactId)}` as const
+    ),
 
     /** Trajectory panel (turn-aware event ledger, bound to the active session) */
     trajectory: () => 'trajectory' as const,

@@ -11,9 +11,11 @@ import {
   releaseArtifactLease,
   registerCurrentArtifact,
   reviseArtifact,
+  saveArtifactCopy,
   submitArtifact,
   type ApplyArtifactDraftInput,
   type ArtifactListFilter,
+  type ArtifactDescriptor,
   type ArtifactStorageScope,
   type CreateArtifactDraftInput,
   type RegisterCurrentArtifactInput,
@@ -23,7 +25,7 @@ import { resolveSessionWorkingDirectory } from '@phaneris/shared/sessions'
 import { getWorkspaceAllowedDirs } from '@phaneris/server-core/handlers'
 import { pushTyped, type RpcServer } from '@phaneris/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
-import { renderOfficeArtifactPreview } from '../../services/artifact-preview'
+import { tryRenderOfficeArtifactPreview } from '../../services/artifact-preview'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.LIST,
@@ -35,6 +37,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.SUBMIT,
   RPC_CHANNELS.artifacts.REVISE,
   RPC_CHANNELS.artifacts.ACCEPT,
+  RPC_CHANNELS.artifacts.SAVE_COPY,
   RPC_CHANNELS.artifacts.DISCARD,
   RPC_CHANNELS.artifacts.ACQUIRE_LEASE,
   RPC_CHANNELS.artifacts.RELEASE_LEASE,
@@ -65,8 +68,8 @@ function scopeForArtifact(deps: HandlerDeps, workspaceId: string, artifactId: st
   return scopeForSession(deps, workspaceId, existing.artifact.sessionId)
 }
 
-function broadcastChanged(server: RpcServer, workspaceId: string): void {
-  pushTyped(server, RPC_CHANNELS.artifacts.CHANGED, { to: 'workspace', workspaceId }, workspaceId)
+function broadcastChanged(server: RpcServer, workspaceId: string, artifact: ArtifactDescriptor): void {
+  pushTyped(server, RPC_CHANNELS.artifacts.CHANGED, { to: 'workspace', workspaceId }, workspaceId, artifact.sessionId, artifact.id)
 }
 
 export function registerArtifactHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -77,8 +80,8 @@ export function registerArtifactHandlers(server: RpcServer, deps: HandlerDeps): 
     return listArtifacts({ workspaceRootPath: workspaceRoot(workspaceId) }, filter ?? {})
   })
 
-  server.handle(RPC_CHANNELS.artifacts.GET, async (_ctx, workspaceId: string, artifactId: string, revision?: string) => {
-    return getArtifact({ workspaceRootPath: workspaceRoot(workspaceId) }, artifactId, revision ?? undefined)
+  server.handle(RPC_CHANNELS.artifacts.GET, async (_ctx, workspaceId: string, artifactId: string, revision?: string, sessionId?: string) => {
+    return getArtifact({ workspaceRootPath: workspaceRoot(workspaceId) }, artifactId, revision ?? undefined, sessionId ?? undefined)
   })
 
   server.handle(RPC_CHANNELS.artifacts.REGISTER_CURRENT, async (
@@ -92,14 +95,14 @@ export function registerArtifactHandlers(server: RpcServer, deps: HandlerDeps): 
     // Opening an existing file must not depend on semantic conversion.
     // The renderer previews the original bytes; inspect/submit still produce
     // revision-bound semantic previews for agent review.
-    broadcastChanged(server, workspaceId)
+    broadcastChanged(server, workspaceId, registered.artifact)
     return registered
   })
 
   server.handle(RPC_CHANNELS.artifacts.CREATE, async (_ctx, workspaceId: string, input: CreateArtifactDraftInput) => {
     await deps.sessionManager.waitForInit()
     const artifact = createArtifactDraft(scopeForSession(deps, workspaceId, input.sessionId), input)
-    broadcastChanged(server, workspaceId)
+    broadcastChanged(server, workspaceId, artifact.artifact)
     return artifact
   })
 
@@ -110,7 +113,7 @@ export function registerArtifactHandlers(server: RpcServer, deps: HandlerDeps): 
     input: ApplyArtifactDraftInput,
   ) => {
     const artifact = applyArtifactDraft(scopeForArtifact(deps, workspaceId, artifactId), artifactId, input)
-    broadcastChanged(server, workspaceId)
+    broadcastChanged(server, workspaceId, artifact.artifact)
     return artifact
   })
 
@@ -122,8 +125,8 @@ export function registerArtifactHandlers(server: RpcServer, deps: HandlerDeps): 
   ) => {
     const scope = scopeForArtifact(deps, workspaceId, artifactId)
     const inspected = inspectArtifact(scope, artifactId, { leaseId })
-    const artifact = await renderOfficeArtifactPreview(scope, inspected)
-    broadcastChanged(server, workspaceId)
+    const artifact = await tryRenderOfficeArtifactPreview(scope, inspected)
+    broadcastChanged(server, workspaceId, artifact.artifact)
     return artifact
   })
 
@@ -136,27 +139,34 @@ export function registerArtifactHandlers(server: RpcServer, deps: HandlerDeps): 
   ) => {
     const scope = scopeForArtifact(deps, workspaceId, artifactId)
     const inspected = inspectArtifact(scope, artifactId, { leaseId })
-    await renderOfficeArtifactPreview(scope, inspected)
-    const artifact = submitArtifact(scope, artifactId, { expectedRevision, leaseId })
-    broadcastChanged(server, workspaceId)
+    await tryRenderOfficeArtifactPreview(scope, inspected)
+    const artifact = submitArtifact(scope, artifactId, { expectedRevision: expectedRevision ?? inspected.artifact.draftRevision ?? undefined, leaseId })
+    broadcastChanged(server, workspaceId, artifact.artifact)
     return artifact
   })
 
   server.handle(RPC_CHANNELS.artifacts.REVISE, async (_ctx, workspaceId: string, artifactId: string) => {
     const artifact = reviseArtifact(scopeForArtifact(deps, workspaceId, artifactId), artifactId)
-    broadcastChanged(server, workspaceId)
+    broadcastChanged(server, workspaceId, artifact.artifact)
     return artifact
   })
 
-  server.handle(RPC_CHANNELS.artifacts.ACCEPT, async (_ctx, workspaceId: string, artifactId: string) => {
-    const result = acceptArtifact(scopeForArtifact(deps, workspaceId, artifactId), artifactId)
-    broadcastChanged(server, workspaceId)
+  server.handle(RPC_CHANNELS.artifacts.ACCEPT, async (_ctx, workspaceId: string, artifactId: string, expectedRevision: string) => {
+    if (typeof expectedRevision !== 'string' || !expectedRevision) throw new Error('Reviewed Artifact revision is required')
+    const scope = scopeForArtifact(deps, workspaceId, artifactId)
+    const result = acceptArtifact(scope, artifactId, undefined, expectedRevision)
+    if (result.reason !== 'revision-changed') broadcastChanged(server, workspaceId, result.artifact.artifact)
     return result
+  })
+
+  server.handle(RPC_CHANNELS.artifacts.SAVE_COPY, async (_ctx, workspaceId: string, artifactId: string, revision: string, name: string) => {
+    if (typeof revision !== 'string' || !revision || typeof name !== 'string') throw new Error('Reviewed revision and file name are required')
+    return saveArtifactCopy(scopeForArtifact(deps, workspaceId, artifactId), artifactId, revision, name)
   })
 
   server.handle(RPC_CHANNELS.artifacts.DISCARD, async (_ctx, workspaceId: string, artifactId: string) => {
     const artifact = discardArtifact(scopeForArtifact(deps, workspaceId, artifactId), artifactId)
-    broadcastChanged(server, workspaceId)
+    broadcastChanged(server, workspaceId, artifact.artifact)
     return artifact
   })
 
@@ -169,7 +179,7 @@ export function registerArtifactHandlers(server: RpcServer, deps: HandlerDeps): 
   ) => {
     const scope = scopeForArtifact(deps, workspaceId, artifactId)
     const artifact = acquireArtifactLease(scope, artifactId, owner, durationMs)
-    broadcastChanged(server, workspaceId)
+    broadcastChanged(server, workspaceId, artifact.artifact)
     return artifact
   })
 
@@ -181,7 +191,7 @@ export function registerArtifactHandlers(server: RpcServer, deps: HandlerDeps): 
   ) => {
     const scope = scopeForArtifact(deps, workspaceId, artifactId)
     const artifact = releaseArtifactLease(scope, artifactId, leaseId)
-    broadcastChanged(server, workspaceId)
+    broadcastChanged(server, workspaceId, artifact.artifact)
     return artifact
   })
 }

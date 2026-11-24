@@ -9,8 +9,7 @@ export function artifactEventsForTurn(activities: readonly ActivityItem[]): Arti
     if (!(canonicalToolName?.startsWith('artifact_') || canonicalToolName === 'image_generate')) continue
     const event = parseArtifactEvent(activity.content)
     if (!event) continue
-    // Preserve last-event ordering when one turn creates, applies and submits.
-    byArtifact.delete(event.artifactId)
+    // Keep each row at its first appearance as later events update its content.
     byArtifact.set(event.artifactId, event)
   }
   return [...byArtifact.values()]

@@ -46,6 +46,7 @@ export {
   registerCurrentArtifact,
   putArtifactTextPreview,
   reviseArtifact,
+  saveArtifactCopy,
   submitArtifact,
   migrateSessionArtifacts,
   rebindSessionArtifactCopy,

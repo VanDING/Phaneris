@@ -6,19 +6,18 @@
  * created merely by opening an existing file, so the default filter keeps them
  * out; the status filter is the opt-in way to see everything the store holds.
  *
- * Actions mirror the chat's artifact cards (accept / discard / revise) but the
- * full editing workflow stays in the Artifact workbench.
+ * Each file opens its current managed revision in the review workbench.
  */
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtom } from 'jotai'
-import { toast } from '@phaneris/ui/ui/toast'
-import { AlertTriangle, Check, ChevronDown, Eye, FilePenLine, Package, RotateCcw, Trash2 } from 'lucide-react'
+import { AlertTriangle, Check, ChevronDown, ChevronRight, Eye, Package } from 'lucide-react'
+import { artifactRevision } from '@phaneris/shared/artifacts/browser'
 import type { ArtifactDescriptor, ResolvedArtifact } from '@phaneris/shared/artifacts/browser'
 import { cn } from '@/lib/utils'
 import { Spinner } from '@phaneris/ui'
-import { confirmDialog } from '@/components/ConfirmDialogHost'
+import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { PanelEmptyState } from './PanelEmptyState'
 import { useArtifacts } from '@/hooks/useArtifacts'
@@ -28,12 +27,12 @@ import { artifactsStatusFilterAtom, type ArtifactStatusFilter } from '@/atoms/co
 import { getPathBasename } from '@/lib/platform'
 
 const STATUS_BADGE: Record<ArtifactDescriptor['status'], string> = {
-  ready: 'bg-info/12 text-info-text',
-  accepted: 'bg-success/12 text-success-text',
-  conflict: 'bg-destructive/10 text-destructive',
-  draft: 'bg-primary/10 text-primary',
-  current: 'bg-foreground/8 text-muted-foreground',
-  discarded: 'bg-foreground/8 text-muted-foreground',
+  ready: 'text-info-text',
+  accepted: 'text-success-text',
+  conflict: 'text-destructive-text',
+  draft: 'text-text-secondary',
+  current: 'text-text-secondary',
+  discarded: 'text-text-secondary',
 }
 
 /** Review-worthy states sort first; preview registrations sink to the bottom. */
@@ -46,8 +45,6 @@ const STATUS_ORDER: Record<ArtifactDescriptor['status'], number> = {
   discarded: 5,
 }
 
-const ACTIONABLE_STATUSES: ReadonlySet<ArtifactDescriptor['status']> = new Set(['draft', 'ready', 'conflict'])
-
 function matchesFilter(artifact: ArtifactDescriptor, filter: ArtifactStatusFilter): boolean {
   if (filter === 'all') return true
   if (filter === 'current') return artifact.status === 'current'
@@ -56,80 +53,32 @@ function matchesFilter(artifact: ArtifactDescriptor, filter: ArtifactStatusFilte
 
 function ArtifactRow({
   resolved,
-  busy,
   onOpen,
-  onAccept,
-  onDiscard,
-  onRevise,
 }: {
   resolved: ResolvedArtifact
-  busy: boolean
   onOpen: () => void
-  onAccept: () => void
-  onDiscard: () => void
-  onRevise: () => void
 }) {
   const { t } = useTranslation()
   const { artifact } = resolved
-  const badge = STATUS_BADGE[artifact.status]
+  const name = getPathBasename(artifact.sourcePath)
+  const action = artifact.status === 'ready' ? 'artifact.review' : artifact.status === 'conflict' ? 'artifact.resolveConflict' : 'artifact.view'
   return (
-    <li className="overflow-hidden rounded-xl border border-border/70 bg-background/60 shadow-minimal">
-      <div className="flex items-center gap-2 px-3 py-2">
+    <li className="border-b border-border/60 last:border-b-0">
         <button
           type="button"
           onClick={onOpen}
-          title={artifact.sourcePath}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="craft-control craft-focus flex w-full min-w-0 items-center gap-2 rounded-shape-md px-3 py-2 text-left hover:bg-foreground/5"
         >
-          <FilePenLine className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate text-body font-medium">{artifact.title}</span>
-          <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-micro font-semibold', badge)}>
+          <FileTypeIcon name={name} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-body font-medium" title={artifact.title}>{artifact.title}</span>
+            {name !== artifact.title && <span className="block truncate text-meta text-text-secondary">{name}</span>}
+          </span>
+          <span className={cn('shrink-0 text-meta', STATUS_BADGE[artifact.status])}>
             {t(`artifact.status.${artifact.status}`)}
           </span>
+          <span className="flex shrink-0 items-center gap-0.5 text-label">{t(action)}<ChevronRight className="size-3.5" aria-hidden="true" /></span>
         </button>
-        <span className="hidden shrink-0 truncate text-meta text-muted-foreground @min-[560px]/files:block @min-[560px]/files:max-w-[16rem]">
-          {getPathBasename(artifact.sourcePath) || artifact.sourcePath}
-        </span>
-        {ACTIONABLE_STATUSES.has(artifact.status) && (
-          <span className="flex shrink-0 items-center gap-1">
-            {artifact.status === 'ready' && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={onRevise}
-                aria-label={t('artifact.revise')}
-                title={t('artifact.revise')}
-                className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-              </button>
-            )}
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onDiscard}
-              aria-label={t('artifact.discard')}
-              title={t('artifact.discard')}
-              className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-            {artifact.status === 'ready' && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={onAccept}
-                aria-label={t('artifact.accept')}
-                title={t('artifact.accept')}
-                className="flex h-6 items-center gap-1 rounded-md bg-primary px-2 text-meta font-semibold text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
-              >
-                <Check className="h-3 w-3" />
-                {t('artifact.accept')}
-              </button>
-            )}
-          </span>
-        )}
-      </div>
     </li>
   )
 }
@@ -138,7 +87,6 @@ export function ArtifactsPanel({ sessionId }: { sessionId: string }) {
   const { t } = useTranslation()
   const { activeWorkspaceId } = useAppShellContext()
   const [statusFilter, setStatusFilter] = useAtom(artifactsStatusFilterAtom)
-  const [busyId, setBusyId] = useState<string | null>(null)
   const artifactStore = useArtifacts(activeWorkspaceId ?? null, sessionId)
 
   const visible = useMemo(() => artifactStore.artifacts
@@ -161,37 +109,9 @@ export function ArtifactsPanel({ sessionId }: { sessionId: string }) {
     current: currentCount,
   }) as Record<ArtifactStatusFilter, number>, [artifactStore.artifacts, currentCount])
 
-  const open = useCallback((artifactId: string) => {
-    navigate(routes.view.artifact(artifactId))
+  const open = useCallback((artifact: ArtifactDescriptor) => {
+    navigate(routes.view.artifact(artifact.id, artifactRevision(artifact) ?? undefined, artifact.sessionId))
   }, [])
-
-  const run = useCallback(async (artifactId: string, action: () => Promise<unknown>) => {
-    setBusyId(artifactId)
-    try {
-      await action()
-    } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : t('artifact.actionFailed'))
-    } finally {
-      setBusyId(null)
-    }
-  }, [t])
-
-  const accept = useCallback((artifactId: string) => run(artifactId, async () => {
-    const result = await artifactStore.accept(artifactId)
-    if (result.accepted) toast.success(t('artifact.accepted'))
-    else toast.error(t('artifact.conflictDetected'))
-  }), [artifactStore, run, t])
-
-  const discard = useCallback(async (artifactId: string) => {
-    const confirmed = await confirmDialog({
-      title: t('artifact.discardConfirm'),
-      confirmLabel: t('artifact.discard'),
-    })
-    if (!confirmed) return
-    await run(artifactId, () => artifactStore.discard(artifactId))
-  }, [artifactStore, run, t])
-
-  const revise = useCallback((artifactId: string) => run(artifactId, () => artifactStore.revise(artifactId)), [artifactStore, run])
 
   const filters: ReadonlyArray<{ id: ArtifactStatusFilter; label: string }> = [
     { id: 'delivered', label: t('contentPanel.files.artifacts.filter.delivered') },
@@ -253,16 +173,12 @@ export function ArtifactsPanel({ sessionId }: { sessionId: string }) {
         />
       ) : (
         <nav className="min-h-0 flex-1 overflow-y-auto bg-foreground/[0.02] p-2.5" aria-label={t('contentPanel.files.view.artifacts')}>
-          <ul className="flex flex-col gap-2">
+          <ul className="border-t border-border/60">
             {visible.map((resolved) => (
               <ArtifactRow
                 key={resolved.artifact.id}
                 resolved={resolved}
-                busy={busyId === resolved.artifact.id}
-                onOpen={() => open(resolved.artifact.id)}
-                onAccept={() => accept(resolved.artifact.id)}
-                onDiscard={() => void discard(resolved.artifact.id)}
-                onRevise={() => revise(resolved.artifact.id)}
+                onOpen={() => open(resolved.artifact)}
               />
             ))}
           </ul>

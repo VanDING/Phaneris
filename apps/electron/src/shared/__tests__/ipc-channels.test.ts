@@ -36,6 +36,7 @@ const EXPECTED_CHANNELS: string[] = [
   "artifacts:registerCurrent",
   "artifacts:releaseLease",
   "artifacts:revise",
+  "artifacts:saveCopy",
   "artifacts:submit",
   "assistantMemory:changed",
   "assistantMemory:history",
@@ -509,9 +510,9 @@ describe('BroadcastEventMap payload shapes', () => {
     expect(_check).toBe(true)
   })
 
-  it('artifacts:changed carries (workspaceId)', () => {
+  it('artifacts:changed carries workspace and optional session and artifact scope', () => {
     type Payload = BroadcastEventMap[typeof RPC_CHANNELS.artifacts.CHANGED]
-    const _check: AssertTuple<Payload, 1> = true
+    const _check: Payload extends [string, string?, string?] ? true : false = true
     expect(_check).toBe(true)
   })
 })

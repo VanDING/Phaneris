@@ -730,18 +730,19 @@ export interface ElectronAPI {
 
   // Artifacts (workspace-scoped revisioned deliverables)
   listArtifacts(workspaceId: string, filter?: import('@phaneris/shared/artifacts').ArtifactListFilter): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact[]>
-  getArtifact(workspaceId: string, artifactId: string, revision?: string): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact>
+  getArtifact(workspaceId: string, artifactId: string, revision?: string, sessionId?: string): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact>
   registerCurrentArtifact(workspaceId: string, input: import('@phaneris/shared/artifacts').RegisterCurrentArtifactInput): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact>
   createArtifact(workspaceId: string, input: import('@phaneris/shared/artifacts').CreateArtifactDraftInput): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact>
   applyArtifact(workspaceId: string, artifactId: string, input: import('@phaneris/shared/artifacts').ApplyArtifactDraftInput): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact>
   inspectArtifact(workspaceId: string, artifactId: string, leaseId?: string): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact>
   submitArtifact(workspaceId: string, artifactId: string, expectedRevision?: string, leaseId?: string): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact>
   reviseArtifact(workspaceId: string, artifactId: string): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact>
-  acceptArtifact(workspaceId: string, artifactId: string): Promise<import('@phaneris/shared/artifacts').AcceptArtifactResult>
+  acceptArtifact(workspaceId: string, artifactId: string, expectedRevision: string): Promise<import('@phaneris/shared/artifacts').AcceptArtifactResult>
+  saveArtifactCopy(workspaceId: string, artifactId: string, expectedRevision: string, name: string): Promise<string>
   discardArtifact(workspaceId: string, artifactId: string): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact>
   acquireArtifactLease(workspaceId: string, artifactId: string, owner: 'agent' | 'user', durationMs?: number): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact>
   releaseArtifactLease(workspaceId: string, artifactId: string, leaseId: string): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact>
-  onArtifactsChanged(callback: (workspaceId: string) => void): () => void
+  onArtifactsChanged(callback: (workspaceId: string, sessionId?: string, artifactId?: string) => void): () => void
 
   // LLM connections change listener
   onLlmConnectionsChanged(callback: () => void): () => void
@@ -1241,6 +1242,8 @@ export interface OtherNavigationState {
   panel: BoundPanelType
   /** Required only for the artifact workbench route. */
   artifactId?: string
+  artifactRevision?: string
+  artifactSessionId?: string
 }
 
 /**
@@ -1354,6 +1357,9 @@ export const getNavigationStateKey = (state: NavigationState): string => {
     return `settings:${state.subpage}`
   }
   if (state.navigator === 'other') {
+    if (state.panel === 'artifact' && state.artifactId && state.artifactRevision) {
+      return `other:artifact-revision:${[state.artifactId, state.artifactRevision, state.artifactSessionId ?? ''].map(encodeURIComponent).join('/')}`
+    }
     return state.panel === 'artifact' && state.artifactId
       ? `other:artifact:${state.artifactId}`
       : `other:${state.panel}`
@@ -1453,6 +1459,12 @@ export const parseNavigationStateKey = (key: string): NavigationState | null => 
   }
 
   if (key.startsWith('other:')) {
+    if (key.startsWith('other:artifact-revision:')) {
+      const [artifactId, artifactRevision, artifactSessionId] = key.slice('other:artifact-revision:'.length).split('/').map(decodeURIComponent)
+      return artifactId && artifactRevision
+        ? { navigator: 'other', panel: 'artifact', artifactId, artifactRevision, ...(artifactSessionId && { artifactSessionId }) }
+        : null
+    }
     if (key.startsWith('other:artifact:')) {
       const artifactId = key.slice('other:artifact:'.length)
       return artifactId ? { navigator: 'other', panel: 'artifact', artifactId } : null

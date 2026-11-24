@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AcceptArtifactResult,
   ApplyArtifactDraftInput,
@@ -14,46 +14,64 @@ function upsertArtifact(previous: ResolvedArtifact[], next: ResolvedArtifact): R
   ).sort((left, right) => right.artifact.updatedAt - left.artifact.updatedAt)
 }
 
-export function useArtifacts(workspaceId: string | null, sessionId?: string) {
-  const [artifacts, setArtifacts] = useState<ResolvedArtifact[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+const EMPTY: ResolvedArtifact[] = []
+
+export function useArtifacts(workspaceId: string | null, sessionId?: string, artifactId?: string, revision?: string) {
+  const scope = useMemo(() => ({ workspaceId, sessionId, artifactId, revision }), [workspaceId, sessionId, artifactId, revision])
+  const request = useRef(0)
+  const activeScope = useRef<typeof scope | null>(null)
+  const [view, setView] = useState<{ scope: typeof scope; artifacts: ResolvedArtifact[]; error: string | null }>()
 
   const refresh = useCallback(async () => {
+    if (activeScope.current !== scope) return
+    const sequence = ++request.current
     if (!workspaceId) {
-      setArtifacts([])
-      setError(null)
-      setIsLoading(false)
+      setView({ scope, artifacts: EMPTY, error: null })
       return
     }
     try {
-      setIsLoading(true)
       const filter: ArtifactListFilter | undefined = sessionId ? { sessionId } : undefined
-      setArtifacts(await window.electronAPI.listArtifacts(workspaceId, filter))
-      setError(null)
+      const artifacts = artifactId
+        ? [await window.electronAPI.getArtifact(workspaceId, artifactId, revision, sessionId)]
+        : await window.electronAPI.listArtifacts(workspaceId, filter)
+      if (activeScope.current === scope && request.current === sequence) setView({ scope, artifacts, error: null })
     } catch (cause) {
-      console.error('[useArtifacts] Failed to load artifacts:', cause)
-      setError(cause instanceof Error ? cause.message : 'Failed to load artifacts')
-    } finally {
-      setIsLoading(false)
+      if (activeScope.current === scope && request.current === sequence) {
+        setView(previous => ({ scope, artifacts: previous?.scope === scope ? previous.artifacts : EMPTY,
+          error: cause instanceof Error ? cause.message : 'Failed to load artifacts' }))
+      }
     }
-  }, [sessionId, workspaceId])
+  }, [artifactId, revision, scope, sessionId, workspaceId])
 
-  useEffect(() => { void refresh() }, [refresh])
   useEffect(() => {
-    if (!workspaceId) return
-    return window.electronAPI.onArtifactsChanged((changedWorkspaceId) => {
-      if (changedWorkspaceId === workspaceId) void refresh()
+    activeScope.current = scope
+    void refresh()
+    const off = workspaceId && window.electronAPI.onArtifactsChanged((changedWorkspaceId, changedSessionId, changedArtifactId) => {
+      if (changedWorkspaceId !== workspaceId) return
+      if (sessionId && changedSessionId && sessionId !== changedSessionId) return
+      if (artifactId && changedArtifactId && artifactId !== changedArtifactId) return
+      void refresh()
     })
-  }, [refresh, workspaceId])
+    return () => { activeScope.current = null; if (off) off() }
+  }, [artifactId, refresh, scope, sessionId, workspaceId])
+
+  const publish = useCallback((result: ResolvedArtifact) => {
+    if (activeScope.current !== scope) return
+    if (revision && result.viewedRevision !== revision) {
+      void refresh()
+      return
+    }
+    setView(previous => previous?.scope !== scope ? previous
+      : { ...previous, artifacts: upsertArtifact(previous.artifacts, result) })
+  }, [refresh, revision, scope])
 
   const run = useCallback(async (
     operation: () => Promise<ResolvedArtifact>,
   ): Promise<ResolvedArtifact> => {
     const result = await operation()
-    setArtifacts((previous) => upsertArtifact(previous, result))
+    publish(result)
     return result
-  }, [])
+  }, [publish])
 
   const apply = useCallback((artifactId: string, input: ApplyArtifactDraftInput) => {
     if (!workspaceId) return Promise.reject(new Error('No active workspace'))
@@ -72,12 +90,12 @@ export function useArtifacts(workspaceId: string | null, sessionId?: string) {
     return run(() => window.electronAPI.reviseArtifact(workspaceId, artifactId))
   }, [run, workspaceId])
 
-  const accept = useCallback(async (artifactId: string): Promise<AcceptArtifactResult> => {
+  const accept = useCallback(async (artifactId: string, expectedRevision: string): Promise<AcceptArtifactResult> => {
     if (!workspaceId) throw new Error('No active workspace')
-    const result = await window.electronAPI.acceptArtifact(workspaceId, artifactId)
-    setArtifacts((previous) => upsertArtifact(previous, result.artifact))
+    const result = await window.electronAPI.acceptArtifact(workspaceId, artifactId, expectedRevision)
+    publish(result.artifact)
     return result
-  }, [workspaceId])
+  }, [publish, workspaceId])
 
   const discard = useCallback((artifactId: string) => {
     if (!workspaceId) return Promise.reject(new Error('No active workspace'))
@@ -92,9 +110,9 @@ export function useArtifacts(workspaceId: string | null, sessionId?: string) {
   }, [run, workspaceId])
 
   return {
-    artifacts,
-    isLoading,
-    error,
+    artifacts: view?.scope === scope ? view.artifacts : EMPTY,
+    isLoading: view?.scope !== scope,
+    error: view?.scope === scope ? view.error : null,
     refresh,
     apply,
     submit,

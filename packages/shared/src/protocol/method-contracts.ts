@@ -152,6 +152,7 @@ export interface RpcMethodResults {
   [c.artifacts.SUBMIT]: ResolvedArtifact
   [c.artifacts.DISCARD]: ResolvedArtifact
   [c.artifacts.ACCEPT]: AcceptArtifactResult
+  [c.artifacts.SAVE_COPY]: string
   [c.artifacts.GET]: ResolvedArtifact | null
   [c.artifacts.LIST]: ResolvedArtifact[]
   [c.workItems.LIST]: WorkItem[]

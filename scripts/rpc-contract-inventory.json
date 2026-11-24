@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
-  "channels": 451,
+  "channels": 452,
   "centrallyValidatedMethods": 74,
-  "typedResultPorts": 88,
+  "typedResultPorts": 89,
   "rows": [
     {
       "key": "appearance.GET_RICH_TOOL_DESCRIPTIONS",
@@ -56,10 +56,11 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/artifacts.ts",
-          "line": 151,
+          "line": 154,
           "args": [
             "workspaceId: string",
-            "artifactId: string"
+            "artifactId: string",
+            "expectedRevision: string"
           ],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -78,7 +79,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/artifacts.ts",
-          "line": 163,
+          "line": 173,
           "args": [
             "workspaceId: string",
             "artifactId: string",
@@ -102,7 +103,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/artifacts.ts",
-          "line": 106,
+          "line": 109,
           "args": [
             "workspaceId: string",
             "artifactId: string",
@@ -136,7 +137,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/artifacts.ts",
-          "line": 99,
+          "line": 102,
           "args": [
             "workspaceId: string",
             "input: CreateArtifactDraftInput"
@@ -158,7 +159,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/artifacts.ts",
-          "line": 157,
+          "line": 167,
           "args": [
             "workspaceId: string",
             "artifactId: string"
@@ -180,11 +181,12 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/artifacts.ts",
-          "line": 80,
+          "line": 83,
           "args": [
             "workspaceId: string",
             "artifactId: string",
-            "revision?: string"
+            "revision?: string",
+            "sessionId?: string"
           ],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -203,7 +205,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/artifacts.ts",
-          "line": 117,
+          "line": 120,
           "args": [
             "workspaceId: string",
             "artifactId: string",
@@ -226,7 +228,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/artifacts.ts",
-          "line": 73,
+          "line": 76,
           "args": [
             "workspaceId: string",
             "filter?: ArtifactListFilter"
@@ -248,7 +250,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/artifacts.ts",
-          "line": 84,
+          "line": 87,
           "args": [
             "workspaceId: string",
             "input: RegisterCurrentArtifactInput"
@@ -270,7 +272,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/artifacts.ts",
-          "line": 176,
+          "line": 186,
           "args": [
             "workspaceId: string",
             "artifactId: string",
@@ -293,10 +295,34 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/artifacts.ts",
-          "line": 145,
+          "line": 148,
           "args": [
             "workspaceId: string",
             "artifactId: string"
+          ],
+          "result": "inferred by TypeScript; see handler return",
+          "owner": "authenticated host or handler-specific policy"
+        }
+      ]
+    },
+    {
+      "key": "artifacts.SAVE_COPY",
+      "channel": "artifacts:saveCopy",
+      "domain": "artifacts",
+      "routing": "remote-eligible",
+      "kind": "method",
+      "runtimeValidation": "existing handler/capability checks; no centralized schema",
+      "resultContract": "string",
+      "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
+      "sites": [
+        {
+          "file": "packages/server-core/src/handlers/rpc/artifacts.ts",
+          "line": 162,
+          "args": [
+            "workspaceId: string",
+            "artifactId: string",
+            "revision: string",
+            "name: string"
           ],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -315,7 +341,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/artifacts.ts",
-          "line": 130,
+          "line": 133,
           "args": [
             "workspaceId: string",
             "artifactId: string",

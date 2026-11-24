@@ -491,6 +491,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.artifacts.SUBMIT,
   RPC_CHANNELS.artifacts.REVISE,
   RPC_CHANNELS.artifacts.ACCEPT,
+  RPC_CHANNELS.artifacts.SAVE_COPY,
   RPC_CHANNELS.artifacts.DISCARD,
   RPC_CHANNELS.artifacts.ACQUIRE_LEASE,
   RPC_CHANNELS.artifacts.RELEASE_LEASE,

@@ -52,7 +52,7 @@ export function BoundPanelContent({ entry }: { entry: SurfaceRenderEntry }) {
       return <TerminalPanel />
     case 'artifact':
       return navState.artifactId
-        ? <ArtifactWorkbench artifactId={navState.artifactId} />
+        ? <ArtifactWorkbench key={entry.route} artifactId={navState.artifactId} revision={navState.artifactRevision} sessionId={navState.artifactSessionId} />
         : <PanelEmptyState title={t('contentPanel.panelUnavailable')} />
     default:
       return <PanelEmptyState title={t('contentPanel.panelUnavailable')} />

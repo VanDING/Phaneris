@@ -339,6 +339,7 @@ export const CHANNEL_MAP = {
   submitArtifact: invoke(RPC_CHANNELS.artifacts.SUBMIT),
   reviseArtifact: invoke(RPC_CHANNELS.artifacts.REVISE),
   acceptArtifact: invoke(RPC_CHANNELS.artifacts.ACCEPT),
+  saveArtifactCopy: invoke(RPC_CHANNELS.artifacts.SAVE_COPY),
   discardArtifact: invoke(RPC_CHANNELS.artifacts.DISCARD),
   acquireArtifactLease: invoke(RPC_CHANNELS.artifacts.ACQUIRE_LEASE),
   releaseArtifactLease: invoke(RPC_CHANNELS.artifacts.RELEASE_LEASE),

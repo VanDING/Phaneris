@@ -53,6 +53,8 @@ export interface ParsedCompoundRoute {
   projectView?: ProjectManagementView
   /** Bound workbench panel kind (only for 'other' navigator) */
   panel?: BoundPanelType
+  artifactRevision?: string
+  artifactSessionId?: string
   /** Details page info (null for empty state) */
   details: {
     type: string
@@ -156,11 +158,13 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
 
   if (first === 'artifact') {
     const artifactId = segments[1] ? decodeURIComponent(segments[1]) : undefined
-    if (!artifactId || segments.length !== 2) return null
+    if (!artifactId || segments.length > 4) return null
     return {
       navigator: 'other',
       panel: 'artifact',
       details: { type: 'artifact', id: artifactId },
+      ...(segments[2] && { artifactRevision: decodeURIComponent(segments[2]) }),
+      ...(segments[3] && { artifactSessionId: decodeURIComponent(segments[3]) }),
     }
   }
 
@@ -387,7 +391,7 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
 export function buildCompoundRoute(parsed: ParsedCompoundRoute): string {
   if (parsed.navigator === 'other') {
     if (parsed.panel === 'artifact' && parsed.details?.type === 'artifact') {
-      return `artifact/${encodeURIComponent(parsed.details.id)}`
+      return ['artifact', ...[parsed.details.id, parsed.artifactRevision, parsed.artifactSessionId].filter(Boolean).map(value => encodeURIComponent(value!))].join('/')
     }
     return parsed.panel ?? 'files'
   }
@@ -672,7 +676,9 @@ function convertCompoundToNavigationState(compound: ParsedCompoundRoute): Naviga
   if (compound.navigator === 'other') {
     const panel = compound.panel ?? 'files'
     return panel === 'artifact'
-      ? { navigator: 'other', panel, artifactId: compound.details?.id }
+      ? { navigator: 'other', panel, artifactId: compound.details?.id,
+          ...(compound.artifactRevision && { artifactRevision: compound.artifactRevision }),
+          ...(compound.artifactSessionId && { artifactSessionId: compound.artifactSessionId }) }
       : { navigator: 'other', panel }
   }
 
@@ -959,6 +965,8 @@ function navigationStateToCompoundRoute(state: NavigationState): ParsedCompoundR
       details: state.panel === 'artifact' && state.artifactId
         ? { type: 'artifact', id: state.artifactId }
         : null,
+      artifactRevision: state.artifactRevision,
+      artifactSessionId: state.artifactSessionId,
     }
   }
 

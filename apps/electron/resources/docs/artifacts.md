@@ -32,7 +32,7 @@ Only one of `initialPath`, `initialText`, and `initialBase64` may be supplied wh
 3. Call `artifact_inspect`. It snapshots checkout edits, validates the active revision, and refreshes previews where supported. `artifact_render` is an alias: do not call both.
 4. Check the actual content and layout as required for the deliverable. Structural validation or an Office Markdown preview alone does not prove pagination, fonts, cropping, formulas, or visual fidelity. For presentations, use `pptx-tool lint` and `pptx-tool render` when visual review is needed; for other formats use an appropriate render/inspection tool.
 5. Fix problems in the draft, inspect again, then call `artifact_submit` with the latest revision. The state becomes `ready`, meaning **ready for user review**, not accepted or saved at the final path.
-6. The user accepts or discards using the Artifact Card/Workbench. Do not perform these actions on the user's behalf. Report the proposal as submitted and state any remaining validation limitations.
+6. The Artifact card opens the submitted revision in the Workbench. The user can review its content and destination, then accept it or discard it from the action menu. Do not perform these actions on the user's behalf. Report the proposal as submitted and state any remaining validation limitations.
 
 Example arguments for `artifact_create` (subsequent calls use the actual returned ID/revision):
 
@@ -53,7 +53,7 @@ Example arguments for `artifact_create` (subsequent calls use the actual returne
 | User edit lease active | Preserve the user's work. Wait for the edit to finish or ask for the necessary handoff; do not bypass the lease with direct writes. |
 | Validation failure | Inspect errors, repair the draft, and reinspect before submission. |
 | `ready` Artifact needs changes | The session tools do not expose a revise operation. Ask the user to return it to draft via the Workbench, or create a clearly identified replacement proposal from the intended content. Do not edit the immutable ready revision. |
-| Final source changed since the draft began | Preserve both versions and reconcile the conflict; acceptance must not silently overwrite unrelated changes. |
+| Final source changed since the draft began | The Workbench opens both versions and can save the reviewed bytes as a sibling copy. A new draft can use the file now on disk, while the earlier proposal stays available for reference. |
 | Tool response lost or uncertain | Query `artifact_status` before repeating creation/submission. |
 | Tool unavailable or mode blocks creation | Explain the limitation and continue permitted inspection/planning. Do not bypass the review workflow by writing the final path directly. |
 

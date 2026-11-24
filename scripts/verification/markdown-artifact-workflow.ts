@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import * as artifacts from '../../packages/shared/src/artifacts/index.ts'
 import { createServer } from 'vite'
-import { chromium } from 'playwright'
+import { gotoWithRetry, launchWorkflowBrowser } from './workflow-browser'
 import { COMPLEX_MARKDOWN } from './fixtures/markdown-corpus'
 const root = resolve(import.meta.dir, '../..'), output = resolve(root, '.cache/capability-integration')
 const fixture = mkdtempSync(resolve(tmpdir(), 'phaneris-artifact-browser-'))
@@ -26,12 +26,12 @@ const fixtureHandler = async (req: IncomingMessage, res: ServerResponse) => {
         result = artifacts.createArtifactDraft(scope, { sessionId: 'fixture', kind: 'text', sourcePath }); break
       }
       case 'list': result = artifacts.listArtifacts(scope); break
-      case 'get': result = artifacts.getArtifact(scope, args[0]); break
+      case 'get': result = artifacts.getArtifact(scope, args[0], args[1] ?? undefined); break
       case 'acquire': result = artifacts.acquireArtifactLease(scope, args[0], 'user'); break
       case 'release': result = artifacts.releaseArtifactLease(scope, args[0], args[1]); break
       case 'apply': result = artifacts.applyArtifactDraft(scope, args[0], args[1]); break
       case 'submit': result = artifacts.submitArtifact(scope, args[0], { expectedRevision: args[1], leaseId: args[2] }); break
-      case 'accept': result = artifacts.acceptArtifact(scope, args[0]); break
+      case 'accept': result = artifacts.acceptArtifact(scope, args[0], undefined, args[1]); break
       case 'read': {
         const path = resolve(args[0]); assert(path.startsWith(fixture + '\\') || path.startsWith(fixture + '/'))
         result = readFileSync(path, 'utf8'); break
@@ -51,7 +51,7 @@ const server = await createServer({ configFile: resolve(root, 'apps/electron/vit
   plugins: [{ name: 'artifact-fixture', configureServer(server) { server.middlewares.use('/__artifact-fixture', fixtureHandler) } }],
   server: { host: '127.0.0.1', port: 5198, strictPort: true, open: false } })
 await server.listen()
-const browser = await chromium.launch({ headless: true, channel: process.env.PHANERIS_TEST_BROWSER_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : undefined) })
+const { browser, close } = await launchWorkflowBrowser()
 const page = await browser.newPage({ viewport: { width: 1100, height: 800 } })
 const records: any[] = [], errors: string[] = []
 page.on('pageerror', e => errors.push(e.message))
@@ -59,7 +59,7 @@ async function check(id: string, fn: () => Promise<void>) {
   try { await fn(); records.push({ id, pass: true }) } catch (e) { records.push({ id, pass: false, error: String(e) }) }
 }
 try {
-  await page.goto('http://127.0.0.1:5198/.cache/capability-integration/editor.html', { waitUntil: 'domcontentloaded', timeout: 90000 })
+  await gotoWithRetry(page, 'http://127.0.0.1:5198/.cache/capability-integration/editor.html', { waitUntil: 'domcontentloaded' })
   await check('Visual editing changes the controlled document and undo restores it', async () => {
     const editable = page.locator('.tiptap[contenteditable="true"]')
     await editable.waitFor({ timeout: 90000 }); await editable.click(); await page.keyboard.press('Control+End')
@@ -90,7 +90,7 @@ try {
     const ready: any = await page.evaluate(async () => (window as any).artifactFixture('get', [(window as any).artifactId]))
     assert.equal(ready.artifact.status, 'ready'); assert.equal(ready.editablePath, null)
     await page.locator('[data-testid="artifact-accept"]').click()
-    await page.getByText('accepted', { exact: true }).waitFor()
+    await page.getByTestId('artifact-accept').waitFor({ state: 'detached' })
     assert(readFileSync(ready.artifact.sourcePath, 'utf8').includes('中文草稿'))
   })
   await check('Mixed formulas, Mermaid, tasks, links, images and comments survive the full revision flow', async () => {
@@ -105,7 +105,7 @@ try {
     const saved: any = await page.evaluate(async () => (window as any).artifactFixture('get', [(window as any).artifactId]))
     assert.equal(readFileSync(saved.editablePath, 'utf8'), updated)
     await page.locator('[data-testid="artifact-submit"]').click(); await page.locator('[data-testid="artifact-accept"]').waitFor()
-    await page.locator('[data-testid="artifact-accept"]').click(); await page.getByText('accepted', { exact: true }).waitFor()
+    await page.locator('[data-testid="artifact-accept"]').click(); await page.getByTestId('artifact-accept').waitFor({ state: 'detached' })
     assert.equal(readFileSync(saved.artifact.sourcePath, 'utf8'), updated)
     writeFileSync(resolve(output, 'mixed-markdown-accepted.md'), updated)
   })
@@ -121,14 +121,14 @@ try {
     await page.locator('[data-testid="artifact-accept"]').waitFor()
     await page.evaluate(async () => (window as any).artifactFixture('external-source', [(window as any).artifactId]))
     await page.locator('[data-testid="artifact-accept"]').click()
-    await page.getByText('conflict', { exact: true }).waitFor()
+    await page.getByTestId('artifact-compare').waitFor()
     const conflicted: any = await page.evaluate(async () => (window as any).artifactFixture('get', [(window as any).artifactId]))
     assert.equal(readFileSync(conflicted.artifact.sourcePath, 'utf8'), 'External source edit')
     assert(existsSync(conflicted.activePath))
   })
   await page.screenshot({ path: resolve(output, 'markdown-editor.png'), fullPage: true })
 } finally {
-  await browser.close(); await server.close()
+  await close(); await server.close()
   writeFileSync(resolve(output, 'markdown-editor.json'), JSON.stringify({ fixture, records, errors, operations }, null, 2))
 }
 console.log(JSON.stringify({ output, records, errors })); process.exit(records.every(r => r.pass) && !errors.length ? 0 : 1)

@@ -1,8 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
   closeSync,
+  constants,
+  copyFileSync,
   existsSync,
   fsyncSync,
+  linkSync,
   mkdirSync,
   openSync,
   readFileSync,
@@ -58,6 +61,7 @@ interface StoredArtifact extends Omit<ArtifactDescriptor, 'revisions' | 'preview
   revisions: StoredRevision[];
   previews: StoredPreview[];
   checkoutRelativePath: string | null;
+  pendingAcceptance?: string;
 }
 
 interface ArtifactStoreFile {
@@ -171,7 +175,7 @@ function publicDescriptor(
   scope: Pick<ArtifactStorageScope, 'workspaceRootPath'>,
   stored: StoredArtifact,
 ): ArtifactDescriptor {
-  const { checkoutRelativePath: _checkoutRelativePath, revisions, ...descriptor } = stored;
+  const { checkoutRelativePath: _checkoutRelativePath, pendingAcceptance: _pendingAcceptance, revisions, ...descriptor } = stored;
   return {
     ...descriptor,
     revisions: revisions.map(({ relativePath: _relativePath, ...revision }) => ({ ...revision })),
@@ -208,11 +212,7 @@ function activeRevision(stored: StoredArtifact): StoredRevision | undefined {
 
 function resolvedArtifact(scope: Pick<ArtifactStorageScope, 'workspaceRootPath'>, stored: StoredArtifact): ResolvedArtifact {
   const revision = activeRevision(stored);
-  const activePath = stored.status === 'accepted' && existsSync(stored.sourcePath)
-    ? stored.sourcePath
-    : revision
-      ? join(scope.workspaceRootPath, revision.relativePath)
-      : null;
+  const activePath = revision ? join(scope.workspaceRootPath, revision.relativePath) : null;
   const editablePath = stored.status === 'draft' && stored.checkoutRelativePath
     ? join(scope.workspaceRootPath, stored.checkoutRelativePath)
     : null;
@@ -404,6 +404,7 @@ export function rebindSessionArtifactCopy(directory: string, workspaceRootPath: 
     artifact.workspaceId = workspaceId;
     artifact.sessionId = sessionId;
     delete artifact.lease;
+    delete artifact.pendingAcceptance;
     visitPrivatePaths(artifact, value => {
       privateSessionPath(workspaceRootPath, sessionId, value);
       return value;
@@ -414,7 +415,7 @@ export function rebindSessionArtifactCopy(directory: string, workspaceRootPath: 
   return identities;
 }
 
-function atomicWriteBuffer(path: string, content: Uint8Array, privateFile = false): void {
+function atomicWriteBuffer(path: string, content: Uint8Array, privateFile = false, createOnly = false): void {
   mkdirSync(dirname(path), { recursive: true, ...(privateFile ? { mode: 0o700 } : {}) });
   const tempPath = join(dirname(path), `.${basename(path)}.${randomUUID()}.tmp`);
   let fd: number | undefined;
@@ -424,7 +425,19 @@ function atomicWriteBuffer(path: string, content: Uint8Array, privateFile = fals
     fsyncSync(fd);
     closeSync(fd);
     fd = undefined;
-    renameSync(tempPath, path);
+    if (createOnly) {
+      try {
+        linkSync(tempPath, path);
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (!['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV', 'EPERM'].includes(code ?? '')) throw error;
+        // Removable or network volumes can reject hard links but still support an exclusive copy.
+        copyFileSync(tempPath, path, constants.COPYFILE_EXCL);
+      }
+      unlinkSync(tempPath);
+    } else {
+      renameSync(tempPath, path);
+    }
   } catch (error) {
     if (fd !== undefined) {
       try { closeSync(fd); } catch { /* best effort */ }
@@ -650,8 +663,8 @@ export function listArtifacts(scope: Pick<ArtifactStorageScope, 'workspaceRootPa
     .map((artifact) => resolvedArtifact(scope, artifact));
 }
 
-export function getArtifact(scope: Pick<ArtifactStorageScope, 'workspaceRootPath'>, artifactId: string, revisionId?: string): ResolvedArtifact {
-  const stored = findArtifact(readStore(scope.workspaceRootPath), artifactId);
+export function getArtifact(scope: Pick<ArtifactStorageScope, 'workspaceRootPath'>, artifactId: string, revisionId?: string, sessionId?: string): ResolvedArtifact {
+  const stored = findArtifact(readStore(scope.workspaceRootPath, sessionId), artifactId);
   if (!revisionId) return resolvedArtifact(scope, stored);
   const revision = stored.revisions.find(item => item.id === revisionId);
   if (!revision) throw new Error('Requested Artifact revision is unavailable');
@@ -934,7 +947,11 @@ export function reviseArtifact(
   const artifact = findArtifact(store, artifactId);
   assertSession(artifact, sessionId);
   if (artifact.status !== 'ready') throw new Error(`Artifact ${artifactId} must be ready before revise`);
+  if (artifact.pendingAcceptance && fileHash(artifact.sourcePath) === artifact.pendingAcceptance) {
+    throw new Error('Finish the interrupted acceptance before editing this Artifact');
+  }
   artifact.status = 'draft';
+  artifact.pendingAcceptance = undefined;
   artifact.updatedAt = Date.now();
   saveStore(scope.workspaceRootPath, store, artifact.sessionId);
   return resolvedArtifact(scope, artifact);
@@ -944,27 +961,47 @@ export function acceptArtifact(
   scope: ArtifactStorageScope,
   artifactId: string,
   sessionId?: string,
+  expectedRevision?: string,
 ): AcceptArtifactResult {
-  const store = readStore(scope.workspaceRootPath);
+  const store = readStore(scope.workspaceRootPath, sessionId);
   const artifact = findArtifact(store, artifactId);
   assertSession(artifact, sessionId);
+  if (expectedRevision !== undefined) {
+    if (artifact.status === 'accepted' && artifact.currentRevision === expectedRevision) {
+      return { artifact: resolvedArtifact(scope, artifact), accepted: true };
+    }
+    if (artifact.status !== 'ready' || artifact.draftRevision !== expectedRevision) {
+      return { artifact: resolvedArtifact(scope, artifact), accepted: false, reason: 'revision-changed' };
+    }
+  }
   if (artifact.status !== 'ready') throw new Error(`Artifact ${artifactId} must be ready before accept`);
-  const actualRevision = fileHash(artifact.sourcePath);
-  if (actualRevision !== artifact.baseRevision) {
+  const revision = activeRevision(artifact);
+  if (!revision || revision.id !== artifact.draftRevision) throw new Error(`Artifact ${artifactId} draft revision is missing`);
+  const target = resolveContentPath(scope, artifact.sourcePath, 'sourcePath');
+  let actualRevision = fileHash(target);
+  const writeAlreadyCompleted = artifact.pendingAcceptance === revision.id && actualRevision === revision.id;
+  if (!writeAlreadyCompleted && actualRevision === artifact.baseRevision) {
+    const content = readFileSync(join(scope.workspaceRootPath, revision.relativePath));
+    if (hashBuffer(content) !== revision.contentHash) throw new Error('Artifact revision contents changed after review');
+    artifact.pendingAcceptance = revision.id;
+    saveStore(scope.workspaceRootPath, store, artifact.sessionId);
+    // Recheck after the manifest write so a change during that write is not overwritten.
+    actualRevision = fileHash(target);
+    if (actualRevision === artifact.baseRevision) atomicWriteBuffer(target, content, false, artifact.baseRevision === null);
+  }
+  if (!writeAlreadyCompleted && actualRevision !== artifact.baseRevision) {
     artifact.status = 'conflict';
+    artifact.pendingAcceptance = undefined;
     artifact.updatedAt = Date.now();
     artifact.lease = undefined;
     saveStore(scope.workspaceRootPath, store, artifact.sessionId);
     return {
       artifact: resolvedArtifact(scope, artifact),
       accepted: false,
+      reason: 'target-changed',
       conflict: { expectedBaseRevision: artifact.baseRevision, actualRevision },
     };
   }
-  const revision = activeRevision(artifact);
-  if (!revision || revision.id !== artifact.draftRevision) throw new Error(`Artifact ${artifactId} draft revision is missing`);
-  const content = readFileSync(join(scope.workspaceRootPath, revision.relativePath));
-  atomicWriteBuffer(artifact.sourcePath, content);
   const acceptedAt = Date.now();
   artifact.status = 'accepted';
   artifact.currentRevision = revision.id;
@@ -972,6 +1009,7 @@ export function acceptArtifact(
   artifact.acceptedAt = acceptedAt;
   artifact.updatedAt = acceptedAt;
   artifact.lease = undefined;
+  artifact.pendingAcceptance = undefined;
   artifact.deliverables = [{
     id: `source:${revision.id}`,
     revision: revision.id,
@@ -980,6 +1018,24 @@ export function acceptArtifact(
   }];
   saveStore(scope.workspaceRootPath, store, artifact.sessionId);
   return { artifact: resolvedArtifact(scope, artifact), accepted: true };
+}
+
+/** Save the reviewed bytes next to the target without overwriting either file. */
+export function saveArtifactCopy(scope: ArtifactStorageScope, artifactId: string, revisionId: string, name: string): string {
+  const { artifact, activePath } = getArtifact(scope, artifactId, revisionId);
+  if (artifact.status !== 'conflict' || artifact.draftRevision !== revisionId || !activePath) {
+    throw new Error('Artifact is no longer in conflict at the reviewed revision');
+  }
+  if (!name || /[<>:"/\\|?*\x00-\x1f]/.test(name) || /[. ]$/.test(name)
+      || extname(name).toLowerCase() !== extname(artifact.sourcePath).toLowerCase()) {
+    throw new Error('Enter a valid file name with the original extension');
+  }
+  const path = resolveContentPath(scope, join(dirname(artifact.sourcePath), name), 'copy');
+  const content = readFileSync(activePath);
+  const revision = artifact.revisions.find(item => item.id === revisionId)!;
+  if (hashBuffer(content) !== revision.contentHash) throw new Error('Artifact revision contents changed after review');
+  atomicWriteBuffer(path, content, false, true);
+  return path;
 }
 
 export function discardArtifact(
@@ -993,7 +1049,11 @@ export function discardArtifact(
   if (!['draft', 'ready', 'conflict'].includes(artifact.status)) {
     throw new Error(`Artifact ${artifactId} cannot be discarded from ${artifact.status}`);
   }
+  if (artifact.pendingAcceptance && fileHash(artifact.sourcePath) === artifact.pendingAcceptance) {
+    throw new Error('Finish the interrupted acceptance before discarding this Artifact');
+  }
   artifact.status = 'discarded';
+  artifact.pendingAcceptance = undefined;
   artifact.discardedAt = Date.now();
   artifact.updatedAt = artifact.discardedAt;
   artifact.lease = undefined;

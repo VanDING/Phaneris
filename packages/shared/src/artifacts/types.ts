@@ -110,7 +110,7 @@ export interface ResolvedArtifact {
   artifact: ArtifactDescriptor;
   /** Explicit immutable revision selected by a result reference. */
   viewedRevision?: string;
-  /** Immutable reviewed revision, or accepted source path after commit. */
+  /** Immutable managed revision. The mutable destination is artifact.sourcePath. */
   activePath: string | null;
   /** Mutable managed checkout. Only present while the artifact is a draft. */
   editablePath: string | null;
@@ -165,14 +165,13 @@ export interface ArtifactListFilter {
   statuses?: readonly ArtifactStatus[];
 }
 
-export interface AcceptArtifactResult {
-  artifact: ResolvedArtifact;
-  accepted: boolean;
-  conflict?: {
-    expectedBaseRevision: string | null;
-    actualRevision: string | null;
-  };
-}
+export type AcceptArtifactResult =
+  | { artifact: ResolvedArtifact; accepted: true; reason?: never; conflict?: never }
+  | { artifact: ResolvedArtifact; accepted: false; reason: 'revision-changed'; conflict?: never }
+  | { artifact: ResolvedArtifact; accepted: false; reason: 'target-changed'; conflict: {
+      expectedBaseRevision: string | null;
+      actualRevision: string | null;
+    } };
 
 /** Immutable event payload written into an Agent tool result for Turn replay. */
 export interface ArtifactEventSnapshot {

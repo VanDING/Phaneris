@@ -20,6 +20,7 @@ import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { getSessionTitle } from '@/utils/session'
 import {
   activateForegroundSessionAtom,
+  closeWorkbenchItemAtom,
   focusedSurfaceEntryIdAtom,
   removeForegroundSessionAtom,
   type SurfaceRenderEntry,
@@ -73,6 +74,7 @@ export function SurfaceSlot({
 }: SurfaceSlotProps) {
   const { t } = useTranslation()
   const activateForegroundSession = useSetAtom(activateForegroundSessionAtom)
+  const closeWorkbenchItem = useSetAtom(closeWorkbenchItemAtom)
   const removeForegroundSession = useSetAtom(removeForegroundSessionAtom)
   const setFocusedSurface = useSetAtom(focusedSurfaceEntryIdAtom)
   const parentContext = useAppShellContext()
@@ -92,10 +94,15 @@ export function SurfaceSlot({
 
   // Build close button for PanelHeader (via context override)
   const closeButton = useMemo(() => {
-    if (!entry.sessionId || (!isConversationGroup && window.electronAPI.getRuntimeEnvironment?.() !== 'electron')) return undefined
+    const isArtifact = entry.surfaceRole === 'workbench' && entry.panelType === 'artifact'
+    if (!isArtifact && (!entry.sessionId || (!isConversationGroup && window.electronAPI.getRuntimeEnvironment?.() !== 'electron'))) return undefined
     return (
       <PreviewHeaderIconButton
         onClick={() => {
+          if (isArtifact) {
+            closeWorkbenchItem(entry.id)
+            return
+          }
           if (!removeForegroundSession(entry.sessionId!)) navigate(entry.route.replace(/\/session\/.*$/, '') as ViewRoute, { skipAutoSelect: true })
         }}
         onPointerDown={(event) => event.stopPropagation()}
@@ -103,7 +110,7 @@ export function SurfaceSlot({
         aria-label={t("common.close")}
       ><X className="h-4 w-4" /></PreviewHeaderIconButton>
     )
-  }, [entry.sessionId, entry.route, isConversationGroup, removeForegroundSession, t])
+  }, [closeWorkbenchItem, entry.id, entry.panelType, entry.sessionId, entry.route, entry.surfaceRole, isConversationGroup, removeForegroundSession, t])
 
   // Build back button for compact mode — closes the panel to reveal the session list.
   // Same PanelHeaderCenterButton style as X and share, just on the left side.

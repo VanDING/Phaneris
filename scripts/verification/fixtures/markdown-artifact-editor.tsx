@@ -14,11 +14,12 @@ const rpc = async (method: string, args: unknown[] = []) => {
 }
 Object.assign(window, { artifactFixture: rpc, electronAPI: {
   listArtifacts: () => rpc('list'), onArtifactsChanged: () => () => {},
+  getArtifact: (_ws: string, id: string, revision?: string) => rpc('get', [id, revision]),
   acquireArtifactLease: (_ws: string, id: string) => rpc('acquire', [id]),
   releaseArtifactLease: (_ws: string, id: string, lease: string) => rpc('release', [id, lease]),
   applyArtifact: (_ws: string, id: string, input: unknown) => rpc('apply', [id, input]),
   submitArtifact: (_ws: string, id: string, revision: string, lease: string) => rpc('submit', [id, revision, lease]),
-  acceptArtifact: (_ws: string, id: string) => rpc('accept', [id]), readFile: (path: string) => rpc('read', [path]),
+  acceptArtifact: (_ws: string, id: string, revision: string) => rpc('accept', [id, revision]), readFile: (path: string) => rpc('read', [path]),
 } })
 function Fixture() {
   const [text, setText] = React.useState('# Fixture\n\nOriginal **bold** text.\n')

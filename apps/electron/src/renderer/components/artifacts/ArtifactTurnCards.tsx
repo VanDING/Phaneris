@@ -1,44 +1,46 @@
-import type { ActivityItem } from '@phaneris/ui'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { ResolvedArtifact } from '@phaneris/shared/artifacts/browser'
 import type { ArtifactEventSnapshot } from '@phaneris/shared/artifacts/browser'
 import { ArtifactCard } from './ArtifactCard'
-import { artifactEventsForTurn } from './artifact-events'
+import { getPathBasename } from '@/lib/platform'
 
 interface ArtifactTurnCardsProps {
-  activities: readonly ActivityItem[]
-  events?: readonly ArtifactEventSnapshot[]
+  events: readonly ArtifactEventSnapshot[]
   artifacts: readonly ResolvedArtifact[]
-  onOpen: (artifactId: string) => void
-  onAccept: (artifactId: string) => Promise<void>
-  onDiscard: (artifactId: string) => Promise<void>
-  onRevise: (artifactId: string) => Promise<void>
+  onOpen: (event: ArtifactEventSnapshot, trigger: HTMLButtonElement) => void
 }
 
 export function ArtifactTurnCards({
-  activities,
-  events: providedEvents,
+  events,
   artifacts,
   onOpen,
-  onAccept,
-  onDiscard,
-  onRevise,
 }: ArtifactTurnCardsProps) {
-  const events = providedEvents ?? artifactEventsForTurn(activities)
+  const { t } = useTranslation()
+  const [expanded, setExpanded] = useState(false)
   if (events.length === 0) return null
   const byId = new Map(artifacts.map((artifact) => [artifact.artifact.id, artifact]))
+  const names = events.map(event => getPathBasename(event.sourcePath))
+  const visible = expanded ? events : events.slice(0, 3)
   return (
-    <div data-artifact-turn-content="true">
-      {events.map((event) => (
+    <section data-artifact-turn-content="true" aria-label={t('contentPanel.files.view.artifacts')} className="mt-3 border-t border-border/60">
+      <ul>
+      {visible.map((event, index) => (
         <ArtifactCard
-          key={`${event.artifactId}:${event.revision ?? event.timestamp}`}
+          key={event.artifactId}
           event={event}
           live={byId.get(event.artifactId)}
-          onOpen={() => onOpen(event.artifactId)}
-          onAccept={() => onAccept(event.artifactId)}
-          onDiscard={() => onDiscard(event.artifactId)}
-          onRevise={() => onRevise(event.artifactId)}
+          prominent={events.length === 1}
+          disambiguate={names.indexOf(names[index]!) !== names.lastIndexOf(names[index]!)}
+          onOpen={trigger => onOpen(event, trigger)}
         />
       ))}
-    </div>
+      </ul>
+      {events.length > 3 && <button type="button" aria-expanded={expanded}
+        className="craft-control craft-focus rounded-shape-md px-3 py-2 text-label text-text-secondary hover:bg-foreground/5"
+        onClick={() => setExpanded(value => !value)}>
+        {expanded ? t('contentPanel.collapse') : t('artifact.showMore', { count: events.length - 3 })}
+      </button>}
+    </section>
   )
 }

@@ -1,265 +1,376 @@
 import * as React from 'react'
-import { AlertTriangle, Check, Eye, FilePenLine, RotateCcw, Save, Send, Trash2, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, ChevronDown, MoreHorizontal } from 'lucide-react'
+import { useInitialFocus } from '@phaneris/ui'
 import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'
+import { artifactRevision, resolveFileFormat } from '@phaneris/shared/artifacts/browser'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useArtifacts } from '@/hooks/useArtifacts'
+import { getPathBasename } from '@/lib/platform'
+import { navigate, routes } from '@/lib/navigate'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { ShikiDiffViewer } from '@/components/shiki/ShikiDiffViewer'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { confirmDialog } from '@/components/ConfirmDialogHost'
 import { PanelHeader } from '../app-shell/PanelHeader'
 import { PanelEmptyState } from './PanelEmptyState'
-import { resolveFileFormat } from '@phaneris/shared/artifacts/browser'
 import { FilePreviewContent } from './FilePreviewContent'
 import { MarkdownArtifactEditor } from './MarkdownArtifactEditor'
 
-export function ArtifactWorkbench({ artifactId }: { artifactId: string }) {
+// A closed workbench releases its edit lease. Retain the user's unsubmitted
+// text with its original base so reopening cannot silently overwrite a new edit.
+const unsavedDrafts = new Map<string, { revision: string; text: string }>()
+
+export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
+  artifactId: string
+  revision?: string
+  sessionId?: string
+}) {
   const { t } = useTranslation()
   const { activeWorkspaceId, onOpenFile, onOpenUrl } = useAppShellContext()
-  const artifactStore = useArtifacts(activeWorkspaceId ?? null)
-  const resolved = artifactStore.artifacts.find(({ artifact }) => artifact.id === artifactId)
+  const [reviewedRevision, setReviewedRevision] = React.useState(revision)
+  const artifactStore = useArtifacts(activeWorkspaceId ?? null, sessionId, artifactId, reviewedRevision)
+  const resolved = artifactStore.artifacts[0]
   const artifact = resolved?.artifact
-  const activeRevision = artifact?.draftRevision ?? artifact?.currentRevision
-  const activeRevisionSize = artifact?.revisions.find((revision) => revision.id === activeRevision)?.size
-  const sourceFormat = artifact && resolveFileFormat(artifact.sourcePath, artifact.mimeType)
-  const nativePreview = sourceFormat && (sourceFormat.preview !== 'external' || ['audio', 'video'].includes(sourceFormat.artifactKind))
-  const renderedPreviewPath = !nativePreview ? artifact?.previews.find((preview) => (
-    preview.revision === activeRevision
-    && preview.path
-    && (preview.kind === 'markdown' || preview.kind === 'html' || preview.kind === 'text')
-  ))?.path : undefined
+  const latestRevision = artifact ? artifactRevision(artifact) : null
+  const activeRevision = resolved?.viewedRevision ?? latestRevision
+  const historical = Boolean(activeRevision && activeRevision !== latestRevision)
+  const activeSize = artifact?.revisions.find(item => item.id === activeRevision)?.size
+  const scopeKey = `${activeWorkspaceId}:${artifactId}`
   const [editing, setEditing] = React.useState(false)
   const [draftText, setDraftText] = React.useState('')
   const [busy, setBusy] = React.useState(false)
-  const leaseIdRef = React.useRef<string | null>(null)
-  const draftRevisionRef = React.useRef<string | null>(null)
-
-  React.useEffect(() => {
-    draftRevisionRef.current = artifact?.draftRevision ?? null
-  }, [artifact?.draftRevision])
+  const [notice, setNotice] = React.useState<string>()
+  const [showTarget, setShowTarget] = React.useState(false)
+  const [copyName, setCopyName] = React.useState<string>()
+  const [copyPath, setCopyPath] = React.useState<string>()
+  const [target, setTarget] = React.useState<Awaited<ReturnType<typeof window.electronAPI.resolveFileTarget>>>()
+  const [diff, setDiff] = React.useState<{ original: string; modified: string }>()
+  const [expandedPath, setExpandedPath] = React.useState(false)
+  const [previewReady, setPreviewReady] = React.useState<string>()
+  const lease = React.useRef<{ id: string; revision: string } | null>(null)
+  const mounted = React.useRef(false)
+  const focus = useInitialFocus<HTMLSpanElement>()
+  const focusCopy = useInitialFocus<HTMLInputElement>()
+  const copyNameId = React.useId()
 
   const releaseLease = React.useCallback(async () => {
-    const leaseId = leaseIdRef.current
-    if (!leaseId || !activeWorkspaceId) return
-    leaseIdRef.current = null
-    try { await window.electronAPI.releaseArtifactLease(activeWorkspaceId, artifactId, leaseId) } catch {
-      // Lease expiry is the recovery path if the window closes while disconnected.
-    }
+    const current = lease.current
+    lease.current = null
+    if (!current || !activeWorkspaceId) return
+    await window.electronAPI.releaseArtifactLease(activeWorkspaceId, artifactId, current.id).catch(() => {
+      // The lease expires if the transport disconnected while editing.
+    })
   }, [activeWorkspaceId, artifactId])
 
-  React.useEffect(() => () => { void releaseLease() }, [releaseLease])
+  React.useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false; void releaseLease() }
+  }, [releaseLease])
 
-  const startEditing = async () => {
-    if (!artifact?.capabilities.edit) return
+  const run = async (operation: () => Promise<void>) => {
     setBusy(true)
+    setNotice(undefined)
+    try { await operation() } catch (cause) {
+      setNotice(cause instanceof Error ? cause.message : t('artifact.actionFailed'))
+      void artifactStore.refresh()
+    } finally { setBusy(false) }
+  }
+
+  const startEditing = () => run(async () => {
+    const leased = await artifactStore.acquireLease(artifactId)
+    const id = leased.artifact.lease?.id
+    const base = leased.artifact.draftRevision
+    if (!id || !base || !leased.editablePath) throw new Error(t('artifact.editLeaseFailed'))
+    if (!mounted.current && activeWorkspaceId) {
+      await window.electronAPI.releaseArtifactLease(activeWorkspaceId, artifactId, id)
+      return
+    }
+    lease.current = { id, revision: base }
+    const buffered = unsavedDrafts.get(scopeKey)
     try {
-      const leased = await artifactStore.acquireLease(artifactId)
-      const leaseId = leased.artifact.lease?.id
-      leaseIdRef.current = leaseId ?? null
-      if (!leaseId || !leased.editablePath) {
-        throw new Error(t('artifact.editLeaseFailed'))
+      const text = await window.electronAPI.readFile(leased.editablePath)
+      if (!mounted.current) return
+      if (buffered && buffered.revision !== base) {
+        const restore = await confirmDialog({
+          title: t('artifact.restoreTitle'),
+          description: t('artifact.restoreDescription'),
+          confirmLabel: t('artifact.restoreText'), variant: 'default',
+        })
+        if (!restore || !mounted.current) {
+          await releaseLease()
+          return
+        }
+        unsavedDrafts.set(scopeKey, { revision: base, text: buffered.text })
       }
-      draftRevisionRef.current = leased.artifact.draftRevision
-      setDraftText(await window.electronAPI.readFile(leased.editablePath))
+      setDraftText(buffered?.text ?? text)
       setEditing(true)
     } catch (cause) {
       await releaseLease()
-      toast.error(cause instanceof Error ? cause.message : t('artifact.editLeaseFailed'))
-    } finally {
-      setBusy(false)
+      throw cause
     }
+  })
+
+  const updateDraftText = (text: string) => {
+    setDraftText(text)
+    if (lease.current) unsavedDrafts.set(scopeKey, { revision: lease.current.revision, text })
   }
 
   const saveDraft = async () => {
-    if (!draftRevisionRef.current || !leaseIdRef.current) throw new Error(t('artifact.editLeaseFailed'))
+    const current = lease.current
+    if (!current) throw new Error(t('artifact.editLeaseFailed'))
     const saved = await artifactStore.apply(artifactId, {
-      expectedRevision: draftRevisionRef.current,
-      leaseId: leaseIdRef.current,
+      expectedRevision: current.revision, leaseId: current.id,
       operation: { type: 'set_text', text: draftText },
     })
-    if (saved?.artifact.draftRevision) draftRevisionRef.current = saved.artifact.draftRevision
+    if (saved.artifact.draftRevision) current.revision = saved.artifact.draftRevision
+    unsavedDrafts.delete(scopeKey)
     return saved
   }
 
-  const save = async () => {
-    setBusy(true)
-    try {
-      await saveDraft()
-    } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : t('artifact.actionFailed'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const cancelEditing = async () => {
+  const cancelEditing = () => run(async () => {
+    unsavedDrafts.delete(scopeKey)
     setEditing(false)
+    setReviewedRevision(undefined)
     await releaseLease()
     await artifactStore.refresh()
-  }
+  })
 
-  const submit = async () => {
-    setBusy(true)
-    try {
-      const saved = editing ? await saveDraft() : resolved
-      if (!saved?.artifact.draftRevision) {
-        throw new Error(t('artifact.submitFailed'))
-      }
-      await artifactStore.submit(
-        artifactId,
-        saved.artifact.draftRevision,
-        leaseIdRef.current ?? undefined,
-      )
-      leaseIdRef.current = null
-      setEditing(false)
-      toast.success(t('artifact.readyForReview'))
-    } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : t('artifact.actionFailed'))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const submit = () => run(async () => {
+    const saved = editing ? await saveDraft() : resolved
+    const expected = saved?.artifact.draftRevision
+    if (!expected) throw new Error(t('artifact.submitFailed'))
+    const submitted = await artifactStore.submit(artifactId, expected, lease.current?.id)
+    lease.current = null
+    setEditing(false)
+    setReviewedRevision(submitted.artifact.draftRevision ?? undefined)
+    toast.success(t('artifact.readyForReview'))
+  })
 
-  const accept = async () => {
-    setBusy(true)
-    try {
-      const result = await artifactStore.accept(artifactId)
-      if (!result.accepted) toast.error(t('artifact.conflictDetected'))
-      else toast.success(t('artifact.accepted'))
-    } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : t('artifact.actionFailed'))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const accept = () => run(async () => {
+    if (!activeRevision) return
+    setReviewedRevision(activeRevision)
+    const result = await artifactStore.accept(artifactId, activeRevision)
+    if (result.accepted) toast.success(t('artifact.accepted'))
+    else if (result.reason === 'revision-changed') setNotice(t('artifact.reviewChanged'))
+  })
 
   const discard = async () => {
-    const confirmed = await confirmDialog({
-      title: t('artifact.discardConfirm'),
-      confirmLabel: t('artifact.discard'),
-    })
-    if (!confirmed) return
-    setBusy(true)
-    try {
+    if (!await confirmDialog({ title: t('artifact.discardConfirm'), confirmLabel: t('artifact.discard') })) return
+    await run(async () => {
       await artifactStore.discard(artifactId)
-      leaseIdRef.current = null
+      lease.current = null
+      unsavedDrafts.delete(scopeKey)
       setEditing(false)
-    } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : t('artifact.actionFailed'))
-    } finally {
-      setBusy(false)
-    }
+    })
   }
 
-  const revise = async () => {
-    setBusy(true)
-    try {
-      await artifactStore.revise(artifactId)
-    } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : t('artifact.actionFailed'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  if (artifactStore.isLoading && !resolved) {
-    return <PanelEmptyState title={t('artifact.loading')} icon={<Eye className="h-6 w-6" />} />
-  }
   if (!resolved || !artifact) {
-    return <PanelEmptyState title={artifactStore.error ?? t('artifact.notFound')} icon={<AlertTriangle className="h-6 w-6" />} />
+    return <section className="flex h-full min-h-0 flex-col" data-testid="artifact-workbench">
+      <PanelHeader title={t('artifact.review')} titleAlignment="start" headingLevel={2} />
+      <PanelEmptyState title={artifactStore.isLoading ? t('artifact.loading')
+        : reviewedRevision ? t('artifact.versionUnavailable') : t('artifact.notFound')} />
+      {!artifactStore.isLoading && <Button className="mx-auto my-3" variant="outline" size="sm"
+        onClick={() => { if (reviewedRevision) setReviewedRevision(undefined); else void artifactStore.refresh() }}>
+        {reviewedRevision ? t('artifact.viewLatest') : t('filePreview.retry')}
+      </Button>}
+    </section>
+  }
+
+  const status = artifact.status
+  const reviewing = !historical && status === 'ready' && activeRevision !== null
+  const conflict = !historical && status === 'conflict'
+  const draft = !historical && status === 'draft'
+  const accepted = !historical && status === 'accepted'
+  const leaseActive = Boolean(artifact.lease && artifact.lease.expiresAt > Date.now() && artifact.lease.id !== lease.current?.id)
+  const name = getPathBasename(artifact.sourcePath)
+  const folder = getPathBasename(artifact.sourcePath.slice(0, -name.length).replace(/[\\/]+$/, ''))
+  const sourceFormat = resolveFileFormat(artifact.sourcePath, artifact.mimeType)
+  const nativePreview = sourceFormat.preview !== 'external' || ['audio', 'video'].includes(sourceFormat.artifactKind)
+  const extracted = !nativePreview && artifact.previews.find(item => item.revision === activeRevision && item.path && item.kind === 'markdown')
+  const previewPath = extracted ? extracted.path : resolved.activePath
+  const validation = artifact.validation?.revision === activeRevision ? artifact.validation : undefined
+  const hasDiagnostics = Boolean(validation?.errors.length || validation?.warnings.length)
+  const canDiscard = !editing && !leaseActive && (draft || reviewing || conflict)
+  const canOpenDisk = accepted || (!historical && status === 'current')
+  const showFileActions = reviewing || canDiscard || canOpenDisk || Boolean(artifact.provenance || validation)
+  const fullPath = showTarget ? target?.path : previewPath
+
+  const compare = () => run(async () => {
+    if (showTarget) { setShowTarget(false); return }
+    const file = await window.electronAPI.resolveFileTarget(artifact.sourcePath, artifact.sessionId)
+    if (file.type !== 'file') throw new Error(t('artifact.targetUnavailable'))
+    const textLimit = 256 * 1024
+    if (sourceFormat.safeText && resolved.activePath && file.size <= textLimit && (activeSize ?? Infinity) <= textLimit) {
+      const [original, modified] = await Promise.all([
+        window.electronAPI.readFile(file.path), window.electronAPI.readFile(resolved.activePath),
+      ])
+      setDiff({ original, modified })
+    } else {
+      setDiff(undefined)
+    }
+    setTarget(file)
+    setShowTarget(true)
+  })
+  const saveCopy = () => run(async () => {
+    if (!activeWorkspaceId || !activeRevision || !copyName?.trim()) return
+    const path = await window.electronAPI.saveArtifactCopy(activeWorkspaceId, artifactId, activeRevision, copyName.trim())
+    setCopyName(undefined)
+    setCopyPath(path)
+  })
+  const rebase = async () => {
+    if (!activeWorkspaceId || !await confirmDialog({
+      title: t('artifact.newDraftFromDisk'), description: t('artifact.newDraftFromDiskHelp'),
+      confirmLabel: t('artifact.newDraftFromDisk'), variant: 'default',
+    })) return
+    await run(async () => {
+      const { artifact: fresh } = await window.electronAPI.createArtifact(activeWorkspaceId, {
+        sessionId: artifact.sessionId, kind: artifact.kind, mimeType: artifact.mimeType,
+        title: artifact.title, sourcePath: artifact.sourcePath,
+      })
+      navigate(routes.view.artifact(fresh.id, fresh.draftRevision ?? undefined, fresh.sessionId))
+    })
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col" data-testid="artifact-workbench">
-      <PanelHeader title={artifact.title} centerTitleInPanel headingLevel={2} />
-      <div className="flex flex-wrap items-center gap-2 border-b border-border/70 px-3 py-2">
-        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-meta font-semibold text-primary">
-          {t(`artifact.status.${artifact.status}`)}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground" title={artifact.sourcePath}>
-          {artifact.sourcePath}
-        </span>
-        {artifact.provenance?.model && (
-          <span
-            className="max-w-48 truncate rounded-full bg-foreground/5 px-2 py-0.5 text-micro text-muted-foreground"
-            title={artifact.provenance.prompt}
-            data-testid="artifact-provenance"
-          >
-            {[artifact.provenance.provider, artifact.provenance.model].filter(Boolean).join(' · ')}
-          </span>
-        )}
-        {artifact.status === 'draft' && artifact.capabilities.edit && !editing && (
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => void startEditing()} data-testid="artifact-edit">
-            <FilePenLine className="mr-1.5 h-3.5 w-3.5" /> {t('artifact.edit')}
-          </Button>
-        )}
-        {editing && (
-          <>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => void save()} data-testid="artifact-save">
-              <Save className="mr-1.5 h-3.5 w-3.5" /> {t('common.save')}
-            </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void cancelEditing()}>
-              <X className="mr-1.5 h-3.5 w-3.5" /> {t('common.cancel')}
-            </Button>
-          </>
-        )}
-        {artifact.status === 'draft' && (
-          <Button size="sm" disabled={busy} onClick={() => void submit()} data-testid="artifact-submit">
-            <Send className="mr-1.5 h-3.5 w-3.5" /> {t('artifact.submit')}
-          </Button>
-        )}
-        {artifact.status === 'ready' && (
-          <>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => void revise()}>
-              <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> {t('artifact.revise')}
-            </Button>
-            <Button size="sm" disabled={busy} onClick={() => void accept()} data-testid="artifact-accept">
-              <Check className="mr-1.5 h-3.5 w-3.5" /> {t('artifact.accept')}
-            </Button>
-          </>
-        )}
-        {['draft', 'ready', 'conflict'].includes(artifact.status) && (
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void discard()} className="text-destructive hover:text-destructive">
-            <Trash2 className="mr-1.5 h-3.5 w-3.5" /> {t('artifact.discard')}
-          </Button>
-        )}
-      </div>
+    <section className="flex h-full min-h-0 flex-col" aria-busy={busy} data-testid="artifact-workbench">
+      <PanelHeader title={artifact.title} titleContent={<span ref={focus} tabIndex={-1} className="block truncate" title={artifact.title}>{artifact.title}</span>}
+        titleAlignment="start" headingLevel={2} className="border-b border-border/60"
+        actions={showFileActions ? <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button size="compact" variant="ghost" aria-label={t('artifact.details')}>
+            <MoreHorizontal className="size-4" />
+          </Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {reviewing && <DropdownMenuItem disabled={busy} onSelect={() => void run(async () => { await artifactStore.revise(artifactId) })}>
+              {t('artifact.revise')}
+            </DropdownMenuItem>}
+            {conflict && <DropdownMenuItem disabled={busy} onSelect={() => void rebase()}>{t('artifact.newDraftFromDisk')}</DropdownMenuItem>}
+            {canOpenDisk && <DropdownMenuItem onSelect={() => onOpenFile(artifact.sourcePath)}>{t('artifact.openDiskFile')}</DropdownMenuItem>}
+            <DropdownMenuItem onSelect={() => {
+              if (navigator.clipboard) void navigator.clipboard.writeText(artifact.sourcePath).catch(() => setExpandedPath(true))
+              else setExpandedPath(true)
+            }}>
+              {t('artifact.copyPath')}
+            </DropdownMenuItem>
+            {canDiscard && <DropdownMenuItem disabled={busy} onSelect={() => void discard()} className="text-destructive-text">
+              {t('artifact.discard')}
+            </DropdownMenuItem>}
+          </DropdownMenuContent>
+        </DropdownMenu> : undefined}
+      />
 
-      {artifact.validation && (
-        <div className={`border-b border-border/50 px-3 py-2 text-meta ${artifact.validation.valid ? 'text-success-text' : 'text-destructive'}`}>
-          <span className="font-semibold">{artifact.validation.summary}</span>
-          {artifact.validation.errors.map((error) => <div key={error}>{error}</div>)}
-          {artifact.validation.warnings.map((warning) => <div key={warning}>{warning}</div>)}
-        </div>
-      )}
-      {artifact.status === 'conflict' && (
-        <div className="border-b border-destructive/20 bg-destructive/5 px-3 py-2 text-meta text-destructive">
-          {t('artifact.conflictHelp')}
-        </div>
-      )}
-
-      <div className="min-h-0 flex-1 overflow-hidden">
-        {editing && sourceFormat?.preview === 'markdown' ? (
-          <MarkdownArtifactEditor value={draftText} onChange={setDraftText} />
+      {(conflict || leaseActive || hasDiagnostics || extracted) && <div className="shrink-0 border-b border-border/60 px-3 py-2 text-meta text-text-secondary">
+        {conflict && <p className="text-info-text">{t('artifact.conflictHelp')}</p>}
+        {leaseActive && <p>{t(artifact.lease?.owner === 'agent' ? 'artifact.agentEditing' : 'artifact.userEditing')}</p>}
+        {hasDiagnostics && validation && <details>
+          <summary className="craft-control craft-focus cursor-pointer text-info-text">{t('artifact.validationWarnings')}</summary>
+          <ul className="mt-1 list-disc space-y-1 pl-4">
+            {validation.errors.map(message => <li key={message} className="text-destructive-text">{message}</li>)}
+            {validation.warnings.map(message => <li key={message}>{message}</li>)}
+          </ul>
+        </details>}
+        {extracted && <p>{t('artifact.extractedPreview')}</p>}
+      </div>}
+      <div className="@container/review min-h-0 flex-1 overflow-hidden">
+        {editing && sourceFormat.preview === 'markdown' ? (
+          <MarkdownArtifactEditor value={draftText} onChange={updateDraftText} readOnly={busy} />
         ) : editing ? (
-          <textarea
-            value={draftText}
-            onChange={(event) => setDraftText(event.target.value)}
-            spellCheck={false}
-            className="h-full w-full resize-none bg-background p-4 font-mono text-meta leading-relaxed outline-none"
-          />
-        ) : (renderedPreviewPath || resolved.activePath) ? (
-          <FilePreviewContent
-            filePath={renderedPreviewPath ?? resolved.activePath!}
-            sourcePath={artifact.sourcePath}
-            onFileClick={onOpenFile}
-            onOpenUrl={onOpenUrl}
-            mimeType={renderedPreviewPath ? undefined : artifact.mimeType}
-            fileSize={renderedPreviewPath ? undefined : activeRevisionSize}
-          />
-        ) : (
-          <PanelEmptyState title={t('artifact.previewUnavailable')} />
-        )}
+          <textarea value={draftText} onChange={event => updateDraftText(event.target.value)} aria-label={t('artifact.edit')}
+            readOnly={busy} spellCheck={false} className="craft-field-input craft-focus h-full w-full resize-none bg-background p-4 font-mono text-body" />
+        ) : showTarget && diff ? (
+          <div className="h-full overflow-auto" data-testid="artifact-comparison">
+            <p className="border-b border-border/60 px-3 py-2 text-meta text-text-secondary">
+              {t('artifact.diskFile')} → {t('artifact.status.draft')}
+            </p>
+            <ShikiDiffViewer original={diff.original} modified={diff.modified} filePath={artifact.sourcePath} diffStyle="unified" />
+          </div>
+        ) : showTarget && target && previewPath ? (
+          <div className="grid h-full min-h-0 grid-cols-1 divide-x divide-border/60 @min-[640px]/review:grid-cols-2" data-testid="artifact-comparison">
+            <section className="hidden min-h-0 min-w-0 flex-col @min-[640px]/review:flex">
+              <h3 className="border-b border-border/60 px-3 py-2 text-meta text-text-secondary">{t('artifact.status.draft')}</h3>
+              <div className="min-h-0 flex-1">
+                <FilePreviewContent filePath={previewPath} mimeType={artifact.mimeType} fileSize={activeSize} allowExternal={false} />
+              </div>
+            </section>
+            <section className="flex min-h-0 min-w-0 flex-col">
+              <h3 className="border-b border-border/60 px-3 py-2 text-meta text-text-secondary">{t('artifact.diskFile')}</h3>
+              <div className="min-h-0 flex-1">
+                <FilePreviewContent filePath={target.path} mimeType={target.mimeType} fileSize={target.size} allowExternal={false} />
+              </div>
+            </section>
+          </div>
+        ) : fullPath ? (
+          <FilePreviewContent filePath={fullPath} sourcePath={artifact.sourcePath}
+            onFileClick={onOpenFile} onOpenUrl={onOpenUrl} allowExternal={false}
+            mimeType={showTarget ? target?.mimeType : extracted ? undefined : artifact.mimeType}
+            fileSize={showTarget ? target?.size : extracted ? undefined : activeSize}
+            onPreviewSettled={() => setPreviewReady(fullPath)} />
+        ) : <PanelEmptyState title={t('artifact.previewUnavailable')} />}
       </div>
-    </div>
+
+      <footer className="shrink-0 border-t border-border/60 px-3 py-2.5">
+        <div className="flex min-w-0 items-center gap-2 text-meta text-text-secondary">
+          <span className="shrink-0">{t(historical || showTarget ? (showTarget ? 'artifact.diskFile' : 'artifact.historicalVersion')
+            : accepted ? 'artifact.savedTo' : reviewing ? (artifact.baseRevision === null ? 'artifact.willCreate' : 'artifact.willUpdate')
+            : 'artifact.destination')}</span>
+          <button type="button" aria-expanded={expandedPath} onClick={() => setExpandedPath(value => !value)}
+            className="craft-control craft-focus flex min-w-0 items-center gap-1 rounded-shape-sm text-left hover:text-foreground">
+            <span className="truncate text-foreground" title={artifact.sourcePath}>{folder ? `${folder} / ${name}` : name}</span>
+            <ChevronDown className="size-3 shrink-0" aria-hidden="true" />
+          </button>
+        </div>
+        {expandedPath && <p className="mt-1 break-all text-meta text-text-secondary">{artifact.sourcePath}</p>}
+        {notice && <p role="alert" className="mt-1 text-label text-destructive-text">{notice}</p>}
+        {copyPath && <div className="mt-1 flex items-center gap-2">
+          <p role="status" className="min-w-0 flex-1 truncate text-label text-success-text" title={copyPath} data-testid="artifact-copy-result">
+            {t('artifact.copySaved', { path: getPathBasename(copyPath) })}
+          </p>
+          <Button size="compact" variant="ghost" onClick={() => onOpenFile(copyPath)}>{t('artifact.view')}</Button>
+        </div>}
+        {copyName !== undefined && <form className="mt-2 space-y-1" onSubmit={event => { event.preventDefault(); void saveCopy() }}>
+          <label className="block text-label" htmlFor={copyNameId}>{t('artifact.copyName')}</label>
+          <Input ref={focusCopy} id={copyNameId} value={copyName} data-testid="artifact-copy-name"
+            onChange={event => setCopyName(event.target.value)} />
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button size="sm" variant="ghost" type="button" disabled={busy} onClick={() => setCopyName(undefined)}>{t('common.cancel')}</Button>
+            <Button size="sm" type="submit" disabled={busy || !copyName.trim()} data-testid="artifact-confirm-copy">{t('artifact.confirmCopy')}</Button>
+          </div>
+        </form>}
+        {copyName === undefined && (editing || historical || reviewing || conflict || (draft && !leaseActive)) &&
+          <div className="mt-2 flex flex-wrap justify-end gap-2">
+            {editing ? <>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => void cancelEditing()}>{t('common.cancel')}</Button>
+              <Button size="sm" variant="outline" disabled={busy} data-testid="artifact-save"
+                onClick={() => void run(async () => { await saveDraft() })}>{t('artifact.saveDraft')}</Button>
+              <Button size="sm" disabled={busy} data-testid="artifact-submit" onClick={() => void submit()}>{t('artifact.submit')}</Button>
+            </> : historical ?
+              <Button size="sm" variant="outline" disabled={busy} data-testid="artifact-view-latest"
+                onClick={() => navigate(routes.view.artifact(artifactId, latestRevision ?? undefined, artifact.sessionId))}>{t('artifact.viewLatest')}</Button>
+              : reviewing ?
+                <Button size="sm" disabled={busy || Boolean(previewPath && previewReady !== previewPath) || Boolean(artifactStore.error)}
+                  data-testid="artifact-accept" onClick={() => void accept()}>
+                  {t(artifact.baseRevision === null ? 'artifact.acceptSave' : 'artifact.acceptUpdate')}
+                </Button>
+                : conflict ? <>
+                  <Button size="sm" variant="outline" disabled={busy} data-testid="artifact-compare" onClick={() => void compare()}>
+                    <ArrowLeftRight className="size-3.5" />{t(showTarget ? 'artifact.viewDraft' : 'artifact.viewDisk')}
+                  </Button>
+                  <Button size="sm" disabled={busy} data-testid="artifact-save-copy" onClick={() => {
+                    const dot = name.lastIndexOf('.')
+                    const proposed = dot > 0
+                      ? `${name.slice(0, dot)}${t('artifact.copySuffix')}${name.slice(dot)}`
+                      : `${name}${t('artifact.copySuffix')}`
+                    setNotice(undefined)
+                    setCopyName(proposed)
+                  }}>{t('artifact.saveCopy')}</Button>
+                </> : <>
+                  {artifact.capabilities.edit && <Button size="sm" variant="outline" disabled={busy} data-testid="artifact-edit"
+                    onClick={() => void startEditing()}>{t('artifact.edit')}</Button>}
+                  <Button size="sm" disabled={busy} data-testid="artifact-submit" onClick={() => void submit()}>{t('artifact.submit')}</Button>
+                </>}
+          </div>}
+      </footer>
+    </section>
   )
 }

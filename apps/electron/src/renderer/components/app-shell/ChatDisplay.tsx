@@ -18,13 +18,13 @@ import { motion, AnimatePresence } from "motion/react"
 import { MOTION_DURATION, MOTION_EASE } from '@phaneris/ui/motion'
 import { useScrollBehavior } from '@phaneris/ui/scroll-intent'
 import { toast } from '@phaneris/ui/ui/toast'
-import { useAtom, useSetAtom } from "jotai"
+import { useAtom, useSetAtom, useStore } from "jotai"
+import { workbenchStateAtom } from '@/atoms/workbench'
 
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 import { observeChatScrollAnchor } from '@/lib/chat-scroll-anchor'
 import { contextBadgeUsage } from '@/lib/context-usage'
-import { confirmDialog } from '@/components/ConfirmDialogHost'
 import { Markdown, CollapsibleMarkdownProvider, StreamingMarkdown, type RenderMode } from "@/components/markdown"
 import { ContentSwap } from "@/components/ui/content-swap"
 import {
@@ -92,6 +92,7 @@ import { openMarkdownPopoutAtom, type MarkdownPopout } from "@/atoms/preview"
 import { chatFocusRequestAtom, filesPanelFocusRequestAtom } from "@/atoms/content-panel-ui"
 import { usePanelTriggerOpener } from "@/lib/panel-triggers"
 import { useArtifacts } from "@/hooks/useArtifacts"
+import type { ArtifactEventSnapshot } from '@phaneris/shared/artifacts/browser'
 import { ArtifactTurnCards } from "@/components/artifacts/ArtifactTurnCards"
 import { artifactEventsForTurn } from "@/components/artifacts/artifact-events"
 import { dedupeArtifactPreviews } from "@/components/artifacts/artifact-preview-dedupe"
@@ -788,40 +789,24 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const setFilesPanelFocusRequest = useSetAtom(filesPanelFocusRequestAtom)
   const artifactStore = useArtifacts(workspaceId ?? session?.workspaceId ?? null, session?.id)
 
-  const openArtifact = useCallback((artifactId: string) => {
-    navigate(routes.view.artifact(artifactId))
-  }, [navigate])
-
-  const acceptArtifact = useCallback(async (artifactId: string) => {
-    try {
-      const result = await artifactStore.accept(artifactId)
-      if (result.accepted) toast.success(t('artifact.accepted'))
-      else toast.error(t('artifact.conflictDetected'))
-    } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : t('artifact.actionFailed'))
-    }
-  }, [artifactStore, t])
-
-  const discardArtifact = useCallback(async (artifactId: string) => {
-    const confirmed = await confirmDialog({
-      title: t('artifact.discardConfirm'),
-      confirmLabel: t('artifact.discard'),
+  const store = useStore()
+  const restoreArtifactFocus = React.useRef<(() => void) | undefined>(undefined)
+  useEffect(() => () => restoreArtifactFocus.current?.(), [])
+  const openArtifact = useCallback((event: ArtifactEventSnapshot, trigger: HTMLButtonElement) => {
+    restoreArtifactFocus.current?.()
+    const route = routes.view.artifact(event.artifactId, event.revision ?? undefined, event.sessionId)
+    let opened = false
+    restoreArtifactFocus.current = store.sub(workbenchStateAtom, () => {
+      const state = store.get(workbenchStateAtom)
+      if (state.open && state.items.some(item => item.route === route)) {
+        opened = true
+      } else if (opened) {
+        restoreArtifactFocus.current?.()
+        requestAnimationFrame(() => { if (trigger.isConnected) trigger.focus({ preventScroll: true }) })
+      }
     })
-    if (!confirmed) return
-    try {
-      await artifactStore.discard(artifactId)
-    } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : t('artifact.actionFailed'))
-    }
-  }, [artifactStore, t])
-
-  const reviseArtifact = useCallback(async (artifactId: string) => {
-    try {
-      await artifactStore.revise(artifactId)
-    } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : t('artifact.actionFailed'))
-    }
-  }, [artifactStore, t])
+    navigate(route)
+  }, [navigate, store])
 
   // Show a chat pop-out as a read-only document in the shared preview overlay.
   // Files panels stay single-purpose; pop-outs no longer open a second browser.
@@ -1649,7 +1634,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
                     // Assistant turns - render with TurnCard (buffered streaming)
                     const assistantUiKey = getAssistantTurnUiKey(turn, index)
-                    const turnArtifactEvents = artifactEventsForTurn(turn.activities)
+                    const turnArtifactEvents = artifactEventsForTurn(turn.activities).filter(event => event.sessionId === session.id)
                     const response = turn.response && turnArtifactEvents.length > 0
                       ? {
                           ...turn.response,
@@ -1684,13 +1669,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                         response={response}
                         responseSupplement={turnArtifactEvents.length > 0 ? (
                           <ArtifactTurnCards
-                            activities={turn.activities}
                             events={turnArtifactEvents}
                             artifacts={artifactStore.artifacts}
                             onOpen={openArtifact}
-                            onAccept={acceptArtifact}
-                            onDiscard={discardArtifact}
-                            onRevise={reviseArtifact}
                           />
                         ) : undefined}
                         intent={turn.intent}
