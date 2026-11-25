@@ -3024,36 +3024,6 @@
       "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
     },
     {
-      "file": "packages/ui/src/components/ui/__tests__/styled-dropdown.test.ts",
-      "rule": "theme-contracts/shadows",
-      "message": "disallowedClass",
-      "fingerprint": "7aed1ff8b25ab5cedb01338bc349ed9b65d74f683a2173e2d5a377dc3586e166",
-      "count": 1,
-      "owner": "shared UI",
-      "reason": "Existing owned shadow/material or third-party geometry. Replace with an equivalent named elevation after visual comparison.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "packages/ui/src/components/ui/__tests__/styled-dropdown.test.ts",
-      "rule": "theme-contracts/shadows",
-      "message": "disallowedClass",
-      "fingerprint": "b9144c5004b20ff310563903faf2b5b8fb1ae18bd229f8a10d9ea1d5fa06bb6b",
-      "count": 1,
-      "owner": "shared UI",
-      "reason": "Existing owned shadow/material or third-party geometry. Replace with an equivalent named elevation after visual comparison.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "packages/ui/src/components/ui/__tests__/styled-dropdown.test.ts",
-      "rule": "theme-contracts/shadows",
-      "message": "disallowedClass",
-      "fingerprint": "469cddc08c22001e7e40377c1e1387053a829a88c1f1d5a451eb2f8085c57e86",
-      "count": 1,
-      "owner": "shared UI",
-      "reason": "Existing owned shadow/material or third-party geometry. Replace with an equivalent named elevation after visual comparison.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
       "file": "apps/viewer/src/App.tsx",
       "rule": "theme-contracts/roles",
       "message": "control",
@@ -3964,16 +3934,6 @@
       "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
     },
     {
-      "file": "packages/ui/src/components/chat/AcceptPlanDropdown.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "85ec8717ac9bffb0ad42528b152808e42cb6e94bc3523500e1f1e3bf40c263b6",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
       "file": "packages/ui/src/components/markdown/TiptapCodeBlockView.tsx",
       "rule": "theme-contracts/roles",
       "message": "control",
@@ -4601,16 +4561,6 @@
       "count": 1,
       "owner": "Electron / a11y owner",
       "reason": "Existing interaction markup; some controls delegate semantics to Radix, keyboard focus scopes or composite rows. Preserve the exact node until its keyboard/assistive-technology behavior is verified.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/app-shell/input/FreeFormInput.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "ecd972be3aa74b921f571dac33e4db8c7743741378d20d4a89a126dc03dfaccd",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
       "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
     }
   ]

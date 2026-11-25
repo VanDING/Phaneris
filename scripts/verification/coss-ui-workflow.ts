@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { build, loadConfigFromFile, preview } from 'vite'
+import type { Locator } from 'playwright'
 import { verificationWorkflow } from './verification-artifacts'
 import { gotoWithRetry, launchWorkflowBrowser } from './workflow-browser'
 
@@ -66,7 +67,7 @@ await verificationWorkflow('coss-ui', async run => {
     await page.getByRole('tab', { name: 'All' }).focus()
     await page.keyboard.press('ArrowRight')
     assert.equal(await page.getByRole('tab', { name: 'Done' }).getAttribute('aria-selected'), 'true')
-    assert(await page.locator('[data-slot="scroll-area-viewport"]').evaluate(element => element.scrollHeight > element.clientHeight))
+    assert(await page.locator('[data-slot="scroll-area-viewport"]').first().evaluate(element => element.scrollHeight > element.clientHeight))
 
     const search = page.getByRole('combobox', { name: 'Search commands' })
     await search.fill('notes')
@@ -98,15 +99,84 @@ await verificationWorkflow('coss-ui', async run => {
     await confirm.getByRole('button', { name: 'Cancel' }).click()
     await confirm.waitFor({ state: 'hidden' })
 
+    const planTriggerState = (trigger: Locator) => trigger.evaluate(async button => {
+      const chevron = button.querySelector('.lucide-chevron-down')!
+      await Promise.allSettled([...chevron.getAnimations(), ...button.getAnimations()].map(animation => animation.finished))
+      return { open: button.hasAttribute('data-popup-open'), rotation: getComputedStyle(chevron).rotate, background: getComputedStyle(button).backgroundColor }
+    })
+    const desktopPlan = page.getByRole('button', { name: 'Accept desktop plan' })
+    await page.mouse.move(0, 0)
+    const desktopClosed = await planTriggerState(desktopPlan)
+    await desktopPlan.press('Enter')
+    const desktopAccept = page.getByRole('menuitem', { name: /^Run desktop plan/ })
+    await desktopAccept.waitFor()
+    const desktopOpen = await planTriggerState(desktopPlan)
+    assert.equal(desktopOpen.open, true)
+    assert.equal(desktopOpen.rotation, '180deg')
+    assert.notEqual(desktopOpen.background, desktopClosed.background)
+    await desktopAccept.click()
+    await page.getByText('Desktop plan accepted', { exact: true }).waitFor()
+    await page.mouse.move(0, 0)
+    assert.deepEqual(await planTriggerState(desktopPlan), desktopClosed)
+
     await page.setViewportSize({ width: 390, height: 844 })
+    // Modal drawers hide their trigger from the accessibility tree while open.
+    const compactPlan = page.locator('button[aria-label="Accept compact plan"]')
+    const compactClosed = await planTriggerState(compactPlan)
+    await compactPlan.press('Enter')
+    const compactAccept = page.getByRole('button', { name: /^Run compact plan/ })
+    await compactAccept.waitFor()
+    const compactOpen = await planTriggerState(compactPlan)
+    assert.equal(compactOpen.open, true)
+    assert.equal(compactOpen.rotation, '180deg')
+    await compactAccept.click()
+    await page.getByText('Compact plan accepted', { exact: true }).waitFor()
+    await page.mouse.move(0, 0)
+    assert.deepEqual(await planTriggerState(compactPlan), compactClosed)
+    run.json('accept-plan-trigger-states.json', { desktopClosed, desktopOpen, compactClosed, compactOpen })
+
     await page.getByRole('button', { name: 'Open drawer' }).click()
     const drawer = page.getByRole('dialog', { name: 'Task detail' })
     await drawer.waitFor()
     await page.screenshot({ path: join(run.directory, 'mobile-drawer.png'), animations: 'disabled' })
     await drawer.getByRole('button', { name: 'Finish review' }).click()
     await drawer.waitFor({ state: 'hidden' })
+    const widths = (locator: Locator) => locator.evaluate(node => ({
+      client: node.clientWidth, scroll: node.scrollWidth,
+    }))
+    const outer = await widths(page.getByTestId('vertical-scroll').locator('[data-slot="scroll-area-viewport"]'))
+    const inner = await widths(page.getByTestId('local-horizontal-scroll'))
+    const explicit = await widths(page.getByTestId('explicit-wide-scroll').locator('[data-slot="scroll-area-viewport"]'))
+    const geometry = { outer, inner, explicit }
+    assert.equal(outer.scroll, outer.client, JSON.stringify(geometry))
+    assert(inner.scroll > inner.client, JSON.stringify(geometry))
+    assert(explicit.scroll > explicit.client, JSON.stringify(geometry))
+    for (const id of ['local-horizontal-scroll', 'explicit-wide-scroll']) {
+      const root = page.getByTestId(id)
+      const scroller = id === 'explicit-wide-scroll' ? root.locator('[data-slot="scroll-area-viewport"]') : root
+      assert(await scroller.evaluate(node => { node.scrollLeft = 80; return node.scrollLeft }) > 0, id)
+    }
+
+    await page.setViewportSize({ width: 280, height: 760 })
+    const popupBounds = async (slot: string) => {
+      const popup = page.locator(`[data-slot="${slot}"]:visible`).last()
+      await popup.waitFor()
+      const box = await popup.boundingBox()
+      assert(box && box.x >= -1 && box.x + box.width <= 281, `${slot}: ${JSON.stringify(box)}`)
+      return box
+    }
+    await page.getByRole('button', { name: 'Anchor' }).click()
+    const popover = await popupBounds('popover-content')
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Actions' }).click()
+    const menu = await popupBounds('dropdown-menu-content')
+    await page.keyboard.press('Escape')
+    await trigger.click()
+    await permission.click()
+    const select = await popupBounds('select-content')
+    run.json('narrow-geometry.json', { ...geometry, popover, menu, select })
     assert.deepEqual(errors, [])
-    const checks = ['nested-select', 'menu-dismissal', 'right-click', 'popover-anchor', 'tabs-and-scroll', 'command-keyboard', 'toast-action', 'field-validation', 'local-date', 'tooltip', 'confirmation', 'mobile-drawer']
+    const checks = ['nested-select', 'menu-dismissal', 'right-click', 'popover-anchor', 'tabs-and-scroll', 'command-keyboard', 'toast-action', 'field-validation', 'local-date', 'tooltip', 'confirmation', 'accept-plan-dropdown-open-state', 'accept-plan-drawer-open-state', 'mobile-drawer', 'nested-horizontal-scroll', 'narrow-positioned-overlays']
     run.json('checks.json', { checks })
     run.complete(checks)
   } finally {

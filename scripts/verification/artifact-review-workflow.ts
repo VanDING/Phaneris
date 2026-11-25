@@ -16,7 +16,7 @@ await verificationWorkflow('artifact-review', async run => {
     activeWorkspaceId: 'fixture', setupDeferred: true, llmConnections: [],
     appearance: { mode: 'light', colorTheme: 'default', font: 'inter' },
   }))
-  const { createSession, getSessionPath, saveSession } = await import('../../packages/shared/src/sessions/storage')
+  const { createSession, getSessionPath, loadSession, saveSession } = await import('../../packages/shared/src/sessions/storage')
   const artifacts = await import('../../packages/shared/src/artifacts')
   const session = await createSession(workspace, { name: 'Review fixture', workingDirectory: workspace })
   const scope = { workspaceRootPath: workspace, workspaceId: 'fixture' }
@@ -38,7 +38,9 @@ await verificationWorkflow('artifact-review', async run => {
   })
   const agenda = artifacts.submitArtifact(scope, extra.artifact.id)
   const timestamp = Date.now() - 10_000
-  await saveSession({ ...session, messages: [
+  const storedSession = loadSession(workspace, session.id)
+  assert(storedSession, 'The review fixture session must exist before adding messages')
+  await saveSession({ ...storedSession, messages: [
     { id: 'question-1', type: 'user', timestamp, content: 'Schedule the interviews for Monday.' },
     { id: 'submit-1', type: 'tool', toolName: 'artifact_submit', toolUseId: 'submit-1', turnId: 'turn-1', timestamp: timestamp + 1, content: artifacts.serializeArtifactEvent(first) },
     { id: 'answer-1', type: 'assistant', turnId: 'turn-1', timestamp: timestamp + 2, content: 'The initial schedule is ready.' },

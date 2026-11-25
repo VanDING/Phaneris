@@ -17,6 +17,7 @@ import { motionSpring, motionTween } from '@phaneris/ui/motion'
 import { cn } from '@/lib/utils'
 import {
   collapseWorkbenchAtom,
+  MIN_COMPANION_PRIMARY_WIDTH,
   focusedSurfaceEntryIdAtom,
   primarySurfaceAtom,
   renderedSurfaceEntriesAtom,
@@ -281,7 +282,6 @@ export function SurfaceContainer({
           entry={workbenchEntry}
           fullWidth={fullWidth}
           primaryWidth={workbench.primaryWidth}
-          conversations={primaryEntries.length}
           isResizing={panelsResizing}
           primary={primaryEntries.length > 0 ? (
             primaryEntries.map((entry, index) => (
@@ -309,13 +309,13 @@ export function SurfaceContainer({
               isSidebarAndNavigatorHidden={isSidebarAndNavigatorHidden}
               isAtLeftEdge={isLeftEdge}
               isAtRightEdge
-              sash={fullWidth ? undefined : (
+              sash={maximum > MIN_COMPANION_PRIMARY_WIDTH ? (
                 <WorkbenchResizeSash
                   primaryWidth={renderedPrimaryWidth}
                   maxWidth={maximum}
                   onDraggingChange={setIsSashDragging}
                 />
-              )}
+              ) : undefined}
               topSlot={<ContextWorkbenchTabs state={workbench} />}
             />
           )}

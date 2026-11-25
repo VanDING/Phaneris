@@ -24,11 +24,11 @@ import {
   SettingsCard,
   SettingsInput,
   SettingsTextarea,
-  SettingsRow,
 } from '@/components/settings'
 import { EditPopover, EditButton, getEditConfig } from '@/components/ui/EditPopover'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { ProfileActivityHeatmap } from './ProfileActivityHeatmap'
+import PersonalUsageSection from './PersonalUsageSection'
 import { computeProfileActivity } from './profile-activity'
 import { emptyFormState, parsePreferences, getInitials, type PreferencesFormState } from '@/lib/personal-profile'
 
@@ -190,10 +190,6 @@ export default function PreferencesPage() {
   const displayName = formState.name.trim() || t('settings.preferences.defaultName')
   const locationParts = [formState.city, formState.country].filter(Boolean)
   const profileMeta = [locationParts.join(', '), formState.timezone].filter(Boolean).join(' · ')
-  const weekday = profile.busiestWeekday === null
-    ? t('settings.preferences.noActivity')
-    : new Intl.DateTimeFormat(locale, { weekday: 'long' })
-      .format(new Date(2026, 7, 23 + profile.busiestWeekday))
 
   if (isLoading) {
     return (
@@ -281,22 +277,7 @@ export default function PreferencesPage() {
                 <ProfileActivityHeatmap calendar={profile.calendar} locale={locale} />
               </SettingsSection>
 
-              <SettingsSection
-                title={t('settings.preferences.insights')}
-                description={t('settings.preferences.insightsDesc')}
-              >
-                <SettingsCard>
-                  <SettingsRow label={t('settings.preferences.busiestDay')}>
-                    <span className="text-body tabular-nums">{weekday}</span>
-                  </SettingsRow>
-                  <SettingsRow label={t('settings.preferences.averageTokens')}>
-                    <span className="text-body tabular-nums">{formatCompactNumber(profile.averageTokens, locale)}</span>
-                  </SettingsRow>
-                  <SettingsRow label={t('settings.preferences.peakSessionTokens')}>
-                    <span className="text-body tabular-nums">{formatCompactNumber(profile.peakSessionTokens, locale)}</span>
-                  </SettingsRow>
-                </SettingsCard>
-              </SettingsSection>
+              <PersonalUsageSection />
 
               <SettingsSection
                 title={t('settings.preferences.basicInfo')}

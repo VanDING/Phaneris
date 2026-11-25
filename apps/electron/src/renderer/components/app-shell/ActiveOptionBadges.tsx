@@ -176,12 +176,12 @@ export function ActiveOptionBadges({
         </div>
       )}
 
-    <div className={cn("flex items-start gap-2 mb-2 px-px pt-px pb-0.5", className)}>
+    <div className={cn("session-option-badges flex items-start gap-2 mb-2 px-px pt-px pb-0.5 @max-[360px]/panel:flex-wrap", className)}>
       {/* Left side: mode → state → labels stack */}
-      <div className="flex items-start gap-2 min-w-0 flex-1">
+      <div className="flex items-start gap-2 min-w-0 flex-1 @max-[360px]/panel:contents">
         {/* Permission Mode Badge */}
         {permissionMode && (
-          <div className="shrink-0">
+          <div className="session-option-choice shrink-0 max-w-full">
             <PermissionModeDropdown
               permissionMode={permissionMode}
               onPermissionModeChange={onPermissionModeChange}
@@ -194,7 +194,7 @@ export function ActiveOptionBadges({
          * Sits next to the mode because it is the same kind of state: one slot,
          * session-scoped, silently replaceable. */}
         {activePlugin && (
-          <div className="shrink-0">
+          <div className="session-option-choice shrink-0 max-w-full">
             <PluginBadge
               pluginName={activePlugin}
               onClear={onActivePluginChange ? () => onActivePluginChange(null) : undefined}
@@ -204,7 +204,7 @@ export function ActiveOptionBadges({
 
         {/* State Badge — standalone on the left, after Mode */}
         {hasState && resolvedState && (
-          <div className="shrink-0">
+          <div className="session-option-choice shrink-0 max-w-full">
             <StateBadge
               state={resolvedState}
               sessionStatuses={sessionStatuses}
@@ -219,7 +219,7 @@ export function ActiveOptionBadges({
          * overflow: clip prevents scroll container while py/-my gives shadow room. */}
         {hasStackContent && (
           <div
-            className="flex-1 min-w-0 max-w-full py-0.5 -my-0.5"
+            className="flex-1 min-w-0 max-w-full py-0.5 -my-0.5 @max-[360px]/panel:basis-full"
             style={{
               // shadow-minimal replicated as drop-shadow (traces masked alpha, no clipping).
               // Ring uses higher blur+opacity for visible border feel (hard 1px ring can't be replicated exactly).
@@ -263,7 +263,7 @@ export function ActiveOptionBadges({
       </div>
 
       {/* Right side: Files popover button */}
-      <div className="shrink-0">
+      <div className="session-option-info ml-auto shrink-0 max-w-full">
         <FilesPopoverButton sessionId={sessionId} sessionFolderPath={sessionFolderPath} />
       </div>
     </div>
@@ -445,7 +445,7 @@ function StateBadge({
               {state.icon}
             </span>
           )}
-          className="pl-2.5"
+          className="max-w-full pl-2.5"
         />
       </PopoverTrigger>
       <PopoverContent

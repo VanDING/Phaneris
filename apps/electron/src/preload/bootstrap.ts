@@ -212,6 +212,7 @@ client.handleCapability(CLIENT_BROWSER_INVOKE, async (req: BrowserCapabilityRequ
 // ---------------------------------------------------------------------------
 
 const api = buildClientApi(client, CHANNEL_MAP, (ch) => client.isChannelAvailable(ch))
+api.getPersonalUsage = () => ipcRenderer.invoke('__preferences:usage')
 api.completeStartup = () => ipcRenderer.invoke('__startup:ready')
 api.startupManaged = ipcRenderer.sendSync('__startup:managed')
 

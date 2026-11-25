@@ -2115,13 +2115,14 @@ export function ResponseCard({
               Compact mode falls through to the slim Accept-Plan-only footer below. */}
           {!compactMode && (
             <div className={cn(
-              "pl-4 pr-2.5 py-2 border-t border-border/50 flex items-center justify-between bg-muted/20",
+              "turn-response-actions pl-4 pr-2.5 py-2 border-t border-border/50 flex flex-wrap items-center gap-x-3 gap-y-1 bg-muted/20 @max-[260px]/panel:gap-x-1",
               SIZE_CONFIG.fontSize
             )}>
               {/* Left side - Copy, View as Markdown, Annotation hint */}
-              <div className="flex items-center gap-3">
+              <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1 @max-[260px]/panel:gap-x-1">
                 <button
                   onClick={handleCopy}
+                  title={copied ? t('common.copied') : t('common.copy')}
                   className={cn(
                     "craft-row-focus turn-action-btn inline-flex h-control-sm items-center gap-1.5 px-1 transition-colors select-none",
                     copied ? "text-success" : "text-muted-foreground hover:text-foreground",
@@ -2131,18 +2132,19 @@ export function ResponseCard({
                   {copied ? (
                     <>
                       <Check className={SIZE_CONFIG.iconSize} />
-                      <span>{t("common.copied")}</span>
+                      <span className="@max-[260px]/panel:sr-only">{t("common.copied")}</span>
                     </>
                   ) : (
                     <>
                       <Copy className={SIZE_CONFIG.iconSize} />
-                      <span>{t("common.copy")}</span>
+                      <span className="@max-[260px]/panel:sr-only">{t("common.copy")}</span>
                     </>
                   )}
                 </button>
                 {onPopOut && (
                   <button
                     onClick={onPopOut}
+                    title="Markdown"
                     className={cn(
                       "craft-row-focus turn-action-btn inline-flex h-control-sm items-center gap-1.5 px-1 transition-colors select-none",
                       "text-muted-foreground hover:text-foreground",
@@ -2150,24 +2152,25 @@ export function ResponseCard({
                     )}
                   >
                     <FileText className={SIZE_CONFIG.iconSize} />
-                    <span>Markdown</span>
+                    <span className="@max-[260px]/panel:sr-only">Markdown</span>
                   </button>
                 )}
               </div>
 
               {/* Right side */}
-              <div className="flex items-center gap-3">
+              <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1 @max-[260px]/panel:gap-x-1">
                 {/* Accept Plan dropdown (plan variant only, last response) */}
                 {isPlan && showAcceptPlan && onAccept && onAcceptWithCompact && (
                   <div
                     className={cn(
-                      "motion-content flex items-center gap-3 transition-[color,background-color,box-shadow,opacity,transform]",
+                      "motion-content flex max-w-full items-center gap-3 transition-[color,background-color,box-shadow,opacity,transform]",
                       isLastResponse
                         ? "opacity-100 translate-x-0"
                         : "opacity-0 translate-x-2 pointer-events-none"
                     )}
                   >
                     <AcceptPlanDropdown
+                      className="max-w-full [&>span]:truncate [&>svg]:shrink-0"
                       onAccept={onAccept}
                       onAcceptWithCompact={onAcceptWithCompact}
                       acceptLabel={hasActiveFollowUpAnnotations ? t('plan.acceptAndSendFollowups') : t('plan.acceptPlan')}

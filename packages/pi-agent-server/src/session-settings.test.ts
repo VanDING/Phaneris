@@ -68,9 +68,8 @@ describe('createPhanerisSettingsManager', () => {
   it('starts with prompt cache warming off until main-session accounting is installed', () => {
     expect(createPhanerisSettingsManager().getCacheWarmingMode()).toBe('off');
     expect(createPhanerisSettingsManager('ephemeral').getCacheWarmingMode()).toBe('off');
-    // Documents the SDK default this policy overrides (Pi 0.86.0). If a future
-    // SDK stops warming by default, this assertion is the cue to revisit.
-    expect(SettingsManager.inMemory().getCacheWarmingMode()).toBe('streaming');
+    // Pi 1.6.0 warms while idle by default. Phaneris still waits for accounting.
+    expect(SettingsManager.inMemory().getCacheWarmingMode()).toBe('idle');
   });
 
   it('ignores a .pi/settings.json in the working directory', () => {

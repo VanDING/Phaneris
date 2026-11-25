@@ -168,7 +168,7 @@ export function FocusBoard(props: BoardProps) {
 
   const selectTask = props.selection?.onChange ?? setLocalTaskId
   return <div className="focus-board" data-testid="focus-board" data-surface="dock">
-    <ScrollArea className="focus-scroll" viewportClassName="focus-viewport" constrainContentWidth data-testid="focus-record">
+    <ScrollArea className="focus-scroll" viewportClassName="focus-viewport" data-testid="focus-record">
       <section className="focus-section">
         <header className="focus-section-heading">
           <ListTodo className="size-4" aria-hidden="true" />

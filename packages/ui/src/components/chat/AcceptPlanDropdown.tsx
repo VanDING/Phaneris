@@ -12,10 +12,7 @@ import {
 /**
  * AcceptPlanDropdown — Accept-Plan trigger with two options.
  *
- * Uses Radix `DropdownMenu` so positioning is handled by Floating UI (correct
- * under `@container/*` ancestors, transformed parents, and inside scroll
- * containers — issues that bit a previous hand-rolled `position: fixed` portal
- * in WebUI mobile / auto-compact).
+ * Uses the shared Base UI dropdown for collision-aware positioning.
  *
  * Options:
  *  - "Accept" — execute the plan immediately
@@ -53,8 +50,8 @@ export function AcceptPlanDropdown({
         <button
           type="button"
           className={cn(
-            'motion-interactive group/accept h-control-sm pl-2.5 pr-2 text-meta font-medium rounded-shape-md flex items-center gap-1.5 transition-[color,background-color,box-shadow,opacity,transform]',
-            'bg-success/5 text-success hover:bg-success/10 shadow-tinted',
+            'craft-control motion-interactive group/accept h-control-sm pl-2.5 pr-2 text-meta font-medium rounded-shape-md flex items-center gap-1.5 transition-[color,background-color,box-shadow,opacity,transform]',
+            'bg-success/5 text-success hover:bg-success/10 data-popup-open:bg-success/10 shadow-tinted',
             'focus:outline-none focus-visible:ring-1 focus-visible:ring-ring',
             className,
           )}

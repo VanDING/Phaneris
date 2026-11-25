@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>个人 · Phaneris</title>
+<style>
+:root{color-scheme:light;--bg:#f7f9fa;--panel:#fff;--ink:#252936;--muted:#646e80;--second:#4c5668;--border:#dfe4ec;--grid:#eceff4;--track:#f3f3f5;--purple:#7851a9;--data:#665478;--lavender:#ab9bc1;--blue:#8093aa;--teal:#699286;--gold:#ab9466;--rose:#ad7d87;--tip:#30303a;--tipText:#fff;--raise:0 2px 6px #25304c0b;--body:13px;--label:12px;--meta:11px;font:var(--body)/1.5 Inter,"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+:root[data-theme=dark]{color-scheme:dark;--bg:#171a21;--panel:#1e222b;--ink:#eef0f6;--muted:#acb5c6;--second:#c3cbda;--border:#353d4c;--grid:#303744;--track:#292f3a;--purple:#b194df;--data:#bca6cf;--lavender:#a99bc0;--blue:#8fa9c7;--teal:#86ae9d;--gold:#cab484;--rose:#cb9faa;--tip:#e6e8ef;--tipText:#222630;--raise:none}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink)}h1,h2,h3,p,dl,dd,ul{margin:0}h1,h2,h3,strong,b{font-weight:600}button,input,textarea{font:inherit;color:inherit}button,summary{cursor:pointer}button{border:1px solid var(--border);border-radius:6px;background:var(--panel)}button:hover{background:var(--track)}:focus-visible{outline:2px solid var(--purple);outline-offset:2px}[hidden]{display:none!important}.ico{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;flex:none}.brandmark{display:inline-block;width:13px;height:16px;background:var(--purple);mask:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEIAAABYCAYAAABBGSEVAAAGb0lEQVR42u2ceWhcVRTGfzO5SRvUarW0CuKCShGVVqXuCO4oCmqtIhVEKS6FuqCoKDbWBS0YF6qgVStaoQiiJSp1+6MWrQpuVKEWqsWlUlyqrVqSzLwZ/7jnNie3M8nLzNvTC5ckM2/m3fu9c7/z3XNOLqTfytIBJgAnq/c61HuFbSWZqGsXAp8CFeB14Hj1npHrCweAUX/PAt4C6l6vAs8ChxYREG0BBwNLxQLqQCDdgeAA+QvoASY3+Z7cArA3sBDY6j193yJq3uubgOuUNZXzxB96sGXgWmCjmlxFJlwfodeU1dSBz4GL8kKoPhGeB3wyRgD8HngW8jZwYlb5wyfCmcAb3hIIxghAI0AC9fsLwOGehZSywgMHAk8BAw0GH1XX1rENeADYL01C1U9gT+Au4LdRiDAuQH4C5gNdykLLSRIhwFXAd23yQKvdJ9SvgEvjJlSfCM8E1nhPKCkARnO57wKnRk2oPhEeDbwaMRFG1X1OegmYHgWhagvYH+gFdjR5Clnqelz/AA8DU1shVI1cN3ArsCVBIowDkM3ATbLTdZZeGokINVpXAN+mRIRxEeo64PKwRHg68EFGiDAuQn0fOLIZANOBl0cgnyL0CvCf/L7AuRM32SnAbcACYA+FYFIqzd2vHKNM1pzRKfMeMOqF64E7RR4jF3QkCIJ/v2oM+wbn4o18twO9bICjZBkc5w0gDQC2AWuBM4CJ6v12pbJb2mXlLZx17PQOMwWEHQqtJHZvNbXsnOiZBVwgY+qVPYuTx4FcP9Z7DMrPTk8Q7tIuk5tUZLdYSUEGn+K5btemAbcDGxrEJWqj3GNQ5hOE0Bc3AMxRH3Zs2h+Dl2i0Mbq4ycbI1zHdsqn7uMFEag28wUBIsdcQiMAb9IAyq6i3yjeG3CqXGpjzOcDKBhOttmDRowLhf3k1ouDJgy0GT0oNPMixEu7/s42HFhoIf73VWgynLfPCae0Qsh9bmDfK+EMBYUI+jU61xssjsK8vwN4BFkkGC+W7q226QmRpBaIOh7nCVqNMY7nWretBz5U5dJ0JfylEeL6AoF1gPUL3G0Sld0yLn3HsXFJmboAfgUckslxRQAcxy/JUgHDLpUusoAJsB54BHpcMllsGcQIQaTO0H77rAh4CnvB4IDcgRAGEM8sBxQMVctjKEX5PlESYWyByC0DUQJByvnVcA+E2ZpUskGWaJQeD8vfU8QhEh4pHHATcA1wZRVzV5AyAANgLuBmbbNpXLKNUdIvwJfrVYgVHqNfrRV4aJaVNAM4C7gNOY9cAc7WIQJTU5AJshL1HYiY6oh35uE1GiXAacAc2pNetAikdWd1rRMUDLsI0kaFE0wFe3qOU5U1XuwCUFA/MlmVwTIKJpp0hPpMyD4DNafQA5yoLKCfwkAI1lk6TIg8cBtwNXCMDqiVUFljz+OYVoM+kIIj2AW4RQTTJ4wESWAZuzqvFJX/oLpjTRjjcJVPmN+EcvxZ7HvAD0ZYe9YdI/+n7rAfm+uVRJgEzBBvNXgiclHDGXWfa/8AmlpdgUwDDRJuJOUYwA7iXoeLP2ARRkwfgSHkpNrr+c4OlGpv7dCBMxtYnTfEYOomKG3efPuB+4As132EAxK0j6qoqJYi5FMgHoEMmvgh4M2yGzSQ0uDhjmlWGqmB+waYWnpfXQyeYTB7iiSMQYRlb9PavkOBjQopjTjDlMVTnC6LlYgUbRuOBogDhE+FqkeZrPACqRQ3V1b2SwPXY/9ZZoZZAvd0ATdaBcILIYCvseoGnGwmioobqtCAaVIJoczNBVDQgfCJcKXrg63aIME9A+DvDzwSAVRGWHGUeCM0Dm7D/ZbNM6QSSqLUwKQPg8pfbgSdFEP2dRsWNSZkH6sCLIoi+j4sIswaEL4jeEx5Ym4WSI5MQAFVsrWYH8I1sjV/zBFGQ5xqqMDtDV7C6BViMrb7rT5II0waizlC2egnwqICRydJDE3Pkejm27HBd1ksPTYyVsL9jTxDJRe2lidlNZooH0iTLGuwuL2R3neU4BSIY75W3es/QlXcgTJsAlLGnivR5RR+5bGGz4X5W+SPg7CLxRBggNAAbsfWOpawcgJUEEBqArdjM9qQmZ04UEgj/SMXngEOKcIxiWCB8HlgFnFD0k0Y1EDV1rlwdGz6/ZLydPTtbAfArtvJ9Qh4Pz2y3zcUeorGYFg+rKkqbgT3JY1zwQLP2P/rxoRgO9Be8AAAAAElFTkSuQmCC) center/contain no-repeat}
+.desktop{height:100dvh;display:grid;grid-template-columns:clamp(162px,14vw,224px) clamp(182px,15vw,242px) minmax(0,1fr);grid-template-rows:44px minmax(0,1fr);gap:3px;padding:0 5px 5px 0}
+.topbar{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;padding:0 14px;color:var(--muted);gap:10px}.top-left,.top-right,.work-label{display:flex;align-items:center;gap:12px}.top-left .ico{width:15px;height:15px}.work-label{gap:6px;border:1px solid var(--border);padding:3px 9px;border-radius:6px;font-size:11px}.work-label i{width:14px;height:14px;display:grid;place-items:center;border-radius:50%;font:600 10px/1 sans-serif;color:white;background:#408662}.top-right{gap:9px;font-size:11px}.theme{display:grid;place-items:center;border:none;width:29px;height:27px;background:transparent;color:var(--second)}.top-word{font-size:12px;font-weight:600;color:var(--ink)}.product-nav{min-width:0;padding:2px 6px 6px 8px;display:flex;flex-direction:column;gap:2px;overflow:auto}.new-session,.nav-row{display:flex;align-items:center;gap:9px;padding:7px 8px;min-height:33px;color:var(--second);font-size:13px}.new-session{border:1px solid var(--border);border-radius:5px;background:var(--panel);color:var(--ink);margin-bottom:4px}.nav-rule{border:0;border-top:1px solid var(--border);width:calc(100% - 10px);margin:4px auto}.account{display:flex;gap:8px;align-items:center;margin-top:auto;padding:10px 6px 0;color:var(--second);font-size:12px}.account .ico{margin-left:auto}.account-avatar{width:23px;height:23px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:var(--track)}
+.navigator,.pane{min-height:0;min-width:0;background:var(--panel);border:1px solid var(--border);border-radius:7px;box-shadow:var(--raise);overflow:hidden}.navigator{display:flex;flex-direction:column}.panel-title,.pane-title{height:38px;flex:none;display:grid;place-items:center;font-size:13px;font-weight:600}.setting-list{list-style:none;padding:8px;overflow:auto}.setting-list li{display:flex;gap:10px;padding:8px 8px 0;color:var(--second)}.setting-list .ico{width:14px;height:14px;margin-top:4px}.setting-list li>div{flex:1;min-width:0;border-bottom:1px solid var(--border);padding-bottom:9px}.setting-list b,.setting-list small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.setting-list b{font-size:12px}.setting-list small{color:var(--muted);font-size:11px}.setting-list .active{background:var(--track);border-radius:6px;color:var(--ink)}.setting-list .active>div{border-bottom-color:transparent}
+.pane{display:flex;flex-direction:column}.pane-title h1{font-size:13px;margin:0}.scroll{min-width:0;min-height:0;flex:1;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--border) transparent}.flow{width:min(100% - 40px,684px);margin:auto;padding:35px 0 45px;display:flex;flex-direction:column;gap:30px}
+.identity{text-align:center;min-width:0}.avatar-shell{width:76px;height:76px;position:relative;margin:0 auto 14px}.avatar-button{width:100%;height:100%;padding:0;border:0;border-radius:50%;overflow:hidden;position:relative;background:var(--track);box-shadow:0 1px 3px #0002}.avatar-content{width:100%;height:100%;display:grid;place-items:center;background:var(--track);font-size:22px}.avatar-content img,.account-avatar img{height:100%;width:100%;object-fit:cover}.avatar-edit{position:absolute;inset:0;display:grid;place-items:center;background:#17192370;color:#fff;opacity:0}.remove-avatar{position:absolute;right:-4px;top:0;width:23px;height:23px;border-radius:50%;display:grid;place-items:center;padding:0;opacity:0}.remove-avatar .ico{width:13px}.avatar-shell:hover .avatar-edit,.avatar-shell:focus-within .avatar-edit,.avatar-shell:hover .remove-avatar,.avatar-shell:focus-within .remove-avatar{opacity:1}
+.identity h2{font-size:20px;line-height:1.4;overflow-wrap:anywhere}.identity-meta,.description{font-size:12px;color:var(--muted);line-height:1.6}.identity-meta{margin-top:2px;overflow-wrap:anywhere}.privacy{display:flex;gap:5px;justify-content:center;align-items:center;font-size:11px;color:var(--muted);margin-top:7px}.privacy .ico{width:12px;height:12px}.avatar-status{color:var(--muted);font-size:11px}.avatar-status:not(:empty){margin-top:6px}
+.totals,.paper,.field-card{border:1px solid var(--border);border-radius:9px;background:var(--panel);box-shadow:var(--raise)}.totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:12px 0}.totals>div{display:flex;flex-direction:column-reverse;align-items:center;gap:5px;padding:5px 4px;text-align:center}.totals>div+div{border-left:1px solid var(--grid)}.totals dt{font-size:11px;color:var(--muted)}.totals dd{font-size:14px;font-weight:600}
+.heading{padding:0 4px;margin-bottom:10px}.heading h2{font-size:14px;font-weight:600}.description{margin-top:3px}.insights-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.date-range,.seg{display:flex;align-items:center;flex:none;gap:2px;margin:0;padding:2px;border:1px solid var(--border);border-radius:6px;background:var(--panel)}.date-range label,.seg button{position:relative;white-space:nowrap;font-size:11px;padding:3px 8px;color:var(--muted);cursor:pointer;border:0;border-radius:4px;background:transparent}.date-range label:has(:checked),.seg button[aria-pressed=true]{background:var(--track);color:var(--ink);font-weight:600}.date-range input{position:absolute;inset:0;margin:0;width:100%;height:100%;opacity:0;cursor:pointer}.date-range label:has(:focus-visible){outline:2px solid var(--purple);outline-offset:1px}
+.calendar,.months{display:grid;grid-template-columns:repeat(53,minmax(0,1fr));gap:3px}.calendar{grid-template-rows:repeat(7,1fr);grid-auto-flow:column}.cal-cell{display:block;aspect-ratio:1;border-radius:3px}.months{margin-top:6px;height:16px;font-size:10px;color:var(--muted)}.months span{white-space:nowrap}.analysis .paper{padding:0 16px}.summary-stats{display:flex;gap:8px 24px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--grid);color:var(--muted);font-size:11px}.summary-stats b{color:var(--ink);font-size:12px;margin-left:5px}.panel{padding:15px 0;min-width:0}.panel+.panel{border-top:1px solid var(--grid)}.panel-head,.trend-foot,.heat-foot,.fold summary,.part,.pair,.cal-note{display:flex;align-items:center;justify-content:space-between;gap:8px}.panel-head{margin-bottom:9px}.panel h3,.fold summary strong{font-size:13px;font-weight:600}.sub,.meta,.mini-note,.unit,.coverage,.trend-foot,.cal-note{font-size:11px;color:var(--muted);line-height:1.6}.sub{margin-top:2px}.chart-svg{width:100%;display:block}.chart-svg text{font-family:inherit;font-size:10px;fill:var(--muted)}.chart-svg .peak-label{fill:var(--data)}.trend-foot{margin-top:3px}.chart-empty{min-height:130px;display:grid;place-items:center;color:var(--muted)}.folds{margin-top:10px}.fold+.fold{border-top:1px solid var(--grid)}.fold summary{position:relative;list-style:none;cursor:pointer;padding:12px 0;justify-content:flex-start}.fold summary::-webkit-details-marker{display:none}.fold summary>.ico{width:13px;height:13px;color:var(--muted);transform:rotate(-90deg)}.fold[open] summary>.ico{transform:none}.fold summary>small{margin-left:auto;text-align:right;color:var(--muted);font-size:11px}.fold-body{padding:0 0 6px 21px}.fold-body>.panel:first-child{padding-top:3px}.sample-foot{padding:0 3px;margin-top:7px;font-size:11px;color:var(--muted)}
+.chart-table{overflow-x:auto;scrollbar-width:thin}table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:8px 4px;text-align:right;white-space:nowrap}td{border-top:1px solid var(--grid)}th{font-size:11px;font-weight:500;color:var(--muted)}th:first-child,td:first-child{text-align:left;padding-left:0}th:last-child,td:last-child{padding-right:0}.bar-row{display:inline-flex;gap:7px;align-items:center}.model-bar{display:inline-block;width:38px;height:4px;background:var(--track);border-radius:2px;overflow:hidden}.model-bar i,.track i{display:block;height:100%;background:var(--data)}.model-bar i{background:var(--swatch)}
+.stack{display:flex;gap:2px;height:10px;border-radius:3px;overflow:hidden;background:var(--track);margin:12px 0}.stack i,.dot{background:var(--swatch)}.dot{display:inline-block;width:7px;height:7px;flex:none;border-radius:50%}.key{display:inline-flex;align-items:center;gap:5px}.parts{display:grid;grid-template-columns:1fr 1fr;gap:6px 20px}.part,.tool-row,.ctx-row,.ws-row{font-size:12px}.part b,.tool-row b,.ctx-row b,.ws-row b{font-weight:550}.pair{justify-content:flex-start}.pair strong{font-size:20px}.rule{margin-top:10px}.delay-stats{display:flex;gap:22px;flex-wrap:wrap;margin-bottom:12px}.delay-stats b{display:block;color:var(--ink);font-size:16px}.heat{display:grid;grid-template-columns:24px repeat(12,minmax(0,1fr));gap:3px;align-items:center}.heat .axis,.heat .day{font-size:10px;color:var(--muted)}.heat-cell{height:10px;border-radius:2px}.heat-foot{margin-top:8px}.heat-scale{display:flex;align-items:center;gap:3px;color:var(--muted);font-size:10px}.heat-scale i{width:9px;height:9px;border-radius:2px}.tool-list,.ctx-rows,.ws-list{display:grid;gap:8px}.tool-row,.ctx-row,.ws-row{display:grid;grid-template-columns:96px 1fr 52px;gap:10px;align-items:center}.tool-row b,.ctx-row b,.ws-row b{text-align:right}.tool-name{display:flex;align-items:center;gap:6px}.tool-name .ico{width:13px;height:13px;color:var(--muted)}.track{height:5px;border-radius:2px;background:var(--track);display:block;overflow:hidden}.ctx-row .track i{background:var(--blue)}
+.range-chart{position:relative;height:45px;margin:7px 4px}.range-chart i{position:absolute}.range-chart .line{height:2px;top:15px;background:var(--lavender)}.range-chart .band{top:7px;height:18px;border:1px solid var(--lavender);background:var(--track)}.range-chart .median,.range-chart .cap{width:2px;height:22px;top:5px;background:var(--data)}.range-chart .cap{height:11px;top:10px}.range-chart .axis-label{position:absolute;bottom:0;color:var(--muted);font-size:10px}.range-chart .axis-label:last-child{right:0}.hist{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.bin-slot{display:flex;align-items:flex-end;justify-content:center;height:65px;border-bottom:1px solid var(--border)}.bin-slot i{display:block;width:65%;background:var(--blue);border-radius:3px 3px 0 0}.bin-name{display:block;text-align:center;font-size:10px;color:var(--muted);margin-top:3px}
+.field-card{padding:0 16px}.field{display:grid;gap:5px;padding:13px 0}.field+.field{border-top:1px solid var(--grid)}.field span{font-size:12px;font-weight:550}.field small{font-size:11px;color:var(--muted)}.field input,.field textarea{width:100%;border:1px solid var(--border);border-radius:6px;background:var(--panel);padding:7px 9px;resize:vertical}.tooltip{position:fixed;pointer-events:none;z-index:5;white-space:pre-line;max-width:min(290px,90vw);padding:6px 10px;background:var(--tip);color:var(--tipText);border-radius:5px;font-size:12px}
+@media(max-width:1150px){.desktop{grid-template-columns:46px 190px minmax(0,1fr)}.product-nav{padding-inline:4px}.product-nav .nav-label,.account .ico{display:none}.new-session,.nav-row,.account{justify-content:center}.account{padding-inline:0}.flow{width:min(100% - 44px,684px)}}
+@media(max-width:850px){.desktop{grid-template-columns:46px minmax(0,1fr)}.navigator{display:none}}
+@media(max-width:600px){.desktop{display:block;height:auto;padding:0}.topbar{height:39px;padding-inline:12px;background:var(--bg);border-bottom:1px solid var(--border)}.top-left>.ico,.top-left>.work-label,.product-nav{display:none}.top-left{gap:5px}.pane{border:0;border-radius:0;box-shadow:none}.scroll{overflow:visible}.flow{width:calc(100% - 32px);padding-top:19px;gap:24px}.pane-title{height:33px}.avatar-shell{width:62px;height:62px;margin-bottom:9px}.identity h2{font-size:18px}.totals{padding:8px 0}.totals dt{font-size:10px}.totals dd{font-size:13px}.calendar,.months{gap:2px}.cal-cell{border-radius:2px}.months{font-size:9px}.heading{padding-inline:0}.summary-stats{gap:5px 14px}.analysis .paper,.field-card{padding-inline:12px}.fold summary>small{font-size:10px}.fold-body{padding-left:0}.model-bar{display:none}.delay-stats{gap:14px}.date-range label,.seg button{padding-inline:6px}.heat-foot{flex-wrap:wrap}}
+@media(max-width:390px){.calendar,.months{gap:1px}.flow{width:calc(100% - 24px)}.summary-stats{column-gap:10px}.parts{column-gap:8px}.work-note{display:none}}
+@media(pointer:coarse){.date-range label,.seg button,.theme{min-height:32px}.remove-avatar{opacity:1}.fold summary{min-height:44px}}
+</style></head><body>
+<div class="desktop">
+ <header class="topbar"><div class="top-left"><i data-icon="panel"></i><i class="brandmark" aria-hidden="true"></i><span class="top-word">Phaneris</span><span class="work-label"><i>W</i>Work</span></div><div class="top-right"><span>演示数据</span><button id="theme" class="theme" aria-label="切换为深色"></button></div></header>
+ <aside class="product-nav" aria-label="工作台导航示意"><div class="new-session"><i data-icon="edit"></i><span class="nav-label">新建会话</span></div><div id="main-nav"></div><div class="account"><span class="account-avatar" id="account-avatar"></span><span id="account-name" class="nav-label"></span><i data-icon="settings"></i></div></aside>
+ <aside class="navigator" aria-label="设置栏目"><div class="panel-title">设置</div><ul id="settings" class="setting-list"></ul></aside>
+ <main class="pane"><div class="pane-title"><h1>个人</h1></div><div id="scroll" class="scroll"><div class="flow">
+ <section class="identity" aria-label="个人资料"><div class="avatar-shell"><button class="avatar-button" id="pick-avatar" aria-label="更换头像"><span class="avatar-content" id="avatar"></span><span class="avatar-edit" aria-hidden="true"><i data-icon="edit"></i></span></button><button id="remove-avatar" class="remove-avatar" aria-label="移除头像"><i data-icon="close"></i></button></div><input id="avatar-file" type="file" accept="image/png,image/jpeg,image/webp" hidden><h2 id="pf-name"></h2><p id="pf-meta" class="identity-meta"></p><p class="privacy"><i data-icon="lock"></i>仅存储在本机 · 私密</p><p id="avatar-status" class="avatar-status" role="status"></p></section>
+ <dl class="totals" id="totals" aria-label="全部历史累计"></dl>
+ <section aria-labelledby="activity-title"><div class="heading"><h2 id="activity-title">活动记录</h2><p class="description">根据本机会话活动统计，不包含消息内容。</p></div><div id="calendar-host"></div></section>
+ <section class="analysis" aria-labelledby="analysis-title"><div class="heading insights-head"><div><h2 id="analysis-title">使用分析</h2><p class="description">全部工作区<span aria-hidden="true"> · </span><span id="scope-dates"></span></p></div><fieldset id="period" class="date-range" aria-label="使用分析的时间范围"><label><input type="radio" name="period" value="30">近 30 天</label><label><input type="radio" name="period" value="all" checked>全部历史</label></fieldset></div>
+ <div id="report"></div></section>
+ <section aria-labelledby="basic-title"><div class="heading"><h2 id="basic-title">基本信息</h2><p class="description">帮助 Phaneris 为你提供个性化回复。</p></div><div class="field-card"><label class="field"><span>名称</span><small>Phaneris 如何称呼你。</small><input id="displayName" maxlength="60" autocomplete="off"></label><label class="field"><span>时区</span><input id="timezone" maxlength="80" autocomplete="off"></label></div></section>
+ <section aria-labelledby="location-title"><div class="heading"><h2 id="location-title">位置</h2></div><div class="field-card"><label class="field"><span>城市</span><input id="city" maxlength="80" autocomplete="off"></label><label class="field"><span>国家或地区</span><input id="country" maxlength="80" autocomplete="off"></label></div></section>
+ <section aria-labelledby="notes-title"><div class="heading"><h2 id="notes-title">备注</h2><p class="description">补充希望 Phaneris 了解的偏好。</p></div><div class="field-card"><label class="field"><textarea id="notes" aria-labelledby="notes-title" rows="3" maxlength="2000"></textarea></label></div><p class="sample-foot">资料修改仅在本次演示中生效。</p></section>
+ </div></div></main></div><div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const paths = {
+  close:'M6 6l12 12 M18 6 6 18',lock:'M5 11h14v10H5z M8 11V8a4 4 0 0 1 8 0v3 M12 15v2',
+  chart:'M4 4v16h16 M8 15v-4 M12 15V6 M16 15V9',settings:'M4 7h7m4 0h5 M4 17h2m4 0h10 M13 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M8 20a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  panel:'M3 5h18v14H3z M9 5v14', app:'M4 5h16v14H4z M4 9h16', ai:'m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z M19.5 15v5 M17 17.5h5',
+  palette:'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1.5-3.3c-1.2-1.3-.5-3.2 1.2-3.2H18c3 0 3.8-2.3 2.8-5.1A9 9 0 0 0 12 3z M7.5 10h.1 M10.2 7h.1 M14.5 7h.1 M17.4 10h.1',
+  keyboard:'M3 6h18v12H3z M7 10h.2 M10.4 10h.2 M14 10h.2 M17.3 10h.2 M8 14h8',
+  workspace:'M3 7h7l2 2h9v10H3z M5 7V4.5h6L13 6h6v3',
+  shield:'m12 3 8 3v5c0 5-4.6 8.7-8 10-3.4-1.3-8-5-8-10V6z M8.5 11.5l2.3 2.3 4.7-4.7',
+  tag:'M3 4h8l10 10-7 7L3 10z M7.3 7.5h.1', chat:'M4 5h16v12H9l-5 4z',
+  server:'M3 4h18v6H3z M3 14h18v6H3z M7 7h.1 M7 17h.1',
+  shortcut:'M8 8a2.5 2.5 0 1 1 2.5-2.5v13a2.5 2.5 0 1 1-2.5-2.5h8a2.5 2.5 0 1 1-2.5 2.5v-13A2.5 2.5 0 1 1 16 8z',
+  user:'M12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M5 19c.8-3.2 3.4-5 7-5s6.2 1.8 7 5 M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z',
+  calendar:'M3 6h18v15H3z M7 3v5 M17 3v5 M3 11h18', down:'m6 9 6 6 6-6',
+  sun:'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5 19 19 M5 19l1.5-1.5 M17.5 6.5 19 5',
+  moon:'M20.5 14.3A8.6 8.6 0 0 1 9.7 3.5 9 9 0 1 0 20.5 14.3z',
+  pulse:'M2 13h5l3-8 4 14 3-8 2 2h3', layers:'m12 3 10 5-10 5L2 8z M3 12.5l9 4.5 9-4.5 M3 17l9 4.5 9-4.5',
+  coins:'M12 8c4 0 7-1.1 7-2.5S16 3 12 3 5 4.1 5 5.5 8 8 12 8z M5 6v11c0 4 14 4 14 0V6 M5 11c0 3.3 14 3.3 14 0',
+  file:'M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 15h6',
+  terminal:'M3 5h18v14H3z M6 9l3 3-3 3 M12 15h4', search:'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z M16 16l5 5',
+  edit:'m4 16 11-11 4 4L8 20l-5 1z M13 7l4 4', globe:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M3 12h18 M12 3c-5 5-5 13 0 18 5-5 5-13 0-18z',
+  info:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 11v5 M12 7.5h.01'
+};
+const icon = (name, extra='') => `<svg viewBox="0 0 24 24" aria-hidden="true" class="ico ${extra}"><path d="${paths[name]}"/></svg>`;
+document.querySelectorAll('[data-icon]').forEach(el => el.outerHTML=icon(el.dataset.icon,el.dataset.icon==='down'?'down':''));
+function updateTheme(dark){
+  document.documentElement.dataset.theme=dark?'dark':'light';
+  const label=dark?'切换为浅色':'切换为深色';
+  $('theme').title=label; $('theme').setAttribute('aria-label',label); $('theme').innerHTML=icon(dark?'sun':'moon');
+}
+updateTheme(matchMedia('(prefers-color-scheme: dark)').matches);
+$('theme').onclick=()=>updateTheme(document.documentElement.dataset.theme!=='dark');
+const workspaces=['Phaneris','写作与研究','个人事务','资料归档'];
+const modelNames=['Claude Sonnet','GPT','DeepSeek','Gemini'];
+const modelColors=['var(--data)','var(--blue)','var(--teal)','var(--lavender)'];
+const toolNames=['Read','Bash','Edit','Grep','WebFetch'];
+const toolIcons=['file','terminal','edit','search','globe'];
+const decisionNames=['实际改变','保持原状','回退处理','已丢弃','未确认'];
+const decisionColors=['var(--purple)','var(--teal)','var(--gold)','var(--rose)','var(--lavender)'];
+const tokenNames=['未缓存输入','缓存读取','缓存写入','输出'];
+const tokenColors=['var(--blue)','var(--purple)','var(--lavender)','var(--teal)'];
+const weekday=['周一','周二','周三','周四','周五','周六','周日'];
+const DAY=86400000, HOUR=3600000, DAYS=168, END=Date.UTC(2026,10,24), START=END-(DAYS-1)*DAY;
+// Timestamps use a fixed Asia/Shanghai wall-clock axis for this offline fixture.
+const dayIndex = stamp => Math.floor((stamp-START)/DAY);
+const dateFor = day => new Date(START+day*DAY);
+const dateLabel = day => dateFor(day).toISOString().slice(0,10).replaceAll('-','.');
+const shortDate = day => dateLabel(day).slice(5);
+const integer = value => value.toLocaleString('en-US');
+const decimal = value => value.toLocaleString('en-US',{maximumFractionDigits:1});
+const compactFormatter=new Intl.NumberFormat('zh-CN',{notation:'compact',maximumFractionDigits:1});
+const compact=value=>value>=10000?compactFormatter.format(value):integer(Math.round(value));
+const percent = (part,total) => total?`${(part/total*100).toFixed(1)}%`:'—';
+const money = value => value===null?'—':`$${value.toFixed(2)}`;
+const sum = (rows,get) => rows.reduce((total,row)=>total+get(row),0);
+const unique = (rows,get) => new Set(rows.map(get)).size;
+const tokenTotal = r => r.tokens.reduce((total,n)=>total+n,0);
+const sortedValues = values => values.filter(v=>v!==null).sort((a,b)=>a-b);
+const quantile = (sorted,p) => sorted.length?sorted[Math.ceil(sorted.length*p)-1]:null;
+const secs = ms => ms===null?'—':`${(ms/1000).toFixed(2)} s`;
+const priced = rows => rows.filter(r=>r.cost!==null);
+const knownCost = rows => {const known=priced(rows); return known.length?sum(known,r=>r.cost):null;};
+function makeFixture(){
+  let seed=4183;
+  const random=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;};
+  const between=(lo,hi)=>lo+Math.floor(random()*(hi-lo+1));
+  function pick(weights){
+    let spot=random()*weights.reduce((a,b)=>a+b,0);
+    for(let i=0;i<weights.length;i++){spot-=weights[i];if(spot<0)return i;}
+    return weights.length-1;
+  }
+  const rows=[]; let session=0;
+  for(let day=0;day<DAYS;day++){
+    const cycle=0.7+day/DAYS*.72+.29*Math.sin(day/9)+.15*Math.cos(day/4);
+    const weekend=[0,6].includes(dateFor(day).getUTCDay());
+    const sessions=Math.max(0,Math.round((between(1,7)-(weekend?2:0))*cycle));
+    for(let s=0;s<sessions;s++){
+      session++;
+      const ws=pick([52,30,13,day<36?22:0]), model=pick([47,28,17,8]);
+      const start=START+day*DAY+pick([13,7,2,1,3,8,11,10,7,8,14,16])*2*HOUR+between(0,119)*60000;
+      let stamp=start;
+      for(let q=0,n=between(2,9);q<n;q++){
+        if(q)stamp+=(q===3&&random()<.095?between(5,23)*HOUR:between(1,15)*60000);
+        if(dayIndex(stamp)>=DAYS)break;
+        const m=random()<.085?pick([45,23,17,15]):model;
+        const tokens=[between(350,4000),between(0,8000),between(0,1100),between(90,2300)];
+        const legacy=ws===3||random()<.105, pricedRequest=ws!==3&&random()>.065;
+        const modelWindow=[32768,65536,32768,65536][m];
+        const windowTokens=legacy?null:modelWindow;
+        // Some fixture sessions revisit a long cached prompt across several turns.
+        if(session%7===0)tokens[1]+=Math.round((.17+.71*q/n)*modelWindow);
+        const ttft=legacy?null:Math.round((.17+Math.pow(random(),2.8)*(m===0?3:4.3)+(random()<.05?3:0))*1000);
+        const generationMs=legacy||random()<.04?null:Math.round(tokens[3]/between(23,105)*1000);
+        const tools=Array.from({length:pick([30,40,18,8,4])},()=>({type:pick([33,25,18,15,9]),failed:random()<.037}));
+        const decision=ws===3||random()>.28?null:pick([38,43,7,4,8]);
+        const cost=pricedRequest?tokens.reduce((total,v,i)=>total+v*[2,.25,2.5,9][i]*[1,.91,.24,.66][m]/1e6,0):null;
+        rows.push({session,ws,stamp,day:dayIndex(stamp),model:m,tokens,cost,ttft,generationMs,windowTokens,tools,decision});
+      }
+    }
+  }
+  return rows.sort((a,b)=>a.stamp-b.stamp);
+}
+const records=makeFixture();
+const state={period:'all',metric:'tokens'};
+const metricNames={tokens:'Token',requests:'请求',cost:'费用'};
+const metricLabel={tokens:'Token 用量',requests:'模型请求',cost:'已知费用'};
+function bucketRecords(rows,first,last,step){
+  const buckets=Array.from({length:Math.ceil((last-first+1)/step)},(_,i)=>({first:first+i*step,last:Math.min(last,first+(i+1)*step-1),rows:[]}));
+  for(const r of rows)buckets[Math.floor((r.day-first)/step)].rows.push(r);
+  return buckets;
+}
+function metricValue(rows,metric){
+  if(metric==='tokens')return sum(rows,tokenTotal);
+  if(metric==='requests')return rows.length;
+  return rows.length?knownCost(rows):0;
+}
+const valueText=(n,metric,exact=false)=>n===null?'—':metric==='cost'?money(n):exact?integer(n):compact(n);
+const rangeLabel=b=>b.first===b.last?shortDate(b.first):`${shortDate(b.first)}–${shortDate(b.last)}`;
+const swatch=color=>`<i class="dot" style="--swatch:${color}"></i>`;
+function head(title,sub,action=''){
+  return `<div class="panel-head"><div><h3>${title}</h3>${sub?`<p class="sub">${sub}</p>`:''}</div>${action}</div>`;
+}
+// Size the plot in CSS pixels so axis labels stay readable in narrow settings panels.
+function drawTrend(buckets){
+  const box=$('trend-chart');
+  if(!box)return;
+  const width=Math.max(176,box.clientWidth),height=176, left=43,right=12,top=25,bottom=26;
+  const plotWidth=width-left-right,plotHeight=height-top-bottom;
+  const key=state.metric, values=buckets.map(b=>metricValue(b.rows,key));
+  if(key==='cost'&&buckets.every(b=>!priced(b.rows).length)){
+    box.innerHTML='<div class="chart-empty">所选请求缺少费用记录。</div>';
+    return;
+  }
+  const max=Math.max(0,...values.filter(v=>v!==null));
+  const magnitude=10**Math.floor(Math.log10(max||1));
+  const scale=([1,1.5,2,2.5,3,4,5,6,8,10].find(n=>n*magnitude>=max)||10)*magnitude;
+  const unit=key==='cost'?'USD':key==='tokens'?'Token':'次';
+  const x=i=>left+i*plotWidth/Math.max(1,values.length-1),y=v=>top+(1-v/scale)*plotHeight;
+  const zones=[],groups=[];let group=[];
+  for(let i=0;i<values.length;i++){
+    if(values[i]===null){if(group.length)groups.push(group);group=[];}else group.push(i);
+  }
+  if(group.length)groups.push(group);
+  const paths=groups.map(points=>{
+    const line=points.map((i,j)=>`${j?'L':'M'}${x(i).toFixed(1)},${y(values[i]).toFixed(1)}`).join(' ');
+    return `<path d="${line}" fill="none" stroke="var(--data)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }).join('');
+  const peak=values.indexOf(max),hasPeak=peak>=0&&max>0;
+  const tickLabel=v=>key==='cost'?(scale<1?money(v):`$${decimal(v)}`):compact(Math.round(v));
+  const axes=[0,.25,.5,.75,1].filter((f,i,list)=>i===0||tickLabel(f*scale)!==tickLabel(list[i-1]*scale)).map(f=>`<line x1="${left}" x2="${width-right}" y1="${y(f*scale)}" y2="${y(f*scale)}" stroke="var(--grid)" stroke-dasharray="3 4"/><text x="${left-7}" y="${y(f*scale)+3}" text-anchor="end">${tickLabel(f*scale)}</text>`).join('');
+  const labels=Math.min(buckets.length,width<400?4:6);
+  const xLabels=Array.from({length:labels},(_,j)=>Math.round(j*(values.length-1)/Math.max(1,labels-1))).map((i,index)=>`<text x="${x(i)}" y="${height-6}" text-anchor="${index===0?'start':index===labels-1?'end':'middle'}">${shortDate(buckets[i].first)}</text>`).join('');
+  const labelX=hasPeak?Math.max(left+37,Math.min(width-right-38,x(peak))):0;
+  const peakMark=hasPeak?`<circle cx="${x(peak)}" cy="${y(max)}" r="3.5" stroke="var(--panel)" stroke-width="2" fill="var(--data)"/><text class="peak-label" x="${labelX}" y="${y(max)-10}" text-anchor="middle">峰值 ${valueText(max,key)}</text>`:'';
+  const spacing=plotWidth/Math.max(1,buckets.length-1);
+  buckets.forEach((b,i)=>{
+    const tip=`${rangeLabel(b)}\n${metricLabel[key]} ${valueText(values[i],key,true)} ${key==='cost'?'':unit}${key==='cost'?`\n费用记录 ${priced(b.rows).length} / ${b.rows.length} 个请求`:''}`;
+    zones.push(`<rect x="${Math.max(left,x(i)-spacing/2)}" width="${Math.min(width-right,x(i)+spacing/2)-Math.max(left,x(i)-spacing/2)}" y="${top-10}" height="${plotHeight+12}" fill="transparent" data-tip="${tip}" data-bucket="${i}"/>`);
+  });
+  box.innerHTML=`<svg class="chart-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${metricLabel[key]}趋势，可使用左右方向键读取各期数据" tabindex="0">${axes}${paths}${xLabels}${peakMark}<g id="cursor" display="none" pointer-events="none"><line y1="${top}" y2="${y(0)}" stroke="var(--lavender)" stroke-dasharray="3 3"/><circle r="4" fill="var(--purple)" stroke="var(--panel)" stroke-width="2"/></g>${zones.join('')}</svg>`;
+  const cursor=$('cursor');
+  function mark(i){
+    cursor.setAttribute('display','inline');
+    cursor.firstChild.setAttribute('x1',x(i));cursor.firstChild.setAttribute('x2',x(i));
+    const dot=cursor.lastChild;dot.setAttribute('cx',x(i));dot.setAttribute('cy',y(values[i]??0));dot.style.display=values[i]===null?'none':'';
+  }
+  const svg=box.firstChild;let index=0;
+  svg.onpointermove=e=>{if(e.target.hasAttribute('data-bucket'))mark(+e.target.dataset.bucket);};
+  svg.onpointerleave=()=>cursor.setAttribute('display','none');
+  function readPoint(){
+    mark(index);
+    const rect=svg.getBoundingClientRect();
+    showTip(svg.querySelector(`[data-bucket="${index}"]`).dataset.tip,rect.left+x(index),rect.top+top+20);
+  }
+  svg.onfocus=readPoint;
+  svg.onkeydown=e=>{
+    if(e.key==='Escape'){hideTip();return;}
+    if(!['ArrowRight','ArrowLeft','Home','End'].includes(e.key))return;
+    e.preventDefault();index=e.key==='Home'?0:e.key==='End'?buckets.length-1:Math.max(0,Math.min(buckets.length-1,index+(e.key==='ArrowRight'?1:-1)));readPoint();
+  };
+  svg.onblur=()=>{cursor.setAttribute('display','none');hideTip();};
+}
+function trendPanel(rows,first,last,weekly){
+  const key=state.metric;
+  const days=unique(key==='cost'?priced(rows):rows,r=>r.day);
+  const average=days?metricValue(rows,key)/days:null;
+  const avg=average===null?'—':key==='cost'?money(average):key==='tokens'?compact(Math.round(average)):decimal(average);
+  const switcher=`<div class="seg" role="group" aria-label="趋势指标">${Object.entries(metricNames).map(([id,label])=>`<button data-metric="${id}" aria-pressed="${key===id}">${label}</button>`).join('')}</div>`;
+  const unit=key==='tokens'?' Token':key==='requests'?' 次':'';
+  return `<section class="panel"><div class="panel-head"><h3>用量趋势</h3>${switcher}</div><div class="chart-box" id="trend-chart"></div><div class="trend-foot"><span>${weekly?'每 7 天合计':'每日合计'}</span><span>${key==='cost'?'有费用记录的日期':'活跃日'}平均 ${avg}${unit}</span></div></section>`;
+}
+function heatColor(n,max){
+  if(!n)return 'var(--track)';
+  const level=Math.ceil(4*n/Math.max(1,max));
+  return `color-mix(in srgb,var(--purple) ${[0,23,42,65,94][level]}%,var(--panel))`;
+}
+function heatPanel(rows){
+  const cells=Array.from({length:7},()=>Array(12).fill(0));
+  for(const r of rows){const d=new Date(r.stamp);cells[(d.getUTCDay()+6)%7][Math.floor(d.getUTCHours()/2)]++;}
+  const flat=cells.flat(), max=Math.max(...flat),peak=flat.indexOf(max);
+  const hour=i=>String(i*2).padStart(2,'0');
+  const header=`<span></span>${Array.from({length:12},(_,i)=>`<span class="axis">${i%2===0?hour(i):''}</span>`).join('')}`;
+  const matrix=cells.map((row,d)=>`<span class="day">${weekday[d]}</span>`+row.map((v,i)=>`<span class="heat-cell" style="background:${heatColor(v,max)}" data-tip="${weekday[d]} ${hour(i)}:00–${hour(i+1)}:00 · ${integer(v)} 次请求"></span>`).join('')).join('');
+  const peakText=`${weekday[Math.floor(peak/12)]} ${hour(peak%12)}:00–${hour(peak%12+1)}:00`;
+  return `<section class="short-panel panel">${head('活跃时段','每格 2 小时','<span class="meta">UTC+8</span>')}<div class="heat" role="img" aria-label="每周请求热力图，最高为${peakText}的${max}次请求">${header}${matrix}</div><div class="heat-foot"><span class="mini-note">最活跃 · ${peakText}</span><span class="heat-scale"><span>少</span>${[0,1,2,3,4].map(v=>`<i style="background:${heatColor(v,4)}"></i>`).join('')}<span>多</span></span></div></section>`;
+}
+function toolsPanel(rows){
+  const calls=rows.flatMap(r=>r.tools), sorted=toolNames.map((name,i)=>({name,i,n:calls.filter(t=>t.type===i).length})).sort((a,b)=>b.n-a.n);
+  const errors=calls.filter(t=>t.failed).length;
+  return `<section class="short-panel panel">${head('工具调用','',`<span class="meta">共 ${integer(calls.length)} 次</span>`)}<div class="tool-list">${sorted.map(({name,i,n})=>`<div class="tool-row"><span class="tool-name">${icon(toolIcons[i])}${name}</span><span class="track"><i style="width:${n/Math.max(1,sorted[0].n)*100}%"></i></span><b>${integer(n)}</b></div>`).join('')}</div><p class="mini-note rule">失败 ${integer(errors)} 次，占全部工具调用的 ${percent(errors,calls.length)}</p></section>`;
+}
+function stack(labels,values,colors){
+  const total=values.reduce((a,b)=>a+b,0);
+  const bars=values.map((v,i)=>v?`<i style="flex:${v};--swatch:${colors[i]}" data-tip="${labels[i]} · ${integer(v)} · ${percent(v,total)}"></i>`:'').join('');
+  return `<div class="stack" aria-hidden="true">${bars}</div><div class="parts">${labels.map((label,i)=>`<div class="part"><span class="key">${swatch(colors[i])}${label}</span><b title="${integer(values[i])}">${percent(values[i],total)}</b></div>`).join('')}</div>`;
+}
+function workloadPanel(rows){
+  const bySession=new Map();
+  for(const r of rows)bySession.set(r.session,(bySession.get(r.session)??0)+tokenTotal(r));
+  const values=sortedValues([...bySession.values()]), mean=sum(values,v=>v)/values.length;
+  const low=values[0],high=values.at(-1),q1=quantile(values,.25),mid=quantile(values,.5),q3=quantile(values,.75);
+  const position=v=>100*(v-low)/Math.max(1,high-low);
+  const tip=`最小 ${integer(low)} · P25 ${integer(q1)} · P50 ${integer(mid)} · P75 ${integer(q3)} · 最大 ${integer(high)} Token`;
+  const plot=`<div class="range-chart" role="img" aria-label="${tip}" data-tip="${tip}"><i class="line" style="left:0;right:0"></i><i class="cap" style="left:0"></i><i class="cap" style="right:0"></i><i class="band" style="left:${position(q1)}%;width:${position(q3)-position(q1)}%"></i><i class="median" style="left:${position(mid)}%"></i><span class="axis-label">最小 ${compact(low)}</span><span class="axis-label">最大 ${compact(high)}</span></div>`;
+  return `<section class="panel">${head('会话用量分布','','<span class="meta">Token / 会话</span>')}<div class="delay-stats"><span class="sub">会话平均<b>${compact(Math.round(mean))}</b></span><span class="sub">会话中位数<b>${compact(mid)}</b></span><span class="sub">单会话峰值<b>${compact(high)}</b></span></div>${plot}<p class="mini-note rule">中间 50% 的会话使用了 ${compact(q1)} 至 ${compact(q3)} Token。</p></section>`;
+}
+function contextPanel(rows){
+  const known=rows.filter(r=>r.windowTokens!==null);
+  const ratios=known.map(r=>(tokenTotal(r)-r.tokens[3])/r.windowTokens);
+  const bins=[0,.25,.5,.75].map((low,i)=>ratios.filter(v=>v>=low&&(i===3||v<low+.25)).length);
+  const labels=['< 25%','25–50%','50–75%','≥ 75%'];
+  const graph=known.length?`<div class="ctx-rows">${bins.map((n,i)=>`<div class="ctx-row" data-tip="窗口占用 ${labels[i]} · ${integer(n)} 个请求"><span>${labels[i]}</span><div class="track"><i style="width:${100*n/known.length}%"></i></div><b>${percent(n,known.length)}</b></div>`).join('')}</div>`:'<p class="coverage">所选请求缺少有效窗口记录。</p>';
+  return `<section class="panel">${head('上下文窗口占用','请求输入量占模型窗口的比例')}${graph}<p class="mini-note rule">${integer(known.length)} / ${integer(rows.length)} 个请求记录了输入量与窗口大小。</p></section>`;
+}
+function performancePanels(rows){
+  const timing=sortedValues(rows.map(r=>r.ttft)), rateRows=rows.filter(r=>r.generationMs!==null);
+  const cutoffs=[500,1000,2000,3000,5000,Infinity], labels=['<0.5 s','0.5–1 s','1–2 s','2–3 s','3–5 s','≥5 s'];
+  const bins=cutoffs.map((n,i)=>timing.filter(v=>v<n&&(i===0||v>=cutoffs[i-1])).length);
+  const rate=rateRows.length?`${decimal(sum(rateRows,r=>r.tokens[3])*1000/sum(rateRows,r=>r.generationMs))} t/s`:'—';
+  const delay=`<section class="panel">${head('首输出延迟','从请求发出到首次输出')}<div class="delay-stats"><span class="sub">P50<b>${secs(quantile(timing,.5))}</b></span><span class="sub">P95<b>${secs(quantile(timing,.95))}</b></span><span class="sub">加权输出速率<b>${rate}</b></span></div>${timing.length?`<div class="hist">${bins.map((n,i)=>`<div class="bin" data-tip="${labels[i]} · ${integer(n)} 个请求 · ${percent(n,timing.length)}"><span class="bin-slot"><i style="height:${n/Math.max(1,...bins)*100}%"></i></span><span class="bin-name">${labels[i]}</span></div>`).join('')}</div>`:'<p class="coverage">所选请求缺少首输出计时。</p>'}<p class="mini-note rule">共 ${integer(rows.length)} 个请求，${integer(timing.length)} 个有首输出计时，${integer(rateRows.length)} 个有输出速率。</p></section>`;
+  const vals=decisionNames.map((_,i)=>rows.filter(r=>r.decision===i).length), total=vals.reduce((a,b)=>a+b,0);
+  const decisions=`<section class="panel">${head('决策处理结果','')}<div class="pair"><strong>${integer(total)}</strong><span class="unit">条决策记录</span></div>${total?stack(decisionNames,vals,decisionColors):'<p class="coverage">当前范围没有记录决策结果。</p>'}<p class="mini-note rule">占比仅计入留有处理记录的事项。</p></section>`;
+  return delay+decisions;
+}
+function hideTip(){$('tooltip').hidden=true;}
+function showTip(text,x,y){
+  const tip=$('tooltip');
+  tip.textContent=text;tip.hidden=false;
+  tip.style.left=`${Math.max(6,Math.min(x+12,innerWidth-tip.offsetWidth-8))}px`;
+  tip.style.top=`${Math.max(6,y+tip.offsetHeight+18>innerHeight?y-tip.offsetHeight-10:y+12)}px`;
+}
+document.addEventListener('pointermove',e=>{
+  const target=e.target.closest('[data-tip]');
+  if(!target){hideTip();return;}
+  showTip(target.dataset.tip,e.clientX,e.clientY);
+});
+
+document.addEventListener('pointerout',e=>{if(!e.relatedTarget)hideTip();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hideTip();});
+function sessionActivity(rows){
+  const lastDay=new Map();
+  for(const r of rows)lastDay.set(r.session,r.day);
+  const counts=new Map();
+  for(const d of lastDay.values())counts.set(d,(counts.get(d)??0)+1);
+  const sorted=[...counts.keys()].sort((a,b)=>a-b);
+  let longest=0,streak=0,prev=-Infinity;
+  for(const d of sorted){streak=d===prev+1?streak+1:1;longest=Math.max(longest,streak);prev=d;}
+  return {sessions:lastDay.size,counts,longest};
+}
+const navItems=[['chat','所有会话'],['tag','标签'],['server','数据源'],['ai','技能'],['layers','插件'],['workspace','项目'],['panel','页面'],['pulse','自动化']];
+$('main-nav').innerHTML=navItems.map(([id,label],i)=>`${i===2?'<hr class="nav-rule">':''}<div class="nav-row">${icon(id)}<span class="nav-label">${label}</span></div>`).join('');
+const settings=[['app','应用','通知和更新'],['ai','AI','模型、思考、连接'],['palette','外观','主题、字体、工具图标'],['keyboard','输入','发送键、拼写检查'],['workspace','工作区','名称、图标、工作目录'],['shield','权限','探索模式规则'],['tag','标签','管理会话标签'],['chat','消息渠道','连接 Telegram、WhatsApp、飞书'],['shortcut','快捷键','键盘快捷键'],['user','个人','个人资料、活动与偏好']];
+$('settings').innerHTML=settings.map(([id,label,note])=>`<li${id==='user'?' class="active" aria-current="page"':''}>${icon(id)}<div><b>${label}</b><small>${note}</small></div></li>`).join('');
+const profile={displayName:'Captain',city:'Chengdu',country:'China',timezone:'Asia/Shanghai',notes:'',avatar:'data:image/jpeg;base64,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'};
+function profileView(){
+  const name=profile.displayName.trim()||'Phaneris 用户';
+  $('pf-name').textContent=name;$('account-name').textContent=name;
+  $('pf-meta').textContent=[[profile.city.trim(),profile.country.trim()].filter(Boolean).join(', '),profile.timezone.trim()].filter(Boolean).join(' · ');
+  for(const host of [$('avatar'),$('account-avatar')]){
+    host.replaceChildren();
+    if(profile.avatar){const img=document.createElement('img');img.alt='';img.src=profile.avatar;host.append(img);}
+    else host.textContent=Array.from(name)[0].toLocaleUpperCase();
+  }
+  $('remove-avatar').hidden=!profile.avatar;
+}
+for(const key of ['displayName','city','country','timezone','notes']){
+  $(key).value=profile[key];
+  $(key).addEventListener('input',e=>{profile[key]=e.target.value;profileView();});
+}
+let avatarVersion=0;
+function setAvatar(url){
+  if(profile.avatar.startsWith('blob:'))URL.revokeObjectURL(profile.avatar);
+  profile.avatar=url;profileView();
+}
+$('pick-avatar').onclick=()=>$('avatar-file').click();
+$('remove-avatar').onclick=()=>{avatarVersion++;setAvatar('');$('avatar-status').textContent='';$('pick-avatar').focus();};
+$('avatar-file').onchange=async e=>{
+  const [file]=e.target.files;e.target.value='';if(!file)return;
+  const version=++avatarVersion;
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>8*1024*1024){$('avatar-status').textContent='请选择 8 MB 以内的 PNG、JPEG 或 WebP 图片。';return;}
+  const url=URL.createObjectURL(file),img=new Image();img.src=url;
+  const loaded=await img.decode().then(()=>true,()=>false);
+  if(version!==avatarVersion||!loaded){URL.revokeObjectURL(url);if(version===avatarVersion)$('avatar-status').textContent='图片无法读取，请重新选择。';return;}
+  setAvatar(url);$('avatar-status').textContent='';
+};
+function activity(){
+  const {sessions,longest,counts}=sessionActivity(records);
+  const figures=[['总会话',integer(sessions)],['累计 Token',compact(sum(records,tokenTotal))],['活跃天数',integer(counts.size)],['最长连续活跃',integer(longest)]];
+  $('totals').innerHTML=figures.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('');
+  const last=DAYS-1,start=last-dateFor(last).getUTCDay()-52*7;
+  const sorted=[...counts].filter(([day])=>day>=start&&day<=last).map(([,n])=>n).sort((a,b)=>a-b);
+  const thresholds=[.25,.5,.75].map(p=>quantile(sorted,p)??0);
+  let cells='',months='';
+  for(let i=0;i<371;i++){
+    const day=start+i,date=dateFor(day);
+    if(date.getUTCDate()===1&&i<364)months+=`<span style="grid-column:${Math.floor(i/7)+1};grid-row:1">${date.getUTCMonth()+1}月</span>`;
+    if(day>last){cells+='<i aria-hidden="true"></i>';continue;}
+    const count=counts.get(day)??0,level=count?1+thresholds.filter(x=>count>x).length:0;
+    const label=`${dateLabel(day)} · ${count} 个会话`;
+    cells+=`<span class="cal-cell" tabindex="${day===last?0:-1}" data-day="${day}" data-tip="${label}" aria-label="${label}" style="background:${heatColor(level,4)}"></span>`;
+  }
+  $('calendar-host').innerHTML=`<div class="calendar" role="group" aria-label="过去一年活动日历，使用方向键查看日期">${cells}</div><div class="months" aria-hidden="true">${months}</div>`;
+}
+$('calendar-host').addEventListener('keydown',e=>{
+  const shift={ArrowLeft:-7,ArrowRight:7,ArrowUp:-1,ArrowDown:1}[e.key];
+  if(shift===undefined||!e.target.hasAttribute('data-day'))return;
+  e.preventDefault();const next=$('calendar-host').querySelector(`[data-day="${Number(e.target.dataset.day)+shift}"]`);
+  if(next){e.target.tabIndex=-1;next.tabIndex=0;next.focus();}
+});
+$('calendar-host').addEventListener('focusin',e=>{if(e.target.dataset.tip){const box=e.target.getBoundingClientRect();showTip(e.target.dataset.tip,box.left,box.bottom);}});
+$('calendar-host').addEventListener('focusout',hideTip);
+function modelTable(rows,models,totalTokens){
+  return `<section class="panel">${head('模型用量与费用','','<span class="meta">费用单位为美元</span>')}<div class="chart-table"><table><thead><tr><th>模型系列</th><th>请求</th><th>Token</th><th>用量占比</th><th>已知费用</th><th>费用覆盖</th></tr></thead><tbody>${models.filter(m=>m.rows.length).map(m=>`<tr><td>${m.name}</td><td>${integer(m.rows.length)}</td><td>${compact(m.tokens)}</td><td><span class="bar-row"><i class="model-bar" aria-hidden="true"><i style="width:${percent(m.tokens,totalTokens)};--swatch:${m.color}"></i></i>${percent(m.tokens,totalTokens)}</span></td><td>${money(knownCost(m.rows))}</td><td>${percent(priced(m.rows).length,m.rows.length)}</td></tr>`).join('')}</tbody></table></div><p class="mini-note rule">${integer(priced(rows).length)} / ${integer(rows.length)} 次请求有费用记录。</p></section>`;
+}
+function workspacePanel(rows){
+  const counts=workspaces.map((name,i)=>({name,n:unique(rows.filter(r=>r.ws===i),r=>r.session)})).sort((a,b)=>b.n-a.n);
+  return `<section class="panel">${head('各工作区的活跃会话','')}<div class="ws-list">${counts.map(w=>`<div class="ws-row"><span>${w.name}</span><span class="track"><i style="width:${percent(w.n,counts[0].n)}"></i></span><b>${integer(w.n)}</b></div>`).join('')}</div></section>`;
+}
+function tokenPanel(rows){
+  const parts=tokenNames.map((_,i)=>sum(rows,r=>r.tokens[i]));
+  const input=parts[0]+parts[1]+parts[2];
+  return `<section class="panel">${head('Token 构成','',`<span class="meta">合计 ${compact(sum(parts,v=>v))}</span>`)}${stack(tokenNames,parts,tokenColors)}<p class="mini-note rule">输入中 ${percent(parts[1],input)} 来自缓存读取。</p></section>`;
+}
+let observer;
+function render(){
+  hideTip();observer?.disconnect();
+  const first=state.period==='30'?DAYS-30:0,last=DAYS-1;
+  const rows=state.period==='all'?records:records.filter(r=>r.day>=first);
+  const step=state.period==='all'?7:1,buckets=bucketRecords(rows,first,last,step);
+  $('scope-dates').textContent=dateLabel(first)+' — '+dateLabel(last)+(state.period==='30'?' · '+integer(unique(rows,r=>r.session))+' 个活跃会话':'');
+  const openGroups=new Set([...$('report').querySelectorAll('details[open]')].map(el=>el.dataset.group));
+  if(!$('report').hasChildNodes())openGroups.add('models');
+  if(!rows.length){$('report').innerHTML='<p>这段时间没有使用记录。</p>';return;}
+  const totalTokens=sum(rows,tokenTotal),tools=sum(rows,r=>r.tools.length),sessionCount=unique(rows,r=>r.session);
+  const models=modelNames.map((name,i)=>{
+    const samples=rows.filter(r=>r.model===i);
+    return {name,color:modelColors[i],rows:samples,tokens:sum(samples,tokenTotal)};
+  }).sort((a,b)=>b.tokens-a.tokens);
+  const validTTFT=sortedValues(rows.map(r=>r.ttft));
+  const fold=(id,title,summary,content)=>`<details class="fold" data-group="${id}"${openGroups.has(id)?' open':''}><summary>${icon('down')}<strong>${title}</strong><small>${summary}</small></summary><div class="fold-body">${content}</div></details>`;
+  const byWeekday=Array(7).fill(0);
+  for(const r of rows)byWeekday[(dateFor(r.day).getUTCDay()+6)%7]++;
+  const busiest=weekday[byWeekday.indexOf(Math.max(...byWeekday))];
+  const figures=[['模型请求',integer(rows.length)],['工具调用',integer(tools)],['输出 Token',compact(sum(rows,r=>r.tokens[3]))],['已知费用',money(knownCost(rows))]];
+  $('report').innerHTML=`<div class="paper"><div class="summary-stats">${figures.map(([name,value])=>`<span>${name}<b>${value}</b></span>`).join('')}</div>${trendPanel(rows,first,last,step===7)}</div><div class="paper folds">${
+    fold('models','模型与费用',`${models[0].name} 占 ${percent(models[0].tokens,totalTokens)}`,modelTable(rows,models,totalTokens)+tokenPanel(rows))+
+    fold('sessions','会话与上下文',`会话平均 ${compact(Math.round(totalTokens/sessionCount))} Token`,workloadPanel(rows)+contextPanel(rows))+
+    fold('activity','活跃时段与工具',`${busiest}的模型请求最多`,heatPanel(rows)+toolsPanel(rows)+workspacePanel(rows))+
+    fold('performance','运行表现与决策',`首输出 P50 ${secs(quantile(validTTFT,.5))}`,performancePanels(rows))
+  }</div>`;
+  const paint=()=>drawTrend(buckets);paint();observer=new ResizeObserver(paint);observer.observe($('trend-chart'));
+}
+document.addEventListener('scroll',hideTip,{capture:true,passive:true});
+$('period').onchange=e=>{state.period=e.target.value;render();};
+$('report').addEventListener('click',e=>{
+  const button=e.target.closest('[data-metric]');
+  if(!button||button.dataset.metric===state.metric)return;
+  state.metric=button.dataset.metric;render();
+  $('report').querySelector(`[data-metric="${state.metric}"]`).focus({preventScroll:true});
+});
+profileView();activity();render();
+</script></body></html>

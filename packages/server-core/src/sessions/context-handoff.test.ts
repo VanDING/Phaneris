@@ -10,7 +10,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Message } from '@phaneris/core/types'
 import { getSessionPath } from '@phaneris/shared/sessions/storage'
+import { createDurableRuntime } from '../durable-runtime'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 
 type Managed = ReturnType<typeof createManagedSession>
@@ -40,26 +42,29 @@ const DOCUMENT = [
 describe('context handoff orchestration', () => {
   let tmpRoot: string
   let sm: SessionManager
+  let runtime: ReturnType<typeof createDurableRuntime>
   let seams: OrchestrationSeams
 
   beforeEach(() => {
     tmpRoot = mkdtempSync(join(tmpdir(), 'sm-handoff-'))
-    sm = new SessionManager()
+    runtime = createDurableRuntime()
+    sm = new SessionManager(runtime)
     seams = sm as unknown as OrchestrationSeams
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    await sm.cleanup()
     rmSync(tmpRoot, { recursive: true, force: true })
   })
 
-  function buildSession(id: string, messages: Array<{ id: string; role: 'user'; content: string; isQueued?: boolean }> = []) {
+  function buildSession(id: string, messages: Array<Omit<Message, 'timestamp'>> = []) {
     const workspace = { id: 'ws_test', name: 'Test Workspace', rootPath: tmpRoot, createdAt: Date.now() }
     const managed = createManagedSession(
       { id, name: 'handoff test' },
       workspace as never,
       { messagesLoaded: true },
     )
-    managed.messages = messages.map(message => ({ ...message, timestamp: Date.now() })) as never
+    managed.messages = messages.map(message => ({ ...message, timestamp: Date.now() }))
     ;(sm as any).registerManagedSession(managed)
     return managed
   }
@@ -123,20 +128,31 @@ describe('context handoff orchestration', () => {
     const managed = buildSession('handoff-dedupe')
     await seams.recordContextHandoff(managed, { phase: 'generating' })
     await seams.recordContextHandoff(managed, { phase: 'ready', document: DOCUMENT })
-    const documentPath = managed.contextHandoff!.documentPath!
+    const state = managed.contextHandoff!
+    const seed = {
+      id: `handoff:${state.id}`,
+      role: 'user',
+      content: DOCUMENT,
+      inputSource: { kind: 'runtime_continuation', reason: 'context_handoff', inputMessageIds: [] },
+    } satisfies Omit<Message, 'timestamp'>
 
-    // The successor was created and its seed persisted before the parent could
-    // record `starting`; recovery must adopt it, not create another.
-    const child = buildSession('handoff-dedupe-1', [{ id: 'seed', role: 'user', content: 'continue' }])
+    // The seed reached the successor before the parent could record completion.
+    const child = buildSession('handoff-dedupe-1', [seed])
     child.handoffFromSessionId = 'handoff-dedupe'
     child.handoffRootSessionId = 'handoff-dedupe'
-    managed.contextHandoff = { ...managed.contextHandoff!, phase: 'starting', childSessionId: child.id }
+    managed.contextHandoff = { ...state, phase: 'starting', childSessionId: child.id }
+    runtime.commands.recordUserInputAdmission({ workspaceRootPath: tmpRoot, sessionId: child.id,
+      messageId: seed.id, content: seed.content, inputSource: seed.inputSource, createdAt: child.messages[0]!.timestamp })
+    runtime.commands.acceptRun({ workspaceRootPath: tmpRoot, sessionId: child.id, operationId: 'successor-run',
+      turnId: seed.id, userMessageId: seed.id, userMessage: seed.content })
 
     await seams.recoverContextHandoffs()
 
     expect(managed.contextHandoff?.phase).toBe('complete')
     expect(managed.contextHandoff?.childSessionId).toBe('handoff-dedupe-1')
-    expect(managed.contextHandoff?.documentPath).toBe(documentPath)
+    expect(managed.contextHandoff?.documentPath).toBe(state.documentPath)
+    expect(persistedState(managed.id)?.contextHandoff?.phase).toBe('complete')
+    expect(child.messages.map(message => message.id)).toEqual([seed.id])
     expect([...seams.sessions.values()].filter(s => s.handoffFromSessionId === 'handoff-dedupe')).toHaveLength(1)
   })
 

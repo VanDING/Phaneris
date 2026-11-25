@@ -67,7 +67,7 @@ export const MetadataBadge = React.forwardRef<HTMLButtonElement, MetadataBadgePr
       >
         {icon}
 
-        <span className={cn('whitespace-nowrap', icon ? 'ml-2' : '')}>{label}</span>
+        <span className={cn('truncate', icon ? 'ml-2' : '')}>{label}</span>
 
         {value ? (
           <>

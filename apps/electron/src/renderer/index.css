@@ -646,12 +646,20 @@ html[data-scenic] .fullscreen-overlay-background {
   .composer-badge-label { display: none; }
 }
 
+.composer-model-fallback { display: none; }
+
 @container (max-width: 384px) {
   .composer-model-label { display: none; }
+  .composer-model-fallback { display: block; }
 }
 
 @container (max-width: 320px) {
   .composer-source-badge { display: none; }
+}
+
+@container (max-width: 160px) {
+  .composer-controls { flex-wrap: wrap; }
+  .composer-model-send { margin-inline-start: auto; }
 }
 
 html[data-scenic] .input-container.theme-composer-surface {

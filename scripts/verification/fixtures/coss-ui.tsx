@@ -4,6 +4,8 @@ import { useRef, useState } from 'react'
 import i18next from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import { Button } from '../../../packages/ui/src/components/ui/Button'
+import { AcceptPlanDropdown } from '../../../packages/ui/src/components/chat/AcceptPlanDropdown'
+import { CompactAcceptPlanDrawer } from '../../../packages/ui/src/components/chat/CompactAcceptPlanDrawer'
 import { Toaster, toast } from '@phaneris/ui/ui/toast'
 import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Drawer, DrawerTrigger, DrawerContent, DrawerTitle, DrawerDescription, DrawerClose } from '@/components/ui/drawer'
@@ -21,7 +23,8 @@ import { ModalProvider } from '@/context/ModalContext'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../packages/ui/src/components/tooltip'
 
 void i18next.use(initReactI18next).init({ lng: 'en', resources: { en: { translation: { 'common.close': 'Close' } } } })
-const options = [{ value: 'ask', label: 'Ask each time' }, { value: 'read', label: 'Read only' }]
+const longLabel = 'WorkspaceConnection'.repeat(8)
+const options = [{ value: 'ask', label: 'Ask each time' }, { value: 'read', label: 'Read only' }, { value: 'long', label: longLabel }]
 const tabs = [{ id: 'all', label: 'All' }, { id: 'done', label: 'Done' }]
 
 function Fixture() {
@@ -52,6 +55,7 @@ function Fixture() {
         <DropdownMenuTrigger asChild><Button>Actions</Button></DropdownMenuTrigger>
         <DropdownMenuContent>
           <DropdownMenuItem onSelect={event => { event.preventDefault(); setMessage('Kept open') }}>Keep open</DropdownMenuItem>
+          <DropdownMenuItem>{longLabel}</DropdownMenuItem>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>More</DropdownMenuSubTrigger>
             <DropdownMenuSubContent><DropdownMenuItem onSelect={() => setMessage('Submenu selected')}>Select nested</DropdownMenuItem></DropdownMenuSubContent>
@@ -77,6 +81,14 @@ function Fixture() {
       <ScrollArea viewportRef={viewport} className="h-[80px]" viewportClassName="w-full">
         <div className="h-[220px]">Scrollable content</div>
       </ScrollArea>
+      <ScrollArea data-testid="vertical-scroll" className="h-20">
+        <div data-testid="local-horizontal-scroll" className="overflow-x-auto">
+          <div className="min-w-[560px]">Wide calendar</div>
+        </div>
+      </ScrollArea>
+      <ScrollArea data-testid="explicit-wide-scroll" className="h-12">
+        <div className="w-[560px]">Wide strip</div>
+      </ScrollArea>
       <Command value={query} onValueChange={setQuery} items={commands}>
         <CommandInput aria-label="Search commands" />
         <CommandList>{commands.map(item => <CommandItem key={item} value={item} onClick={() => setMessage(item)}>{item}</CommandItem>)}</CommandList>
@@ -92,6 +104,10 @@ function Fixture() {
       </TooltipProvider>
       <Button onClick={() => setConfirm(true)}>Request confirmation</Button>
       <ConfirmDialog open={confirm} onOpenChange={setConfirm} title="Confirm reset" confirmLabel="Reset" cancelLabel="Cancel" onConfirm={() => setConfirm(false)} />
+      <AcceptPlanDropdown acceptLabel="Accept desktop plan" acceptOptionLabel="Run desktop plan"
+        onAccept={() => setMessage('Desktop plan accepted')} onAcceptWithCompact={() => setMessage('Desktop plan compacted')} />
+      <CompactAcceptPlanDrawer acceptLabel="Accept compact plan" acceptOptionLabel="Run compact plan"
+        onAccept={() => setMessage('Compact plan accepted')} onAcceptWithCompact={() => setMessage('Compact plan compacted')} />
       <output>{message}</output>
       <Toaster />
     </main>

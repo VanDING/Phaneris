@@ -18,6 +18,7 @@ type ApiToChannelMapKeys = Exclude<
   | 'getTransportConnectionState'
   | 'getRuntimeEnvironment'
   | 'registerPageDocument' // local document protocol, including remote workspaces
+  | 'getPersonalUsage' // trusted Electron main-frame IPC for local workspace aggregates
   | 'releasePageDocument'
   | 'onTransportConnectionStateChanged'
   | 'reconnectTransport'

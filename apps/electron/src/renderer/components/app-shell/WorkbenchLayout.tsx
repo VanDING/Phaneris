@@ -3,32 +3,35 @@ import { flushSync } from 'react-dom'
 import { animate, motion, useMotionValue, useReducedMotionConfig } from 'motion/react'
 import { motionTween } from '@phaneris/ui/motion'
 import { MIN_COMPANION_PRIMARY_WIDTH, MIN_WORKBENCH_WIDTH, type SurfaceRenderEntry } from '@/atoms/workbench'
-import { PANEL_GAP, PANEL_MIN_WIDTH } from './panel-constants'
+import { PANEL_GAP } from './panel-constants'
 
 /** Both panels spend one content-row budget, excluding the sidebar/navigator. */
-export function workbenchWidths(row: number, requested: number, open: boolean, full: boolean, conversations: number) {
-  const maximum = Math.max(MIN_COMPANION_PRIMARY_WIDTH, row - PANEL_GAP - MIN_WORKBENCH_WIDTH)
-  const companion = Math.min(maximum, Math.max(MIN_COMPANION_PRIMARY_WIDTH, requested))
-  return {
-    maximum,
-    primary: full ? 0 : open ? companion : Math.max(row, conversations > 1 ? conversations * PANEL_MIN_WIDTH + (conversations - 1) * PANEL_GAP : 0),
-    workbench: !open ? 0 : full ? row : Math.max(MIN_WORKBENCH_WIDTH, row - PANEL_GAP - companion),
-    gap: open && !full ? PANEL_GAP : 0,
-  }
+function workbenchWidths(row: number, requested: number, open: boolean, full: boolean) {
+  if (!open) return { primary: row, workbench: 0, gap: 0, maximum: 0 }
+  if (full) return { primary: 0, workbench: row, gap: 0, maximum: 0 }
+
+  const gap = Math.min(row, PANEL_GAP)
+  const budget = row - gap
+  const preferredMinimum = MIN_COMPANION_PRIMARY_WIDTH + MIN_WORKBENCH_WIDTH
+  // On narrow rows both sides yield proportionally. The saved sash preference
+  // remains effective when the row can meet both preferred minimums again.
+  const workbenchMinimum = MIN_WORKBENCH_WIDTH * Math.min(1, budget / preferredMinimum)
+  const maximum = budget - workbenchMinimum
+  const primary = Math.min(maximum, Math.max(MIN_COMPANION_PRIMARY_WIDTH, requested))
+  return { primary, workbench: budget - primary, gap, maximum }
 }
 
 interface WorkbenchLayoutProps {
   entry?: SurfaceRenderEntry
   fullWidth: boolean
   primaryWidth: number
-  conversations: number
   isResizing?: boolean
   primary: React.ReactNode
   renderWorkbench: (entry: SurfaceRenderEntry, primaryWidth: number, maximum: number) => React.ReactNode
 }
 
 /** A persistent dock gives opening and closing the same painted starting point. */
-export function WorkbenchLayout({ entry, fullWidth, primaryWidth, conversations, isResizing, primary, renderWorkbench }: WorkbenchLayoutProps) {
+export function WorkbenchLayout({ entry, fullWidth, primaryWidth, isResizing, primary, renderWorkbench }: WorkbenchLayoutProps) {
   const rowRef = useRef<HTMLDivElement>(null)
   const [rowWidth, setRowWidth] = useState(0)
   const previousRowWidth = useRef(rowWidth)
@@ -50,7 +53,7 @@ export function WorkbenchLayout({ entry, fullWidth, primaryWidth, conversations,
     return () => observer.disconnect()
   }, [])
   useLayoutEffect(() => { if (entry) setRetained(entry) }, [entry])
-  const widths = workbenchWidths(rowWidth, primaryWidth, !!entry, fullWidth, conversations)
+  const widths = workbenchWidths(rowWidth, primaryWidth, !!entry, fullWidth)
   const open = !!entry
   useLayoutEffect(() => {
     const snap = isResizing || reduceMotion || previousRowWidth.current !== rowWidth

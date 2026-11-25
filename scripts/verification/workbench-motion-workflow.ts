@@ -28,7 +28,8 @@ await verificationWorkflow('workbench-motion', async run => {
   }
   const fixture = join(run.directory, 'fixture.json')
   writeFileSync(fixture, JSON.stringify({ root, config, output: run.directory, names,
-    baseline: process.env.PHANERIS_MOTION_BASELINE === '1' }))
+    baseline: process.env.PHANERIS_MOTION_BASELINE === '1',
+    boundsOnly: process.env.PHANERIS_LAYOUT_AUDIT === '1' }))
   run.json('build-hashes.json', Object.fromEntries([
     'apps/electron/dist/main.cjs', 'apps/electron/dist/bootstrap-preload.cjs', 'apps/electron/dist/renderer/index.html',
   ].map(file => [file, createHash('sha256').update(readFileSync(join(root, file))).digest('hex')])))

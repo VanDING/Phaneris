@@ -14,6 +14,7 @@ import {
   ChevronDown,
   ChevronUp,
   AlertCircle,
+  Cpu,
   Image as ImageIcon,
 } from 'lucide-react'
 import { Icon_Home, Spinner } from '@phaneris/ui'
@@ -1811,7 +1812,7 @@ export function FreeFormInput({
             sessionId={sessionId}
           />
 
-          <div className={cn("flex items-center gap-1 px-2 py-2", !compactMode && "border-t border-border/50")}>
+          <div className={cn("composer-controls flex items-center gap-1 px-2 py-2", !compactMode && "border-t border-border/50")}>
           {/* Hidden file input for attach button (shared by compact and desktop) */}
           <input
             ref={fileInputRef}
@@ -1945,7 +1946,7 @@ export function FreeFormInput({
 
           {/* Desktop: full badges row with labels and working directory */}
           {!compactMode && (
-          <div className="composer-toolbar flex items-center gap-1 min-w-32 shrink overflow-hidden">
+          <div className="composer-toolbar flex items-center gap-1 min-w-0 shrink overflow-hidden">
           {/* 1. Attach Files Badge */}
           <FreeFormInputContextBadge
             icon={<Paperclip className="h-4 w-4" />}
@@ -2068,8 +2069,8 @@ export function FreeFormInput({
             <div className="flex-1" />
           )}
 
-          {/* Right side: Model + Send - never shrink so they're always visible */}
-          <div className="flex items-center shrink-0">
+          {/* Let the model label yield space while the send control keeps its size. */}
+          <div className="composer-model-send flex min-w-0 items-center">
           {/* 5. Model/Connection Selector - Hidden in compact mode (EditPopover embedding) */}
           {!compactMode && (
           <DropdownMenu open={modelDropdownOpen} onOpenChange={(open) => { setModelDropdownOpen(open); if (!open) setModelConnectionSubmenu(null) }}>
@@ -2085,7 +2086,7 @@ export function FreeFormInput({
                     // that states the control's purpose covers every state.
                     aria-label={t('common.model')}
                     className={cn(
-                      "craft-focus input-toolbar-btn inline-flex items-center h-7 px-1.5 gap-0.5 text-body shrink-0 rounded-shape-md hover:bg-foreground/5 transition-colors select-none",
+                      "craft-control input-toolbar-btn inline-flex min-w-0 items-center h-7 px-1.5 gap-0.5 text-body rounded-shape-md hover:bg-foreground/5 transition-colors select-none",
                       modelDropdownOpen && "bg-foreground/5",
                       connectionUnavailable && "text-destructive",
                       isProcessing && "pointer-events-none opacity-50",
@@ -2094,12 +2095,14 @@ export function FreeFormInput({
                     {connectionUnavailable ? (
                       <>
                         <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                        {t('common.unavailable')}
+                        <span className="composer-model-label truncate">{t('common.unavailable')}</span>
                       </>
                     ) : (
                       <>
-                        {effectiveConnectionDetails && llmConnections.length > 1 && storage.get(storage.KEYS.showConnectionIcons, true) && <ConnectionIcon connection={effectiveConnectionDetails} size={14} showTooltip />}
-                        {currentModelDisplayName}
+                        {effectiveConnectionDetails && llmConnections.length > 1 && storage.get(storage.KEYS.showConnectionIcons, true)
+                          ? <ConnectionIcon connection={effectiveConnectionDetails} size={14} showTooltip />
+                          : <Cpu aria-hidden className="composer-model-fallback size-3.5 shrink-0" />}
+                        <span className="composer-model-label truncate">{currentModelDisplayName}</span>
                       </>
                     )}
                     {pickerMode !== 'locked-single' && <ChevronDown className="h-3 w-3 opacity-50 shrink-0" />}
@@ -2107,7 +2110,7 @@ export function FreeFormInput({
                 </DropdownMenuTrigger>
               </TooltipTrigger>
               <TooltipContent side="top">
-                {t('common.model')}
+                {connectionUnavailable ? t('common.unavailable') : currentModelDisplayName || t('common.model')}
               </TooltipContent>
             </Tooltip>
             <StyledDropdownMenuContent side="top" align="end" sideOffset={8} className="min-w-[260px]">

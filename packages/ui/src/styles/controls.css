@@ -130,7 +130,11 @@
   .craft-menu-item[data-state="checked"] { font-weight: 500; }
 
   .craft-dialog { max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; }
-  .craft-popover { max-width: calc(100vw - 1rem); }
+  .craft-popover {
+    /* Positioned Base UI popups report collision space after edge padding. */
+    max-width: min(calc(100vw - 1rem), var(--available-width, 100vw));
+    overflow-wrap: anywhere;
+  }
   .craft-tooltip {
     max-width: min(28rem, calc(100vw - 1rem));
     background-color: var(--popover-solid, var(--background));

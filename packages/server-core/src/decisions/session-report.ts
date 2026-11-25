@@ -9,19 +9,10 @@ const emptyTotals = (): SessionDecisionTotals => ({ points: 0, requests: 0, lega
   fallback: 0, discarded: 0, unconfirmed: 0, failures: 0, cancelled: 0,
   knownCostUsd: 0, knownCostRequests: 0, unknownCostRequests: 0, inputTokens: 0, outputTokens: 0 })
 
-export function buildSessionDecisionReport(input: {
-  sessionId: string; workspaceId: string; enabled: boolean; completeSince: number; activeSince?: number; sessionCreatedAt: number;
-  events: RuntimeEvent[]; usage: RuntimeUsageRow[]; legacy: DecisionRecord[]; query?: SessionDecisionQuery;
-}): SessionDecisionReport {
-  const { sessionId, workspaceId, query = {} } = input
-  if (query.feature && !DECISION_LAYER_FEATURES.includes(query.feature)) throw new Error('Invalid decision feature')
-  if (query.status && !['changed', 'unchanged', 'fallback', 'discarded', 'unconfirmed', 'failed', 'cancelled'].includes(query.status)) throw new Error('Invalid decision status')
-  if (query.turnId !== undefined && (typeof query.turnId !== 'string' || query.turnId.length > 256)) throw new Error('Invalid decision turn')
-  if (query.limit !== undefined && (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > 100)) throw new Error('Invalid decision page size')
-  if (query.cursor !== undefined && (typeof query.cursor !== 'string' || query.cursor.length > 100)) throw new Error('Invalid decision cursor')
+export function indexSessionDecisionPoints(sessionId: string, events: RuntimeEvent[]) {
   const points = new Map<string, SessionDecisionItem>()
   let revision = 0
-  for (const event of input.events) {
+  for (const event of events) {
     revision = Math.max(revision, event.seq ?? 0)
     const observation = event.payload as DecisionObservation
     if (observation.sessionId !== sessionId || !DECISION_LAYER_FEATURES.includes(observation.feature)) continue
@@ -51,6 +42,20 @@ export function buildSessionDecisionReport(input: {
     else if (observation.kind === 'applied') item.application = observation.application
     else if (observation.kind === 'observed') item.observations.push(observation.observation)
   }
+  return { points, revision }
+}
+
+export function buildSessionDecisionReport(input: {
+  sessionId: string; workspaceId: string; enabled: boolean; completeSince: number; activeSince?: number; sessionCreatedAt: number;
+  events: RuntimeEvent[]; usage: RuntimeUsageRow[]; legacy: DecisionRecord[]; query?: SessionDecisionQuery;
+}): SessionDecisionReport {
+  const { sessionId, workspaceId, query = {} } = input
+  if (query.feature && !DECISION_LAYER_FEATURES.includes(query.feature)) throw new Error('Invalid decision feature')
+  if (query.status && !['changed', 'unchanged', 'fallback', 'discarded', 'unconfirmed', 'failed', 'cancelled'].includes(query.status)) throw new Error('Invalid decision status')
+  if (query.turnId !== undefined && (typeof query.turnId !== 'string' || query.turnId.length > 256)) throw new Error('Invalid decision turn')
+  if (query.limit !== undefined && (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > 100)) throw new Error('Invalid decision page size')
+  if (query.cursor !== undefined && (typeof query.cursor !== 'string' || query.cursor.length > 100)) throw new Error('Invalid decision cursor')
+  const { points, revision } = indexSessionDecisionPoints(sessionId, input.events)
   const tags: Record<string, typeof DECISION_LAYER_FEATURES[number]> = {
     decide_tool: 'decideTool', task_verdict: 'taskVerdicts', semantic_labels: 'semanticLabels', turn_outcome: 'turnOutcome',
     guarded_mode: 'guardedMode', risk_badges: 'riskBadges', automation_condition: 'automationConditions', task_repairs: 'taskRepairs',

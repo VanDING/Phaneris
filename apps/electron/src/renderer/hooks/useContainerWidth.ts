@@ -1,7 +1,8 @@
-import { useState, useEffect, type RefObject } from 'react'
+import { useState, useLayoutEffect, type RefObject } from 'react'
 
 /**
- * Tracks the inline-size (width) of a DOM element using ResizeObserver.
+ * Tracks the outer width so padding changes at a layout breakpoint do not
+ * change the measurement that selected that layout.
  *
  * Used by AppShell to derive `isAutoCompact` — when the shell container
  * is narrower than the mobile threshold, sidebar/navigator auto-collapse
@@ -12,15 +13,19 @@ import { useState, useEffect, type RefObject } from 'react'
 export function useContainerWidth(ref: RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(0)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
 
-    const ro = new ResizeObserver(([entry]) => {
-      setWidth(entry.contentBoxSize[0].inlineSize)
-    })
-    ro.observe(el)
-    return () => ro.disconnect()
+    const measure = () => setWidth(el.getBoundingClientRect().width)
+    const observer = new ResizeObserver(measure)
+    observer.observe(el, { box: 'border-box' })
+    window.addEventListener('resize', measure)
+    measure()
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', measure)
+    }
   }, [ref])
 
   return width

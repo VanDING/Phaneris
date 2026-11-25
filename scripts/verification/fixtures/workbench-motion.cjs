@@ -120,6 +120,7 @@ async function verifyWorkbenchMotion(page, nativeWindow, fixture) {
     g = await geometry()
     check('expanded Workbench fills the content row', g.primary.width === 0 && Math.abs(g.dock.width - g.row.width) < .1, g)
     await page.screenshot({ path: join(fixture.output, 'workbench-full-width.png') })
+    await page.mouse.move(0, 0)
     await page.keyboard.press('Escape'); await page.waitForTimeout(700)
     g = await geometry()
     check('Escape restores the companion layout', g.primary.width >= 380 && g.dock.width >= 360, g)
@@ -171,6 +172,133 @@ async function verifyWorkbenchMotion(page, nativeWindow, fixture) {
 }
 module.exports = { verifyWorkbenchMotion }
 
+async function verifyPanelBounds(page, nativeWindow, fixture) {
+  const checks = [], samples = []
+  const resize = async width => {
+    await nativeWindow.evaluate((window, size) => {
+      window.setMinimumSize(320, 480)
+      window.setContentSize(size, 900)
+    }, width)
+    await page.waitForTimeout(400)
+  }
+  const measure = async (id, count, compactCount = count) => {
+    const sample = await page.evaluate(() => {
+      const box = node => {
+        if (!node) return null
+        const { left, right, top, bottom, width } = node.getBoundingClientRect()
+        return { left, right, top, bottom, width, client: node.clientWidth, scroll: node.scrollWidth }
+      }
+      const row = document.querySelector('[data-workbench-row]')
+      const panels = [...document.querySelectorAll('[data-panel-role="content"]:not([inert])')]
+        .filter(node => node.getBoundingClientRect().width > 0)
+      const surfaces = panels.map(panel => {
+        const composer = panel.querySelector('.input-container')
+        const controls = [...panel.querySelectorAll('.composer-controls button:not([inert])')]
+          .map(box).filter(control => control.width > 0)
+        const options = panel.querySelector('.session-option-badges')
+        const optionControls = [...panel.querySelectorAll('.session-option-choice button, .session-option-info button')].map(box)
+        const actionFooters = [...panel.querySelectorAll('.turn-response-actions')].map(footer => ({
+          ...box(footer), controls: [...footer.querySelectorAll('button')].filter(node => getComputedStyle(node).visibility !== 'hidden').map(box),
+        }))
+        return {
+          ...box(panel), id: panel.dataset.surfaceId, composer: box(composer), controls, options: box(options), optionControls, actionFooters,
+          send: box(panel.querySelector('[data-tutorial="send-button"]')),
+          scrollAreas: [...panel.querySelectorAll('[data-slot="scroll-area-viewport"]')].map(box),
+        }
+      })
+      return { width: innerWidth, row: box(row), shell: box(document.querySelector('[data-mobile-menu-root="true"]')),
+        sidebar: box(document.querySelector('[data-panel-role="sidebar"]')),
+        navigator: box(document.querySelector('[data-panel-role="navigator"]')), surfaces }
+    })
+    const { row, surfaces, width } = sample
+    const limits = row ?? { left: 0, right: width }
+    const fits = (box, area) => box.left >= area.left - 1 && box.right <= area.right + 1
+    const overlaps = (one, other) => one.left < other.right - 1 && one.right > other.left + 1
+      && one.top < other.bottom - 1 && one.bottom > other.top + 1
+    const passed = surfaces.length === (row ? count : compactCount)
+      && (!row || row.scroll <= row.client + 1)
+      && sample.shell.scroll <= sample.shell.client + 1
+      && surfaces.every(surface => fits(surface, limits) && fits(surface, { left: 0, right: width })
+        && (!surface.send || fits(surface.send, surface))
+        && (!surface.composer || surface.controls.every(control => fits(control, surface.composer)))
+        && (!surface.options || surface.optionControls.every((control, index, all) => fits(control, surface.options)
+          && !all.slice(index + 1).some(other => overlaps(control, other))))
+        && surface.actionFooters.every(footer => footer.scroll <= footer.client + 1
+          && footer.controls.every(control => fits(control, footer)))
+        && surface.scrollAreas.every(area => area.scroll <= area.client + 1))
+    samples.push({ id, passed, ...sample })
+    if (passed || fixture.baseline) checks.push(id)
+  }
+  const select = (index, modifiers = []) => page.getByText(fixture.names[index], { exact: true }).first().click({ modifiers })
+  try {
+    await resize(1600)
+    await measure('one conversation at 1600', 1)
+    await select(1, ['Control', 'Shift'])
+    await resize(1100)
+    await measure('two conversations at 1100', 2)
+    await resize(1600)
+    await select(2, ['Control', 'Shift'])
+    await page.waitForTimeout(400)
+    await measure('three conversations at 1600', 3)
+    await page.screenshot({ path: join(fixture.output, 'three-conversations-1600.png') })
+    for (const width of [1280, 1040, 900, 801, 769, 768, 767, 600, 390, 1600]) {
+      await resize(width)
+      await measure('conversations at ' + width, 3, 1)
+      if (width === 801) await page.screenshot({ path: join(fixture.output, 'three-conversations-801.png') })
+    }
+    for (const factor of [1.25, 1.5, 2]) {
+      await nativeWindow.evaluate((window, factor) => window.webContents.setZoomFactor(factor), factor)
+      await page.waitForTimeout(400)
+      await measure('conversations zoom ' + factor, 3, 1)
+    }
+    await nativeWindow.evaluate(window => window.webContents.setZoomFactor(1))
+    await page.waitForTimeout(400)
+
+    const collapseWorkbench = page.getByRole('button', { name: /Collapse Workbench|收起工作台/i })
+    const openWorkbench = name => page.getByRole('button', { name }).first().click()
+    await openWorkbench(/^(Files|文件)$/)
+    for (const width of [1600, 1200, 1040, 900, 801, 768]) {
+      await resize(width)
+      await measure('Files companion at ' + width, 2)
+    }
+    await page.screenshot({ path: join(fixture.output, 'companion-at-breakpoint.png') })
+    await resize(1600)
+    await collapseWorkbench.click()
+    await page.waitForTimeout(400)
+    await measure('conversation split restored after closing workbench', 3)
+
+    for (const [name, label] of [['Run', /^(Run|运行)$/], ['Terminal', /^(Terminal|终端)$/]]) {
+      await openWorkbench(label)
+      await resize(900)
+      await measure(name + ' companion at 900', 2)
+      await resize(390)
+      await measure(name + ' compact at 390', 2)
+      await resize(1600)
+      await collapseWorkbench.click()
+    }
+
+    await page.locator('.sidebar-settings-trigger').click()
+    const settings = page.locator('.settings-item .settings-content > button')
+    await settings.first().waitFor()
+    const count = await settings.count()
+    for (let i = 0; i < count; i++) {
+      await resize(1000)
+      const item = settings.nth(i)
+      const title = (await item.innerText()).split('\n')[0]
+      await item.click()
+      await page.waitForTimeout(250)
+      await measure('settings desktop ' + title, 1)
+      await resize(390)
+      await measure('settings compact ' + title, 1)
+    }
+  } finally {
+    writeFileSync(join(fixture.output, 'panel-bounds.json'), JSON.stringify(samples, null, 2))
+    writeFileSync(join(fixture.output, 'workbench-motion.json'), JSON.stringify({ checks }, null, 2))
+  }
+  assert(fixture.baseline || samples.every(sample => sample.passed),
+    JSON.stringify(samples.filter(sample => !sample.passed).map(sample => sample.id)))
+}
+
 if (require.main === module) (async () => {
   const fixture = JSON.parse(readFileSync(process.argv[2], 'utf8'))
   const env = { ...process.env, PHANERIS_CONFIG_DIR: fixture.config, PHANERIS_RPC_PORT: '0', PHANERIS_DISABLE_MESSAGING: '1', PHANERIS_TELEMETRY_ENABLED: '0', NODE_ENV: 'production' }
@@ -189,7 +317,8 @@ if (require.main === module) (async () => {
     await page.waitForTimeout(400)
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
-    await verifyWorkbenchMotion(page, window, fixture)
+    if (fixture.boundsOnly) await verifyPanelBounds(page, window, fixture)
+    else await verifyWorkbenchMotion(page, window, fixture)
     assert.deepEqual(errors, [])
   } finally {
     await app.close()
