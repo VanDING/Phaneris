@@ -55,7 +55,7 @@ function TaskRowState({ task }: { task: TaskProjectionView }) {
 
   return <span className="focus-state" data-state={status} data-tone={tone}>
     {hasNotificationIssue(task) ? t('residentAssistant.board.notificationIssue')
-      : t(CARD_STATES[status as keyof typeof CARD_STATES] ?? 'residentAssistant.tasks.stage.' + task.stage)}
+      : t(CARD_STATES[status as keyof typeof CARD_STATES] ?? `residentAssistant.tasks.stage.${task.stage}`)}
   </span>
 }
 
@@ -82,7 +82,7 @@ export function FocusBoard(props: BoardProps) {
   const dock = props.surface === 'dock'
   const taskId = dock ? (props.selection ? props.selection.taskId : localTaskId) : undefined
   const { page, deliverables, loading, error, connected, refresh, detail } =
-    useAssistantTasks(props.workspaceId, { taskId, includeDeliverables: true })
+    useAssistantTasks(props.workspaceId, taskId)
   const tasks = detail && !page.items.some(item => item.task.id === detail.task.id) ? [...page.items, detail] : page.items
   const active = tasks.filter(item => taskGroup(item) !== 'settled')
   const ordered = [...new Set([

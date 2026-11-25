@@ -17,7 +17,7 @@ import noDirectPlatformCheck from './eslint-rules/no-direct-platform-check.cjs'
 import noHardcodedPathSeparator from './eslint-rules/no-hardcoded-path-separator.cjs'
 import noDirectFileOpen from './eslint-rules/no-direct-file-open.cjs'
 import noInlineSourceAuthCheck from './eslint-rules/no-inline-source-auth-check.cjs'
-import noHardcodedZIndex from './eslint-rules/no-hardcoded-z-index.cjs'
+import noHardcodedZIndex from '../../scripts/eslint-rules/no-hardcoded-z-index.cjs'
 import noNonstandardShadows from '../../scripts/eslint-rules/no-nonstandard-shadows.cjs'
 import noTransitionAll from '../../scripts/eslint-rules/no-transition-all.cjs'
 
@@ -185,7 +185,6 @@ export default [
       'src/renderer/components/ui/sortable-list.tsx',
       'src/main/browser-pane-manager.ts',
       'src/shared/browser-live-fx.ts',
-      'src/renderer/components/KeyboardShortcutsDialog.tsx',
       'src/renderer/playground/**/*.{ts,tsx}',
     ],
     rules: {

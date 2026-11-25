@@ -781,7 +781,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 417,
+          "line": 183,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -800,7 +800,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 426,
+          "line": 192,
           "args": [
             "dataUrl: string"
           ],
@@ -1694,15 +1694,6 @@
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
         {
-          "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 201,
-          "args": [
-            "...args: unknown[]"
-          ],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
-        {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
           "line": 277,
           "args": [
@@ -2289,15 +2280,6 @@
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
         {
-          "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 108,
-          "args": [
-            "dirPath: string"
-          ],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
-        {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
           "line": 190,
           "args": [
@@ -2319,13 +2301,6 @@
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
         {
-          "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 174,
-          "args": [],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
-        {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
           "line": 250,
           "args": [],
@@ -2345,13 +2320,6 @@
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
         {
-          "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 123,
-          "args": [],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
-        {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
           "line": 199,
           "args": [],
@@ -2370,15 +2338,6 @@
       "resultContract": "unknown transport extension; narrowed by existing typed client facade or handler consumer",
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
-        {
-          "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 189,
-          "args": [
-            "bashPath: string"
-          ],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
         {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
           "line": 265,
@@ -2838,7 +2797,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 376,
+          "line": 142,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -2857,7 +2816,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 370,
+          "line": 136,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -2887,7 +2846,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 316,
+          "line": 82,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -2906,7 +2865,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 310,
+          "line": 76,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -2936,7 +2895,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 302,
+          "line": 68,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -2966,7 +2925,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 382,
+          "line": 148,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -2985,7 +2944,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 298,
+          "line": 64,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -3004,7 +2963,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 364,
+          "line": 130,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -3023,7 +2982,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 388,
+          "line": 154,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -3042,7 +3001,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 352,
+          "line": 118,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -3083,7 +3042,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 358,
+          "line": 124,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -3102,7 +3061,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 328,
+          "line": 94,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -3121,7 +3080,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 337,
+          "line": 103,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -3140,7 +3099,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 346,
+          "line": 112,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -4004,7 +3963,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 400,
+          "line": 166,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -4034,7 +3993,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 405,
+          "line": 171,
           "args": [
             "enabled: boolean"
           ],
@@ -4055,7 +4014,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 395,
+          "line": 161,
           "args": [
             "title: string",
             "body: string",
@@ -4183,13 +4142,6 @@
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
         {
-          "file": "apps/electron/src/main/onboarding.ts",
-          "line": 159,
-          "args": [],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
-        {
           "file": "packages/server-core/src/handlers/rpc/onboarding.ts",
           "line": 167,
           "args": [],
@@ -4209,13 +4161,6 @@
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
         {
-          "file": "apps/electron/src/main/onboarding.ts",
-          "line": 166,
-          "args": [],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
-        {
           "file": "packages/server-core/src/handlers/rpc/onboarding.ts",
           "line": 173,
           "args": [],
@@ -4234,16 +4179,6 @@
       "resultContract": "unknown transport extension; narrowed by existing typed client facade or handler consumer",
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
-        {
-          "file": "apps/electron/src/main/onboarding.ts",
-          "line": 112,
-          "args": [
-            "authorizationCode: string",
-            "connectionSlug: string"
-          ],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
         {
           "file": "packages/server-core/src/handlers/rpc/onboarding.ts",
           "line": 114,
@@ -4267,13 +4202,6 @@
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
         {
-          "file": "apps/electron/src/main/onboarding.ts",
-          "line": 34,
-          "args": [],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
-        {
           "file": "packages/server-core/src/handlers/rpc/onboarding.ts",
           "line": 34,
           "args": [],
@@ -4292,13 +4220,6 @@
       "resultContract": "unknown transport extension; narrowed by existing typed client facade or handler consumer",
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
-        {
-          "file": "apps/electron/src/main/onboarding.ts",
-          "line": 154,
-          "args": [],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
         {
           "file": "packages/server-core/src/handlers/rpc/onboarding.ts",
           "line": 162,
@@ -4319,13 +4240,6 @@
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
         {
-          "file": "apps/electron/src/main/onboarding.ts",
-          "line": 96,
-          "args": [],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
-        {
           "file": "packages/server-core/src/handlers/rpc/onboarding.ts",
           "line": 98,
           "args": [],
@@ -4344,16 +4258,6 @@
       "resultContract": "unknown transport extension; narrowed by existing typed client facade or handler consumer",
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
-        {
-          "file": "apps/electron/src/main/onboarding.ts",
-          "line": 69,
-          "args": [
-            "mcpUrl: string",
-            "callbackPort?: number"
-          ],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
         {
           "file": "packages/server-core/src/handlers/rpc/onboarding.ts",
           "line": 71,
@@ -4376,16 +4280,6 @@
       "resultContract": "unknown transport extension; narrowed by existing typed client facade or handler consumer",
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
-        {
-          "file": "apps/electron/src/main/onboarding.ts",
-          "line": 52,
-          "args": [
-            "mcpUrl: string",
-            "accessToken?: string"
-          ],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
         {
           "file": "packages/server-core/src/handlers/rpc/onboarding.ts",
           "line": 54,
@@ -5429,13 +5323,6 @@
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
         {
-          "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 97,
-          "args": [],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
-        {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
           "line": 179,
           "args": [],
@@ -5454,13 +5341,6 @@
       "resultContract": "unknown transport extension; narrowed by existing typed client facade or handler consumer",
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
-        {
-          "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 102,
-          "args": [],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
         {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
           "line": 184,
@@ -7091,15 +6971,6 @@
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
         {
-          "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 237,
-          "args": [
-            "path: string"
-          ],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
-        {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
           "line": 333,
           "args": [
@@ -7121,15 +6992,6 @@
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
         {
-          "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 206,
-          "args": [
-            "url: string"
-          ],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
-        {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
           "line": 282,
           "args": [
@@ -7150,15 +7012,6 @@
       "resultContract": "unknown transport extension; narrowed by existing typed client facade or handler consumer",
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
-        {
-          "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 252,
-          "args": [
-            "path: string"
-          ],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
         {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
           "line": 349,
@@ -7518,13 +7371,6 @@
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
         {
-          "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 87,
-          "args": [],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
-        {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
           "line": 169,
           "args": [],
@@ -7544,13 +7390,6 @@
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
         {
-          "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 92,
-          "args": [],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
-        {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
           "line": 174,
           "args": [],
@@ -7569,13 +7408,6 @@
       "resultContract": "{ node: string; chrome?: string; electron?: string }",
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
-        {
-          "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 78,
-          "args": [],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
         {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
           "line": 160,
@@ -8152,13 +7984,6 @@
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
         {
-          "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 73,
-          "args": [],
-          "result": "inferred by TypeScript; see handler return",
-          "owner": "authenticated host or handler-specific policy"
-        },
-        {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
           "line": 155,
           "args": [],
@@ -8483,7 +8308,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 272,
+          "line": 38,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -8502,7 +8327,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 287,
+          "line": 53,
           "args": [
             "version: string"
           ],
@@ -8534,7 +8359,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 292,
+          "line": 58,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -8553,7 +8378,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 277,
+          "line": 43,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -8572,7 +8397,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 282,
+          "line": 48,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -8713,7 +8538,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/handlers/system.ts",
-          "line": 431,
+          "line": 197,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"

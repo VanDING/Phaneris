@@ -32,7 +32,6 @@ interface MessageBubbleProps {
   compactMode?: boolean
   /** Retry the exact input associated with this row. */
   onRetry?: () => void
-  onReconcileModel?: (message: Message) => void
 }
 
 export function MessageBubble({
@@ -44,7 +43,6 @@ export function MessageBubble({
   onPopOut,
   compactMode,
   onRetry,
-  onReconcileModel,
 }: MessageBubbleProps) {
   const { t } = useTranslation()
 
@@ -178,14 +176,6 @@ export function MessageBubble({
             Warning
           </div>
           <p className="text-body text-info">{message.content}</p>
-          {onReconcileModel && message.durableOperationId && (
-            <button
-              className="craft-control mt-2 rounded border border-info/30 px-2 py-1 text-meta text-info hover:border-info/60"
-              onClick={() => onReconcileModel(message)}
-            >
-              {t('recovery.model.review')}
-            </button>
-          )}
         </div>
       </div>
     )

@@ -444,9 +444,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   })
 
   // Background tasks management
-  const { tasks: backgroundTasks, killTask } = useBackgroundTasks({
-    sessionId: session?.id ?? ''
-  })
+  const { tasks: backgroundTasks, killTask } = useBackgroundTasks(session?.id ?? '')
 
   // TurnCard expansion state — persisted to localStorage across session switches
   const {
@@ -1876,7 +1874,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
             tasks={backgroundTasks}
             sessionId={session.id}
             sessionFolderPath={sessionFolderPath}
-            onKillTask={(taskId) => killTask(taskId, backgroundTasks.find(t => t.id === taskId)?.type === 'shell' ? 'shell' : 'agent')}
+            onKillTask={killTask}
             onInsertMessage={onInputChange}
             sessionLabels={session.labels}
             labels={labels}

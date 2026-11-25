@@ -94,9 +94,8 @@
       }
     },
     "focusRingSuppressed": {
-      "count": 2,
+      "count": 1,
       "files": {
-        "apps/electron/src/renderer/components/ui/gradient-resize-handle.tsx": 1,
         "packages/ui/src/components/ui/BrowserControls.tsx": 1
       }
     },
@@ -105,7 +104,7 @@
       "files": {}
     },
     "handRolledCenterStack": {
-      "count": 21,
+      "count": 18,
       "files": {
         "apps/electron/src/renderer/App.tsx": 1,
         "apps/electron/src/renderer/main.tsx": 1,
@@ -113,7 +112,6 @@
         "apps/electron/src/renderer/components/pages/PageView.tsx": 1,
         "apps/electron/src/renderer/components/onboarding/CredentialsStep.tsx": 1,
         "apps/electron/src/renderer/components/info/Info_Page.tsx": 1,
-        "apps/electron/src/renderer/components/files/FileViewer.tsx": 3,
         "apps/electron/src/renderer/components/content-panels/FilePreviewContent.tsx": 1,
         "apps/electron/src/renderer/components/chat/NewSessionLanding.tsx": 1,
         "apps/electron/src/renderer/components/automations/AutomationsListPanel.tsx": 1,

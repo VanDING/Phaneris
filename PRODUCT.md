@@ -58,20 +58,16 @@ Workspace
 
 ## Core flows
 
-A workspace opens its resident assistant by default. Its dedicated centered brand entry navigates to the same conversation page used
-by ordinary sessions; the original logo keeps its app menu. More opens a non-modal,
-resizable overview with Current, Deliverables and History views. Current surfaces
-pending requests and unfinished assignments; history is searched and paged on demand.
-Task details load only when opened. Deliverables require an explicit Worker manifest,
-Host ownership/version checks and assistant review; process files remain in task details.
-Users can reversibly remove reviewed files from Deliverables or restore them through
-task details. This changes presentation for that file version and preserves the file,
-its history and the original task outcome.
-File previews open the reviewed immutable revision. Messaging has a compact management
-entry; platforms appear in the connection picker. It stays open while using the
-assistant and hides when leaving that page; reopening restores workspace-local
-presentation. Existing channel setup and file preview surfaces are reused. A new
-model context keeps the same assistant identity and complete timeline.
+A workspace opens its resident assistant by default. The titlebar entry opens the
+assistant conversation. Its preview shows current activity and can open a task
+in the workspace's task board. The conversation header also opens the board.
+Task cards show progress, requirements and worker controls. The same board
+appears as an overlay on narrow screens.
+
+Workers declare outputs, the host checks ownership and revision, and the assistant
+reviews deliverables. Selecting a file on the board opens its recorded revision.
+Session menus and Messaging settings handle channel connections. Starting a new
+model context preserves the assistant's identity and conversation history.
 
 1. **Start a session.** Pick a workspace, then start from the sidebar, the
    landing screen, or a project. The composer accepts text, attachments, `@`

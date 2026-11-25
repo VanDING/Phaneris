@@ -28,7 +28,6 @@ interface LarkConnectDialogProps {
   onOpenChange: (open: boolean) => void
   /** When true, treat the flow as "replace existing credentials". */
   reconfigure?: boolean
-  onSaved?: () => void
 }
 
 type TestResult =
@@ -43,7 +42,6 @@ export function LarkConnectDialog({
   open,
   onOpenChange,
   reconfigure = false,
-  onSaved,
 }: LarkConnectDialogProps) {
   const { t } = useTranslation()
   const [appId, setAppId] = React.useState('')
@@ -93,7 +91,6 @@ export function LarkConnectDialog({
         domain,
       })
       toast.success(t('settings.messaging.lark.saved'))
-      onSaved?.()
       onOpenChange(false)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('settings.messaging.lark.saveFailed'))

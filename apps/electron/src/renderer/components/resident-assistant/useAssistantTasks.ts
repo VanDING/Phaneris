@@ -1,19 +1,14 @@
 import * as React from 'react'
 import type { TaskPageView, TaskProjectionView } from '@phaneris/session-tools-core/task-delegation-contracts'
-import type { AssistantWorkPage } from '@phaneris/session-tools-core/delegation-contracts'
 import type { TaskDeliverable } from '@phaneris/session-tools-core/task-result-contracts'
 import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
 
 const emptyPage: TaskPageView = { observedAt: 0, items: [], counts: {}, total: 0 }
 
-export function useAssistantTasks(workspaceId: string, { taskId, includeDeliverables = true }: {
-  taskId?: string; includeDeliverables?: boolean
-} = {}) {
+export function useAssistantTasks(workspaceId: string, taskId?: string) {
   const [page, setPage] = React.useState(emptyPage)
   const [detail, setDetail] = React.useState<TaskProjectionView>()
-  const [scheduling, setScheduling] = React.useState<AssistantWorkPage['scheduling']>()
   const [deliverables, setDeliverables] = React.useState<TaskDeliverable[]>([])
-  const [updatedAt, setUpdatedAt] = React.useState<number>()
   const [error, setError] = React.useState<string>()
   const [loading, setLoading] = React.useState(true)
   const generation = React.useRef(0)
@@ -30,19 +25,16 @@ export function useAssistantTasks(workspaceId: string, { taskId, includeDelivera
     const token = ++generation.current
     inFlight.current = true
     setLoading(true)
-    const [tasks, work, files] = await Promise.allSettled([
+    const [tasks, files] = await Promise.allSettled([
       window.electronAPI.getAssistantTasks(workspaceId, { limit: 50 }),
-      window.electronAPI.getAssistantWork(workspaceId, { view: 'current', limit: 1 }),
-      includeDeliverables ? window.electronAPI.getAssistantWork(workspaceId, { view: 'deliverables', limit: 20 }) : undefined,
+      window.electronAPI.getAssistantWork(workspaceId, { view: 'deliverables', limit: 20 }),
     ])
     if (token !== generation.current) return
     if (tasks.status === 'fulfilled') {
       setPage(tasks.value)
-      setUpdatedAt(Date.now())
       setError(undefined)
     } else setError(String(tasks.reason))
-    if (work.status === 'fulfilled') setScheduling(work.value.scheduling)
-    if (files.status === 'fulfilled' && files.value) setDeliverables(files.value.deliverables ?? [])
+    if (files.status === 'fulfilled') setDeliverables(files.value.deliverables ?? [])
 
     // A task opened from the peek may have fallen outside the recent page.
     if (taskId && (tasks.status !== 'fulfilled' || !tasks.value.items.some(item => item.task.id === taskId))) {
@@ -53,7 +45,7 @@ export function useAssistantTasks(workspaceId: string, { taskId, includeDelivera
     } else setDetail(undefined)
     inFlight.current = false
     setLoading(false)
-  }, [workspaceId, connected, includeDeliverables, taskId])
+  }, [workspaceId, connected, taskId])
 
   React.useEffect(() => {
     void refresh()
@@ -69,5 +61,5 @@ export function useAssistantTasks(workspaceId: string, { taskId, includeDelivera
     }
   }, [workspaceId, refresh, invalidate])
 
-  return { page, detail: detail?.task.id === taskId ? detail : undefined, scheduling, deliverables, error, loading, updatedAt, connected, refresh }
+  return { page, detail: detail?.task.id === taskId ? detail : undefined, deliverables, error, loading, connected, refresh }
 }

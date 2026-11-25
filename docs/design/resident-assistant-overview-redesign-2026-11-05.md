@@ -2,6 +2,8 @@
 
 Status: implemented — 2026-11-06 完成代码及本机隔离验收；真实 Host 的成果审阅/纠正 7 场景、桌面界面 32 场景通过，包含分页、版本预览与移出/恢复。最终证据及未验证范围见[实施记录](../process/resident-assistant-native-rollout-2026-11-05.md)。真实运行数据未迁移。
 
+2026-11-25 更新：旧任务历史和工作归档界面已退役。现行任务与交付物入口见[产品说明](../../PRODUCT.md#core-flows)。以下为当时的设计与验收记录。
+
 日期：2026-11-05。归属：[最终实施计划](../architecture/resident-assistant-permissions-memory-final-plan-2026-11-05.md)的 P1c，依赖 P1a 的任务/交付事实及 P1b 的查看能力。与[现场调度诊断](../verification/resident-assistant-dispatch-receipt-source-investigation-2026-11-05.md)互补，不以视觉调整掩盖执行问题。
 
 ## 1. 问题与目标
@@ -97,6 +99,6 @@ P1a 先修复任务、续作与交付事实。P1c 先冻结当前/历史/成果�
 
 ## 6. 实现依据
 
-- [面板数据读取](../../apps/electron/src/renderer/components/resident-assistant/useResidentPanel.ts)、[任务/产物展示](../../apps/electron/src/renderer/components/resident-assistant/ResidentWorkPanel.tsx)、[面板容器](../../apps/electron/src/renderer/components/resident-assistant/ResidentAssistantControls.tsx)
+- [面板数据读取](https://github.com/VanDING/Phaneris/blob/b776ff4a2/apps/electron/src/renderer/components/resident-assistant/useResidentPanel.ts)、[任务/产物展示](https://github.com/VanDING/Phaneris/blob/b776ff4a2/apps/electron/src/renderer/components/resident-assistant/ResidentWorkPanel.tsx)、[面板容器](../../apps/electron/src/renderer/components/resident-assistant/ResidentAssistantControls.tsx)
 - [完成时文件登记](../../packages/server-core/src/resident-assistant/deliverables.ts)、[委派契约](../../packages/session-tools-core/src/delegation-contracts.ts)、[执行与后续活动投影](../../packages/server-core/src/resident-assistant/work-projection.ts)
 - [Artifact 类型](../../packages/shared/src/artifacts/types.ts)、[Artifact 存储](../../packages/shared/src/artifacts/storage.ts)、[产品语义](../../PRODUCT.md)、[现有设计体系](../../DESIGN.md)

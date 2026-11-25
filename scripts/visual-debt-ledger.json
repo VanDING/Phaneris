@@ -544,26 +544,6 @@
       "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
     },
     {
-      "file": "apps/electron/src/renderer/components/ui/gradient-resize-handle.tsx",
-      "rule": "jsx-a11y/no-static-element-interactions",
-      "message": "Avoid non-native interactive elements. If using native HTML is not possible, add an appropriate role and support for tabbing, mouse, keyboard, and touch inputs to an interactive content element.",
-      "fingerprint": "8ab390b269d85780b09a61ee99ae4b748be6c51b28cd88160fdeb495e9a3ea4f",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing interaction markup; some controls delegate semantics to Radix, keyboard focus scopes or composite rows. Preserve the exact node until its keyboard/assistive-technology behavior is verified.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/ui/horizontal-resize-handle.tsx",
-      "rule": "jsx-a11y/no-static-element-interactions",
-      "message": "Avoid non-native interactive elements. If using native HTML is not possible, add an appropriate role and support for tabbing, mouse, keyboard, and touch inputs to an interactive content element.",
-      "fingerprint": "12fa71e76f1f3c2a507970406c4c436e88540eb4ba965a1cda34f565c3147424",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing interaction markup; some controls delegate semantics to Radix, keyboard focus scopes or composite rows. Preserve the exact node until its keyboard/assistive-technology behavior is verified.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
       "file": "apps/electron/src/renderer/components/ui/inline-color-picker-row.tsx",
       "rule": "theme-contracts/roles",
       "message": "control",
@@ -1661,36 +1641,6 @@
       "count": 1,
       "owner": "Electron / feature owner",
       "reason": "Existing native target uses component/wrapper styling. Its role cannot be established statically; migrate this exact target with keyboard and coarse-pointer E2E.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/playground/registry/label-badges.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "literal",
-      "fingerprint": "916a96b90c3037dc1394e17ea35b417a53c107bd2deeceac22bbfd0f52b519b5",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component type/shape or owned drawing/color primitive. Geometry and content identity are preserved; new literals require an explicit reviewed entry.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/playground/registry/label-badges.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "literal",
-      "fingerprint": "62d1ab345b345154fe1f8eb40a96d40bf6de33c3a8c3baccf5dc9f6dee20f54e",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component type/shape or owned drawing/color primitive. Geometry and content identity are preserved; new literals require an explicit reviewed entry.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/playground/registry/label-badges.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "literal",
-      "fingerprint": "79dee699007aa855280cb9a52fb33feb9c9c7d8033493e918d2193fe38a16e1d",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component type/shape or owned drawing/color primitive. Geometry and content identity are preserved; new literals require an explicit reviewed entry.",
       "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
     },
     {
@@ -3084,16 +3034,6 @@
       "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
     },
     {
-      "file": "apps/electron/src/renderer/components/KeyboardShortcutsDialog.tsx",
-      "rule": "theme-contracts/shadows",
-      "message": "disallowedClass",
-      "fingerprint": "3f08eabf91e4a830fbf50aa810076dab9a4e54ab4fdb1415e6c9e963574964ae",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing interaction markup; some controls delegate semantics to Radix, keyboard focus scopes or composite rows. Preserve the exact node until its keyboard/assistive-technology behavior is verified.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
       "file": "apps/electron/src/renderer/components/preview/TableOfContents.tsx",
       "rule": "theme-contracts/roles",
       "message": "control",
@@ -3298,16 +3238,6 @@
       "rule": "theme-contracts/roles",
       "message": "control",
       "fingerprint": "0a44b386acf160e7114d78c737a1c15ba635fe7038c94e22f615c139a4ceb7d0",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/ui/mention-badge.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "160f76ef1bb1ecbe98d6e4d6378477cdd0e8a8b6223557862d96f9e76bef2e4e",
       "count": 1,
       "owner": "Electron / feature owner",
       "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",

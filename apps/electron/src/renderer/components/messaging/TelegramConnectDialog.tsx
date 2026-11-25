@@ -31,7 +31,6 @@ interface TelegramConnectDialogProps {
   onOpenChange: (open: boolean) => void
   /** When true, treat the flow as "replace existing token" (used from Reconfigure menu item). */
   reconfigure?: boolean
-  onSaved?: () => void
 }
 
 type TestResult =
@@ -44,7 +43,6 @@ export function TelegramConnectDialog({
   open,
   onOpenChange,
   reconfigure = false,
-  onSaved,
 }: TelegramConnectDialogProps) {
   const { t } = useTranslation()
   const [token, setToken] = React.useState('')
@@ -87,7 +85,6 @@ export function TelegramConnectDialog({
     try {
       await window.electronAPI.saveTelegramToken(trimmed)
       toast.success(t('settings.messaging.telegram.saved'))
-      onSaved?.()
       onOpenChange(false)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('settings.messaging.telegram.saveFailed'))
