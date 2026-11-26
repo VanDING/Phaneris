@@ -17,6 +17,8 @@ function terms(text: string): string[] {
 
 /** Uses the SDK active-set API so loading remains recorded in its canonical transcript. */
 export function createPhanerisToolSearch(tools: Catalog, availability: (name: string) => { status: string; reason?: string } | undefined = () => undefined): ToolDefinition<typeof schema> {
+  type Document = { parametersJson: string; description: string; namespace: string; text: string; words: Set<string> };
+  let documents = new Map<string, Document>();
   return {
     name: 'tool_search', label: 'Find tools', parameters: schema,
     description: 'Find connected tools by purpose, exact name or namespace, including Chinese queries. An empty query lists a directory. Reports already available matches separately from newly loaded tools. Missing connections must be enabled/authenticated before their tools can appear. Loading does not grant permission.',
@@ -31,15 +33,27 @@ export function createPhanerisToolSearch(tools: Catalog, availability: (name: st
       const names = normalized ? catalog.filter(tool => tool.name.normalize('NFKC').toLowerCase() === normalized) : [];
       const exact = names.find(tool => tool.name === query.trim()) ?? (names.length === 1 ? names[0] : undefined);
       const queryTerms = exact || !normalized ? [] : terms(query);
+      // The SDK returns fresh ToolInfo wrappers around registered definitions.
+      // Reuse their searchable fields, but read exposure, order and availability live.
+      const nextDocuments = new Map<string, Document>();
       const ranked = exact ? [{ tool: exact }] : candidates.map((tool, index) => {
         if (!normalized) return { tool, score: 1, index };
-        const text = `${tool.name} ${tool.description} ${JSON.stringify(tool.parameters)} ${tool.namespace?.name ?? ''} ${tool.namespace?.description ?? ''} ${tool.namespace?.aliases?.join(' ') ?? ''}`.normalize('NFKC').toLowerCase();
-        const documentTerms = new Set(terms(text));
+        const namespace = `${tool.namespace?.name ?? ''} ${tool.namespace?.description ?? ''} ${tool.namespace?.aliases?.join(' ') ?? ''}`;
+        // Extensions can edit a registered schema in place between queries.
+        const parametersJson = JSON.stringify(tool.parameters);
+        let document = documents.get(tool.name);
+        if (!document || document.parametersJson !== parametersJson || document.description !== tool.description || document.namespace !== namespace) {
+          const text = `${tool.name} ${tool.description} ${parametersJson} ${namespace}`.normalize('NFKC').toLowerCase();
+          document = { parametersJson, description: tool.description, namespace, text, words: new Set(terms(text)) };
+        }
+        nextDocuments.set(tool.name, document);
+        const { text, words } = document;
         const score = (tool.name.toLowerCase().endsWith(`__${normalized}`) ? 100 : 0)
           + (tool.namespace?.name.toLowerCase().split(':').at(-1) === normalized || tool.namespace?.aliases?.some(alias => alias.toLowerCase() === normalized) ? 50 : 0)
-          + (text.includes(normalized) ? 10 : 0) + queryTerms.filter(term => documentTerms.has(term)).length;
+          + (text.includes(normalized) ? 10 : 0) + queryTerms.filter(term => words.has(term)).length;
         return { tool, score, index };
       }).filter(match => match.score > 0).sort((a, b) => b.score - a.score || a.index - b.index);
+      if (normalized && !exact) documents = nextDocuments;
       const matches = ranked.slice(offset, offset + limit).map(({ tool }) => ({ name: tool.name,
         description: tool.description.split(/\r?\n/)[0], namespace: tool.namespace?.name,
         parameters: normalized ? tool.parameters : undefined,

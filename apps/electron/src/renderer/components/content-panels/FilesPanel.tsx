@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { FolderTree, Search } from 'lucide-react'
 import { Spinner } from '@phaneris/ui'
-import type { StoredAttachment } from '../../../shared/types'
+import type { Session, StoredAttachment } from '../../../shared/types'
 import { Input } from '@/components/ui/input'
 import { SegmentedTabs } from '@/components/ui/segmented-tabs'
 import { PanelEmptyState } from './PanelEmptyState'
@@ -44,8 +44,6 @@ export function FilesPanel({ sessionId }: { sessionId?: string }) {
   const [view, setView] = useAtom(filesPanelViewAtom)
   const [query, setQuery] = useState('')
   const [loadError, setLoadError] = useState(false)
-  const [netChanges, setNetChanges] = useState<{ sessionId: string; result: SessionFileNetChanges | 'unavailable' }>()
-  const { onOpenFile, workspaces } = useAppShellContext()
   const focusRequest = useAtomValue(filesPanelFocusRequestAtom)
   const setFilesFocusRequest = useSetAtom(filesPanelFocusRequestAtom)
   // Stable item identity: the shared tab strip derives its roving ids from it.
@@ -59,18 +57,6 @@ export function FilesPanel({ sessionId }: { sessionId?: string }) {
   // A restored session starts with an empty message list, so ask for them
   // rather than rendering an attachment-less tree until something else loads.
   const needsMessages = view === 'changed' || (view === 'browse' && (session?.messages?.length ?? 0) === 0)
-  const activities = useSessionActivities(session)
-  const changes = useMemo(() => collectFileChangesFromActivities(activities), [activities])
-  const lastToolMessageId = session?.messages?.findLast(message => message.role === 'tool')?.id
-  const isProcessing = session?.isProcessing
-  const attachments = useMemo(() => {
-    const seen = new Set<string>()
-    return (session?.messages ?? []).flatMap(message => message.attachments ?? []).filter(attachment => {
-      if (seen.has(attachment.id)) return false
-      seen.add(attachment.id)
-      return true
-    })
-  }, [session]) as StoredAttachment[]
 
   useEffect(() => {
     if (focusRequest?.sessionId !== activeSessionId) return
@@ -87,18 +73,6 @@ export function FilesPanel({ sessionId }: { sessionId?: string }) {
     })
     return () => { cancelled = true }
   }, [activeSessionId, ensureMessagesLoaded, needsMessages])
-
-  useEffect(() => {
-    if (!activeSessionId || view !== 'changed' || !messagesLoaded) return
-    let cancelled = false
-    setNetChanges(undefined)
-    void window.electronAPI.getFileNetChanges(activeSessionId).then(result => {
-      if (!cancelled) setNetChanges({ sessionId: activeSessionId, result })
-    }).catch(() => {
-      if (!cancelled) setNetChanges({ sessionId: activeSessionId, result: 'unavailable' })
-    })
-    return () => { cancelled = true }
-  }, [activeSessionId, view, messagesLoaded, lastToolMessageId, isProcessing])
 
   if (!activeSessionId) {
     return <PanelEmptyState title={t('contentPanel.noActiveSession')} icon={<FolderTree className="h-6 w-6" />} />
@@ -146,22 +120,52 @@ export function FilesPanel({ sessionId }: { sessionId?: string }) {
         {view === 'browse' && (
           <div className="flex h-full min-h-0 flex-col">
             <div className="min-h-0 flex-1 overflow-y-auto bg-foreground/[0.02] pt-1">
-              <BrowseTree
-                sessionId={activeSessionId}
-                workingDirectory={workingDirectory}
-                attachments={attachments}
-                filterQuery={query}
-                onOpenFile={(path) => onOpenFile(path, activeSessionId)}
-              />
+              <SessionBrowse sessionId={activeSessionId} session={session} workingDirectory={workingDirectory} query={query} />
             </div>
           </div>
         )}
 
         {view === 'artifacts' && <ArtifactsPanel sessionId={activeSessionId} />}
 
-        {view === 'changed' && messagesLoaded && <ChangedFilesView key={activeSessionId} sessionId={activeSessionId} changes={changes}
-          netChanges={netChanges?.sessionId === activeSessionId ? netChanges.result : undefined} />}
+        {view === 'changed' && messagesLoaded && <SessionChanges key={activeSessionId} sessionId={activeSessionId} session={session} />}
       </div>
     </div>
   )
+}
+
+function SessionChanges({ sessionId, session }: { sessionId: string; session: Session | null }) {
+  const [netChanges, setNetChanges] = useState<SessionFileNetChanges | 'unavailable'>()
+  const activities = useSessionActivities(session)
+  const changes = useMemo(() => collectFileChangesFromActivities(activities), [activities])
+  const lastToolMessageId = session?.messages?.findLast(message => message.role === 'tool')?.id
+  const isProcessing = session?.isProcessing
+  useEffect(() => {
+    let cancelled = false
+    setNetChanges(undefined)
+    void window.electronAPI.getFileNetChanges(sessionId).then(result => {
+      if (!cancelled) setNetChanges(result)
+    }).catch(() => {
+      if (!cancelled) setNetChanges('unavailable')
+    })
+    return () => { cancelled = true }
+  }, [sessionId, lastToolMessageId, isProcessing])
+
+  return <ChangedFilesView sessionId={sessionId} changes={changes} netChanges={netChanges} />
+}
+
+function SessionBrowse({ sessionId, session, workingDirectory, query }: {
+  sessionId: string; session: Session | null; workingDirectory?: string; query: string
+}) {
+  const { onOpenFile } = useAppShellContext()
+  const messages = session?.messages
+  const attachments = useMemo(() => {
+    const seen = new Set<string>()
+    return (messages ?? []).flatMap(message => message.attachments ?? []).filter(attachment => {
+      if (seen.has(attachment.id)) return false
+      seen.add(attachment.id)
+      return true
+    })
+  }, [messages]) as StoredAttachment[]
+  return <BrowseTree sessionId={sessionId} workingDirectory={workingDirectory} attachments={attachments}
+    filterQuery={query} onOpenFile={path => onOpenFile(path, sessionId)} />
 }

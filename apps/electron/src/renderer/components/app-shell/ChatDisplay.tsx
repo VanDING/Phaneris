@@ -24,7 +24,7 @@ import { workbenchStateAtom } from '@/atoms/workbench'
 
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
-import { observeChatScrollAnchor } from '@/lib/chat-scroll-anchor'
+import { isChatAtBottom, observeChatScrollAnchor } from '@/lib/chat-scroll-anchor'
 import { contextBadgeUsage } from '@/lib/context-usage'
 import { Markdown, CollapsibleMarkdownProvider, StreamingMarkdown, type RenderMode } from "@/components/markdown"
 import { ContentSwap } from "@/components/ui/content-swap"
@@ -399,7 +399,10 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const prevSessionIdRef = React.useRef<string | null>(null)
   // Reverse pagination: show last N turns initially, load more on scroll up
   const TURNS_PER_PAGE = 20
-  const [visibleTurnCount, setVisibleTurnCount] = React.useState(TURNS_PER_PAGE)
+  // A null end follows the live tail. Explicit jumps open a page around the
+  // target; manual scrolling can extend it in either direction without gaps.
+  const [historyWindow, setHistoryWindow] = useState<{ sessionId?: string; start: number; end: number | null } | null>(null)
+  const searchOrigin = React.useRef<{ sessionId?: string; window: typeof historyWindow; top: number; following: boolean; anchor?: string; offset: number } | null>(null)
   // Sticky-bottom: When true, auto-scroll on content changes. Toggled by user scroll behavior.
   const isStickToBottomRef = React.useRef(true)
   // Mirror isFocusedPanel into a ref so the ResizeObserver closure reads the latest value
@@ -587,26 +590,53 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     return matches
   }, [searchQuery, allTurns, countOccurrences])
 
-  // Auto-expand pagination when search is active to show all matching turns
-  // This ensures match count is stable and all matches are highlightable from the start
-  useEffect(() => {
-    if (!isSearchActive || matchingOccurrences.length === 0) return
+  const windowForSession = historyWindow?.sessionId === session?.id ? historyWindow : null
+  const endIndex = Math.min(windowForSession?.end ?? allTurns.length, allTurns.length)
+  const startIndex = Math.min(endIndex, windowForSession?.start ?? Math.max(0, endIndex - TURNS_PER_PAGE))
+  const revealTurn = useCallback((index: number) => {
+    if (index >= startIndex && index < endIndex && endIndex - startIndex <= 2 * TURNS_PER_PAGE) return false
+    const end = Math.min(allTurns.length, Math.max(TURNS_PER_PAGE, index + TURNS_PER_PAGE / 2))
+    setHistoryWindow({ sessionId: session?.id, start: Math.max(0, end - TURNS_PER_PAGE), end: end === allTurns.length ? null : end })
+    return true
+  }, [startIndex, endIndex, allTurns.length, session?.id])
 
-    // Find the earliest matching turn index (reduce to avoid RangeError on large arrays)
-    const earliestMatchTurnIndex = matchingOccurrences.reduce(
-      (min, m) => m.turnIndex < min ? m.turnIndex : min,
-      matchingOccurrences[0]!.turnIndex
-    )
-    const totalTurns = allTurns.length
-
-    // Calculate how many turns we need to show to include all matches
-    // totalTurns - visibleTurnCount = startIndex, so we need visibleTurnCount = totalTurns - earliestMatchTurnIndex + buffer
-    const requiredVisibleCount = totalTurns - earliestMatchTurnIndex + 5 // +5 buffer for context
-
-    if (requiredVisibleCount > visibleTurnCount) {
-      setVisibleTurnCount(requiredVisibleCount)
+  const searchOpen = isSearchModeActive || isSearchActive
+  React.useLayoutEffect(() => {
+    const viewport = scrollViewportRef.current
+    if (!viewport) return
+    const origin = searchOrigin.current
+    if (searchOpen) {
+      if (origin && origin.sessionId === session?.id) return
+      const rect = viewport.getBoundingClientRect()
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+      const anchor = hit?.closest<HTMLElement>('[data-transcript-turn]')
+      searchOrigin.current = {
+        sessionId: session?.id, window: historyWindow, top: viewport.scrollTop,
+        following: isStickToBottomRef.current && isChatAtBottom(viewport),
+        anchor: anchor && viewport.contains(anchor) ? anchor.dataset.transcriptTurn : undefined,
+        offset: anchor ? anchor.getBoundingClientRect().top - rect.top : 0,
+      }
+      return
     }
-  }, [isSearchActive, matchingOccurrences, allTurns.length, visibleTurnCount])
+    if (!origin) return
+    if (origin.sessionId === session?.id && historyWindow !== origin.window) {
+      setHistoryWindow(origin.window)
+      return
+    }
+    searchOrigin.current = null
+    if (origin.sessionId !== session?.id) return
+    isStickToBottomRef.current = origin.following
+    viewport.scrollTop = origin.following ? viewport.scrollHeight : origin.top
+    // Offscreen turns regain estimated heights when remounted. Restore the
+    // visible turn's position after layout, even if the scrollbar offset changes.
+    const anchor = !origin.following && origin.anchor ? turnRefs.current.get(origin.anchor) : undefined
+    if (anchor) {
+      const align = () => { viewport.scrollTop += anchor.getBoundingClientRect().top - viewport.getBoundingClientRect().top - origin.offset }
+      align()
+      const frame = requestAnimationFrame(align)
+      return () => cancelAnimationFrame(frame)
+    }
+  }, [session?.id, searchOpen, historyWindow])
 
   // Extract unique turn IDs that have matches (for highlighting)
   const matchingTurnIds = useMemo(() => new Set(matchingOccurrences.map(m => m.turnId)), [matchingOccurrences])
@@ -635,14 +665,14 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     // Expanding history resizes the transcript. Relinquish bottom following
     // before the resize observer can move the viewport back to the latest turn.
     isStickToBottomRef.current = false
-    if (match.turnIndex < Math.max(0, totalTurnCountRef.current - visibleTurnCount)) return
+    if (revealTurn(match.turnIndex)) return
 
     const frame = requestAnimationFrame(() => {
       const viewport = scrollViewportRef.current
       const turn = turnRefs.current.get(match.turnId)
       if (!viewport || !turn || !viewport.contains(turn)) return
       const root = turn.querySelector('[data-search-root="response"]') ?? turn
-      const range = collectHighlightRanges(root, searchQuery, match.matchIndexInTurn + 1)[match.matchIndexInTurn]
+      const range = collectHighlightRanges(root, searchQuery, 1, match.matchIndexInTurn)[0]
       const target = range?.getBoundingClientRect() ?? turn.getBoundingClientRect()
       const bounds = viewport.getBoundingClientRect()
       if (target.top < bounds.top + 32 || target.bottom > bounds.bottom - 32) {
@@ -652,7 +682,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       shouldScrollToMatchRef.current = false
     })
     return () => cancelAnimationFrame(frame)
-  }, [validMatches, currentMatchIndex, isSearchActive, messagesLoading, searchQuery, session?.id, visibleTurnCount])
+  }, [validMatches, currentMatchIndex, isSearchActive, messagesLoading, searchQuery, session?.id, revealTurn])
 
   // ---------------------------------------------------------------------------
   // CSS Custom Highlight API — non-destructive text highlighting
@@ -662,51 +692,33 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // to find matches that span multiple DOM nodes (e.g. Shiki-split tokens).
   // ---------------------------------------------------------------------------
 
-  // Store computed ranges so the active-match effect can restyle without re-walking the DOM
-  const highlightRangesRef = React.useRef<Range[]>([])
-
-  // Effect 1: Collect ranges when search, session or pagination changes. The
-  // walk itself lives in transcript-highlights.ts so it can be exercised against
-  // a real DOM without mounting a transcript.
+  // DOM ranges are local to mounted turns; the match ordinal is global.
+  // Resolve the active range by (turn, occurrence) even when prior hits are offscreen.
+  const selectedMatch = validMatches[currentMatchIndex]
   useEffect(() => {
-    highlightRangesRef.current = []
     clearHighlightRanges()
-
-    if (!searchQuery.trim() || !isSearchActive || !getCSSHighlights()) return
-    if (matchingTurnIds.size === 0) return
-
-    const rafId = requestAnimationFrame(() => {
-      const allRanges: Range[] = []
-      turnRefs.current.forEach((container, turnKey) => {
-        if (allRanges.length >= MAX_HIGHLIGHT_RANGES) return
-        if (!matchingTurnIds.has(turnKey)) return
-        const searchRoot = container.querySelector('[data-search-root="response"]') || container
-        allRanges.push(...collectHighlightRanges(searchRoot, searchQuery, MAX_HIGHLIGHT_RANGES - allRanges.length))
-      })
-
-      highlightRangesRef.current = allRanges
-      if (allRanges.length === 0) {
-        console.warn('[search-highlight] 0 ranges from', matchingTurnIds.size, 'matching turns — possible turn ID mismatch')
-        return
+    if (!isSearchActive || !getCSSHighlights()) return
+    const frame = requestAnimationFrame(() => {
+      const ranges: Range[] = []
+      let activeRange: Range | undefined
+      for (const [key, container] of turnRefs.current) {
+        if (!matchingTurnIds.has(key)) continue
+        const root = container.querySelector('[data-search-root="response"]') ?? container
+        const local = collectHighlightRanges(root, searchQuery, MAX_HIGHLIGHT_RANGES - ranges.length)
+        ranges.push(...local)
+        if (selectedMatch?.turnId === key) {
+          const ordinal = selectedMatch.matchIndexInTurn
+          activeRange = local[ordinal] ?? collectHighlightRanges(root, searchQuery, 1, ordinal)[0]
+        }
       }
-      applyHighlightRanges(allRanges, -1)
+      if (activeRange && !ranges.includes(activeRange)) {
+        if (ranges.length === MAX_HIGHLIGHT_RANGES) ranges.pop()
+        ranges.push(activeRange)
+      }
+      applyHighlightRanges(ranges, activeRange ? ranges.indexOf(activeRange) : -1)
     })
-
-    return () => cancelAnimationFrame(rafId)
-  }, [searchQuery, isSearchActive, matchingTurnIds, session?.id, visibleTurnCount])
-
-  // CSS.highlights is document-global: a transcript that unmounts while a search
-  // is active would otherwise leave its ranges painted over whatever renders
-  // next. Unmount only — clearing here on every re-run would blank a frame.
-  useEffect(() => () => clearHighlightRanges(), [])
-
-  // Effect 2: Reshuffle the existing ranges between the passive and active
-  // registries when navigation moves — no DOM walk.
-  useEffect(() => {
-    const allRanges = highlightRangesRef.current
-    if (allRanges.length === 0) return
-    applyHighlightRanges(allRanges, currentMatchIndex)
-  }, [currentMatchIndex])
+    return () => { cancelAnimationFrame(frame); clearHighlightRanges() }
+  }, [searchQuery, isSearchActive, selectedMatch, matchingTurnIds, session?.id, startIndex, endIndex])
 
   // Navigate to next match (no looping - stops at last match). The policy lives in
   // search-navigation.ts so "it does not wrap" can be asserted without a transcript.
@@ -797,8 +809,6 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     openTriggeredPanel('files')
   }, [openTriggeredPanel, session?.id, setFilesPanelFocusRequest])
 
-  // Ref to track total turn count for scroll handler
-  const totalTurnCountRef = React.useRef(0)
 
   // Latest message metadata (for commit-time auto-scroll)
   const messageCount = session?.messages.length ?? 0
@@ -856,26 +866,16 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     if (!viewport) return
     const { scrollTop } = viewport
 
-    // Load more turns when scrolling near top (within 100px)
-    if (scrollTop < 100) {
-      setVisibleTurnCount(prev => {
-        // Check if there are more turns to load
-        const currentStartIndex = Math.max(0, totalTurnCountRef.current - prev)
-        if (currentStartIndex <= 0) return prev // Already showing all
-
-        // Remember scroll height before adding more items
-        const prevScrollHeight = viewport.scrollHeight
-
-        // Schedule scroll position adjustment after render
-        requestAnimationFrame(() => {
-          const newScrollHeight = viewport.scrollHeight
-          viewport.scrollTop = newScrollHeight - prevScrollHeight + scrollTop
-        })
-
-        return prev + TURNS_PER_PAGE
-      })
+    if (shouldScrollToMatchRef.current) return
+    if (scrollTop < 100 && startIndex > 0) {
+      const height = viewport.scrollHeight
+      setHistoryWindow({ sessionId: session?.id, start: Math.max(0, startIndex - TURNS_PER_PAGE), end: windowForSession?.end ?? null })
+      requestAnimationFrame(() => { viewport.scrollTop = viewport.scrollHeight - height + scrollTop })
+    } else if (endIndex < allTurns.length && viewport.scrollHeight - viewport.clientHeight - scrollTop < 100) {
+      const end = Math.min(allTurns.length, endIndex + TURNS_PER_PAGE)
+      setHistoryWindow({ sessionId: session?.id, start: startIndex, end: end === allTurns.length ? null : end })
     }
-  }, [])
+  }, [startIndex, endIndex, allTurns.length, session?.id, windowForSession?.end])
 
   // Set up scroll event listener
   React.useEffect(() => {
@@ -883,7 +883,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     if (!viewport) return
     viewport.addEventListener('scroll', handleScroll)
     return () => viewport.removeEventListener('scroll', handleScroll)
-  }, [handleScroll])
+  }, [handleScroll, messagesLoading])
 
   // Follow layout changes without overriding the user's reading position.
   // Initial scroll is handled by ScrollOnMount (useLayoutEffect, before paint)
@@ -904,7 +904,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     // On session switch: reset UI state (scroll handled by ScrollOnMount)
     if (isSessionSwitch) {
       isStickToBottomRef.current = !isSearchActive
-      setVisibleTurnCount(TURNS_PER_PAGE)
+      setHistoryWindow(null)
     }
 
     const content = viewport.firstElementChild
@@ -939,6 +939,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     if (lastMessageRole !== 'user') return
 
     // Sending a message should always re-stick to bottom.
+    setHistoryWindow(null)
+    searchOrigin.current = null
     isStickToBottomRef.current = true
 
     requestAnimationFrame(() => {
@@ -963,6 +965,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     // Force stick-to-bottom when user sends a message
     isStickToBottomRef.current = true
     if (await onSendMessage(normalizedMessage, attachments, skillSlugs, inputId) !== true) return false
+    setHistoryWindow(null)
+    searchOrigin.current = null
 
     // Persist sent marker on follow-up annotations so TurnCard can distinguish
     // sent vs pending follow-ups. If user edits a follow-up later, TurnCard
@@ -1121,12 +1125,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     return undefined
   }, [pendingPermission, pendingQuestion, pendingCredential])
 
-  // Keep ref in sync for scroll handler
-  totalTurnCountRef.current = allTurns.length
-
-  // Reverse pagination: only render last N turns for fast initial render
-  const startIndex = Math.max(0, allTurns.length - visibleTurnCount)
-  const turns = allTurns.slice(startIndex)
+  const turns = allTurns.slice(startIndex, endIndex)
+  const lastUserTurnIndex = allTurns.findLastIndex(turn => turn.type === 'user')
   const hasMoreAbove = startIndex > 0
 
   const assistantTurnIndexByMessageId = useMemo(() => {
@@ -1162,13 +1162,12 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       return true
     }
 
-    const requiredVisibleCount = allTurns.length - targetIndex
-    if (requiredVisibleCount > visibleTurnCount) setVisibleTurnCount(requiredVisibleCount)
+    revealTurn(targetIndex)
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (!reveal()) window.setTimeout(() => { void reveal() }, 80)
     }))
     setChatFocusRequest(null)
-  }, [allTurns, chatFocusRequest, session?.id, setChatFocusRequest, visibleTurnCount, scrollBehavior])
+  }, [allTurns, chatFocusRequest, session?.id, setChatFocusRequest, revealTurn, scrollBehavior])
 
   const scrollToFollowUpTurn = useCallback((item: {
     messageId: string
@@ -1176,8 +1175,6 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   }) => {
     const targetTurnIndex = assistantTurnIndexByMessageId.get(item.messageId)
     if (targetTurnIndex == null) return
-
-    const ensureVisibleCount = allTurns.length - targetTurnIndex
 
     const scrollToTurn = () => {
       const targetTurn = allTurns[targetTurnIndex]
@@ -1191,8 +1188,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       return true
     }
 
-    if (ensureVisibleCount > visibleTurnCount) {
-      setVisibleTurnCount(ensureVisibleCount)
+    if (revealTurn(targetTurnIndex)) {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           if (!scrollToTurn()) {
@@ -1210,19 +1206,14 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
         void scrollToTurn()
       })
     }
-  }, [assistantTurnIndexByMessageId, allTurns, visibleTurnCount, scrollBehavior])
+  }, [assistantTurnIndexByMessageId, allTurns, revealTurn, scrollBehavior])
 
   const handleFollowUpChipClick = useCallback((item: {
     messageId: string
     annotationId: string
   }, anchor?: { x: number; y: number }) => {
     const targetTurnIndex = assistantTurnIndexByMessageId.get(item.messageId)
-    if (targetTurnIndex != null) {
-      const ensureVisibleCount = allTurns.length - targetTurnIndex
-      if (ensureVisibleCount > visibleTurnCount) {
-        setVisibleTurnCount(ensureVisibleCount)
-      }
-    }
+    if (targetTurnIndex != null) revealTurn(targetTurnIndex)
 
     followUpOpenNonceRef.current += 1
     setOpenAnnotationRequest({
@@ -1233,7 +1224,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       anchorY: anchor?.y,
       nonce: followUpOpenNonceRef.current,
     })
-  }, [assistantTurnIndexByMessageId, allTurns, visibleTurnCount])
+  }, [assistantTurnIndexByMessageId, revealTurn])
 
   const handleFollowUpIndexClick = useCallback((item: {
     messageId: string
@@ -1512,6 +1503,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                       return (
                         <div
                           key={turnKey}
+                          data-transcript-turn={turnKey}
                           style={historyStyle}
                           ref={el => { if (el) turnRefs.current.set(turnKey, el); else turnRefs.current.delete(turnKey) }}
                           className={cn(
@@ -1549,6 +1541,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                       return (
                         <div
                           key={turnKey}
+                          data-transcript-turn={turnKey}
                           style={historyStyle}
                           ref={el => { if (el) turnRefs.current.set(turnKey, el); else turnRefs.current.delete(turnKey) }}
                           className={cn(
@@ -1577,10 +1570,11 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                     // mt-2 matches ResponseCard spacing for visual consistency
                     if (turn.type === 'auth-request') {
                       // Interactive only if no user message follows
-                      const isAuthInteractive = !turns.slice(index + 1).some(t => t.type === 'user')
+                      const isAuthInteractive = startIndex + index >= lastUserTurnIndex
                       return (
                         <div
                           key={turnKey}
+                          data-transcript-turn={turnKey}
                           style={historyStyle}
                           ref={el => { if (el) turnRefs.current.set(turnKey, el); else turnRefs.current.delete(turnKey) }}
                           className={cn(
@@ -1602,7 +1596,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                     }
 
                     // Check if this is the last response (for Accept Plan button visibility)
-                    const isLastResponse = index === turns.length - 1 || !turns.slice(index + 1).some(t => t.type === 'user')
+                    const isLastResponse = startIndex + index >= lastUserTurnIndex
 
                     // Assistant turns - render with TurnCard (buffered streaming)
                     const assistantUiKey = getAssistantTurnUiKey(turn, index)
@@ -1620,6 +1614,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                     return (
                       <div
                         key={turnKey}
+                        data-transcript-turn={turnKey}
                           style={historyStyle}
                         ref={el => { if (el) turnRefs.current.set(turnKey, el); else turnRefs.current.delete(turnKey) }}
                         className={cn(

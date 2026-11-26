@@ -235,6 +235,7 @@ await verificationWorkflow('panel-chrome', async run => {
       await page.waitForFunction(() => Boolean((window as unknown as { __highlightProbe?: unknown }).__highlightProbe), undefined, { timeout: 30_000 })
       const probe = await read() as {
         matches: number
+        secondMatchOnly: boolean
         crossNode: number
         withActive: { passive: number; active: number }
         withoutActive: { passive: number; active: number }
@@ -245,6 +246,7 @@ await verificationWorkflow('panel-chrome', async run => {
         shuffle: [string, string, number]
         cmdKey: boolean
       }
+      assert.equal(probe.secondMatchOnly, true)
       assert.equal(probe.matches, 2, `expected two matches (the excluded cell is skipped), got ${probe.matches}`)
       assert.equal(probe.crossNode, 2, 'both matches span element boundaries')
       assert.deepEqual(probe.withActive, { passive: 1, active: 1 }, 'the current match is painted alone')

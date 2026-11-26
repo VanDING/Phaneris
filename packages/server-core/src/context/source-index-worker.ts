@@ -4,7 +4,7 @@ export const SOURCE_INDEX_WORKER = String.raw`
 const { parentPort, workerData } = require('node:worker_threads');
 const fs = require('node:fs');
 const { createHash } = require('node:crypto');
-const signature = file => { const s = fs.statSync(file); return JSON.stringify([s.ino, s.size, s.mtimeMs, s.ctimeMs]); };
+const signature = file => { const s = fs.statSync(file, { bigint: true }); return [s.dev, s.ino, s.size, s.mtimeNs, s.ctimeNs].join('/'); };
 const results = workerData.map(file => {
   let fd, before, bytesRead = 0, decodedRecords = 0;
   try {

@@ -169,6 +169,7 @@ await verificationWorkflow('harness-tool-effects', async evidence => {
     for (const name of ['schemas', 'persisted-types', 'connection-normalize', 'source-validation']) file(`packages/shared/src/config/${name}.ts`, 'export const fixture = true')
     file('packages/shared/src/protocol/index.ts', 'export const fixture = true')
     file('packages/shared/src/agent/permissions-validation.ts', 'export const fixture = true')
+    file('packages/shared/src/agent/resident-role.ts', 'export const residentRole = true')
     file('packages/shared/src/config/repository.ts', 'import { writeFileSync } from "node:fs"; const CONFIG_FILE = "config.json"; writeFileSync(CONFIG_FILE, "{}")')
     for (const name of ['agent-assembly', 'agent-product-context', 'agent-product-callbacks', 'source-resources', 'product-repository']) file(`packages/server-core/src/sessions/${name}.ts`, 'export const fixture = true')
     file('packages/shared/package.json', JSON.stringify({ name: '@phaneris/shared', exports: {

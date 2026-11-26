@@ -218,5 +218,22 @@ await verificationWorkflow('agent-design-reliability', async run => {
   await Reflect.apply(search.execute, search, ['chinese', { query: '会议纪要', limit: 1 }])
   assert.deepEqual(active, ['docs__read'])
   run.json('tools.json', { exact, chinese: active })
-  run.complete(['webhook-write-retry-contract', 'webhook-disconnect-after-commit', 'cli-waits-for-own-input', 'cli-replays-own-terminal-after-reconnect', 'cli-steered-input-settles-with-original', 'exact-tool-name-loads-only-one', 'chinese-search-finds-material-tool'])
+  const lookup = (query: string) => Reflect.apply(search.execute, search, ['index', { query, limit: 1 }])
+  catalog[0] = { ...catalog[0]!, description: '移交文件', parameters: { type: 'object', properties: { datedArchive: { type: 'string' } } } }
+  active = []
+  await lookup('会议纪要')
+  assert.deepEqual(active, [])
+  await lookup('datedArchive')
+  assert.deepEqual(active, ['docs__read'])
+  Object.assign(catalog[0]!.parameters, { properties: { renewedIndex: { type: 'number' } } })
+  active = []
+  await lookup('datedArchive')
+  assert.deepEqual(active, [])
+  await lookup('renewedIndex')
+  assert.deepEqual(active, ['docs__read'])
+  catalog.shift()
+  active = []
+  await lookup('renewedIndex')
+  assert.deepEqual(active, [])
+  run.complete(['webhook-write-retry-contract', 'webhook-disconnect-after-commit', 'cli-waits-for-own-input', 'cli-replays-own-terminal-after-reconnect', 'cli-steered-input-settles-with-original', 'exact-tool-name-loads-only-one', 'chinese-search-finds-material-tool', 'tool-search-invalidates-edited-and-removed-definitions'])
 })

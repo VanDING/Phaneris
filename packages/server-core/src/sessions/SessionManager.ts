@@ -76,7 +76,7 @@ import { createTaskNodeReconciliationAdapter } from '../tasks/runtime-reconcilia
 import { createMessageDeliveryReconciliationAdapter } from '../runtime-adapters/message-delivery-reconciliation'
 import { reportLegacyProjectionParity } from '../runtime-adapters/projection-audit'
 import { annotateToolSources, indexSessionMessages, projectCanonicalSessionMessages, projectDurableUsage } from '../runtime-adapters/session-projection'
-import { readPersonalUsage } from './personal-usage'
+import { readPersonalUsage, type PersonalUsageCache } from './personal-usage'
 import { i18n } from '@phaneris/shared/i18n'
 import { getWorkspaces, getWorkspaceByNameOrId, migrateRemoteServerTokens } from '@phaneris/shared/config/workspace-selection';
 import { loadConfigDefaults } from '@phaneris/shared/config/defaults';
@@ -1231,6 +1231,7 @@ export function canSteerTextPayload(attachments?: FileAttachment[], storedAttach
 export class SessionManager implements ISessionManager {
   private sessions: Map<string, ManagedSession> = new Map()
   private personalUsage?: ReturnType<typeof readPersonalUsage>
+  private readonly personalUsageCache: PersonalUsageCache = new Map()
   private readonly activatedSessions = new WeakSet<ManagedSession>()
   private readonly productRepository = new SessionProductRepository()
   private readonly residentAssistantCreations = new Map<string, Promise<Session>>()
@@ -2760,6 +2761,7 @@ export class SessionManager implements ISessionManager {
       getWorkspaces(),
       root => this.durableRuntime.queries.usage(root),
       (root, sessionId) => this.durableRuntime.queries.decisionEvents(root, sessionId),
+      this.personalUsageCache,
     ).finally(() => { this.personalUsage = undefined })
     return this.personalUsage
   }

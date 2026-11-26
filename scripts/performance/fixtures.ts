@@ -56,6 +56,12 @@ export async function seedFixtures(configDir: string, profile: ProfileName, comp
     }
     if (compareHistory && i < 4) {
       session.messages[3]!.content = `PERF_OLD_${session.id}`
+      if (i === 0) {
+        const query = 'PERF_NAVIGATION'
+        session.messages[7]!.content = 'Early ' + query
+        session.messages[1203]!.content = `Middle ${query} and ${query}`
+        session.messages[2395]!.content = 'Late ' + query
+      }
       if (i === 1 || i === 2) for (let j = 1; j < messageCount; j += 40) {
         session.messages[j]!.toolResult = Array.from({ length: 360 }, (_, row) => `${j}:${row} Synthetic tool output retained by the transcript.\n`).join('')
       }

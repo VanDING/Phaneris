@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { setSystemTime } from 'bun:test'
+import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AssistantMetrics, PiUsage, Workspace } from '@phaneris/core/types'
 import type { RuntimeEvent } from '@phaneris/shared/durable-runtime'
 import { DurableRuntimeStore } from '../../packages/server-core/src/durable-runtime/store'
-import { readPersonalUsage } from '../../packages/server-core/src/sessions/personal-usage'
+import { readPersonalUsage, type PersonalUsageCache } from '../../packages/server-core/src/sessions/personal-usage'
 import { verificationWorkflow } from './verification-artifacts'
 import { buildFixturePage } from './fixture-bundle'
 import { launchWorkflowBrowser } from './workflow-browser'
@@ -55,10 +56,34 @@ await verificationWorkflow('personal-usage', async run => {
     { usageId: 'aux-1', operationId: 'decision', sessionId: 'active', provider: 'fixture', model: 'aux',
       inputTokens: 5, outputTokens: 2, costUsd: .2, createdAt: newer, payload: { kind: 'decision' } },
   ] })
-  const report = await readPersonalUsage([...workspaces, remote], root => stores.get(root)!.listUsage(),
-    (root, sessionId) => stores.get(root)!.listDecisionEvents(sessionId)).finally(() => {
-    for (const store of stores.values()) store.close()
-  })
+  const cache: PersonalUsageCache = new Map()
+  const read = (reuse?: PersonalUsageCache) => readPersonalUsage([...workspaces, remote], root => stores.get(root)!.listUsage(),
+    (root, sessionId) => stores.get(root)!.listDecisionEvents(sessionId), reuse)
+  const report = await read(cache)
+  try {
+    assert.deepEqual(await read(cache), await read())
+    assert.equal(cache.size, 2, 'Retry the partial branch')
+    source.commitFactsAndUsage({ events: [], usage: [{ usageId: 'late-price', sessionId: 'active', operationId: 'aux',
+      createdAt: older, costUsd: 3, payload: { kind: 'decision' } }] })
+    const amended = await read(cache)
+    assert.deepEqual(amended, await read())
+    assert.equal(amended.all.totals.cost, report.all.totals.cost + 3)
+    const legacyFile = join(workspaces[1]!.rootPath, 'sessions', 'legacy', 'session.jsonl')
+    transcript(workspaces[1]!, 'legacy', {}, [{ ...request, timestamp: newer, id: 'replacement' }])
+    const revised = await read(cache)
+    assert.deepEqual(revised, await read())
+    assert(revised.recent.totals.requests > amended.recent.totals.requests)
+    unlinkSync(legacyFile)
+    assert.deepEqual(await read(cache), await read())
+    assert(!cache.has(legacyFile))
+    setSystemTime(new Date(now + 31 * 86_400_000))
+    try {
+      const later = await read(cache)
+      assert.deepEqual(later, await read())
+      assert.equal(later.recent.totals.requests, 0)
+      assert(later.all.totals.requests > 0)
+    } finally { setSystemTime() }
+  } finally { for (const store of stores.values()) store.close() }
   assert.equal(report.incomplete, true)
   assert.equal(report.all.sessions, 3)
   assert.equal(report.all.totals.requests, 3)
@@ -122,7 +147,7 @@ await verificationWorkflow('personal-usage', async run => {
     await page.goto(fixture.url + '?scenario=unsupported')
     await page.getByText('使用分析可在桌面应用中查看。').waitFor()
     assert.deepEqual(errors, [])
-    run.complete(['local-transcript-and-ledger', 'profile-page-and-retry', 'range-and-disclosures', 'narrow-dark', 'unsupported-host'], [
+    run.complete(['incremental-usage-matches-full-recount-after-amendments-removal-and-date-change', 'local-transcript-and-ledger', 'profile-page-and-retry', 'range-and-disclosures', 'narrow-dark', 'unsupported-host'], [
       'Native preload transport and live providers', 'Remote workspace history',
     ])
   } finally {

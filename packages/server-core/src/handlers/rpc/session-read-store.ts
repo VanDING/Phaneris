@@ -34,7 +34,8 @@ export class SessionReadStore {
     try {
       const encoder = new SnapshotEncoder(json => createHash('sha256').update(json).digest('hex'))
       const { messages, ...metadata } = session
-      const lines: string[] = []
+      const batches: string[] = []
+      let batch = '', batchBytes = 0
       const append = (record: object) => {
         const line = JSON.stringify(record) + '\n'
         const bytes = Buffer.byteLength(line)
@@ -42,18 +43,25 @@ export class SessionReadStore {
         if (state.bytes + bytes > limit || this.totalBytes + bytes > limit * 2) throw new CodedError('TRANSFER_TOO_LARGE', 'Session snapshot exceeds the bounded read budget')
         state.bytes += bytes
         this.totalBytes += bytes
-        lines.push(line)
+        if (batchBytes && batchBytes + bytes > 256 * 1024) {
+          batches.push(batch)
+          batch = ''
+          batchBytes = 0
+        }
+        batch += line
+        batchBytes += bytes
       }
       append({ format: 'session-jsonl-v1', session: metadata, messageCount: messages.length })
       // Capture every record synchronously before the first I/O await. A tool result or
       // appended turn cannot change the snapshot halfway through a multi-chunk read.
       for (const message of messages) append(encoder.encode(message))
+      batches.push(batch)
       const handle = await open(state.path, 'wx+', 0o600)
       state.handle = handle
       if (state.closed) throw new CodedError('CLIENT_DISCONNECTED', 'Session read was cancelled')
-      for (const line of lines) {
+      for (const captured of batches) {
         if (state.closed) throw new CodedError('CLIENT_DISCONNECTED', 'Session read was cancelled')
-        await handle.writeFile(line, 'utf8')
+        await handle.writeFile(captured, 'utf8')
       }
       this.touch(state)
       return await this.read(ctx, session.id, id, 0)

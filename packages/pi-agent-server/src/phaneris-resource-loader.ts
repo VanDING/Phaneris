@@ -78,7 +78,18 @@ export async function createPhanerisResourceLoader(options: {
           createCodemodeExtension({ models: false })({ ...pi, registerTool: tool => pi.registerTool(options.wrapOrchestrationTool!(tool)) });
         } },
         { name: 'phaneris-tool-search', factory: (pi: ExtensionAPI) => {
-          pi.registerTool(options.wrapOrchestrationTool!(createPhanerisToolSearch(pi, name => options.productTools?.().find(t => t.name === name)?.availability)));
+          type ProductTools = ReturnType<NonNullable<typeof options.productTools>>;
+          let previous: ProductTools | undefined;
+          const byName = new Map<string, ProductTools[number]>();
+          pi.registerTool(options.wrapOrchestrationTool!(createPhanerisToolSearch(pi, name => {
+            const definitions = options.productTools?.();
+            if (previous !== definitions) {
+              byName.clear();
+              for (const tool of definitions ?? []) if (!byName.has(tool.name)) byName.set(tool.name, tool);
+              previous = definitions;
+            }
+            return byName.get(name)?.availability;
+          })));
         } },
       ] : []),
       {

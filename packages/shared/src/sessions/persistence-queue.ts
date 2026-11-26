@@ -1,13 +1,15 @@
 import { mkdir, open, rename, stat } from 'fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
+import type { BigIntStats } from 'node:fs'
 import { SnapshotEncoder } from '@phaneris/core/utils'
 import { dirname, join } from 'path'
 import type { StoredSession, SessionHeader } from './types.js'
 import { getSessionFilePath, ensureSessionsDir, ensureSessionDir } from './paths.js'
 import { toPortablePath } from '../utils/paths.js'
-import { createSessionHeader, makeSessionPathPortable, readSessionHeader } from './jsonl.js'
+import { createSessionHeader, expandSessionPath, makeSessionPathPortable, readSessionHeader } from './jsonl.js'
 import { debug } from '../utils/debug.js'
 import { stripBom } from '../utils/json'
+import { getSessionSourceIndex, hasSessionSourceIndex, registerSessionSourceIndex, sessionSourceSignature, type SessionSourceEntry } from './source-index'
 
 /** Each writer owns an exclusive file; tmp/ is already excluded from exports.
  * Failed writes retain private evidence without touching another writer's file. */
@@ -16,6 +18,18 @@ async function openProductTemporary(filePath: string) {
   await mkdir(directory, { recursive: true, mode: 0o700 })
   const path = join(directory, `session-${randomUUID()}.jsonl`)
   return { path, handle: await open(path, 'wx', 0o600) }
+}
+
+async function publishWrittenIndex(file: string, written: BigIntStats, headerLine: string, entries: SessionSourceEntry[]) {
+  if (!hasSessionSourceIndex(file)) return
+  // Rename may change ctime. Associate the locators only with the exact
+  // generation observed at the destination, never a subsequent replacement.
+  const published = await stat(file, { bigint: true }).catch(() => undefined)
+  if (published && written.dev === published.dev && written.ino === published.ino &&
+    written.size === published.size && written.mtimeNs === published.mtimeNs) {
+    const header = JSON.parse(expandSessionPath(headerLine, dirname(file))) as SessionHeader
+    registerSessionSourceIndex(file, header, entries, sessionSourceSignature(published))
+  }
 }
 
 async function syncParentDirectory(filePath: string): Promise<void> {
@@ -156,9 +170,10 @@ class SessionPersistenceQueue {
       try {
         const filePath = getSessionFilePath(workspaceRootPath, sessionId)
         const source = await open(filePath, 'r')
-        let header!: SessionHeader, initial!: Awaited<ReturnType<typeof source.stat>>, temporary!: string
+        let header!: SessionHeader, initial!: BigIntStats, temporary!: string, headerLine!: string
+        let locators: SessionSourceEntry[] | undefined, written: BigIntStats | undefined
         try {
-          initial = await source.stat()
+          initial = await source.stat({ bigint: true })
           const parts: Buffer[] = []
           let offset = 0
           for (;;) {
@@ -176,7 +191,13 @@ class SessionPersistenceQueue {
           temporary = opened.path
           const target = opened.handle
           try {
-            await target.writeFile(makeSessionPathPortable(JSON.stringify(header), dirname(filePath)) + '\n')
+            headerLine = makeSessionPathPortable(JSON.stringify(header), dirname(filePath)) + '\n'
+            await target.writeFile(headerLine)
+            const indexed = getSessionSourceIndex(filePath, sessionSourceSignature(initial))
+            if (indexed) {
+              const shift = Buffer.byteLength(headerLine) - offset
+              locators = indexed.entries.map(entry => ({ ...entry, offset: entry.offset + shift }))
+            }
             const buffer = Buffer.alloc(256 * 1024)
             for (;;) {
               const { bytesRead } = await source.read(buffer, 0, buffer.length, offset)
@@ -184,10 +205,11 @@ class SessionPersistenceQueue {
               await target.writeFile(buffer.subarray(0, bytesRead)); offset += bytesRead
             }
             await target.sync()
+            if (locators) written = await target.stat({ bigint: true })
           } finally { await target.close() }
         } finally { await source.close() }
-        const current = await stat(filePath)
-        if (current.dev !== initial.dev || current.ino !== initial.ino || current.size !== initial.size || current.mtimeMs !== initial.mtimeMs) {
+        const current = await stat(filePath, { bigint: true })
+        if (sessionSourceSignature(current) !== sessionSourceSignature(initial)) {
           throw new Error('Session changed externally during metadata commit; retry the edit')
         }
         const previous = this.lastWrittenHeaderSignature.get(sessionId)
@@ -200,6 +222,7 @@ class SessionPersistenceQueue {
         }
         publish(header)
         await syncParentDirectory(filePath)
+        if (written && locators) await publishWrittenIndex(filePath, written, headerLine, locators)
       } catch (error) { this.metadataFailures.add(writePromise); throw error }
     })
     return writePromise
@@ -270,14 +293,23 @@ class SessionPersistenceQueue {
       const persistableMessages = storageSession.messages
       // Use original absolute sessionDir (before toPortablePath) for path replacement
       const sessionDir = dirname(filePath)
+      const headerLine = makeSessionPathPortable(JSON.stringify(header), sessionDir) + '\n'
+      const locators: SessionSourceEntry[] | undefined = hasSessionSourceIndex(filePath) ? [] : undefined
       // Stream bounded batches instead of retaining all encoded lines plus a
       // second transcript-sized joined string. The original file remains valid
       // until every batch and fsync completes.
       async function* chunks(): AsyncGenerator<string> {
         const encoder = new SnapshotEncoder(value => createHash('sha256').update(value).digest('hex'))
-        let chunk = makeSessionPathPortable(JSON.stringify(header), sessionDir) + '\n'
+        let chunk = headerLine
+        let offset = locators ? Buffer.byteLength(chunk) : 0
         for (const message of persistableMessages) {
-          const line = makeSessionPathPortable(JSON.stringify(encoder.encode(message)), sessionDir) + '\n'
+          const encoded = makeSessionPathPortable(JSON.stringify(encoder.encode(message)), sessionDir)
+          if (locators) {
+            const length = Buffer.byteLength(encoded)
+            locators.push({ id: message.id, offset, length, version: createHash('sha256').update(encoded).digest('hex') })
+            offset += length + 1
+          }
+          const line = encoded + '\n'
           if (chunk.length + line.length > 256 * 1024) {
             if (chunk) yield chunk
             chunk = ''
@@ -292,6 +324,7 @@ class SessionPersistenceQueue {
       // the original session.jsonl remains intact.
       // M-23: session transcripts are private — owner read/write only.
       const { path: tmpFile, handle: tempHandle } = await openProductTemporary(filePath)
+      let written: BigIntStats | undefined
       try {
         // FileHandle.writeFile accepts an async iterable at runtime, but the
         // Node.js type definitions used by server packages do not. Write each
@@ -302,6 +335,7 @@ class SessionPersistenceQueue {
           await tempHandle.writeFile(Buffer.from(chunk, 'utf-8'))
         }
         await tempHandle.sync()
+        if (locators) written = await tempHandle.stat({ bigint: true })
       } finally {
         await tempHandle.close()
       }
@@ -325,6 +359,7 @@ class SessionPersistenceQueue {
       // suppress that documented platform limitation; every other failure is
       // still fatal and leaves the caller aware persistence was incomplete.
       await syncParentDirectory(filePath)
+      if (locators && written) await publishWrittenIndex(filePath, written, headerLine, locators)
       debug(`[PersistenceQueue] Wrote session ${sessionId}`)
     } catch (error) {
       console.error(`[PersistenceQueue] Failed to write session ${sessionId}:`, error)

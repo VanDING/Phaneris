@@ -206,6 +206,7 @@ function HighlightProbe() {
         const cleared = countHighlightRanges()
         ;(window as unknown as { __highlightProbe?: unknown }).__highlightProbe = {
           matches: ranges.length,
+          secondMatchOnly: collectHighlightRanges(host, 'oob', 1, 1)[0]?.startContainer === ranges[1]?.startContainer,
           // A cross-node match produces one Range whose start and end live in
           // different text nodes.
           crossNode: ranges.filter(range => range.startContainer !== range.endContainer).length,

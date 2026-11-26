@@ -1,4 +1,6 @@
 import { createReadStream } from 'node:fs'
+import { createHash } from 'node:crypto'
+import type { BigIntStats } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { join, normalize } from 'node:path'
 import type { AssistantMetrics, PiUsage, StoredMessage, Workspace } from '@phaneris/core/types'
@@ -238,13 +240,18 @@ async function readSession(file: string, ledger: RuntimeUsageRow[]) {
     })
   }
   if (!header) throw new Error('Empty session file')
-  return { header, requests: [...requests.values()], tools: [...tools.values()], partial }
+  return { requests: [...requests.values()], tools: [...tools.values()], partial }
 }
+
+type SessionUsage = Awaited<ReturnType<typeof readSession>>
+export type PersonalUsageCache = Map<string, { revision: string; contribution: SessionUsage }>
+const fileRevision = (info: BigIntStats) => [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join('/')
 
 export async function readPersonalUsage(
   workspaces: Workspace[],
   ledgerFor: (root: string) => RuntimeUsageRow[],
   decisionsFor: (root: string, sessionId: string) => RuntimeEvent[],
+  cache?: PersonalUsageCache,
 ): Promise<PersonalUsageReport> {
   const all = newPeriod(), recent = newPeriod()
   const now = new Date()
@@ -254,6 +261,8 @@ export async function readPersonalUsage(
   const inRange = (item: { time: number }) => item.time >= since.getTime() && item.time <= now.getTime()
   let incomplete = false
   const roots = new Set<string>()
+  const retained = new Set<string>()
+  let cacheInputBytes = 0
   for (const workspace of workspaces) {
     if (workspace.remoteServer) continue
     const root = normalize(workspace.rootPath)
@@ -272,11 +281,32 @@ export async function readPersonalUsage(
     } catch { incomplete = true }
     for (const entry of entries) {
       const file = join(entry.path, 'session.jsonl')
-      const info = await stat(file, { throwIfNoEntry: false }).catch(() => { incomplete = true; return undefined })
+      const info = await stat(file, { bigint: true, throwIfNoEntry: false }).catch(() => { incomplete = true; return undefined })
       if (!info?.isFile()) continue
       const ledger = usageBySession.get(entry.id) ?? []
-      const session = await readSession(file, ledger).catch(() => undefined)
+      const generation = fileRevision(info)
+      const ledgerHash = createHash('sha256')
+      let inputBytes = Number(info.size)
+      if (cache) for (const row of ledger) {
+        const json = JSON.stringify(row)
+        ledgerHash.update(json).update('\n')
+        inputBytes += Buffer.byteLength(json)
+      }
+      const revision = generation + ':' + ledgerHash.digest('hex')
+      const cached = cache?.get(file)
+      const hit = cached?.revision === revision
+      const session = hit ? cached.contribution : await readSession(file, ledger).catch(() => undefined)
       if (!session) { incomplete = true; continue }
+      // Cache derived traces only. Decide time windows and read decision facts
+      // afresh on every request. A changing or partially read file is retried.
+      if (cache && !session.partial && retained.size < 1024 && cacheInputBytes + inputBytes <= 64 * 1024 * 1024) {
+        const current = hit ? info : await stat(file, { bigint: true }).catch(() => undefined)
+        if (current && fileRevision(current) === generation) {
+          cache.set(file, { revision, contribution: session })
+          retained.add(file)
+          cacheInputBytes += inputBytes
+        }
+      }
       const decisions: DecisionTrace[] = []
       try {
         const { points } = indexSessionDecisionPoints(entry.id, decisionsFor(root, entry.id))
@@ -287,5 +317,6 @@ export async function readPersonalUsage(
       recent.add(workspace, session.requests.filter(inRange), session.tools.filter(inRange), decisions.filter(inRange))
     }
   }
+  if (cache) for (const file of cache.keys()) if (!retained.has(file)) cache.delete(file)
   return { today: dateKey(now), all: all.result(), recent: recent.result(), incomplete }
 }

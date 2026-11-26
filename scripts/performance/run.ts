@@ -98,14 +98,16 @@ try {
   let wsBytes = 0, wsFrames = 0
   const rpcPending = new Map<string, { channel: string; startedMs: number; navigation: number; resourceKey?: string }>()
   const startupRpc: { channel: string; startedMs: number; elapsedMs: number; navigation: number; resourceKey?: string; resultKind?: string }[] = []
+  let observingFiles = false, netChangeReads = 0
   let observingStartup = true
   let startupNavigation = 0
   page.on('websocket', socket => {
     socket.on('framesent', event => {
-      if (!observingStartup || typeof event.payload !== 'string') return
+      if ((!observingStartup && !observingFiles) || typeof event.payload !== 'string') return
       try {
         const envelope = JSON.parse(event.payload)
-        if (envelope.type === 'request') rpcPending.set(envelope.id, { channel: envelope.channel, startedMs: performance.now() - started,
+        if (observingFiles && envelope.type === 'request' && envelope.channel === 'sessions:getFileNetChanges') netChangeReads++
+        if (observingStartup && envelope.type === 'request') rpcPending.set(envelope.id, { channel: envelope.channel, startedMs: performance.now() - started,
           navigation: startupNavigation, resourceKey: envelope.channel === 'workspace:readImage' ? JSON.stringify(envelope.args?.slice(0, 2)) : undefined })
       } catch { /* Non-JSON or binary frame is not an RPC metadata sample. */ }
     })
@@ -174,6 +176,7 @@ try {
         Array.from(CSS.highlights?.get(key) ?? []).some(range => range.toString() === marker)), `PERF_OLD_${session.id}`)
       await frames()
       const searchOldMessage = { throughTwoFramesMs: performance.now() - searchStart, receivedWebSocketBytes: wsBytes - searchBytes,
+        mountedResponses: await page.locator('[data-search-root="response"]').count(),
         broughtIntoViewport: await old.evaluate(element => {
           const rect = element.getBoundingClientRect(), viewport = element.closest('[data-slot="scroll-area-viewport"]')!.getBoundingClientRect()
           return rect.height > 0 && rect.top >= viewport.top && rect.bottom <= viewport.bottom
@@ -182,11 +185,84 @@ try {
         pair: Math.floor(index / 2) + 1, workload: index === 1 || index === 2 ? 'large tool outputs' : 'short tool outputs', first, warmed,
         searchOldMessage })
       report.history = history
+      assert(searchOldMessage.mountedResponses <= 40, `Search mounted ${searchOldMessage.mountedResponses} responses to reveal one match`)
       assert(searchOldMessage.broughtIntoViewport, `Old search match in ${session.id} was highlighted outside the chat viewport`)
+      if (index === 0) {
+        await search.fill('PERF_NAVIGATION')
+        const early = page.getByText('Early PERF_NAVIGATION', { exact: true })
+        await early.waitFor()
+        await page.waitForFunction(() => Array.from(CSS.highlights?.get('search-active') ?? []).some(range => range.toString() === 'PERF_NAVIGATION'))
+        const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
+        const steps = [[mod + '+g', 'Middle', 0], [mod + '+g', 'Middle', 1], [mod + '+g', 'Late', 0],
+          [mod + '+Shift+g', 'Middle', 1], [mod + '+Shift+g', 'Middle', 0], [mod + '+Shift+g', 'Early', 0]] as const
+        for (const [key, label, occurrence] of steps) {
+          await page.keyboard.press(key)
+          await page.waitForFunction(({ label, occurrence }) => {
+            const range = Array.from(CSS.highlights?.get('search-active') ?? [])[0]
+            const text = range?.startContainer.textContent
+            if (!(range instanceof Range) || !text?.startsWith(label) || range.toString() !== 'PERF_NAVIGATION') return false
+            const expected = occurrence ? text.lastIndexOf('PERF_NAVIGATION') : text.indexOf('PERF_NAVIGATION')
+            const viewport = range.startContainer.parentElement?.closest('[data-slot="scroll-area-viewport"]')?.getBoundingClientRect()
+            const bounds = range.getBoundingClientRect()
+            return range.startOffset === expected && viewport && bounds.top >= viewport.top && bounds.bottom <= viewport.bottom
+          }, { label, occurrence }, { timeout: 10_000 })
+          assert(await page.locator('[data-search-root="response"]').count() <= 40)
+        }
+        report.searchNavigation = steps
+      }
       await page.getByTitle('Close search').click()
+      await page.waitForFunction(marker => {
+        const target = [...document.querySelectorAll('[data-search-root="response"]')].find(el => el.textContent?.includes(marker))
+        const screen = target?.closest('[data-slot="scroll-area-viewport"]')?.getBoundingClientRect()
+        const rect = target?.getBoundingClientRect()
+        return screen && rect && rect.bottom > screen.top && rect.top < screen.bottom
+      }, `PERF_END_${session.id}`)
+      if (index === 0) {
+        const viewport = page.locator('[data-slot="scroll-area-viewport"]').filter({ has: page.locator('[data-search-root="response"]') }).last()
+        const box = await viewport.boundingBox()
+        assert(box)
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await page.mouse.wheel(0, -300)
+        await page.waitForFunction(() => {
+          const el = document.querySelector('[data-search-root="response"]')?.closest('[data-slot="scroll-area-viewport"]')
+          return el && el.scrollHeight - el.scrollTop - el.clientHeight > 100
+        })
+        const reading = await viewport.evaluate(el => {
+          const rect = el.getBoundingClientRect()
+          const turn = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)?.closest<HTMLElement>('[data-transcript-turn]')
+          if (!turn) throw Error('Expected a visible transcript turn under the pointer')
+          return { turn: turn.dataset.transcriptTurn!, y: turn.getBoundingClientRect().top - rect.top }
+        })
+        await page.keyboard.press(process.platform === 'darwin' ? 'Meta+f' : 'Control+f')
+        await search.fill('PERF_OLD_' + session.id)
+        await page.waitForFunction(marker => Array.from(CSS.highlights?.get('search-active') ?? []).some(range => range.toString() === marker), 'PERF_OLD_' + session.id)
+        await page.getByTitle('Close search').click()
+        await frames()
+        const restoredY = await viewport.evaluate((el, key) => {
+          const turn = el.querySelector('[data-transcript-turn="' + CSS.escape(key) + '"]')!
+          return turn.getBoundingClientRect().top - el.getBoundingClientRect().top
+        }, reading.turn)
+        assert(Math.abs(reading.y - restoredY) <= 2, `Reading anchor moved from ${reading.y} to ${restoredY}`)
+        report.searchReadingPosition = { ...reading, restoredY }
+      }
       await select(parkingId)
     }
     report.history = history
+    observingFiles = true
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+e' : 'Control+Shift+e')
+    const filesRow = page.locator('[data-chrome-row="files"]')
+    await filesRow.getByRole('textbox').waitFor()
+    const tabs = filesRow.getByRole('tab')
+    const fileViewRequests = []
+    for (const tab of [0, 1, 2, 0, 2]) {
+      await tabs.nth(tab).click()
+      await frames()
+      assert.equal(await tabs.nth(tab).getAttribute('aria-selected'), 'true')
+      fileViewRequests.push(netChangeReads)
+    }
+    assert.deepEqual(fileViewRequests, [0, 0, 1, 1, 2], 'Read current disk changes only when entering Changed')
+    report.fileViewRequests = fileViewRequests
+    observingFiles = false
     report.historyScope = 'Cold first visit in an already loaded Web UI and three warm switches per session. Workload order is reversed in the second pair. Search times end at a rendered highlight and record viewport position separately. WebSocket byte counts include all incoming frames in each measurement window.'
     assert.equal(pageErrors.length, 0, pageErrors.join('\n'))
     report.status = 'passed'

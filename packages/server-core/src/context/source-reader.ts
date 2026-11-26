@@ -7,7 +7,6 @@ import type { StoredMessage, SessionHeader } from '@phaneris/shared/sessions'
 import { getSessionFilePath, validateSessionId, expandSessionPath, getSessionSourceIndex, registerSessionSourceIndex, sessionSourceSignature, sessionSourceIndexMetrics, releaseSessionSourceIndex } from '@phaneris/shared/sessions'
 
 interface Entry { id: string; offset: number; length: number; version: string }
-interface Index { signature: string; header: SessionHeader; entries: Entry[]; byId: Map<string, Entry> }
 const digest = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
 
 /** Rebuildable byte locators, never a second authoritative transcript or body cache.
@@ -49,11 +48,11 @@ export class SourceReader {
       const header = JSON.parse(expandSessionPath(JSON.stringify(result.header), dirname(result.file))) as SessionHeader
       validateSessionId(header.id)
       if (getSessionFilePath(this.root, header.id) !== result.file || new Set(result.entries.map(entry => entry.id)).size !== result.entries.length) throw new Error('source_identity_conflict: Warmed locators do not match original identities')
-      registerSessionSourceIndex(result.file, header, result.entries)
+      registerSessionSourceIndex(result.file, header, result.entries, result.signature)
       this.counts.rebuilds++
     }
   }
-  private index(sessionId: string): Index {
+  private index(sessionId: string) {
     validateSessionId(sessionId)
     const file = getSessionFilePath(this.root, sessionId)
     if (!existsSync(file)) throw new Error(`source_unavailable: Original Session ${sessionId} does not exist`)
@@ -88,20 +87,20 @@ export class SourceReader {
     if (!header) throw new Error('source_unavailable: Session header is missing')
     if (header.id !== sessionId) throw new Error('source_identity_conflict: Session header does not match its path')
     if (sessionSourceSignature(file) !== signature) throw new Error('source_revision_conflict: Source changed during index rebuild')
-    const index = registerSessionSourceIndex(file, header, entries)
+    const index = registerSessionSourceIndex(file, header, entries, signature)
     if (index.byId.size !== entries.length) throw new Error('source_identity_conflict: Duplicate message identity')
     this.counts.rebuilds++
     return index
   }
   catalog(sessionId: string) {
     const index = this.index(sessionId)
-    return { header: index.header, entries: index.entries.map(entry => ({ ...entry })),
+    return { header: index.header, entries: index.entries.map(({ id, offset, length, version }) => ({ id, offset, length, version })),
       snapshot: digest(JSON.stringify(index.entries.map(entry => [entry.id, entry.version]))) }
   }
   describe(sessionId: string, messageId: string) {
     const index = this.index(sessionId), entry = index.byId.get(messageId)
     if (!entry) throw new Error(`source_unavailable: Original message ${sessionId}/${messageId} is missing`)
-    return { header: index.header, version: entry.version, cursor: index.entries.indexOf(entry) + 1 }
+    return { header: index.header, version: entry.version, cursor: entry.cursor }
   }
   read(sessionId: string, messageId: string) {
     const index = this.index(sessionId), entry = index.byId.get(messageId)
@@ -120,7 +119,7 @@ export class SourceReader {
     const message = original as StoredMessage
     this.counts.decodedRecords++; this.counts.selectedCharacters += message.content.length
     return { message, header: index.header, version: entry.version, bytes: { offset: entry.offset, end: entry.offset + entry.length },
-      cursor: index.entries.indexOf(entry) + 1 }
+      cursor: entry.cursor }
   }
 }
 const readers = new Map<string, SourceReader>()

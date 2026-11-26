@@ -39,9 +39,9 @@ function isEligibleTextNode(node: Text): boolean {
  * Collect every match of `query` inside `root` as a Range, crossing element
  * boundaries when the match spans them. Case-insensitive.
  */
-export function collectHighlightRanges(root: Node, query: string, maxRanges = MAX_HIGHLIGHT_RANGES): Range[] {
+export function collectHighlightRanges(root: Node, query: string, maxRanges = MAX_HIGHLIGHT_RANGES, skipMatches = 0): Range[] {
   const needle = query.toLowerCase()
-  if (needle.length === 0) return []
+  if (needle.length === 0 || maxRanges <= 0) return []
 
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: (node) => isEligibleTextNode(node as Text)
@@ -69,6 +69,8 @@ export function collectHighlightRanges(root: Node, query: string, maxRanges = MA
     const index = haystack.indexOf(needle, position)
     if (index === -1) break
     const end = index + needle.length
+    position = end
+    if (skipMatches > 0) { skipMatches--; continue }
 
     try {
       const range = new Range()
@@ -86,8 +88,6 @@ export function collectHighlightRanges(root: Node, query: string, maxRanges = MA
     } catch {
       // The node was removed mid-walk (streaming markdown): skip the match.
     }
-
-    position = end
   }
   return ranges
 }
