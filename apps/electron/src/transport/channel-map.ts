@@ -31,6 +31,7 @@ export const CHANNEL_MAP = {
   markAllSessionsRead: invoke(RPC_CHANNELS.sessions.MARK_ALL_READ),
   getSessionMessages: invoke(RPC_CHANNELS.sessions.GET_MESSAGES),
   getRecoveryEvidence: invoke(RPC_CHANNELS.sessions.GET_RECOVERY_EVIDENCE),
+  getFileNetChanges: invoke(RPC_CHANNELS.sessions.GET_FILE_NET_CHANGES),
   reconcileTool: invoke(RPC_CHANNELS.sessions.RECONCILE_TOOL),
   queryReconcileTool: invoke(RPC_CHANNELS.sessions.QUERY_RECONCILE_TOOL),
   reconcileModel: invoke(RPC_CHANNELS.sessions.RECONCILE_MODEL),

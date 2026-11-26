@@ -38,6 +38,7 @@ export interface SessionInputExecutionsPage { items: SessionExecutionAttempt[]; 
 export interface ToolObservationReference { operationId: string; runOperationId: string }
 export interface SourceMaterialReference { sessionId: string; messageId: string; contentHash: string; projectId?: string | null; materialMode?: 'reference' | 'content'; observation?: ToolObservationReference; readPurpose?: 'historical' }
 export interface KnowledgeMaterialReference { sourceSlug: string; version: string }
+export interface RequiredSourceResource { sourceSlug: string; uri: string }
 export interface ContextReadMetrics { bytesRead: number; indexScanBytes: number; decodedRecords: number; selectedCharacters: number; rebuilds: number }
 
 export interface SessionDelegationInput {
@@ -54,6 +55,7 @@ export interface SessionDelegationInput {
   originGrant?: SourceMaterialReference & { quote: string }
   attachmentMaterials?: Array<{ attachmentId: string; originSessionId: string; originMessageId: string; path: string; contentHash: string }>
   artifactBaselines?: SessionArtifactBaseline[]
+  requiredResources?: RequiredSourceResource[]
   materialDependencies?: { sources: SourceMaterialReference[]; memories: MemoryMaterialReference[]; scenarios?: ScenarioMaterialReference[]; knowledge?: KnowledgeMaterialReference[] }
   requestId: string; fingerprint: string; title: string; acceptanceCriteria?: string[]
   requestedConfig: SessionExecutionConfig; effectiveConfig: ResolvedSessionExecutionConfig; adjustments: string[]

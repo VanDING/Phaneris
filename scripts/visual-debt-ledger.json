@@ -4067,16 +4067,6 @@
       "file": "apps/electron/src/renderer/components/content-panels/ChangedFilesView.tsx",
       "rule": "theme-contracts/roles",
       "message": "control",
-      "fingerprint": "8967de6e5390b12e7bfa8849a7ce86c81c14be61d20e8cb434591b1fbe242fa6",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/content-panels/ChangedFilesView.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
       "fingerprint": "cb5ffccbfffae4568f831c443abde626a7fe2b8b2b247ac178987cb1b14410f8",
       "count": 1,
       "owner": "Electron / feature owner",

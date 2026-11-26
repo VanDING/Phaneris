@@ -82,11 +82,13 @@ export function buildMcpSourceToolCallbacks(deps: McpSourceToolCallbacksDeps): M
     },
     async readResource(sourceSlug, uri, options) {
       const version = deps.workspaceRoot ? knowledgeSourceVersion(deps.workspaceRoot, sourceSlug) : undefined
-      const content = await poolFor(sourceSlug).readResource(sourceSlug, uri, options)
+      let targetReturned = false
+      const content = await poolFor(sourceSlug).readResource(sourceSlug, uri, { ...options,
+        onTargetContent: () => { targetReturned = true } })
       poolFor(sourceSlug)
       if (!version || !deps.workspaceRoot) return content
       if (knowledgeSourceVersion(deps.workspaceRoot, sourceSlug) !== version) throw new Error('Knowledge source changed during reading; read the current source again')
-      return JSON.stringify({ reference: knowledgeReadReference({ sourceSlug, sourceVersion: version, uri, title: uri, content }), content })
+      return JSON.stringify({ reference: { ...knowledgeReadReference({ sourceSlug, sourceVersion: version, uri, title: uri, content }), targetReturned }, content })
     },
     async listPrompts(sourceSlug, options) {
       const listing = await poolFor(sourceSlug).listPrompts(sourceSlug, options)

@@ -22,7 +22,7 @@ const profile = process.env.PHANERIS_PERF_PROFILE as ProfileName
 // CredentialManager predates PHANERIS_CONFIG_DIR. Redirect its lazy backend before
 // bootstrap can read credentials; never change HOME or use the developer's store.
 Object.defineProperty(getCredentialManager(), 'backend', { value: new SecureStorageBackend(join(configDir, 'credentials.enc')) })
-const fixture = await seedFixtures(configDir, profile)
+const fixture = await seedFixtures(configDir, profile, process.env.PHANERIS_PERF_HISTORY === '1')
 const bootStart = performance.now()
 let web: ReturnType<typeof createWebuiHandler> | undefined
 let route: ReturnType<typeof nodeHttpAdapter> | undefined
@@ -164,6 +164,19 @@ route = nodeHttpAdapter(async req => {
     switch (body.command) {
       case 'metrics': return Response.json(metrics())
       case 'handler-timings': return Response.json(handlerTimings)
+      case 'history-files': return Response.json(fixture.sessions.map(session => ({ id: session.id,
+        bytes: statSync(getSessionFilePath(fixture.workspaceRoot, session.id)).size })))
+      case 'personal-usage': {
+        const samples: number[] = []
+        let counts: { sessions: number; requests: number; incomplete: boolean } | undefined
+        for (let pass = 0; pass < 6; pass++) {
+          const started = performance.now()
+          const report = await sm.getPersonalUsage()
+          samples.push(performance.now() - started)
+          counts = { sessions: report.all.sessions, requests: report.all.totals.requests, incomplete: report.incomplete }
+        }
+        return Response.json({ firstReadMs: samples[0], repeatedReadMs: samples.slice(1), ...counts })
+      }
       case 'load-all': for (const session of fixture.sessions) await sm.getSession(session.id); return Response.json(metrics())
       case 'evict': await internal.releaseIdleSessions(Date.now() + 16 * 60_000); return Response.json(metrics())
       case 'stream': void stream(body.sessionId, profiles[profile].deltas).catch(error => { console.error(error); process.exitCode = 1 }); return Response.json({ started: true })

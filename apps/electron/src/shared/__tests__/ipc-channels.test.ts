@@ -326,6 +326,7 @@ const EXPECTED_CHANNELS: string[] = [
   "sessions:exportRemoteTransfer",
   "sessions:filesChanged",
   "sessions:get",
+  "sessions:getFileNetChanges",
   "sessions:getFiles",
   "sessions:getMessages",
   "sessions:getNotes",

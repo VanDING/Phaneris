@@ -45,6 +45,7 @@ export interface DelegationHost {
   pendingInput?(receipt: AssistantDelegationReceipt): boolean
   controlStatus?(receipt: WorkerControlReceipt): Pick<WorkerControlReceipt, 'processedAt'>
   execution?(receipt: AssistantDelegationReceipt, options: { before?: number; limit: number }): Promise<AssistantWork['execution']>
+  requiredResources?(receipt: AssistantDelegationReceipt, resources: NonNullable<SessionDelegationInput['requiredResources']>): Promise<AssistantWork['requiredResources']>
   recover(receipt: AssistantDelegationReceipt): Promise<{ sessionId?: string; inputMessageId?: string; resume?: 'original' | 'materials'; completedResult?: { sessionId: string; messageId: string };
     completedDefinitionVersion?: number; revisedResult?: Parameters<TaskResultStore['recoverRevision']>[1] }>
   importLegacy(legacy: LegacyDelegation): Promise<{ sessionId: string; inputMessageId: string }>
@@ -232,13 +233,14 @@ export class AssistantDelegation {
   }
   private async view(receipt: AssistantDelegationReceipt, query: AssistantWorkQuery = {}): Promise<AssistantWork> {
     const [input, execution] = await Promise.all([this.host.snapshot(receipt), query.view ? undefined : this.host.execution?.(receipt, { before: query.attemptsBefore, limit: query.attemptLimit ?? 5 })])
+    const requiredResources = query.id && input?.requiredResources?.length ? await this.host.requiredResources?.(receipt, input.requiredResources) : undefined
     const cached = this.db.prepare('SELECT title FROM work_index WHERE id=?').get(receipt.id) as { title: string } | undefined
     if (input && cached?.title !== input.title) this.db.prepare('UPDATE work_index SET title=? WHERE id=?').run(input.title, receipt.id)
     const reason = !input ? 'Original assignment is unavailable' : execution?.followUp ? 'A later direct user input owns this Session'
       : receipt.pendingControlId ? 'Another management command is pending' : ['result_ready', 'cancelled', 'cancel_requested'].includes(receipt.state) ? 'The original assignment has settled' : undefined
     const actions: NonNullable<AssistantWork['controlAvailability']>['actions'] = reason ? [] : ['plan', 'message', 'configure',
       ...(receipt.state === 'paused' ? ['resume' as const] : ['failed', 'needs_attention'].includes(receipt.state) ? ['pause' as const, 'retry' as const] : ['pause' as const])]
-    return { ...receipt, ...this.host.live?.(receipt), ...(query.id ? { outputManifest: this.results.get(receipt.id), controls: this.controls.list(receipt.id), controlAvailability: { actions, reason } } : {}), title: input?.title ?? cached?.title, ...(input ? { effectiveConfig: input.effectiveConfig, adjustments: input.adjustments, artifactBaselines: input.artifactBaselines, invalidation: input.invalidation, review: input.statusControl?.review,
+    return { ...receipt, ...this.host.live?.(receipt), ...(query.id ? { requiredResources, outputManifest: this.results.get(receipt.id), controls: this.controls.list(receipt.id), controlAvailability: { actions, reason } } : {}), title: input?.title ?? cached?.title, ...(input ? { effectiveConfig: input.effectiveConfig, adjustments: input.adjustments, artifactBaselines: input.artifactBaselines, invalidation: input.invalidation, review: input.statusControl?.review,
       configRevision: input.configRevision, capabilityRevision: input.capabilityRevision,
       acceptedConfigRevision: input.acceptedConfigRevision, acceptedPermissionMode: input.acceptedPermissionMode } : {}), ...(execution ? { execution } : {}) }
   }

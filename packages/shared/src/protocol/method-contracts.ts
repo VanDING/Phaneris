@@ -28,6 +28,7 @@ export interface RpcMethodArguments {
   [c.sessions.CREATE]: [workspaceId: string, options?: CreateSessionOptions]
   [c.sessions.READ_MESSAGES]: [sessionId: string, cursor?: import('./session-read').SessionReadCursor]
   [c.sessions.GET_RECOVERY_EVIDENCE]: [sessionId: string, toolOperationId: string]
+  [c.sessions.GET_FILE_NET_CHANGES]: [sessionId: string]
   [c.sessions.RECONCILE_TOOL]: [sessionId: string, request: Omit<import('../durable-runtime').ToolReconciliationRequest, 'sessionId' | 'actor'>]
   [c.sessions.RECONCILE_MODEL]: [sessionId: string, request: Omit<import('../durable-runtime').ModelReconciliationRequest, 'sessionId' | 'actor'>]
   [c.sessions.SEND_MESSAGE]: [sessionId: string, text: string, attachments?: FileAttachment[], storedAttachments?: StoredAttachment[], options?: SendMessageOptions]
@@ -133,6 +134,7 @@ export interface RpcMethodResults {
   [c.onboarding.START_CLAUDE_OAUTH]: { success: boolean; authUrl?: string; error?: string }
   [c.sessions.GET]: Session[]
   [c.sessions.GET_MESSAGES]: Session | null
+  [c.sessions.GET_FILE_NET_CHANGES]: import('../durable-runtime/file-change-evidence').SessionFileNetChanges
   [c.sessions.READ_MESSAGES]: SessionReadChunk | null
   [c.sessions.SEND_MESSAGE]: SendMessageReceipt
   [c.sessions.CREATE]: Session

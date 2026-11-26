@@ -27,6 +27,8 @@ import { canonicalToolArgsHash, durableToolOperationId } from './tool-identity.j
 import { canonicalJson as canonicalJsonForOutcome } from './canonical-json.js'
 import { redactDurablePayload } from './sensitive-payload.js'
 import { redactBrowserToolArguments } from '@phaneris/shared/utils/browser-input-privacy'
+import { fileMutationSchema } from '@phaneris/shared/durable-runtime/file-change-evidence'
+import { SOURCE_RESOURCE_READ_TOOL, sourceResourceReadSchema } from '@phaneris/shared/durable-runtime/source-resource-read'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -1114,6 +1116,11 @@ export class DurableRuntimeCoordinator {
     request: DurableToolOutcomeRequest,
   ): Promise<DurableToolOutcomeResponse> {
     const store = this.storeFor(workspaceRootPath)
+    const toolName = request.toolName.toLowerCase()
+    const mutation = !request.isError && (toolName === 'write' || toolName === 'edit')
+      ? fileMutationSchema.safeParse(request.fileMutation) : undefined
+    const resourceRead = !request.isError && toolName === SOURCE_RESOURCE_READ_TOOL
+      ? sourceResourceReadSchema.safeParse(request.sourceResourceRead) : undefined
     const outcome: ToolOutcome = {
       runOperationId: request.runOperationId,
       operationId: request.operationId,
@@ -1125,6 +1132,8 @@ export class DurableRuntimeCoordinator {
       result: redactDurablePayload(request.result),
       isError: request.isError,
       externalReference: request.externalReference,
+      ...(mutation?.success ? { fileMutation: mutation.data } : {}),
+      ...(resourceRead?.success ? { sourceResourceRead: resourceRead.data } : {}),
     }
     const existing = store.getEvent(`${request.operationId}:outcome`)
     if (existing) {

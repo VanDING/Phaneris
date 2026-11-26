@@ -72,6 +72,8 @@ export interface ToolOutcome {
   isError: boolean
   result: unknown
   externalReference?: string
+  fileMutation?: import('./file-change-evidence.ts').FileMutationEvidence
+  sourceResourceRead?: import('./source-resource-read.ts').SourceResourceRead
 }
 
 export type OperationPhase =
@@ -238,6 +240,8 @@ export interface DurableToolOutcomeRequest {
   canonicalArgsHash: string
   result: unknown
   isError: boolean
+  fileMutation?: import('./file-change-evidence.ts').FileMutationEvidence
+  sourceResourceRead?: import('./source-resource-read.ts').SourceResourceRead
   externalReference?: string
 }
 

@@ -12,7 +12,9 @@ import { ToolExecutionScheduler, toolExecutionResources } from './tool-execution
 import { createContextPolicyStream, type HandoffSignal } from './context-policy-stream'
 import { isContextPolicy, type ContextPolicy } from '@phaneris/shared/agent/context-policy'
 import { prepareRequestDiagnostics } from './request-diagnostics.ts';
-import { prepareToolResultView, readCapture, readFileWithEvidence } from './tool-result-view.ts';
+import { prepareToolResultView, readCapture, readFileWithEvidence, type ReadCapture } from './tool-result-view.ts';
+import { editOperations, writeOperations } from './file-mutation-capture.ts';
+import { SOURCE_RESOURCE_READ_TOOL, verifiedResourceRead, type SourceResourceRead } from '@phaneris/shared/durable-runtime/source-resource-read';
 import { requestCapacity, ResultBudget } from './request-capacity.ts';
 import { retainRuntimeReceipt, type PendingRuntimeReceipt } from '@phaneris/shared/durable-runtime/receipt-storage';
 import { canonicalToolArgsHash, durableToolOperationId } from '@phaneris/shared/durable-runtime/identity';
@@ -770,8 +772,8 @@ async function createSession(): Promise<AgentSession> {
     process.platform === 'win32'
       ? createPowerShellToolDefinition(cwd)
       : createBashToolDefinition(cwd),
-    createEditToolDefinition(cwd),
-    createWriteToolDefinition(cwd),
+    createEditToolDefinition(cwd, { operations: editOperations }),
+    createWriteToolDefinition(cwd, { operations: writeOperations }),
     createGrepToolDefinition(cwd),
     createFindToolDefinition(cwd),
     createLsToolDefinition(cwd, { operations: privateSafeLsOperations(initConfig.workspaceRootPath, filePrincipal) }),
@@ -1054,6 +1056,7 @@ async function requestDurableToolOutcome(
   toolCallId: string,
   result: unknown,
   isError: boolean,
+  evidence?: { fileMutation?: ReadCapture['fileMutation']; sourceResourceRead?: SourceResourceRead },
 ): Promise<number | undefined> {
   if (!initConfig || !currentDurableRunOperationId || !currentDurableTurnId) {
     throw new Error(`Durable tool outcome boundary is unavailable for "${toolName}"`);
@@ -1074,6 +1077,7 @@ async function requestDurableToolOutcome(
     canonicalArgsHash: prepared.canonicalArgsHash,
     result,
     isError,
+    ...evidence,
   } satisfies OutboundDurableToolOutcomeReq;
   send(request);
   const response = await responsePromise;
@@ -1286,7 +1290,7 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
       // the result is returned to Pi, so the next model request cannot outrun durability.
       let result: AgentToolResult<any>;
       let implementationInvoked = false;
-      const capturedRead: { path?: string; buffer?: Buffer } = {};
+      const capturedRead: ReadCapture = {};
       try {
         const durableTool: DurableToolExecutionIdentity = {
           operationId: durable.operationId,
@@ -1340,6 +1344,8 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
         throw new Error(resultText || `${sdkToolName} failed`);
       }
 
+      const sourceResourceRead = sdkToolName === SOURCE_RESOURCE_READ_TOOL && typeof inputObj.sourceSlug === 'string' && typeof inputObj.uri === 'string'
+        ? verifiedResourceRead(inputObj.sourceSlug.trim(), inputObj.uri.trim(), result) : undefined;
       const prepareView = async (budgetChars: number) => initConfig ? await prepareToolResultView({ result,
         toolName: sdkToolName, input: inputObj, sessionPath: getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId),
         budgetChars, capture: capturedRead, supportsImages: sessionLifecycle.current?.model?.input.includes('image') }) as AgentToolResult<any> : result;
@@ -1353,6 +1359,7 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
         toolCallId,
         result,
         false,
+        { fileMutation: capturedRead.fileMutation, sourceResourceRead },
       ); } catch (error) {
         // Even when both ledger and receipt storage are unavailable, preserve
         // the actually observed tool result in the SDK transcript and UI.

@@ -539,6 +539,23 @@ export class DurableRuntimeStore {
     return row?.last_seq ?? 0
   }
 
+  listFileMutations(sessionId: string, limit: number): import('@phaneris/shared/durable-runtime/file-change-evidence').FileMutationEvidence[] {
+    const rows = this.db.prepare(`SELECT json_extract(payload_json, '$.fileMutation') AS mutation FROM runtime_events
+      WHERE session_id = ? AND event_type = 'tool_outcome_committed' AND json_type(payload_json, '$.fileMutation') = 'object'
+      ORDER BY seq DESC LIMIT ?`).all(sessionId, limit) as Array<{ mutation: string }>
+    return rows.reverse().map(row => JSON.parse(row.mutation))
+  }
+
+  listInputToolOutcomes(sessionId: string, inputIds: readonly string[], toolName: string, argsHashes: readonly string[]): ToolOutcome[] {
+    const rows = this.db.prepare(`SELECT t.outcome_json FROM runtime_events e
+      JOIN tool_operations t ON t.run_operation_id = e.operation_id
+      WHERE e.session_id = ? AND e.event_type = 'operation_accepted' AND json_extract(e.payload_json,'$.kind') = 'agent_turn'
+        AND json_extract(e.payload_json,'$.userMessageId') IN (SELECT value FROM json_each(?))
+        AND t.status = 'outcome_committed' AND t.tool_name = ? AND t.canonical_args_hash IN (SELECT value FROM json_each(?))
+      ORDER BY t.settled_at DESC`).all(sessionId, JSON.stringify(inputIds), toolName, JSON.stringify(argsHashes)) as Array<{ outcome_json: string }>
+    return rows.map(row => JSON.parse(row.outcome_json) as ToolOutcome)
+  }
+
   listAllEvents(options: { sessionId?: string; operationId?: string; afterSeq?: number } = {}): RuntimeEvent[] {
     const events: RuntimeEvent[] = []
     let afterSeq = options.afterSeq ?? 0

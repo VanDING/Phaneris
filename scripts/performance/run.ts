@@ -14,8 +14,9 @@ import { measurePiStartup } from './pi-startup'
 checkEnvironment()
 const profile: ProfileName = process.argv.includes('--smoke') ? 'smoke' : 'baseline'
 const options = profiles[profile]
+const historyOnly = process.argv.includes('--history-only')
 const outputArg = process.argv.find(arg => arg.startsWith('--output='))?.slice('--output='.length)
-const output = resolve(outputArg ?? join(root, '.cache/performance', profile + '.json'))
+const output = resolve(outputArg ?? join(root, '.cache/performance', historyOnly ? 'history-comparison.json' : profile + '.json'))
 const reusedBuilds = process.argv.includes('--skip-build')
 // Local regression budgets, not universal device guarantees. Every raw sample is retained.
 const budgets = { navigationMs: 3000, coldSessionMs: 3000, warmSwitchMs: 2000, inputToTwoFramesMs: 250,
@@ -35,6 +36,7 @@ mkdirSync(dirname(output), { recursive: true })
 const scratch = mkdtempSync(join(tmpdir(), 'craft-performance-'))
 const token = crypto.randomUUID() + crypto.randomUUID()
 const environment: NodeJS.ProcessEnv = { PHANERIS_CONFIG_DIR: scratch, PHANERIS_PERF_TOKEN: token, PHANERIS_PERF_PROFILE: profile }
+if (historyOnly) environment.PHANERIS_PERF_HISTORY = '1'
 for (const key of ['PATH', 'SystemRoot', 'WINDIR', 'COMSPEC', 'PATHEXT']) {
   if (process.env[key]) environment[key] = process.env[key]
 }
@@ -132,6 +134,61 @@ try {
     const [perf, dom, backend] = await Promise.all([cdp.send('Performance.getMetrics'), cdp.send('Memory.getDOMCounters'), control('metrics')])
     return { atMs: performance.now() - started, renderer: Object.fromEntries(perf.metrics.map(m => [m.name, m.value])), dom, backend, wsBytes, wsFrames }
   }
+  if (historyOnly) {
+    const files = await control('history-files') as Array<{ id: string; bytes: number }>
+    const usage = await control('personal-usage')
+    report.personalUsage = { ...usage, fixtureJsonlBytes: files.reduce((sum, file) => sum + file.bytes, 0),
+      scope: 'Sequential calls through SessionManager in one host. The first call is application-cold; OS file cache was not reset.' }
+    const history = []
+    const select = async (id: string) => {
+      const row = page!.locator(`[data-session-id="${id}"] .entity-row-btn`)
+      await row.waitFor({ state: 'attached' })
+      const started = performance.now(), bytes = wsBytes
+      await row.dispatchEvent('mousedown', { button: 0 })
+      await page!.getByText(`PERF_END_${id}`, { exact: true }).waitFor({ state: 'visible' })
+      await frames()
+      return { throughTwoFramesMs: performance.now() - started, receivedWebSocketBytes: wsBytes - bytes }
+    }
+    const parkingId = 'perf-004'
+    observingStartup = false
+    for (const [index, session] of ready.sessions.slice(0, 4).entries()) {
+      if (index % 2 === 0) {
+        await page.goto(origin + '/?route=allSessions/session/' + parkingId, { waitUntil: 'domcontentloaded' })
+        await page.getByText(`PERF_END_${parkingId}`, { exact: true }).waitFor({ state: 'visible' })
+        await frames()
+      }
+      const first = await select(session.id)
+      const warmed = []
+      for (let index = 0; index < 3; index++) {
+        await select(parkingId)
+        warmed.push(await select(session.id))
+      }
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+f' : 'Control+f')
+      const search = page.getByPlaceholder('Search titles and content...')
+      await search.waitFor({ state: 'visible' })
+      const searchStart = performance.now(), searchBytes = wsBytes
+      await search.fill(`PERF_OLD_${session.id}`)
+      const old = page.locator('[data-search-root="response"]').getByText(`PERF_OLD_${session.id}`, { exact: true })
+      await old.waitFor({ state: 'visible' })
+      await page.waitForFunction(marker => ['search-active', 'search-passive'].some(key =>
+        Array.from(CSS.highlights?.get(key) ?? []).some(range => range.toString() === marker)), `PERF_OLD_${session.id}`)
+      await frames()
+      const searchOldMessage = { throughTwoFramesMs: performance.now() - searchStart, receivedWebSocketBytes: wsBytes - searchBytes,
+        broughtIntoViewport: await old.evaluate(element => {
+          const rect = element.getBoundingClientRect()
+          return rect.height > 0 && rect.top >= 0 && rect.bottom <= window.innerHeight
+        }) }
+      history.push({ ...session, turnCount: session.messageCount / 4, fixtureJsonlBytes: files.find(file => file.id === session.id)!.bytes,
+        pair: Math.floor(index / 2) + 1, workload: index === 1 || index === 2 ? 'large tool outputs' : 'short tool outputs', first, warmed,
+        searchOldMessage })
+      await page.getByTitle('Close search').click()
+      await select(parkingId)
+    }
+    report.history = history
+    report.historyScope = 'Cold first visit in an already loaded Web UI and three warm switches per session. Workload order is reversed in the second pair. Search times end at a rendered highlight and record viewport position separately. WebSocket byte counts include all incoming frames in each measurement window.'
+    assert.equal(pageErrors.length, 0, pageErrors.join('\n'))
+    report.status = 'passed'
+  } else {
   console.log(`[performance] ${profile}: browser startup`)
   const startupOnly = process.argv.includes('--startup-only')
   if (startupOnly) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.start') }
@@ -319,6 +376,7 @@ try {
   if (pageErrors.length) throw new Error(`Production UI errors: ${pageErrors.join('; ')}`)
   if (server.exitCode != null) throw new Error(`Server exited unexpectedly: ${server.exitCode}`)
   report.status = 'passed'
+  }
   }
 } catch (error) {
   report.status = 'failed'; report.error = String(error)

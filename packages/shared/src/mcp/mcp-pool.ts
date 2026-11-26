@@ -633,17 +633,18 @@ export class McpClientPool {
     };
   }
 
-  async readResource(slug: string, uri: string, options?: PoolRequestOptions): Promise<string> {
+  async readResource(slug: string, uri: string, options?: PoolRequestOptions & { onTargetContent?: () => void }): Promise<string> {
     const client = this.requireFeature(slug, 'resources');
     const { contents = [] } = await client.readResource!(uri, options);
     options?.signal?.throwIfAborted();
     const parts = contents.map(item => {
-      const body = 'text' in item && typeof item.text === 'string'
+      const content = 'text' in item && typeof item.text === 'string'
         ? item.text
         : 'blob' in item && typeof item.blob === 'string'
           ? this.saveBase64(`${slug}_resource`, 'Resource', item.blob, item.mimeType)
-            ?? `[Binary content (${item.mimeType ?? 'unknown type'}) could not be saved]`
-          : '';
+          : undefined;
+      if (item.uri === uri && content?.trim()) options?.onTargetContent?.();
+      const body = content ?? ('blob' in item ? `[Binary content (${item.mimeType ?? 'unknown type'}) could not be saved]` : '');
       return contents.length > 1 ? `--- ${item.uri}${item.mimeType ? ` (${item.mimeType})` : ''} ---\n${body}` : body;
     });
     const text = parts.join('\n\n') || `Resource ${uri} has no content.`;

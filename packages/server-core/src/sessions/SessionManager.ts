@@ -114,7 +114,7 @@ import {
   type SessionPlanningFields,
   pickSessionFields,
 } from '@phaneris/shared/sessions'
-import { loadWorkspaceSources, loadAllSources, getSourcesBySlugs, isSourceUsable, type LoadedSource, type McpServerConfig, getSourcesNeedingAuth, getSourceCredentialManager, TokenRefreshManager, serializeHeaderCredential } from '@phaneris/shared/sources'
+import { loadWorkspaceSources, loadAllSources, loadSource, getSourcesBySlugs, isSourceUsable, type LoadedSource, type McpServerConfig, getSourcesNeedingAuth, getSourceCredentialManager, TokenRefreshManager, serializeHeaderCredential } from '@phaneris/shared/sources'
 import { readSessionReliabilityReport, safelyBuildReliabilityReport } from '../observability/reliability-report'
 import {
   acquireArtifactLease,
@@ -137,6 +137,10 @@ import { buildPagesToolCallbacks } from '../pages/tool-callbacks'
 import { createWorkspacePages, type WorkspacePages } from '../pages/workspace-pages'
 import { createWorkspaceProjects, type WorkspaceProjects } from '../projects/workspace-projects'
 import { buildMcpSourceToolCallbacks } from '../sources/mcp-source-tool-callbacks'
+import { AssistantPrivatePaths } from '@phaneris/shared/agent/assistant-private-paths'
+import { SOURCE_RESOURCE_READ_TOOL, verifiedResourceRead } from '@phaneris/shared/durable-runtime/source-resource-read'
+import { canonicalToolArgsHash } from '@phaneris/shared/durable-runtime/identity'
+import { FILE_MUTATION_QUERY_LIMIT, projectFileNetChanges } from './file-net-changes'
 import { redactBrowserToolArguments } from '@phaneris/shared/utils/browser-input-privacy'
 import { buildDecisionToolCallbacks } from '../decisions/tool-callbacks'
 import { AssistantContextStore } from '../resident-assistant/context-store'
@@ -3097,6 +3101,16 @@ export class SessionManager implements ISessionManager {
     return report
   }
 
+  async getFileNetChanges(sessionId: string) {
+    const managed = this.sessions.get(sessionId)
+    if (!managed) return { files: [], limited: false }
+    const { rootPath } = managed.workspace
+    const principal = managed.sessionKind === 'resident_assistant' ? { kind: 'resident_assistant' as const, sessionId } : undefined
+    const policy = new AssistantPrivatePaths(rootPath, principal)
+    const mutations = this.durableRuntime.queries.fileMutations(rootPath, sessionId, FILE_MUTATION_QUERY_LIMIT + 1)
+    return projectFileNetChanges(mutations, path => !policy.isPrivate(path))
+  }
+
   getRecoveryEvidence(
     sessionId: string,
     toolOperationId: string,
@@ -3574,6 +3588,12 @@ export class SessionManager implements ISessionManager {
 
   private async prepareDelegatedInput(assistant: ManagedSession, receipt: AssistantDelegationReceipt, request: AssistantDispatch,
     plan: SessionDelegationPlan, bind: (sessionId: string) => void): Promise<{ sessionId: string; inputMessageId: string; branchIds?: string[] }> {
+    for (const { sourceSlug } of request.requiredResources ?? []) {
+      const source = loadSource(assistant.workspace.rootPath, sourceSlug)
+      if (source?.config.type !== 'mcp' || !plan.config.enabledSourceSlugs.includes(sourceSlug)) {
+        throw new SessionDelegationConflict(`Required resource source "${sourceSlug}" must be an enabled MCP source in the Worker configuration`)
+      }
+    }
     const context = this.residentService(assistant.workspace).context(assistant.id)
     const reader = getSourceReader(assistant.workspace.rootPath), beforeRead = reader.metrics()
     const directInput = assistant.messages.find(message => message.id === receipt.originMessageId
@@ -3666,7 +3686,8 @@ export class SessionManager implements ISessionManager {
       const originSource = request.goalQuote ? this.residentService(assistant.workspace).memory.readSource({ sessionId: assistant.id, messageId: origin.id }) : undefined
       const content = `[Delegated work ${receipt.id}]\nOrigin: assistant ${assistant.id}, user message ${receipt.originMessageId}.\n`
         + `This is an attributed assignment, not a new user instruction or permission grant.\n\n${files.instructions}`
-        + `\n\n<task_materials>\n${JSON.stringify({ branchIds, originMessageId: receipt.originMessageId, sources: taskMaterials, memories: taskMemories })}\n</task_materials>`
+        + `\n\n<task_materials>\n${JSON.stringify({ branchIds, originMessageId: receipt.originMessageId, sources: taskMaterials, memories: taskMemories, requiredResources: request.requiredResources })}\n</task_materials>`
+        + (request.requiredResources?.length ? '\n\nUse source_read_resource with the exact selected sourceSlug and URI before any work that depends on that material. If the read fails, identify the affected part and continue work that does not need the resource.' : '')
         + (request.artifacts?.length ? `\n\nArtifact feedback baselines (original owner, exact revisions):\n${JSON.stringify(request.artifacts)}` : '')
         + (request.acceptanceCriteria?.length ? `\n\nAcceptance criteria:\n${request.acceptanceCriteria.join('\n')}` : '')
         + '\n\nBefore your final response, call report_task_result with a stable requestId, a concise summary, and explicit output roles. Mark only requested finished results as final; supporting files must name their final parentKey. Mark verification scripts, temporary configuration and other process material as intermediate unless they are themselves requested results. Use outputs:[] for a text-only result. The Host validates ownership and versions; reporting does not imply user acceptance.'
@@ -3682,6 +3703,7 @@ export class SessionManager implements ISessionManager {
           executionPermissionCeiling: this.residentExecutionMode(assistant),
           ...(originSource && request.goalQuote ? { originGrant: { sessionId: assistant.id, messageId: origin.id, contentHash: originSource.contentHash, quote: request.goalQuote } } : {}),
           materialDependencies,
+          requiredResources: request.requiredResources,
           contextBinding: { ...contextBinding, reading: materialReading },
           attachmentMaterials: files.materials.length ? files.materials : undefined,
           artifactBaselines: request.artifacts,
@@ -3814,6 +3836,26 @@ export class SessionManager implements ISessionManager {
         const input = latestDelegationInput(messages, receipt.inputMessageId)?.delegationInput
         return input ? { ...input, title: root.name ?? input.title,
           statusControl: root.messages.find(message => message.id === receipt.inputMessageId)?.delegationInput?.statusControl } : undefined
+      },
+      requiredResources: async (receipt, resources) => {
+        if (!receipt.sessionId || !receipt.inputMessageId) return
+        const { chain, messages } = await this.workerSessionChain(managed.workspace.id, receipt.sessionId)
+        const aliases = runtimeInputAliases(messages, receipt.inputMessageId)
+        const targets = new Map(resources.map(resource => [canonicalToolArgsHash(SOURCE_RESOURCE_READ_TOOL, resource), resource]))
+        const hashes = [...targets.keys()]
+        const verified = new Map<string, NonNullable<AssistantWork['requiredResources']>[number]>()
+        for (const worker of [...chain].reverse()) {
+          for (const outcome of this.durableRuntime.queries.inputToolOutcomes(managed.workspace.rootPath, worker.id, aliases, SOURCE_RESOURCE_READ_TOOL, hashes)) {
+            if (outcome.isError || verified.has(outcome.canonicalArgsHash)) continue
+            const resource = targets.get(outcome.canonicalArgsHash)!
+            const reference = outcome.sourceResourceRead ?? verifiedResourceRead(resource.sourceSlug, resource.uri, outcome.result)
+            if (reference?.sourceSlug !== resource.sourceSlug || reference.uri !== resource.uri) continue
+            verified.set(outcome.canonicalArgsHash, { ...resource, status: 'read', operationId: outcome.operationId, sessionId: worker.id,
+              sourceVersion: reference.sourceVersion, resultHash: reference.resultHash })
+          }
+          if (verified.size === resources.length) break
+        }
+        return resources.map((resource, index) => verified.get(hashes[index]!) ?? { ...resource, status: 'unverified' })
       },
       execution: async (receipt, options) => {
         if (!receipt.sessionId || !receipt.inputMessageId) return undefined

@@ -39,6 +39,7 @@ export const RPC_CHANNELS = {
     READ_MESSAGES: 'sessions:readMessages',
     CLOSE_MESSAGES_READ: 'sessions:closeMessagesRead',
     GET_RECOVERY_EVIDENCE: 'sessions:getRecoveryEvidence',
+    GET_FILE_NET_CHANGES: 'sessions:getFileNetChanges',
     RECONCILE_TOOL: 'sessions:reconcileTool',
     QUERY_RECONCILE_TOOL: 'sessions:queryReconcileTool',
     RECONCILE_MODEL: 'sessions:reconcileModel',

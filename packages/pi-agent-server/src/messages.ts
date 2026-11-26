@@ -162,6 +162,8 @@ export interface OutboundDurableToolOutcomeReq {
   canonicalArgsHash: string;
   result: unknown;
   isError: boolean;
+  fileMutation?: import('@phaneris/shared/durable-runtime/file-change-evidence').FileMutationEvidence;
+  sourceResourceRead?: import('@phaneris/shared/durable-runtime/source-resource-read').SourceResourceRead;
 }
 
 export interface OutboundDurableModelPrepareReq {

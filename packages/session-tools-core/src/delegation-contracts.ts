@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { SessionDelegationInput, SessionExecutionConfig, ResolvedSessionExecutionConfig } from '@phaneris/core/types'
+import type { RequiredSourceResource, SessionDelegationInput, SessionExecutionConfig, ResolvedSessionExecutionConfig } from '@phaneris/core/types'
 import { EXECUTION_PROMPT_PRESETS } from '@phaneris/core/types'
 import { ResidentSourceSchema } from './resident-context-contracts'
 
@@ -39,6 +39,8 @@ export const AssistantDispatchSchema = z.object({
   context: z.object({ branchIds: z.array(z.string().min(1).max(200)).max(8), sources: z.array(ResidentSourceSchema).max(32).optional(),
     memories: z.array(z.object({ id: z.string().min(1).max(200), revision: z.number().int().positive(), offset: z.number().int().nonnegative().optional(), maxChars: z.number().int().min(1).max(4000).optional() }).strict()).max(16).optional() }).strict().optional()
     .describe('Task-specific material selection. Select only the branches required by this assignment, plus exact optional source ranges. Omitted uses the single selected branch, never the whole assistant view; ambiguous multi-branch delegation requires an explicit selection.'),
+  requiredResources: z.array(z.object({ sourceSlug: z.string().regex(/^[a-z0-9-]+$/).max(200), uri: z.string().trim().min(1).max(2048) }).strict()).min(1).max(16).optional()
+    .describe('Only exact MCP resources explicitly required for this assignment. Use an enabled Worker source and a known URI from source_list_resources or an expanded resource template. The Worker reads each URI in its own execution. Omit when no exact resource is required.'),
   requestId: id.describe('Stable identity for this work intent. Reuse on retry; changed content requires a new identity.'),
   title: z.string().min(1).max(200), instructions: z.string().min(1).max(24000).refine(text => text.trim().length > 0),
   goalQuote: z.string().trim().min(1).max(6000).optional().describe('Exact original user quote defining the whole authorized goal for this work, including any already authorized later stages. Keep unrelated goals out. Put the narrower current stage in instructions/acceptanceCriteria. For a staged goal, a first-stage-only quote permanently excludes later stages: prose in instructions cannot widen it. continuationOf must reuse this pinned quote or a substring; it cannot borrow a newer user message.'),
@@ -52,6 +54,7 @@ export const AssistantDispatchSchema = z.object({
 }).strict().refine(input => !input.artifacts || !!input.targetSessionId, 'Artifact baselines require targetSessionId of the original owner')
   .refine(input => !input.artifacts || new Set(input.artifacts.map(item => item.artifactId)).size === input.artifacts.length, 'Duplicate Artifact baselines')
   .refine(input => !input.attachmentIds || new Set(input.attachmentIds).size === input.attachmentIds.length, 'Duplicate input attachments')
+  .refine(input => !input.requiredResources || new Set(input.requiredResources.map(item => JSON.stringify([item.sourceSlug, item.uri]))).size === input.requiredResources.length, 'Duplicate required resources')
 export const AssistantModelDispatchSchema = AssistantDispatchSchema.safeExtend({
   taskId: id.optional().describe('Task ID from task_create or task_query. A Worker receipt or Session ID addresses other tools.'),
 })
@@ -108,6 +111,10 @@ export interface DelegationWaitBlocker {
   detail?: string
 }
 /** Read-time projection of the ordinary Session's input snapshot. Never persisted in the inbox. */
+export type WorkerResourceStatus = RequiredSourceResource & (
+  | { status: 'unverified'; operationId?: never }
+  | { status: 'read'; operationId: string; sessionId: string; sourceVersion: string; resultHash: string }
+)
 export interface AssistantWork extends AssistantDelegationReceipt {
   /** Full pinned authorization quote. The model overview may clip its preview. */
   goal?: string
@@ -118,6 +125,7 @@ export interface AssistantWork extends AssistantDelegationReceipt {
   controlAvailability?: { actions: import('./worker-control-contracts').WorkerControl['action'][]; reason?: string }
   controls?: import('./worker-control-contracts').WorkerControlReceipt[]
   outputManifest?: import('./task-result-contracts').TaskOutputManifest
+  requiredResources?: WorkerResourceStatus[]
   title?: string
   artifactBaselines?: import('@phaneris/core/types').SessionArtifactBaseline[]
   effectiveConfig?: EffectiveWorkerConfig; adjustments?: string[]

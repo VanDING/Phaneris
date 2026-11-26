@@ -33,7 +33,7 @@ export function fixtureSession(workspaceRootPath: string, index: number, message
   }
 }
 
-export async function seedFixtures(configDir: string, profile: ProfileName) {
+export async function seedFixtures(configDir: string, profile: ProfileName, compareHistory = false) {
   const workspaceRoot = join(configDir, 'workspaces', workspaceId)
   mkdirSync(workspaceRoot, { recursive: true })
   const workspace = { id: workspaceId, name: 'Performance', slug: 'performance', rootPath: workspaceRoot, createdAt: Date.now() }
@@ -45,8 +45,21 @@ export async function seedFixtures(configDir: string, profile: ProfileName) {
   const sessions: { id: string; name: string; messageCount: number }[] = []
   const options = profiles[profile]
   for (let i = options.sessions - 1; i >= 0; i--) {
-    const messageCount = options.sizes[i] ?? options.sizes[1]
+    const messageCount = compareHistory && i < 4 ? 2400 : options.sizes[i] ?? options.sizes[1]
     const session = fixtureSession(workspaceRoot, i, messageCount)
+    if (compareHistory) for (const [index, message] of session.messages.entries()) {
+      if (message.type === 'assistant') {
+        message.requestSeq = index
+        message.usage = { input: 200, output: 40, cacheRead: 0, cacheWrite: 0, totalTokens: 240,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }
+      }
+    }
+    if (compareHistory && i < 4) {
+      session.messages[3]!.content = `PERF_OLD_${session.id}`
+      if (i === 1 || i === 2) for (let j = 1; j < messageCount; j += 40) {
+        session.messages[j]!.toolResult = Array.from({ length: 360 }, (_, row) => `${j}:${row} Synthetic tool output retained by the transcript.\n`).join('')
+      }
+    }
     await saveSession(session)
     sessions.unshift({ id: session.id, name: session.name!, messageCount })
   }

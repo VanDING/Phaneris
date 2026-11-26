@@ -327,6 +327,7 @@ export interface ElectronAPI {
   getUnreadSummary(): Promise<UnreadSummary>
   markAllSessionsRead(workspaceId: string): Promise<void>
   getSessionMessages(sessionId: string): Promise<Session | null>
+  getFileNetChanges(sessionId: string): Promise<import('@phaneris/shared/durable-runtime/file-change-evidence').SessionFileNetChanges>
   getRecoveryEvidence(sessionId: string, toolOperationId: string): Promise<import('@phaneris/shared/durable-runtime').DurableRecoveryEvidenceSnapshot | null>
   reconcileTool(
     sessionId: string,

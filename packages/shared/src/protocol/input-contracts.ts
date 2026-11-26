@@ -80,6 +80,7 @@ export const RPC_INPUT_CONTRACTS = {
   [c.sessions.READ_MESSAGES]: tuple(id, object.optional()),
   [c.sessions.CLOSE_MESSAGES_READ]: tuple(id, id),
   [c.sessions.GET_RECOVERY_EVIDENCE]: tuple(id, id.optional()),
+  [c.sessions.GET_FILE_NET_CHANGES]: tuple(id),
   [c.sessions.RECONCILE_TOOL]: tuple(id, object),
   [c.sessions.QUERY_RECONCILE_TOOL]: tuple(id, id),
   [c.sessions.RECONCILE_MODEL]: tuple(id, object),

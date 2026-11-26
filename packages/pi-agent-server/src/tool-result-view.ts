@@ -5,7 +5,7 @@ import { mkdir, open, rename, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ToolResultProvenance } from '@phaneris/shared/agent/tool-result-contract';
 
-interface ReadCapture { path?: string; buffer?: Buffer; image?: boolean }
+export interface ReadCapture { path?: string; buffer?: Buffer; image?: boolean; fileMutation?: import('@phaneris/shared/durable-runtime/file-change-evidence').FileMutationEvidence }
 export const readCapture = new AsyncLocalStorage<ReadCapture>();
 /** The evidence hash covers the very bytes consumed by Pi, not a later filesystem read. */
 export async function readFileWithEvidence(path: string): Promise<Buffer> {

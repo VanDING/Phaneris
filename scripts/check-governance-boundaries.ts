@@ -23,6 +23,7 @@ const piValuePorts = new Set(['agent/context-policy', 'agent/compaction-threshol
   'utils/browser-input-privacy',
   // Shared, narrowly scoped outcome receipts; no runtime coordinator or product/session dependencies.
   'durable-runtime/identity', 'durable-runtime/receipt-storage',
+  'durable-runtime/file-change-evidence', 'durable-runtime/source-resource-read',
   // Pure name/effect classifiers used for ordering only; transitive purity is checked below.
   'agent/mcp-tool-names', 'agent/browser-tool-effects',
   // Dependency-free role authority, shared by Host enforcement and subprocess tool selection.

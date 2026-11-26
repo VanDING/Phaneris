@@ -14,7 +14,7 @@ export function SessionTurnIndicator({ session, workspaceId }: { session: Sessio
   const resident = session.sessionKind === 'resident_assistant'
   if (!session.isProcessing) {
     const staged = !resident && workspaceId ? session.messages.findLast(message => message.role === 'user' && !message.hidden) : undefined
-    return workspaceId && staged?.inputSource?.kind === 'delegation' && !staged.delegationInput?.submittedAt
+    return workspaceId && staged?.inputSource?.kind === 'delegation' && (!staged.delegationInput?.submittedAt || staged.delegationInput.requiredResources?.length)
       ? <AssistantAssignmentStatus workspaceId={workspaceId} sessionId={session.id} delegationId={staged.inputSource.delegationId} />
       : null
   }

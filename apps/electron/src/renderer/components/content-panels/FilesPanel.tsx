@@ -25,6 +25,7 @@ import { filesPanelFocusRequestAtom, filesPanelViewAtom, type FilesPanelView } f
 import { useSessionActivities } from '@/lib/use-session-activities'
 import { collectFileChangesFromActivities } from '@/lib/file-changes'
 import { useAppShellContext } from '@/context/AppShellContext'
+import type { SessionFileNetChanges } from '@phaneris/shared/durable-runtime/file-change-evidence'
 
 const FILE_VIEWS: ReadonlyArray<{ id: FilesPanelView; key: string }> = [
   { id: 'browse', key: 'contentPanel.files.view.browse' },
@@ -43,6 +44,7 @@ export function FilesPanel({ sessionId }: { sessionId?: string }) {
   const [view, setView] = useAtom(filesPanelViewAtom)
   const [query, setQuery] = useState('')
   const [loadError, setLoadError] = useState(false)
+  const [netChanges, setNetChanges] = useState<{ sessionId: string; result: SessionFileNetChanges | 'unavailable' }>()
   const { onOpenFile, workspaces } = useAppShellContext()
   const focusRequest = useAtomValue(filesPanelFocusRequestAtom)
   const setFilesFocusRequest = useSetAtom(filesPanelFocusRequestAtom)
@@ -59,6 +61,8 @@ export function FilesPanel({ sessionId }: { sessionId?: string }) {
   const needsMessages = view === 'changed' || (view === 'browse' && (session?.messages?.length ?? 0) === 0)
   const activities = useSessionActivities(session)
   const changes = useMemo(() => collectFileChangesFromActivities(activities), [activities])
+  const lastToolMessageId = session?.messages?.findLast(message => message.role === 'tool')?.id
+  const isProcessing = session?.isProcessing
   const attachments = useMemo(() => {
     const seen = new Set<string>()
     return (session?.messages ?? []).flatMap(message => message.attachments ?? []).filter(attachment => {
@@ -83,6 +87,18 @@ export function FilesPanel({ sessionId }: { sessionId?: string }) {
     })
     return () => { cancelled = true }
   }, [activeSessionId, ensureMessagesLoaded, needsMessages])
+
+  useEffect(() => {
+    if (!activeSessionId || view !== 'changed' || !messagesLoaded) return
+    let cancelled = false
+    setNetChanges(undefined)
+    void window.electronAPI.getFileNetChanges(activeSessionId).then(result => {
+      if (!cancelled) setNetChanges({ sessionId: activeSessionId, result })
+    }).catch(() => {
+      if (!cancelled) setNetChanges({ sessionId: activeSessionId, result: 'unavailable' })
+    })
+    return () => { cancelled = true }
+  }, [activeSessionId, view, messagesLoaded, lastToolMessageId, isProcessing])
 
   if (!activeSessionId) {
     return <PanelEmptyState title={t('contentPanel.noActiveSession')} icon={<FolderTree className="h-6 w-6" />} />
@@ -143,7 +159,8 @@ export function FilesPanel({ sessionId }: { sessionId?: string }) {
 
         {view === 'artifacts' && <ArtifactsPanel sessionId={activeSessionId} />}
 
-        {view === 'changed' && messagesLoaded && <ChangedFilesView sessionId={activeSessionId} changes={changes} />}
+        {view === 'changed' && messagesLoaded && <ChangedFilesView key={activeSessionId} sessionId={activeSessionId} changes={changes}
+          netChanges={netChanges?.sessionId === activeSessionId ? netChanges.result : undefined} />}
       </div>
     </div>
   )
