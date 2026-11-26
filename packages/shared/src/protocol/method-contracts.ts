@@ -2,7 +2,7 @@
 import { RPC_CHANNELS as c } from './channels'
 import type { Session, RemoteSessionTransferPayload, TestAutomationResult, WorkspaceSettings, SendMessageOptions, SendMessageReceipt, FileAttachment, SessionCommand, CreateSessionOptions } from './dto'
 import type { SessionReadChunk } from './session-read'
-import type { ResolvedArtifact, AcceptArtifactResult } from '../artifacts/types'
+import type { ResolvedArtifact, AcceptArtifactResult, ArtifactDraftRecovery } from '../artifacts/types'
 import type { WorkItem, CreateWorkItemInput, UpdateWorkItemInput } from '../work-items/types'
 import type { PageConfig, PageActionGrant, PageDataSnapshot, PageRenderLease, PageActionRequest, PageActionResult } from '@phaneris/core'
 import type { CreatePageInput, LoadedPage, UpdatePagePatch, AddPageGrantInput, PageShareDataScan, PublishPageOptions, UnpublishResult } from '../pages'
@@ -149,6 +149,7 @@ export interface RpcMethodResults {
   [c.artifacts.CREATE]: ResolvedArtifact
   [c.artifacts.REGISTER_CURRENT]: ResolvedArtifact
   [c.artifacts.APPLY]: ResolvedArtifact
+  [c.artifacts.DRAFT_RECOVERY]: ArtifactDraftRecovery | null
   [c.artifacts.SUBMIT]: ResolvedArtifact
   [c.artifacts.DISCARD]: ResolvedArtifact
   [c.artifacts.ACCEPT]: AcceptArtifactResult

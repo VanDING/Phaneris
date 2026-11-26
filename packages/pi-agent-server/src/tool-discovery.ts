@@ -25,13 +25,17 @@ export function createPhanerisToolSearch(tools: Catalog, availability: (name: st
       if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error('limit must be an integer between 1 and 50');
       if (!Number.isSafeInteger(offset) || offset < 0) throw new Error('offset must be a nonnegative integer');
       const active = tools.getActiveTools();
-      const candidates = tools.getAllTools().filter(tool => tool.exposure === 'deferred' || tool.exposure === 'codemode' || availability(tool.name)?.status === 'unsupported');
+      const catalog = tools.getAllTools();
+      const candidates = catalog.filter(tool => tool.exposure === 'deferred' || tool.exposure === 'codemode' || availability(tool.name)?.status === 'unsupported');
       const normalized = query.normalize('NFKC').toLowerCase().trim();
-      const queryTerms = terms(query);
-      const ranked = candidates.map((tool, index) => {
+      const names = normalized ? catalog.filter(tool => tool.name.normalize('NFKC').toLowerCase() === normalized) : [];
+      const exact = names.find(tool => tool.name === query.trim()) ?? (names.length === 1 ? names[0] : undefined);
+      const queryTerms = exact || !normalized ? [] : terms(query);
+      const ranked = exact ? [{ tool: exact }] : candidates.map((tool, index) => {
+        if (!normalized) return { tool, score: 1, index };
         const text = `${tool.name} ${tool.description} ${JSON.stringify(tool.parameters)} ${tool.namespace?.name ?? ''} ${tool.namespace?.description ?? ''} ${tool.namespace?.aliases?.join(' ') ?? ''}`.normalize('NFKC').toLowerCase();
         const documentTerms = new Set(terms(text));
-        const score = !normalized ? 1 : (tool.name.toLowerCase() === normalized || tool.name.toLowerCase().endsWith(`__${normalized}`) ? 100 : 0)
+        const score = (tool.name.toLowerCase().endsWith(`__${normalized}`) ? 100 : 0)
           + (tool.namespace?.name.toLowerCase().split(':').at(-1) === normalized || tool.namespace?.aliases?.some(alias => alias.toLowerCase() === normalized) ? 50 : 0)
           + (text.includes(normalized) ? 10 : 0) + queryTerms.filter(term => documentTerms.has(term)).length;
         return { tool, score, index };
@@ -43,7 +47,7 @@ export function createPhanerisToolSearch(tools: Catalog, availability: (name: st
         availability: availability(tool.name) ?? { status: 'ready' },
         status: availability(tool.name)?.status === 'unsupported' ? 'unsupported' : active.includes(tool.name) ? 'already_available' : 'loaded_now' }));
       // A directory is observational; it does not activate every listed tool.
-      const loaded = normalized ? matches.filter(match => match.status === 'loaded_now').map(match => match.name) : [];
+      const loaded = normalized ? matches.filter(match => match.status === 'loaded_now' && candidates.some(tool => tool.name === match.name)).map(match => match.name) : [];
       if (loaded.length) tools.setActiveTools([...active, ...loaded]);
       const directory = !normalized;
       return {

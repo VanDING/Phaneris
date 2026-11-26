@@ -4,6 +4,7 @@ import { useInitialFocus } from '@phaneris/ui'
 import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'
 import { artifactRevision, resolveFileFormat } from '@phaneris/shared/artifacts/browser'
+import type { ArtifactDraftRecovery } from '@phaneris/shared/artifacts'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useArtifacts } from '@/hooks/useArtifacts'
 import { getPathBasename } from '@/lib/platform'
@@ -17,10 +18,6 @@ import { PanelHeader } from '../app-shell/PanelHeader'
 import { PanelEmptyState } from './PanelEmptyState'
 import { FilePreviewContent } from './FilePreviewContent'
 import { MarkdownArtifactEditor } from './MarkdownArtifactEditor'
-
-// A closed workbench releases its edit lease. Retain the user's unsubmitted
-// text with its original base so reopening cannot silently overwrite a new edit.
-const unsavedDrafts = new Map<string, { revision: string; text: string }>()
 
 export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
   artifactId: string
@@ -37,7 +34,6 @@ export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
   const activeRevision = resolved?.viewedRevision ?? latestRevision
   const historical = Boolean(activeRevision && activeRevision !== latestRevision)
   const activeSize = artifact?.revisions.find(item => item.id === activeRevision)?.size
-  const scopeKey = `${activeWorkspaceId}:${artifactId}`
   const [editing, setEditing] = React.useState(false)
   const [draftText, setDraftText] = React.useState('')
   const [busy, setBusy] = React.useState(false)
@@ -49,11 +45,27 @@ export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
   const [diff, setDiff] = React.useState<{ original: string; modified: string }>()
   const [expandedPath, setExpandedPath] = React.useState(false)
   const [previewReady, setPreviewReady] = React.useState<string>()
-  const lease = React.useRef<{ id: string; revision: string } | null>(null)
+  const lease = React.useRef<{ id: string; revision: string; sessionId: string } | null>(null)
+  const pendingRecovery = React.useRef<ArtifactDraftRecovery | null>(null)
+  const recoveryTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const recoveryWrite = React.useRef(Promise.resolve())
+  const [recoveryUnavailable, setRecoveryUnavailable] = React.useState(false)
   const mounted = React.useRef(false)
   const focus = useInitialFocus<HTMLSpanElement>()
   const focusCopy = useInitialFocus<HTMLInputElement>()
   const copyNameId = React.useId()
+
+  const flushRecovery = React.useCallback(() => {
+    clearTimeout(recoveryTimer.current)
+    const pending = pendingRecovery.current, current = lease.current
+    pendingRecovery.current = null
+    if (!current || !activeWorkspaceId || !pending) return recoveryWrite.current
+    recoveryWrite.current = recoveryWrite.current.then(async () => {
+      await window.electronAPI.accessArtifactDraftRecovery(activeWorkspaceId, current.sessionId, artifactId, current.id, pending)
+      if (mounted.current) setRecoveryUnavailable(false)
+    }).catch(() => { if (mounted.current) setRecoveryUnavailable(true) })
+    return recoveryWrite.current
+  }, [activeWorkspaceId, artifactId])
 
   const releaseLease = React.useCallback(async () => {
     const current = lease.current
@@ -66,8 +78,8 @@ export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
 
   React.useEffect(() => {
     mounted.current = true
-    return () => { mounted.current = false; void releaseLease() }
-  }, [releaseLease])
+    return () => { mounted.current = false; void flushRecovery().then(releaseLease) }
+  }, [flushRecovery, releaseLease])
 
   const run = async (operation: () => Promise<void>) => {
     setBusy(true)
@@ -79,6 +91,7 @@ export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
   }
 
   const startEditing = () => run(async () => {
+    if (!activeWorkspaceId) return
     const leased = await artifactStore.acquireLease(artifactId)
     const id = leased.artifact.lease?.id
     const base = leased.artifact.draftRevision
@@ -87,12 +100,15 @@ export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
       await window.electronAPI.releaseArtifactLease(activeWorkspaceId, artifactId, id)
       return
     }
-    lease.current = { id, revision: base }
-    const buffered = unsavedDrafts.get(scopeKey)
+    lease.current = { id, revision: base, sessionId: leased.artifact.sessionId }
     try {
-      const text = await window.electronAPI.readFile(leased.editablePath)
+      const [text, buffered] = await Promise.all([
+        window.electronAPI.readFile(leased.editablePath),
+        window.electronAPI.accessArtifactDraftRecovery(activeWorkspaceId, leased.artifact.sessionId, artifactId, id)
+          .catch(() => { setRecoveryUnavailable(true); return null }),
+      ])
       if (!mounted.current) return
-      if (buffered && buffered.revision !== base) {
+      if (buffered && buffered.text !== text && buffered.revision !== base) {
         const restore = await confirmDialog({
           title: t('artifact.restoreTitle'),
           description: t('artifact.restoreDescription'),
@@ -102,7 +118,6 @@ export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
           await releaseLease()
           return
         }
-        unsavedDrafts.set(scopeKey, { revision: base, text: buffered.text })
       }
       setDraftText(buffered?.text ?? text)
       setEditing(true)
@@ -114,23 +129,33 @@ export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
 
   const updateDraftText = (text: string) => {
     setDraftText(text)
-    if (lease.current) unsavedDrafts.set(scopeKey, { revision: lease.current.revision, text })
+    if (!lease.current) return
+    pendingRecovery.current = { revision: lease.current.revision, text }
+    clearTimeout(recoveryTimer.current)
+    recoveryTimer.current = setTimeout(() => { void flushRecovery() }, 250)
   }
 
   const saveDraft = async () => {
     const current = lease.current
-    if (!current) throw new Error(t('artifact.editLeaseFailed'))
+    if (!current || !activeWorkspaceId) throw new Error(t('artifact.editLeaseFailed'))
+    await flushRecovery()
     const saved = await artifactStore.apply(artifactId, {
       expectedRevision: current.revision, leaseId: current.id,
       operation: { type: 'set_text', text: draftText },
     })
     if (saved.artifact.draftRevision) current.revision = saved.artifact.draftRevision
-    unsavedDrafts.delete(scopeKey)
+    await window.electronAPI.accessArtifactDraftRecovery(activeWorkspaceId, current.sessionId, artifactId, current.id, null)
+      .then(() => setRecoveryUnavailable(false), () => setRecoveryUnavailable(true))
     return saved
   }
 
   const cancelEditing = () => run(async () => {
-    unsavedDrafts.delete(scopeKey)
+    const current = lease.current
+    if (!current || !activeWorkspaceId) throw new Error(t('artifact.editLeaseFailed'))
+    pendingRecovery.current = null
+    await flushRecovery()
+    await window.electronAPI.accessArtifactDraftRecovery(activeWorkspaceId, current.sessionId, artifactId, current.id, null)
+    setRecoveryUnavailable(false)
     setEditing(false)
     setReviewedRevision(undefined)
     await releaseLease()
@@ -161,7 +186,6 @@ export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
     await run(async () => {
       await artifactStore.discard(artifactId)
       lease.current = null
-      unsavedDrafts.delete(scopeKey)
       setEditing(false)
     })
   }
@@ -321,7 +345,9 @@ export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
           </button>
         </div>
         {expandedPath && <p className="mt-1 break-all text-meta text-text-secondary">{artifact.sourcePath}</p>}
-        {notice && <p role="alert" className="mt-1 text-label text-destructive-text">{notice}</p>}
+        {(notice || editing && recoveryUnavailable) && <p role="alert" className="mt-1 text-label text-destructive-text">
+          {notice ?? t('artifact.draftRecoveryUnavailable')}
+        </p>}
         {copyPath && <div className="mt-1 flex items-center gap-2">
           <p role="status" className="min-w-0 flex-1 truncate text-label text-success-text" title={copyPath} data-testid="artifact-copy-result">
             {t('artifact.copySaved', { path: getPathBasename(copyPath) })}

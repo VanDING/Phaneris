@@ -77,6 +77,23 @@ await verificationWorkflow('resident-assistant-recall', async run => {
     memory.mutate({ action: 'transition', requestId: 'forget-goal', id: goalMemory.id, expectedRevision: 1, state: 'forgotten' }, 'user_request')
     assert.equal(memory.scenarios({ projectId: projectA.id }).items.length, 0)
     scenes.push('R05-restart-preserves-derived-identity-and-forgetting-removes-profile-and-scenario-material')
+    const historicSource = await source('historic-preference', '汇总工作要先标明特殊口径星河编号。', projectA.id)
+    const historic = memory.mutate({ action: 'remember', requestId: 'historic-pref', key: 'historic-pref',
+      content: '汇总工作要先标明特殊口径星河编号。', kind: 'fact', basis: 'user_stated', assessment,
+      projectId: projectA.id, sources: [historicSource] }).record
+    for (let index = 0; index < 130; index++) {
+      const key = `layout-pref-${index}`
+      memory.mutate({ action: 'remember', requestId: key, key, content: `第${index}种报告先给结论。`,
+        kind: 'fact', basis: 'inferred', assessment, projectId: projectA.id, sources: [reportSource] }, 'automatic')
+    }
+    const olderMatch = memory.profile({ projectId: projectA.id, query: '星河编号' })
+    assert.equal(olderMatch.items[0]?.id, historic.id)
+    assert(!memory.profile({ projectId: projectB.id, query: '星河编号' }).items.some(item => item.id === historic.id))
+    memory.mutate({ action: 'transition', requestId: 'forget-historic', id: historic.id,
+      expectedRevision: historic.revision, state: 'forgotten' }, 'user_request')
+    assert(!memory.profile({ projectId: projectA.id, query: '星河编号' }).items.some(item => item.id === historic.id))
+    run.json('historic-profile.json', { active: olderMatch.items.map(item => item.id), historic: historic.id, coverage: olderMatch.coverage })
+    scenes.push('R06-old-relevant-preference-precedes-recent-and-remains-scoped-and-revocable')
     run.json('recall-evidence.json', { scenes, match, profile, scenario, episodes, revised })
     run.complete(scenes, ['Real model summary quality and desktop interaction (separate workflows)', 'Vector retrieval quality'])
     console.log(JSON.stringify({ passed: scenes.length, output: run.directory }))

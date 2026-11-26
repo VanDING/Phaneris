@@ -104,6 +104,8 @@ async function main() {
     await editor.fill('# Unsaved notes')
     await panel.getByRole('button', { name: /^(Close|关闭)$/ }).click()
     await editor.waitFor({ state: 'detached' })
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.waitForSelector('.sidebar-navigation', { state: 'attached' })
     await openDraft()
     await panel.getByTestId('artifact-edit').click()
     await panel.getByTestId('artifact-markdown-editor').getByRole('button', { name: /^(Source|源码)$/ }).click()

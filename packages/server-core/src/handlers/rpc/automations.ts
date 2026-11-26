@@ -10,7 +10,7 @@ import type { HandlerDeps } from '../handler-deps'
 
 // History file name — matches AUTOMATIONS_HISTORY_FILE from @phaneris/shared/automations/constants
 const HISTORY_FILE = 'automations-history.jsonl'
-interface HistoryEntry { id: string; ts: number; ok: boolean; sessionId?: string; prompt?: string; error?: string; skipped?: string; webhook?: { method: string; url: string; statusCode: number; durationMs: number; attempts?: number; error?: string; responseBody?: string } }
+interface HistoryEntry { id: string; ts: number; ok: boolean; sessionId?: string; prompt?: string; error?: string; skipped?: string; webhook?: { method: string; url: string; statusCode: number; durationMs: number; attempts?: number; error?: string; responseBody?: string; deliveryId?: string; outcome?: 'unknown' | 'retry_pending' } }
 
 // Shared helper: resolve workspace, read automations.json, validate matcher, mutate, write back
 interface AutomationsConfigJson { automations?: Record<string, Record<string, unknown>[]>; [key: string]: unknown }
@@ -276,11 +276,18 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
       const content = await readFile(historyPath, 'utf-8')
       const lines = content.trim().split('\n').filter(Boolean)
 
-      return lines
+      const deliveries = new Set<string>()
+      return lines.reverse()
         .map(line => { try { return JSON.parse(line) } catch { return null } })
         .filter((e): e is HistoryEntry => e?.id === automationId)
-        .slice(-clampedLimit)
-        .reverse()
+        .filter(entry => {
+          const id = entry.webhook?.deliveryId
+          if (!id) return true
+          if (deliveries.has(id)) return false
+          deliveries.add(id)
+          return true
+        })
+        .slice(0, clampedLimit)
     } catch {
       return [] // File doesn't exist yet
     }

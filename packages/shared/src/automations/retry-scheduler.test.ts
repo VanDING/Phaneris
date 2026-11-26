@@ -18,7 +18,7 @@ it('preserves a webhook enqueued while a retry is waiting for its response', asy
   } });
   const scheduler = new RetryScheduler({ workspaceRootPath: root });
   const queuePath = join(root, AUTOMATIONS_RETRY_QUEUE_FILE);
-  const action = { type: 'webhook' as const, url: `http://127.0.0.1:${server.port}/hook` };
+  const action = { type: 'webhook' as const, method: 'GET' as const, url: `http://127.0.0.1:${server.port}/hook` };
   writeFileSync(queuePath, JSON.stringify({ id: 'due', matcherId: 'old', action, expandedUrl: action.url,
     deferredAttempt: 0, nextRetryAt: 0, createdAt: 0 } satisfies RetryQueueEntry) + '\n');
   try {

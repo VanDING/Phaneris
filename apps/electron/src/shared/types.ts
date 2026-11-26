@@ -742,6 +742,7 @@ export interface ElectronAPI {
   saveArtifactCopy(workspaceId: string, artifactId: string, expectedRevision: string, name: string): Promise<string>
   discardArtifact(workspaceId: string, artifactId: string): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact>
   acquireArtifactLease(workspaceId: string, artifactId: string, owner: 'agent' | 'user', durationMs?: number): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact>
+  accessArtifactDraftRecovery(workspaceId: string, sessionId: string, artifactId: string, leaseId: string, update?: import('@phaneris/shared/artifacts').ArtifactDraftRecovery | null): Promise<import('@phaneris/shared/artifacts').ArtifactDraftRecovery | null>
   releaseArtifactLease(workspaceId: string, artifactId: string, leaseId: string): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact>
   onArtifactsChanged(callback: (workspaceId: string, sessionId?: string, artifactId?: string) => void): () => void
 
@@ -963,7 +964,7 @@ export interface ElectronAPI {
   setAutomationEnabled(workspaceId: string, eventName: string, matcherIndex: number, enabled: boolean): Promise<void>
   duplicateAutomation(workspaceId: string, eventName: string, matcherIndex: number): Promise<void>
   deleteAutomation(workspaceId: string, eventName: string, matcherIndex: number): Promise<void>
-  getAutomationHistory(workspaceId: string, automationId: string, limit?: number): Promise<Array<{ id: string; ts: number; ok: boolean; unsupported?: boolean; sessionId?: string; prompt?: string; error?: string; skipped?: string; webhook?: { method: string; url: string; statusCode: number; durationMs: number; attempts?: number; error?: string; responseBody?: string } }>>
+  getAutomationHistory(workspaceId: string, automationId: string, limit?: number): Promise<Array<{ id: string; ts: number; ok: boolean; unsupported?: boolean; sessionId?: string; prompt?: string; error?: string; skipped?: string; webhook?: { method: string; url: string; statusCode: number; durationMs: number; attempts?: number; error?: string; responseBody?: string; deliveryId?: string; outcome?: 'unknown' | 'retry_pending' } }>>
   getAutomationLastExecuted(workspaceId: string): Promise<Record<string, number>>
   replayAutomation(workspaceId: string, automationId: string, eventName: string): Promise<{ results: Array<{ type: string; url: string; statusCode: number; success: boolean; error?: string; duration: number }> }>
 

@@ -11,6 +11,7 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  rmSync,
   statSync,
   unlinkSync,
   writeFileSync,
@@ -22,6 +23,7 @@ import type {
   ApplyArtifactDraftInput,
   ArtifactCapabilities,
   ArtifactDescriptor,
+  ArtifactDraftRecovery,
   ArtifactKind,
   ArtifactLease,
   ArtifactListFilter,
@@ -48,6 +50,7 @@ const CHECKOUT_DIR = 'artifacts/checkouts';
 const PREVIEW_DIR = 'artifacts/previews';
 const DEFAULT_LEASE_MS = 15 * 60_000;
 const MAX_LEASE_MS = 60 * 60_000;
+const editorHostEpoch = randomUUID();
 
 interface StoredRevision extends ArtifactRevision {
   relativePath: string;
@@ -58,6 +61,7 @@ interface StoredPreview extends Omit<ArtifactPreview, 'path'> {
 }
 
 interface StoredArtifact extends Omit<ArtifactDescriptor, 'revisions' | 'previews'> {
+  lease?: ArtifactLease & { hostEpoch?: string };
   revisions: StoredRevision[];
   previews: StoredPreview[];
   checkoutRelativePath: string | null;
@@ -501,6 +505,7 @@ function assertSession(artifact: StoredArtifact, sessionId?: string): void {
 
 function effectiveLease(artifact: StoredArtifact, now = Date.now()): ArtifactLease | undefined {
   if (!artifact.lease || artifact.lease.expiresAt <= now) return undefined;
+  if (artifact.lease.hostEpoch && artifact.lease.hostEpoch !== editorHostEpoch) return undefined;
   return artifact.lease;
 }
 
@@ -1058,7 +1063,41 @@ export function discardArtifact(
   artifact.updatedAt = artifact.discardedAt;
   artifact.lease = undefined;
   saveStore(scope.workspaceRootPath, store, artifact.sessionId);
+  rmSync(draftRecoveryPath(scope.workspaceRootPath, artifact), { force: true });
   return resolvedArtifact(scope, artifact);
+}
+
+function draftRecoveryPath(workspaceRootPath: string, artifact: StoredArtifact): string {
+  const filename = hashBuffer(Buffer.from(artifact.id)) + '.json';
+  return join(workspaceRootPath, privateSessionPath(workspaceRootPath, artifact.sessionId, join('artifacts/recovery', filename)));
+}
+
+/** User editing buffer. It never changes a draft revision or the target file. */
+export function accessArtifactDraftRecovery(
+  scope: Pick<ArtifactStorageScope, 'workspaceRootPath'> & { sessionId: string },
+  artifactId: string,
+  leaseId: string,
+  update?: ArtifactDraftRecovery | null,
+): ArtifactDraftRecovery | null {
+  validateSessionId(scope.sessionId);
+  const artifact = findArtifact(readStore(scope.workspaceRootPath, scope.sessionId), artifactId);
+  assertSession(artifact, scope.sessionId);
+  const lease = effectiveLease(artifact);
+  if (artifact.status !== 'draft' || lease?.owner !== 'user' || lease.id !== leaseId) throw new Error('This editor no longer owns the draft lease');
+  const path = draftRecoveryPath(scope.workspaceRootPath, artifact);
+  if (update === undefined) {
+    if (!existsSync(path)) return null;
+    const stored = JSON.parse(readFileSync(path, 'utf8')) as ArtifactDraftRecovery;
+    if (typeof stored?.revision !== 'string' || typeof stored.text !== 'string') throw new Error('Invalid draft recovery record');
+    return stored;
+  }
+  if (update === null) {
+    rmSync(path, { force: true });
+    return null;
+  }
+  if (typeof update.text !== 'string' || update.revision !== artifact.draftRevision) throw new Error('The underlying draft revision changed');
+  atomicWriteBuffer(path, Buffer.from(JSON.stringify({ revision: update.revision, text: update.text })), true);
+  return null;
 }
 
 export function acquireArtifactLease(
@@ -1081,6 +1120,7 @@ export function acquireArtifactLease(
   artifact.lease = {
     id: randomUUID(),
     owner,
+    ...(owner === 'user' ? { hostEpoch: editorHostEpoch } : {}),
     acquiredAt: now,
     expiresAt: now + Math.min(MAX_LEASE_MS, Math.max(1_000, Math.round(durationMs))),
   };

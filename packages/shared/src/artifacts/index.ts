@@ -5,6 +5,7 @@ export type {
   ArtifactCapabilities,
   ArtifactDeliverable,
   ArtifactDescriptor,
+  ArtifactDraftRecovery,
   ArtifactEventSnapshot,
   ArtifactKind,
   ArtifactLease,
@@ -35,6 +36,7 @@ export type {
 } from './file-formats.ts';
 export {
   acceptArtifact,
+  accessArtifactDraftRecovery,
   acquireArtifactLease,
   applyArtifactDraft,
   createArtifactDraft,

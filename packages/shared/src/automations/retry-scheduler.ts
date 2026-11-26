@@ -1,8 +1,8 @@
 /**
  * RetryScheduler - Persistent retry queue for failed webhooks
  *
- * When immediate retries (seconds-scale) are exhausted and a webhook still fails,
- * it's added to a persistent JSONL queue file. The scheduler checks the queue
+ * Idempotent actions are staged before dispatch. Other retryable actions are
+ * added after immediate retries are exhausted. The scheduler checks the queue
  * every 60 seconds and retries at increasing intervals:
  *   - 1st deferred: 5 minutes
  *   - 2nd deferred: 30 minutes
@@ -12,11 +12,12 @@
  * entry is written. Queue entries survive app restarts.
  */
 
+import { randomUUID } from 'node:crypto';
 import { readFile, writeFile, appendFile, rename } from 'fs/promises';
 import { join } from 'path';
 import { createLogger } from '../utils/debug.ts';
-import { executeWebhookRequest, createWebhookHistoryEntry } from './webhook-utils.ts';
-import { AUTOMATIONS_RETRY_QUEUE_FILE } from './constants.ts';
+import { executeWebhookRequest, createWebhookHistoryEntry, isTransientFailure, permitsWebhookRetry } from './webhook-utils.ts';
+import { AUTOMATIONS_HISTORY_FILE, AUTOMATIONS_RETRY_QUEUE_FILE } from './constants.ts';
 import { appendAutomationHistoryEntry } from './history-store.ts';
 import type { WebhookAction, WebhookActionResult } from './types.ts';
 
@@ -96,17 +97,17 @@ export class RetryScheduler {
   }
 
   /**
-   * Enqueue a failed webhook for deferred retry.
-   * Called by WebhookHandler when immediate retries are exhausted.
+   * Stage a delivery or retain it after the immediate attempts are exhausted.
    */
   async enqueue(
     matcherId: string,
     action: WebhookAction,
     expandedUrl: string,
     lastError?: string,
+    id = randomUUID(),
   ): Promise<void> {
     const entry: RetryQueueEntry = {
-      id: `${matcherId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id,
       matcherId,
       action,
       expandedUrl,
@@ -121,109 +122,82 @@ export class RetryScheduler {
     log.debug(`[RetryScheduler] Enqueued ${entry.id} — next retry in ${DEFERRED_DELAYS_MS[0]! / 60_000}m`);
   }
 
-  /**
-   * Process the queue: read entries, retry those that are due, rewrite the queue.
-   */
   private async tick(): Promise<void> {
     if (!this.timer || this.processing) return;
     this.processing = true;
-
     try {
-      const queuePath = join(this.workspaceRootPath, AUTOMATIONS_RETRY_QUEUE_FILE);
-
       const entries = await this.serializeFileOperation(() => this.readQueue());
-      if (entries.length === 0) return;
+      const due = entries.filter(entry => entry.nextRetryAt <= Date.now());
+      if (!due.length) return;
 
-      const now = Date.now();
-      const remaining: RetryQueueEntry[] = [];
-
-      for (const entry of entries) {
-        if (!this.timer || entry.nextRetryAt > now) {
-          // Not due yet — keep in queue
-          remaining.push(entry);
-          continue;
-        }
-
-        // Attempt retry
-        log.debug(`[RetryScheduler] Retrying ${entry.id} (deferred attempt ${entry.deferredAttempt + 1}/${MAX_DEFERRED_ATTEMPTS})`);
-        let result: WebhookActionResult;
+      // A terminal receipt may survive a crash before the queue is rewritten.
+      const history = await readFile(join(this.workspaceRootPath, AUTOMATIONS_HISTORY_FILE), 'utf8').catch(error => {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '';
+        throw error;
+      });
+      const settled = new Set<string>();
+      const immediateAttempts = new Map<string, number>();
+      for (const line of history.split('\n').filter(Boolean)) {
         try {
-          result = await executeWebhookRequest(entry.action, { timeoutMs: 30_000 });
-        } catch (err) {
-          result = {
-            type: 'webhook',
-            url: entry.expandedUrl,
-            statusCode: 0,
-            success: false,
-            error: err instanceof Error ? err.message : 'Unknown error',
-          };
-        }
-
-        if (result.success) {
-          // Success — write history entry and drop from queue
-          log.debug(`[RetryScheduler] ${entry.id} succeeded on deferred attempt ${entry.deferredAttempt + 1}`);
-          const historyEntry = createWebhookHistoryEntry({
-            matcherId: entry.matcherId,
-            ok: true,
-            method: entry.action.method,
-            url: entry.expandedUrl,
-            statusCode: result.statusCode,
-            durationMs: result.durationMs ?? 0,
-            attempts: entry.deferredAttempt + 1,
-          });
-          try {
-            await appendAutomationHistoryEntry(this.workspaceRootPath, historyEntry);
-          } catch (e) {
-            log.debug(`[RetryScheduler] Failed to write history: ${e}`);
+          const webhook = JSON.parse(line).webhook;
+          if (webhook?.deliveryId) {
+            if (webhook.outcome === 'retry_pending') {
+              settled.delete(webhook.deliveryId);
+              if (Number.isInteger(webhook.attempts)) immediateAttempts.set(webhook.deliveryId, webhook.attempts);
+            }
+            else settled.add(webhook.deliveryId);
           }
-          // Don't add to remaining — drop from queue
-        } else if (entry.deferredAttempt + 1 >= MAX_DEFERRED_ATTEMPTS) {
-          // Final attempt failed — write permanent failure to history
-          log.debug(`[RetryScheduler] ${entry.id} permanently failed after ${MAX_DEFERRED_ATTEMPTS} deferred attempts`);
-          const historyEntry = createWebhookHistoryEntry({
-            matcherId: entry.matcherId,
-            ok: false,
-            method: entry.action.method,
-            url: entry.expandedUrl,
-            statusCode: result.statusCode,
-            durationMs: result.durationMs ?? 0,
-            attempts: entry.deferredAttempt + 1,
-            error: result.error ?? 'Unknown error',
-          });
-          try {
-            await appendAutomationHistoryEntry(this.workspaceRootPath, historyEntry);
-          } catch (e) {
-            log.debug(`[RetryScheduler] Failed to write history: ${e}`);
-          }
-          // Don't add to remaining — drop from queue
-        } else {
-          // Still retryable — schedule next deferred attempt
-          const nextDelay = DEFERRED_DELAYS_MS[entry.deferredAttempt + 1]!;
-          remaining.push({
-            ...entry,
-            deferredAttempt: entry.deferredAttempt + 1,
-            nextRetryAt: Date.now() + nextDelay,
-            lastError: result.error,
-          });
-          log.debug(`[RetryScheduler] ${entry.id} failed — next retry in ${nextDelay / 60_000}m`);
-        }
+        } catch { /* Incomplete rows do not settle a delivery. */ }
       }
 
-      // Network requests run outside the file queue. Preserve entries enqueued
-      // since this tick took its snapshot before atomically replacing the file.
-      await this.serializeFileOperation(async () => {
-        const processedIds = new Set(entries.map(entry => entry.id));
-        const added = (await this.readQueue()).filter(entry => !processedIds.has(entry.id));
-        const next = [...remaining, ...added];
-        const content = next.map(entry => JSON.stringify(entry)).join('\n');
-        await writeFile(queuePath + '.tmp', content ? content + '\n' : '', { encoding: 'utf-8', mode: 0o600 });
-        await rename(queuePath + '.tmp', queuePath);
+      const changes = new Map<string, RetryQueueEntry | null>();
+      for (const entry of due) {
+        if (!this.timer) break;
+        if (settled.has(entry.id)) { changes.set(entry.id, null); continue; }
+        // A pre-upgrade queue may contain a write whose receiver already acted.
+        const retryable = permitsWebhookRetry(entry.action);
+        const result: WebhookActionResult = retryable
+          ? await executeWebhookRequest(entry.action, { deliveryId: entry.id })
+          : { type: 'webhook', url: entry.expandedUrl, success: false, statusCode: 0 };
+        const deferredAttempt = entry.deferredAttempt + 1;
+        if (retryable && isTransientFailure(result) && deferredAttempt < MAX_DEFERRED_ATTEMPTS) {
+          changes.set(entry.id, { ...entry, deferredAttempt, nextRetryAt: Date.now() + DEFERRED_DELAYS_MS[deferredAttempt]!, lastError: result.error });
+          continue;
+        }
+        const outcome = entry.action.method !== 'GET' && isTransientFailure(result) ? 'unknown' : undefined;
+        await appendAutomationHistoryEntry(this.workspaceRootPath, createWebhookHistoryEntry({
+          matcherId: entry.matcherId, ok: result.success, method: entry.action.method,
+          url: result.url, statusCode: result.statusCode, durationMs: result.durationMs ?? 0,
+          attempts: retryable ? (immediateAttempts.get(entry.id) ?? 0) + deferredAttempt : undefined, deliveryId: entry.id, outcome,
+          error: outcome ? `Delivery outcome is unknown. Check the receiver before sending again. ${result.error ?? ''}`.trim() : result.error,
+          responseBody: result.responseBody,
+        }));
+        changes.set(entry.id, null);
+      }
+
+      // Preserve enqueues made while the HTTP calls ran.
+      if (changes.size) await this.serializeFileOperation(async () => {
+        const next = (await this.readQueue()).flatMap(entry => {
+          const replacement = changes.get(entry.id);
+          return replacement === null ? [] : [replacement ?? entry];
+        });
+        await this.writeQueue(next);
       });
-    } catch (err) {
-      log.debug(`[RetryScheduler] Tick error: ${err}`);
+    } catch (error) {
+      log.debug(`[RetryScheduler] Tick error: ${error}`);
     } finally {
       this.processing = false;
     }
+  }
+
+  async remove(id: string): Promise<void> {
+    await this.serializeFileOperation(async () => this.writeQueue((await this.readQueue()).filter(entry => entry.id !== id)));
+  }
+
+  private async writeQueue(entries: RetryQueueEntry[]): Promise<void> {
+    const path = join(this.workspaceRootPath, AUTOMATIONS_RETRY_QUEUE_FILE);
+    await writeFile(path + '.tmp', entries.map(entry => JSON.stringify(entry) + '\n').join(''), { encoding: 'utf-8', mode: 0o600 });
+    await rename(path + '.tmp', path);
   }
 
   private serializeFileOperation<T>(operation: () => Promise<T>): Promise<T> {

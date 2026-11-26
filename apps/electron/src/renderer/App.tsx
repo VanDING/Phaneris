@@ -1071,6 +1071,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
     const cleanup = window.electronAPI.onSessionEvent((event: SessionEvent) => {
       if (!('sessionId' in event)) return
+      if (event.type === 'input_started' || event.type === 'input_settled') return
 
       const sessionId = event.sessionId
       const workspaceId = windowWorkspaceId ?? ''

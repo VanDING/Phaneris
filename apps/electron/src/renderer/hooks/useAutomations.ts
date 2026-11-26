@@ -171,10 +171,10 @@ export function useAutomations(
       const entries = await window.electronAPI.getAutomationHistory(activeWorkspaceId, automationId, 20)
       const automation = findAutomation(automationId)
       return entries.map(e => ({
-        id: `${e.id}-${e.ts}`,
+        id: e.webhook?.deliveryId ?? `${e.id}-${e.ts}`,
         automationId: e.id,
         event: automation?.event ?? 'LabelAdd',
-        status: e.unsupported ? 'unsupported' as const : e.skipped ? 'skipped' as const : e.ok ? 'success' as const : 'error' as const,
+        status: e.webhook?.outcome ?? (e.unsupported ? 'unsupported' as const : e.skipped ? 'skipped' as const : e.ok ? 'success' as const : 'error' as const),
         duration: e.webhook?.durationMs ?? 0,
         timestamp: e.ts,
         sessionId: e.sessionId,
@@ -185,6 +185,8 @@ export function useAutomations(
           : e.prompt,
         error: e.webhook?.error ?? e.error,
         webhookDetails: e.webhook ? {
+          deliveryId: e.webhook.deliveryId,
+          outcome: e.webhook.outcome,
           method: e.webhook.method,
           url: e.webhook.url,
           statusCode: e.webhook.statusCode,

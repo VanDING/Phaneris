@@ -876,15 +876,23 @@ cat automations.json | jq .
 
 ## Retry Behavior
 
-Webhook actions have two levels of automatic retry:
+GET actions can retry by default. A write (including the default POST) makes one attempt unless you set `retryPolicy` on the action.
+
+| Policy | Behavior |
+|---|---|
+| `never` | Send once. When a write ends with a server or transport error, history shows that delivery needs verification. |
+| `idempotent` | Retry using one generated `Idempotency-Key` across all attempts, including after restart. Enable this only when the receiver honors that header. |
+| `allow-duplicates` | Retry even when the receiver may already have processed the request. Suitable for notifications where a duplicate is acceptable. |
+
+For an existing write action that deliberately allowed duplicate notifications, set `"retryPolicy": "allow-duplicates"` to preserve automatic retry. Pending write deliveries from older versions wait for verification unless their saved action explicitly permits retry.
 
 ### Immediate retry (transient failures)
 
-When a webhook fails with a server error (5xx), timeout, or connection error, it is automatically retried up to **2 times** with exponential backoff (1s → 2s → 4s). Client errors (4xx) are not retried — they indicate a configuration problem.
+When a retryable webhook receives a server error (5xx), times out or loses its connection, it can retry up to **2 times** in the same run (after roughly 1 and 2 seconds). Client errors (4xx) are terminal.
 
 ### Deferred retry (extended outages)
 
-If all immediate retries fail, the webhook is added to a **persistent retry queue**. The queue retries at increasing intervals:
+If all immediate retries fail, deferred retries use a persistent queue. Idempotent writes are staged before dispatch so they retain their key if the app stops during the first attempt. Queued deliveries retain the resolved request, including its headers, in the workspace. The queue retries at increasing intervals:
 
 | Attempt | Delay | Cumulative |
 |---------|-------|------------|
@@ -892,11 +900,7 @@ If all immediate retries fail, the webhook is added to a **persistent retry queu
 | 2nd deferred | 30 minutes | 35 min |
 | 3rd deferred | 1 hour | ~1.5 hours |
 
-After the final deferred attempt fails, the webhook is marked as permanently failed in the history. Deferred retries survive app restarts.
-
-> **Note:** Only transient failures (5xx, timeouts, connection errors) are retried. Client errors (4xx) indicate a configuration problem and should be fixed in `automations.json`.
-
-> **Retry and rate limiting:** Retried webhook requests count toward the per-endpoint rate limit (30/min per origin). If a retry would exceed the limit, it is deferred to the next retry window.
+After the final deferred attempt, history records the result. If all attempts at a write end with an ambiguous response, verify the delivery with the receiver before sending again.
 
 ## Rate Limits
 

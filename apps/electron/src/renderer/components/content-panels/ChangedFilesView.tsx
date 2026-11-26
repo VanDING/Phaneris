@@ -45,7 +45,7 @@ function SectionStats({ changes }: { changes: import('@phaneris/ui').FileChange[
   let additions = 0
   let deletions = 0
   for (const change of changes) {
-    if (change.error) continue
+    if (change.error || (change.toolType === 'Write' && !change.unifiedDiff)) continue
     const stats = computeChangeStats(change)
     additions += stats.additions
     deletions += stats.deletions
@@ -90,7 +90,7 @@ export function ChangedFilesView({ sessionId, changes }: { sessionId: string; ch
     let additions = 0
     let deletions = 0
     for (const change of changes) {
-      if (change.error) continue
+      if (change.error || (change.toolType === 'Write' && !change.unifiedDiff)) continue
       const stats = computeChangeStats(change)
       additions += stats.additions
       deletions += stats.deletions
@@ -216,11 +216,13 @@ export function ChangedFilesView({ sessionId, changes }: { sessionId: string; ch
         <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border/50 bg-background px-2.5">
           <div
             className="flex min-w-0 items-center gap-2 text-meta font-medium tabular-nums text-muted-foreground @max-[420px]/panel:hidden"
-            aria-label={`${t('contentPanel.files.view.changed')}: ${sections.length}`}
+            aria-label={`${t('contentPanel.diff.editActivity')}: ${sections.length}`}
+            title={t('contentPanel.diff.editActivityHint')}
           >
             <span className="inline-flex items-center gap-1">
               <Files className="h-3.5 w-3.5" />
               {sections.length}
+              <span className="hidden @min-[520px]/files:inline">{t('contentPanel.diff.editActivity')}</span>
             </span>
             {(totalStats.additions > 0 || totalStats.deletions > 0) && (
               <span className="inline-flex items-center gap-1.5">

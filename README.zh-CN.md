@@ -128,7 +128,7 @@ bun install --frozen-lockfile
 bun run electron:start
 ```
 
-首次启动后，添加 AI 连接、创建工作空间，并按需连接 Source 或本地目录。在会话中按 **Shift+Tab** 可以循环切换工作空间配置的权限模式。可选模式包括 Explore、Ask to Edit、Auto 和 Admin；内置默认循环为 Explore 与 Auto。
+首次启动后，添加 AI 连接、创建工作空间，并按需连接 Source 或本地目录。在会话中按 **Shift+Tab** 可以循环切换工作空间配置的权限模式。随包默认循环为 Explore 与 Execute；还可以选择 Ask to Edit，启用决策层的 Guarded 功能后可以选择 Guarded。
 
 ### Headless Server 与 CLI
 

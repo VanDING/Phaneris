@@ -1,5 +1,5 @@
 import { isAbsolute } from 'node:path'
-import { statSync } from 'node:fs'
+import { accessSync, constants, statSync } from 'node:fs'
 import { createHash, createHmac } from 'node:crypto'
 import { canonicalJson } from '@phaneris/shared/durable-runtime/identity'
 import type { SessionDelegationPlan } from './delegation'
@@ -72,7 +72,20 @@ export function resolveWorkerConfig(
     for (const source of [...plugin.resources.mcpServers, ...plugin.resources.extensionSources]) sources.add(source.slug)
   }
   const loaded = getSourcesBySlugs(workspace.rootPath, [...sources])
-  for (const slug of sources) if (!loaded.some(source => source.config.slug === slug && isSourceUsable(source))) throw new Error(`Worker source unavailable: ${slug}`)
+  for (const slug of sources) {
+    const source = loaded.find(item => item.config.slug === slug)
+    if (!source) throw new Error(`Worker source is not installed in this workspace: ${slug}`)
+    if (!source.config.enabled) throw new Error(`Worker source is disabled: ${slug}`)
+    if (!isSourceUsable(source)) throw new Error(`Worker source requires authentication: ${slug}`)
+    if (source.config.type === 'local') {
+      const path = source.config.local?.path
+      if (!path) throw new Error(`Worker local source path is unavailable: ${slug}`)
+      try { accessSync(path, constants.R_OK) }
+      catch { throw new Error(`Worker cannot read local source path: ${slug}`) }
+    } else {
+      adjustments.push(`Source ${slug}: workspace configuration is usable. Verify the requested resource from the Worker before reporting it as read.`)
+    }
+  }
   const config: EffectiveWorkerConfig = { llmConnection: connection.slug, model: modelId, thinkingLevel, permissionMode,
     systemPromptPreset: requested.systemPromptPreset ?? 'default',
     enabledSourceSlugs: [...sources], skillSlugs, activePlugin: requested.activePlugin ?? null,

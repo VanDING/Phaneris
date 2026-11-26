@@ -1,6 +1,7 @@
 import { RPC_CHANNELS } from '@phaneris/shared/protocol'
 import {
   acceptArtifact,
+  accessArtifactDraftRecovery,
   acquireArtifactLease,
   applyArtifactDraft,
   createArtifactDraft,
@@ -16,6 +17,7 @@ import {
   type ApplyArtifactDraftInput,
   type ArtifactListFilter,
   type ArtifactDescriptor,
+  type ArtifactDraftRecovery,
   type ArtifactStorageScope,
   type CreateArtifactDraftInput,
   type RegisterCurrentArtifactInput,
@@ -40,6 +42,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.artifacts.SAVE_COPY,
   RPC_CHANNELS.artifacts.DISCARD,
   RPC_CHANNELS.artifacts.ACQUIRE_LEASE,
+  RPC_CHANNELS.artifacts.DRAFT_RECOVERY,
   RPC_CHANNELS.artifacts.RELEASE_LEASE,
 ] as const
 
@@ -193,5 +196,11 @@ export function registerArtifactHandlers(server: RpcServer, deps: HandlerDeps): 
     const artifact = releaseArtifactLease(scope, artifactId, leaseId)
     broadcastChanged(server, workspaceId, artifact.artifact)
     return artifact
+  })
+
+  server.handle(RPC_CHANNELS.artifacts.DRAFT_RECOVERY, async (
+    _ctx, workspaceId: string, sessionId: string, artifactId: string, leaseId: string, update?: ArtifactDraftRecovery | null,
+  ) => {
+    return accessArtifactDraftRecovery({ workspaceRootPath: workspaceRoot(workspaceId), sessionId }, artifactId, leaseId, update)
   })
 }

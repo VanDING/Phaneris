@@ -30,6 +30,7 @@ const EXPECTED_CHANNELS: string[] = [
   "artifacts:changed",
   "artifacts:create",
   "artifacts:discard",
+  "artifacts:draftRecovery",
   "artifacts:get",
   "artifacts:inspect",
   "artifacts:list",

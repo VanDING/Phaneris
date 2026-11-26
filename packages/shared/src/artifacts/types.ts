@@ -17,6 +17,7 @@ export const ARTIFACT_KINDS = [
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
 export type ArtifactStatus = 'current' | 'draft' | 'ready' | 'accepted' | 'discarded' | 'conflict';
 export type ArtifactRevisionOrigin = 'create' | 'apply' | 'external-edit' | 'accept';
+export type ArtifactDraftRecovery = { revision: string; text: string };
 
 export interface ArtifactCapabilities {
   preview: boolean;

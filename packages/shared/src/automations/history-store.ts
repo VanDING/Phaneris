@@ -159,14 +159,19 @@ function compactEntries(
 
   // Parse all lines, dropping malformed ones
   const entries: Array<{ raw: string; id: string }> = [];
-  for (const line of lines) {
+  const deliveries = new Set<string>();
+  for (const line of lines.slice().reverse()) {
     try {
       const parsed = JSON.parse(line);
+      const deliveryId = parsed.webhook?.deliveryId;
+      if (deliveryId && deliveries.has(deliveryId)) continue;
+      if (deliveryId) deliveries.add(deliveryId);
       entries.push({ raw: line, id: parsed.id ?? '' });
     } catch {
       // Drop malformed lines
     }
   }
+  entries.reverse();
 
   // Track original line count (including malformed) for dirty-check
   const originalLineCount = lines.length;

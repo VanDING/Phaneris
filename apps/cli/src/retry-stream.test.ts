@@ -5,8 +5,16 @@ import { parseArgs, sendAndStream } from './index.ts'
 async function run(events: Record<string, unknown>[], format?: string) {
   let listener: (event: unknown) => void = () => {}
   const client = {
+    isConnected: true,
     on: (_channel: string, callback: typeof listener) => { listener = callback; return () => {} },
-    invoke: async () => { for (const event of events) listener({ sessionId: 'test', ...event }) },
+    invoke: async () => {
+      listener({ type: 'input_started', sessionId: 'test', inputMessageIds: ['fixture-input'] })
+      for (const event of events) listener(event.type === 'complete'
+        ? { type: 'input_settled', sessionId: 'test', inputMessageIds: ['fixture-input'],
+          reason: events.some(item => item.type === 'typed_error') ? 'error' : 'complete' }
+        : { sessionId: 'test', ...event })
+      return { accepted: true, messageId: 'fixture-input' }
+    },
   } as unknown as CliRpcClient
   const output: string[] = []
   const errors: string[] = []
@@ -42,9 +50,10 @@ describe('CLI retry streaming', () => {
   it('keeps stream-json events verbatim without inserting plain-text markers', async () => {
     const result = await run(events, 'stream-json')
     expect(result.code).toBe(0)
-    expect(result.output.trim().split('\n').map(line => JSON.parse(line))).toEqual(
-      events.map(event => ({ sessionId: 'test', ...event })),
-    )
+    expect(result.output.trim().split('\n').map(line => JSON.parse(line))).toEqual([
+      ...events.slice(0, -1).map(event => ({ sessionId: 'test', ...event })),
+      { type: 'complete', sessionId: 'test', inputMessageIds: ['fixture-input'], reason: 'complete' },
+    ])
   })
 
   it('returns a failure exit code for typed retry exhaustion errors', async () => {

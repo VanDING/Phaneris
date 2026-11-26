@@ -6,12 +6,13 @@
  * method, headers, and body format (JSON or raw).
  */
 
+import { randomUUID } from 'node:crypto';
 import { createLogger } from '../../utils/debug.ts';
 import type { EventBus, BaseEventPayload } from '../event-bus.ts';
 import type { AutomationHandler, AutomationsConfigProvider } from './types.ts';
 import { APP_EVENTS, type AutomationEvent, type WebhookAction, type WebhookActionResult, type AppEvent } from '../types.ts';
 import { matcherMatches, buildWebhookEnv, expandEnvVars } from '../utils.ts';
-import { executeWithRetry, redactUrl, isTransientFailure, createWebhookHistoryEntry, expandWebhookAction } from '../webhook-utils.ts';
+import { executeWithRetry, redactUrl, isTransientFailure, permitsWebhookRetry, createWebhookHistoryEntry, expandWebhookAction } from '../webhook-utils.ts';
 import { RetryScheduler } from '../retry-scheduler.ts';
 import { appendAutomationHistoryEntry } from '../history-store.ts';
 
@@ -186,69 +187,22 @@ export class WebhookHandler implements AutomationHandler {
       }
     }
 
-    // Execute allowed webhook requests in parallel with retry for transient failures
-    if (toExecute.length > 0) {
-      const webhookOpts = { env, retry: { maxAttempts: 2 } };
-      const outcomes = await Promise.allSettled(
-        toExecute.map(({ task }) => executeWithRetry(task.action, webhookOpts))
-      );
-
-      for (let j = 0; j < outcomes.length; j++) {
-        const outcome = outcomes[j]!;
-        const { index, task } = toExecute[j]!;
-
-        if (outcome.status === 'fulfilled') {
-          results[index] = outcome.value;
-        } else {
-          results[index] = {
-            type: 'webhook',
-            url: task.action.url,
-            statusCode: 0,
-            success: false,
-            error: outcome.reason?.message ?? 'Unknown error',
-          };
-        }
-      }
+    const outcomes = await Promise.allSettled(toExecute.map(({ task }) => this.deliver(task, env)));
+    for (const [slot, { index, task }] of toExecute.entries()) {
+      const outcome = outcomes[slot]!;
+      results[index] = outcome.status === 'fulfilled' ? outcome.value : {
+        type: 'webhook', url: expandEnvVars(task.action.url, env), statusCode: 0, success: false,
+        error: outcome.reason instanceof Error ? outcome.reason.message : 'Webhook delivery could not be recorded',
+      };
     }
 
-    // Log failures and write history entries
-    for (let i = 0; i < results.length; i++) {
-      const result = results[i]!;
-      const task = webhookTasks[i]!;
-
-      if (!result.success) {
-        log.debug(`[WebhookHandler] ${result.url} → ${result.error}`);
-      }
-
-      // Write history entry for each webhook execution.
-      // Await for durability, but keep failures non-fatal.
-      const entry = createWebhookHistoryEntry({
-        matcherId: task.matcherId,
-        ok: result.success,
-        method: task.action.method,
-        url: result.url,
-        statusCode: result.statusCode,
-        durationMs: result.durationMs ?? 0,
-        attempts: result.attempts,
-        error: result.error,
-        responseBody: result.responseBody,
-      });
-      try {
-        await appendAutomationHistoryEntry(this.options.workspaceRootPath, entry);
-      } catch (e) {
-        log.debug(`[WebhookHandler] Failed to write history: ${e}`);
-      }
-
-      // Enqueue for deferred retry if it's a transient failure (5xx / timeout)
-      // and immediate retries were exhausted (attempts > 1 means retries ran).
-      // Pre-expand the action so retries don't need the original event env.
-      if (isTransientFailure(result)) {
-        if (result.attempts && result.attempts > 1) {
-          const expandedAction = expandWebhookAction(task.action, env);
-          this.retryScheduler.enqueue(task.matcherId, expandedAction, result.url, result.error)
-            .catch(e => log.debug(`[WebhookHandler] Failed to enqueue for deferred retry: ${e}`));
-        }
-      }
+    for (const [index, result] of results.entries()) {
+      if (result.deliveryId) continue;
+      const task = webhookTasks[index]!;
+      await appendAutomationHistoryEntry(this.options.workspaceRootPath, createWebhookHistoryEntry({
+        matcherId: task.matcherId, ok: false, method: task.action.method, url: result.url,
+        statusCode: result.statusCode, durationMs: 0, error: result.error,
+      })).catch(error => log.debug(`[WebhookHandler] Failed to write history: ${error}`));
     }
 
     // Deliver results via callback
@@ -256,6 +210,38 @@ export class WebhookHandler implements AutomationHandler {
       log.debug(`[WebhookHandler] Delivering ${results.length} webhook results`);
       this.options.onWebhookResults(results);
     }
+  }
+
+  private async deliver(task: WebhookTask, env: Record<string, string>): Promise<WebhookActionResult> {
+    const deliveryId = randomUUID();
+    const action = expandWebhookAction(task.action, env);
+    const retryable = permitsWebhookRetry(action);
+    const root = this.options.workspaceRootPath;
+    const baseline = { matcherId: task.matcherId, method: action.method, url: action.url, deliveryId };
+    const staged = action.retryPolicy === 'idempotent';
+    // The same key survives a stop between dispatch and receipt.
+    if (staged) await this.retryScheduler.enqueue(task.matcherId, action, action.url, undefined, deliveryId);
+    await appendAutomationHistoryEntry(root, createWebhookHistoryEntry({
+      ...baseline, ok: false, statusCode: 0, durationMs: 0, outcome: staged ? 'retry_pending' : 'unknown',
+      error: staged ? 'Delivery is pending.' : 'Delivery outcome is unknown. Check the receiver before sending again.',
+    }));
+
+    const result = await executeWithRetry(action, { deliveryId, retry: { maxAttempts: retryable ? 2 : 0 } });
+    const transient = isTransientFailure(result);
+    if (retryable && transient && !staged) {
+      await this.retryScheduler.enqueue(task.matcherId, action, action.url, result.error, deliveryId);
+    }
+    const outcome = retryable && transient ? 'retry_pending' : transient && action.method !== 'GET' ? 'unknown' : undefined;
+    const error = outcome === 'unknown'
+      ? `Delivery outcome is unknown. Check the receiver before sending again. ${result.error ?? ''}`.trim()
+      : result.error;
+    await appendAutomationHistoryEntry(root, createWebhookHistoryEntry({
+      ...baseline, ok: result.success, statusCode: result.statusCode, durationMs: result.durationMs ?? 0,
+      attempts: result.attempts, responseBody: result.responseBody, outcome, error,
+    }));
+    if (staged && !transient) await this.retryScheduler.remove(deliveryId)
+      .catch(error => log.debug(`[WebhookHandler] Deferred queue cleanup failed: ${error}`));
+    return { ...result, deliveryId, outcome, error };
   }
 
   /**

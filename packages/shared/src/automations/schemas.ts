@@ -46,6 +46,7 @@ export const WebhookActionSchema = z.object({
     'URL must be a valid http/https URL or contain $VAR templates'
   ),
   method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).optional(),
+  retryPolicy: z.enum(['never', 'idempotent', 'allow-duplicates']).optional(),
   headers: z.record(z.string(), z.string()).optional(),
   bodyFormat: z.enum(['json', 'form', 'raw']).optional(),
   body: z.unknown().optional(),

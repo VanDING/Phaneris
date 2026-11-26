@@ -9,6 +9,7 @@
 
 import { resolve } from 'path'
 import { CliRpcClient } from './client.ts'
+import type { SessionEvent, SendMessageOptions } from '@phaneris/shared/protocol'
 
 /** Boundary values stay unknown until the required shape is checked. */
 function recordOf(value: unknown): Record<string, unknown> | undefined {
@@ -405,86 +406,122 @@ async function readPrompt(words: string[], restArgs?: string[]): Promise<string>
  * Returns the exit code (0 = success, 1 = error, 130 = interrupted).
  */
 export async function sendAndStream(
-  client: CliRpcClient,
+  client: Pick<CliRpcClient, 'on' | 'isConnected'> & Partial<Pick<CliRpcClient, 'resume'>> & {
+    invoke(channel: 'sessions:sendMessage', sessionId: string, message: string, attachments: undefined,
+      storedAttachments: undefined, options: SendMessageOptions): Promise<import('@phaneris/shared/protocol').SendMessageReceipt>
+  },
   sessionId: string,
   message: string,
   args: CliArgs,
 ): Promise<number> {
-  let exitCode = 0
-  let finished = false
   const streamJson = args.outputFormat === 'stream-json'
+  const buffered: SessionEvent[] = []
+  let inputId: string | undefined
+  let owner = sessionId
+  let ownsStream = false
+  let output = false
+  let exitCode: number | undefined
+  let lastError = ''
+  const options: SendMessageOptions = { clientInputId: crypto.randomUUID() }
 
-  const unsub = client.on('session:event', (event: unknown) => {
-    const ev = event as { type: string; sessionId: string; [key: string]: unknown }
-    if (ev.sessionId !== sessionId) return
-
-    if (streamJson) {
-      process.stdout.write(JSON.stringify(ev) + '\n')
+  const consume = (event: SessionEvent) => {
+    if (exitCode !== undefined) return
+    if (event.type === 'input_started' && event.inputMessageIds.includes(inputId!)) owner = event.sessionId
+    if (event.type === 'input_started' && event.sessionId === owner) ownsStream = event.inputMessageIds.includes(inputId!)
+    if (event.type === 'input_settled') {
+      if (!event.inputMessageIds.includes(inputId!)) return
+      if (streamJson) {
+        const type = event.reason === 'complete' || event.reason === 'interrupted' ? event.reason : 'error'
+        process.stdout.write(JSON.stringify({ ...event, type }) + '\n')
+      }
+      if (event.reason === 'complete') {
+        if (!streamJson) process.stdout.write((!output && event.finalText ? event.finalText : '') + '\n')
+        exitCode = 0
+      } else if (event.reason === 'interrupted') {
+        if (!streamJson) process.stdout.write('\n[interrupted]\n')
+        exitCode = 130
+      } else {
+        err(lastError || (event.reason === 'timeout' ? 'Input execution timed out' : 'Input execution failed'))
+        exitCode = 1
+      }
+      return
     }
-
-    switch (ev.type) {
+    if (event.sessionId !== owner) return
+    if (event.type === 'user_message' && event.message.id === inputId
+      && ['rejected', 'unknown'].includes(event.message.inputReception?.disposition ?? '')) {
+      if (streamJson) process.stdout.write(JSON.stringify(event) + '\n')
+      const reception = event.message.inputReception
+      const stopped = reception?.reason === 'stopped_before_delivery'
+      if (stopped && !streamJson) process.stdout.write('\n[interrupted]\n')
+      if (!stopped) err(reception?.disposition === 'unknown' ? 'Input delivery is unconfirmed. Check the session before retrying.'
+        : reception?.reason ?? 'Saved input could not be delivered')
+      exitCode = stopped ? 130 : 1
+      return
+    }
+    if (event.type === 'typed_error' && event.deliveryOnly && event.retryInputId === inputId) {
+      if (streamJson) process.stdout.write(JSON.stringify(event) + '\n')
+      err(event.error.message)
+      exitCode = 1
+      return
+    }
+    if (event.type === 'complete' || event.type === 'interrupted') { ownsStream = false; return }
+    if (!ownsStream) return
+    if (streamJson && event.type !== 'input_started') process.stdout.write(JSON.stringify(event) + '\n')
+    switch (event.type) {
       case 'text_delta':
-        if (!streamJson) process.stdout.write(ev.delta as string)
+        output ||= event.delta.length > 0
+        if (!streamJson) process.stdout.write(event.delta)
         break
       case 'text_discard':
-        // Plain terminal output cannot be retracted. Delimit the discarded
-        // partial so a retried answer never appears to be its continuation.
+        output = false
         if (!streamJson) process.stdout.write('\n[incomplete response discarded]\n')
         break
       case 'retry':
-        if (!streamJson && ev.phase === 'backoff') process.stdout.write(`[${ev.message}]\n`)
+        if (!streamJson && event.phase === 'backoff') process.stdout.write(`[${event.message}]\n`)
         break
       case 'tool_start':
-        if (!streamJson) process.stdout.write(`\n[tool: ${ev.toolName}${ev.toolIntent ? ` — ${ev.toolIntent}` : ''}]\n`)
+        if (!streamJson) process.stdout.write(`\n[tool: ${event.toolName}${event.toolIntent ? ` — ${event.toolIntent}` : ''}]\n`)
         break
-      case 'tool_result': {
-        if (!streamJson) {
-          const result = String(ev.result ?? '')
-          if (result.length > 200) {
-            process.stdout.write(`${result.slice(0, 200)}...\n`)
-          } else if (result) {
-            process.stdout.write(`${result}\n`)
-          }
-        }
+      case 'tool_result':
+        if (!streamJson && event.result) process.stdout.write(event.result.length > 200 ? `${event.result.slice(0, 200)}...\n` : `${event.result}\n`)
         break
-      }
       case 'typed_error':
-      case 'error': {
-        if (!streamJson) {
-          const detail = ev.error as { title?: string; message?: string } | undefined
-          err(typeof ev.error === 'string' ? ev.error : [detail?.title, detail?.message].filter(Boolean).join(': '))
-        }
-        exitCode = 1
-        finished = true
+        lastError = [event.error.title, event.error.message].filter(Boolean).join(': ')
         break
-      }
-      case 'complete':
-        if (!streamJson) process.stdout.write('\n')
-        finished = true
-        break
-      case 'interrupted':
-        if (!streamJson) process.stdout.write('\n[interrupted]\n')
-        exitCode = 130
-        finished = true
+      case 'error':
+        lastError = event.error
         break
     }
+  }
+
+  const unsub = client.on('session:event', (raw: unknown) => {
+    const event = raw as SessionEvent
+    if (inputId) consume(event)
+    else if (event.sessionId === sessionId || event.type === 'input_started' || event.type === 'input_settled') buffered.push(event)
   })
 
-  await client.invoke('sessions:sendMessage', sessionId, message)
+  try {
+    const submit = () => client.invoke('sessions:sendMessage', sessionId, message, undefined, undefined, options)
+    const receipt = await submit().catch(async (error: unknown) => {
+      if (client.isConnected || !client.resume || !await client.resume()) throw error
+      return submit()
+    })
+    inputId = receipt.messageId
+    owner = receipt.sessionId ?? sessionId
+    for (const event of buffered) consume(event)
+    buffered.length = 0
 
-  const deadline = Date.now() + args.sendTimeout
-  while (!finished && Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 100))
+    const deadline = Date.now() + args.sendTimeout
+    while (exitCode === undefined && Date.now() < deadline) {
+      if (!client.isConnected && (!client.resume || !await client.resume().catch(() => false))) break
+      await Bun.sleep(50)
+    }
+    if (exitCode !== undefined) return exitCode
+    err(Date.now() >= deadline ? 'Send timeout — no completion received for this input' : 'Could not resume the event stream for this input')
+    return 1
+  } finally {
+    unsub()
   }
-
-  unsub()
-
-  if (!finished) {
-    err('Send timeout — no completion event received')
-    exitCode = 1
-  }
-
-  return exitCode
 }
 
 async function cmdSend(client: CliRpcClient, args: CliArgs): Promise<void> {

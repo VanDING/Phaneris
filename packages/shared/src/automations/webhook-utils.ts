@@ -39,6 +39,8 @@ export function createWebhookHistoryEntry(opts: {
   attempts?: number;
   error?: string;
   responseBody?: string;
+  deliveryId?: string;
+  outcome?: WebhookActionResult['outcome'];
 }): Record<string, unknown> {
   return {
     id: opts.matcherId,
@@ -49,6 +51,8 @@ export function createWebhookHistoryEntry(opts: {
       url: redactUrl(opts.url),
       statusCode: opts.statusCode,
       durationMs: opts.durationMs,
+      ...(opts.deliveryId ? { deliveryId: opts.deliveryId } : {}),
+      ...(opts.outcome ? { outcome: opts.outcome } : {}),
       ...(opts.attempts && opts.attempts > 1 ? { attempts: opts.attempts } : {}),
       ...(opts.error ? { error: opts.error.slice(0, HISTORY_FIELD_MAX_LENGTH) } : {}),
       ...(opts.responseBody ? { responseBody: opts.responseBody.slice(0, HISTORY_FIELD_MAX_LENGTH) } : {}),
@@ -134,6 +138,7 @@ export interface RetryConfig {
 }
 
 export interface ExecuteWebhookOptions {
+  deliveryId?: string;
   /** Timeout in milliseconds (default: 30000) */
   timeoutMs?: number;
   /** Environment variables for $VAR expansion. If undefined, no expansion is performed (raw mode for tests) */
@@ -205,6 +210,12 @@ export async function executeWebhookRequest(
       for (const [key, value] of Object.entries(action.headers)) {
         headers[key] = env ? expandEnvVars(value, env) : value;
       }
+    }
+    if (action.retryPolicy === 'idempotent' && options?.deliveryId) {
+      for (const name of Object.keys(headers)) {
+        if (name.toLowerCase() === 'idempotency-key') delete headers[name];
+      }
+      headers['Idempotency-Key'] = options.deliveryId;
     }
 
     // Build body
@@ -303,11 +314,12 @@ export async function executeWebhookRequest(
  * - 2xx success: obviously not
  */
 export function isTransientFailure(result: WebhookActionResult): boolean {
-  if (result.success) return false;
-  // 4xx = client error, not retryable
-  if (result.statusCode >= 400 && result.statusCode < 500) return false;
-  // 5xx or 0 (timeout/connection error) = retryable
-  return true;
+  return !result.success && (result.statusCode === 0 || result.statusCode >= 500);
+}
+
+export function permitsWebhookRetry(action: WebhookAction): boolean {
+  return action.retryPolicy !== 'never' && (action.method === 'GET'
+    || action.retryPolicy === 'idempotent' || action.retryPolicy === 'allow-duplicates');
 }
 
 /**

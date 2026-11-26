@@ -1,8 +1,8 @@
 /**
  * CliRpcClient — Minimal WebSocket RPC client for CLI usage.
  *
- * Stripped-down version of WsRpcClient: no auto-reconnect, no capabilities,
- * no connection state listeners. Connect, work, exit.
+ * Minimal session transport. The CLI may resume an active command with the
+ * server's retained event sequence.
  */
 
 import {
@@ -38,6 +38,8 @@ export class CliRpcClient {
   private _clientId: string | null = null
   private _connected = false
   private _destroyed = false
+  private lastSeq = 0
+  private resumed = false
 
   private readonly url: string
   private readonly token: string | undefined
@@ -54,7 +56,7 @@ export class CliRpcClient {
   }
 
   /** Connect to the server and complete the handshake. Returns the assigned clientId. */
-  async connect(): Promise<string> {
+  async connect(resume = false): Promise<string> {
     if (this._destroyed) throw new Error('Client destroyed')
 
     return new Promise<string>((resolve, reject) => {
@@ -72,6 +74,7 @@ export class CliRpcClient {
           protocolVersion: PROTOCOL_VERSION,
           workspaceId: this.workspaceId,
           token: this.token,
+          ...(resume && this._clientId ? { reconnectClientId: this._clientId, lastSeq: this.lastSeq } : {}),
         }
         this.ws!.send(serializeEnvelope(handshake))
       }
@@ -87,6 +90,8 @@ export class CliRpcClient {
 
         if (envelope.type === 'handshake_ack') {
           clearTimeout(timer)
+          this.resumed = envelope.reconnected === true && envelope.stale !== true
+          if (!this.resumed) this.lastSeq = 0
           this._clientId = envelope.clientId ?? null
           this._connected = true
           // Switch to normal message handler
@@ -118,6 +123,11 @@ export class CliRpcClient {
         this.exchange.disconnect(() => new Error('Disconnected'))
       }
     })
+  }
+
+  async resume(): Promise<boolean> {
+    await this.connect(true)
+    return this.resumed
   }
 
   /** Send an RPC request and await the response. */
@@ -181,6 +191,10 @@ export class CliRpcClient {
       }
 
       case 'event': {
+        if (envelope.seq !== undefined) {
+          if (envelope.seq <= this.lastSeq) return
+          this.lastSeq = envelope.seq
+        }
         if (envelope.channel) {
           const set = this.listeners.get(envelope.channel)
           if (set) {

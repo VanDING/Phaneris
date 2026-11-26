@@ -5559,6 +5559,7 @@ export class SessionManager implements ISessionManager {
         && attributedRuntimeInputIds(root.messages, root.lastSentMessageIds).includes(message.id))
       const snapshot = original ? latestDelegationInput([...root.messages, ...managed.messages], original.id)?.delegationInput : undefined
       const forwardedIds = state.forwardedInputIds ?? late.map(message => message.id)
+      const inheritedInputIds = [...new Set([...(original ? [original.id] : managed.lastSentMessageIds ?? []), ...forwardedIds])]
       const storedAttachments = savedSeed?.attachments ?? [...new Map(
         late.flatMap(message => message.attachments ?? []).map(file => [file.storedPath, file]),
       ).values()]
@@ -5570,7 +5571,7 @@ export class SessionManager implements ISessionManager {
       if (!savedSeed) child.messages.push({ id: seedId, role: 'user', content: seed, timestamp: this.monotonic(),
         projectScope: { projectId: child.projectId ?? null }, skillSlugs, attachments: storedAttachments,
         inputReception: { disposition: 'saved' },
-        inputSource: { kind: 'runtime_continuation', reason: 'context_handoff', inputMessageIds: original ? [original.id] : managed.lastSentMessageIds ?? [] },
+        inputSource: { kind: 'runtime_continuation', reason: 'context_handoff', inputMessageIds: inheritedInputIds },
         ...(snapshot ? { delegationInput: { ...snapshot, submittedAt: Date.now(), baseMessageId: child.messages.at(-1)?.id } } : {}) })
       const seedText = savedSeed?.content ?? seed
       this.durableRuntime.commands.recordUserInputAdmission({ workspaceRootPath: child.workspace.rootPath,
@@ -5579,7 +5580,7 @@ export class SessionManager implements ISessionManager {
       this.persistSession(child)
       await this.flushSession(child.id)
       const turn = this.submitInput(child.id, { text: seedText, options: { skillSlugs }, attachments, storedAttachments,
-        replay: { messageId: seedId } }, { kind: 'runtime_continuation', reason: 'context_handoff', inputMessageIds: original ? [original.id] : managed.lastSentMessageIds ?? [] })
+        replay: { messageId: seedId } }, { kind: 'runtime_continuation', reason: 'context_handoff', inputMessageIds: inheritedInputIds })
       void turn.finished.catch(error => sessionLog.warn('Successor execution failed after saved admission:', error))
       await turn.accepted
       if (this.sessions.get(managed.id) !== managed || this.sessions.get(managed.id)?.contextHandoff?.phase === 'cancelled' || managed.runtime.stopRequested) await this.cancelProcessing(child.id, true)
@@ -9016,6 +9017,8 @@ initialSources: {
       const replayedMessages = existingMessageId ? managed.replayMergedMessages?.get(existingMessageId) : undefined
       if (existingMessageId) managed.replayMergedMessages?.delete(existingMessageId)
       managed.lastSentMessageIds = (replayedMessages ?? [userMessage]).map(item => item.id)
+      const streamInputs = this.correlatedInputIds(managed)
+      if (streamInputs.length) this.sendEvent({ type: 'input_started', sessionId, inputMessageIds: streamInputs }, managed.workspace.id)
       if (userMessage.inputSource?.kind === 'delegation') {
         userMessage.timestamp = this.monotonic()
         this.sendEvent({ type: 'user_message', sessionId, message: userMessage, status: 'processing' }, managed.workspace.id)
@@ -9606,11 +9609,20 @@ initialSources: {
     }
   }
 
+  private correlatedInputIds(managed: ManagedSession): string[] {
+    const messages = managed.handoffFromSessionId
+      ? [...(this.sessions.get(managed.handoffFromSessionId)?.messages ?? []), ...managed.messages]
+      : managed.messages
+    return attributedRuntimeInputIds(messages, managed.lastSentMessageIds).filter(id => id.startsWith('client-input:'))
+  }
+
   private notifyRuntimeCompletion(event: RuntimeSettled): void {
     if (this.shuttingDown) return
     const managed = this.sessions.get(event.handle.sessionId)
-    if (!managed || (!event.drained && event.result.kind !== 'parked')) return
-    try { this.applyDurableUsageProjection(managed) } catch (error) { sessionLog.warn('Completion usage projection failed:', error) }
+    if (!managed) return
+    if (event.drained || event.result.kind === 'parked') {
+      try { this.applyDurableUsageProjection(managed) } catch (error) { sessionLog.warn('Completion usage projection failed:', error) }
+    }
     const latestFinalMessageId = this.getLastFinalAssistantMessageId(managed.messages)
     const finalMessageId = latestFinalMessageId !== managed.turnStartFinalMessageId ? latestFinalMessageId : undefined
     const origin = managed.handoffRootSessionId ? this.sessions.get(managed.handoffRootSessionId) : managed
@@ -9624,8 +9636,34 @@ initialSources: {
       tokenUsage: managed.tokenUsage,
     }
     const service = this.residentServices.get(managed.workspace.id)
-    const materialContinuing = !sourceContinuing && ['error', 'timeout'].includes(completion.reason) && event.result.kind === 'terminal'
+    const materialContinuing = event.drained && !sourceContinuing && ['error', 'timeout'].includes(completion.reason) && event.result.kind === 'terminal'
       && this.stageDelegatedMaterialRefresh(managed, event.result.operationId)
+    const handoffContinuing = managed.contextHandoff && CONTEXT_HANDOFF_ACTIVE_PHASES[managed.contextHandoff.phase]
+    if (!sourceContinuing && !materialContinuing && !handoffContinuing) {
+      this.flushDelta(managed.id, managed.workspace.id)
+      const ids = new Set(this.correlatedInputIds(managed))
+      const pendingSteers = new Set<string>()
+      if (event.result.kind === 'terminal' || event.result.kind === 'parked') {
+        const facts = this.durableRuntime.queries.events(managed.workspace.rootPath, { operationId: event.result.operationId })
+        for (const id of workerCompletionEvidence(facts, event.result.operationId).consumedInputIds) ids.add(id)
+        for (const fact of facts) {
+          if (fact.type === 'sdk_observation') {
+            const observation = fact.payload as { event: string; data: { inputId?: string; disposition?: string } }
+            if (observation.event === 'input_delivery_received' && observation.data.inputId
+              && ['started', 'queued', 'handled', 'unknown'].includes(observation.data.disposition ?? '')) pendingSteers.add(observation.data.inputId)
+          }
+        }
+      }
+      const reason = event.result.kind === 'parked' || event.result.kind === 'commit_failed' ? 'error' : event.reason
+      for (const [inputs, terminalReason] of [[ids, reason], [pendingSteers, 'interrupted']] as const) {
+        const inputMessageIds = [...inputs].filter(id => id.startsWith('client-input:') && (inputs === ids || !ids.has(id)))
+        if (inputMessageIds.length) this.sendEvent({ type: 'input_settled', sessionId: managed.id,
+          inputMessageIds, reason: terminalReason,
+          ...(terminalReason === 'complete' && completion.finalText ? { finalText: completion.finalText } : {}),
+        }, managed.workspace.id)
+      }
+    }
+    if (!event.drained && event.result.kind !== 'parked') return
     if (service) void service.completed({ sessionId: managed.id, resident: managed.sessionKind === 'resident_assistant',
       messages: managed.messages, inputIds: attributedRuntimeInputIds(managed.messages, managed.lastSentMessageIds),
       facts: () => this.durableRuntime.queries.events(managed.workspace.rootPath, { sessionId: managed.id }),

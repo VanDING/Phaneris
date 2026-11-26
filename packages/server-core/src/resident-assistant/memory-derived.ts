@@ -4,12 +4,13 @@ import { assertAssistantMemoryLearning, type AssistantMemoryPolicyStatus } from 
 import type { MemoryRecord, MemorySource, MemorySourceResult } from '@phaneris/session-tools-core/memory-contracts'
 import type { CollaborationProfile, ScenarioCapture, ScenarioPage, ScenarioQuery, ScenarioResult } from '@phaneris/session-tools-core/memory-derived-contracts'
 import type { SqliteDatabase } from '../runtime/sqlite'
-import { lexicalScore } from './memory-lexical'
+import { lexicalScore, lexicalTokens } from './memory-lexical'
 
 interface StoredScenario extends Omit<ScenarioCapture, 'requestId' | 'expectedRevision' | 'intent' | 'sources'> {
   id: string; revision: number; createdAt: number; updatedAt: number; sources: MemoryRecord['sources']
 }
 const digest = (value: unknown) => createHash('sha256').update(canonicalJson(value)).digest('hex')
+const collaborationScope = "(json_extract(body,'$.projectId') IS NULL OR json_extract(body,'$.projectId')=?) AND json_extract(body,'$.state')='active' AND json_extract(body,'$.assessment.domain')='collaboration'"
 
 /** L2/L3 are reconstructable views over original sources and L1, never independent facts. */
 export class DerivedMemory {
@@ -24,13 +25,28 @@ export class DerivedMemory {
   }
   profileReferences(input: { projectId?: string; query?: string }): MemoryRecord['sources'] {
     if (!this.owner.policy().use) return []
-    const rows = this.db.prepare(`SELECT body FROM memories WHERE (json_extract(body,'$.projectId') IS NULL OR json_extract(body,'$.projectId')=?)
-      AND json_extract(body,'$.state')='active' AND json_extract(body,'$.assessment.domain')='collaboration'
-      ORDER BY json_extract(body,'$.updatedAt') DESC,id LIMIT 128`).all(input.projectId ?? null) as Array<{ body: string }>
-    const ranked = rows.map(row => JSON.parse(row.body) as MemoryRecord).sort((left, right) =>
-      lexicalScore(`${right.condition ?? ''} ${right.content ?? ''}`, input.query ?? '') - lexicalScore(`${left.condition ?? ''} ${left.content ?? ''}`, input.query ?? '')
-      || right.updatedAt - left.updatedAt || left.id.localeCompare(right.id))
-    return ranked.slice(0, 16).flatMap(record => record.sources)
+    return this.profileCandidates(input).slice(0, 16).flatMap(record => record.sources)
+  }
+  private profileCandidates(input: { projectId?: string; query?: string }): MemoryRecord[] {
+    const recent = this.db.prepare(`SELECT id,body FROM memories WHERE ${collaborationScope}
+      ORDER BY json_extract(body,'$.updatedAt') DESC,id LIMIT 128`).all(input.projectId ?? null) as Array<{ id: string; body: string }>
+    const terms = lexicalTokens(input.query ?? '', true)
+    // Union recent memories with older matches before applying the bounded
+    // source verification shared by the profile and its preparation references.
+    const matching = terms.length ? this.db.prepare(`SELECT m.id,m.body,SUM(length(t.value)) AS relevance
+      FROM memories m JOIN json_each(?) t ON instr(lower(
+        coalesce(json_extract(m.body,'$.condition'),'') || ' ' || coalesce(json_extract(m.body,'$.content'),'')), t.value)>0
+      WHERE ${collaborationScope}
+      GROUP BY m.id ORDER BY relevance DESC,json_extract(m.body,'$.updatedAt') DESC,m.id LIMIT 64`)
+      .all(JSON.stringify(terms), input.projectId ?? null) as typeof recent : []
+    const rows = new Map([...recent, ...matching].map(row => [row.id, row.body]))
+    return [...rows.values()].map(body => {
+      const record = JSON.parse(body) as MemoryRecord
+      return { record, score: lexicalScore(`${record.condition ?? ''} ${record.content ?? ''}`, input.query ?? '')
+        + (record.projectId === input.projectId ? 1 : 0) }
+    }).sort((left, right) => right.score - left.score
+      || right.record.updatedAt - left.record.updatedAt || left.record.id.localeCompare(right.record.id))
+      .map(entry => entry.record)
   }
   profile(input: { projectId?: string; query?: string }): CollaborationProfile {
     const version = this.owner.version(), maxChars = 6000, policy = this.owner.policy()
@@ -38,16 +54,10 @@ export class DerivedMemory {
       (json_extract(body,'$.projectId') IS NULL OR json_extract(body,'$.projectId')=?)
       AND json_extract(body,'$.state')='active' AND json_extract(body,'$.assessment') IS NULL`).get(input.projectId ?? null) as { count: number }).count
     if (!policy.use) return { version, items: [], policy, coverage: { scanned: 0, candidateRecords: 0, omitted: 0, maxChars, unassessedRecords } }
-    const scope = "(json_extract(body,'$.projectId') IS NULL OR json_extract(body,'$.projectId')=?) AND json_extract(body,'$.state')='active' AND json_extract(body,'$.assessment.domain')='collaboration'"
-    const rows = this.db.prepare(`SELECT id,body FROM memories WHERE ${scope} ORDER BY json_extract(body,'$.updatedAt') DESC,id LIMIT 128`).all(input.projectId ?? null) as Array<{ id: string; body: string }>
-    const count = (this.db.prepare(`SELECT COUNT(*) AS count FROM memories WHERE ${scope}`).get(input.projectId ?? null) as { count: number }).count
+    const ranked = this.profileCandidates(input)
+    const count = (this.db.prepare(`SELECT COUNT(*) AS count FROM memories WHERE ${collaborationScope}`).get(input.projectId ?? null) as { count: number }).count
     // Metadata ranking grants no recall authority. Only candidates actually
     // considered for the bounded result cross the full source-validation port.
-    const ranked = rows.map(row => JSON.parse(row.body) as MemoryRecord).sort((left, right) => {
-      const score = (record: MemoryRecord) => lexicalScore(`${record.condition ?? ''} ${record.content ?? ''}`, input.query ?? '')
-        + (record.projectId === input.projectId ? 1 : 0)
-      return score(right) - score(left) || right.updatedAt - left.updatedAt || left.id.localeCompare(right.id)
-    })
     const items: CollaborationProfile['items'] = []
     let validatedRecords = 0
     for (const candidate of ranked) {
@@ -58,7 +68,7 @@ export class DerivedMemory {
       if (JSON.stringify([...items, item]).length > maxChars) continue
       items.push(item)
     }
-    return { version, items, policy, coverage: { scanned: rows.length, validatedRecords, candidateRecords: count, omitted: Math.max(0, count - items.length), maxChars, unassessedRecords } }
+    return { version, items, policy, coverage: { scanned: ranked.length, validatedRecords, candidateRecords: count, omitted: Math.max(0, count - items.length), maxChars, unassessedRecords } }
   }
   capture(command: ScenarioCapture, authority: 'automatic' | 'user_request' | 'management') {
     const policy = this.owner.policy()

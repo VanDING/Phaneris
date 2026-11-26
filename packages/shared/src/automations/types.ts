@@ -87,6 +87,8 @@ export interface WebhookAction {
   url: string;
   /** HTTP method (default: POST) */
   method?: WebhookHttpMethod;
+  /** Opt a write into automatic retry. Idempotent receivers must honor Idempotency-Key. */
+  retryPolicy?: 'never' | 'idempotent' | 'allow-duplicates';
   /** HTTP headers as key-value pairs */
   headers?: Record<string, string>;
   /** Body format: 'json' sends Content-Type application/json, 'form' URL-encodes, 'raw' sends as-is */
@@ -258,6 +260,8 @@ export interface PromptActionResult {
 
 /** Result of a webhook action */
 export interface WebhookActionResult {
+  deliveryId?: string;
+  outcome?: 'unknown' | 'retry_pending';
   type: 'webhook';
   /** The URL that was called */
   url: string;

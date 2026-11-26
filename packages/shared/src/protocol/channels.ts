@@ -367,6 +367,7 @@ export const RPC_CHANNELS = {
     SAVE_COPY: 'artifacts:saveCopy',
     DISCARD: 'artifacts:discard',
     ACQUIRE_LEASE: 'artifacts:acquireLease',
+    DRAFT_RECOVERY: 'artifacts:draftRecovery',
     RELEASE_LEASE: 'artifacts:releaseLease',
     CHANGED: 'artifacts:changed',
   },

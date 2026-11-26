@@ -8,7 +8,7 @@
 
 import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CheckCircle2, XCircle, ShieldAlert, CircleSlash, ChevronDown, Copy, Check } from 'lucide-react'
+import { CheckCircle2, XCircle, ShieldAlert, CircleSlash, ChevronDown, Copy, Check, Clock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useNavigation } from '@/context/NavigationContext'
 import { type ExecutionEntry, type ExecutionStatus } from './types'
@@ -24,6 +24,8 @@ const statusConfig: Record<ExecutionStatus, { icon: React.ElementType; classes: 
   blocked: { icon: ShieldAlert,   classes: 'text-info-text' },
   skipped: { icon: CircleSlash,   classes: 'text-muted-foreground' },
   unsupported: { icon: CircleSlash, classes: 'text-muted-foreground' },
+  unknown: { icon: ShieldAlert, classes: 'text-info-text' },
+  retry_pending: { icon: Clock, classes: 'text-muted-foreground' },
 }
 
 function formatStatusCode(code: number, t: (key: string) => string): string {
@@ -60,6 +62,8 @@ function CopyButton({ details }: { details: import('./types').WebhookDetails }) 
     }
     if (details.attempts && details.attempts > 1) meta.attempts = details.attempts
     if (details.error) meta.error = details.error
+    if (details.deliveryId) meta.deliveryId = details.deliveryId
+    if (details.outcome) meta.outcome = details.outcome
 
     // Build copy text: structured metadata + raw response body (which may be truncated / not valid JSON)
     let text = JSON.stringify(meta, null, 2)
@@ -109,6 +113,8 @@ export function AutomationEventTimeline({ entries, className, onReplay }: Automa
         const StatusIcon = config.icon
         const isWebhook = !!entry.webhookDetails
         const isExpanded = expandedId === entry.id
+        const deliveryStatus = entry.status === 'unknown' ? t('automations.deliveryUnknown')
+          : entry.status === 'retry_pending' ? t('automations.deliveryRetryPending') : undefined
 
         const handleToggle = isWebhook ? () => setExpandedId(isExpanded ? null : entry.id) : undefined
         const handleKeyDown = isWebhook ? (e: React.KeyboardEvent) => {
@@ -140,6 +146,7 @@ export function AutomationEventTimeline({ entries, className, onReplay }: Automa
 
               {/* Action summary — truncated prompt text */}
               <span className="flex-1 min-w-0 truncate text-meta text-text-secondary">
+                {deliveryStatus && <strong className="mr-2 font-medium">{deliveryStatus}</strong>}
                 {entry.actionSummary || entry.error || '—'}
               </span>
 
@@ -153,8 +160,8 @@ export function AutomationEventTimeline({ entries, className, onReplay }: Automa
                 </button>
               )}
 
-              {/* Retry button for failed webhook entries */}
-              {entry.status === 'error' && isWebhook && onReplay && (
+              {/* The legacy replay endpoint reruns the whole rule. A delivery row refers to one action. */}
+              {entry.status === 'error' && isWebhook && !entry.webhookDetails?.deliveryId && onReplay && (
                 <button
                   className="shrink-0 text-meta text-accent hover:underline cursor-pointer"
                   onClick={(e) => { e.stopPropagation(); onReplay(entry.automationId, entry.event) }}
