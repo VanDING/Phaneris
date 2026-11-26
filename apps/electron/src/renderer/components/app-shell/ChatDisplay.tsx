@@ -609,53 +609,50 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   }, [isSearchActive, matchingOccurrences, allTurns.length, visibleTurnCount])
 
   // Extract unique turn IDs that have matches (for highlighting)
-  const matchingTurnIds = useMemo(() => {
-    const uniqueTurnIds = new Set(matchingOccurrences.map(m => m.turnId))
-    return Array.from(uniqueTurnIds)
-  }, [matchingOccurrences])
+  const matchingTurnIds = useMemo(() => new Set(matchingOccurrences.map(m => m.turnId)), [matchingOccurrences])
 
   // With CSS Custom Highlight API, navigation is driven by logical matches — no DOM verification needed.
   const validMatches = matchingOccurrences
 
   // Auto-scroll to match ONLY when there's exactly one match
   // Multiple matches: user navigates with chevrons to avoid jarring scroll
+  const onlyMatchId = validMatches.length === 1 ? validMatches[0]?.matchId : undefined
   useEffect(() => {
-    if (validMatches.length === 1 && isSearchActive) {
+    if (onlyMatchId && isSearchActive) {
       shouldScrollToMatchRef.current = true
     }
-  }, [validMatches.length, isSearchActive])
+  }, [onlyMatchId, isSearchActive, searchQuery])
 
   // Scroll to current match turn
   // Only scrolls when shouldScrollToMatchRef is true (single match auto-scroll or nav button click)
   useEffect(() => {
-    if (!shouldScrollToMatchRef.current) return
+    if (!isSearchActive) {
+      shouldScrollToMatchRef.current = false
+      return
+    }
+    const match = validMatches[currentMatchIndex]
+    if (!shouldScrollToMatchRef.current || !match || messagesLoading) return
+    // Expanding history resizes the transcript. Relinquish bottom following
+    // before the resize observer can move the viewport back to the latest turn.
+    isStickToBottomRef.current = false
+    if (match.turnIndex < Math.max(0, totalTurnCountRef.current - visibleTurnCount)) return
 
-    if (validMatches.length > 0 && currentMatchIndex < validMatches.length) {
-      const matchData = validMatches[currentMatchIndex]
-      const { turnId, turnIndex } = matchData
-      const totalTurns = totalTurnCountRef.current
-
-      // Check if the match is outside the visible range
-      const currentStartIndex = Math.max(0, totalTurns - visibleTurnCount)
-      if (turnIndex < currentStartIndex) {
-        const newVisibleCount = totalTurns - turnIndex + 5
-        setVisibleTurnCount(newVisibleCount)
-        return
-      }
-
-      // Scroll the turn into view
-      const turnEl = turnRefs.current.get(turnId)
-      if (turnEl) {
-        const rect = turnEl.getBoundingClientRect()
-        const buffer = 128
-        const isVisible = rect.top >= buffer && rect.bottom <= window.innerHeight - buffer
-        if (!isVisible) {
-          turnEl.scrollIntoView({ behavior: 'instant', block: 'center' })
-        }
+    const frame = requestAnimationFrame(() => {
+      const viewport = scrollViewportRef.current
+      const turn = turnRefs.current.get(match.turnId)
+      if (!viewport || !turn || !viewport.contains(turn)) return
+      const root = turn.querySelector('[data-search-root="response"]') ?? turn
+      const range = collectHighlightRanges(root, searchQuery, match.matchIndexInTurn + 1)[match.matchIndexInTurn]
+      const target = range?.getBoundingClientRect() ?? turn.getBoundingClientRect()
+      const bounds = viewport.getBoundingClientRect()
+      if (target.top < bounds.top + 32 || target.bottom > bounds.bottom - 32) {
+        const offset = target.top - bounds.top + (target.height - viewport.clientHeight) / 2
+        viewport.scrollTo({ top: viewport.scrollTop + offset, behavior: 'instant' })
       }
       shouldScrollToMatchRef.current = false
-    }
-  }, [validMatches, currentMatchIndex, session?.id, visibleTurnCount])
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [validMatches, currentMatchIndex, isSearchActive, messagesLoading, searchQuery, session?.id, visibleTurnCount])
 
   // ---------------------------------------------------------------------------
   // CSS Custom Highlight API — non-destructive text highlighting
@@ -676,23 +673,20 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     clearHighlightRanges()
 
     if (!searchQuery.trim() || !isSearchActive || !getCSSHighlights()) return
-    const matchingTurnIdSet = new Set(matchingTurnIds)
-    if (matchingTurnIdSet.size === 0) return
+    if (matchingTurnIds.size === 0) return
 
     const rafId = requestAnimationFrame(() => {
       const allRanges: Range[] = []
       turnRefs.current.forEach((container, turnKey) => {
         if (allRanges.length >= MAX_HIGHLIGHT_RANGES) return
-        if (!matchingTurnIdSet.has(turnKey)) return
+        if (!matchingTurnIds.has(turnKey)) return
         const searchRoot = container.querySelector('[data-search-root="response"]') || container
         allRanges.push(...collectHighlightRanges(searchRoot, searchQuery, MAX_HIGHLIGHT_RANGES - allRanges.length))
       })
 
       highlightRangesRef.current = allRanges
       if (allRanges.length === 0) {
-        if (matchingTurnIdSet.size > 0) {
-          console.warn('[search-highlight] 0 ranges from', matchingTurnIdSet.size, 'matching turns — possible turn ID mismatch')
-        }
+        console.warn('[search-highlight] 0 ranges from', matchingTurnIds.size, 'matching turns — possible turn ID mismatch')
         return
       }
       applyHighlightRanges(allRanges, -1)
@@ -894,7 +888,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // Follow layout changes without overriding the user's reading position.
   // Initial scroll is handled by ScrollOnMount (useLayoutEffect, before paint)
   React.useEffect(() => {
-    if (messagesLoading) return
+    if (messagesLoading || shouldScrollToMatchRef.current) return
     // Scroll to bottom when messages finish loading (session switch or lazy load).
     // This covers the case where ScrollOnMount fires before the loaded content
     // has fully rendered (e.g. AnimatePresence transition timing).
@@ -909,13 +903,13 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
     // On session switch: reset UI state (scroll handled by ScrollOnMount)
     if (isSessionSwitch) {
-      isStickToBottomRef.current = true
+      isStickToBottomRef.current = !isSearchActive
       setVisibleTurnCount(TURNS_PER_PAGE)
     }
 
     const content = viewport.firstElementChild
     if (content && !isSelectingShare) return observeChatScrollAnchor(viewport, content, isStickToBottomRef)
-  }, [session?.id, isSelectingShare])
+  }, [session?.id, isSelectingShare, isSearchActive])
 
   // Commit-time auto-scroll for new user messages.
   // This complements submit-time scrolling and covers cases where attachments delay
@@ -1502,11 +1496,11 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                   {turns.map((turn, index) => {
                     // Compute turn key and check if it's a search match
                     const turnKey = getTurnKey(turn)
-                    const isCurrentMatch = isSearchActive && matchingTurnIds[currentMatchIndex] === turnKey
-                    const isAnyMatch = isSearchActive && matchingTurnIds.includes(turnKey)
+                    const isCurrentMatch = isSearchActive && validMatches[currentMatchIndex]?.turnId === turnKey
+                    const isAnyMatch = isSearchActive && matchingTurnIds.has(turnKey)
                     // Chromium skips layout/paint for distant completed turns while
                     // keeping card state, text selection and find-in-page intact.
-                    const historyStyle: React.CSSProperties | undefined = !isSearchActive
+                    const historyStyle: React.CSSProperties | undefined = !isAnyMatch
                       && focusedTrajectoryTurnKey !== turnKey && !chatFocusRequest
                       && index < turns.length - 3 && (turn.type !== 'assistant' || turn.isComplete)
                       ? { contentVisibility: 'auto', containIntrinsicSize: 'auto 200px' }

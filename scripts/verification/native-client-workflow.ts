@@ -24,6 +24,8 @@ await verificationWorkflow('native-client', async run => {
   await createSession(secondWorkspace, { name: 'Second workspace session' })
   const longSession = loadSession(workspace, session.id)!
   longSession.messages = Array.from({ length: 160 }, (_, index) => ({ id: `history-${index}`, type: index % 2 ? 'assistant' as const : 'user' as const, timestamp: index + 1, content: `Synthetic retained conversation ${index}. Reviewable long-session material.` }))
+  const oldSearchMarker = 'NATIVE_HISTORY_OLD_MATCH'
+  longSession.messages[1]!.content = oldSearchMarker
   await saveSession(longSession)
   const packageRoot = join(run.directory, 'incoming', 'native-readiness')
   mkdirSync(join(packageRoot, 'skills', 'native-guide'), { recursive: true })
@@ -45,6 +47,19 @@ await verificationWorkflow('native-client', async run => {
   const hash = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex')
   const originalHashes = Object.fromEntries(manifest.files.map(file => [file.path, hash(join(original, file.path))]))
   restoreWorkspaceBackup(backup, restored); workspace = restored; conversation.relocate(restored)
+  const netFile = 'native-file-change.txt'
+  const sourceFile = join(restored, netFile)
+  writeFileSync(sourceFile, 'Native new revision\n')
+  const restoredRuntime = createDurableRuntime()
+  const writeRun = 'native-file-change-run', writeCall = 'native-file-change-call'
+  try {
+    restoredRuntime.commands.acceptRun({ workspaceRootPath: restored, sessionId: session.id, operationId: writeRun, turnId: writeRun, userMessageId: 'history-158', userMessage: longSession.messages[158]!.content })
+    const prepared = await restoredRuntime.effects.prepareTool(restored, { sessionId: session.id, runOperationId: writeRun, providerToolCallId: writeCall, toolName: 'Write', args: { path: sourceFile, content: 'Native new revision\n' } })
+    await restoredRuntime.effects.commitToolOutcome(restored, { sessionId: session.id, runOperationId: writeRun, turnId: writeRun, operationId: prepared.operationId,
+      providerToolCallId: writeCall, canonicalArgsHash: prepared.canonicalArgsHash, toolName: 'Write', result: 'File saved', isError: false,
+      fileMutation: { path: sourceFile, before: 'Native old revision\n', after: 'Native new revision\n' } })
+    restoredRuntime.commands.completeRun(restored, writeRun, 'complete')
+  } finally { await restoredRuntime.close() }
   const storedConfig = JSON.parse(readFileSync(join(config, 'config.json'), 'utf8')); storedConfig.workspaces[0].rootPath = restored; writeFileSync(join(config, 'config.json'), JSON.stringify(storedConfig))
   run.json('recovery-before-start.json', { manifest, originalHashes, artifactId: artifact.artifact.id, toolOperationId: unknown.operationId })
   const executablePath = process.env.PHANERIS_VERIFY_ELECTRON_EXECUTABLE
@@ -56,7 +71,7 @@ await verificationWorkflow('native-client', async run => {
     ...readdirSync(resolve(renderer), { recursive: true, encoding: 'utf8' }).map(file => file.toString()).filter(file => /\.(?:js|css|wasm)$/.test(file)).map(file => `${renderer}/${file.replaceAll('\\', '/')}`)]
   run.json('build-hashes.json', Object.fromEntries(builds.map(file => [file, hash(resolve(file))])))
   const fixture = join(run.directory, 'native-fixture.json')
-  writeFileSync(fixture, JSON.stringify({ root: resolve(import.meta.dir, '../..'), output: run.directory, config, session: session.id, other: other.id,
+  writeFileSync(fixture, JSON.stringify({ root: resolve(import.meta.dir, '../..'), output: run.directory, config, session: session.id, other: other.id, oldSearchMarker, netFile,
     executablePath, connectionProbe: { provider: conversation.connection.providerType, apiKey: 'governance-fixture-only-api-key',
       baseUrl: conversation.connection.baseUrl, model: conversation.connection.defaultModel, customEndpoint: conversation.connection.customEndpoint }, recovery: { workspace, artifactId: artifact.artifact.id, toolOperationId: unknown.operationId },
     conversation: { name: conversation.name, session: conversation.session, filePath: conversation.filePath, planPath: conversation.planPath } }))

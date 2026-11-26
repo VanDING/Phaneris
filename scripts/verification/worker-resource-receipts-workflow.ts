@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { join } from 'node:path'
 import { createResidentTaskHost, taskModelResponse } from './fixtures/resident-task-host'
 import { verificationWorkflow } from './verification-artifacts'
 
@@ -39,6 +40,7 @@ await verificationWorkflow('worker-resource-receipts', async run => {
     if (next) assert(body.tools?.some(tool => tool.function.name === next.name), next.name)
     return taskModelResponse(body, 'Independent section completed.', next)
   })
+  let hostOpen = true
   try {
     configure = { name: 'mcp__session__assistant_configure', args: { id: 'sources', value: {
       action: 'connect_http_mcp', name: 'Bulletins', provider: 'fixture', url: server.url.href, authType: 'none',
@@ -79,7 +81,23 @@ await verificationWorkflow('worker-resource-receipts', async run => {
     assert.deepEqual((await host.work(correct.id)).requiredResources, correct.requiredResources)
     run.json('resource-receipts.json', { requests, correct: correct.requiredResources, skipped: skipped.requiredResources,
       other: other.requiredResources, failed: failed.requiredResources, mismatched: mismatched.requiredResources, absent: absent.requiredResources, preview: preview.requiredResources })
-    run.complete(['exact-read', 'configured-but-unread', 'wrong-uri', 'failed-read-with-independent-result', 'mismatched-response', 'empty-response', 'previewed-result', 'reload'],
-      ['Third-party MCP providers', 'Packaged Electron rendering'])
-  } finally { await host.close(); server.stop(true) }
+    const scenes = ['exact-read', 'configured-but-unread', 'wrong-uri', 'failed-read-with-independent-result', 'mismatched-response', 'empty-response', 'previewed-result', 'reload']
+    const executable = process.env.PHANERIS_VERIFY_ELECTRON_EXECUTABLE
+    if (executable) {
+      await host.close(); hostOpen = false
+      run.json('native-worker-fixture.json', { executable, output: run.directory, config: host.config, sessions: [
+        { sessionId: correct.sessionId, uri: wanted, status: 'read' },
+        { sessionId: skipped.sessionId, uri: wanted, status: 'unverified' },
+      ] })
+      const child = Bun.spawn(['node', join(import.meta.dir, 'fixtures/worker-resource-native.cjs'), join(run.directory, 'native-worker-fixture.json')], { stdout: 'pipe', stderr: 'pipe' })
+      const timeout = setTimeout(() => child.kill(), 120_000)
+      try {
+        const [out, err, exitCode] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+        run.json('native-worker-process.json', { exitCode, out, err })
+        assert.equal(exitCode, 0, err.slice(-4000))
+        scenes.push('packaged-worker-resource-status')
+      } finally { clearTimeout(timeout) }
+    }
+    run.complete(scenes, ['Third-party MCP providers', ...(executable ? ['Signed installers'] : ['Packaged Electron rendering'])])
+  } finally { if (hostOpen) await host.close(); server.stop(true) }
 })

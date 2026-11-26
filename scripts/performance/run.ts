@@ -175,12 +175,14 @@ try {
       await frames()
       const searchOldMessage = { throughTwoFramesMs: performance.now() - searchStart, receivedWebSocketBytes: wsBytes - searchBytes,
         broughtIntoViewport: await old.evaluate(element => {
-          const rect = element.getBoundingClientRect()
-          return rect.height > 0 && rect.top >= 0 && rect.bottom <= window.innerHeight
+          const rect = element.getBoundingClientRect(), viewport = element.closest('[data-slot="scroll-area-viewport"]')!.getBoundingClientRect()
+          return rect.height > 0 && rect.top >= viewport.top && rect.bottom <= viewport.bottom
         }) }
       history.push({ ...session, turnCount: session.messageCount / 4, fixtureJsonlBytes: files.find(file => file.id === session.id)!.bytes,
         pair: Math.floor(index / 2) + 1, workload: index === 1 || index === 2 ? 'large tool outputs' : 'short tool outputs', first, warmed,
         searchOldMessage })
+      report.history = history
+      assert(searchOldMessage.broughtIntoViewport, `Old search match in ${session.id} was highlighted outside the chat viewport`)
       await page.getByTitle('Close search').click()
       await select(parkingId)
     }

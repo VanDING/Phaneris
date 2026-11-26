@@ -1221,7 +1221,7 @@ export function isAttendedSession(managed: ManagedSession): boolean {
 export function canSteerTextPayload(attachments?: FileAttachment[], storedAttachments?: StoredAttachment[], options?: SendMessageOptions): boolean {
   if (attachments?.length || storedAttachments?.length) return false
   return !Object.entries(options ?? {}).some(([key, value]) => {
-    if (value === undefined || key === 'optimisticMessageId') return false
+    if (value === undefined || key === 'optimisticMessageId' || key === 'clientInputId') return false
     if (key === 'badges' && Array.isArray(value) && !value.length) return false
     if (key === 'hidden' && value === false) return false
     return true

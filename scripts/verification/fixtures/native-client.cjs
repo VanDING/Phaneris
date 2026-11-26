@@ -59,6 +59,28 @@ async function waitForCondition(page, predicate, argument) {
     assert.equal(connectionProbe.success, true, JSON.stringify(connectionProbe))
     checks.push('native main/preload/RPC validates a provider through the real Pi subprocess')
     await page.getByText('Governance session', { exact: true }).first().click()
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+f' : 'Control+f')
+    await page.getByPlaceholder('Search titles and content...').fill(fixture.oldSearchMarker)
+    await waitForCondition(page, marker => {
+      for (const highlight of ['search-active', 'search-passive'].flatMap(key => Array.from(CSS.highlights?.get(key) ?? []))) {
+        if (highlight.toString() !== marker) continue
+        const viewport = highlight.startContainer.parentElement?.closest('[data-slot="scroll-area-viewport"]')?.getBoundingClientRect()
+        const match = highlight.getBoundingClientRect()
+        if (viewport && match.height > 0 && match.top >= viewport.top && match.bottom <= viewport.bottom) return true
+      }
+      return false
+    }, fixture.oldSearchMarker)
+    await page.getByTitle(/^(Close search|关闭搜索)$/).click()
+    checks.push('native search brings an older highlighted message into the chat viewport')
+    await page.getByRole('button', { name: /^(Files|文件)$/ }).click()
+    await page.getByRole('tab', { name: /^(Changed|已更改)$/ }).click()
+    const netChanges = page.getByRole('region', { name: /^(Recorded net changes|已记录写入的净变更)$/ })
+    await netChanges.getByRole('button', { name: fixture.netFile }).click()
+    await netChanges.getByText('Native old revision', { exact: true }).waitFor({ state: 'visible' })
+    await netChanges.getByText('Native new revision', { exact: true }).waitFor({ state: 'visible' })
+    await page.screenshot({ path: join(fixture.output, 'native-recorded-net-change.png') })
+    await page.getByRole('button', { name: /^(Close Files|关闭 文件)$/ }).click()
+    checks.push('native Changed renders both recorded file revisions through production preload and RPC')
     const input = page.locator('[contenteditable="true"]').first()
     await input.waitFor()
     await input.fill('Native session draft')

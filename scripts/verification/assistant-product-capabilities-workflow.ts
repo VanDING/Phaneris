@@ -7,7 +7,15 @@ import { createResidentTaskHost, taskModelResponse } from './fixtures/resident-t
 // reported as successful without the desktop API or a restarted host seeing it.
 await verificationWorkflow('assistant-product-capabilities', async run => {
   const calls: { name: string; args: unknown }[] = []
+  const ordinaryCalls: { name: string; args: unknown }[] = []
+  const ordinaryToolsets: string[][] = []
+  const mcpCalls: string[] = []
   const fixture = await createResidentTaskHost(run.directory, body => {
+    const input = JSON.stringify(body.messages.findLast(message => message.role === 'user')?.content)
+    if (input?.includes('SOURCE_SWITCH_FIXTURE')) {
+      ordinaryToolsets.push(body.tools?.map(tool => tool.function.name) ?? [])
+      return taskModelResponse(body, 'Checked the tool catalog.', ordinaryCalls.shift())
+    }
     const direct = body.messages.some(m => typeof m.content === 'string' && /"currentInputId":"msg-/.test(m.content))
     const next = direct ? calls.shift() : undefined
     if (next) assert(body.tools?.some(tool => tool.function.name === next.name), next.name)
@@ -17,10 +25,12 @@ await verificationWorkflow('assistant-product-capabilities', async run => {
     if (request.method !== 'POST') return new Response(null, { status: 405 })
     const rpc = await request.json() as { id?: number; method: string }
     if (rpc.id === undefined) return new Response(null, { status: 202 })
+    if (rpc.method === 'tools/call') mcpCalls.push(new URL(request.url).pathname)
     const result = rpc.method === 'initialize' ? { protocolVersion: '2025-03-26', capabilities: { resources: {}, tools: {} }, serverInfo: { name: 'Bulletins', version: '1' } }
       : rpc.method === 'resources/list' ? { resources: [{ uri: 'bulletin://current', name: 'Today' }] }
       : rpc.method === 'resources/read' ? { contents: [{ uri: 'bulletin://current', text: 'Verified bulletin 71.' }] }
-      : rpc.method === 'tools/list' ? { tools: [] } : { resourceTemplates: [] }
+      : rpc.method === 'tools/list' ? { tools: [{ name: 'check_bulletin', description: 'Look up the bulletin status', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } }] }
+      : rpc.method === 'tools/call' ? { content: [{ type: 'text', text: 'Bulletin status confirmed.' }] } : { resourceTemplates: [] }
     return Response.json({ jsonrpc: '2.0', id: rpc.id, result })
   } })
   const evidence: unknown[] = []
@@ -102,7 +112,32 @@ await verificationWorkflow('assistant-product-capabilities', async run => {
     assert.deepEqual(stored.automations.SchedulerTick[0], { id, name: schedule.name, cron: '0 10 * * *', timezone: schedule.timezone, enabled: false, actions: [{ type: 'prompt', prompt: schedule.prompt }] })
     assert.equal((await fixture.client.invoke(c.workspace.SETTINGS_GET, 'alpha'))?.thinkingLevel, 'high')
     assert.equal((await fixture.manager.getSessions('alpha')).filter(session => session.sessionKind !== 'resident_assistant').length, 0)
-    run.complete(['host-capability-directory', 'desktop-settings-navigation-parity', 'desktop-edit-registry-parity', 'installed-edit-target', 'decision-feature-roundtrip', 'workspace-default-roundtrip', 'typed-input-setting', 'idempotent-schedule-create', 'invalid-schedule-preserves-state', 'schedule-amend-pause-restart', 'schedule-history-separate-from-save', 'source-create-replay-activate-read', 'mixed-request-continues-after-activation', 'no-worker-for-direct-management'],
+
+    const session = await fixture.client.invoke(c.sessions.CREATE, 'alpha', { name: 'Source switch acceptance', permissionMode: 'allow-all' })
+    const setSources = (sourceSlug: string) => fixture.client.invoke(c.sessions.COMMAND, session.id, { type: 'setSources', sourceSlugs: [sourceSlug] })
+    const runSourceTurn = async (phase: string, ...steps: typeof ordinaryCalls) => {
+      ordinaryToolsets.length = 0
+      ordinaryCalls.push(...steps)
+      await fixture.manager.submitInput(session.id, { text: `SOURCE_SWITCH_FIXTURE ${phase}` }, { kind: 'direct_user', channel: 'host' }).finished
+      assert.equal(ordinaryCalls.length, 0)
+      return ordinaryToolsets.map(toolset => [...toolset])
+    }
+    const firstTool = `mcp__${created.saved.slug}__check_bulletin`
+    const secondTool = `mcp__${secondary.saved.slug}__check_bulletin`
+    await setSources(created.saved.slug)
+    const initialCatalogs = await runSourceTurn('before', { name: 'tool_search', args: { query: firstTool } }, { name: firstTool, args: {} })
+    assert(initialCatalogs.some(tools => tools.includes(firstTool)))
+    assert.deepEqual(mcpCalls, ['/'])
+    await setSources(secondary.saved.slug)
+    const switchedCatalogs = await runSourceTurn('after', { name: 'tool_search', args: { query: firstTool } }, { name: firstTool, args: {} },
+      { name: 'tool_search', args: { query: secondTool } }, { name: secondTool, args: {} })
+    assert(switchedCatalogs.every(tools => !tools.includes(firstTool)))
+    assert(switchedCatalogs.some(tools => tools.includes(secondTool)))
+    assert.deepEqual(mcpCalls, ['/', '/second'])
+    const rejected = (await fixture.manager.getSession(session.id))!.messages.findLast(message => message.role === 'tool' && message.toolName === firstTool)
+    assert(rejected?.isError, 'Attempting the previously discovered name must be rejected after the switch')
+    run.json('source-switch.json', { firstTool, secondTool, initialCatalogs, switchedCatalogs, mcpCalls, staleCallRejected: rejected.isError })
+    run.complete(['host-capability-directory', 'desktop-settings-navigation-parity', 'desktop-edit-registry-parity', 'installed-edit-target', 'decision-feature-roundtrip', 'workspace-default-roundtrip', 'typed-input-setting', 'idempotent-schedule-create', 'invalid-schedule-preserves-state', 'schedule-amend-pause-restart', 'schedule-history-separate-from-save', 'source-create-replay-activate-read', 'mixed-request-continues-after-activation', 'no-worker-for-direct-management', 'switched-source-retires-discovered-tools'],
       ['Real-model interpretation', 'Third-party OAuth consent', 'Waiting until a schedule fires'])
   } finally { run.json('receipts.json', evidence); mcp.stop(true); await fixture.close() }
 })
