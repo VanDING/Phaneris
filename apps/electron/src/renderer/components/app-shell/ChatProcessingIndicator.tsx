@@ -1,8 +1,3 @@
-/**
- * Chat transcript status bits: the cycling "working" indicator and the
- * scroll-before-paint helper. Extracted from ChatDisplay, where they sat above a
- * 2,400-line component as props-only children.
- */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ThinkingIndicator } from '@phaneris/ui'
@@ -155,27 +150,4 @@ export function ProcessingIndicator({ startTime, statusMessage }: ProcessingIndi
       </span>
     </div>
   )
-}
-
-/**
- * Scrolls to target element on mount, before browser paint.
- * Uses useLayoutEffect to ensure scroll happens before content is visible.
- */
-export function ScrollOnMount({
-  targetRef,
-  onScroll,
-  skip = false
-}: {
-  targetRef: React.RefObject<HTMLDivElement | null>
-  onScroll?: () => void
-  skip?: boolean
-}) {
-  const onScrollRef = React.useRef(onScroll)
-  onScrollRef.current = onScroll
-  React.useLayoutEffect(() => {
-    if (skip) return
-    targetRef.current?.scrollIntoView({ behavior: 'instant' })
-    onScrollRef.current?.()
-  }, [skip, targetRef])
-  return null
 }

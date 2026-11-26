@@ -87,7 +87,7 @@ Object.assign(window, { electronAPI: electronApi })
 
 const i18n = createInstance()
 await i18n.init({
-  lng: 'en', fallbackLng: 'en', keySeparator: false,
+  lng: new URLSearchParams(location.search).has('transcript') ? 'zh-Hans' : 'en', fallbackLng: 'en', keySeparator: false,
   resources: { en: { translation: en }, 'zh-Hans': { translation: zh } },
 })
 
@@ -121,6 +121,9 @@ const skills = [
 
 function Fixture() {
   const theme = useTheme()
+  const transcript = new URLSearchParams(location.search).has('transcript')
+  const [messages, setMessages] = React.useState<Session['messages']>([])
+  const [draft, setDraft] = React.useState('')
   renders += 1
   const [permissionMode, setPermissionMode] = React.useState<PermissionMode>('ask')
   const [disabled, setDisabled] = React.useState(false)
@@ -131,9 +134,9 @@ function Fixture() {
 
   const session = React.useMemo(() => ({
     id: identity.id, workspaceId: identity.workspaceId, name: 'Fixture chat',
-    messages: [], enabledSourceSlugs: enabledSources, permissionMode, thinkingLevel: 'medium',
+    messages, isProcessing: messages.some(message => message.isStreaming), enabledSourceSlugs: enabledSources, permissionMode, thinkingLevel: 'medium',
     createdAt: Date.now(), updatedAt: Date.now(),
-  }) as unknown as Session, [identity, enabledSources, permissionMode])
+  }) as unknown as Session, [identity, messages, enabledSources, permissionMode])
 
   const onSourcesChange = React.useCallback(async (slugs: string[]) => {
     // Mirrors the real shell: the renderer forwards to a `setSources` session
@@ -153,9 +156,15 @@ function Fixture() {
     )
     entry.resolvedAt = now()
   }, [])
-  const onSendMessage = React.useCallback((text: string, _attachments?: unknown, skillSlugs?: string[]) => {
+  const onSendMessage = React.useCallback(async (text: string, _attachments?: unknown, skillSlugs?: string[]) => {
     sends.push({ text, skills: skillSlugs, at: now() })
-  }, [])
+    if (transcript) {
+      const message: Session['messages'][number] = { id: crypto.randomUUID(), role: 'user', content: text,
+        timestamp: Date.now(), inputReception: { disposition: 'started' } }
+      setMessages(previous => [...previous, message])
+      return true
+    }
+  }, [transcript])
   const noop = React.useCallback(() => {}, [])
   const onPermissionModeChange = React.useCallback((mode: PermissionMode) => setPermissionMode(mode), [])
 
@@ -165,6 +174,7 @@ function Fixture() {
   React.useEffect(() => {
     window.chatStartersLanding = {
       ready: theme.themeLoadStatus === 'ready', ipc, sends, unknownApi, renders: () => renders,
+      setMessages,
       setSourceDelay: ms => { sourceDelayMs = ms },
       failNextSourceEnable: message => { failNextSourceEnable = message },
       setDisabled: next => setDisabled(next),
@@ -178,7 +188,7 @@ function Fixture() {
 
   return (
     <div className="h-screen flex flex-col bg-background text-foreground">
-      <section id="chat" className="flex-1 flex min-h-0">
+      <section id="chat" className="flex-1 flex flex-col min-h-0">
         <ChatDisplay
           session={session}
           chatStarters={starters}
@@ -191,7 +201,7 @@ function Fixture() {
           permissionMode={permissionMode}
           onPermissionModeChange={onPermissionModeChange}
           disabled={disabled}
-          inputValue="" onInputChange={noop}
+          inputValue={draft} onInputChange={setDraft}
         />
       </section>
       <Toaster />
@@ -202,6 +212,7 @@ function Fixture() {
 declare global {
   interface Window {
     chatStartersLanding: {
+      setMessages: React.Dispatch<React.SetStateAction<Session['messages']>>
       ready: boolean
       ipc: IpcRecord[]
       sends: SendRecord[]

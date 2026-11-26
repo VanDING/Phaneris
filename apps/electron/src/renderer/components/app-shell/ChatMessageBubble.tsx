@@ -8,7 +8,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Message } from '../../../shared/types'
 import { UserMessageBubble } from '@phaneris/ui'
-import { AlertTriangle, CheckCircle2, CircleAlert, ExternalLink, Info } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronDown, CircleAlert, ExternalLink, Info } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ThinkingIndicator } from '@phaneris/ui'
 import { Markdown, CollapsibleMarkdownProvider, StreamingMarkdown, type RenderMode } from '@/components/markdown'
@@ -30,6 +30,7 @@ interface MessageBubbleProps {
   onPopOut?: (message: Message) => void
   /** Compact mode - reduces padding for popover embedding */
   compactMode?: boolean
+  foldUserMessage?: boolean
   /** Retry the exact input associated with this row. */
   onRetry?: () => void
 }
@@ -42,14 +43,14 @@ export function MessageBubble({
   renderMode = 'minimal',
   onPopOut,
   compactMode,
+  foldUserMessage,
   onRetry,
 }: MessageBubbleProps) {
   const { t } = useTranslation()
 
   // === USER MESSAGE: Right-aligned bubble with attachments above ===
   if (message.role === 'user') {
-    return (
-      <>
+    const bubble = (
       <UserMessageBubble
         messageId={message.id}
         content={message.content}
@@ -61,7 +62,11 @@ export function MessageBubble({
         onFileClick={onOpenFile}
         compactMode={compactMode}
       />
-      {onRetry && <div className="flex justify-end"><button type="button" className="craft-control text-meta" onClick={onRetry}>{t('common.retry')}</button></div>}
+    )
+    return (
+      <>
+        {foldUserMessage ? <FoldablePrompt>{bubble}</FoldablePrompt> : bubble}
+        {onRetry && <div className="flex justify-end"><button type="button" className="craft-control text-meta" onClick={onRetry}>{t('common.retry')}</button></div>}
       </>
     )
   }
@@ -184,6 +189,51 @@ export function MessageBubble({
   return null
 }
 
+/** Measure the rendered prompt, including wrapped lines, badges and attachments. */
+function FoldablePrompt({ children }: { children: React.ReactNode }) {
+  const { t } = useTranslation()
+  const id = React.useId()
+  const preview = React.useRef<HTMLDivElement>(null)
+  const body = React.useRef<HTMLDivElement>(null)
+  const [overflows, setOverflows] = React.useState(false)
+  const [expanded, setExpanded] = React.useState(false)
+
+  React.useLayoutEffect(() => {
+    const frame = preview.current!
+    const content = body.current!
+    const measure = () => setOverflows(content.offsetHeight > frame.clientHeight)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(frame)
+    observer.observe(content)
+    return () => observer.disconnect()
+  }, [])
+
+  return (
+    <div className="chat-prompt" data-expanded={expanded} data-overflow={overflows}>
+      <div id={id} className="chat-prompt-preview scrollbar-hover" ref={preview}
+        onFocusCapture={event => {
+          if (!expanded && event.target.getBoundingClientRect().bottom > event.currentTarget.getBoundingClientRect().bottom) {
+            setExpanded(true)
+          }
+        }}>
+        <div ref={body}>{children}</div>
+      </div>
+      {(overflows || expanded) && (
+        <button type="button" aria-expanded={expanded} aria-controls={id}
+          className="craft-control ml-auto mt-1 flex items-center gap-1 rounded-shape-sm px-2 py-0.5 text-meta text-text-secondary hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+          onClick={() => {
+            if (expanded) preview.current!.scrollTop = 0
+            setExpanded(!expanded)
+          }}>
+          {expanded ? t('chat.collapseMessage') : t('chat.expandMessage')}
+          <ChevronDown aria-hidden="true" className={cn("size-3", expanded && "rotate-180")} />
+        </button>
+      )}
+    </div>
+  )
+}
+
 /**
  * MemoizedMessageBubble - Prevents re-renders of non-streaming messages
  *
@@ -201,6 +251,7 @@ export const MemoizedMessageBubble = React.memo(MessageBubble, (prev, next) => {
     prev.message.id === next.message.id &&
     prev.message.content === next.message.content &&
     prev.message.role === next.message.role &&
+    prev.foldUserMessage === next.foldUserMessage &&
     prev.sessionId === next.sessionId &&
     prev.compactMode === next.compactMode
   )

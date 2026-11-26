@@ -464,7 +464,7 @@ export function UserMessageBubble({
           (#616 follow-up). */}
       <ShareSelectableMessage messageId={messageId} messageRole="user" content={displayContent}
         className={cn(
-          "max-w-[80%] bg-user-message-bubble rounded-bubble break-words min-w-0 select-text animate-bubble-enter [&_p]:m-0",
+          "chat-user-message-text max-w-[80%] bg-user-message-bubble rounded-bubble break-words min-w-0 select-text animate-bubble-enter [&_p]:m-0",
           compactMode ? "px-4 py-2" : "px-5 py-3.5"
         )}
       >
