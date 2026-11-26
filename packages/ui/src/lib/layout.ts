@@ -27,8 +27,6 @@ export const OVERLAY_LAYOUT = {
  * Chat layout configuration
  */
 export const CHAT_LAYOUT = {
-  /** Maximum height of the scrollable response body, in CSS pixels. */
-  responseMaxHeight: 540,
   /** Max width for chat content area */
   maxWidth: 'craft-chat-column',
 

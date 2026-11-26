@@ -11,8 +11,8 @@
  * - Pending/queued states (Electron only)
  */
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Clock } from 'lucide-react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { ChevronDown, Clock } from 'lucide-react'
 import type { StoredAttachment, ContentBadge, Message } from '@phaneris/core'
 import { normalizePath } from '@phaneris/core/utils'
 import { cn } from '../../lib/utils'
@@ -270,6 +270,52 @@ function renderContentWithBadges(
   return <p className="text-body">{elements}</p>
 }
 
+const PREVIEW_LINES = 5
+
+function FoldableMessageBody({ children }: { children: ReactNode }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const [overflows, setOverflows] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+
+  useLayoutEffect(() => {
+    const body = bodyRef.current!
+    const measure = () => {
+      const lineHeight = parseFloat(getComputedStyle(body).lineHeight)
+      // Layout height excludes the bubble's entrance transform.
+      setOverflows(body.offsetHeight > Math.round(PREVIEW_LINES * lineHeight))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(body)
+    return () => observer.disconnect()
+  }, [])
+
+  const folded = overflows && !expanded
+  return (
+    <>
+      <div id={id} className={cn('text-body', folded && 'overflow-clip')}
+        style={folded ? { maxHeight: PREVIEW_LINES + 'lh' } : undefined}
+        onFocusCapture={event => {
+          if (folded && event.target.getBoundingClientRect().bottom > event.currentTarget.getBoundingClientRect().bottom) {
+            setExpanded(true)
+          }
+        }}>
+        <div className="flow-root" ref={bodyRef}>{children}</div>
+      </div>
+      {overflows && (
+        <button type="button" aria-controls={id} aria-expanded={expanded}
+          className="craft-control ml-auto mt-1 flex items-center gap-1 rounded-shape-sm px-1 py-0.5 text-meta text-text-secondary hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+          onClick={() => setExpanded(!expanded)}>
+          {expanded ? t('chat.collapseMessage') : t('chat.expandMessage')}
+          <ChevronDown aria-hidden="true" className={cn('size-3', expanded && 'rotate-180')} />
+        </button>
+      )}
+    </>
+  )
+}
+
 export interface UserMessageBubbleProps {
   messageId?: string
   /** Message content (markdown supported) */
@@ -291,6 +337,8 @@ export interface UserMessageBubbleProps {
   inputReception?: Message['inputReception']
   /** Compact mode - reduces padding for popover embedding */
   compactMode?: boolean
+  /** Fold only the message body in the interactive transcript. */
+  foldLongText?: boolean
 }
 
 /** Minimum visible duration of the "Queued" chip. Both backends ack
@@ -310,6 +358,7 @@ export function UserMessageBubble({
   isQueued,
   inputReception,
   compactMode,
+  foldLongText,
 }: UserMessageBubbleProps) {
   const { t } = useTranslation()
   const receptionLabels = {
@@ -370,7 +419,6 @@ export function UserMessageBubble({
   const editRequestBadges = badges?.filter(isEditRequestBadge) ?? []
   const inlineBadges = badges?.filter(b => !isEditRequestBadge(b)) ?? []
   const hasEditRequestBadges = editRequestBadges.length > 0
-  const hasInlineBadges = inlineBadges.length > 0
 
   // Strip edit_request content from the displayed text
   // Each badge has start/end positions marking where to remove content
@@ -384,6 +432,8 @@ export function UserMessageBubble({
     }
     displayContent = displayContent.trim()
   }
+
+  const body = renderContentWithBadges(displayContent, inlineBadges, onUrlClick, onFileClick)
 
   return (
     <div className={cn("flex flex-col items-end gap-3 w-full", className)}>
@@ -464,7 +514,7 @@ export function UserMessageBubble({
           (#616 follow-up). */}
       <ShareSelectableMessage messageId={messageId} messageRole="user" content={displayContent}
         className={cn(
-          "chat-user-message-text max-w-[80%] bg-user-message-bubble rounded-bubble break-words min-w-0 select-text animate-bubble-enter [&_p]:m-0",
+          "max-w-[80%] bg-user-message-bubble rounded-bubble break-words min-w-0 select-text animate-bubble-enter [&_p]:m-0",
           compactMode ? "px-4 py-2" : "px-5 py-3.5"
         )}
       >
@@ -484,19 +534,7 @@ export function UserMessageBubble({
             {isQueued ? t('chat.queuedBadge') : receptionLabels[inputReception.disposition]}
           </div>
         )}
-        {hasInlineBadges
-          ? renderContentWithBadges(displayContent, inlineBadges, onUrlClick, onFileClick)
-          : (
-            <Markdown
-              mode="minimal"
-              onUrlClick={onUrlClick}
-              onFileClick={onFileClick}
-              className="text-body [&_a]:underline [&_code]:bg-foreground/10 [&_p]:whitespace-pre-wrap"
-            >
-              {displayContent}
-            </Markdown>
-          )
-        }
+        {foldLongText ? <FoldableMessageBody>{body}</FoldableMessageBody> : body}
       </ShareSelectableMessage>
     </div>
   )

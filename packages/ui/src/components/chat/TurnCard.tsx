@@ -25,7 +25,6 @@ import {
   CircleAlert,
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
-import { CHAT_LAYOUT } from '../../lib/layout'
 import { MOTION_DURATION, MOTION_EASE, motionRowEnter, motionStaggerDelay, motionTween } from '../../lib/motion'
 import { useScrollBehavior } from '../../lib/scroll-intent'
 import { useExitIsolation } from '../../lib/presence'
@@ -1070,7 +1069,7 @@ export interface ResponseCardProps {
 }
 
 
-const MAX_HEIGHT = CHAT_LAYOUT.responseMaxHeight
+const MAX_HEIGHT = 540
 
 function clearAnnotationMarks(root: HTMLElement): void {
   const annotatedInlineCodeNodes = root.querySelectorAll<HTMLElement>('code[data-ca-annotation-inline-code="true"]')

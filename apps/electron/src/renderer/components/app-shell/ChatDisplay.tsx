@@ -79,8 +79,7 @@ import { CHAT_LAYOUT } from "@/config/layout"
 import { collectFileChangesFromActivities, getFirstFileChangeIdForActivity } from "@/lib/file-changes"
 import { handleErrorMessageAction } from "./error-message-actions"
 import { ErrorMessage } from './ChatErrorMessage'
-import { SessionTurnIndicator } from './ChatProcessingIndicator'
-import './chat-transcript.css'
+import { SessionTurnIndicator, ScrollOnMount } from './ChatProcessingIndicator'
 import {
   MAX_HIGHLIGHT_RANGES,
   applyHighlightRanges,
@@ -392,11 +391,12 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // User can type during streaming - submitting will stop the stream and send
   const isSelectingShare = !!shareSelectionBar
   const isInputDisabled = disabled || isSelectingShare
-  const currentRoundRef = React.useRef<HTMLDivElement>(null)
+  const messagesEndRef = React.useRef<HTMLDivElement>(null)
   const scrollViewportRef = React.useRef<HTMLDivElement>(null)
   // Programmatic scrolls resolve their behavior through the shared policy so an
   // explicit `behavior` argument can never outrun `prefers-reduced-motion`.
   const scrollBehavior = useScrollBehavior()
+  const prevSessionIdRef = React.useRef<string | null>(null)
   // Reverse pagination: show last N turns initially, load more on scroll up
   const TURNS_PER_PAGE = 20
   const [visibleTurnCount, setVisibleTurnCount] = React.useState(TURNS_PER_PAGE)
@@ -405,6 +405,13 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // Mirror isFocusedPanel into a ref so the ResizeObserver closure reads the latest value
   const isFocusedPanelRef = React.useRef(isFocusedPanel)
   isFocusedPanelRef.current = isFocusedPanel
+  // Skip smooth scroll briefly after session switch (instant scroll already happened)
+  const skipSmoothScrollUntilRef = React.useRef(0)
+  // Track message commit boundaries so we can auto-scroll when a new user message
+  // actually lands in state (important when attachments delay optimistic insertion).
+  const prevLastMessageIdRef = React.useRef<string | null>(null)
+  const prevMessageCountRef = React.useRef(0)
+  const prevSessionIdForCommitScrollRef = React.useRef<string | null>(null)
   const internalTextareaRef = React.useRef<RichTextInputHandle>(null)
   const textareaRef = externalTextareaRef || internalTextareaRef
   const [{ sendMessageKey }] = useInputPreferences()
@@ -799,10 +806,11 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // Ref to track total turn count for scroll handler
   const totalTurnCountRef = React.useRef(0)
 
-  const latestUserIndex = allTurns.findLastIndex(turn => turn.type === 'user')
-  const latestUserKey = latestUserIndex < 0 ? undefined : getTurnKey(allTurns[latestUserIndex]!)
-  const hasPromptAnchor = variant === 'conversation' && latestUserKey !== undefined
-  const browsingMessages = isSelectingShare || isSearchActive
+  // Latest message metadata (for commit-time auto-scroll)
+  const messageCount = session?.messages.length ?? 0
+  const lastMessage = messageCount > 0 ? session?.messages[messageCount - 1] : undefined
+  const lastMessageId = lastMessage?.id
+  const lastMessageRole = lastMessage?.role
 
   const pendingFollowUpAnnotations = useMemo<PendingFollowUpAnnotation[]>(() => {
     if (!structuralMessages?.length) return []
@@ -845,7 +853,10 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     }))
   }, [pendingFollowUpAnnotations])
 
-  // Load earlier turns without moving the passage being read.
+  // Track scroll position to toggle sticky-bottom behavior
+  // - User scrolls up → unstick (stop auto-scrolling)
+  // - User scrolls back to bottom → re-stick (resume auto-scrolling)
+  // Also handles loading more turns when scrolling near top
   const handleScroll = React.useCallback(() => {
     const viewport = scrollViewportRef.current
     if (!viewport) return
@@ -878,37 +889,70 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     if (!viewport) return
     viewport.addEventListener('scroll', handleScroll)
     return () => viewport.removeEventListener('scroll', handleScroll)
-  }, [handleScroll, session?.id])
+  }, [handleScroll])
 
-  React.useLayoutEffect(() => {
-    isStickToBottomRef.current = true
-    setVisibleTurnCount(TURNS_PER_PAGE)
-  }, [session?.id])
-
-  // Align the committed round once. Streaming, status updates and expanding a
-  // card leave the reader in control of both the transcript and the answer.
-  const alignedRoundRef = React.useRef<HTMLElement | null>(null)
-  React.useLayoutEffect(() => {
-    const viewport = scrollViewportRef.current
-    const round = currentRoundRef.current
-    if (!round || messagesLoading) {
-      alignedRoundRef.current = null
-      return
-    }
-    if (!viewport || alignedRoundRef.current === round) return
-    alignedRoundRef.current = round
-    if (browsingMessages) return
-    viewport.scrollTop += round.getBoundingClientRect().top - viewport.getBoundingClientRect().top
-  }, [latestUserKey, session?.id, messagesLoading, browsingMessages, hasPromptAnchor])
-
-  // Edit popovers and sessions without a user turn retain bottom following.
+  // Follow layout changes without overriding the user's reading position.
+  // Initial scroll is handled by ScrollOnMount (useLayoutEffect, before paint)
+  React.useEffect(() => {
+    if (messagesLoading) return
+    // Scroll to bottom when messages finish loading (session switch or lazy load).
+    // This covers the case where ScrollOnMount fires before the loaded content
+    // has fully rendered (e.g. AnimatePresence transition timing).
+    messagesEndRef.current?.scrollIntoView({ behavior: 'instant' })
+  }, [messagesLoading])
   React.useEffect(() => {
     const viewport = scrollViewportRef.current
-    const content = viewport?.firstElementChild
-    if (viewport && content && !hasPromptAnchor && !browsingMessages) {
-      return observeChatScrollAnchor(viewport, content, isStickToBottomRef)
+    if (!viewport) return
+
+    const isSessionSwitch = prevSessionIdRef.current !== session?.id
+    prevSessionIdRef.current = session?.id ?? null
+
+    // On session switch: reset UI state (scroll handled by ScrollOnMount)
+    if (isSessionSwitch) {
+      isStickToBottomRef.current = true
+      setVisibleTurnCount(TURNS_PER_PAGE)
     }
-  }, [session?.id, hasPromptAnchor, browsingMessages])
+
+    const content = viewport.firstElementChild
+    if (content && !isSelectingShare) return observeChatScrollAnchor(viewport, content, isStickToBottomRef)
+  }, [session?.id, isSelectingShare])
+
+  // Commit-time auto-scroll for new user messages.
+  // This complements submit-time scrolling and covers cases where attachments delay
+  // optimistic message insertion (e.g., thumbnail generation/resizing).
+  React.useEffect(() => {
+    const currentSessionId = session?.id ?? null
+
+    // Reset baseline on session switch; defer to ScrollOnMount/session-switch logic.
+    if (prevSessionIdForCommitScrollRef.current !== currentSessionId) {
+      prevSessionIdForCommitScrollRef.current = currentSessionId
+      prevLastMessageIdRef.current = lastMessageId ?? null
+      prevMessageCountRef.current = messageCount
+      return
+    }
+
+    const previousCount = prevMessageCountRef.current
+    const previousLastId = prevLastMessageIdRef.current
+    const messageActuallyChanged = !!lastMessageId && lastMessageId !== previousLastId
+    const countIncreased = messageCount > previousCount
+
+    // Update baselines before early returns to keep refs consistent.
+    prevLastMessageIdRef.current = lastMessageId ?? null
+    prevMessageCountRef.current = messageCount
+
+    if (!messageActuallyChanged || !countIncreased) return
+    if (isSelectingShare) return
+    if (lastMessageRole !== 'user') return
+
+    // Sending a message should always re-stick to bottom.
+    isStickToBottomRef.current = true
+
+    requestAnimationFrame(() => {
+      messagesEndRef.current?.scrollIntoView({
+        behavior: isFocusedPanelRef.current ? scrollBehavior('follow') : 'instant',
+      })
+    })
+  }, [session?.id, messageCount, lastMessageId, lastMessageRole, scrollBehavior, isSelectingShare])
 
   // Handle message submission from InputContainer
   // Backend handles interruption and queueing if currently processing
@@ -956,6 +1000,11 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       })
     }
 
+    // Immediately scroll to bottom after sending - use requestAnimationFrame
+    // to ensure the DOM has updated with the new message
+    requestAnimationFrame(() => {
+      messagesEndRef.current?.scrollIntoView({ behavior: scrollBehavior('follow') })
+    })
     return true
   }
 
@@ -1078,20 +1127,13 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     return undefined
   }, [pendingPermission, pendingQuestion, pendingCredential])
 
-  // Paginate from the prompt so a growing answer cannot evict visible history.
-  const historyTurnCount = hasPromptAnchor ? latestUserIndex + 1 : allTurns.length
-  totalTurnCountRef.current = historyTurnCount
-  const startIndex = Math.max(0, historyTurnCount - visibleTurnCount)
+  // Keep ref in sync for scroll handler
+  totalTurnCountRef.current = allTurns.length
+
+  // Reverse pagination: only render last N turns for fast initial render
+  const startIndex = Math.max(0, allTurns.length - visibleTurnCount)
   const turns = allTurns.slice(startIndex)
   const hasMoreAbove = startIndex > 0
-  // Keep each round keyed to its original prompt as it moves into history.
-  const rounds: { key: string; start: number; turns: Turn[] }[] = []
-  for (const [index, turn] of turns.entries()) {
-    if (turn.type === 'user' || rounds.length === 0) {
-      rounds.push({ key: getTurnKey(turn), start: index, turns: [] })
-    }
-    rounds[rounds.length - 1]!.turns.push(turn)
-  }
 
   const assistantTurnIndexByMessageId = useMemo(() => {
     const map = new Map<string, number>()
@@ -1206,6 +1248,10 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     scrollToFollowUpTurn(item)
   }, [scrollToFollowUpTurn])
 
+  // Compute if we should skip scroll-to-bottom (when search is active on session switch)
+  // At render time, prevSessionIdForScrollRef still has the OLD session ID, so we can detect the switch
+  const isSessionSwitchForScroll = prevSessionIdForScrollRef.current !== null && prevSessionIdForScrollRef.current !== session?.id
+  const skipScrollToBottom = isSessionSwitchForScroll && isSearchActive
   const hasUnrenderedLoadedMessages = !messagesLoading
     && turns.length === 0
     && ((session?.messages?.length ?? 0) > 0 || (session?.messageCount ?? 0) > 0)
@@ -1346,14 +1392,16 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
           <div className="relative col-start-1 row-start-1 min-h-0">
             {/* Mask wrapper - fades content at top and bottom over transparent/image backgrounds */}
             <div
-              className="chat-transcript h-full"
-              data-prompt-anchored={hasPromptAnchor && !browsingMessages}
-              style={{ '--response-max-height': CHAT_LAYOUT.responseMaxHeight + 'px' } as React.CSSProperties}
+              className="h-full"
+              style={{
+                maskImage: 'linear-gradient(to bottom, transparent 0%, black 32px, black calc(100% - 32px), transparent 100%)',
+                WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 32px, black calc(100% - 32px), transparent 100%)'
+              }}
             >
               <ScrollArea className="h-full min-w-0" viewportRef={scrollViewportRef}>
               <div className={cn(
                 CHAT_LAYOUT.maxWidth,
-                "chat-transcript-column mx-auto min-w-0",
+                "mx-auto min-w-0",
                 compactMode ? [CHAT_LAYOUT.compactPaddingX, "py-4 space-y-2"] : [CHAT_LAYOUT.containerPadding, CHAT_LAYOUT.messageSpacing]
               )}>
                 {/* Ready sessions replace immediately; never queue behind the old exit. */}
@@ -1420,6 +1468,15 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                       exit={{ opacity: 0 }}
                       transition={compactMode ? { duration: 0 } : { duration: MOTION_DURATION.fast, ease: MOTION_EASE.enter }}
                     >
+                  {/* Scroll to bottom before paint - fires via useLayoutEffect */}
+                  {/* Skip when search is active on session switch - scroll to first match instead */}
+                  <ScrollOnMount
+                    targetRef={messagesEndRef}
+                    skip={skipScrollToBottom}
+                    onScroll={() => {
+                      skipSmoothScrollUntilRef.current = Date.now() + 500
+                    }}
+                  />
                   {/* Edit sessions ask what to change, even when the composer is narrow. */}
                   {variant === 'edit' && turns.length === 0 && (
                     <div className="absolute inset-0 flex flex-col items-center justify-center select-none gap-1 pointer-events-none">
@@ -1442,12 +1499,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                       ↑ {t('chat.scrollUpForEarlier', { count: startIndex })}
                     </div>
                   )}
-                  {rounds.map(round => (
-                    <div key={round.key}
-                      ref={hasPromptAnchor && round.key === latestUserKey ? currentRoundRef : undefined}
-                      className={hasPromptAnchor && round.key === latestUserKey ? 'chat-current-round' : undefined}>
-                    {round.turns.map((turn, offset) => {
-                    const index = round.start + offset
+                  {turns.map((turn, index) => {
                     // Compute turn key and check if it's a search match
                     const turnKey = getTurnKey(turn)
                     const isCurrentMatch = isSearchActive && matchingTurnIds[currentMatchIndex] === turnKey
@@ -1456,7 +1508,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                     // keeping card state, text selection and find-in-page intact.
                     const historyStyle: React.CSSProperties | undefined = !isSearchActive
                       && focusedTrajectoryTurnKey !== turnKey && !chatFocusRequest
-                      && turnKey !== latestUserKey && index < turns.length - 3 && (turn.type !== 'assistant' || turn.isComplete)
+                      && index < turns.length - 3 && (turn.type !== 'assistant' || turn.isComplete)
                       ? { contentVisibility: 'auto', containIntrinsicSize: 'auto 200px' }
                       : undefined
 
@@ -1469,7 +1521,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           style={historyStyle}
                           ref={el => { if (el) turnRefs.current.set(turnKey, el); else turnRefs.current.delete(turnKey) }}
                           className={cn(
-                            "chat-user-turn", compactMode ? "pt-2 pb-1" : CHAT_LAYOUT.userMessagePadding,
+                            compactMode ? "pt-2 pb-1" : CHAT_LAYOUT.userMessagePadding,
                             historyStyle && HISTORY_SHADOW_ROOM,
                             "motion-content rounded-lg transition-[box-shadow,background-color]",
                             isCurrentMatch && "ring-2 ring-info ring-offset-2 ring-offset-background",
@@ -1483,7 +1535,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             onOpenUrl={onOpenUrl}
                             sessionId={session?.id}
                             compactMode={compactMode}
-                            foldUserMessage={hasPromptAnchor && !browsingMessages}
+                            foldUserMessage={variant === 'conversation' && !isSearchActive && !isSelectingShare}
                             onRetry={turn.message.inputReception?.disposition === 'rejected' ? () => {
                               const input = turn.message
                               if (input.inputReception?.reason === 'client_send_failed' && onRetrySend) {
@@ -1761,18 +1813,15 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                       />
                       </div>
                     )
-                    })}
-                    {hasPromptAnchor && round.key === latestUserKey && (
-                      <SessionTurnIndicator session={session} workspaceId={workspaceId} />
-                    )}
-                    </div>
-                  ))}
+                  })}
                     </motion.div>
                     )}
                     </AnimatePresence>
                   </motion.div>
                 </AnimatePresence>
-                {!hasPromptAnchor && <SessionTurnIndicator session={session} workspaceId={workspaceId} />}
+                <SessionTurnIndicator session={session} workspaceId={workspaceId} />
+                {/* Scroll Anchor: For auto-scroll to bottom */}
+                <div ref={messagesEndRef} />
               </div>
               </ScrollArea>
             </div>
@@ -1819,7 +1868,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
               placeholder,
               disabled: isInputDisabled,
               isProcessing: session.isProcessing,
-              onAnimatedHeightChange: hasPromptAnchor ? undefined : handleAnimatedHeightChange,
+              onAnimatedHeightChange: handleAnimatedHeightChange,
               onSubmit: handleSubmit,
               onStop: handleStop,
               textareaRef,
