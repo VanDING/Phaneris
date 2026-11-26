@@ -42,11 +42,13 @@ async function waitForCondition(page, predicate, argument) {
     page.on('pageerror', error => errors.push(error.message))
     page.on('console', message => consoleTrace.push({ type: message.type(), text: message.text().slice(0, 2000) }))
     await page.waitForFunction(() => document.documentElement.dataset.clientPlatform === 'electron', null, { timeout: 60_000 })
+    const sessionRow = id => page.locator('[data-session-id="' + id + '"]')
+    const governanceSession = sessionRow(fixture.session).getByText('Governance session', { exact: true })
+    const otherSession = sessionRow(fixture.other).getByText('Other governance session', { exact: true })
     const navigatorToggle = page.getByRole('button', { name: /^(Show navigation list|Hide navigation list|显示导航列表|收起导航列表)$/ })
     await navigatorToggle.waitFor({ timeout: 60_000 })
     if (await navigatorToggle.getAttribute('aria-expanded') === 'false') await navigatorToggle.click()
-    const governanceRow = page.locator(`[data-session-id="${fixture.session}"] .entity-row-btn`)
-    await governanceRow.waitFor({ timeout: 60_000 })
+    await governanceSession.waitFor({ timeout: 60_000 })
     if (!await page.locator('.sidebar-settings-trigger').isVisible()) {
       await page.getByRole('button', { name: /^(Toggle Sidebar|切换侧栏)$/ }).click()
     }
@@ -58,8 +60,9 @@ async function waitForCondition(page, predicate, argument) {
     writeFileSync(join(fixture.output, 'native-connection-probe.json'), JSON.stringify(connectionProbe, null, 2))
     assert.equal(connectionProbe.success, true, JSON.stringify(connectionProbe))
     checks.push('native main/preload/RPC validates a provider through the real Pi subprocess')
-    await page.getByText('Governance session', { exact: true }).first().click()
-    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+f' : 'Control+f')
+    await governanceSession.click()
+    const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
+    await page.keyboard.press(mod + '+f')
     await page.getByPlaceholder('Search titles and content...').fill(fixture.oldSearchMarker)
     await waitForCondition(page, marker => {
       for (const highlight of ['search-active', 'search-passive'].flatMap(key => Array.from(CSS.highlights?.get(key) ?? []))) {
@@ -72,7 +75,7 @@ async function waitForCondition(page, predicate, argument) {
     }, fixture.oldSearchMarker)
     await page.getByTitle(/^(Close search|关闭搜索)$/).click()
     checks.push('native search brings an older highlighted message into the chat viewport')
-    await page.getByRole('button', { name: /^(Files|文件)$/ }).click()
+    await page.keyboard.press(mod + '+Shift+e')
     await page.getByRole('tab', { name: /^(Changed|已更改)$/ }).click()
     const netChanges = page.getByRole('region', { name: /^(Recorded net changes|已记录写入的净变更)$/ })
     await netChanges.getByRole('button', { name: fixture.netFile }).click()
@@ -85,23 +88,21 @@ async function waitForCondition(page, predicate, argument) {
     await input.waitFor()
     await input.fill('Native session draft')
     await waitForCondition(page, async id => (await window.electronAPI.getDraft(id))?.text === 'Native session draft', fixture.session)
-    await page.getByText('Other governance session', { exact: true }).first().click()
+    await otherSession.click()
     await page.waitForFunction(() => document.querySelector('[contenteditable="true"]')?.textContent === '')
     await input.fill('Other native draft')
     await waitForCondition(page, async id => (await window.electronAPI.getDraft(id))?.text === 'Other native draft', fixture.other)
-    await page.getByText('Governance session', { exact: true }).first().click()
+    await governanceSession.click()
     await page.waitForFunction(() => document.querySelector('[contenteditable="true"]')?.textContent === 'Native session draft')
     checks.push('native session switching preserves separate persisted drafts')
     await changeLanguageAndReturn(page, '简体中文', 'Governance session')
     assert.equal(await input.textContent(), 'Native session draft')
     checks.push('native language change retains current input draft')
     writeFileSync(join(fixture.output, 'native-drafts-before-workspace.json'), JSON.stringify(await page.evaluate(() => window.electronAPI.getAllDrafts()), null, 2))
-    const keyboardRow = page.locator(`[data-session-id="${fixture.other}"] .entity-row-btn`)
-    await keyboardRow.focus()
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-    await page.keyboard.press('Enter')
+    const keyboardRow = sessionRow(fixture.other).locator('[data-session-open]')
+    await keyboardRow.press('Enter')
     await page.waitForFunction(() => document.querySelector('[contenteditable="true"]')?.textContent === 'Other native draft')
-    await page.getByText('Governance session', { exact: true }).first().click()
+    await governanceSession.click()
     await page.waitForFunction(() => document.querySelector('[contenteditable="true"]')?.textContent === 'Native session draft')
     checks.push('native keyboard activation preserves draft ownership')
     await input.fill('Native pending draft')
@@ -123,7 +124,7 @@ async function waitForCondition(page, predicate, argument) {
     writeFileSync(join(fixture.output, 'native-drafts-in-second-workspace.json'), JSON.stringify(await page.evaluate(() => window.electronAPI.getAllDrafts()), null, 2))
     await page.getByText('Second workspace', { exact: true }).first().click()
     await page.getByRole('menuitem', { name: 'Governance workspace' }).click()
-    await page.getByText('Governance session', { exact: true }).first().click()
+    await governanceSession.click()
     await page.waitForFunction(() => document.querySelector('[contenteditable="true"]')?.textContent === 'Native pending draft')
     assert.equal((await page.evaluate(id => window.electronAPI.getDraft(id), fixture.session)).text, 'Native pending draft')
     checks.push('native returning workspace restores its draft')
@@ -137,7 +138,7 @@ async function waitForCondition(page, predicate, argument) {
     // Use the production renderer navigation contract. Bound Workbench routes
     // are internal surfaces, not OS-level phaneris:// entry points.
     const openRoute = route => page.evaluate(route => window.dispatchEvent(new CustomEvent('phaneris-navigate', { detail: { route } })), route)
-    await page.getByRole('button', { name: 'Run', exact: true }).click()
+    await page.keyboard.press(mod + '+Shift+o')
     // The consolidated Run view replaced the former reliability details/export UI.
     await page.getByRole('tab', { name: 'Overview', exact: true }).click()
     await page.locator('[data-run-diagnostics]').waitFor()
@@ -187,7 +188,17 @@ async function waitForCondition(page, predicate, argument) {
     // disposable fixture window so the 420px diagnostic measures that width.
     await nativeWindow.evaluate(window => window.setMinimumSize(1, 1))
     for (const width of [1280, 420]) {
-      await nativeWindow.evaluate((window, size) => window.setContentSize(size, 900), width)
+      if (process.platform === 'win32') {
+        // Windows can report zero content bounds for the custom frame. Move the
+        // real window by the measured viewport delta in device-independent pixels.
+        const viewportWidth = await page.evaluate(() => innerWidth)
+        await nativeWindow.evaluate((window, { size, viewportWidth }) => {
+          const bounds = window.getBounds()
+          window.setBounds({ ...bounds, width: bounds.width + size - viewportWidth, height: 900 })
+        }, { size: width, viewportWidth })
+      } else {
+        await nativeWindow.evaluate((window, size) => window.setContentSize(size, 900), width)
+      }
       writeFileSync(join(fixture.output, `native-layout-request-${width}.json`), JSON.stringify({ requestedWidth: width,
         native: await nativeWindow.evaluate(window => ({ minimum: window.getMinimumSize(), bounds: window.getBounds(), content: window.getContentSize() })),
         viewport: await page.evaluate(() => ({ width: innerWidth, height: innerHeight, devicePixelRatio })) }, null, 2))

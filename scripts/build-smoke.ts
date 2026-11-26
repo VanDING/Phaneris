@@ -1,7 +1,9 @@
 #!/usr/bin/env bun
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { pathToFileURL } from 'node:url'
+import assert from 'node:assert/strict'
 import { verifyServerDistribution } from './verification/server-distribution'
 import { checkEnvironment, root, run } from './check-environment'
 import { verificationWorkflow } from './verification/verification-artifacts'
@@ -25,6 +27,18 @@ mkdirSync(cache, { recursive: true })
 const outside = mkdtempSync(join(cache, 'phaneris-distribution-'))
 const output = join(outside, 'distribution')
 try {
+  const mermaid = join(outside, 'mermaid-validator.mjs')
+  copyFileSync(join(root, 'apps/electron/dist/mermaid-validator.mjs'), mermaid)
+  // Run the installed companion the way Electron loads it, outside the source
+  // tree so development node_modules cannot mask missing runtime dependencies.
+  const mermaidProbe = Bun.spawnSync(['node', '--input-type=module', '-e', [
+    'import assert from "node:assert/strict"',
+    'const { renderMermaidSVG } = await import(process.argv[1])',
+    'assert.match(renderMermaidSVG("flowchart TD\\n  A --> B"), /<svg/)',
+    'assert.throws(() => renderMermaidSVG("not a diagram"))',
+  ].join('\n'), pathToFileURL(mermaid).href], { cwd: outside, stderr: 'pipe' })
+  assert.equal(mermaidProbe.exitCode, 0, mermaidProbe.stderr.toString())
+  completed.push('mermaid-companion-without-source-dependencies')
   await run(['run', 'scripts/build-server.ts', '--skip-download', '--output=' + output], root, { logFile: join(evidence.directory, 'server-assembly.log') })
   const entry = join(output, 'packages/server/src/index.ts')
   if (!existsSync(entry)) throw new Error(`Missing assembled server entry: ${entry}`)

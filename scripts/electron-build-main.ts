@@ -11,6 +11,7 @@ import { join } from "path";
 const ROOT_DIR = join(import.meta.dir, "..");
 const DIST_DIR = join(ROOT_DIR, "apps/electron/dist");
 const OUTPUT_FILE = join(DIST_DIR, "main.cjs");
+const MERMAID_OUTPUT = "mermaid-validator.mjs";
 const INTERCEPTOR_SOURCE = join(ROOT_DIR, "packages/shared/src/unified-network-interceptor.ts");
 const INTERCEPTOR_OUTPUT = join(DIST_DIR, "interceptor.cjs");
 const SESSION_TOOLS_CORE_DIR = join(ROOT_DIR, "packages/session-tools-core");
@@ -265,6 +266,20 @@ async function main(): Promise<void> {
   // containing cmd.exe special characters to .cmd shims, which the quoted
   // --define values triggered on Windows.
   try {
+    // CJS bundling would inline the dynamically imported layout engine into
+    // startup. Ship a self-contained ESM companion under the same dist directory.
+    await esbuild.build({
+      stdin: {
+        contents: 'export { renderMermaidSVG } from "beautiful-mermaid";',
+        resolveDir: ROOT_DIR,
+      },
+      outfile: join(DIST_DIR, MERMAID_OUTPUT),
+      bundle: true,
+      platform: "node",
+      format: "esm",
+      minify: true,
+      logLevel: "warning",
+    });
     await esbuild.build({
       entryPoints: ["apps/electron/src/main/index.ts"],
       bundle: true,
@@ -282,6 +297,12 @@ async function main(): Promise<void> {
       // into every app start and blow the main.cjs regression budget, so it is
       // required from node_modules at runtime (declared in apps/electron).
       external: ["electron", "@aws-sdk/client-s3", "heic-convert"],
+      plugins: [{
+        name: "mermaid-companion",
+        setup(build) {
+          build.onResolve({ filter: /^beautiful-mermaid$/ }, () => ({ path: "./" + MERMAID_OUTPUT, external: true }));
+        },
+      }],
       // Replace grammY's bundled polyfills (node-fetch@2 + abort-controller@3)
       // with native Node globals. esbuild otherwise renames the polyfill's
       // `class AbortSignal` to `_AbortSignal` to dodge collision with the
@@ -301,11 +322,12 @@ async function main(): Promise<void> {
 
   // Verify the output
   console.log("🔍 Verifying build output...");
-  const verification = await verifyJsFile(OUTPUT_FILE);
-
-  if (!verification.valid) {
-    console.error("❌ Build verification failed:", verification.error);
-    process.exit(1);
+  for (const file of [OUTPUT_FILE, join(DIST_DIR, MERMAID_OUTPUT)]) {
+    const verification = await verifyJsFile(file);
+    if (!verification.valid) {
+      console.error("Build verification failed:", verification.error);
+      process.exit(1);
+    }
   }
 
   console.log("✅ Build complete and verified");

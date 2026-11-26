@@ -61,6 +61,14 @@ await verificationWorkflow('native-client', async run => {
     restoredRuntime.commands.completeRun(restored, writeRun, 'complete')
   } finally { await restoredRuntime.close() }
   const storedConfig = JSON.parse(readFileSync(join(config, 'config.json'), 'utf8')); storedConfig.workspaces[0].rootPath = restored; writeFileSync(join(config, 'config.json'), JSON.stringify(storedConfig))
+  // An explicit saved session route exercises workspace restoration without
+  // racing the resident assistant's default launch on a blank route.
+  const launchUrl = new URL('file:///index.html')
+  launchUrl.searchParams.set('workspaceId', 'fixture')
+  launchUrl.searchParams.set('route', 'allSessions/session/' + session.id)
+  writeFileSync(join(config, 'window-state.json'), JSON.stringify({ lastFocusedWorkspaceId: 'fixture', windows: [
+    { type: 'main', workspaceId: 'fixture', url: launchUrl.href, bounds: { x: 0, y: 0, width: 1280, height: 900 } },
+  ] }))
   run.json('recovery-before-start.json', { manifest, originalHashes, artifactId: artifact.artifact.id, toolOperationId: unknown.operationId })
   const executablePath = process.env.PHANERIS_VERIFY_ELECTRON_EXECUTABLE
   const appRoot = executablePath ? join(dirname(executablePath), 'resources/app') : resolve('apps/electron')

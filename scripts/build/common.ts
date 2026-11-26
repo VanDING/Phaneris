@@ -268,8 +268,13 @@ export async function downloadUv(config: BuildConfig): Promise<void> {
     mkdirSync(extractDir, { recursive: true });
 
     if (uvDownload.endsWith('.zip')) {
-      // Use PowerShell on Windows for consistent extraction support.
-      await $`powershell -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -LiteralPath '${assetPath}' -DestinationPath '${extractDir}' -Force"`;
+      // System bsdtar avoids the PowerShell Archive module and supports ZIP.
+      if (process.platform === 'win32') {
+        const tar = join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'tar.exe');
+        await $`tar -xf ${assetPath} -C ${extractDir}`;
+      } else {
+        await $`unzip -q ${assetPath} -d ${extractDir}`;
+      }
     } else {
       await $`tar -xzf ${assetPath} -C ${extractDir}`;
     }

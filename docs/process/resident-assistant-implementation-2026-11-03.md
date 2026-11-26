@@ -1,5 +1,7 @@
 # 常驻助手 0.6.x 实施记录
 
+> 文中以代码格式保留的验收产物路径指向当时生成的本地目录。运行产物含完整夹具工作区，随本地验收记录保存。已入库的材料仍可通过链接打开。
+
 Status: accepted — 2026-11-03 用户明确要求新建分支并开始实施。
 
 分支：`codex/resident-assistant-0.6`。起点：`0d2db85f6f5156db6a530c91bbdc9cb6de95d22c`，包版本仍为 0.5.6；未准备或发布 0.6.0。
@@ -32,9 +34,9 @@ Status: accepted — 2026-11-03 用户明确要求新建分支并开始实施。
 
 ## 验证与证据
 
-先写失败矩阵和 E2E，再写实现。[实现前红灯](../verification/results/resident-assistant-memory-red-2026-11-03/manifest.json)证明目标模块当时不存在。[复核红灯](../verification/results/resident-assistant-memory-review-red-2026-11-03/manifest.json)记录跨有效期分页未拒绝的问题，已修复。
+先写失败矩阵和 E2E，再写实现。实现前红灯（`../verification/results/resident-assistant-memory-red-2026-11-03/manifest.json`）证明目标模块当时不存在。复核红灯（`../verification/results/resident-assistant-memory-review-red-2026-11-03/manifest.json`）记录跨有效期分页未拒绝的问题，已修复。
 
-[最终 E2E manifest](../verification/results/resident-assistant-memory-reviewed-2026-11-03/manifest.json)与[结果证据](../verification/results/resident-assistant-memory-reviewed-2026-11-03/memory-evidence.json)记录 16 个场景通过。链路使用真实 WebSocket、两个隔离工作区、真实 JSONL、SQLite 及 Host 重启；结果保留输入、数据库、源代码身份与文件哈希。未使用用户真实历史或付费模型。
+最终 E2E manifest（`../verification/results/resident-assistant-memory-reviewed-2026-11-03/manifest.json`）与结果证据（`../verification/results/resident-assistant-memory-reviewed-2026-11-03/memory-evidence.json`）记录 16 个场景通过。链路使用真实 WebSocket、两个隔离工作区、真实 JSONL、SQLite 及 Host 重启；结果保留输入、数据库、源代码身份与文件哈希。未使用用户真实历史或付费模型。
 
 可重复运行，输出目录必须不存在：
 
@@ -74,11 +76,11 @@ bun run scripts/verification/verification-artifacts.ts --verify=.cache/verificat
 
 ### 验证
 
-[身份与角色结果](../verification/results/resident-assistant-identity-final-v2-2026-11-03/identity-evidence.json)、[manifest](../verification/results/resident-assistant-identity-final-v2-2026-11-03/manifest.json)：12 个场景通过。使用生产 bootstrap、SessionManager、真实 RPC、磁盘持久化和 Host 重启；角色执行桥使用受控调用验证拒绝边界，不能单凭该部分声称已经验证实际模型行为。
+身份与角色结果（`../verification/results/resident-assistant-identity-final-v2-2026-11-03/identity-evidence.json`）、manifest（`../verification/results/resident-assistant-identity-final-v2-2026-11-03/manifest.json`）：12 个场景通过。使用生产 bootstrap、SessionManager、真实 RPC、磁盘持久化和 Host 重启；角色执行桥使用受控调用验证拒绝边界，不能单凭该部分声称已经验证实际模型行为。
 
-[真实 Pi 链路结果](../verification/results/resident-assistant-native-first-2026-11-03/native-evidence.json)、[manifest](../verification/results/resident-assistant-native-first-2026-11-03/manifest.json)：另外 7 个场景通过。实际构建并启动 Pi 子进程，通过本机回环推理服务检查模型请求中的目录/prompt、执行记忆查询并提交 Runtime 结果、遗忘后的新查询、动态重建和强行调用 write 的拒绝。模型响应为确定性 fixture，没有付费模型质量结论。
+真实 Pi 链路结果（`../verification/results/resident-assistant-native-first-2026-11-03/native-evidence.json`）、manifest（`../verification/results/resident-assistant-native-first-2026-11-03/manifest.json`）：另外 7 个场景通过。实际构建并启动 Pi 子进程，通过本机回环推理服务检查模型请求中的目录/prompt、执行记忆查询并提交 Runtime 结果、遗忘后的新查询、动态重建和强行调用 write 的拒绝。模型响应为确定性 fixture，没有付费模型质量结论。
 
-已有 P1 的 [16 个记忆场景回归](../verification/results/resident-assistant-memory-p2-regression-2026-11-03/manifest.json)通过；36 个既有工具绑定/过滤、RPC 字符串和路由测试通过。运行产物由 `server:build:subprocess` 构建，协议现有 433 个通道；类型检查、lint、文档门禁的收尾以本工作树最终检查为准。
+已有 P1 的 16 个记忆场景回归（`../verification/results/resident-assistant-memory-p2-regression-2026-11-03/manifest.json`）通过；36 个既有工具绑定/过滤、RPC 字符串和路由测试通过。运行产物由 `server:build:subprocess` 构建，协议现有 433 个通道；类型检查、lint、文档门禁的收尾以本工作树最终检查为准。
 
 新增命令：
 
@@ -117,11 +119,11 @@ bun run verify:assistant-native --output-dir=.cache/verification/assistant-nativ
 
 ### 验证与证据
 
-失败矩阵和 E2E 先于本包生产代码。最终[委派证据](../verification/results/resident-assistant-delegation-final-17-2026-11-04/delegation-evidence.json)及 [manifest](../verification/results/resident-assistant-delegation-final-17-2026-11-04/manifest.json)记录 17 个场景：生产 Host/SessionManager、真实 WebSocket、SQLite/JSONL、编译后的 Pi 子进程和回环模型服务。保留实际请求、Worker 会话、关闭后的委派数据库与 Host 日志。
+失败矩阵和 E2E 先于本包生产代码。最终委派证据（`../verification/results/resident-assistant-delegation-final-17-2026-11-04/delegation-evidence.json`）及 manifest（`../verification/results/resident-assistant-delegation-final-17-2026-11-04/manifest.json`）记录 17 个场景：生产 Host/SessionManager、真实 WebSocket、SQLite/JSONL、编译后的 Pi 子进程和回环模型服务。保留实际请求、Worker 会话、关闭后的委派数据库与 Host 日志。
 
 验证覆盖：助手实际发现配置并调用委派工具、Worker 实际执行并回报；Sources/Skills/插件进入模型请求；权限上限及排队后不自动提权；非法配置；重放/冲突；串行与取消；资源漂移后的失败及队列继续；准备中取消；Host 在执行中退出后的恢复屏障；重启重放不创建第二个 Worker。复核用新增场景先复现了排队任务随助手权限上调的问题，再修正为固定接受时上限。模型响应是确定性 fixture，不作为真实模型质量结论。
 
-既有[记忆 16 场景](../verification/results/resident-assistant-memory-p3-regression-2026-11-04/manifest.json)、[身份/角色 12 场景](../verification/results/resident-assistant-identity-p3-regression-2026-11-04/manifest.json)、[真实 Pi 记忆 7 场景](../verification/results/resident-assistant-native-p3-regression-2026-11-04/manifest.json)回归通过。既有工具目录/回调绑定/IPC 的 28 个测试通过。`typecheck:all`、完整 `lint`、文档门禁和 `git diff --check` 通过；复核修改后补跑 Host/脚本类型、workspace lint 与协议清单，验证产物 manifest 可重验。
+既有记忆 16 场景（`../verification/results/resident-assistant-memory-p3-regression-2026-11-04/manifest.json`）、身份/角色 12 场景（`../verification/results/resident-assistant-identity-p3-regression-2026-11-04/manifest.json`）、真实 Pi 记忆 7 场景（`../verification/results/resident-assistant-native-p3-regression-2026-11-04/manifest.json`）回归通过。既有工具目录/回调绑定/IPC 的 28 个测试通过。`typecheck:all`、完整 `lint`、文档门禁和 `git diff --check` 通过；复核修改后补跑 Host/脚本类型、workspace lint 与协议清单，验证产物 manifest 可重验。
 
 ```sh
 bun run server:build:subprocess
@@ -171,11 +173,11 @@ bun run scripts/verification/verification-artifacts.ts --verify=.cache/verificat
 
 新回执在创建或保存输入边界中断时，从普通 Session 的关联与输入来源找回原身份，再报告 needs_attention；不重新创建或投递。Host 仍只有一个权威实例；未知副作用的自动续跑继续属于 P3b。
 
-先补 RS01–RS11 失败矩阵与 E2E，再改实现。[最终证据](../verification/results/resident-session-reuse-final-2026-11-04/delegation-evidence.json)和 [manifest](../verification/results/resident-session-reuse-final-2026-11-04/manifest.json)记录 31 个场景，包含旧 17 项委派场景的适配回归、真实助手模型工具续用会话、已有历史/配置保留、多次委派成果不串用、拒绝不兼容/争用目标、冷启动排除未提交输入、人工继续使旧委派失效、源删除不回读副本、旧记录迁移及绑定中断恢复。产物包括关闭后的 SQLite、原 Session、模型请求和日志；父验证进程另外检查活跃回执确实不含正文/配置副本，迁移归档保留两条原记录。
+先补 RS01–RS11 失败矩阵与 E2E，再改实现。最终证据（`../verification/results/resident-session-reuse-final-2026-11-04/delegation-evidence.json`）和 manifest（`../verification/results/resident-session-reuse-final-2026-11-04/manifest.json`）记录 31 个场景，包含旧 17 项委派场景的适配回归、真实助手模型工具续用会话、已有历史/配置保留、多次委派成果不串用、拒绝不兼容/争用目标、冷启动排除未提交输入、人工继续使旧委派失效、源删除不回读副本、旧记录迁移及绑定中断恢复。产物包括关闭后的 SQLite、原 Session、模型请求和日志；父验证进程另外检查活跃回执确实不含正文/配置副本，迁移归档保留两条原记录。
 
 验证使用生产 Host/SessionManager、真实 RPC/JSONL/SQLite 和编译后的 Pi，模型是回环确定性服务。实际模型请求中保留了原会话历史标记；冷启动人工输入的请求不含未提交委派正文。实际付费模型质量、远端托管/多租户、完整 handoff、大规模性能，以及 P3b/P4/P5 尚未由本包证明。
 
-原有交互仍沿用普通 Session 路径，35 个既有队列/工具/IPC 测试通过；[记忆 16 项](../verification/results/resident-session-reuse-memory-2026-11-04/manifest.json)、[身份 12 项](../verification/results/resident-session-reuse-identity-2026-11-04/manifest.json)、[原生 Pi 记忆 7 项](../verification/results/resident-session-reuse-native-2026-11-04/manifest.json)回归通过。`typecheck:all`、完整 `lint`、文档门禁、协议清单和 `git diff --check` 通过。最终 manifest 的文件哈希可独立重验。
+原有交互仍沿用普通 Session 路径，35 个既有队列/工具/IPC 测试通过；记忆 16 项（`../verification/results/resident-session-reuse-memory-2026-11-04/manifest.json`）、身份 12 项（`../verification/results/resident-session-reuse-identity-2026-11-04/manifest.json`）、原生 Pi 记忆 7 项（`../verification/results/resident-session-reuse-native-2026-11-04/manifest.json`）回归通过。`typecheck:all`、完整 `lint`、文档门禁、协议清单和 `git diff --check` 通过。最终 manifest 的文件哈希可独立重验。
 
 ## P4a：全部普通历史的来源目录（2026-11-04）
 
@@ -199,9 +201,9 @@ bun run scripts/verification/verification-artifacts.ts --verify=.cache/verificat
 
 先补 RH01–RH15 失败矩阵和 E2E，初始红灯、边界红灯及工具来源红灯保留在 `.cache/verification/resident-history-*-red-2026-11-04`。边界复核先复现了合法 plan/auth-request 被排除和工具字段漏检，再修正实现。
 
-[最终历史证据](../verification/results/resident-history-final-2026-11-04/history-evidence.json)和 [manifest](../verification/results/resident-history-final-2026-11-04/manifest.json)：21 个场景通过，使用生产 bootstrap/SessionManager、两个隔离 workspace、真实 WebSocket/JSONL/SQLite、Host 重启和编译后的 Pi。回环模型实际调用历史搜索，再携内容哈希精确读取；三个实际 provider 请求保留在证据中。数据库、来源/助手 Session 快照与日志均可重验；完整配置与自动生成的内置帮助文档留在独立缓存目录。
+最终历史证据（`../verification/results/resident-history-final-2026-11-04/history-evidence.json`）和 manifest（`../verification/results/resident-history-final-2026-11-04/manifest.json`）：21 个场景通过，使用生产 bootstrap/SessionManager、两个隔离 workspace、真实 WebSocket/JSONL/SQLite、Host 重启和编译后的 Pi。回环模型实际调用历史搜索，再携内容哈希精确读取；三个实际 provider 请求保留在证据中。数据库、来源/助手 Session 快照与日志均可重验；完整配置与自动生成的内置帮助文档留在独立缓存目录。
 
-回归：[记忆 16 项](../verification/results/resident-history-memory-final-2026-11-04/manifest.json)、[身份 12 项](../verification/results/resident-history-identity-final-2026-11-04/manifest.json)、[原生 Pi 记忆 7 项](../verification/results/resident-history-native-final-2026-11-04/manifest.json)、[普通 Session 委派 31 项](../verification/results/resident-history-delegation-final-2026-11-04/manifest.json)；另有 40 个既有队列、工具、IPC 和 JSONL/共享快照测试通过。静态验收包括 `typecheck:all`、完整 `lint`、文档检查、协议清单和 `git diff --check`；437 个协议通道，60 个集中输入契约。
+回归：记忆 16 项（`../verification/results/resident-history-memory-final-2026-11-04/manifest.json`）、身份 12 项（`../verification/results/resident-history-identity-final-2026-11-04/manifest.json`）、原生 Pi 记忆 7 项（`../verification/results/resident-history-native-final-2026-11-04/manifest.json`）、普通 Session 委派 31 项（`../verification/results/resident-history-delegation-final-2026-11-04/manifest.json`）；另有 40 个既有队列、工具、IPC 和 JSONL/共享快照测试通过。静态验收包括 `typecheck:all`、完整 `lint`、文档检查、协议清单和 `git diff --check`；437 个协议通道，60 个集中输入契约。
 
 ```sh
 bun run server:build:subprocess
@@ -251,13 +253,13 @@ bun run scripts/verification/verification-artifacts.ts --verify=.cache/verificat
 
 | 验证 | 场景 | 证据 |
 | --- | --- | --- |
-| 主上下文 / 自动交付 | 25 | [manifest](../verification/results/resident-context-delivery-final-2026-11-04/manifest.json)、[请求与场景](../verification/results/resident-context-delivery-final-2026-11-04/context-evidence.json) |
-| 隔离 Electron 前台 | 9 | [manifest](../verification/results/resident-assistant-ui-final3-2026-11-04/manifest.json)、[界面证据](../verification/results/resident-assistant-ui-final3-2026-11-04/ui-evidence.json) |
-| 记忆 Host | 16 | [manifest](../verification/results/resident-foundation-memory-final-2026-11-04/manifest.json) |
-| 普通历史目录 | 21 | [manifest](../verification/results/resident-foundation-history-final-2026-11-04/manifest.json) |
-| 身份与角色 | 12 | [manifest](../verification/results/resident-foundation-identity-final-2026-11-04/manifest.json) |
-| 原生 Pi | 7 | [manifest](../verification/results/resident-foundation-native-final-2026-11-04/manifest.json) |
-| 普通 Session 委派 | 31 | [manifest](../verification/results/resident-foundation-delegation-final-2026-11-04/manifest.json) |
+| 主上下文 / 自动交付 | 25 | manifest（`../verification/results/resident-context-delivery-final-2026-11-04/manifest.json`）、请求与场景（`../verification/results/resident-context-delivery-final-2026-11-04/context-evidence.json`） |
+| 隔离 Electron 前台 | 9 | manifest（`../verification/results/resident-assistant-ui-final3-2026-11-04/manifest.json`）、界面证据（`../verification/results/resident-assistant-ui-final3-2026-11-04/ui-evidence.json`） |
+| 记忆 Host | 16 | manifest（`../verification/results/resident-foundation-memory-final-2026-11-04/manifest.json`） |
+| 普通历史目录 | 21 | manifest（`../verification/results/resident-foundation-history-final-2026-11-04/manifest.json`） |
+| 身份与角色 | 12 | manifest（`../verification/results/resident-foundation-identity-final-2026-11-04/manifest.json`） |
+| 原生 Pi | 7 | manifest（`../verification/results/resident-foundation-native-final-2026-11-04/manifest.json`） |
+| 普通 Session 委派 | 31 | manifest（`../verification/results/resident-foundation-delegation-final-2026-11-04/manifest.json`） |
 
 主链使用生产 Host/SessionManager、真实 WebSocket/JSONL/SQLite、编译 Pi 和回环 provider；保留实际请求、原助手时间线、关闭后的 memory/context/delegations 数据库及日志。Electron 产物含明暗/紧凑截图与 Playwright trace。完整配置和生成的内置帮助文档仍在 `.cache/verification`。另有 49 个既有队列/工具/协议/SDK 测试通过；`typecheck:all`、完整 `lint`、文档门禁、四项 i18n 门禁、身份/版本、协议清单与 `git diff --check` 均通过；439 个协议通道、62 个集中输入契约。七组终验 manifest 已独立重验文件哈希。
 
@@ -298,7 +300,7 @@ bun run scripts/verification/verification-artifacts.ts --verify=<产物目录>
 
 先补 RI01–RI07 失败矩阵与真实 Electron E2E，再改生产实现。新验证先复现旧助手外壳与窄窗工具遮挡；红灯保存在 `.cache/verification/resident-shared-chat-entry-red-2026-11-04` 和 `.cache/verification/resident-entry-overlap-red-2026-11-04`。
 
-[最终 manifest](../verification/results/resident-centered-entry-shared-chat-final3-2026-11-04/manifest.json)和[界面证据](../verification/results/resident-centered-entry-shared-chat-final3-2026-11-04/ui-evidence.json)记录 9 个场景：原 Logo 菜单及中央品牌独立、复用会话页/路由、普通/助手草稿、管理对话框不改变聊天宽度、记忆原文/遗忘/工作集、窄窗所有原操作可达且无重叠、键盘焦点，以及显式普通 Session 重载不被默认助手覆盖。产物保留浅/深色及窄窗截图、trace；配置在 `.cache/verification`。
+最终 manifest（`../verification/results/resident-centered-entry-shared-chat-final3-2026-11-04/manifest.json`）和界面证据（`../verification/results/resident-centered-entry-shared-chat-final3-2026-11-04/ui-evidence.json`）记录 9 个场景：原 Logo 菜单及中央品牌独立、复用会话页/路由、普通/助手草稿、管理对话框不改变聊天宽度、记忆原文/遗忘/工作集、窄窗所有原操作可达且无重叠、键盘焦点，以及显式普通 Session 重载不被默认助手覆盖。产物保留浅/深色及窄窗截图、trace；配置在 `.cache/verification`。
 
 本次只调整客户端呈现及启动导航。前节 Host/记忆/交付证据继续对应其实际实现；旧 UI manifest 是旧界面的历史证据，当前界面以本节为准。版本仍为 0.5.6，分支/HEAD 不变，未提交、推送或发布；用户既存打包结果与 HTML/PNG 原型保留。
 
@@ -321,9 +323,9 @@ bun run scripts/verification/verification-artifacts.ts --verify=<产物目录>
 
 增量提取验证覆盖真实 Runtime 取片段、候选、确认、同轮限额、重启续接、稳定请求去重、未读取/无效候选拒绝、项目隔离与迁移、来源删除/遗忘、实际 provider 材料退出及 UTF-16 进度；输出来源时间线、实际请求、检查点 SQLite 和可重验 manifest。配置和生成的内置帮助文档继续留在 `.cache/verification`。
 
-[提取终验 manifest](../verification/results/resident-memory-extraction-final-2026-11-04/manifest.json)记录 19 个场景、21 笔主轮次、60 次实际 provider 请求；8 条来源文字审阅完成，1 条含附件消息仍明确未解析。首请求只含覆盖计数，不含尚未选择的历史正文。候选保存后、确认前重启，重试沿用原候选 ID。
+提取终验 manifest（`../verification/results/resident-memory-extraction-final-2026-11-04/manifest.json`）记录 19 个场景、21 笔主轮次、60 次实际 provider 请求；8 条来源文字审阅完成，1 条含附件消息仍明确未解析。首请求只含覆盖计数，不含尚未选择的历史正文。候选保存后、确认前重启，重试沿用原候选 ID。
 
-回归：[记忆 16 项](../verification/results/resident-extraction-memory-final-2026-11-04/manifest.json)、[历史 21 项](../verification/results/resident-extraction-history-final-2026-11-04/manifest.json)、[上下文/交付 25 项](../verification/results/resident-extraction-context-final-2026-11-04/manifest.json)、[身份 12 项](../verification/results/resident-extraction-identity-final-2026-11-04/manifest.json)、[原生记忆 7 项](../verification/results/resident-extraction-native-final-2026-11-04/manifest.json)、[普通 Session 委派 31 项](../verification/results/resident-extraction-delegation-final-2026-11-04/manifest.json)、[共享界面 10 项](../verification/results/resident-extraction-ui-final-2026-11-04/manifest.json)。合计 141 个 E2E 场景；另有 30 个既有工具绑定、SDK 上下文/流和 IPC 测试通过。`typecheck:all`、完整 `lint`、四项 i18n、身份/版本与 `git diff --check` 通过；协议仍为 439 通道、62 个集中输入契约。
+回归：记忆 16 项（`../verification/results/resident-extraction-memory-final-2026-11-04/manifest.json`）、历史 21 项（`../verification/results/resident-extraction-history-final-2026-11-04/manifest.json`）、上下文/交付 25 项（`../verification/results/resident-extraction-context-final-2026-11-04/manifest.json`）、身份 12 项（`../verification/results/resident-extraction-identity-final-2026-11-04/manifest.json`）、原生记忆 7 项（`../verification/results/resident-extraction-native-final-2026-11-04/manifest.json`）、普通 Session 委派 31 项（`../verification/results/resident-extraction-delegation-final-2026-11-04/manifest.json`）、共享界面 10 项（`../verification/results/resident-extraction-ui-final-2026-11-04/manifest.json`）。合计 141 个 E2E 场景；另有 30 个既有工具绑定、SDK 上下文/流和 IPC 测试通过。`typecheck:all`、完整 `lint`、四项 i18n、身份/版本与 `git diff --check` 通过；协议仍为 439 通道、62 个集中输入契约。
 
 ```sh
 bun run server:build:subprocess
@@ -396,22 +398,22 @@ bun run scripts/verification/verification-artifacts.ts --verify=<产物目录>
 
 ## 本轮后端统一终验（2026-11-04）
 
-以下为本轮实际通过的验证场景；完整配置和自动生成的内置帮助继续只留在 `.cache/verification`，验收目录只保留必要证据。统一入口为 [backend evidence](../verification/results/resident-backend-reviewed-final-2026-11-04/backend-evidence.json) 和 [manifest](../verification/results/resident-backend-reviewed-final-2026-11-04/manifest.json)。
+以下为本轮实际通过的验证场景；完整配置和自动生成的内置帮助继续只留在 `.cache/verification`，验收目录只保留必要证据。统一入口为 backend evidence（`../verification/results/resident-backend-reviewed-final-2026-11-04/backend-evidence.json`） 和 manifest（`../verification/results/resident-backend-reviewed-final-2026-11-04/manifest.json`）。
 
 | 方向 | 通过 | 可复验 manifest |
 | --- | ---: | --- |
-| 基础记忆 | 16 | [memory](../verification/results/resident-backend-memory-final-2026-11-04/manifest.json) |
-| 普通历史 | 21 | [history](../verification/results/resident-backend-history-final-2026-11-04/manifest.json) |
-| 有效时间、关系与实际模型退出 | 14 | [temporal](../verification/results/resident-backend-temporal-final-2026-11-04/manifest.json) |
-| 争议、替代、旧库与退出标记 | 16 | [relations](../verification/results/resident-backend-relations-final-2026-11-04/manifest.json) |
-| 来源快照、有界导航、范围 | 13 | [sources](../verification/results/resident-backend-sources-final-2026-11-04/manifest.json) |
-| 角色、身份与导入 | 12 | [identity](../verification/results/resident-backend-identity-final-2026-11-04/manifest.json) |
-| 原生 Pi 记忆 | 7 | [native](../verification/results/resident-backend-native-final-2026-11-04/manifest.json) |
-| 提取检查点 | 19 | [extraction](../verification/results/resident-backend-extraction-final-2026-11-04/manifest.json) |
-| 主上下文、多议题和交付恢复 | 32 | [context](../verification/results/resident-backend-context-reviewed-final-2026-11-04/manifest.json) |
-| 普通委派、执行尝试、能力版本与成果基线 | 47 | [delegation](../verification/results/resident-backend-delegation-v4-final-2026-11-04/manifest.json) |
-| 既有 Electron 界面兼容 | 11 | [ui](../verification/results/resident-backend-ui-final-2026-11-04/manifest.json) |
-| 原 Artifact 所有权、存储与移交 | 9 | [artifacts](../verification/results/resident-backend-artifacts-final-2026-11-04/manifest.json) |
+| 基础记忆 | 16 | memory（`../verification/results/resident-backend-memory-final-2026-11-04/manifest.json`） |
+| 普通历史 | 21 | history（`../verification/results/resident-backend-history-final-2026-11-04/manifest.json`） |
+| 有效时间、关系与实际模型退出 | 14 | temporal（`../verification/results/resident-backend-temporal-final-2026-11-04/manifest.json`） |
+| 争议、替代、旧库与退出标记 | 16 | relations（`../verification/results/resident-backend-relations-final-2026-11-04/manifest.json`） |
+| 来源快照、有界导航、范围 | 13 | sources（`../verification/results/resident-backend-sources-final-2026-11-04/manifest.json`） |
+| 角色、身份与导入 | 12 | identity（`../verification/results/resident-backend-identity-final-2026-11-04/manifest.json`） |
+| 原生 Pi 记忆 | 7 | native（`../verification/results/resident-backend-native-final-2026-11-04/manifest.json`） |
+| 提取检查点 | 19 | extraction（`../verification/results/resident-backend-extraction-final-2026-11-04/manifest.json`） |
+| 主上下文、多议题和交付恢复 | 32 | context（`../verification/results/resident-backend-context-reviewed-final-2026-11-04/manifest.json`） |
+| 普通委派、执行尝试、能力版本与成果基线 | 47 | delegation（`../verification/results/resident-backend-delegation-v4-final-2026-11-04/manifest.json`） |
+| 既有 Electron 界面兼容 | 11 | ui（`../verification/results/resident-backend-ui-final-2026-11-04/manifest.json`） |
+| 原 Artifact 所有权、存储与移交 | 9 | artifacts（`../verification/results/resident-backend-artifacts-final-2026-11-04/manifest.json`） |
 
 共 217 个验证场景。来源服务 13 项是先行失败清单约束下的真实文件/SQLite 隔离验证，其余各工作流的链路与未验证范围以各 manifest 为准，不把场景总数统称为真实模型质量 E2E。另有 23 个工具/SDK/IPC 和 36 个既有 Session 存储、快照、导入及队列回归通过。Pi 子进程在工具契约修改后重建；Electron main/preload/renderer 完成构建。完整 typecheck、lint、四项 i18n、文档、identity/version、协议清单及 diff 检查的日志汇入统一证据。
 
@@ -433,12 +435,12 @@ bun run scripts/verification/verification-artifacts.ts --verify=<产物目录>
 
 以下均为隔离测试样本，供核对源文件、移交后的 checkout 与不可变修订，不是产品帮助文档或真实用户资料：
 
-- [样本 1：relative-report.md](../verification/results/resident-backend-artifacts-final-2026-11-04/source/relative-report.md)
-- [样本 2：user-owned.md](../verification/results/resident-backend-artifacts-final-2026-11-04/target/sessions/261104-quiet-laurel/artifacts/checkouts/e16013a8-acfb-465a-8f8f-d8606ef48e25/user-owned.md)
-- [样本 3：5db56aa5940dcc94c014d6a5a0f07229ddc969780583516901b9e1973b19fda6.md](../verification/results/resident-backend-artifacts-final-2026-11-04/target/sessions/261104-quiet-laurel/artifacts/revisions/e16013a8-acfb-465a-8f8f-d8606ef48e25/5db56aa5940dcc94c014d6a5a0f07229ddc969780583516901b9e1973b19fda6.md)
-- [样本 4：90aeb23de0e4ced48ba60aff1ae8cdefa4eb6b663c5f9aa2d94b4ade121264dd.md](../verification/results/resident-backend-artifacts-final-2026-11-04/target/sessions/261104-quiet-laurel/artifacts/revisions/e16013a8-acfb-465a-8f8f-d8606ef48e25/90aeb23de0e4ced48ba60aff1ae8cdefa4eb6b663c5f9aa2d94b4ade121264dd.md)
-- [样本 5：da71fe2468d51ec17c9e8264d282a804b52255a56e9d3566fe1fc98fa559a75a.md](../verification/results/resident-backend-artifacts-final-2026-11-04/target/sessions/261104-quiet-laurel/artifacts/revisions/e16013a8-acfb-465a-8f8f-d8606ef48e25/da71fe2468d51ec17c9e8264d282a804b52255a56e9d3566fe1fc98fa559a75a.md)
-- [样本 6：user-owned.md](../verification/results/resident-backend-artifacts-final-2026-11-04/user-owned.md)
+- 样本 1：relative-report.md（`../verification/results/resident-backend-artifacts-final-2026-11-04/source/relative-report.md`）
+- 样本 2：user-owned.md（`../verification/results/resident-backend-artifacts-final-2026-11-04/target/sessions/261104-quiet-laurel/artifacts/checkouts/e16013a8-acfb-465a-8f8f-d8606ef48e25/user-owned.md`）
+- 样本 3：5db56aa5940dcc94c014d6a5a0f07229ddc969780583516901b9e1973b19fda6.md（`../verification/results/resident-backend-artifacts-final-2026-11-04/target/sessions/261104-quiet-laurel/artifacts/revisions/e16013a8-acfb-465a-8f8f-d8606ef48e25/5db56aa5940dcc94c014d6a5a0f07229ddc969780583516901b9e1973b19fda6.md`）
+- 样本 4：90aeb23de0e4ced48ba60aff1ae8cdefa4eb6b663c5f9aa2d94b4ade121264dd.md（`../verification/results/resident-backend-artifacts-final-2026-11-04/target/sessions/261104-quiet-laurel/artifacts/revisions/e16013a8-acfb-465a-8f8f-d8606ef48e25/90aeb23de0e4ced48ba60aff1ae8cdefa4eb6b663c5f9aa2d94b4ade121264dd.md`）
+- 样本 5：da71fe2468d51ec17c9e8264d282a804b52255a56e9d3566fe1fc98fa559a75a.md（`../verification/results/resident-backend-artifacts-final-2026-11-04/target/sessions/261104-quiet-laurel/artifacts/revisions/e16013a8-acfb-465a-8f8f-d8606ef48e25/da71fe2468d51ec17c9e8264d282a804b52255a56e9d3566fe1fc98fa559a75a.md`）
+- 样本 6：user-owned.md（`../verification/results/resident-backend-artifacts-final-2026-11-04/user-owned.md`）
 
 
 ## RZ：后端架构收敛（2026-11-04）
@@ -462,22 +464,22 @@ bun run scripts/verification/verification-artifacts.ts --verify=<产物目录>
 
 结构证据实际观察到：旧上下文验收库 32 个段中有 5 个含重复依赖，最大一段为 37 项/10 个唯一来源；新验收库 32 个段全部无重复，最大为 14 项/14 个唯一来源。旧活跃状态嵌入完整段，新状态只存一个段引用。另有真实 JSONL/SQLite 的 20 轮同来源验证，每轮依赖均保持一项；这些数字描述所验场景，不冒充长期性能基准。
 
-[统一重构证据](../verification/results/resident-refactor-final-2026-11-04/refactor-evidence.json)和 [manifest](../verification/results/resident-refactor-final-2026-11-04/manifest.json)汇总以下产物及静态门禁：
+统一重构证据（`../verification/results/resident-refactor-final-2026-11-04/refactor-evidence.json`）和 manifest（`../verification/results/resident-refactor-final-2026-11-04/manifest.json`）汇总以下产物及静态门禁：
 
 | 方向 | 场景 | Manifest |
 | --- | ---: | --- |
-| 结构、迁移与资源关闭 | 5 | [structure](../verification/results/resident-refactor-structure-final-2026-11-04/manifest.json) |
-| 主上下文、来源退出与交付恢复 | 36 | [context](../verification/results/resident-refactor-context-final-2026-11-04/manifest.json) |
-| 委派、配置、权限与成果基线 | 48 | [delegation](../verification/results/resident-refactor-delegation-final-2026-11-04/manifest.json) |
-| 身份与角色 | 12 | [identity](../verification/results/resident-refactor-identity-final-2026-11-04/manifest.json) |
-| 编译后 Pi 原生记忆工具 | 7 | [native](../verification/results/resident-refactor-native-final-2026-11-04/manifest.json) |
-| 增量提取 | 19 | [extraction](../verification/results/resident-refactor-extraction-final-2026-11-04/manifest.json) |
-| 基础记忆 | 16 | [memory](../verification/results/resident-refactor-memory-final-2026-11-04/manifest.json) |
-| 普通历史 | 21 | [history](../verification/results/resident-refactor-history-final-2026-11-04/manifest.json) |
-| 来源快照与有界导航 | 13 | [sources](../verification/results/resident-refactor-sources-final-2026-11-04/manifest.json) |
-| 关系、替代与退出标记 | 16 | [relations](../verification/results/resident-refactor-relations-final-2026-11-04/manifest.json) |
-| 有效时间与实际材料退出 | 14 | [temporal](../verification/results/resident-refactor-temporal-final-2026-11-04/manifest.json) |
-| Electron 接入兼容 | 11 | [ui](../verification/results/resident-refactor-ui-final-2026-11-04/manifest.json) |
+| 结构、迁移与资源关闭 | 5 | structure（`../verification/results/resident-refactor-structure-final-2026-11-04/manifest.json`） |
+| 主上下文、来源退出与交付恢复 | 36 | context（`../verification/results/resident-refactor-context-final-2026-11-04/manifest.json`） |
+| 委派、配置、权限与成果基线 | 48 | delegation（`../verification/results/resident-refactor-delegation-final-2026-11-04/manifest.json`） |
+| 身份与角色 | 12 | identity（`../verification/results/resident-refactor-identity-final-2026-11-04/manifest.json`） |
+| 编译后 Pi 原生记忆工具 | 7 | native（`../verification/results/resident-refactor-native-final-2026-11-04/manifest.json`） |
+| 增量提取 | 19 | extraction（`../verification/results/resident-refactor-extraction-final-2026-11-04/manifest.json`） |
+| 基础记忆 | 16 | memory（`../verification/results/resident-refactor-memory-final-2026-11-04/manifest.json`） |
+| 普通历史 | 21 | history（`../verification/results/resident-refactor-history-final-2026-11-04/manifest.json`） |
+| 来源快照与有界导航 | 13 | sources（`../verification/results/resident-refactor-sources-final-2026-11-04/manifest.json`） |
+| 关系、替代与退出标记 | 16 | relations（`../verification/results/resident-refactor-relations-final-2026-11-04/manifest.json`） |
+| 有效时间与实际材料退出 | 14 | temporal（`../verification/results/resident-refactor-temporal-final-2026-11-04/manifest.json`） |
+| Electron 接入兼容 | 11 | ui（`../verification/results/resident-refactor-ui-final-2026-11-04/manifest.json`） |
 
 合计 218 个场景，其中 structure/sources 为先行失败矩阵约束下的真实文件/SQLite 隔离验证；另有 59 个既有工具、SDK、IPC、Session 存储/快照/导入及队列测试通过。Pi、Electron main/preload/renderer 重建；完整类型、lint、四项 i18n、身份、版本、文档、协议清单及 diff 门禁纳入证据。协议仍为 441 通道、64 个集中输入契约，版本仍为 0.5.6。
 
