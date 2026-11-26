@@ -117,6 +117,8 @@
     "verify:assistant-structure": "bun run scripts/verification/resident-assistant-structure-workflow.ts",
     "verify:assistant-focus-board": "bun run scripts/verification/resident-focus-board.ts",
     "verify:assistant-context": "bun run scripts/verification/resident-assistant-context-workflow.ts",
+    "verify:assistant-product-capabilities": "bun run server:build:subprocess && bun run scripts/verification/assistant-product-capabilities-workflow.ts",
+    "verify:assistant-product-native": "bun run scripts/verification/assistant-product-native-workflow.ts",
     "verify:assistant-ui": "bun run scripts/verification/resident-assistant-ui-workflow.ts",
     "verify:assistant-identity": "bun run scripts/verification/resident-assistant-identity-workflow.ts",
     "verify:assistant-native": "bun run scripts/verification/resident-assistant-native-workflow.ts",

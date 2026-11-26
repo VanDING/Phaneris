@@ -87,6 +87,7 @@ export interface MessagingGatewayRegistryOptions {
   getLegacyMessagingDir?: (workspaceId: string) => string | undefined
   /** Broadcasts an RPC push event to UI clients. No-op if undefined. */
   publishEvent?: (channel: string, target: PushTarget, ...args: unknown[]) => void
+  telegramApiRoot?: string
   /** Optional WhatsApp worker config — required to enable the WhatsApp adapter. */
   whatsapp?: {
     /** Absolute path to the worker entry (packaged/unpacked from @phaneris/messaging-whatsapp-worker). */
@@ -656,7 +657,7 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
       return { success: false, error: 'Token is empty' }
     }
     try {
-      const info = await fetchTelegramBotInfo(token.trim())
+      const info = await fetchTelegramBotInfo(token.trim(), this.opts.telegramApiRoot)
       if (!info.ok) {
         return { success: false, error: info.description ?? 'Invalid token' }
       }
@@ -1365,7 +1366,7 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
     })
 
     try {
-      const adapter = new TelegramAdapter()
+      const adapter = new TelegramAdapter(this.opts.telegramApiRoot)
       const supergroupChatId = state.configStore.get().platforms.telegram?.supergroup?.chatId
       await adapter.initialize({
         token: cred.value,
@@ -2003,8 +2004,9 @@ function cloneRuntime(runtime: MessagingPlatformRuntimeInfo): MessagingPlatformR
 
 async function fetchTelegramBotInfo(
   token: string,
+  apiRoot = 'https://api.telegram.org',
 ): Promise<{ ok: boolean; result: { username?: string; first_name?: string }; description?: string }> {
-  const res = await fetch(`https://api.telegram.org/bot${token}/getMe`)
+  const res = await fetch(`${apiRoot}/bot${token}/getMe`)
   return (await res.json()) as {
     ok: boolean
     result: { username?: string; first_name?: string }

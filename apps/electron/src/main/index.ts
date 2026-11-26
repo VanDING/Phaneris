@@ -282,12 +282,14 @@ app.setPath(
 // The upstream scheme is never claimed, so both apps can be installed at once
 // and each scheme keeps waking its own app.
 // This must be done before app.whenReady() on some platforms
-if (process.defaultApp) {
+// A profile opened for isolated work must leave the default installation's
+// deep-link registration alone.
+if (!configuredConfigDir && process.defaultApp) {
   // Development mode: need to pass the app path
   if (process.argv.length >= 2) {
     app.setAsDefaultProtocolClient(DEEPLINK_SCHEME, process.execPath, [process.argv[1]])
   }
-} else {
+} else if (!configuredConfigDir) {
   // Production mode
   app.setAsDefaultProtocolClient(DEEPLINK_SCHEME)
 }
@@ -981,9 +983,15 @@ app.whenReady().then(async () => {
           // The messaging handle is built here because it needs sessionManager.
           // The WS publisher is attached after bootstrapServer resolves (via
           // handle.setPublisher) because wsServer isn't available yet.
+          // Run the real adapter against a loopback Bot API in isolated profiles.
+          const labTelegram = configuredConfigDir ? process.env.PHANERIS_TEST_TELEGRAM_API_ROOT : undefined
+          if (labTelegram && !/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(labTelegram)) {
+            throw new Error('The isolated Telegram Bot API must use a loopback HTTP endpoint.')
+          }
           messagingHandle = createMessagingBootstrap({
             sessionManager: sm,
             credentialManager: getCredentialManager(),
+            telegramApiRoot: labTelegram,
             getMessagingDir: (wsId: string) => join(workspaceDir(wsId), 'messaging'),
             getLegacyMessagingDir: (wsId: string) => {
               const ws = getWorkspaces().find((w) => w.id === wsId)

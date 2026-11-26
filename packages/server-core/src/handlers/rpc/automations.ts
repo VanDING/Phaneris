@@ -1,3 +1,4 @@
+import { withAutomationConfigLock } from '../../automations/config-lock'
 import { readFile, writeFile } from 'fs/promises'
 import { join } from 'path'
 import { RPC_CHANNELS } from '@phaneris/shared/protocol'
@@ -11,23 +12,13 @@ import type { HandlerDeps } from '../handler-deps'
 const HISTORY_FILE = 'automations-history.jsonl'
 interface HistoryEntry { id: string; ts: number; ok: boolean; sessionId?: string; prompt?: string; error?: string; skipped?: string; webhook?: { method: string; url: string; statusCode: number; durationMs: number; attempts?: number; error?: string; responseBody?: string } }
 
-// Per-workspace config mutex: serializes read-modify-write cycles on automations.json
-// to prevent concurrent IPC calls from clobbering each other's changes.
-const configMutexes = new Map<string, Promise<void>>()
-function withConfigMutex<T>(workspaceRoot: string, fn: () => Promise<T>): Promise<T> {
-  const prev = configMutexes.get(workspaceRoot) ?? Promise.resolve()
-  const next = prev.then(fn, fn) // run fn regardless of previous result
-  configMutexes.set(workspaceRoot, next.then(() => {}, () => {}))
-  return next
-}
-
 // Shared helper: resolve workspace, read automations.json, validate matcher, mutate, write back
 interface AutomationsConfigJson { automations?: Record<string, Record<string, unknown>[]>; [key: string]: unknown }
 async function withAutomationMatcher(workspaceId: string, eventName: string, matcherIndex: number, mutate: (matchers: Record<string, unknown>[], index: number, config: AutomationsConfigJson, genId: () => string) => void) {
   const workspace = getWorkspaceByNameOrId(workspaceId)
   if (!workspace) throw new Error('Workspace not found')
 
-  await withConfigMutex(workspace.rootPath, async () => {
+  await withAutomationConfigLock(workspace.rootPath, async () => {
     const { resolveAutomationsConfigPath, generateShortId } = await import('@phaneris/shared/automations/resolve-config-path')
     const configPath = resolveAutomationsConfigPath(workspace.rootPath)
 

@@ -21,6 +21,8 @@ export type RegisteredHandler<Channel extends string> = Channel extends keyof ty
   : HandlerFn<RpcResult<Channel>>
 
 export interface RpcServer {
+  /** Internal lookup for product operations bound to specific existing handlers. */
+  registeredHandler?(channel: string): HandlerFn | undefined
   handle<Channel extends string>(channel: Channel, handler: RegisteredHandler<NoInfer<Channel>>): void
   push(channel: string, target: PushTarget, ...args: unknown[]): void
   invokeClient(clientId: string, channel: string, ...args: unknown[]): Promise<unknown>

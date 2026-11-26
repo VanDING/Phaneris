@@ -143,6 +143,7 @@ export function isAcceptedChat(ctx: Context, supergroupChatId?: string): boolean
 }
 
 export class TelegramAdapter implements PlatformAdapter {
+  constructor(private readonly apiRoot?: string) {}
   readonly platform = 'telegram' as const
   readonly capabilities: AdapterCapabilities = {
     messageEditing: true,
@@ -253,7 +254,7 @@ export class TelegramAdapter implements PlatformAdapter {
     }
 
     this.log = config.logger ?? NOOP_LOGGER
-    this.bot = new Bot(config.token)
+    this.bot = new Bot(config.token, this.apiRoot ? { client: { apiRoot: this.apiRoot } } : undefined)
     if (config.acceptedSupergroupChatId) {
       this.supergroupChatId = config.acceptedSupergroupChatId
     }

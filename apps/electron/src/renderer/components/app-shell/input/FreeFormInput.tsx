@@ -1,5 +1,6 @@
 import { useInputDraft } from './use-input-draft'
 import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
+import { useInputPreferences } from '@/hooks/useInputPreferences'
 import * as React from 'react'
 import { toast } from '@phaneris/ui/ui/toast'
 import { generateMessageId, checkAttachmentSizes, checkAttachmentPayload, formatAttachmentBytes, type AttachmentSizeProblem } from '@phaneris/shared/protocol'
@@ -542,30 +543,7 @@ export function FreeFormInput({
   const [modelDropdownOpen, setModelDropdownOpen] = React.useState(false)
   const [modelConnectionSubmenu, setModelConnectionSubmenu] = React.useState<string | null>(null)
 
-  // Input settings (loaded from config)
-  const [autoCapitalisation, setAutoCapitalisation] = React.useState(true)
-  const [sendMessageKey, setSendMessageKey] = React.useState<'enter' | 'cmd-enter'>('enter')
-  const [spellCheck, setSpellCheck] = React.useState(false)
-
-  // Load input settings on mount
-  React.useEffect(() => {
-    const loadInputSettings = async () => {
-      if (!window.electronAPI) return
-      try {
-        const [autoCapEnabled, sendKey, spellCheckEnabled] = await Promise.all([
-          window.electronAPI.getAutoCapitalisation(),
-          window.electronAPI.getSendMessageKey(),
-          window.electronAPI.getSpellCheck(),
-        ])
-        setAutoCapitalisation(autoCapEnabled)
-        setSendMessageKey(sendKey ?? 'enter')
-        setSpellCheck(spellCheckEnabled)
-      } catch (error) {
-        console.error('Failed to load input settings:', error)
-      }
-    }
-    loadInputSettings()
-  }, [])
+  const [{ autoCapitalisation, sendMessageKey, spellCheck }] = useInputPreferences()
 
   // Double-Esc interrupt: show warning overlay on first Esc, interrupt on second
   const { showEscapeOverlay } = useEscapeInterrupt()

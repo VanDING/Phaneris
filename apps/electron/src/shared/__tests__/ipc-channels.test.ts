@@ -141,6 +141,7 @@ const EXPECTED_CHANNELS: string[] = [
   "input:getAutoCapitalisation",
   "input:getSendMessageKey",
   "input:getSpellCheck",
+  "input:preferencesChanged",
   "input:setAutoCapitalisation",
   "input:setSendMessageKey",
   "input:setSpellCheck",

@@ -185,6 +185,8 @@ export class WsRpcServer implements RpcServer {
   // RpcServer interface
   // -------------------------------------------------------------------------
 
+  registeredHandler(channel: string): HandlerFn | undefined { return this.handlers.get(channel) }
+
   handle<Channel extends string>(channel: Channel, handler: RegisteredHandler<NoInfer<Channel>>): void
   handle(channel: string, handler: HandlerFn): void {
     if (this.handlers.has(channel)) {

@@ -1,6 +1,6 @@
 import { RPC_CHANNELS } from '@phaneris/shared/protocol'
 import { getWorkspaceByNameOrId } from '@phaneris/shared/config/workspace-selection';
-import { loadWorkspaceSources } from '@phaneris/shared/sources'
+import { createSource, loadWorkspaceSources } from '@phaneris/shared/sources'
 import { safeJsonParse } from '@phaneris/shared/utils/files'
 import { getCredentialManager } from '@phaneris/shared/credentials'
 import type { RpcServer } from '@phaneris/server-core/transport'
@@ -35,7 +35,6 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
   server.handle(RPC_CHANNELS.sources.CREATE, async (_ctx, workspaceId: string, config: Partial<import('@phaneris/shared/sources').CreateSourceInput>) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
-    const { createSource } = await import('@phaneris/shared/sources')
     return createSource(workspace.rootPath, {
       name: config.name || 'New Source',
       provider: config.provider || 'custom',

@@ -53,6 +53,40 @@ export interface ResidentSessionPort {
   memoryChanged(result: { record: { id: string }; version: number }): void
 }
 
+/** A Source activation resumes the same foreground request. Follow only Host
+ * activation links, and never apply it after a newer direct instruction. */
+function foregroundInstruction(session: ResidentSessionPort): Message | undefined {
+  const input = session.input()
+  if (!input || input.role !== 'user') return undefined
+  if (!input.hidden && hasDirectUserAuthority(input.inputSource)) return input
+  if (input.inputSource?.kind !== 'runtime_continuation' || input.inputSource.reason !== 'source_activation') return undefined
+  const messages = session.messages()
+  const original = messages.findLast(message => message.role === 'user' && !message.hidden && hasDirectUserAuthority(message.inputSource))
+  if (!original) return undefined
+  const positions = new Map(messages.map((message, index) => [message.id, index]))
+  const position = positions.get(input.id)
+  if (position === undefined) return undefined
+  const pending = [position]
+  const visited = new Set<number>()
+  while (pending.length > 0) {
+    const index = pending.pop()!
+    if (visited.has(index)) continue
+    visited.add(index)
+    const message = messages[index]!
+    if (message.id === original.id) continue
+    const source = message.inputSource
+    if (message.role !== 'user' || source?.kind !== 'runtime_continuation' || source.reason !== 'source_activation' || !source.inputMessageIds.length) return undefined
+    for (const id of source.inputMessageIds) {
+      const ancestor = positions.get(id)
+      // A retry can cite both a previous activation and its original input.
+      // Every link still has to lead back to this one latest user instruction.
+      if (ancestor === undefined || ancestor >= index) return undefined
+      pending.push(ancestor)
+    }
+  }
+  return original
+}
+
 /** One owner for a workspace's assistant resources; execution stays in Session/Runtime. */
 export class ResidentAssistantService {
   private memoryStore?: AssistantMemoryStore
@@ -262,6 +296,19 @@ export class ResidentAssistantService {
                 assignmentId: assignment?.id, workerState: assignment?.workerState }]
             })
             selection.resident!.contextText += `\n<resident_capabilities>\n${JSON.stringify(session.capabilities())}\n</resident_capabilities>\n<resident_tasks>\n${JSON.stringify({ ...overview, definitions })}\n</resident_tasks>\nUse the current Task definition and its control as authoritative, including Tasks without a Worker. Respect user pauses and terminations. Report Worker status from the host receipt. Accepted means queued, submitting means starting. Report execution only if the matching Worker has runtime evidence. If waitingFor is present, give the reason and identify the blocker.`
+            const input = session.input()
+            if (input?.inputSource?.kind === 'runtime_continuation' && input.inputSource.reason === 'source_activation') {
+              const original = foregroundInstruction(session)
+              const messages = session.messages()
+              const from = original ? messages.findIndex(message => message.id === original.id) : -1
+              const until = messages.findIndex(message => message.id === input.id)
+              if (from >= 0 && until > from) {
+                const receipts = messages.slice(from + 1, until).filter(message => message.role === 'tool'
+                  && /^(?:mcp__session__)?assistant_configure$/.test(message.toolName ?? '') && !message.isError
+                  && message.toolResult).slice(-6).map(message => message.toolResult!.slice(0, 2400))
+                if (receipts.length) selection.resident!.contextText += `\n<product_receipts_for_current_request>\n${JSON.stringify(receipts)}\n</product_receipts_for_current_request>\nThese saved configuration receipts precede activation in the same user request. Preserve and report their effects; continue with the steps that remain.`
+              }
+            }
           } catch {
             selection.resident!.contextText += "\nTask overview is unavailable. State this if relevant to the user's request. Continue with current input and verifiable context."
           }
@@ -288,6 +335,13 @@ export class ResidentAssistantService {
         const maintenance = job()
         if (!maintenance) {
           const tool = request.toolName.replace(/^mcp__session__/, '')
+          const sourceAuth = /^source_(?:\w+_)?oauth_trigger$/.test(tool) || tool === 'source_credential_prompt'
+          if (tool === 'assistant_configure' || sourceAuth) {
+            if (!foregroundInstruction(session) || session.messages().some(m => m.isQueued && hasDirectUserAuthority(m.inputSource))) {
+              throw new Error('Product configuration requires the current direct user instruction.')
+            }
+            if (sourceAuth && (typeof request.args.sourceSlug !== 'string' || !/^[\w-]+$/.test(request.args.sourceSlug))) throw new Error('Select an installed source slug.')
+          }
           if ((tool === 'assistant_delegate' || tool === 'assistant_worker_control' && !['pause', 'plan'].includes(String((request.args.command as { action?: string } | undefined)?.action)))
             && session.messages().some(message => message.role === 'user' && message.isQueued && hasDirectUserAuthority(message.inputSource))) {
             throw new Error('work_input_pending: A newer user instruction must be handled before new business effects')
@@ -508,9 +562,8 @@ export class ResidentAssistantService {
    * execution facts, never the task definition.
    */
   private definitionInput(session: ResidentSessionPort, toolExecutionId?: string): Message {
-    const input = session.input()
-    if (!input || input.role !== 'user' || input.hidden) throw new Error('task_authority: a definition change needs a direct user input')
-    if (!hasDirectUserAuthority(input.inputSource)) throw new Error('task_authority: internal events cannot define or change work')
+    const input = foregroundInstruction(session)
+    if (!input) throw new Error('task_authority: a definition change needs a direct user input; internal events cannot define or change work')
     if (!toolExecutionId) throw new Error('task_authority: definition changes require Host producer admission')
     return input
   }

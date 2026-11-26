@@ -1,5 +1,6 @@
 import { getMessageStructureSource } from '@phaneris/core/utils'
 import { pinSessionCacheAtom } from '@/atoms/sessions'
+import { useInputPreferences } from '@/hooks/useInputPreferences'
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { useEffect, useState, useMemo, useCallback } from "react"
@@ -413,7 +414,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const prevSessionIdForCommitScrollRef = React.useRef<string | null>(null)
   const internalTextareaRef = React.useRef<RichTextInputHandle>(null)
   const textareaRef = externalTextareaRef || internalTextareaRef
-  const [sendMessageKey, setSendMessageKey] = useState<'enter' | 'cmd-enter'>('enter')
+  const [{ sendMessageKey }] = useInputPreferences()
   const [openAnnotationRequest, setOpenAnnotationRequest] = React.useState<{
     messageId: string
     annotationId: string
@@ -495,28 +496,6 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       textareaRef.current?.focus()
     }
   }, [session?.id, isFocused, isSearchModeActive, isFocusedPanel, textareaRef])
-
-  useEffect(() => {
-    let isMounted = true
-
-    const loadSendMessageKey = async () => {
-      if (!window.electronAPI) return
-
-      try {
-        const key = await window.electronAPI.getSendMessageKey()
-        if (!isMounted) return
-        setSendMessageKey(key ?? 'enter')
-      } catch (error) {
-        console.error('Failed to load send message key for follow-up view:', error)
-      }
-    }
-
-    loadSendMessageKey()
-
-    return () => {
-      isMounted = false
-    }
-  }, [])
 
   // Reset match state when session or search query changes
   useEffect(() => {

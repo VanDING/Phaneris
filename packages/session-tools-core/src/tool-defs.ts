@@ -944,6 +944,18 @@ export const SourceGetPromptSchema = z.object({
 });
 
 export const SESSION_TOOL_DEFS: SessionToolDef[] = [
+  { name: 'assistant_capabilities', family: 'resources', exposure: 'direct', executionMode: 'registry', safeMode: 'allow', readOnly: true,
+    description: 'Discover built-in Phaneris features and settings, including the workspace scheduler (automations.schedule, 自动化/定时任务), and data sources. Search by keyword or exact ID for live operations and their schemas, or omit query for the directory.',
+    inputSchema: z.object({ query: z.string().max(160).optional(), target: z.string().max(200).optional().describe('For an exact edit.* workflow, select an installed resource by its returned name or slug.') }).strict(), handler: async (ctx, args) =>
+      ctx.productCapabilities ? successResponse(JSON.stringify(await ctx.productCapabilities(args.query, args.target))) : errorResponse('Product discovery is unavailable') },
+  { name: 'assistant_inspect', family: 'resources', exposure: 'direct', executionMode: 'registry', safeMode: 'allow', readOnly: true,
+    description: 'Read the current product setting or feature state named by a capability id from assistant_capabilities.',
+    inputSchema: z.object({ id: z.string().min(1).max(140), target: z.string().max(200).optional().describe('For automations.schedule, provide a schedule ID to inspect its recent run history.') }).strict(), handler: async (ctx, args) =>
+      ctx.inspectProduct ? successResponse(JSON.stringify(await ctx.inspectProduct(args.id, args.target))) : errorResponse('Product inspection is unavailable') },
+  { name: 'assistant_configure', family: 'resources', exposure: 'direct', executionMode: 'registry', safeMode: 'block',
+    description: 'Apply a requested native Phaneris setting or feature operation in its declared scope. Discover its value schema first. Returns host state after the operation. Current input must authorize the change.',
+    inputSchema: z.object({ id: z.string().min(1).max(140), value: z.unknown() }).strict(), handler: async (ctx, args) =>
+      ctx.configureProduct ? successResponse(JSON.stringify(await ctx.configureProduct(args.id, args.value))) : errorResponse('Product configuration is unavailable') },
   // Delegation definition. The Assistant states meaning; the Host owns identity,
   // versions, authority, admission and receipts. These five calls replace the
   // bookkeeping the older context/prepare tools pushed onto the model.
@@ -985,7 +997,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
       return successResponse(JSON.stringify(await ctx.reportTaskResult(args)));
     } },
   { name: 'source_activate', family: 'resources', exposure: 'direct',
-    description: 'Connect an existing enabled and authenticated Source in this Session. Does not create a Source, enable a globally disabled Source, change credentials or grant tool effects. Tools may become available on the next Host continuation. Discover configured slugs with assistant_worker_options(kind=sources).',
+    description: 'Connect an existing enabled and authenticated Source in this Session. Does not create a Source, enable a globally disabled Source, change credentials or grant tool effects. If availability is immediate, continue with its read tools now. A newly connected source may need one Host continuation. Discover configured slugs with assistant_worker_options(kind=sources).',
     inputSchema: z.object({ sourceSlug: McpSourceSlugField }).strict(), executionMode: 'registry', safeMode: 'allow',
     handler: async (ctx, args) => {
       if (!ctx.activateSourceInSession) return errorResponse('Source activation is unavailable in this context');

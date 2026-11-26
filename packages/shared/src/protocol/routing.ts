@@ -153,6 +153,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.input.SET_SEND_MESSAGE_KEY,
   RPC_CHANNELS.input.GET_SPELL_CHECK,
   RPC_CHANNELS.input.SET_SPELL_CHECK,
+  RPC_CHANNELS.input.PREFERENCES_CHANGED,
 
   // power — local power management
   RPC_CHANNELS.power.GET_KEEP_AWAKE,

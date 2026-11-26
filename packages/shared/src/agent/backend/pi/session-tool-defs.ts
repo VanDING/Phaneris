@@ -33,6 +33,9 @@ export function getSessionToolProxyDefs(workspaceRootPath?: string, role?: strin
     const family = def.namespace?.name.replace('phaneris:', '');
     const ids = family === 'resources' ? ['resources', 'automations'] : family === 'data' ? ['deliverables'] : [family];
     const instructions = guidance.filter(s => ids.includes(s.id)).map(s => s.content).join('');
-    return { ...def, ...(def.namespace ? { namespace: { ...def.namespace, ...(instructions ? { instructions } : {}) } } : {}) };
+    const residentAuth = role === 'resident_assistant'
+      && /^mcp__session__source_(?:(?:\w+_)?oauth_trigger|credential_prompt)$/.test(def.name);
+    return { ...def, ...(residentAuth ? { exposure: 'direct' as const } : {}),
+      ...(def.namespace ? { namespace: { ...def.namespace, ...(instructions ? { instructions } : {}) } } : {}) };
   });
 }

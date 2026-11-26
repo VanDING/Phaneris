@@ -35,6 +35,9 @@ export function attachSessionSelfManagementBindings(
   context: SessionToolContext,
   sessionId: string,
 ): void {
+  for (const key of ['productCapabilities', 'inspectProduct', 'configureProduct'] as const) {
+    Object.defineProperty(context, key, { get: () => getSessionScopedToolCallbacks(sessionId)?.[key], configurable: true, enumerable: true });
+  }
   Object.defineProperty(context, 'reportTaskResult', { get: () => getSessionScopedToolCallbacks(sessionId)?.reportTaskResultFn, configurable: true, enumerable: true });
   Object.defineProperty(context, 'assistantContext', { get: () => getSessionScopedToolCallbacks(sessionId)?.assistantContextFn, configurable: true, enumerable: true });
   Object.defineProperty(context, 'assistantWorkerControl', { get: () => getSessionScopedToolCallbacks(sessionId)?.assistantWorkerControlFn, configurable: true, enumerable: true });

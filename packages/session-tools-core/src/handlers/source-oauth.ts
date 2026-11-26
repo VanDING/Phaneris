@@ -87,14 +87,11 @@ export async function handleSourceOAuthTrigger(
     );
   }
 
-  // Try silent refresh only if source is already authenticated.
-  // If connectionStatus is 'needs_auth' or isAuthenticated is false,
-  // skip refresh and go straight to browser authorization flow.
-  if (source.isAuthenticated && ctx.credentialManager) {
-    const refreshedToken = await ctx.credentialManager.refresh(toLoadedSource(ctx, source));
-    if (refreshedToken) {
-      return successResponse(refreshedMessage(sourceSlug));
-    }
+  // A resumed user request may call this tool again just after approval.
+  // An unexpired credential does not require refresh or another browser flow.
+  if (source.connectionStatus !== 'needs_auth') {
+    const existing = await reuseOrRefreshToken(ctx, source);
+    if (existing) return existing;
   }
 
   // Build auth request

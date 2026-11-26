@@ -33,6 +33,7 @@ export interface MessagingBootstrapOptions {
   /** Optional legacy dir (pre-relocation) for one-shot migration. Headless omits this. */
   getLegacyMessagingDir?: (workspaceId: string) => string | undefined
   logger?: MessagingLogger
+  telegramApiRoot?: string
   whatsapp: {
     /** Absolute path to the bundled worker.cjs. */
     workerEntry: string
@@ -72,6 +73,7 @@ export function createMessagingBootstrap(opts: MessagingBootstrapOptions): Messa
     getMessagingDir: opts.getMessagingDir,
     getLegacyMessagingDir: opts.getLegacyMessagingDir,
     logger: opts.logger,
+    telegramApiRoot: opts.telegramApiRoot,
     whatsapp: {
       workerEntry: opts.whatsapp.workerEntry,
       nodeBin: opts.whatsapp.nodeBin,

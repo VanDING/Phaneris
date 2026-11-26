@@ -140,6 +140,9 @@ export interface SessionScopedToolCallbacks {
   mcpSources?: import('@phaneris/session-tools-core').McpSourceToolCallbacks;
   appendProjectMemoryFn?: (input: import('@phaneris/session-tools-core').ProjectMemoryAppendInput) => Promise<import('@phaneris/session-tools-core').ProjectMemoryAppendResult>;
   readProjectMemoryFn?: NonNullable<import('@phaneris/session-tools-core').SessionToolContext['readProjectMemory']>;
+  productCapabilities?: NonNullable<import('@phaneris/session-tools-core').SessionToolContext['productCapabilities']>;
+  inspectProduct?: NonNullable<import('@phaneris/session-tools-core').SessionToolContext['inspectProduct']>;
+  configureProduct?: NonNullable<import('@phaneris/session-tools-core').SessionToolContext['configureProduct']>;
   searchProjectMemoryFn?: NonNullable<import('@phaneris/session-tools-core').SessionToolContext['searchProjectMemory']>;
   /**
    * Decision-layer callback for the `decide` tool (Jev / System One). Wired by

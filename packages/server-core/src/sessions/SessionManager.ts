@@ -147,6 +147,7 @@ import { assistantTaskCapacity } from '../resident-assistant/delegation-scheduli
 import { assertSessionDependencies } from './planning-dependencies'
 import { canonicalJson } from '@phaneris/shared/durable-runtime/identity'
 import { ResidentAssistantService, type ResidentSessionPort } from '../resident-assistant/service'
+import { productCapabilities } from '../resident-assistant/product-capabilities'
 import { assignmentDefinitionVersion, workerCompletionEvidence } from '../assistant-tasks/dispatch'
 import { registerDelegatedDeliverables } from '../resident-assistant/deliverables'
 import type { AssistantDispatch, AssistantWork, AssistantWorkPage, AssistantWorkQuery, AssistantDelegationReceipt, EffectiveWorkerConfig, WorkerConfig } from '@phaneris/session-tools-core/delegation-contracts'
@@ -2538,7 +2539,9 @@ export class SessionManager implements ISessionManager {
     }, managed.workspace.id)
 
     // Create faked user message with result
-    const resultContent = this.formatAuthResultMessage(result)
+    const resultContent = this.formatAuthResultMessage(result) + (result.success && managed.sessionKind === 'resident_assistant'
+      ? ` Sign-in for ${result.sourceSlug} is complete. Resume the unfinished part of the original request. If it needs this source, activate it in this session and read the requested data. Start another sign-in only if the source rejects the saved authorization.`
+      : '')
 
     // Clear pending auth state
     managed.pendingAuthRequestId = undefined
@@ -6975,7 +6978,8 @@ initialSources: {
           source: () => ({ runOperationId: managed.runtime.activeDurableRunOperationId }),
           log: (message: string) => sessionLog.info(message),
         }),
-        ...(assistantPort ? this.residentService(managed.workspace).tools(assistantPort) : {}),
+        ...(assistantPort ? { ...this.residentService(managed.workspace).tools(assistantPort),
+          ...productCapabilities(this.rpcServer, managed.workspace, managed.id, assistantPort.projectId, slug => managed.mcpPool?.isConnected(slug) ?? false) } : {}),
         readSessionMessagesFn: async (sessionId, query) => {
           const target = this.sessions.get(sessionId ?? managed.id)
           if (!target || target.workspace.id !== managed.workspace.id) throw new Error('Session history is not available in this workspace.')
@@ -7145,6 +7149,10 @@ initialSources: {
           return this.deliverMessage(sessionId, message, fileAttachments, deliveryId)
         },
         activateSourceInSessionFn: async (sourceSlug: string) => {
+          if (managed.enabledSourceSlugs?.includes(sourceSlug) && managed.mcpPool?.isConnected(sourceSlug)
+            && getSourcesBySlugs(managed.workspace.rootPath, [sourceSlug]).some(isSourceUsable)) {
+            return { ok: true, availability: 'immediate' as const }
+          }
           const cb = backend?.onSourceActivationRequest
           if (!cb) {
             return { ok: false, reason: 'Agent has no activation callback wired' }

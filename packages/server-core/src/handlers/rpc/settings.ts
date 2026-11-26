@@ -10,7 +10,7 @@ import { isValidThinkingLevel, normalizeThinkingLevel, THINKING_LEVEL_IDS } from
 
 const VALID_THINKING_LEVELS_LIST = THINKING_LEVEL_IDS.map(id => `'${id}'`).join(', ')
 import { getWorkspaceOrThrow } from '@phaneris/server-core/handlers'
-import type { RpcServer } from '@phaneris/server-core/transport'
+import { pushTyped, type RpcServer } from '@phaneris/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { requestClientOpenFileDialog } from '@phaneris/server-core/transport'
 import { isValidWorkingDirectory } from '../../utils/path-validation'
@@ -190,6 +190,9 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       }
     }
 
+    // Resolve dependencies before taking the snapshot; no async gap between
+    // reading it and the atomic save when a UI edit overlaps an assistant edit.
+    const connections = key === 'defaultLlmConnection' ? await import('@phaneris/shared/config') : undefined
     const { loadWorkspaceConfig, saveWorkspaceConfig } = await import('@phaneris/shared/workspaces')
     const config = loadWorkspaceConfig(workspace.rootPath)
     if (!config) {
@@ -218,8 +221,8 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
 
     // A connection and its model are one configuration. Clear an incompatible
     // model in the same write, including when returning to the app default.
-    if (key === 'defaultLlmConnection' && config.defaults?.model) {
-      const { getDefaultLlmConnection, getLlmConnection, getModelsForProviderType } = await import('@phaneris/shared/config');
+    if (connections && config.defaults?.model) {
+      const { getDefaultLlmConnection, getLlmConnection, getModelsForProviderType } = connections;
       const slug = typeof normalizedValue === 'string' ? normalizedValue : getDefaultLlmConnection();
       const connection = slug ? getLlmConnection(slug) : null;
       const models = connection?.models?.length ? connection.models : connection ? getModelsForProviderType(connection.providerType, connection.piAuthProvider) : [];
@@ -295,6 +298,14 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   // Input Settings
   // ============================================================
 
+  const broadcastInputPreferences = (config: typeof import('@phaneris/shared/config/storage')) => {
+    pushTyped(server, RPC_CHANNELS.input.PREFERENCES_CHANGED, { to: 'all' }, {
+      autoCapitalisation: config.getAutoCapitalisation(),
+      sendMessageKey: config.getSendMessageKey(),
+      spellCheck: config.getSpellCheck(),
+    })
+  }
+
   // Get auto-capitalisation setting
   server.handle(RPC_CHANNELS.input.GET_AUTO_CAPITALISATION, async () => {
     const { getAutoCapitalisation } = await import('@phaneris/shared/config/storage')
@@ -303,8 +314,9 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
 
   // Set auto-capitalisation setting
   server.handle(RPC_CHANNELS.input.SET_AUTO_CAPITALISATION, async (_ctx, enabled: boolean) => {
-    const { setAutoCapitalisation } = await import('@phaneris/shared/config/storage')
-    setAutoCapitalisation(enabled)
+    const config = await import('@phaneris/shared/config/storage')
+    config.setAutoCapitalisation(enabled)
+    broadcastInputPreferences(config)
   })
 
   // Get send message key setting
@@ -315,8 +327,9 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
 
   // Set send message key setting
   server.handle(RPC_CHANNELS.input.SET_SEND_MESSAGE_KEY, async (_ctx, key: 'enter' | 'cmd-enter') => {
-    const { setSendMessageKey } = await import('@phaneris/shared/config/storage')
-    setSendMessageKey(key)
+    const config = await import('@phaneris/shared/config/storage')
+    config.setSendMessageKey(key)
+    broadcastInputPreferences(config)
   })
 
   // Get spell check setting
@@ -327,8 +340,9 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
 
   // Set spell check setting
   server.handle(RPC_CHANNELS.input.SET_SPELL_CHECK, async (_ctx, enabled: boolean) => {
-    const { setSpellCheck } = await import('@phaneris/shared/config/storage')
-    setSpellCheck(enabled)
+    const config = await import('@phaneris/shared/config/storage')
+    config.setSpellCheck(enabled)
+    broadcastInputPreferences(config)
   })
 
   // ============================================================

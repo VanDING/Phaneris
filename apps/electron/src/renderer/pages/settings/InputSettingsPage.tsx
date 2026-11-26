@@ -9,13 +9,14 @@
  * - Send Message Key (Enter or ⌘+Enter)
  */
 
-import { useState, useEffect, useCallback } from 'react'
+import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { routes } from '@/lib/navigate'
 import { isMac } from '@/lib/platform'
+import { useInputPreferences } from '@/hooks/useInputPreferences'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 
 import {
@@ -37,50 +38,23 @@ export const meta: DetailsPageMeta = {
 export default function InputSettingsPage() {
   const { t } = useTranslation()
 
-  // Auto-capitalisation state
-  const [autoCapitalisation, setAutoCapitalisation] = useState(true)
-
-  // Spell check state (default off)
-  const [spellCheck, setSpellCheck] = useState(false)
-
-  // Send message key state
-  const [sendMessageKey, setSendMessageKey] = useState<'enter' | 'cmd-enter'>('enter')
-
-  // Load settings on mount
-  useEffect(() => {
-    const loadSettings = async () => {
-      if (!window.electronAPI) return
-      try {
-        const [autoCapEnabled, spellCheckEnabled, sendKey] = await Promise.all([
-          window.electronAPI.getAutoCapitalisation(),
-          window.electronAPI.getSpellCheck(),
-          window.electronAPI.getSendMessageKey(),
-        ])
-        setAutoCapitalisation(autoCapEnabled)
-        setSpellCheck(spellCheckEnabled)
-        setSendMessageKey(sendKey)
-      } catch (error) {
-        console.error('Failed to load input settings:', error)
-      }
-    }
-    loadSettings()
-  }, [])
+  const [{ autoCapitalisation, spellCheck, sendMessageKey }, setPreferences] = useInputPreferences()
 
   const handleAutoCapitalisationChange = useCallback(async (enabled: boolean) => {
-    setAutoCapitalisation(enabled)
+    setPreferences(current => ({ ...current, autoCapitalisation: enabled }))
     await window.electronAPI.setAutoCapitalisation(enabled)
-  }, [])
+  }, [setPreferences])
 
   const handleSpellCheckChange = useCallback(async (enabled: boolean) => {
-    setSpellCheck(enabled)
+    setPreferences(current => ({ ...current, spellCheck: enabled }))
     await window.electronAPI.setSpellCheck(enabled)
-  }, [])
+  }, [setPreferences])
 
   const handleSendMessageKeyChange = useCallback((value: string) => {
     const key = value as 'enter' | 'cmd-enter'
-    setSendMessageKey(key)
+    setPreferences(current => ({ ...current, sendMessageKey: key }))
     window.electronAPI.setSendMessageKey(key)
-  }, [])
+  }, [setPreferences])
 
   return (
     <div className="h-full flex flex-col">

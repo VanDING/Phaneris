@@ -404,6 +404,9 @@ export interface SessionToolContext {
   readProjectMemory?(input: ProjectMemoryRead): Promise<ProjectMemoryReadResult>;
   searchProjectMemory?(input: ProjectMemorySearch): Promise<ProjectMemorySearchResult>;
   mcpSources?: McpSourceToolCallbacks;
+  productCapabilities?(query?: string, target?: string): Promise<unknown>;
+  inspectProduct?(id: string, target?: string): Promise<unknown>;
+  configureProduct?(id: string, value: unknown): Promise<unknown>;
 
   // ============================================================
   // Artifact Drafts
@@ -472,16 +475,14 @@ export interface SessionToolContext {
    * Activate a source in the running session: add to enabledSourceSlugs,
    * build its MCP/API servers, apply to the agent.
    *
-   * `availability` is always `'next-turn'` when activation succeeds: Pi reloads
-   * proxy tools on the next `handlePrompt`, so the current run must end before
-   * new tools are callable. The backend handles this via source_activated + auto_retry
-   * machinery — the current turn is aborted and the renderer resends the user's
-   * original message with a `[{slug} activated]` suffix.
+   * A source already applied and connected is usable immediately. A newly
+   * applied source may require the Host to continue on the next run so Pi
+   * can reload its proxy tools.
    */
   activateSourceInSession?(sourceSlug: string): Promise<{
     ok: boolean;
     reason?: string;
-    availability?: 'next-turn';
+    availability?: 'immediate' | 'next-turn';
   }>;
 
   // ============================================================

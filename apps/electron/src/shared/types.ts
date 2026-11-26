@@ -790,6 +790,7 @@ export interface ElectronAPI {
   setSendMessageKey(key: 'enter' | 'cmd-enter'): Promise<void>
   getSpellCheck(): Promise<boolean>
   setSpellCheck(enabled: boolean): Promise<void>
+  onInputPreferencesChange?(callback: (preferences: import('@phaneris/shared/protocol').InputPreferences) => void): () => void
 
   // Power settings
   getKeepAwakeWhileRunning(): Promise<boolean>

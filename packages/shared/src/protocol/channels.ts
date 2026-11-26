@@ -393,6 +393,7 @@ export const RPC_CHANNELS = {
     SET_SEND_MESSAGE_KEY: 'input:setSendMessageKey',
     GET_SPELL_CHECK: 'input:getSpellCheck',
     SET_SPELL_CHECK: 'input:setSpellCheck',
+    PREFERENCES_CHANGED: 'input:preferencesChanged',
   },
   power: {
     GET_KEEP_AWAKE: 'power:getKeepAwake',

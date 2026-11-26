@@ -21,7 +21,14 @@ import type {
   TaskGenerateResult,
 } from './dto'
 
+export interface InputPreferences {
+  autoCapitalisation: boolean
+  sendMessageKey: 'enter' | 'cmd-enter'
+  spellCheck: boolean
+}
+
 export interface BroadcastEventMap {
+  [RPC_CHANNELS.input.PREFERENCES_CHANGED]: [preferences: InputPreferences]
   [RPC_CHANNELS.assistantMemory.CHANGED]: [event: import('./assistant-memory').MemoryChanged]
   [RPC_CHANNELS.decisions.SESSION_CHANGED]: [sessionId: string, revision: number]
   [RPC_CHANNELS.terminal.DATA]: [event: TerminalDataEvent]

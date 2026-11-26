@@ -561,8 +561,11 @@ export async function createSource(
         const iconPath = await downloadIcon(sourcePath, logoUrl, `createSource:${slug}`);
         if (iconPath) {
           // Store the source URL for reference (not the cached path)
-          config.icon = logoUrl;
-          saveSourceConfig(workspaceRootPath, config);
+          const current = loadSourceConfig(workspaceRootPath, slug);
+          if (current?.id === config.id && !current.icon) {
+            config.icon = logoUrl;
+            saveSourceConfig(workspaceRootPath, { ...current, icon: logoUrl });
+          }
         }
       }
     }
