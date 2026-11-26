@@ -13,9 +13,9 @@ provider through a URL of your own.
 | Field | Notes |
 |---|---|
 | **Base URL** | Where the API lives, e.g. `https://api.example.com/v1` |
-| **Protocol** | `openai-completions` or `anthropic-messages` — which streaming adapter to use |
+| **Protocol** | Defaults to OpenAI Compatible. Select Anthropic Compatible for a Messages endpoint. |
 | **API key** | Or none, for a local server |
-| **Model ids** | The exact ids the endpoint accepts |
+| **Model IDs** | Optional. Setup reads the endpoint's catalog and selects a chat model. If the catalog is empty or unavailable because listing is unsupported, you can save the connection and enter an ID before chatting. |
 
 Everything is explicit by design. The app does not guess a custom endpoint's
 capabilities from its URL: an unrecognised host gets a neutral brand mark, and a

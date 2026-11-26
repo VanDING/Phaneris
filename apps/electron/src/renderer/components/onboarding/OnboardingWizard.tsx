@@ -24,6 +24,7 @@ export interface OnboardingState {
   loginStatus: LoginStatus
   credentialStatus: CredentialStatus
   completionStatus: 'saving' | 'complete'
+  completionMessage?: string
   apiSetupMethod: ApiSetupMethod | null
   isExistingUser: boolean
   errorMessage?: string
@@ -197,6 +198,7 @@ export function OnboardingWizard({
         return (
           <CompletionStep
             status={state.completionStatus}
+            message={state.completionMessage}
             onFinish={onFinish}
           />
         )

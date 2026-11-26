@@ -295,7 +295,7 @@ export function useOnboarding({
       return false
     }
 
-    setState(s => ({ ...s, completionStatus: 'saving' }))
+    setState(s => ({ ...s, completionStatus: 'saving', completionMessage: undefined }))
 
     try {
       // Build connection setup from UI state
@@ -440,7 +440,9 @@ export function useOnboarding({
       }
 
       // When editing an existing connection, API key is optional (empty = keep existing credential)
-      if (!data.apiKey.trim() && editingSlug) {
+      const isLoopbackCustomEndpoint = isLoopbackEndpoint(data.baseUrl)
+      const discoverLocalModels = isLoopbackCustomEndpoint && data.customEndpoint && !data.connectionDefaultModel && !data.models?.length
+      if (!data.apiKey.trim() && editingSlug && !discoverLocalModels) {
         const saved = await handleSaveConfig(undefined, {
           baseUrl: data.baseUrl,
           brandId: data.brandId,
@@ -462,7 +464,6 @@ export function useOnboarding({
       // API key validation differs by endpoint locality:
       // - Local/loopback custom endpoints may be keyless (e.g. Ollama)
       // - Non-local endpoints require an API key
-      const isLoopbackCustomEndpoint = isLoopbackEndpoint(data.baseUrl)
       if (!data.apiKey.trim() && !isLoopbackCustomEndpoint) {
         setState(s => ({
           ...s,
@@ -472,8 +473,7 @@ export function useOnboarding({
         return
       }
 
-      // Validate connection by spawning a lightweight subprocess test.
-      // Custom endpoint protocol routes through PiAgent at runtime, so test with Pi too.
+      // Let the backend discover the endpoint's models and validate credentials.
       const setupTestProvider: LlmProviderType = 'pi'
       const testResult = await window.electronAPI.testLlmConnectionSetup({
         provider: setupTestProvider,
@@ -502,9 +502,9 @@ export function useOnboarding({
       const saved = await handleSaveConfig(data.apiKey, {
         baseUrl: data.baseUrl,
         brandId: data.brandId,
-        connectionDefaultModel: data.connectionDefaultModel ?? testResult.defaultModel,
+        connectionDefaultModel: testResult.defaultModel ?? data.connectionDefaultModel,
         utilityModel: data.utilityModel,
-        models: data.models ?? testResult.models,
+        models: testResult.models ?? data.models,
         piAuthProvider: data.piAuthProvider,
         modelSelectionMode: data.modelSelectionMode,
         customEndpoint: data.customEndpoint,
@@ -514,6 +514,8 @@ export function useOnboarding({
         setState(s => ({
           ...s,
           credentialStatus: 'success',
+          completionMessage: testResult.notice === 'no_models' ? t('apiSetup.noChatModels')
+            : testResult.notice === 'billing_required' ? t('apiSetup.billingRequired') : undefined,
           step: 'complete',
         }))
       } else {

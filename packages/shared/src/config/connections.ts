@@ -117,7 +117,7 @@ export function updateLlmConnection(slug: string, updates: Partial<Omit<LlmConne
     baseUrl: Object.prototype.hasOwnProperty.call(updates, 'baseUrl') ? updates.baseUrl : existing.baseUrl,
     brandId: updates.brandId !== undefined ? updates.brandId : existing.brandId,
     models: updates.models !== undefined ? updates.models : existing.models,
-    defaultModel: updates.defaultModel !== undefined ? updates.defaultModel : existing.defaultModel,
+    defaultModel: Object.prototype.hasOwnProperty.call(updates, 'defaultModel') ? updates.defaultModel : existing.defaultModel,
     utilityModel: Object.prototype.hasOwnProperty.call(updates, 'utilityModel')
       ? updates.utilityModel
       : existing.utilityModel,

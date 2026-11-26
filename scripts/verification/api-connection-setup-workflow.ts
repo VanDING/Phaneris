@@ -12,6 +12,10 @@ import type { PlatformServices } from '../../packages/server-core/src/runtime/pl
 import type { StreamFn } from '@earendil-works/pi-agent-core'
 
 await verificationWorkflow('api-connection-setup', async run => {
+  // Only the server-side request to the official catalog ever sees the live key.
+  // The browser, credential store and Playwright trace always use fixture keys.
+  const liveDeepSeekKey = process.env.PHANERIS_VERIFY_DEEPSEEK_KEY
+  delete process.env.PHANERIS_VERIFY_DEEPSEEK_KEY
   const root = resolve(import.meta.dir, '../..'), config = join(run.directory, 'config')
   mkdirSync(config); process.env.PHANERIS_CONFIG_DIR = config
   writeFileSync(join(config, 'config.json'), JSON.stringify({ workspaces: [], llmConnections: [], setupDeferred: true }))
@@ -45,7 +49,7 @@ await verificationWorkflow('api-connection-setup', async run => {
     getImageGenerationSettings: RPC_CHANNELS.settings.GET_IMAGE_GENERATION_SETTINGS,
     setImageGenerationSettings: RPC_CHANNELS.settings.SET_IMAGE_GENERATION_SETTINGS,
   }
-  let failSave = false
+  let failSave = false, catalogPublished = false
   const invoke = (method: string, ...args: unknown[]) => handlers.get(methods[method]!)!({}, ...args)
   const snapshot = () => getLlmConnections().map((connection, index) => ({ ...connection, isDefault: index === 0, isAuthenticated: true }))
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1sAAAAASUVORK5CYII='
@@ -65,7 +69,8 @@ await verificationWorkflow('api-connection-setup', async run => {
     if (request.method === 'GET') {
       providerRequests.push({ path })
       if (path.includes('/denied/')) return Response.json({ error: 'unauthorized' }, { status: 401 })
-      if (path.includes('/empty/')) return Response.json({ data: [] })
+      if (path.includes('/empty/') && !catalogPublished) return Response.json({ data: [] })
+      if (path.includes('/unlisted/')) return new Response(null, { status: 404 })
       return Response.json({ data: [
         { id: 'messages-only', supported_endpoints: ['/messages'] },
         { id: 'image-only', supported_endpoints: ['/images/generations'] },
@@ -75,6 +80,7 @@ await verificationWorkflow('api-connection-setup', async run => {
     }
     const body = await request.json() as Record<string, unknown>
     providerRequests.push({ path, body })
+    if (path.includes('/no-credit/')) return Response.json({ error: { message: 'Insufficient Balance' } }, { status: 402 })
     if (path.endsWith('/images/generations')) return Response.json({ created: 1, data: [{ b64_json: png }] })
     if (body.max_tokens && Number(body.max_tokens) > 393216 || body.max_completion_tokens && Number(body.max_completion_tokens) > 393216) {
       return Response.json({ error: { message: 'max_tokens exceeds maximum 393216' } }, { status: 400 })
@@ -135,7 +141,7 @@ await verificationWorkflow('api-connection-setup', async run => {
         await page.getByRole('button', { name: 'Back', exact: true }).click()
       }
     })
-    await check('Blank custom models discover before validation and persist the model tested', async () => {
+    await check('URL and key discover and persist a custom model without a generation request', async () => {
       await page.getByRole('button', { name: /I use other provider/ }).click(); await chooseProvider('Custom')
       assert.equal(await page.locator('#connection-default-model').isVisible(), false)
       await page.locator('#base-url').fill(`${host}/v1`); await page.locator('#api-key').fill('fixture-key')
@@ -145,8 +151,8 @@ await verificationWorkflow('api-connection-setup', async run => {
       const connection = getLlmConnections()[0]!
       assert.equal(connection.defaultModel, 'deepseek/deepseek-v4-flash')
       assert(!connection.models?.some(model => (typeof model === 'string' ? model : model.id) === 'messages-only'))
-      assert(providerRequests.findIndex(request => request.path.endsWith('/models')) < providerRequests.findIndex(request => request.body))
-      assert(providerRequests.some(request => request.body?.model === connection.defaultModel))
+      assert(providerRequests.some(request => request.path.endsWith('/models')))
+      assert(!providerRequests.some(request => request.body))
       const model = connection.models?.find(model => typeof model !== 'string' && model.id === connection.defaultModel)
       assert(model && typeof model !== 'string'); assert.equal(model.maxTokens, 16384)
     })
@@ -158,14 +164,15 @@ await verificationWorkflow('api-connection-setup', async run => {
       assert.equal((models[0] as { maxTokens: number }).maxTokens, 16384)
       assert.equal((models[1] as { maxTokens: number }).maxTokens, 8192)
     })
-    await check('Missing lists do not guess or save models; manual fallback remains available', async () => {
+    await check('Invalid credentials are rejected; retry with an empty catalog saves the connection', async () => {
       await load(); await page.getByRole('button', { name: /I use other provider/ }).click(); await chooseProvider('Custom')
+      await page.locator('#base-url').fill(`${host}/denied/v1`); await page.getByRole('button', { name: 'Continue', exact: true }).click()
+      await page.getByText('Invalid API key').waitFor(); assert.equal(getLlmConnections().length, 1)
       await page.locator('#base-url').fill(`${host}/empty/v1`); await page.getByRole('button', { name: 'Continue', exact: true }).click()
-      await page.getByText(/Unable to discover models/).waitFor(); assert.equal(getLlmConnections().length, 1)
-      await page.locator('summary').click(); await page.locator('#connection-default-model').fill('fallback-model')
-      await page.getByRole('button', { name: 'Continue', exact: true }).click()
-      await page.getByRole('button', { name: 'Get Started', exact: true }).waitFor({ timeout: 60000 })
-      assert.equal(getLlmConnections()[1]!.defaultModel, 'fallback-model')
+      await page.getByText(/No chat models are listed/).waitFor()
+      const connection = getLlmConnections()[1]!
+      assert(!connection.defaultModel); assert.deepEqual(connection.models, [])
+      assert(!providerRequests.some(request => request.body))
     })
     await check('Auxiliary model persists, clears and reports rejected writes', async () => {
       await load('view=settings')
@@ -266,6 +273,65 @@ await verificationWorkflow('api-connection-setup', async run => {
       await invoke('setupLlmConnection', { slug: connection.slug, updateOnly: true, utilityModel: id.replace(/^pi\//, '') })
       assert.equal(getLlmConnection(connection.slug)!.utilityModel, id)
       assert.equal(getMiniModel(getLlmConnection(connection.slug)!), id)
+    })
+    await check('A gateway with no listing route can be saved and configured later', async () => {
+      await load(); await page.getByRole('button', { name: /I use other provider/ }).click(); await chooseProvider('Custom')
+      await page.locator('#base-url').fill(`${host}/unlisted/v1`); await page.getByRole('button', { name: 'Continue', exact: true }).click()
+      await page.getByText(/No chat models are listed/).waitFor()
+      const connection = getLlmConnections().find(item => item.baseUrl === `${host}/unlisted/v1`)!
+      assert.deepEqual(connection.models, []); assert(!connection.defaultModel)
+      const result = await invoke('setupLlmConnection', { slug: connection.slug, models: ['manual-model'], defaultModel: 'manual-model' }) as { success: boolean }
+      assert(result.success); assert.equal(getLlmConnection(connection.slug)!.defaultModel, 'manual-model')
+    })
+    await check('Editing a saved empty endpoint picks up a newly published chat model', async () => {
+      const saved = getLlmConnections().find(item => item.baseUrl === `${host}/empty/v1`)!
+      assert(!saved.defaultModel); catalogPublished = true
+      await load(`editConnection=${saved.slug}`)
+      await page.getByRole('button', { name: 'Continue', exact: true }).click()
+      await page.getByRole('button', { name: 'Get Started', exact: true }).waitFor()
+      assert.equal(getLlmConnection(saved.slug)!.defaultModel, 'deepseek/deepseek-v4-flash')
+    })
+    await check('A manual-model payment refusal allows saving with a billing notice', async () => {
+      await load(); await page.getByRole('button', { name: /I use other provider/ }).click(); await chooseProvider('Custom')
+      await page.locator('#base-url').fill(`${host}/no-credit`)
+      await page.getByRole('button', { name: 'Anthropic Compatible', exact: true }).click()
+      await page.locator('summary').click(); await page.locator('#connection-default-model').fill('manual-model')
+      await page.getByRole('button', { name: 'Continue', exact: true }).click()
+      await page.getByText(/provider requires payment/).waitFor()
+      assert.equal(getLlmConnections().find(item => item.baseUrl === `${host}/no-credit`)?.defaultModel, 'manual-model')
+    })
+    await check('DeepSeek preset and custom URL save from the catalog with no model entry or generation', async () => {
+      const originalFetch = globalThis.fetch
+      const catalogUrl = 'https://api.deepseek.com/models'
+      const catalogs: string[][] = []
+      globalThis.fetch = Object.assign(async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        if (String(input) !== catalogUrl) return originalFetch(input, init)
+        assert.equal(init?.method, 'GET')
+        if (new Headers(init?.headers).get('authorization') !== 'Bearer fixture-deepseek') return new Response(null, { status: 401 })
+        const response = liveDeepSeekKey
+          ? await originalFetch(catalogUrl, { headers: { authorization: `Bearer ${liveDeepSeekKey}` }, redirect: 'error', signal: init?.signal })
+          : Response.json({ data: [{ id: 'deepseek-flash' }] })
+        if (response.ok) catalogs.push((await response.clone().json() as { data: { id: string }[] }).data.map(row => row.id))
+        return response
+      }, originalFetch)
+      try {
+        for (const provider of ['DeepSeek', 'Custom']) {
+          await load(); await page.getByRole('button', { name: /I use other provider/ }).click(); await chooseProvider(provider)
+          if (provider === 'Custom') await page.locator('#base-url').fill('https://api.deepseek.com')
+          await page.locator('#api-key').fill('fixture-invalid')
+          await page.getByRole('button', { name: 'Continue', exact: true }).click()
+          await page.getByText('Invalid API key').waitFor()
+          await page.locator('#api-key').fill('fixture-deepseek')
+          await page.getByRole('button', { name: 'Continue', exact: true }).click()
+          await page.getByRole('button', { name: 'Get Started', exact: true }).waitFor()
+          const saved = getLlmConnections().at(-1)!
+          assert.equal(saved.providerType, provider === 'Custom' ? 'pi_compat' : 'pi')
+          const ids = saved.models!.map(model => typeof model === 'string' ? model : model.id)
+          assert(ids.includes(saved.defaultModel!))
+          assert(ids.every(id => catalogs.at(-1)!.includes(id.replace(/^pi\//, ''))))
+        }
+        run.json('deepseek-catalog.json', { source: liveDeepSeekKey ? 'live' : 'fixture', catalogs })
+      } finally { globalThis.fetch = originalFetch }
     })
     assert.deepEqual(errors, [])
     run.complete(checks, ['Real paid provider generation, live Command Goat credentials, physical Windows compositor, native macOS/Linux. Local HTTP and real browser/SDK/RPC/storage paths are exercised; desktop transport and session-manager notifications are bridged.'])

@@ -198,7 +198,7 @@ export async function discoverCustomEndpointModels(options: DiscoveryOptions): P
   const deadline = Date.now() + options.timeoutMs;
   for (const url of modelListUrls(options.baseUrl, options.api)) {
     const remainingMs = deadline - Date.now();
-    if (remainingMs <= 0) break;
+    if (remainingMs <= 0) throw new Error('Model discovery timed out');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), remainingMs);
     try {
@@ -208,12 +208,19 @@ export async function discoverCustomEndpointModels(options: DiscoveryOptions): P
         signal: controller.signal,
       });
       if (!response.ok) {
-        errors.push(`${url}: HTTP ${response.status}`);
+        // Listing is optional. Authentication, network and server failures
+        // must still reach the setup form instead of being treated as no models.
+        if (![404, 405, 501].includes(response.status)) errors.push(`${url}: HTTP ${response.status}`);
+        if (response.status === 401 || response.status === 403) break;
         continue;
       }
-      const models = parseDiscoveredModels(await response.json(), options.knownModels, options.api);
-      if (models.length > 0) return models;
-      errors.push(`${url}: empty model list`);
+      const payload = await response.json();
+      const root = asObject(payload);
+      if (!Array.isArray(payload) && !Array.isArray(root?.data ?? root?.models)) {
+        errors.push(`${url}: invalid model list`);
+        continue;
+      }
+      return parseDiscoveredModels(payload, options.knownModels, options.api);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       errors.push(`${url}: ${message}`);
@@ -221,5 +228,6 @@ export async function discoverCustomEndpointModels(options: DiscoveryOptions): P
       clearTimeout(timer);
     }
   }
-  throw new Error(`Custom endpoint model discovery failed (${errors.join('; ')})`);
+  if (errors.length) throw new Error(`Custom endpoint model discovery failed (${errors.join('; ')})`);
+  return [];
 }

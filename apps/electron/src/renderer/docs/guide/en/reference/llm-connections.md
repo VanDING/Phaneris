@@ -15,11 +15,11 @@ account** it authenticates as:
   Ollama, and others). The app knows the endpoints, the model catalogue, and the
   brand mark for each.
 - **Your own endpoint** — any OpenAI-compatible or Anthropic-compatible API. You
-  supply the base URL, the key, and the model ids. See
+  supply the base URL and the key. See
   [Custom endpoints](phaneris://docs/reference/custom-endpoint).
 
 A connection that names a provider gets its model list from that provider's
-catalogue; a custom endpoint gets the list you give it. Nothing is inferred about
+catalogue. A custom endpoint can advertise its models or use IDs you enter. Nothing is inferred about
 an unknown endpoint — an unrecognised brand shows a neutral mark, and a model it
 does not know is not assumed to support anything.
 

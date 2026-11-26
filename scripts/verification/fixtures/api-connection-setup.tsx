@@ -54,7 +54,11 @@ function Fixture() {
   const theme = useTheme()
   const [connections, setConnections] = React.useState<LlmConnectionWithStatus[]>([])
   const refresh = async () => setConnections(await rpc('snapshot'))
-  const onboarding = useOnboarding({ onComplete: () => onboarding.reset(), onConfigSaved: () => { void refresh() }, existingSlugs: new Set(connections.map(c => c.slug)) })
+  const editingSlug = params.get('editConnection')
+  const editing = connections.find(conn => conn.slug === editingSlug)
+  const onboarding = useOnboarding({ editingSlug, initialStep: editingSlug ? 'credentials' : undefined,
+    initialApiSetupMethod: editingSlug ? 'pi_api_key' : undefined,
+    onComplete: () => onboarding.reset(), onConfigSaved: () => { void refresh() }, existingSlugs: new Set(connections.map(c => c.slug)) })
   React.useEffect(() => { void refresh() }, [])
   const initialValues = React.useMemo(() => params.get('edit') ? {
     apiKey: 'stored-key', activePreset: 'kimi-coding', connectionDefaultModel: 'pi/kimi-main',
@@ -79,7 +83,10 @@ function Fixture() {
       <ConnectionIcon connection={connection as LlmConnectionWithStatus} size={24} />{connection.name}
     </div>)}
   </div>
+  if (editingSlug && !editing) return null
   return <OnboardingWizard {...onboarding} state={onboarding.state} onContinue={onboarding.handleContinue}
+    editInitialValues={editing ? { activePreset: 'custom', baseUrl: editing.baseUrl, customApi: editing.customEndpoint?.api,
+      connectionDefaultModel: editing.defaultModel, models: editing.models?.map(model => typeof model === 'string' ? model : model.id) } : undefined}
     onBack={onboarding.handleBack} onSelectApiSetupMethod={onboarding.handleSelectApiSetupMethod}
     onSelectProvider={onboarding.handleSelectProvider} onSubmitCredential={onboarding.handleSubmitCredential}
     onFinish={onboarding.handleFinish} onSubmitLocalModel={onboarding.handleSubmitLocalModel} />

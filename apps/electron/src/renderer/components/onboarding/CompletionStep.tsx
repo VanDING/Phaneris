@@ -6,6 +6,7 @@ import { StepFormLayout } from "./primitives"
 
 interface CompletionStepProps {
   status: 'saving' | 'complete'
+  message?: string
   spaceName?: string
   onFinish: () => void
 }
@@ -19,6 +20,7 @@ interface CompletionStepProps {
  */
 export function CompletionStep({
   status,
+  message,
   spaceName,
   onFinish
 }: CompletionStepProps) {
@@ -36,12 +38,12 @@ export function CompletionStep({
           <PhanerisSymbol className="size-10 text-accent" />
         </div>
       )}
-      title={isSaving ? t("onboarding.completion.settingUp") : t("onboarding.completion.allSet")}
+      title={isSaving ? t("onboarding.completion.settingUp") : message ? t("apiSetup.connectionSaved") : t("onboarding.completion.allSet")}
       description={
         isSaving ? (
           t("onboarding.completion.savingConfig")
         ) : (
-          t("onboarding.completion.startChat")
+          message ?? t("onboarding.completion.startChat")
         )
       }
       actions={

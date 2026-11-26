@@ -5,9 +5,9 @@
 | 字段 | 说明 |
 | --- | --- |
 | Base URL | 例如 `https://api.example.com/v1` |
-| 协议 | 如 `openai-completions` 或 `anthropic-messages`，以当前连接表单支持项为准 |
+| 协议 | 默认使用 OpenAI 兼容协议。使用 Messages 接口时，选择 Anthropic 兼容协议。 |
 | API Key | 按服务要求配置；无认证本地服务可选相应方式 |
-| 模型 id | 必须是端点真实接受的标识 |
+| 模型 ID | 选填。添加时自动读取目录并选择聊天模型。端点不支持列出模型或目录为空时也能保存，聊天前再编辑连接获取目录或填写模型 ID。 |
 
 OpenAI 兼容协议不代表背后的模型属于 OpenAI；协议、服务地址、品牌与模型能力分别管理。
 

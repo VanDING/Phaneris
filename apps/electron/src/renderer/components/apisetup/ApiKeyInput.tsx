@@ -337,10 +337,10 @@ export function ApiKeyInput({
         ? effectiveBaseUrl : '',
       brandId: activePreset,
       connectionDefaultModel: activePreset === 'custom' && parsedModels.length
-        ? parsedModels[0] : sameConnection ? initialValues?.connectionDefaultModel : undefined,
+        ? parsedModels[0] : sameConnection ? initialValues?.connectionDefaultModel || undefined : undefined,
       utilityModel: sameConnection ? initialValues?.utilityModel : undefined,
       models: activePreset === 'custom' && parsedModels.length
-        ? parsedModels : sameConnection ? initialValues?.models : undefined,
+        ? parsedModels : sameConnection && initialValues?.models?.length ? initialValues.models : undefined,
       piAuthProvider: resolvedPiAuthProvider,
       modelSelectionMode: isPiApiKeyFlow ? 'automaticallySyncedFromProvider' : undefined,
       customEndpoint,

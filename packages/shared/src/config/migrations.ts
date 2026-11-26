@@ -167,7 +167,9 @@ function backfillAllConnectionModels(config: StoredConfig): boolean {
 
       if (mode === 'automaticallySyncedFromProvider') {
         const currentIds = normalizeModelIds(connection.models);
-        if (providerDefaultModelIds.length > 0 && !modelSetEquals(currentIds, providerDefaultModelIds)) {
+        // DeepSeek's authenticated catalog can be a subset of the bundled SDK.
+        const liveSubset = connection.piAuthProvider === 'deepseek' && currentIds.every(id => providerDefaultModelIds.includes(id));
+        if (!liveSubset && providerDefaultModelIds.length > 0 && !modelSetEquals(currentIds, providerDefaultModelIds)) {
           connection.models = defaultModels;
           changed = true;
         }

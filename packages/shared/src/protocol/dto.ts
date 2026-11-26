@@ -754,7 +754,8 @@ export interface TestLlmConnectionResult {
   success: boolean
   error?: string
   errorCode?: 'model_discovery_failed'
-  /** Models discovered before validation, so setup saves the model actually tested. */
+  notice?: 'no_models' | 'billing_required'
+  /** Account or endpoint catalog. An empty list means discovery found no chat models. */
   models?: string[]
   defaultModel?: string
 }

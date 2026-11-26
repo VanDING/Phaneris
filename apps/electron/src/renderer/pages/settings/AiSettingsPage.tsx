@@ -183,7 +183,8 @@ function ConnectionRow({ connection, usedForImages, isLastConnection, onRenameCl
   }, [])
 
   const imageUnderstanding = connectionImageUnderstanding(connection)
-  const capabilities = [t("settings.ai.capabilityChat"),
+  const needsChatModel = connection.providerType === 'pi_compat' && !connection.defaultModel && !connection.models?.length
+  const capabilities = [needsChatModel ? t("apiSetup.noChatModels") : t("settings.ai.capabilityChat"),
     imageUnderstanding === 'all' ? t("settings.ai.capabilityImageInput") : imageUnderstanding === 'some' ? t("settings.ai.capabilityImageInputSome") : null,
     (connection.providerType === 'pi_compat' ? usedForImages : supportsNativeImageGeneration(connection)) ? t("settings.ai.capabilityImageGeneration") : null,
   ].filter(Boolean)

@@ -86,6 +86,9 @@ export function createBackendFromResolvedContext(args: {
   providerOptions?: BackendProviderOptions;
 }): AgentBackend {
   const { context, coreConfig, hostRuntime, providerOptions } = args;
+  if (context.connection?.providerType === 'pi_compat' && !context.connection.defaultModel && !context.connection.models?.length) {
+    throw new Error('This endpoint has no configured chat model. Edit the connection in AI settings to discover or enter a model.');
+  }
   const resolvedPaths = resolveBackendRuntimePaths(hostRuntime);
 
   const buildArgs = {

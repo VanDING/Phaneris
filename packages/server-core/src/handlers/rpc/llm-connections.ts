@@ -254,10 +254,9 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       }
 
       // Custom endpoints may expose OpenAI/Anthropic/Ollama model-list APIs.
-      // Discover before persistence so a new connection is never saved in an
-      // unusable model-less state. Manual model IDs remain the fallback for
-      // endpoints that intentionally do not implement listing.
-      if (isCompatProvider(pendingConnection.providerType) && !pendingConnection.defaultModel) {
+      // Direct setup callers may omit discovery. An explicit list (including
+      // an empty one) is the wizard's discovery result or the user's choice.
+      if (isCompatProvider(pendingConnection.providerType) && !pendingConnection.defaultModel && setup.models == null) {
         const isMaskedCredential = isMaskedApiKey(setup.credential)
         const apiKey = setup.credential && !isMaskedCredential
           ? setup.credential
@@ -278,9 +277,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
             updates.modelSelectionMode = 'automaticallySyncedFromProvider'
           }
         } catch (error) {
-          deps.platform.logger?.warn(
-            `Custom endpoint model discovery failed for ${setup.slug}: ${error instanceof Error ? error.message : error}`,
-          )
+          return { success: false, error: parseTestConnectionError(error instanceof Error ? error.message : String(error)) }
         }
       }
 
@@ -315,13 +312,6 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         if (validation.resolvedDefaultModel) {
           pendingConnection.defaultModel = validation.resolvedDefaultModel
           updates.defaultModel = validation.resolvedDefaultModel
-        }
-      }
-
-      if (isCompatProvider(pendingConnection.providerType) && !pendingConnection.defaultModel) {
-        return {
-          success: false,
-          error: 'This endpoint does not expose a model list. Enter at least one model ID manually.',
         }
       }
 
@@ -377,7 +367,8 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       // Awaited so the model selector shows real available models immediately.
       const pendingModels = Array.isArray(pendingConnection.models) ? pendingConnection.models : []
       const isAutoSynced = pendingConnection.modelSelectionMode === 'automaticallySyncedFromProvider'
-      if (!pendingModels.length || isAutoSynced) {
+      const emptyCustomCatalog = isCompatProvider(pendingConnection.providerType) && !pendingModels.length
+      if (!emptyCustomCatalog && (!pendingModels.length || isAutoSynced)) {
         try {
           await getModelRefreshService().refreshNow(setup.slug)
         } catch (err) {
@@ -401,8 +392,8 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
     }
   })
 
-  // Unified connection test — uses the agent factory to spawn a real agent subprocess
-  // and validate credentials via runMiniCompletion(). Same code path as actual chat.
+  // Prefer catalog discovery for automatic setup. Explicit manual models and
+  // providers without a credential-aware catalog retain the runtime probe.
   server.handle(RPC_CHANNELS.settings.TEST_LLM_CONNECTION_SETUP, async (_ctx, params: import('@phaneris/shared/protocol').TestLlmConnectionParams): Promise<import('@phaneris/shared/protocol').TestLlmConnectionResult> => {
     const { provider, apiKey, baseUrl, model, piAuthProvider, customEndpoint, connectionSlug } = params
     const allowEmptyApiKey = !setupTestRequiresApiKey(baseUrl)
@@ -433,11 +424,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
 
     const startedAt = Date.now()
     try {
-      // Discover custom endpoints before sending a completion. Using a native
-      // provider's fallback here made an optional model field effectively required.
-      let testModel = model
-      let models: string[] | undefined
-      if (!testModel && hint.providerType === 'pi_compat') {
+      if ((!model && hint.providerType === 'pi_compat') || (hint.providerType === 'pi' && piAuthProvider === 'deepseek')) {
         const discovered = await fetchBackendModels({
           connection: {
             slug: '__setup-discovery',
@@ -451,11 +438,12 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
           hostRuntime: buildBackendHostRuntimeContext(deps.platform),
           timeoutMs: 15000,
         })
-        models = discovered.models.map(model => model.id)
-        testModel = discovered.serverDefault ?? models[0]
-        if (!testModel) return { success: false, errorCode: 'model_discovery_failed', error: 'This endpoint returned no models. Check its model-list API or expand the optional manual model configuration.' }
+        const models = discovered.models.map(entry => entry.id)
+        const preferred = model ?? (hint.providerType === 'pi' ? getDefaultModelForConnection('pi', piAuthProvider) : undefined)
+        const defaultModel = preferred && models.includes(preferred) ? preferred : discovered.serverDefault ?? models[0]
+        return { success: true, models, defaultModel, ...(!defaultModel ? { notice: 'no_models' as const } : {}) }
       }
-      testModel ??= getDefaultModelForConnection(provider, piAuthProvider)
+      const testModel = model ?? getDefaultModelForConnection(provider, piAuthProvider)
       const agentProvider: AgentProvider = 'pi'
       const result = await testBackendConnection({
         provider: agentProvider,
@@ -470,18 +458,22 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       const elapsed = Date.now() - startedAt
 
       if (!result.success) {
+        // A payment refusal is a setup warning. The provider still enforces
+        // billing when the user sends a message. Match the HTTP status itself.
+        if (/^402(?:\s|:|$)/.test(result.error?.trim() ?? '')) {
+          return { success: true, defaultModel: testModel, notice: 'billing_required' }
+        }
         deps.platform.logger?.info(`[testLlmConnectionSetup] Elapsed: ${elapsed}ms, success=false`)
         deps.platform.logger?.info(`[testLlmConnectionSetup] Raw error: ${(result.error || '').slice(0, 1000)}`)
         return { success: false, error: parseTestConnectionError(result.error || 'Unknown error') }
       }
       deps.platform.logger?.info(`[testLlmConnectionSetup] Elapsed: ${elapsed}ms, success=true`)
-      return { success: true, defaultModel: testModel, models }
+      return { success: true, defaultModel: testModel }
     } catch (error) {
       const elapsed = Date.now() - startedAt
       const msg = error instanceof Error ? error.message : String(error)
       deps.platform.logger?.info(`[testLlmConnectionSetup] Elapsed: ${elapsed}ms, threw: ${msg.slice(0, 1000)}`)
-      const discoveryUnavailable = !model && hint.providerType === 'pi_compat'
-        && /model discovery|returned no models/i.test(msg) && !/HTTP (401|403)|fetch failed/i.test(msg)
+      const discoveryUnavailable = !model && hint.providerType === 'pi_compat' && msg.includes('invalid model list')
       return { success: false, error: parseTestConnectionError(msg), ...(discoveryUnavailable ? { errorCode: 'model_discovery_failed' as const } : {}) }
     }
   })

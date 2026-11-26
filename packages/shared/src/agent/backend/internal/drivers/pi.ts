@@ -324,7 +324,20 @@ export const piDriver: ProviderDriver = {
       }
 
       const models = [...merged.values()];
-      if (models.length === 0) throw new Error('Custom endpoint returned no models');
+      return { models };
+    }
+
+    // DeepSeek authenticates GET /models even when the account has no credit.
+    // Keep native SDK capabilities and IDs for models this key can actually see.
+    if (connection.piAuthProvider === 'deepseek' && credentials.apiKey) {
+      const baseUrl = connection.baseUrl || getPiProviderBaseUrl('deepseek');
+      if (!baseUrl) throw new Error('DeepSeek API endpoint unavailable');
+      const listed = await discoverCustomEndpointModels({
+        baseUrl, api: 'openai-completions', apiKey: credentials.apiKey, timeoutMs,
+      });
+      const ids = new Set(listed.map(model => `pi/${model.id}`));
+      const models = getPiModelsForAuthProvider('deepseek').filter(model => ids.has(model.id));
+      if (!models.length) throw new Error('DeepSeek returned no supported chat models');
       return { models };
     }
 
