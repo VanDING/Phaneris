@@ -31,7 +31,6 @@ export {
   generateMessageId,
   findMessageByTurnId,
   findStreamingMessage,
-  findAssistantMessage,
   findToolMessage,
   updateMessageAt,
   appendMessage,

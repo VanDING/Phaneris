@@ -39,41 +39,9 @@ export function findStreamingMessage(
   messages: Message[],
   turnId?: string
 ): number {
-  if (turnId) {
-    const index = messages.findIndex(m =>
-      m.role === 'assistant' && m.turnId === turnId && m.isStreaming
-    )
-    if (index !== -1) return index
-  }
-  // Fallback: find last streaming assistant message
-  for (let i = messages.length - 1; i >= 0; i--) {
-    if (messages[i].role === 'assistant' && messages[i].isStreaming) {
-      return i
-    }
-  }
-  return -1
-}
-
-/**
- * Find assistant message by turnId (streaming or not)
- */
-export function findAssistantMessage(
-  messages: Message[],
-  turnId?: string
-): number {
-  if (turnId) {
-    const index = messages.findIndex(m =>
-      m.role === 'assistant' && m.turnId === turnId
-    )
-    if (index !== -1) return index
-  }
-  // Fallback: find last streaming assistant message
-  for (let i = messages.length - 1; i >= 0; i--) {
-    if (messages[i].role === 'assistant' && messages[i].isStreaming) {
-      return i
-    }
-  }
-  return -1
+  return messages.findLastIndex(message =>
+    message.role === 'assistant' && message.isStreaming && (!turnId || message.turnId === turnId)
+  )
 }
 
 /**

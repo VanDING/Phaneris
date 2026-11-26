@@ -21,6 +21,6 @@ export function handleThinkingDelta(state: SessionState, event: ThinkingDeltaEve
   const session = index < 0 ? appendMessage(state.session, message, false) : updateMessageAt(state.session, index, message)
   if (index >= 0 && position >= 0) recordMessageTextUpdate(state.session.messages, session.messages, index)
   return { session,
-    streaming: { ...state.streaming, content: state.streaming?.content ?? '', turnId: event.turnId,
+    streaming: { content: message.content, turnId: message.turnId,
       messageIndex: index < 0 ? state.session.messages.length : index, messageId: message.id } }
 }

@@ -10,7 +10,6 @@ import { recordMessageTextUpdate } from '@phaneris/core/utils'
 import type { Message } from '../../../shared/types'
 import {
   findStreamingMessage,
-  findAssistantMessage,
   updateMessageAt,
   appendMessage,
   generateMessageId
@@ -43,18 +42,6 @@ export function handleTextDelta(
   // lifecycle event can clear the backoff indicator.
   const { session, streaming } = state
 
-  // Accumulate in streaming state
-  const newStreaming: StreamingState = streaming
-    ? {
-        ...streaming,
-        content: streaming.content + event.delta,
-        turnId: event.turnId ?? streaming.turnId
-      }
-    : {
-        content: event.delta,
-        turnId: event.turnId
-      }
-
   // Find existing streaming message by turnId
   const cachedIndex = streaming?.messageIndex
   const cachedMessage = cachedIndex === undefined ? undefined : session.messages[cachedIndex]
@@ -64,35 +51,35 @@ export function handleTextDelta(
     ? cachedIndex!
     : findStreamingMessage(session.messages, event.turnId)
 
-  if (streamingIndex !== -1) {
-    // Message exists - update its content
-    const currentMsg = session.messages[streamingIndex]
-    newStreaming.messageIndex = streamingIndex
-    newStreaming.messageId = currentMsg.id
-    const updatedSession = updateMessageAt(session, streamingIndex, {
-      content: currentMsg.content + event.delta,
-    })
+  const currentMessage = session.messages[streamingIndex]
+  const nextStream = {
+    content: (currentMessage?.content ?? '') + event.delta,
+    turnId: event.turnId ?? currentMessage?.turnId,
+    messageId: currentMessage?.id ?? generateMessageId(),
+    messageIndex: currentMessage ? streamingIndex : session.messages.length,
+  } satisfies StreamingState
+
+  if (currentMessage) {
+    const updatedSession = updateMessageAt(session, streamingIndex, { content: nextStream.content })
     recordMessageTextUpdate(session.messages, updatedSession.messages, streamingIndex)
-    return { session: updatedSession, streaming: newStreaming }
+    return { session: updatedSession, streaming: nextStream }
   }
 
   // No streaming message found - create new one
   // Don't update lastMessageAt for streaming messages (they're intermediate)
   const newMessage: Message = {
-    id: generateMessageId(),
+    id: nextStream.messageId,
     role: 'assistant',
-    content: event.delta,
+    content: nextStream.content,
     timestamp: Date.now(),
     isStreaming: true,
     isPending: true,
     turnId: event.turnId,
   }
 
-  newStreaming.messageIndex = session.messages.length
-  newStreaming.messageId = newMessage.id
   return {
     session: appendMessage(session, newMessage, false),
-    streaming: newStreaming,
+    streaming: nextStream,
   }
 }
 
@@ -101,7 +88,7 @@ export function handleTextDelta(
  *
  * Sets isStreaming: false, isPending: false.
  * If message not found, CREATES it (fixes race condition bug).
- * Uses complete text from SDK (event.text), not accumulated content.
+ * The SDK text wins over partial text from the same message.
  */
 export function handleTextComplete(
   state: SessionState,
@@ -109,30 +96,22 @@ export function handleTextComplete(
 ): SessionState {
   const { session, streaming } = state
 
-  // Find message by turnId (try streaming first, then any assistant)
-  let msgIndex = findStreamingMessage(session.messages, event.turnId)
-  if (msgIndex === -1) {
-    msgIndex = findAssistantMessage(session.messages, event.turnId)
-  }
-
-  if (msgIndex !== -1) {
-    const existingMsg = session.messages[msgIndex]
-
-    // Don't overwrite a completed intermediate message with another intermediate —
-    // each thinking block (e.g. Codex reasoning between tool calls) should be distinct
-    if (!existingMsg.isStreaming && existingMsg.isIntermediate && event.isIntermediate) {
-      msgIndex = -1
-    }
-  }
+  // SDK turn IDs can repeat after the agent restarts. A completed message
+  // may only be updated by an event with its authoritative message ID.
+  const committedIndex = event.messageId
+    ? session.messages.findLastIndex(message => message.role === 'assistant' && message.id === event.messageId)
+    : -1
+  const msgIndex = committedIndex === -1 ? findStreamingMessage(session.messages, event.turnId) : committedIndex
+  const existingMessage = session.messages[msgIndex]
+  const resolvedContent = event.text || existingMessage?.content || ''
+  const completesStream = (existingMessage && streaming?.messageId === existingMessage.id)
+    || (committedIndex === -1 && streaming?.turnId === event.turnId)
+  const pendingStream = completesStream ? null : streaming
 
   if (msgIndex !== -1) {
     // Update existing message with final content
     // Only update lastMessageAt for final (non-intermediate) messages
     const shouldUpdateTimestamp = !event.isIntermediate
-    const existingMsg = session.messages[msgIndex]
-    // Fallback chain: SDK event text → accumulated streaming content → existing message content.
-    // Guards against SDK quirks or race conditions where event.text arrives empty.
-    const resolvedContent = event.text || streaming?.content || existingMsg?.content || ''
     const updatedSession = updateMessageAt(session, msgIndex, {
       // Replace temporary renderer-generated ID with authoritative main-process ID
       // so branchFromMessageId always resolves against persisted session.jsonl.
@@ -156,7 +135,7 @@ export function handleTextComplete(
       durableOperationId: event.durableOperationId,
       durableSeq: event.durableSeq,
     }, shouldUpdateTimestamp)
-    return { session: updatedSession, streaming: null }
+    return { session: updatedSession, streaming: pendingStream }
   }
 
   // Message not found - CREATE IT
@@ -165,7 +144,7 @@ export function handleTextComplete(
   const newMessage: Message = {
     id: event.messageId ?? generateMessageId(),
     role: 'assistant',
-    content: event.text || streaming?.content || '',
+    content: resolvedContent,
     timestamp: event.timestamp ?? Date.now(),
     isStreaming: false,
     isPending: false,
@@ -187,6 +166,6 @@ export function handleTextComplete(
 
   return {
     session: appendMessage(session, newMessage, shouldUpdateTimestamp),
-    streaming: null,
+    streaming: pendingStream,
   }
 }
