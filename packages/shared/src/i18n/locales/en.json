@@ -1274,6 +1274,7 @@
   "residentAssistant.summary.confirmTerminateAction": "Confirm termination",
   "residentAssistant.summary.filesHeading": "Outputs",
   "residentAssistant.summary.keepTask": "Keep task",
+  "residentAssistant.summary.learnedMethod": "Selected method {{name}} (v{{revision}}) · {{reason}}",
   "residentAssistant.summary.noOutputs": "No outputs yet",
   "residentAssistant.summary.openWorker": "Open worker session",
   "residentAssistant.summary.pauseQueue": "Pause queueing",

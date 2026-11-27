@@ -1,4 +1,4 @@
-import { isAbsolute } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { accessSync, constants, statSync } from 'node:fs'
 import { createHash, createHmac } from 'node:crypto'
 import { canonicalJson } from '@phaneris/shared/durable-runtime/identity'
@@ -8,7 +8,7 @@ import { getLlmConnection, getDefaultThinkingLevel } from '@phaneris/shared/conf
 import { getModelById } from '@phaneris/shared/config/models'
 import { loadWorkspaceConfig } from '@phaneris/shared/workspaces'
 import { loadProjectById } from '@phaneris/shared/projects'
-import { loadSkillBySlug } from '@phaneris/shared/skills'
+import { loadSkillBySlug, managedMethodSlug, methodProjectDirectory } from '@phaneris/shared/skills'
 import { loadPluginByName } from '@phaneris/shared/plugins'
 import { getSourcesBySlugs, isSourceUsable } from '@phaneris/shared/sources'
 import { clampPermissionMode, type PermissionMode } from '@phaneris/shared/agent/mode-types'
@@ -18,7 +18,7 @@ import type { WorkerConfig, EffectiveWorkerConfig } from '@phaneris/session-tool
 export function resolveWorkerConfig(
   workspace: { rootPath: string }, requested: WorkerConfig,
   parent: { llmConnection?: string; model?: string; thinkingLevel?: EffectiveWorkerConfig['thinkingLevel']; permissionMode: PermissionMode; projectId?: string },
-  capabilityKey: Uint8Array,
+  capabilityKey: Uint8Array, learnedPaths: ReadonlyMap<string, string> = new Map(),
 ): SessionDelegationPlan {
   const defaults = loadWorkspaceConfig(workspace.rootPath)?.defaults
   if (requested.llmConnection && !getLlmConnection(requested.llmConnection)) throw new Error('Worker connection not found')
@@ -60,7 +60,11 @@ export function resolveWorkerConfig(
   const sources = new Set(requested.enabledSourceSlugs ?? [])
   const selectedSkills = []
   for (const slug of skillSlugs) {
-    const skill = loadSkillBySlug(workspace.rootPath, slug, workingDirectory === 'none' ? undefined : workingDirectory)
+    const bound = requested.learnedMethods?.some(ref=>slug==='learned-'+ref.id+'-r'+ref.revision)
+    const directory = bound && projectId ? methodProjectDirectory(workspace.rootPath,projectId) : workingDirectory === 'none' ? undefined : workingDirectory
+    const skill = loadSkillBySlug(workspace.rootPath, slug, directory)
+    if (bound && skill && managedMethodSlug.test(slug) && join(skill.path,'SKILL.md') !== learnedPaths.get(slug))
+      throw new Error('Learning method resolved to a different skill resource')
     if (!skill) throw new Error(`Worker skill not found: ${slug}`)
     selectedSkills.push({ slug, metadata: skill.metadata, content: skill.content, path: skill.path, source: skill.source })
     for (const dependency of skill.metadata.requiredSources ?? []) sources.add(dependency)
@@ -88,6 +92,7 @@ export function resolveWorkerConfig(
   }
   const config: EffectiveWorkerConfig = { llmConnection: connection.slug, model: modelId, thinkingLevel, permissionMode,
     systemPromptPreset: requested.systemPromptPreset ?? 'default',
+    ...(requested.learnedMethods?.length ? { learnedMethods:requested.learnedMethods } : {}),
     enabledSourceSlugs: [...sources], skillSlugs, activePlugin: requested.activePlugin ?? null,
     projectId: project?.config.id, workingDirectory, contextPolicy: requested.contextPolicy ?? 'compact', labels: requested.labels ?? [] }
   // The service owns the key; resolving configuration only reads resources.

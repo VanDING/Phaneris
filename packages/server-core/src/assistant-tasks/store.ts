@@ -11,7 +11,17 @@ import { countStages, projectTask } from './stage'
 import type { ApprovalInput, ApprovalRecord, MandateInput, MandateRecord } from './authority'
 import { openSqliteDatabase, type SqliteDatabase } from '../runtime/sqlite'
 
-const SCHEMA_VERSION = 3
+import { readAssistantMemoryPolicy } from '@phaneris/shared/workspaces'
+
+export interface TaskLearningEvent {
+  id: string
+  taskId: string
+  sessionId: string | null
+  messageId: string
+  definitionVersion: number
+  kind: 'correction' | 'review'
+}
+const SCHEMA_VERSION = 5
 
 /**
  * The single writer of delegation definitions in a workspace.
@@ -78,7 +88,43 @@ export class AssistantTaskStore {
       CREATE INDEX IF NOT EXISTS tasks_goal ON tasks(goal_id);
       PRAGMA user_version=3;
       COMMIT;`)
+    if (current < 4) this.db.exec(`BEGIN IMMEDIATE;
+      CREATE TABLE learning_events (id TEXT PRIMARY KEY, body TEXT NOT NULL, next_at INTEGER NOT NULL);
+      CREATE INDEX learning_events_pending ON learning_events(next_at);
+      PRAGMA user_version=4;
+      COMMIT;`)
+    if (current < 5) this.db.exec(`BEGIN IMMEDIATE;
+      ALTER TABLE learning_events ADD COLUMN failures INTEGER NOT NULL DEFAULT 0;
+      PRAGMA user_version=5;
+      COMMIT;`)
   }
+
+  private recordLearningEvent(event: TaskLearningEvent): void {
+    if (readAssistantMemoryPolicy(this.workspace).learning === 'automatic')
+      this.db.prepare('INSERT INTO learning_events(id,body,next_at) VALUES(?,?,?)').run(event.id, JSON.stringify(event), Date.now())
+  }
+
+  nextLearningEventAt(): number | undefined {
+    const row = this.db.prepare('SELECT MIN(next_at) AS due FROM learning_events WHERE failures<3').get() as {due: number | null}
+    return row.due ?? undefined
+  }
+
+  pendingLearningEvents(): TaskLearningEvent[] {
+    const rows = this.db.prepare('SELECT body FROM learning_events WHERE failures<3 AND next_at<=? ORDER BY next_at,rowid LIMIT 32').all(Date.now()) as {body: string}[]
+    return rows.map(row => JSON.parse(row.body) as TaskLearningEvent)
+  }
+
+  settleLearningEvent(id: string, retry = false): void {
+    if (retry) this.db.prepare('UPDATE learning_events SET failures=failures+1, next_at=? WHERE id=?').run(Date.now() + 60000, id)
+    else this.db.prepare('DELETE FROM learning_events WHERE id=?').run(id)
+  }
+
+  verificationForAssignment(id: string): VerificationView | undefined {
+    const row = this.db.prepare("SELECT body FROM verifications WHERE json_extract(body,'$.assignmentId')=? ORDER BY rowid DESC LIMIT 1").get(id) as { body: string } | undefined
+    return row ? JSON.parse(row.body) as VerificationView : undefined
+  }
+
+  verification(id: string): VerificationView | undefined { return this.body<VerificationView>('verifications', id) }
 
   close(): void { this.db.close() }
 
@@ -250,6 +296,8 @@ export class AssistantTaskStore {
       const change: ChangeView = { id: `chg-${randomUUID()}`, taskId: task.id, requestId: input.requestId, inputMessageId,
         reason: input.reason, items, dependencies, producedVersion: version, createdAt: now }
       this.db.prepare('INSERT INTO changes (id, task_id, request_id, body) VALUES (?, ?, ?, ?)').run(change.id, change.taskId, change.requestId, JSON.stringify(change))
+      if (inputMessageId && items.some(item => item.action !== 'kept'))
+        this.recordLearningEvent({ id: change.id, kind: 'correction', taskId: task.id, definitionVersion: version, sessionId: null, messageId: inputMessageId })
       const projection = this.assertProjection(task.id)
       this.db.prepare('INSERT INTO requests (request_id, kind, result, input_message_id, intent_key) VALUES (?, ?, ?, ?, ?)')
         .run(input.requestId, 'amend', JSON.stringify(projection), inputMessageId ?? null, input.taskId)
@@ -326,6 +374,8 @@ export class AssistantTaskStore {
       const record: VerificationView = { id: `ver-${randomUUID()}`, taskId: input.taskId, definitionVersion, assignmentId, result,
         verdict: input.verdict, results: input.results ?? [], reason: input.reason, createdAt: Date.now() }
       this.db.prepare('INSERT INTO verifications (id, task_id, body) VALUES (?, ?, ?)').run(record.id, record.taskId, JSON.stringify(record))
+      if (result && record.results.some(item => item.evidence?.trim()))
+        this.recordLearningEvent({ id: record.id, kind: 'review', taskId: input.taskId, definitionVersion, ...result.source })
       const projection = this.assertProjection(input.taskId)
       this.db.prepare('INSERT INTO requests (request_id, kind, result, input_message_id) VALUES (?, ?, ?, NULL)').run(input.requestId, 'verify', JSON.stringify(projection))
       return projection

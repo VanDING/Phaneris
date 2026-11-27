@@ -24,6 +24,7 @@ export interface SessionScopedToolCallbacks {
   assistantHistorySearchFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantHistorySearch'];
   assistantMemoryUpdateFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantMemoryUpdate'];
   assistantMemoryInspectFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantMemoryInspect'];
+  assistantMethodFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantMethod'];
   assistantScenarioCaptureFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantScenarioCapture'];
   assistantScenarioSearchFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantScenarioSearch'];
   assistantMemoryMaintenanceFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantMemoryMaintenance'];

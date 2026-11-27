@@ -15,6 +15,7 @@ import type { ModelContextPolicy } from '../runtime-adapters/pi-driver'
 import { AssistantContextStore } from './context-store'
 import { AssistantMemoryStore } from './memory-store'
 import { AssistantDelegation, type DelegationHost } from './delegation'
+import { mandateInForce } from '../assistant-tasks/authority'
 import { AssistantTaskService, type TaskServiceHost } from '../assistant-tasks/service'
 import { assignmentStateOf, workerCompletionEvidence } from '../assistant-tasks/dispatch'
 import { resolveWorkerConfig } from './worker-config'
@@ -99,7 +100,7 @@ export class ResidentAssistantService {
   private closed = false
   private keyInitialized = false
   private readonly releaseWriter: () => void
-  constructor(readonly workspace: { id: string; rootPath: string }, private readonly verifyObservation?: ObservationVerifier, private readonly runtimeEvidence?: DurableRuntime['evidence']) {
+  constructor(readonly workspace: { id: string; rootPath: string }, private readonly verifyObservation?: ObservationVerifier, private readonly runtimeEvidence?: DurableRuntime['evidence'], private readonly queries?: DurableRuntime['queries']) {
     const release = acquireAssistantWriter(workspace.rootPath)
     try { migrateAssistantStorage(workspace); initializeAssistantMemoryPolicy(workspace); this.releaseWriter = release }
     catch (error) { release(); throw error }
@@ -113,14 +114,22 @@ export class ResidentAssistantService {
   }
 
   private assertOpen(): void { if (this.closed) throw new Error('Resident service is closed') }
-  get memory(): AssistantMemoryStore { this.assertOpen(); return this.memoryStore ??= new AssistantMemoryStore(this.workspace, this.verifyObservation) }
+  get memory(): AssistantMemoryStore {
+    this.assertOpen()
+    return this.memoryStore ??= new AssistantMemoryStore(this.workspace, this.verifyObservation, (id, target) =>
+      !!mandateInForce(this.taskStore?.store.mandates().filter(m => m.id === id && m.scope === 'standing') ?? [], 'write', target, Date.now()))
+  }
   /**
    * Workspace delegation store. The Host owns readiness facts and panel
    * notification; definitions, versions and receipts live here.
    */
   tasks(host: TaskServiceHost): AssistantTaskService {
     this.assertOpen()
-    return this.taskStore ??= new AssistantTaskService(this.workspace, host)
+    if (!this.taskStore) {
+      this.taskStore = new AssistantTaskService(this.workspace, host)
+      this.memoryStore?.methods.recover()
+    }
+    return this.taskStore
   }
   context(sessionId: string): AssistantContextStore {
     this.assertOpen()
@@ -145,6 +154,7 @@ export class ResidentAssistantService {
     } })
   }
   async dispatch(sessionId: string, messages: readonly Message[], request: AssistantDispatch, originMessageId?: string): Promise<AssistantWork> {
+    if (request.config.learnedMethods?.length && !request.taskBinding) throw new Error('A learned method requires a versioned Task assignment')
     const identityRequest = request, prior = await this.delegation!.existingDispatch(sessionId, request)
     if (prior) return prior
     const continuation = request.continuationOf ? await this.delegation!.continuation(request.continuationOf, sessionId) : undefined
@@ -169,7 +179,9 @@ export class ResidentAssistantService {
       if (request.attachmentIds?.some(id => !attachmentIds.includes(id))) throw new Error('Continuation attachments must belong to the original task materials')
       request = { ...request, context: { ...request.context, branchIds: Object.keys(input.contextBinding?.branchRevisions ?? {}) },
         attachmentIds: request.attachmentIds ?? attachmentIds,
-        config: { ...input.effectiveConfig, ...request.config, permissionMode: clampPermissionMode(request.config.permissionMode ?? input.effectiveConfig.permissionMode, input.executionPermissionCeiling ?? 'safe') },
+        config: { ...input.effectiveConfig,
+          skillSlugs: input.effectiveConfig.skillSlugs.filter(slug => !input.effectiveConfig.learnedMethods?.some(ref => slug === 'learned-' + ref.id + '-r' + ref.revision)),
+          learnedMethods: undefined, ...request.config, permissionMode: clampPermissionMode(request.config.permissionMode ?? input.effectiveConfig.permissionMode, input.executionPermissionCeiling ?? 'safe') },
         completionPolicy: input.completionPolicy, acceptanceCriteria: request.acceptanceCriteria ?? input.acceptanceCriteria }
     }
     selectedInputAttachments(origin, request.attachmentIds)
@@ -368,7 +380,7 @@ export class ResidentAssistantService {
         }
         this.memory.assertMaintenance(maintenance)
         const name = request.toolName.replace(/^mcp__session__/, '')
-        if (!['assistant_memory_maintenance', 'assistant_memory_update', 'assistant_memory_search', 'assistant_memory_inspect', 'assistant_memory_read', 'project_memory_read', 'project_memory_search', 'project_memory_append'].includes(name)) throw new Error('Background maintenance cannot perform this tool effect')
+        if (!['assistant_method', 'assistant_memory_maintenance', 'assistant_memory_update', 'assistant_memory_search', 'assistant_memory_inspect', 'assistant_memory_read', 'project_memory_read', 'project_memory_search', 'project_memory_append'].includes(name)) throw new Error('Background maintenance cannot perform this tool effect')
         this.memory.maintenance.reserve(maintenance, 'tool', request.providerToolCallId)
       },
       canRecoverTool: request => {
@@ -454,6 +466,81 @@ export class ResidentAssistantService {
         }
         work.handledEvents(eventIds, segment.runOperationId, selections)
         return { acknowledged: eventIds, reviewed: reviews.map(review => ({ delegationId: review.delegationId, outcome: review.outcome })) }
+      },
+      assistantMethodFn: async command => {
+        const methods = this.memory.methods, direct = foregroundInstruction(session), job = this.maintenanceJob(session)
+        const tasks = this.tasks(this.taskHost(session))
+        const projectId = direct?.projectScope ? direct.projectScope.projectId ?? undefined : session.projectId()
+        if (job) this.memory.assertMaintenance(job)
+        if (command.action === 'no_candidate') {
+          if (!job?.taskEvent) throw new Error('No Task extraction grant')
+          this.memory.maintenance.concludeMethod(job, command.reason)
+          return { state: 'no_candidate' }
+        }
+        if (job && command.action !== 'propose') throw new Error('Maintenance may only propose a method')
+        if (command.action === 'propose') {
+          const task = tasks.store.projection(command.taskId)
+          if (!task) throw new Error('Unknown source Task')
+          if (job && (!job.taskEvent || job.taskEvent.taskId !== task.task.id || job.taskEvent.messageId !== command.sourceMessageId))
+            throw new Error('Method proposal must match the assigned Task event')
+          const reviewId = job?.taskEvent?.kind === 'review' ? job.taskEvent.id : command.reviewId
+          const review = reviewId ? tasks.store.verification(reviewId) : task.verification
+          if (reviewId && review?.taskId !== task.task.id) throw new Error('Review belongs to another Task')
+          const sourceSession = review?.result?.source.messageId === command.sourceMessageId ? review.result.source.sessionId : session.id
+          if (job && !job.sources.some(s => s.sessionId===sourceSession && s.messageId===command.sourceMessageId))
+            throw new Error('Method source is outside the maintenance grant')
+          if (!job && !direct) throw new Error('Method proposal requires a direct input or a maintenance grant')
+          const source = this.memory.readSource({ sessionId:sourceSession,messageId:command.sourceMessageId })
+          if ((job ? job.projectId : projectId) !== source.projectId) throw new Error('Method proposal scope differs from its source')
+          const explicit = !!direct && !!command.learnRequestQuote && direct.content.includes(command.learnRequestQuote)
+          if (job && !source.content.slice(0,6000).includes(command.quote) && !(job.taskEvent?.kind === 'review' && review?.results.some(item => item.evidence?.includes(command.quote))))
+            throw new Error('Method quote exceeds the maintenance evidence grant')
+          let candidate = methods.propose(command, source, { ...task, verification: review }, explicit ? 'user_request' : 'automatic')
+          if (job) {
+            const grant = mandateInForce(tasks.store.mandates().filter(m => m.scope === 'standing'), 'write', 'learned-methods:' + (source.projectId ?? 'workspace'), Date.now())
+            if (grant && ['candidate','publishing'].includes(candidate.state)) candidate = methods.publish(candidate.id, candidate.revision, grant.id)
+            this.memory.maintenance.concludeMethod(job, candidate.id + '/' + candidate.revision)
+          }
+          return candidate
+        }
+        if (!direct) throw new Error('Method access requires the current direct user task')
+        if (command.action === 'grant_publication' || command.action === 'revoke_publication') {
+          if (!direct.content.includes(command.authorityQuote) || session.messages().some(m => m.isQueued && hasDirectUserAuthority(m.inputSource)))
+            throw new Error('Changing standing publication authority requires the current direct user instruction')
+          const target = 'learned-methods:' + (projectId ?? 'workspace')
+          const existing = mandateInForce(tasks.store.mandates().filter(m => m.scope === 'standing'), 'write', target, Date.now())
+          if (command.action === 'revoke_publication') {
+            if (existing) tasks.store.revokeMandate(existing.id, command.authorityQuote)
+            return { target, authorized: false }
+          }
+          const mandate = existing ?? tasks.store.grantMandate({
+            requestId: 'method-grant:' + direct.id, action: 'write', target, scope: 'standing', quote: command.authorityQuote
+          }, direct.id)
+          return { target, authorized: !mandate.revokedAt, mandateId: mandate.id }
+        }
+        if (command.action === 'search') {
+          if (command.projectId && command.projectId!==projectId) throw new Error('Method search is outside this project')
+          return methods.search(command.query,projectId)
+        }
+        if (command.action === 'list') return methods.list(projectId, command.state)
+        methods.assertScope(command.id, projectId)
+        if (command.action === 'publish' && !command.authorityQuote) {
+          const grant = mandateInForce(tasks.store.mandates().filter(m => m.scope === 'standing'), 'write', methods.grantTarget(command.id), Date.now())
+          if (!grant) throw new Error('Publishing requires a direct instruction or an active standing mandate')
+          return methods.publish(command.id, command.revision, grant.id)
+        }
+        if (command.action === 'inspect') return methods.inspect(command.id,id=>{
+          this.refreshTaskAssignments(tasks,{taskId:id})
+          return tasks.store.projection(id)
+        },workerId=>this.queries?.events(this.workspace.rootPath,{sessionId:workerId}) ?? [], command.revision, id => tasks.store.verificationForAssignment(id))
+        if (!command.authorityQuote || !direct.content.includes(command.authorityQuote) || session.messages().some(m=>m.isQueued && hasDirectUserAuthority(m.inputSource)))
+          throw new Error('Method management needs current direct user authority')
+        if (command.action === 'publish') {
+          const authorization = this.memory.readSource({ sessionId: session.id, messageId: direct.id })
+          if (!authorization.directUser || !authorization.content.includes(command.authorityQuote)) throw new Error('Publication authority is unavailable')
+          return methods.publish(command.id, command.revision, JSON.stringify({ sessionId: session.id, messageId: direct.id, expectedContentHash: authorization.contentHash }))
+        }
+        return methods.disable(command.id,command.revision)
       },
       assistantWorkerOptionsFn: async query => readWorkerOptions(this.workspace.rootPath, query, session.executionMode()),
       assistantDelegateFn: async (request, toolExecutionId) => {
@@ -568,7 +655,7 @@ export class ResidentAssistantService {
     return input
   }
 
-  async dispatchRecordedTask(session: Pick<ResidentSessionPort, 'id' | 'input' | 'dispatch' | 'taskChanged'>, tasks: AssistantTaskService, work: AssistantDelegation,
+  async dispatchRecordedTask(session: Pick<ResidentSessionPort, 'id' | 'input' | 'dispatch' | 'taskChanged' | 'projectId'>, tasks: AssistantTaskService, work: AssistantDelegation,
     taskId: string, request: AssistantDispatch, options?: { expectedDefinitionVersion: number; requiresReportedResult: boolean }): Promise<AssistantWork> {
     const assignmentId = `asg-${createHash('sha256').update(JSON.stringify([taskId, request.requestId])).digest('hex')}`
     await tasks.refreshReady(taskId)
@@ -589,12 +676,17 @@ export class ResidentAssistantService {
     if (existing && existing.definitionVersion !== definitionVersion) throw new Error('This dispatch request belongs to an older Task definition')
     if (definition.assignments.some(item => item.id !== assignmentId && ['admitted', 'queued', 'running', 'stopping', 'stopped'].includes(item.state)))
       throw new Error(`Task ${taskId} already has an active assignment; amend the Task instead`)
+    const selected = request.config.learnedMethods ?? []
+    for (const method of selected) this.memory.methods.assertScope(method.id, session.projectId())
+    const methods = selected.length ? this.memory.methods.validate(request.config, request.config.projectId ?? session.projectId()) : []
+    const learnedMethods = selected.map((selection, index) => ({ ...selection, name: methods[index]!.name }))
     const taskBinding = { taskId, assignmentId, definitionVersion }
     const assignment: AssignmentView = existing ?? { id: assignmentId, taskId, dispatchRequestId: request.requestId,
-      requiresReportedResult: options?.requiresReportedResult,
+      requiresReportedResult: options?.requiresReportedResult, ...(learnedMethods?.length ? {learnedMethods} : {}),
       definitionVersion, requirementIds: definition.activeRequirements.map(requirement => requirement.id),
       state: 'admitted', createdAt: Date.now(), updatedAt: Date.now() }
     tasks.store.recordAssignment(assignment)
+    if (assignment.learnedMethods?.length) this.memory.methods.bind(assignmentId, taskId, definitionVersion, assignment.learnedMethods)
     session.taskChanged(taskId)
     const cwd = request.config.workingDirectory
     // The Assistant's session folder is private. Asking to use it as the Worker
@@ -659,6 +751,7 @@ export class ResidentAssistantService {
     const work = this.delegation
     if (!work) return
     for (const item of tasks.store.list(query).items) for (const assignment of item.assignments) {
+      if (assignment.learnedMethods?.length) this.memory.methods.bind(assignment.id, item.task.id, assignment.definitionVersion, assignment.learnedMethods)
       const receipt = work.assignmentReceipt(assignment)
       if (!receipt) continue
       let delivery = assignment.definitionDelivery
@@ -710,7 +803,9 @@ export class ResidentAssistantService {
     }
     const key = readFileSync(path)
     if (key.length !== 32) throw new Error('Worker capability version key is invalid; pending work requires review')
-    return resolveWorkerConfig(this.workspace, requested, parent, key)
+    const learned = requested.learnedMethods?.length || requested.skillSlugs?.some(slug => /^learned-[a-f0-9]{32}-r\d+$/.test(slug))
+      ? this.memory.methods.validate(requested, requested.projectId ?? parent.projectId) : []
+    return resolveWorkerConfig(this.workspace, requested, parent, key, new Map(learned.map(method => [method.slug, method.path])))
   }
   private maintenanceJob(session: ResidentSessionPort): MemoryMaintenanceJob | undefined {
     const input = session.input()
@@ -719,9 +814,15 @@ export class ResidentAssistantService {
     if (!job || job.id !== input.inputSource.jobId) throw new Error('Maintenance input has no active Host grant')
     return job
   }
+  private maintenanceWakeAt(): number | undefined {
+    if (readAssistantMemoryPolicy(this.workspace).learning !== 'automatic') return
+    const deadlines = [this.taskStore?.store.nextLearningEventAt(), this.memory.maintenanceStatus().nextAt].filter((n): n is number => n !== undefined)
+    return deadlines.length ? Math.min(...deadlines) : undefined
+  }
+
   schedule(deliver: () => Promise<void>, reportError: (error: unknown) => void): void {
     if (this.stopping) return
-    const maintenanceAt = readAssistantMemoryPolicy(this.workspace).learning === 'automatic' ? this.memory.maintenanceStatus().nextAt : undefined
+    const maintenanceAt = this.maintenanceWakeAt()
     const refreshAt = [...this.contexts.values()].map(context => context.pendingRefresh()?.nextAt).filter((value): value is number => value !== undefined)
     const retryAt = [this.delegation?.nextDeliveryWakeAt(), maintenanceAt, ...refreshAt].filter((value): value is number => value !== undefined).sort((a, b) => a - b)[0]
     if (!this.delegation?.pendingEvents(true).length && retryAt === undefined) return
@@ -736,7 +837,7 @@ export class ResidentAssistantService {
       void deliver().catch(reportError).finally(() => {
         // An active assistant is woken by its settlement. Only a future retry
         // deadline needs a timer; this is not a foreground/model polling loop.
-        const nextAt = !this.stopping ? [this.delegation?.nextDeliveryWakeAt(), readAssistantMemoryPolicy(this.workspace).learning === 'automatic' ? this.memory.maintenanceStatus().nextAt : undefined,
+        const nextAt = !this.stopping ? [this.delegation?.nextDeliveryWakeAt(), this.maintenanceWakeAt(),
           ...[...this.contexts.values()].map(context => context.pendingRefresh()?.nextAt)]
           .filter((value): value is number => value !== undefined).sort((a, b) => a - b)[0] : undefined
         if (nextAt !== undefined && nextAt > Date.now()) this.schedule(deliver, reportError)

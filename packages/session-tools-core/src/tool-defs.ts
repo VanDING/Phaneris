@@ -15,6 +15,7 @@ import { successResponse, errorResponse } from './response.ts';
 import { z } from 'zod';
 import { SessionHistoryQuerySchema } from './session-history-contracts.ts';
 import { AssistantContextSchema } from './resident-context-contracts.ts';
+import { MethodCommandSchema } from './method-contracts.ts';
 import { WorkerControlSchema } from './worker-control-contracts.ts';
 import type { ZodObject } from 'zod';
 import type { ToolResult } from './types.ts';
@@ -984,6 +985,10 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
       // call this tool, so narrowing here does not affect it.
       return successResponse(JSON.stringify(await ctx.assistantContext(AssistantContextSchema.parse(args.command), ctx.toolExecutionId, ctx.signal)))
     } },
+  { name: 'assistant_method', family: 'session-management', exposure: 'direct', executionMode: 'registry', safeMode: 'allow',
+    description: 'Resident Assistant only. Propose a bounded reusable method from an exact Task correction or review; search active methods when planning delegated work, inspect provenance and uses, publish or disable only on direct user authority. A proposal alone never activates a skill.',
+    inputSchema: z.object({ command: MethodCommandSchema }).strict(), handler: async (ctx, args) => ctx.assistantMethod
+      ? successResponse(JSON.stringify(await ctx.assistantMethod(args.command))) : errorResponse('Learning methods require the resident assistant') },
   { name: 'assistant_scenario_capture', family: 'session-management', exposure: 'direct', safeMode: 'allow', executionMode: 'registry',
     description: 'Capture a worthwhile historical scenario from an exact direct user goal quote, conditions, and current active decision/experience atoms. This is a derived reference set, not task status or new authorization. Preserve project ownership and conditions; do not make one for every conversation. Supply a supported durable experience assessment, stable requestId and expectedRevision for replacement. Routine learning follows workspace policy; user_request intent requires the current explicit user request. Never include secrets. The receipt does not prove continued freshness; lookup revalidates all dependencies.',
     inputSchema: z.object({ command: ScenarioCaptureSchema }).strict(), handler: (ctx, args) => handleAssistantScenarioCapture(ctx, args.command) },

@@ -1274,6 +1274,7 @@
   "residentAssistant.summary.confirmTerminateAction": "确认终止",
   "residentAssistant.summary.filesHeading": "产物",
   "residentAssistant.summary.keepTask": "保留任务",
+  "residentAssistant.summary.learnedMethod": "选用方法 {{name}}（第 {{revision}} 版） · {{reason}}",
   "residentAssistant.summary.noOutputs": "暂无产物",
   "residentAssistant.summary.openWorker": "打开执行会话",
   "residentAssistant.summary.pauseQueue": "暂停排队",

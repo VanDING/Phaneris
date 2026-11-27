@@ -124,6 +124,7 @@
     "verify:assistant-ui": "bun run scripts/verification/resident-assistant-ui-workflow.ts",
     "verify:assistant-identity": "bun run scripts/verification/resident-assistant-identity-workflow.ts",
     "verify:assistant-native": "bun run scripts/verification/resident-assistant-native-workflow.ts",
+    "verify:assistant-cross-run-learning": "bun run server:build:subprocess && bun run scripts/verification/assistant-cross-run-learning-workflow.ts",
     "verify:assistant-delegation": "bun run scripts/verification/resident-assistant-delegation-workflow.ts",
     "verify:assistant-tasks": "bun run scripts/verification/resident-assistant-tasks-workflow.ts",
     "verify:assistant-delegation-tasks": "bun run scripts/verification/assistant-task-delegation-workflow.ts",

@@ -149,6 +149,7 @@ export interface TaskResultNotificationView {
 }
 
 export interface AssignmentView {
+  learnedMethods?: Array<{ id: string; revision: number; reason: string; name?: string }>
   id: string
   taskId: string
   /** Definition version this assignment was admitted under. */

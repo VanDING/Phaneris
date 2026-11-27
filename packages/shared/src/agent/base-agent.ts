@@ -69,7 +69,8 @@ import { buildTitlePrompt, buildRegenerateTitlePrompt, validateTitle } from '../
 
 // Skill and mention extraction shared by the embedded Pi backend.
 import { parseMentions, resolveSkillMentions, resolveSourceMentions, resolveFileMentions } from '../mentions/index.ts';
-import { loadAllSkills } from '../skills/storage.ts';
+import { loadAllSkills, loadSkillBySlug } from '../skills/storage.ts';
+import { managedMethodSlug, methodProjectDirectory } from '../skills/managed-method.ts';
 
 // ============================================================
 // Mini Agent Configuration
@@ -921,7 +922,18 @@ ${formattedMessages}
   } {
     const workspaceRoot = this.config.workspace?.rootPath ?? this.workingDirectory;
     const projectRoot = this.config.session?.workingDirectory;
-    const skills = loadAllSkills(workspaceRoot, projectRoot);
+    const skills = [...loadAllSkills(workspaceRoot, projectRoot)];
+    if (this.config.session?.projectId && selectedSkillSlugs?.some(slug => managedMethodSlug.test(slug))) {
+      const directory = methodProjectDirectory(workspaceRoot, this.config.session.projectId);
+      for (const slug of selectedSkillSlugs.filter(value => managedMethodSlug.test(value))) {
+        const selected = loadSkillBySlug(workspaceRoot, slug, directory);
+        if (selected) {
+          const previous = skills.findIndex(skill => skill.slug === slug);
+          if (previous === -1) skills.push(selected);
+          else skills[previous] = selected;
+        }
+      }
+    }
     const skillSlugs = skills.map(s => s.slug);
 
     this.debug(`[extractSkillPaths] Available skills: ${skillSlugs.join(', ')}`);

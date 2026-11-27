@@ -3,6 +3,7 @@ export const EXECUTION_PROMPT_PRESETS = ['default', 'mini'] as const
 export type ExecutionPromptPreset = typeof EXECUTION_PROMPT_PRESETS[number]
 export interface SessionArtifactBaseline { artifactId: string; expectedRevision: string }
 export interface SessionExecutionConfig {
+  learnedMethods?: Array<{ id: string; revision: number; reason: string }>
   llmConnection?: string; model?: string
   systemPromptPreset?: ExecutionPromptPreset
   /** Session override, ahead of workspace/global defaults. Normal SDKs may ignore

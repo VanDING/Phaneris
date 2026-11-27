@@ -1274,6 +1274,7 @@
   "residentAssistant.summary.confirmTerminateAction": "Potwierdź zakończenie",
   "residentAssistant.summary.filesHeading": "Rezultaty",
   "residentAssistant.summary.keepTask": "Zachowaj zadanie",
+  "residentAssistant.summary.learnedMethod": "Wybrana metoda {{name}} (wersja {{revision}}) · {{reason}}",
   "residentAssistant.summary.noOutputs": "Brak wyników",
   "residentAssistant.summary.openWorker": "Otwórz sesję wykonawczą",
   "residentAssistant.summary.pauseQueue": "Wstrzymaj w kolejce",

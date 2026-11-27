@@ -1274,6 +1274,7 @@
   "residentAssistant.summary.confirmTerminateAction": "終了を確認",
   "residentAssistant.summary.filesHeading": "成果物",
   "residentAssistant.summary.keepTask": "タスクを維持",
+  "residentAssistant.summary.learnedMethod": "選択した手順 {{name}}（第 {{revision}} 版） · {{reason}}",
   "residentAssistant.summary.noOutputs": "成果物はまだありません",
   "residentAssistant.summary.openWorker": "実行セッションを開く",
   "residentAssistant.summary.pauseQueue": "待機を一時停止",

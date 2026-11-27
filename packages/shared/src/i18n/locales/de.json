@@ -1274,6 +1274,7 @@
   "residentAssistant.summary.confirmTerminateAction": "Beenden bestätigen",
   "residentAssistant.summary.filesHeading": "Ergebnisse",
   "residentAssistant.summary.keepTask": "Aufgabe behalten",
+  "residentAssistant.summary.learnedMethod": "Gewählte Methode {{name}} (Version {{revision}}) · {{reason}}",
   "residentAssistant.summary.noOutputs": "Noch keine Ergebnisse",
   "residentAssistant.summary.openWorker": "Worker-Sitzung öffnen",
   "residentAssistant.summary.pauseQueue": "Warteschlange pausieren",

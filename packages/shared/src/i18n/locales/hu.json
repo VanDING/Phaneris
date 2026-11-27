@@ -1274,6 +1274,7 @@
   "residentAssistant.summary.confirmTerminateAction": "Leállítás megerősítése",
   "residentAssistant.summary.filesHeading": "Eredmények",
   "residentAssistant.summary.keepTask": "Feladat megtartása",
+  "residentAssistant.summary.learnedMethod": "Kiválasztott módszer {{name}} ({{revision}}. verzió) · {{reason}}",
   "residentAssistant.summary.noOutputs": "Még nincsenek eredmények",
   "residentAssistant.summary.openWorker": "Végrehajtó munkamenet megnyitása",
   "residentAssistant.summary.pauseQueue": "Várakozás szüneteltetése",

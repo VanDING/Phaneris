@@ -3,7 +3,7 @@ export const RESIDENT_TOOL_NAMES = [
   'ask_user', 'get_session_info', 'list_sessions',
   'assistant_capabilities', 'assistant_inspect', 'assistant_configure',
   'assistant_context', 'assistant_context_history', 'assistant_memory_maintenance', 'assistant_memory_update', 'assistant_memory_search', 'assistant_memory_inspect', 'assistant_memory_read', 'assistant_history_search',
-  'assistant_scenario_capture', 'assistant_scenario_search',
+  'assistant_method', 'assistant_scenario_capture', 'assistant_scenario_search',
   'project_memory_read', 'project_memory_search', 'project_memory_append',
   'assistant_delegate', 'assistant_work', 'assistant_cancel_work', 'assistant_worker_options', 'assistant_worker_control', 'assistant_delivery_ack',
   'task_create', 'task_amend', 'task_query', 'task_control', 'task_verify',

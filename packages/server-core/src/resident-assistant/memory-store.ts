@@ -17,6 +17,7 @@ import type { MemoryLookupQuery, MemoryLookupResult, MemoryLookupItem, MemoryIns
 import type { ObservationVerifier } from './source-observation'
 import { MemoryMaintenanceQueue, type MemoryMaintenanceJob } from './memory-maintenance-queue'
 import { MemoryLexicalIndex, lexicalTokens, type MemorySearchSnapshot } from './memory-lexical'
+import { LearnedMethods } from './learned-methods'
 import { DerivedMemory } from './memory-derived'
 import { ProjectMemoryService, type ProjectMemoryRequestReceipt } from './project-memory'
 import { knowledgeSourceVersion } from '@phaneris/shared/agent/knowledge-materials'
@@ -27,6 +28,7 @@ const digest = (text: string) => createHash('sha256').update(text).digest('hex')
 
 /** Workspace-owned memory only. No Session, preference or task state is rewritten. */
 export class AssistantMemoryStore {
+  readonly methods: LearnedMethods
   readonly maintenance: MemoryMaintenanceQueue
   readonly projects: ProjectMemoryService
   private readonly lexical: MemoryLexicalIndex
@@ -39,7 +41,7 @@ export class AssistantMemoryStore {
   private snapshotDepth = 0
   private sourceFileLoads = 0
   private sourceCacheHits = 0
-  constructor(private readonly workspace: { id: string; rootPath: string }, private readonly verifyObservation?: ObservationVerifier) {
+  constructor(private readonly workspace: { id: string; rootPath: string }, private readonly verifyObservation?: ObservationVerifier, standingGrant?: (id: string, target: string) => boolean) {
     const root = join(workspace.rootPath, 'assistant', 'memory')
     mkdirSync(root, { recursive: true })
     this.db = openSqliteDatabase(join(root, 'memory.db'))
@@ -71,6 +73,10 @@ export class AssistantMemoryStore {
       record: id => { const row = this.db.prepare('SELECT body FROM memories WHERE id=?').get(id) as { body: string } | undefined; return row ? this.view(JSON.parse(row.body) as StoredRecord) : undefined },
       source: source => this.readSource(source), policy: () => readAssistantMemoryPolicy(this.workspace), version: () => this.version(),
     })
+    this.methods = new LearnedMethods(this.db, workspace, ref => this.readSource(ref), standingGrant)
+    this.methods.redactSuppressed()
+    this.methods.cleanForgottenFiles()
+    this.methods.recover()
   }
 
   close(): void { this.db.close() }
@@ -191,7 +197,7 @@ export class AssistantMemoryStore {
 
   mergeSuppression(command: MemorySuppressionMerge): MemorySuppressionMergeResult {
     if (command.workspaceId !== this.workspace.id) throw new Error('Suppression bundle belongs to another workspace')
-    return this.db.transaction(() => {
+    const outcome = this.db.transaction(() => {
       const fingerprint = digest(canonicalJson(command))
       const receipt = this.db.prepare('SELECT fingerprint,result FROM suppression_imports WHERE request_id=?').get(command.requestId) as { fingerprint: string; result: string } | undefined
       if (receipt) {
@@ -213,11 +219,14 @@ export class AssistantMemoryStore {
         changed = true
       }
       this.db.prepare('DELETE FROM history_messages WHERE EXISTS(SELECT 1 FROM suppression WHERE source_key=json_array(session_id,message_id))').run()
+      this.methods.redactSuppressed()
       if (inserted || changed) this.db.prepare('UPDATE meta SET version=version+1 WHERE singleton=1').run()
       const result = { version: this.version(), inserted, affectedIds }
       this.db.prepare('INSERT INTO suppression_imports VALUES(?,?,?)').run(command.requestId, fingerprint, JSON.stringify(result))
       return result
     })()
+    this.methods.cleanForgottenFiles()
+    return outcome
   }
 
   history(query: HistoryQuery): HistoryPage {
@@ -538,7 +547,7 @@ export class AssistantMemoryStore {
 
   mutate(command: MemoryMutation, authority: 'management' | 'user_request' | 'automatic' = 'management'): MemoryMutationResult {
     const policy = readAssistantMemoryPolicy(this.workspace), readable = authority === 'management' || policy.use
-    return this.withSourceSnapshot(() => this.db.transaction(() => {
+    const outcome = this.withSourceSnapshot(() => this.db.transaction(() => {
       const fingerprint = digest(canonicalJson(command))
       const receipt = this.db.prepare('SELECT fingerprint, memory_id FROM requests WHERE request_id=?').get(command.requestId) as { fingerprint: string; memory_id: string } | undefined
       if (receipt) {
@@ -603,6 +612,7 @@ export class AssistantMemoryStore {
           if (command.state === 'forgotten') {
             // All source revisions remain blocked, including earlier statements replaced by a correction.
             this.suppressAncestry(record.id)
+            this.methods.redactSuppressed()
             this.db.prepare('DELETE FROM history_messages WHERE EXISTS(SELECT 1 FROM suppression WHERE source_key=json_array(session_id,message_id))').run()
           }
         }
@@ -617,5 +627,7 @@ export class AssistantMemoryStore {
       this.db.prepare('UPDATE meta SET version=version+1 WHERE singleton=1').run()
       return { record: this.view(record, undefined, readable), version: this.version(), affectedIds: [record, ...related].map(item => item.id) }
     })())
+    if (command.action === 'transition' && command.state === 'forgotten') this.methods.cleanForgottenFiles()
+    return outcome
   }
 }

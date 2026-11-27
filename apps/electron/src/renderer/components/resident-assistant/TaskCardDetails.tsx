@@ -102,6 +102,9 @@ export function TaskCardDetails({ task, workspaceId, connected, onRefresh, waitT
 
   return <div className="focus-card-details">
     {reason && <p className="focus-card-reason" data-testid={waitText ? 'focus-dispatch-wait' : undefined}>{reason}</p>}
+    {attempt?.learnedMethods?.map(method => <p key={method.id} className="focus-meta" title={method.id}>
+      {t('residentAssistant.summary.learnedMethod', { name: method.name ?? method.id, revision: method.revision, reason: method.reason })}
+    </p>)}
     {evidence.todos.length > 0 && <p className="focus-meta">{t('residentAssistant.summary.todoProgress', { completed, total: evidence.todos.length })}</p>}
     {blockerId && <Button size="sm" variant="ghost" className="focus-card-link" onClick={() => openSession(blockerId)}>{blockerTitle}</Button>}
     {notification?.phase === 'exhausted' && <div data-testid="focus-notification-exhausted">

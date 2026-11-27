@@ -20,6 +20,8 @@ Documents are filed by **kind and lifecycle**. The [implementation value registe
 
 ## Start here
 
+[常驻助手跨运行学习实施方案](architecture/resident-assistant-cross-run-learning-plan-2026-11-27.md)（2026-11-27，accepted）。覆盖经验提炼、受管技能发布、Worker 显式选择和可复现的机制验收。
+
 [Assistant 任务摘要、对话计时与历史管理](architecture/assistant-settings-history-and-run-state-2026-11-24.md)（2026-11-24）。
 
 常驻助手工作连续性修复（2026-11-17）：[实施与验证](verification/resident-work-continuity-implementation-2026-11-17.md)、[先行失败矩阵](verification/resident-work-continuity-failure-matrix-2026-11-17.md)。保留前台 HEAD，贯通原话要求、准备视图、实际 producer 与业务准入；部署及生产修复边界见验证记录。

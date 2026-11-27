@@ -1274,6 +1274,7 @@
   "residentAssistant.summary.confirmTerminateAction": "Confirmar finalización",
   "residentAssistant.summary.filesHeading": "Entregables",
   "residentAssistant.summary.keepTask": "Conservar tarea",
+  "residentAssistant.summary.learnedMethod": "Método seleccionado {{name}} (versión {{revision}}) · {{reason}}",
   "residentAssistant.summary.noOutputs": "Aún no hay resultados",
   "residentAssistant.summary.openWorker": "Abrir sesión de ejecución",
   "residentAssistant.summary.pauseQueue": "Pausar en cola",

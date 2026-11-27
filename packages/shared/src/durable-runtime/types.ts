@@ -285,7 +285,7 @@ export interface NativeRequestObservation {
   observationErrors: number
   /** Presence of provider-native count fields, including explicit zeros. No bodies. */
   providerUsage?: { input: boolean; output: boolean }
-  payloads: Array<{ ordinal: number; capturedAt: number; hash: string; bytes: number }>
+  payloads: Array<{ ordinal: number; capturedAt: number; hash: string; bytes: number; methods?: Array<{ slug: string; hash: string; coverage: 'full' | 'partial'; prefixHash: string; chars: number }> }>
   responses: Array<{ ordinal: number; capturedAt: number; status: number; headers: Record<string, string> }>
 }
 

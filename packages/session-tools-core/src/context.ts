@@ -170,6 +170,7 @@ export interface SessionToolContext {
   /** Host-bound workspace assistant reads; absent in ordinary sessions. */
   assistantMemorySearch?: (input: import('./memory-lookup-contracts').MemoryLookupQuery) => Promise<import('./memory-lookup-contracts').MemoryLookupResult>;
   assistantMemoryInspect?: (input: import('./memory-lookup-contracts').MemoryInspectQuery) => Promise<import('./memory-lookup-contracts').MemoryInspectResult>;
+  assistantMethod?: (input: import('./method-contracts').MethodCommand) => Promise<unknown>;
   assistantScenarioCapture?: (input: import('./memory-derived-contracts').ScenarioCapture) => Promise<{ id: string; revision: number }>;
   assistantScenarioSearch?: (input: import('./memory-derived-contracts').ScenarioQuery) => Promise<import('./memory-derived-contracts').ScenarioPage>;
   assistantHistorySearch?: (input: import('./history-contracts').HistoryQuery) => Promise<import('./history-contracts').HistoryPage>;
