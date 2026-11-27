@@ -1441,9 +1441,9 @@ app.whenReady().then(async () => {
     // Create initial windows (restores from saved state or opens first workspace)
     // In headless mode the server runs without any UI — skip window creation.
     if (!isHeadless) {
-      ipcMain.handle('__preferences:usage', event => {
+      ipcMain.handle('__preferences:usage', (event, refresh: unknown) => {
         if (!isTrustedWindowSender(event)) throw new Error('Personal usage request rejected: untrusted sender')
-        return sessionManager?.getPersonalUsage() ?? null
+        return sessionManager?.getPersonalUsage(refresh === true) ?? null
       })
       await createInitialWindows()
       startupWindowsReady = true

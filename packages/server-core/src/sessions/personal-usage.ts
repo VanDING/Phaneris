@@ -1,14 +1,19 @@
 import { createReadStream } from 'node:fs'
 import { createHash } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { join, normalize } from 'node:path'
+import { z } from 'zod'
 import type { AssistantMetrics, PiUsage, StoredMessage, Workspace } from '@phaneris/core/types'
 import { readAssistantTiming } from '@phaneris/core/utils'
 import { decisionOutcome } from '@phaneris/shared/decisions/session'
 import type { RuntimeEvent } from '@phaneris/shared/durable-runtime'
-import type { PersonalUsagePeriod, PersonalUsageReport, PersonalUsageTotals } from '@phaneris/shared/protocol'
+import {
+  personalUsageSnapshotSchema, type PersonalUsagePeriod, type PersonalUsageReport,
+  type PersonalUsageSnapshot, type PersonalUsageTotals,
+} from '@phaneris/shared/protocol'
 import { sessionDirectoryEntries, type SessionHeader } from '@phaneris/shared/sessions'
+import { atomicWriteFileSync } from '@phaneris/shared/utils/files'
 import { indexSessionDecisionPoints } from '../decisions/session-report'
 import type { RuntimeUsageRow } from '../durable-runtime/index'
 
@@ -319,4 +324,51 @@ export async function readPersonalUsage(
   }
   if (cache) for (const file of cache.keys()) if (!retained.has(file)) cache.delete(file)
   return { today: dateKey(now), all: all.result(), recent: recent.result(), incomplete }
+}
+
+const savedReportSchema = z.object({ version: z.literal(1), scope: z.string(), snapshot: personalUsageSnapshotSchema })
+type SavedReport = z.infer<typeof savedReportSchema>
+
+/** Cache aggregates in the app data root and reuse transcript contributions during refreshes. */
+export function createPersonalUsageReader(cacheFile: string) {
+  const contributions: PersonalUsageCache = new Map()
+  const pending = new Map<string, Promise<PersonalUsageSnapshot>>()
+  let stored: Promise<SavedReport | undefined> | undefined
+  let currentScope: string
+
+  return async (
+    workspaces: Workspace[],
+    ledgerFor: Parameters<typeof readPersonalUsage>[1],
+    decisionsFor: Parameters<typeof readPersonalUsage>[2],
+    refresh = false,
+  ): Promise<PersonalUsageSnapshot> => {
+    const scope = createHash('sha256').update(JSON.stringify([
+      Intl.DateTimeFormat().resolvedOptions().timeZone,
+      workspaces.filter(workspace => !workspace.remoteServer).map(({ id, name, rootPath }) => [id, name, normalize(rootPath)]),
+    ])).digest('hex')
+    currentScope = scope
+    stored ??= readFile(cacheFile, 'utf8').then(contents => savedReportSchema.safeParse(JSON.parse(contents)).data)
+      .catch(() => undefined)
+    const saved = await stored
+    if (!refresh && saved?.scope === scope) return saved.snapshot
+    const existing = pending.get(scope)
+    if (existing) return existing
+
+    const computedAt = Date.now()
+    const result = readPersonalUsage(workspaces, ledgerFor, decisionsFor, contributions).then(report => {
+      const snapshot = { computedAt, report }
+      if (currentScope === scope) {
+        const entry = { version: 1, scope, snapshot } satisfies SavedReport
+        stored = Promise.resolve(entry)
+        try {
+          atomicWriteFileSync(cacheFile, JSON.stringify(entry), { mode: 0o600 })
+        } catch (error) {
+          console.warn('[personal-usage] Could not save usage snapshot', error)
+        }
+      }
+      return snapshot
+    }).finally(() => pending.delete(scope))
+    pending.set(scope, result)
+    return result
+  }
 }

@@ -636,7 +636,7 @@ export interface ElectronAPI {
 
   // User Preferences
   readPreferences(): Promise<{ content: string; exists: boolean; path: string }>
-  getPersonalUsage?(): Promise<import('@phaneris/shared/protocol').PersonalUsageReport | null>
+  getPersonalUsage?(refresh?: boolean): Promise<import('@phaneris/shared/protocol').PersonalUsageSnapshot | null>
   writePreferences(content: string): Promise<{ success: boolean; error?: string }>
 
   // Session Drafts (persisted composer state — text + attachment refs)

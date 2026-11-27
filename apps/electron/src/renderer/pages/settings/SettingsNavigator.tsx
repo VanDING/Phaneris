@@ -4,7 +4,7 @@
  * Navigator panel content for settings. Displays a list of settings sections
  * (App, Workspace, Shortcuts, Preferences) that can be selected to show in the details panel.
  *
- * Styling follows SessionList/SourcesListPanel patterns for visual consistency.
+ * Shares row geometry with the primary sidebar.
  */
 
 import { useState, useMemo } from 'react'
@@ -68,65 +68,48 @@ function SettingsItemRow({ item, isSelected, isFirst, onSelect }: SettingsItemRo
   }
 
   return (
-    <div className="settings-item" data-selected={isSelected || undefined}>
-      {!isFirst && (
-        <div className="settings-separator pl-12 pr-4">
-          <Separator />
-        </div>
-      )}
-      {/* Wrapper for button with proper margins */}
-      <div className="settings-content relative group select-none pl-2 mr-2">
+    <div className="settings-item relative" data-selected={isSelected || undefined}>
+      {!isFirst && <Separator className="settings-separator absolute w-auto" />}
+      <div className="settings-content relative group select-none">
         <button
           type="button"
           onClick={onSelect}
           aria-current={isSelected ? 'page' : undefined}
           className={cn(
-            'craft-control flex w-full items-center gap-3 rounded-shape-lg py-2 pl-3 pr-10 text-left text-body font-medium',
+            'settings-nav-row craft-control craft-row-focus flex w-full items-center gap-2 rounded-control text-left text-body',
             // Fast hover transition (75ms vs default 150ms)
             'transition-[background-color] duration-75',
             isSelected
-              ? 'bg-foreground/5 text-foreground hover:bg-foreground/7'
-              : 'text-text-secondary hover:bg-foreground/2'
+              ? 'bg-foreground/5 font-medium text-foreground hover:bg-foreground/7'
+              : 'font-normal text-text-secondary hover:bg-foreground/2'
           )}
         >
-          <Icon className="size-4 shrink-0" />
+          <Icon className="settings-nav-icon shrink-0" />
           <span className="min-w-0 break-words">{item.label}</span>
         </button>
-        {/* Action buttons - visible on hover or when menu is open */}
-        <div
-          data-touch-reveal="true"
-          className={cn(
-            'craft-icon-button craft-row-actions absolute right-2 top-1/2 -translate-y-1/2 transition-opacity z-component-chrome',
-            menuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
-          )}
-        >
-          <div className="flex items-center rounded-lg overflow-hidden border border-transparent hover:border-border/50">
-            <DropdownMenu modal={true} onOpenChange={setMenuOpen}>
-              <DropdownMenuTrigger asChild>
-                {/* A real button, not a `<div>`: Radix stamps `type="button"
-                    aria-haspopup aria-expanded` on the trigger, and those are
-                    meaningless on a div with no role — invalid ARIA as well as a
-                    control that cannot be reached by keyboard. This is the same
-                    mistake the composer badge and panel header had. */}
-                <button
-                  type="button"
-                  aria-label={t('common.moreActions')}
-                  className="craft-icon-button craft-focus rounded-md p-1.5 hover:bg-foreground/10 data-popup-open:bg-foreground/10"
-                >
-                  <MoreHorizontal className="h-4 w-4 text-text-secondary" />
-                </button>
-              </DropdownMenuTrigger>
-              <StyledDropdownMenuContent align="end">
-                <DropdownMenuProvider>
-                  <StyledDropdownMenuItem onClick={handleOpenInNewWindow}>
-                    <AppWindow className="h-3.5 w-3.5" />
-                    <span className="flex-1">{t("sessionMenu.openInNewWindow")}</span>
-                  </StyledDropdownMenuItem>
-                </DropdownMenuProvider>
-              </StyledDropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </div>
+        <DropdownMenu modal={true} onOpenChange={setMenuOpen}>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label={t('common.moreActions')}
+              data-touch-reveal="true"
+              className={cn(
+                'settings-nav-action craft-icon-button craft-row-actions absolute top-1/2 z-component-chrome inline-flex -translate-y-1/2 items-center justify-center hover:bg-foreground/10 data-popup-open:bg-foreground/10',
+                menuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+              )}
+            >
+              <MoreHorizontal className="size-4 text-text-secondary" />
+            </button>
+          </DropdownMenuTrigger>
+          <StyledDropdownMenuContent align="end">
+            <DropdownMenuProvider>
+              <StyledDropdownMenuItem onClick={handleOpenInNewWindow}>
+                <AppWindow className="h-3.5 w-3.5" />
+                <span className="flex-1">{t("sessionMenu.openInNewWindow")}</span>
+              </StyledDropdownMenuItem>
+            </DropdownMenuProvider>
+          </StyledDropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   )
@@ -148,19 +131,17 @@ export default function SettingsNavigator({
   )
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="flex-1 overflow-y-auto">
-        <div className="pt-2">
-          {settingsItems.map((item, index) => (
-            <SettingsItemRow
-              key={item.id}
-              item={item}
-              isSelected={selectedSubpage === item.id}
-              isFirst={index === 0}
-              onSelect={() => onSelectSubpage(item.id)}
-            />
-          ))}
-        </div>
+    <div className="settings-navigator sidebar-scroll min-h-0 flex-1 overflow-y-auto">
+      <div className="grid grid-cols-1 gap-y-[var(--sidebar-rail-gap)] py-1">
+        {settingsItems.map((item, index) => (
+          <SettingsItemRow
+            key={item.id}
+            item={item}
+            isSelected={selectedSubpage === item.id}
+            isFirst={index === 0}
+            onSelect={() => onSelectSubpage(item.id)}
+          />
+        ))}
       </div>
     </div>
   )

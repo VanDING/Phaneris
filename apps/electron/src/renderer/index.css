@@ -1240,6 +1240,26 @@ html:not([data-theme]) [data-shell-platform="macos"] {
 .sidebar-scroll { scrollbar-gutter: stable both-edges; }
 .sidebar-scroll::-webkit-scrollbar { width: var(--sidebar-inline-inset); }
 .sidebar-scroll .sidebar-nav-inset { padding-inline: 0; }
+
+.settings-navigator { --settings-nav-action-size: calc(var(--control-height-sm) * var(--ui-scale)); }
+.settings-nav-row {
+  min-height: var(--sidebar-row-height);
+  padding-inline: var(--sidebar-item-inset) calc(var(--sidebar-item-inset) + var(--settings-nav-action-size) + var(--spacing) * 2);
+}
+.settings-nav-icon { width: var(--sidebar-icon-size); height: var(--sidebar-icon-size); }
+.settings-nav-action {
+  inset-inline-end: var(--sidebar-item-inset);
+  inline-size: var(--settings-nav-action-size);
+  block-size: var(--settings-nav-action-size);
+}
+.settings-separator {
+  inset-block-start: calc(var(--sidebar-rail-gap) / -2);
+  inset-inline: calc(var(--sidebar-item-inset) + var(--sidebar-icon-size) + var(--spacing) * 2) var(--sidebar-item-inset);
+}
+@media (pointer: coarse) {
+  .settings-navigator { --settings-nav-action-size: var(--touch-target); }
+}
+
 .sidebar-subitems {
   --sidebar-icon-size: var(--sidebar-subitem-icon-size);
   --sidebar-row-height: var(--sidebar-subitem-row-height);

@@ -8,22 +8,30 @@ import { ThemeProvider } from '@/context/ThemeContext'
 import PreferencesPage from '@/pages/settings/PreferencesPage'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import type { ElectronAPI } from '../../../apps/electron/src/shared/types'
+import type { PersonalUsageReport } from '@phaneris/shared/protocol'
 import zh from '../../../packages/shared/src/i18n/locales/zh-Hans.json'
 import '@/index.css'
 
 await i18next.init({ lng: 'zh-Hans', keySeparator: false, resources: { 'zh-Hans': { translation: zh } } })
 const mode = new URLSearchParams(location.search).get('mode') === 'dark' ? 'dark' : 'light'
 const scenario = new URLSearchParams(location.search).get('scenario')
-const input = (window as unknown as { personalUsageFixture: Awaited<ReturnType<NonNullable<ElectronAPI['getPersonalUsage']>>> }).personalUsageFixture
+const input = (window as unknown as { personalUsageFixture: { initial: PersonalUsageReport; ranked: PersonalUsageReport } }).personalUsageFixture
 let preferences = JSON.stringify({ name: 'Captain', city: '成都', timezone: 'Asia/Shanghai' })
-let reads = 0
+const requests: boolean[] = []
+let finishRefresh: (() => void) | undefined
+Object.assign(window, { usageRequests: requests, finishUsageRefresh: () => finishRefresh?.() })
 window.electronAPI = {
   readPreferences: async () => ({ content: preferences, exists: true, path: '/fixture/preferences.json' }),
   writePreferences: async content => { preferences = content; return { success: true } },
   getThemePreferences: async () => ({ mode, font: 'inter', colorTheme: 'default' }),
-  getPersonalUsage: scenario === 'unsupported' ? undefined : async () => {
-    if (reads++ === 0 && scenario === 'retry') throw new Error('Fixture read failed')
-    return input
+  getPersonalUsage: scenario === 'unsupported' ? undefined : async (refresh = false) => {
+    requests.push(refresh)
+    if (requests.length === 1 && scenario === 'retry') throw new Error('Fixture read failed')
+    if (refresh && scenario === 'stale') await new Promise<void>(resolve => { finishRefresh = resolve })
+    return {
+      computedAt: Date.now() - (scenario === 'stale' && !refresh ? 60 * 60_000 : 0),
+      report: scenario === 'ranking' || (scenario === 'stale' && refresh) ? input.ranked : input.initial,
+    }
   },
 } as ElectronAPI
 

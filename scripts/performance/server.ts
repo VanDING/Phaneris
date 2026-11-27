@@ -171,7 +171,7 @@ route = nodeHttpAdapter(async req => {
         let counts: { sessions: number; requests: number; incomplete: boolean } | undefined
         for (let pass = 0; pass < 6; pass++) {
           const started = performance.now()
-          const report = await sm.getPersonalUsage()
+          const { report } = await sm.getPersonalUsage()
           samples.push(performance.now() - started)
           counts = { sessions: report.all.sessions, requests: report.all.totals.requests, incomplete: report.incomplete }
         }

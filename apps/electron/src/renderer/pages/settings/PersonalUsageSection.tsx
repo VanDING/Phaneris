@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, RefreshCw } from 'lucide-react'
+import { PreviewHeaderIconButton } from '@phaneris/ui'
 import type { PersonalUsagePeriod, PersonalUsageReport, PersonalUsageTotals } from '@phaneris/shared/protocol'
 import { SettingsCard, SettingsSection } from '@/components/settings'
 
@@ -9,6 +10,7 @@ type Metric = 'tokens' | 'requests' | 'cost'
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
 const tokens = (value: PersonalUsageTotals) => value.input + value.output + value.cacheRead + value.cacheWrite
 const DAY = 86_400_000
+const REPORT_REFRESH_AGE = 30 * 60_000
 const dates = (start: string, end: string) => {
   const first = Date.parse(start), last = Date.parse(end)
   return Array.from({ length: Math.max(1, Math.round((last - first) / DAY) + 1) }, (_, i) => new Date(first + i * DAY).toISOString().slice(0, 10))
@@ -158,13 +160,13 @@ function Trend({ report, start, end, period, locale, metric, setMetric }: {
   )
 }
 
-function Fold({ title, hint, initiallyOpen, children }: { title: string; hint: string; initiallyOpen?: boolean; children: ReactNode }) {
+function Fold({ title, hint, initiallyOpen, children }: { title: string; hint?: string; initiallyOpen?: boolean; children: ReactNode }) {
   return (
     <details open={initiallyOpen} className="group border-border/50 [&+&]:border-t">
       <summary className="craft-control flex list-none items-center gap-2 py-2 text-body [&::-webkit-details-marker]:hidden">
         <ChevronRight className="size-3.5 shrink-0 text-text-secondary group-open:rotate-90" aria-hidden />
         <span className="font-semibold">{title}</span>
-        <span className="ms-auto text-end text-meta text-text-secondary">{hint}</span>
+        {hint && <span className="ms-auto text-end text-meta text-text-secondary">{hint}</span>}
       </summary>
       <div className="space-y-4 border-border/50 pb-4 ps-5">{children}</div>
     </details>
@@ -221,6 +223,26 @@ function UsageDetails({ data, locale }: { data: PersonalUsagePeriod; locale: str
   const note = (label: string) => <p className="mt-2 text-meta text-text-secondary">{label}</p>
   const totals = data.totals
   const totalTokens = tokens(totals)
+  const modelRows: Array<{ key: string; label: string; tokenCount: number; metered: number; cost: number; priced: number }> = []
+  const others = { key: 'others', label: t('settings.usage.others'), tokenCount: 0, metered: 0, cost: 0, priced: 0 }
+  let hasOthers = false
+  // The report orders models by metered tokens, with known cost breaking ties.
+  for (const model of data.models) {
+    if (model.model && modelRows.length < 4) {
+      modelRows.push({
+        key: JSON.stringify([model.provider, model.model]),
+        label: [model.provider, model.model].filter(Boolean).join(' / '),
+        tokenCount: tokens(model), metered: model.metered, cost: model.cost, priced: model.priced,
+      })
+    } else {
+      hasOthers = true
+      others.tokenCount += tokens(model)
+      others.metered += model.metered
+      others.cost += model.cost
+      others.priced += model.priced
+    }
+  }
+  if (hasOthers) modelRows.push(others)
   const input = totalTokens - totals.output
   const calls = sum(data.tools.map(tool => tool.calls))
   const failures = sum(data.tools.map(tool => tool.failures))
@@ -237,26 +259,26 @@ function UsageDetails({ data, locale }: { data: PersonalUsagePeriod; locale: str
   const position = (value: number, min: number, max: number) => max === min ? 50 : (value - min) * 100 / (max - min)
   return (
     <SettingsCard divided={false} className="px-4">
-      <Fold title={t('settings.usage.models')} hint={t('settings.usage.costCoverage', { known: number.format(totals.priced), total: number.format(totals.attempts) })} initiallyOpen>
+      <Fold title={t('settings.usage.models')} initiallyOpen>
         <div className="overflow-x-auto">
           <table aria-label={t('settings.usage.models')} className="w-full whitespace-nowrap text-label [&_td]:border-t [&_td]:border-border/50 [&_td]:py-1.5 [&_td:not(:first-child)]:ps-3 [&_th:not(:first-child)]:ps-3">
             <thead className="text-end text-text-secondary"><tr>
               <th scope="col" className="pb-1.5 text-start font-medium">{t('settings.usage.model')}</th>
               <th scope="col" className="pb-1.5 font-medium">{t('run.metric.tokens')}</th>
+              <th scope="col" className="pb-1.5 font-medium">{t('settings.usage.tokenShare')}</th>
               <th scope="col" className="pb-1.5 font-medium">{t('run.metric.cost')}</th>
-              <th scope="col" className="pb-1.5 font-medium">{t('run.overview.costCoverage')}</th>
             </tr></thead>
-            <tbody>{data.models.map((model, i) => (
-              <tr key={i}>
-                <td className="text-start">{[model.provider, model.model].filter(Boolean).join(' / ') || t('run.overview.notRecorded')}</td>
+            <tbody>{modelRows.map(model => (
+              <tr key={model.key}>
+                <td className="text-start whitespace-normal [overflow-wrap:anywhere]">{model.label}</td>
                 <td className="text-end">{model.metered ? <span className="inline-flex items-center gap-2">
                   <span aria-hidden="true" className="hidden h-1 w-8 rounded-shape-xs bg-muted sm:inline-block">
-                    <span className="block h-full rounded-shape-xs bg-accent" style={{ width: totalTokens ? `${tokens(model) * 100 / totalTokens}%` : 0 }} />
+                    <span className="block h-full rounded-shape-xs bg-accent" style={{ width: totalTokens ? `${model.tokenCount * 100 / totalTokens}%` : 0 }} />
                   </span>
-                  {compact.format(tokens(model))} · {share(tokens(model), totalTokens)}
+                  {compact.format(model.tokenCount)}
                 </span> : '—'}</td>
+                <td className="text-end">{model.metered ? share(model.tokenCount, totalTokens) : '—'}</td>
                 <td className="text-end">{model.priced ? currency.format(model.cost) : '—'}</td>
-                <td className="text-end">{share(model.priced, model.attempts)}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -370,12 +392,22 @@ export default function PersonalUsageSection() {
       return
     }
     let active = true
-    api.getPersonalUsage().then(value => {
+    const getUsage = api.getPersonalUsage
+    setState('loading')
+    void (async () => {
+      const snapshot = await getUsage(revision > 0)
       if (!active) return
-      if (!value) { setState('unsupported'); return }
-      setReport(value)
+      if (!snapshot) { setState('unsupported'); return }
+      setReport(snapshot.report)
+      const now = new Date()
+      const age = now.getTime() - snapshot.computedAt
+      if (revision === 0 && (age >= REPORT_REFRESH_AGE || age < 0 || now.toDateString() !== new Date(snapshot.computedAt).toDateString())) {
+        const updated = await getUsage(true)
+        if (!active) return
+        if (updated) setReport(updated.report)
+      }
       setState('ready')
-    }).catch(() => { if (active) setState('error') })
+    })().catch(() => { if (active) setState('error') })
     return () => { active = false }
   }, [revision])
   const data = report?.[period]
@@ -391,9 +423,15 @@ export default function PersonalUsageSection() {
 
   return (
     <SettingsSection title={t('settings.usage.title')} description={description}
-      action={state === 'ready' && <Choice label={t('settings.usage.range')} value={period} options={options} onChange={setPeriod} />}
+      action={report && <div className="flex items-center gap-2">
+        <Choice label={t('settings.usage.range')} value={period} options={options} onChange={setPeriod} />
+        <PreviewHeaderIconButton tooltip={t('common.refresh')} aria-label={t('common.refresh')}
+          disabled={state === 'loading'} onClick={() => { setState('loading'); reload(n => n + 1) }}>
+          <RefreshCw className="size-4" />
+        </PreviewHeaderIconButton>
+      </div>}
     >
-      {state !== 'ready' ? <SettingsCard divided={false} className="flex items-center justify-between gap-3 px-4 py-3">
+      {!report ? <SettingsCard divided={false} className="flex items-center justify-between gap-3 px-4 py-3">
         <p role="status" className="text-body text-text-secondary">
           {state === 'unsupported' ? t('settings.usage.unsupported') : state === 'error' ? t('settings.usage.error') : t('settings.usage.loading')}
         </p>
@@ -413,6 +451,7 @@ export default function PersonalUsageSection() {
           </> : <p className="py-3 text-body text-text-secondary">{t('settings.usage.empty')}</p>}
         </SettingsCard>
         {data.sessions > 0 && <UsageDetails data={data} locale={locale} />}
+        {state === 'error' && <p role="status" className="px-1 text-meta text-text-secondary">{t('settings.usage.error')}</p>}
         {report.incomplete && <p role="status" className="px-1 text-meta text-text-secondary">{t('settings.usage.incomplete')}</p>}
       </>}
     </SettingsSection>

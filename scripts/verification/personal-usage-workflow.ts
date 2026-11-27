@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { setSystemTime } from 'bun:test'
-import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AssistantMetrics, PiUsage, Workspace } from '@phaneris/core/types'
 import type { RuntimeEvent } from '@phaneris/shared/durable-runtime'
 import { DurableRuntimeStore } from '../../packages/server-core/src/durable-runtime/store'
-import { readPersonalUsage, type PersonalUsageCache } from '../../packages/server-core/src/sessions/personal-usage'
+import { createPersonalUsageReader, readPersonalUsage, type PersonalUsageCache } from '../../packages/server-core/src/sessions/personal-usage'
 import { verificationWorkflow } from './verification-artifacts'
 import { buildFixturePage } from './fixture-bundle'
 import { launchWorkflowBrowser } from './workflow-browser'
@@ -63,8 +63,35 @@ await verificationWorkflow('personal-usage', async run => {
   try {
     assert.deepEqual(await read(cache), await read())
     assert.equal(cache.size, 2, 'Retry the partial branch')
+    const snapshotFile = join(run.directory, 'personal-usage.json')
+    const seenWorkspaces = [...workspaces, remote]
+    let ledgerReads = 0
+    const ledger = (root: string) => { ledgerReads++; return stores.get(root)!.listUsage() }
+    const decisions = (root: string, sessionId: string) => stores.get(root)!.listDecisionEvents(sessionId)
+    const initial = await createPersonalUsageReader(snapshotFile)(seenWorkspaces, ledger, decisions)
+    assert.equal(ledgerReads, workspaces.length)
+    const onRestart = createPersonalUsageReader(snapshotFile)
+    const persisted = await onRestart(seenWorkspaces, ledger, decisions)
+    assert.deepEqual(JSON.parse(JSON.stringify(persisted)), JSON.parse(JSON.stringify(initial)))
+    assert.equal(ledgerReads, workspaces.length, 'Reopening a saved report skips the transcript and ledger scan')
+    assert(!readFileSync(snapshotFile, 'utf8').includes('private transcript'))
     source.commitFactsAndUsage({ events: [], usage: [{ usageId: 'late-price', sessionId: 'active', operationId: 'aux',
       createdAt: older, costUsd: 3, payload: { kind: 'decision' } }] })
+    const firstRefresh = onRestart(seenWorkspaces, ledger, decisions, true)
+    assert.equal((await onRestart(seenWorkspaces, ledger, decisions)).report.all.totals.cost, initial.report.all.totals.cost)
+    const [refreshed, joined] = await Promise.all([firstRefresh, onRestart(seenWorkspaces, ledger, decisions, true)])
+    assert.equal(refreshed, joined, 'Simultaneous refreshes share the same scan')
+    assert.equal(ledgerReads, workspaces.length * 2)
+    assert.equal(refreshed.report.all.totals.cost, initial.report.all.totals.cost + 3)
+    const reducedScope = await createPersonalUsageReader(snapshotFile)([workspaces[0]!], ledger, decisions)
+    assert.deepEqual(reducedScope.report.all.workspaces.map(item => item.name), ['local-a'])
+    assert.equal(reducedScope.report.all.sessions, 1)
+    const corrupt = JSON.parse(readFileSync(snapshotFile, 'utf8'))
+    corrupt.snapshot.report.all.models = null
+    writeFileSync(snapshotFile, JSON.stringify(corrupt))
+    const beforeRecovery = ledgerReads
+    await createPersonalUsageReader(snapshotFile)([workspaces[0]!], ledger, decisions)
+    assert.equal(ledgerReads, beforeRecovery + 1, 'An invalid snapshot scans and replaces the cache')
     const amended = await read(cache)
     assert.deepEqual(amended, await read())
     assert.equal(amended.all.totals.cost, report.all.totals.cost + 3)
@@ -105,24 +132,40 @@ await verificationWorkflow('personal-usage', async run => {
   assert(!JSON.stringify(report).includes('private transcript'))
   run.json('report.json', report)
 
+  const rankedWorkspace = workspace('ranking')
+  transcript(rankedWorkspace, 'ranking', {}, [
+    { model: 'alpha', input: 200, cost: 4 }, { model: 'beta', input: 100, cost: 3 },
+    { model: 'gamma', input: 80, cost: 2 }, { model: 'delta', input: 60, cost: 1 },
+    { model: 'epsilon', input: 40, cost: .75 }, { model: 'zeta', input: 20, cost: .25 },
+    { model: undefined, input: 400, cost: .5 },
+  ].map(({ model, input, cost }, index) => ({
+    id: `ranked-${index}`, type: 'assistant', timestamp: newer,
+    contextSnapshot: { model, provider: model && 'fixture' },
+    usage: { ...usage, input, output: 0, cacheRead: 0, totalTokens: input, cost: { ...usage.cost, total: cost } },
+  })))
+  const ranked = await readPersonalUsage([rankedWorkspace], () => [], () => [])
   const fixture = await buildFixturePage({ runDirectory: run.directory, entry: 'scripts/verification/fixtures/personal-usage.tsx' })
   const launched = await launchWorkflowBrowser().catch(async error => { await fixture.close(); throw error })
   try {
     const page = await launched.browser.newPage({ viewport: { width: 1140, height: 940 } })
     const errors: string[] = []
     page.on('pageerror', error => { errors.push(error.message); console.error(error.message) })
-    await page.addInitScript(value => { Object.assign(window, { personalUsageFixture: value }) }, report)
+    await page.addInitScript(value => { Object.assign(window, { personalUsageFixture: value }) }, { initial: report, ranked })
     await page.goto(fixture.url + '?scenario=retry')
     const section = page.locator('section').filter({ has: page.getByRole('heading', { name: '使用分析', exact: true }) }).last()
+    const models = section.getByRole('table', { name: '模型与费用' })
     await page.getByText('无法加载使用分析。').waitFor({ timeout: 10_000 })
     await page.getByRole('button', { name: '重试', exact: true }).click()
     const recent = section.getByRole('radio', { name: '近 30 天' })
     await recent.waitFor()
-    await section.getByText('费用覆盖 2 / 4').waitFor()
+    await models.waitFor()
+    assert.deepEqual(await models.getByRole('columnheader').allTextContents(), ['模型', '累计计量 tokens', 'Token 占比', '已知费用'])
+    assert.equal(await section.getByText(/费用覆盖/).count(), 0)
+    assert.equal(await models.locator('tbody tr').count(), 3, 'Fewer than four named models are shown without padding the table')
     await page.getByRole('heading', { name: '使用分析' }).scrollIntoViewIfNeeded()
     await page.screenshot({ path: join(run.directory, 'desktop-light.png') })
     await recent.press('Space')
-    await section.getByText('费用覆盖 2 / 3').waitFor()
+    await models.waitFor()
     const trend = section.getByRole('slider', { name: '使用左右方向键读取各时段数据。' })
     await trend.focus()
     await trend.press('ArrowRight')
@@ -137,17 +180,33 @@ await verificationWorkflow('personal-usage', async run => {
     await page.setViewportSize({ width: 390, height: 860 })
     await page.goto(fixture.url + '?mode=dark')
     await page.getByRole('heading', { name: '使用分析' }).scrollIntoViewIfNeeded()
-    await section.getByText('费用覆盖 2 / 4').waitFor()
+    await models.waitFor()
     assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth))
     const viewport = page.locator('[data-slot="scroll-area-viewport"]').first()
     assert(await viewport.evaluate(node => node.scrollWidth === node.clientWidth), 'Profile scroll area fits the narrow viewport')
     const sectionBox = await section.boundingBox()
     assert(sectionBox && sectionBox.x >= 0 && sectionBox.x + sectionBox.width <= 390, 'Usage section remains fully visible')
     await page.screenshot({ path: join(run.directory, 'narrow-dark.png') })
+    await page.goto(fixture.url + '?scenario=stale')
+    await page.waitForFunction(() => (window as unknown as { usageRequests: boolean[] }).usageRequests?.join(',') === 'false,true')
+    await models.getByText('fixture / model-a').waitFor()
+    assert(await section.getByRole('button', { name: '刷新' }).isDisabled(), 'The previous report remains visible during background refresh')
+    await page.evaluate(() => (window as unknown as { finishUsageRefresh: () => void }).finishUsageRefresh())
+    await models.getByText('fixture / alpha').waitFor()
+    assert.deepEqual(await models.locator('tbody tr td:first-child').allTextContents(),
+      ['fixture / alpha', 'fixture / beta', 'fixture / gamma', 'fixture / delta', '其他'])
+    assert.deepEqual(await models.locator('tbody tr').last().getByRole('cell').allTextContents(), ['其他', '460', '51.1%', 'US$1.50'])
+    await page.setViewportSize({ width: 1140, height: 940 })
+    await models.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: join(run.directory, 'model-ranking.png') })
+    await page.goto(fixture.url + '?scenario=ranking')
+    await models.getByText('fixture / alpha').waitFor()
+    await section.getByRole('button', { name: '刷新' }).click()
+    await page.waitForFunction(() => (window as unknown as { usageRequests: boolean[] }).usageRequests?.join(',') === 'false,true')
     await page.goto(fixture.url + '?scenario=unsupported')
     await page.getByText('使用分析可在桌面应用中查看。').waitFor()
     assert.deepEqual(errors, [])
-    run.complete(['incremental-usage-matches-full-recount-after-amendments-removal-and-date-change', 'local-transcript-and-ledger', 'profile-page-and-retry', 'range-and-disclosures', 'narrow-dark', 'unsupported-host'], [
+    run.complete(['incremental-usage-matches-full-recount-after-amendments-removal-and-date-change', 'persistent-cache-refresh-and-corruption', 'local-transcript-and-ledger', 'profile-page-and-retry', 'range-and-disclosures', 'narrow-dark', 'top-four-others-and-background-refresh', 'unsupported-host'], [
       'Native preload transport and live providers', 'Remote workspace history',
     ])
   } finally {
