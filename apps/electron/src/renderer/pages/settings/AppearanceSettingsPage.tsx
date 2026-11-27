@@ -301,9 +301,7 @@ export default function AppearanceSettingsPage() {
 
               {/* Workspace identity */}
               {workspaces.length > 0 && (
-                <SettingsSection
-                  title={t("settings.appearance.workspaceAvatarColor")}
-                >
+                <SettingsSection title={t("settings.appearance.workspaceAvatarColor")}>
                   <SettingsCard>
                     {workspaces.map((workspace) => {
                       return (
@@ -350,25 +348,21 @@ export default function AppearanceSettingsPage() {
                 <SettingsCard>
                   <SettingsToggle
                     label={t("settings.appearance.connectionIcons")}
-                    description={t("settings.appearance.connectionIconsDesc")}
                     checked={showConnectionIcons}
                     onCheckedChange={handleConnectionIconsChange}
                   />
                   <SettingsToggle
                     label={t("settings.appearance.richToolDescriptions")}
-                    description={t("settings.appearance.richToolDescriptionsDesc")}
                     checked={richToolDescriptions}
                     onCheckedChange={handleRichToolDescriptionsChange}
                   />
                   <SettingsToggle
                     label={t("settings.appearance.backgroundFinishedChip")}
-                    description={t("settings.appearance.backgroundFinishedChipDesc")}
                     checked={showBackgroundFinishedChip}
                     onCheckedChange={setShowBackgroundFinishedChip}
                   />
                   <SettingsRow
                     label={t("settings.appearance.projectColorTreatment")}
-                    description={t("settings.appearance.projectColorTreatmentDesc")}
                   >
                     <SettingsMenuSelect
                       value={projectColorTreatment}
@@ -383,10 +377,7 @@ export default function AppearanceSettingsPage() {
               </SettingsSection>
 
               {/* Kanban board — column colors + live-pulse toggle */}
-              <SettingsSection
-                title={t("settings.appearance.kanbanBoard")}
-                description={t("settings.appearance.kanbanBoardDesc")}
-              >
+              <SettingsSection title={t("settings.appearance.kanbanBoard")}>
                 <SettingsCard>
                   {KANBAN_COLUMNS.map(column => {
                     const merged = kanbanColumnColors[column.id] ?? DEFAULT_KANBAN_COLUMN_COLORS[column.id]
@@ -406,7 +397,6 @@ export default function AppearanceSettingsPage() {
                   })}
                   <SettingsToggle
                     label={t("settings.appearance.kanbanLivePulse")}
-                    description={t("settings.appearance.kanbanLivePulseDesc")}
                     checked={kanbanLivePulse}
                     onCheckedChange={setKanbanLivePulse}
                   />

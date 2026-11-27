@@ -187,7 +187,7 @@ export function TopBar({
       }}
     >
       <div className="flex h-full w-full items-center justify-between gap-2">
-      {/* === LEFT: Sidebar + Menu + Navigation + Workspace === */}
+      {/* === LEFT: App menu + Sidebar + Navigation + Workspace === */}
       {/* Keep this container draggable. Only individual interactive controls should use titlebar-no-drag. */}
       {/* In compact mode the right slot is hidden, so we add right padding here
           so the workspace pill doesn't run flush against the viewport edge. */}
@@ -196,6 +196,16 @@ export function TopBar({
         style={{ paddingLeft: menuLeftPadding }}
       >
         <div className="flex items-center gap-0.5">
+        <AppMenu
+          onNewChat={onNewChat}
+          onNewWindow={onNewWindow}
+          onOpenSettings={onOpenSettings}
+          onOpenSettingsSubpage={onOpenSettingsSubpage}
+          onOpenKeyboardShortcuts={onOpenKeyboardShortcuts}
+          onOpenStoredUserPreferences={onOpenStoredUserPreferences}
+          onToggleSidebar={onToggleSidebar}
+          onToggleFocusMode={onToggleFocusMode}
+        />
         {!isCompact && (
         <>
           <Tooltip>
@@ -224,16 +234,6 @@ export function TopBar({
         </>
         )}
 
-        <AppMenu
-          onNewChat={onNewChat}
-          onNewWindow={onNewWindow}
-          onOpenSettings={onOpenSettings}
-          onOpenSettingsSubpage={onOpenSettingsSubpage}
-          onOpenKeyboardShortcuts={onOpenKeyboardShortcuts}
-          onOpenStoredUserPreferences={onOpenStoredUserPreferences}
-          onToggleSidebar={onToggleSidebar}
-          onToggleFocusMode={onToggleFocusMode}
-        />
         </div>
 
         {/* Back / Forward / Workspace selector (moved from center).

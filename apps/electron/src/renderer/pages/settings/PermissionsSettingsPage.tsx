@@ -27,8 +27,6 @@ import {
   SettingsCard,
 } from '@/components/settings'
 import { EditPopover, EditButton, getEditConfig } from '@/components/ui/EditPopover'
-import { getDocSlug } from '@phaneris/shared/docs/doc-links'
-import { openDocs } from '@/atoms/docs'
 import { routes } from '@/lib/navigate'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 
@@ -216,33 +214,9 @@ export default function PermissionsSettingsPage() {
                 </div>
               ) : (
                 <>
-                  {/* About Section */}
-                  <SettingsSection title={t("settings.permissions.aboutPermissions")}>
-                    <SettingsCard className="px-4 py-3.5">
-                      <div className="text-body text-text-secondary leading-relaxed space-y-1.5">
-                        <p>
-                          {t("settings.permissions.aboutText1")}
-                        </p>
-                        <p>
-                          {t("settings.permissions.aboutText2")}
-                        </p>
-                        <p>
-                          <button
-                            type="button"
-                            onClick={() => openDocs(getDocSlug('permissions'))}
-                            className="craft-control text-text-secondary hover:text-foreground underline underline-offset-2"
-                          >
-                            {t("common.learnMore")}
-                          </button>
-                        </p>
-                      </div>
-                    </SettingsCard>
-                  </SettingsSection>
-
                   {/* Default Permissions Section */}
                   <SettingsSection
                     title={t("settings.permissions.defaultPermissions")}
-                    description={t("settings.permissions.defaultPermissionsDesc")}
                     action={
                       // EditPopover for AI-assisted default permissions editing
                       defaultPermissionsPath ? (
@@ -280,7 +254,6 @@ export default function PermissionsSettingsPage() {
                   {/* Custom Permissions Section */}
                   <SettingsSection
                     title={t("settings.permissions.workspaceCustomizations")}
-                    description={t("settings.permissions.workspaceCustomizationsDesc")}
                     action={
                       (() => {
                         // Get centralized edit config - all strings defined in EditPopover.tsx

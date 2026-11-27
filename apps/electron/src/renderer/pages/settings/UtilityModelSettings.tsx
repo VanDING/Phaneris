@@ -36,7 +36,7 @@ export function UtilityModelSettings({ connections, onSaved }: {
 
   return (
     <div data-ai-settings-section="utility">
-      <SettingsSection title={t('settings.ai.utility.title')} description={t('settings.ai.utility.description')}>
+      <SettingsSection title={t('settings.ai.utility.title')}>
         <SettingsCard>
           <SettingsMenuSelectRow
             label={t('settings.ai.connection')}

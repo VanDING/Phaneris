@@ -732,27 +732,27 @@ export default function AiSettingsPage() {
   )
   // Decision-model features for Advanced settings, grouped by what they touch.
   // Literal t() keys keep the i18n coverage check effective.
-  const decisionFeatureGroups: Array<{ id: string; title: string; toggles: Array<{ feature: DecisionLayerFeature; label: string; description: string; tooltip: string }> }> = [
+  const decisionFeatureGroups: Array<{ id: string; title: string; toggles: Array<{ feature: DecisionLayerFeature; label: string; tooltip: string }> }> = [
     { id: 'agent', title: t("settings.ai.decisions.groupAgent"), toggles: [
-      { feature: 'decideTool', label: t("settings.ai.decisions.featureDecideTool"), description: t("settings.ai.decisions.featureDecideToolDesc"), tooltip: t("settings.ai.decisions.featureDecideToolTooltip") },
-      { feature: 'suggestions', label: t("settings.ai.decisions.featureSuggestions"), description: t("settings.ai.decisions.featureSuggestionsDesc"), tooltip: t("settings.ai.decisions.featureSuggestionsTooltip") },
-      { feature: 'adaptiveThinking', label: t("settings.ai.decisions.featureAdaptiveThinking"), description: t("settings.ai.decisions.featureAdaptiveThinkingDesc"), tooltip: t("settings.ai.decisions.featureAdaptiveThinkingTooltip") },
-      { feature: 'largeResults', label: t("settings.ai.decisions.featureLargeResults"), description: t("settings.ai.decisions.featureLargeResultsDesc"), tooltip: t("settings.ai.decisions.featureLargeResultsTooltip") },
+      { feature: 'decideTool', label: t("settings.ai.decisions.featureDecideTool"), tooltip: t("settings.ai.decisions.featureDecideToolTooltip") },
+      { feature: 'suggestions', label: t("settings.ai.decisions.featureSuggestions"), tooltip: t("settings.ai.decisions.featureSuggestionsTooltip") },
+      { feature: 'adaptiveThinking', label: t("settings.ai.decisions.featureAdaptiveThinking"), tooltip: t("settings.ai.decisions.featureAdaptiveThinkingTooltip") },
+      { feature: 'largeResults', label: t("settings.ai.decisions.featureLargeResults"), tooltip: t("settings.ai.decisions.featureLargeResultsTooltip") },
     ] },
     { id: 'conversation', title: t("settings.ai.decisions.groupConversation"), toggles: [
-      { feature: 'midTurnMessages', label: t("settings.ai.decisions.featureMidTurnMessages"), description: t("settings.ai.decisions.featureMidTurnMessagesDesc"), tooltip: t("settings.ai.decisions.featureMidTurnMessagesTooltip") },
-      { feature: 'turnOutcome', label: t("settings.ai.decisions.featureTurnOutcome"), description: t("settings.ai.decisions.featureTurnOutcomeDesc"), tooltip: t("settings.ai.decisions.featureTurnOutcomeTooltip") },
-      { feature: 'smartTitles', label: t("settings.ai.decisions.featureSmartTitles"), description: t("settings.ai.decisions.featureSmartTitlesDesc"), tooltip: t("settings.ai.decisions.featureSmartTitlesTooltip") },
+      { feature: 'midTurnMessages', label: t("settings.ai.decisions.featureMidTurnMessages"), tooltip: t("settings.ai.decisions.featureMidTurnMessagesTooltip") },
+      { feature: 'turnOutcome', label: t("settings.ai.decisions.featureTurnOutcome"), tooltip: t("settings.ai.decisions.featureTurnOutcomeTooltip") },
+      { feature: 'smartTitles', label: t("settings.ai.decisions.featureSmartTitles"), tooltip: t("settings.ai.decisions.featureSmartTitlesTooltip") },
     ] },
     { id: 'permissions', title: t("settings.ai.decisions.groupPermissions"), toggles: [
-      { feature: 'guardedMode', label: t("settings.ai.decisions.featureGuardedMode"), description: t("settings.ai.decisions.featureGuardedModeDesc"), tooltip: t("settings.ai.decisions.featureGuardedModeTooltip") },
-      { feature: 'riskBadges', label: t("settings.ai.decisions.featureRiskBadges"), description: t("settings.ai.decisions.featureRiskBadgesDesc"), tooltip: t("settings.ai.decisions.featureRiskBadgesTooltip") },
+      { feature: 'guardedMode', label: t("settings.ai.decisions.featureGuardedMode"), tooltip: t("settings.ai.decisions.featureGuardedModeTooltip") },
+      { feature: 'riskBadges', label: t("settings.ai.decisions.featureRiskBadges"), tooltip: t("settings.ai.decisions.featureRiskBadgesTooltip") },
     ] },
     { id: 'automations', title: t("settings.ai.decisions.groupAutomations"), toggles: [
-      { feature: 'semanticLabels', label: t("settings.ai.decisions.featureSemanticLabels"), description: t("settings.ai.decisions.featureSemanticLabelsDesc"), tooltip: t("settings.ai.decisions.featureSemanticLabelsTooltip") },
-      { feature: 'automationConditions', label: t("settings.ai.decisions.featureAutomationConditions"), description: t("settings.ai.decisions.featureAutomationConditionsDesc"), tooltip: t("settings.ai.decisions.featureAutomationConditionsTooltip") },
-      { feature: 'taskVerdicts', label: t("settings.ai.decisions.featureTaskVerdicts"), description: t("settings.ai.decisions.featureTaskVerdictsDesc"), tooltip: t("settings.ai.decisions.featureTaskVerdictsTooltip") },
-      { feature: 'taskRepairs', label: t("settings.ai.decisions.featureTaskRepairs"), description: t("settings.ai.decisions.featureTaskRepairsDesc"), tooltip: t("settings.ai.decisions.featureTaskRepairsTooltip") },
+      { feature: 'semanticLabels', label: t("settings.ai.decisions.featureSemanticLabels"), tooltip: t("settings.ai.decisions.featureSemanticLabelsTooltip") },
+      { feature: 'automationConditions', label: t("settings.ai.decisions.featureAutomationConditions"), tooltip: t("settings.ai.decisions.featureAutomationConditionsTooltip") },
+      { feature: 'taskVerdicts', label: t("settings.ai.decisions.featureTaskVerdicts"), tooltip: t("settings.ai.decisions.featureTaskVerdictsTooltip") },
+      { feature: 'taskRepairs', label: t("settings.ai.decisions.featureTaskRepairs"), tooltip: t("settings.ai.decisions.featureTaskRepairsTooltip") },
     ] },
   ]
   // A remote server on an older version reports fewer features: show and count only what it knows.
@@ -849,7 +849,7 @@ export default function AiSettingsPage() {
 
             <div className="space-y-8">
               {/* Connections Management */}
-              <div data-ai-settings-section="connections"><SettingsSection title={t("settings.ai.connections")} description={t("settings.ai.connectionsDesc")}>
+              <div data-ai-settings-section="connections"><SettingsSection title={t("settings.ai.connections")}>
                 <SettingsCard>
                   {llmConnections.length === 0 ? (
                     <div className="px-4 py-6 text-center text-body text-text-secondary">
@@ -893,12 +893,11 @@ export default function AiSettingsPage() {
               </SettingsSection></div>
 
               <div data-ai-settings-section="conversation">
-              <SettingsSection title={t("settings.ai.defaultSection")} description={t("settings.ai.defaultSectionDesc")}>
+              <SettingsSection title={t("settings.ai.defaultSection")}>
                 <SettingsCard>
                   <SettingsMenuSelectRow
                     id="default-connection-select"
                     label={t("settings.ai.connection")}
-                    description={t("settings.ai.connectionDesc")}
                     value={defaultConnection?.slug || ''}
                     disabled={!llmConnections.length}
                     onValueChange={handleSetDefaultConnection}
@@ -910,7 +909,6 @@ export default function AiSettingsPage() {
                   />
                   <SettingsMenuSelectRow
                     label={t("settings.ai.model")}
-                    description={t("settings.ai.modelDesc")}
                     value={defaultModel}
                     disabled={!defaultConnection}
                     onValueChange={handleDefaultModelChange}
@@ -920,7 +918,6 @@ export default function AiSettingsPage() {
                   />
                   <SettingsMenuSelectRow
                     label={t("settings.ai.thinking")}
-                    description={t("settings.ai.thinkingDesc")}
                     value={defaultThinking}
                     onValueChange={(v) => handleDefaultThinkingChange(v as ThinkingLevel)}
                     options={THINKING_LEVELS.map(({ id, nameKey, descriptionKey }) => ({
@@ -985,7 +982,6 @@ export default function AiSettingsPage() {
                       </div> : decisionStatus ? <>
                     <SettingsToggle
                       label={t("settings.ai.decisions.enable")}
-                      description={t("settings.ai.decisions.enableDesc")}
                       checked={decisionStatus.settings.enabled}
                       disabled={savingDecisions}
                       onCheckedChange={(enabled) => { void updateDecisionSettings({ enabled }) }}
@@ -1115,11 +1111,10 @@ export default function AiSettingsPage() {
                                 <div className="px-4 pt-3 pb-0.5 text-meta font-semibold uppercase tracking-wide text-text-secondary">
                                   {group.title}
                                 </div>
-                                {group.toggles.map(({ feature, label, description, tooltip }) => (
+                                {group.toggles.map(({ feature, label, tooltip }) => (
                                   <SettingsToggle
                                     key={feature}
                                     label={label}
-                                    description={description}
                                     tooltip={tooltip}
                                     checked={decisionStatus.settings.features[feature] ?? false}
                                     disabled={savingDecisions}

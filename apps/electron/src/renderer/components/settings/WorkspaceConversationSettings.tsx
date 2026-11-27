@@ -61,7 +61,7 @@ export function WorkspaceConversationSettings({ workspaceId }: { workspaceId: st
   const level = THINKING_LEVELS.find(l => l.id === (settings?.thinkingLevel || thinking))
   const effective = [connection?.name || settings?.defaultLlmConnection, effectiveModel && getModelShortName(effectiveModel), level && t(level.nameKey)].filter(Boolean).join(' · ')
   return <div data-workspace-conversation-settings>
-    <SettingsSection title={t('settings.ai.workspaceModels')} description={t('settings.ai.workspaceModelsDesc')}>
+    <SettingsSection title={t('settings.ai.workspaceModels')}>
       <SettingsCard>
         {settings ? <>
           <SettingsMenuSelectRow label={t('settings.ai.connection')} value={settings.defaultLlmConnection || 'global'} disabled={loading || saving}
@@ -70,7 +70,6 @@ export function WorkspaceConversationSettings({ workspaceId }: { workspaceId: st
               ...(settings.defaultLlmConnection && !connection ? [{ value: settings.defaultLlmConnection, label: settings.defaultLlmConnection, description: t('settings.ai.notAuthenticated') }] : []),
               ...llmConnections.map(c => ({ value: c.slug, label: c.name, description: c.authType === 'oauth' ? t('settings.ai.authSubscription') : t('settings.ai.authApiKey') }))]} />
           <SettingsMenuSelectRow label={t('settings.ai.model')} value={settings.model || 'global'} disabled={loading || saving}
-            description={t('settings.ai.inheritConnectionModel', { model: getModelShortName(connection?.defaultModel || models[0]?.value || '') })}
             onValueChange={v => void update('model', v === 'global' ? undefined : v)}
             options={[{ value: 'global', label: t('settings.ai.useConnectionDefault'), description: connection?.name },
               ...(settings.model && !models.some(m => m.value === settings.model) ? [{ value: settings.model, label: getModelShortName(settings.model), description: t('settings.ai.unavailableModel') }] : []),

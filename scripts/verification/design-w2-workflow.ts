@@ -191,7 +191,7 @@ await verificationWorkflow('design-w2', async run => {
       const value = await measure()
       samples.push({ id: 'DW2-type-scale', scale: value.uiScale, ...value.type })
       assert.equal(value.type.meta, 11, `text-meta must paint 11px, got ${value.type.meta}`)
-      assert.equal(value.type.body, 13, `text-body must paint 13px, got ${value.type.body}`)
+      assert.equal(value.type.body, 14, `text-body must paint 14px, got ${value.type.body}`)
       assert.equal(value.type.defaultSm, value.type.body,
         `A leftover text-sm must alias text-body; got ${value.type.defaultSm}px vs ${value.type.body}px. The adapter mapping is not applied.`)
       assert(Math.abs(value.type.reading - 14) < 0.2, `text-reading must paint 14px, got ${value.type.reading}`)

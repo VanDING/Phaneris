@@ -64,17 +64,15 @@ export default function InputSettingsPage() {
           <div className="px-5 py-7 max-w-3xl mx-auto">
             <div className="space-y-8">
               {/* Typing Behavior */}
-              <SettingsSection title={t("settings.input.typing")} description={t("settings.input.typingDesc")}>
+              <SettingsSection title={t("settings.input.typing")}>
                 <SettingsCard>
                   <SettingsToggle
                     label={t("settings.input.autoCapitalisation")}
-                    description={t("settings.input.autoCapitalisationDesc")}
                     checked={autoCapitalisation}
                     onCheckedChange={handleAutoCapitalisationChange}
                   />
                   <SettingsToggle
                     label={t("settings.input.spellCheck")}
-                    description={t("settings.input.spellCheckDesc")}
                     checked={spellCheck}
                     onCheckedChange={handleSpellCheckChange}
                   />
@@ -82,11 +80,10 @@ export default function InputSettingsPage() {
               </SettingsSection>
 
               {/* Send Behavior */}
-              <SettingsSection title={t("settings.input.sending")} description={t("settings.input.sendingDesc")}>
+              <SettingsSection title={t("settings.input.sending")}>
                 <SettingsCard>
                   <SettingsMenuSelectRow
                     label={t("settings.input.sendMessageWith")}
-                    description={t("settings.input.sendMessageWithDesc")}
                     value={sendMessageKey}
                     onValueChange={handleSendMessageKeyChange}
                     options={[

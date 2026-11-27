@@ -6,7 +6,7 @@
  * Settings:
  * - Notifications
  * - Network (proxy)
- * - About (version, updates)
+ * - Version and updates
  *
  * Note: AI settings (connections, model, thinking) have been moved to AiSettingsPage.
  * Note: Appearance settings (theme, font) have been moved to AppearanceSettingsPage.
@@ -247,7 +247,6 @@ export default function AppSettingsPage() {
                 <SettingsCard>
                   <SettingsToggle
                     label={t("settings.notifications.desktopNotifications")}
-                    description={t("settings.notifications.desktopNotificationsDesc")}
                     checked={notificationsEnabled}
                     onCheckedChange={handleNotificationsEnabledChange}
                   />
@@ -283,7 +282,6 @@ export default function AppSettingsPage() {
                 <SettingsCard>
                   <SettingsToggle
                     label={t("settings.network.httpProxy")}
-                    description={t("settings.network.httpProxyDesc")}
                     checked={proxyForm.enabled}
                     onCheckedChange={(enabled) => setProxyForm(prev => ({ ...prev, enabled }))}
                   />
@@ -345,8 +343,8 @@ export default function AppSettingsPage() {
               </SettingsSection>
 
               </>}
-              {/* About */}
-              <SettingsSection title={t("settings.about.title")}>
+              {/* Version and updates */}
+              <SettingsSection title={t("settings.about.versionAndUpdates")}>
                 <SettingsCard>
                   <SettingsRow label={t("settings.about.version")}>
                     <div className="flex items-center gap-2">

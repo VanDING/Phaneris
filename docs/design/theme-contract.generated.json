@@ -232,7 +232,7 @@
     "--type-micro-size": "0.666667rem",
     "--type-meta-size": "0.733333rem",
     "--type-label-size": "0.8rem",
-    "--type-body-size": "0.866667rem",
+    "--type-body-size": "0.933333rem",
     "--type-reading-size": "0.933333rem",
     "--type-title-size": "1.066667rem",
     "--type-display-size": "1.333333rem",

@@ -279,14 +279,10 @@ export default function PreferencesPage() {
 
               <PersonalUsageSection />
 
-              <SettingsSection
-                title={t('settings.preferences.basicInfo')}
-                description={t('settings.preferences.basicInfoDesc')}
-              >
+              <SettingsSection title={t('settings.preferences.basicInfo')}>
                 <SettingsCard>
                   <SettingsInput
                     label={t('settings.preferences.name')}
-                    description={t('settings.preferences.nameDesc')}
                     value={formState.name}
                     onChange={value => updateField('name', value)}
                     placeholder={t('settings.preferences.namePlaceholder')}
@@ -294,7 +290,6 @@ export default function PreferencesPage() {
                   />
                   <SettingsInput
                     label={t('settings.preferences.timezone')}
-                    description={t('settings.preferences.timezoneDesc')}
                     value={formState.timezone}
                     onChange={value => updateField('timezone', value)}
                     placeholder={t('settings.preferences.timezonePlaceholder')}
@@ -303,14 +298,10 @@ export default function PreferencesPage() {
                 </SettingsCard>
               </SettingsSection>
 
-              <SettingsSection
-                title={t('settings.preferences.location')}
-                description={t('settings.preferences.locationDesc')}
-              >
+              <SettingsSection title={t('settings.preferences.location')}>
                 <SettingsCard>
                   <SettingsInput
                     label={t('settings.preferences.city')}
-                    description={t('settings.preferences.cityDesc')}
                     value={formState.city}
                     onChange={value => updateField('city', value)}
                     placeholder={t('settings.preferences.cityPlaceholder')}
@@ -318,7 +309,6 @@ export default function PreferencesPage() {
                   />
                   <SettingsInput
                     label={t('settings.preferences.country')}
-                    description={t('settings.preferences.countryDesc')}
                     value={formState.country}
                     onChange={value => updateField('country', value)}
                     placeholder={t('settings.preferences.countryPlaceholder')}
@@ -329,7 +319,6 @@ export default function PreferencesPage() {
 
               <SettingsSection
                 title={t('settings.preferences.notes')}
-                description={t('settings.preferences.notesDesc')}
                 action={preferencesPath ? (
                   <EditPopover
                     trigger={<EditButton />}

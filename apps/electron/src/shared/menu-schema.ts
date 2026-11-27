@@ -376,7 +376,6 @@ export interface SettingsMenuItem {
   id: SettingsSubpage
   labelKey: string    // i18n key - resolve with t() at render time
   icon: string        // Lucide icon name for AppMenu
-  descriptionKey: string // i18n key - resolve with t() at render time
 }
 
 /**
@@ -407,7 +406,6 @@ export const SETTINGS_ITEMS: SettingsMenuItem[] = SETTINGS_PAGES
     id: page.id,
     labelKey: page.labelKey,
     icon: SETTINGS_ICONS[page.id],
-    descriptionKey: page.descriptionKey,
   }))
 
 // ─────────────────────────────────────────────────────────────────────────────

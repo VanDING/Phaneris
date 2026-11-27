@@ -37,7 +37,7 @@ export function InlineSessionTitle({ title, editing, onEditingChange, onRename }
     <input
       ref={input}
       aria-label={t('chat.renameSession')}
-      className="craft-control titlebar-no-drag min-w-0 w-full px-2 py-1 text-body font-semibold"
+      className="craft-control titlebar-no-drag min-w-0 w-full px-2 py-1 text-title font-semibold"
       value={draft}
       maxLength={180}
       onChange={event => setDraft(event.target.value)}
@@ -52,7 +52,7 @@ export function InlineSessionTitle({ title, editing, onEditingChange, onRename }
     <button
       ref={trigger}
       type="button"
-      className="craft-control titlebar-no-drag max-w-full min-w-0 truncate rounded-shape-sm px-2 py-1 text-body font-semibold text-left hover:bg-foreground/3"
+      className="craft-control titlebar-no-drag max-w-full min-w-0 truncate rounded-shape-sm px-2 py-1 text-title font-semibold text-left hover:bg-foreground/3"
       onClick={() => onEditingChange(true)}
     >{title}</button>
   )

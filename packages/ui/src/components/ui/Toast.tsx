@@ -1,6 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { Toast } from '@base-ui/react/toast'
-import { X } from 'lucide-react'
+import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert, X, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 interface ToastOptions {
@@ -16,6 +16,13 @@ type ToastPosition = NonNullable<ToastOptions['position']>
 type ToastData = { position: ToastPosition }
 const manager = Toast.createToastManager()
 const positions: ToastPosition[] = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right']
+const statusIcons: Partial<Record<string, LucideIcon>> = {
+  error: CircleAlert,
+  info: Info,
+  loading: LoaderCircle,
+  success: CircleCheck,
+  warning: TriangleAlert,
+}
 
 function notify(title: ReactNode, options: ToastOptions = {}, type?: string) {
   const { id, description, duration, action, onDismiss, position = 'top-right' } = options
@@ -52,28 +59,32 @@ function ToastMessages() {
       <Toast.Viewport className="craft-toast-viewport">
         {positions.map(position => (
           <div key={position} className="craft-toast-stack" data-position={position}>
-            {toasts.filter(item => item.data?.position === position).map(item => (
-              <Toast.Root
-                key={item.id}
-                toast={item}
-                swipeDirection="right"
-                data-slot="toast"
-                data-type={item.type}
-                className="craft-toast transition-[opacity,translate] data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 data-[ending-style]:translate-x-2 motion-reduce:transition-none"
-              >
-                <Toast.Content className="min-w-0">
-                  <Toast.Title className="truncate text-body font-medium" />
-                  {item.description && <Toast.Description className="line-clamp-2 break-words text-meta text-text-secondary" />}
-                  {item.actionProps && <Toast.Action className="craft-control mt-2 rounded-sm border px-2 py-1 text-meta" onClick={event => {
-                    item.actionProps?.onClick?.(event)
-                    if (!event.defaultPrevented) close(item.id)
-                  }}>{item.actionProps.children}</Toast.Action>}
-                </Toast.Content>
-                <Toast.Close className="craft-icon-button absolute end-1.5 top-1.5 p-1 text-text-secondary hover:bg-foreground/5" aria-label={t('common.close')}>
-                  <X className="size-3.5" />
-                </Toast.Close>
-              </Toast.Root>
-            ))}
+            {toasts.filter(item => item.data?.position === position).map(item => {
+              const StatusIcon = item.type ? statusIcons[item.type] : undefined
+              return (
+                <Toast.Root
+                  key={item.id}
+                  toast={item}
+                  swipeDirection="right"
+                  data-slot="toast"
+                  data-type={item.type}
+                  className="craft-toast transition-[opacity,translate] data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 data-[ending-style]:translate-x-2 motion-reduce:transition-none"
+                >
+                  {StatusIcon && <StatusIcon aria-hidden="true" className="craft-toast-icon mt-1 size-4 shrink-0" />}
+                  <Toast.Content className="min-w-0 flex-1 py-0.5">
+                    <Toast.Title className="break-words text-body font-medium" />
+                    {item.description && <Toast.Description className="mt-0.5 break-words text-label text-text-secondary" />}
+                    {item.actionProps && <Toast.Action className="craft-control mt-1 rounded-shape-sm px-2 text-label font-medium hover:bg-foreground/5" onClick={event => {
+                      item.actionProps?.onClick?.(event)
+                      if (!event.defaultPrevented) close(item.id)
+                    }}>{item.actionProps.children}</Toast.Action>}
+                  </Toast.Content>
+                  <Toast.Close className="craft-icon-button size-control-xs shrink-0 text-text-secondary hover:bg-foreground/5" aria-label={t('common.close')}>
+                    <X className="size-3.5" />
+                  </Toast.Close>
+                </Toast.Root>
+              )
+            })}
           </div>
         ))}
       </Toast.Viewport>

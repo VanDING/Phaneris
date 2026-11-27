@@ -36,7 +36,7 @@ export function WorkspaceMemorySettings({ workspaceId }: { workspaceId: string }
     setBusy(false)
   }
   return <div data-testid="workspace-memory-settings">
-    <SettingsSection title={t('settings.memory.title')} description={t('settings.memory.scope')}>
+    <SettingsSection title={t('settings.memory.title')}>
       <SettingsCard>
         <SettingsMenuSelectRow label={t('settings.memory.learning')} ariaLabel={t('settings.memory.learning')}
           value={policy?.learning ?? 'paused'} disabled={!policy || busy}

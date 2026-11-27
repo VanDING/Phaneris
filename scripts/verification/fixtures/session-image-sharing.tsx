@@ -55,7 +55,8 @@ const records = { copies: [] as string[], saves: [] as { sessionId: string; imag
 declare global {
   interface Window {
     shareFixture: { ready: boolean; open: (kind: Kind, id?: string) => void; records: typeof records
-      renderPage: (index: number) => Promise<string>; setMode: (mode: 'light' | 'dark') => void; collect: () => ShareMessage[] }
+      renderPage: (index: number) => Promise<string>; setMode: (mode: 'light' | 'dark') => void
+      setLanguage: (language: 'en' | 'zh-Hans') => Promise<void>; collect: () => ShareMessage[] }
   }
 }
 Object.assign(window, { electronAPI: new Proxy({
@@ -96,6 +97,7 @@ function Fixture() {
   const picked = React.useMemo(() => variants[kind].filter(message => selected.has(message.id)), [kind, selected])
   React.useEffect(() => {
     window.shareFixture = { ready: theme.themeLoadStatus === 'ready', open, records, setMode: theme.setMode,
+      setLanguage: async language => { await i18n.changeLanguage(language) },
       renderPage: async index => blobBase64(await renderSharePng(document.querySelectorAll<HTMLElement>('[data-share-preview-index] .share-page')[index], new Map())),
       collect: () => collectShareMessages([
         { id: 'question', role: 'user', content: '真实问题', timestamp: 1 },

@@ -42,7 +42,7 @@ function Specimens() {
           <p className="text-micro">micro · 10</p>
           <p className="text-meta">meta · 11</p>
           <p className="text-label">label · 12</p>
-          <p className="text-body">body · 13</p>
+          <p className="text-body">body · 14</p>
           <p className="text-reading">reading · 14</p>
           <p className="text-title">title · 16</p>
           <p className="text-display">display · 20</p>

@@ -113,7 +113,7 @@
 
   .craft-field { display: grid; gap: 0.5rem; min-width: 0; }
   .craft-field-header { display: grid; gap: 0.25rem; min-width: 0; }
-  .craft-field-label { font-size: 0.875rem; font-weight: 500; line-height: 1.4; }
+  .craft-field-label { font-size: calc(var(--type-body-size) * var(--ui-scale)); font-weight: 500; line-height: 1.5; }
   .craft-field-description,
   .craft-field-error { font-size: 0.8125rem; line-height: 1.5; overflow-wrap: anywhere; }
   .craft-field-description { color: var(--muted-foreground); }
@@ -143,7 +143,7 @@
     overflow-wrap: anywhere;
   }
   .craft-toast-viewport { position: fixed; inset: 0; z-index: var(--z-toast); pointer-events: none; }
-  .craft-toast-stack { position: absolute; display: flex; flex-direction: column; gap: 8px; width: min(340px, calc(100vw - 32px)); }
+  .craft-toast-stack { position: absolute; display: flex; flex-direction: column; gap: 8px; width: min(320px, calc(100vw - 32px)); }
   .craft-toast-stack[data-position^="top"] { top: calc(var(--topbar-height, 0px) + 16px); }
   .craft-toast-stack[data-position^="bottom"] { bottom: 16px; flex-direction: column-reverse; }
   .craft-toast-stack[data-position$="right"] { right: 16px; }
@@ -151,20 +151,25 @@
   .craft-toast-stack[data-position$="center"] { left: 50%; translate: -50% 0; }
   .craft-toast {
     position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
     pointer-events: auto;
     -webkit-app-region: no-drag;
-    padding: 12px 34px 12px 14px;
+    padding: 8px 10px;
     border: 1px solid var(--border);
     border-radius: var(--theme-radius, 0.5rem);
     background: var(--popover-solid, var(--background));
     color: var(--popover-foreground, var(--foreground));
-    box-shadow: var(--shadow-modal-small);
+    box-shadow: var(--shadow-middle);
     translate: var(--toast-swipe-movement-x, 0px) 0;
   }
   .craft-toast[data-limited] { display: none; }
-  .craft-toast[data-type="error"] { border-inline-start-color: var(--destructive); }
-  .craft-toast[data-type="warning"] { border-inline-start-color: var(--info); }
-  .craft-toast[data-type="success"] { border-inline-start-color: var(--success); }
+  .craft-toast-icon { color: var(--text-secondary); }
+  .craft-toast[data-type="error"] .craft-toast-icon { color: var(--destructive-text); }
+  .craft-toast[data-type="warning"] .craft-toast-icon { color: var(--info-text); }
+  .craft-toast[data-type="success"] .craft-toast-icon { color: var(--success-text); }
+  .craft-toast[data-type="loading"] .craft-toast-icon { animation: craft-control-spin 0.8s linear infinite; }
 
   /* A standalone composer (not wrapped by InputContainer) owns its focus ring;
      the wrapped composer gets the same ring from .theme-composer-surface. */
@@ -201,7 +206,7 @@
     .craft-row-timestamp { visibility: hidden; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .craft-button-spinner { animation: none; }
+    .craft-button-spinner, .craft-toast[data-type="loading"] .craft-toast-icon { animation: none; }
   }
   @media (forced-colors: active) {
     .craft-control:focus-visible, .craft-focus:focus-visible, .craft-icon-button:focus-visible,

@@ -107,7 +107,6 @@ export function buildMobileMenuPages({ hasNewWindow, isDebugMode }: BuildOptions
       id: `settings-${item.id}`,
       iconName: item.icon,
       labelKey: item.labelKey,
-      description: item.descriptionKey,
       action: { kind: 'settingsSubpage', subpage: item.id },
     })),
   ]

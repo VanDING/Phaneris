@@ -20,7 +20,7 @@ typography:
   micro: { fontSize: "10px", lineHeight: "1.4" }
   meta: { fontSize: "11px", lineHeight: "1.45" }
   label: { fontSize: "12px", lineHeight: "1.5" }
-  body: { fontSize: "13px", lineHeight: "1.5" }
+  body: { fontSize: "14px", lineHeight: "1.5" }
   reading: { fontSize: "14px", lineHeight: "1.7" }
   title: { fontSize: "16px", lineHeight: "1.45" }
   display: { fontSize: "20px", lineHeight: "1.3" }
@@ -140,9 +140,9 @@ system fallbacks. All faces are bundled; no CDN. The root is 15px
 | micro | 10px | 1.4 | `text-micro` | Timestamps, badges, keycaps |
 | meta | 11px | 1.45 | `text-meta` | Counts, tertiary labels |
 | label | 12px | 1.5 | `text-label` | Buttons, menu items, tabs |
-| body | 13px | 1.5 | `text-body` | Conversation text, settings |
+| body | 14px | 1.5 | `text-body` | Conversation text, settings |
 | reading | 14px | 1.7 | `text-reading` | Markdown prose, documents |
-| title | 16px | 1.45 | `text-title` | Dialogs, in-content headings |
+| title | 16px | 1.45 | `text-title` | Panel, dialog and settings section headings at weight 600 |
 | display | 20px | 1.3 | `text-display` | Landing and empty-state invitations (one per view) |
 
 Rules:
@@ -313,8 +313,9 @@ and sticky table headers stays with the corresponding feature.
   28px rows; menu icons keep their independent 16px role. The 48px rail centers
   its 34px controls on a 24px axis. A 1px neutral separator below Labels stays in
   a compact 5px slot. Main glyphs use readable neutral ink, deepen on selection,
-  and keep explicit semantic colors. New session shares the ghost controls;
-  the top-bar brand mark keeps its existing shape, color and size. Touch keeps
+  and keep explicit semantic colors. New Session uses the card surface and a
+  neutral border. The top-bar brand mark is the first control after
+  the platform window controls, ahead of the navigation toggles. Touch keeps
   44px targets; larger type and density grow shared row slots in both states.
 - Shell topology is content-driven: the sidebar and navigator are resizable;
   the remaining content row is shared by foreground conversations and Workbench.
@@ -351,13 +352,8 @@ and sticky table headers stays with the corresponding feature.
   control band describe layout space, not hit targets, and are not tiered.
 - One `h1` per screen: the primary surface title. Navigator, workbench and
   artifact sub-panel headers are `h2` (`PanelHeader headingLevel={2}`).
-- **Panel titles are `text-body` (13px, semibold), not `text-title`.** The 16px
-  tier was tried and reverted (2026-10-21): at 16px every panel header — sidebar,
-  chat, panes — read as a *section* title rather than the name of the surface it
-  caps, so a screen presented several competing headlines. The title role is
-  carried by weight and position next to the panel edge, not by a size jump.
-  `text-title` therefore belongs to dialogs and in-content headings; this file
-  says so here because the reverse rule sent one audit round chasing 16px.
+- Panel, dialog and settings section titles use `text-title` (16px) at weight
+  600. Body text uses `text-body` (14px) at weight 400 or 500.
 
 ### One scaling model
 
@@ -463,7 +459,8 @@ contract, `text-` + a Tailwind scale word is drift.
   scroll container fades at the top and bottom.
 - **Composite fields** — `.craft-field-shell` around icon + input + action; the
   shell owns the focus ring and the inner control drops its own.
-- **Toasts** — Base UI Toast, themed, for transient results.
+- **Toasts** — Base UI Toast, with a neutral surface and status icons for
+  transient results.
 - **Panel chrome** — one chrome row per panel, ≤75px from the panel top to its
   content. Filters share the view-tab row; a second bar has to earn its height.
 
@@ -538,8 +535,9 @@ Ratio and orientation describe an individual page, not the overall joined image;
 these controls remain visible but disabled for long images. All settings are
 flat and expanded. Ratio, orientation and metadata options reuse the product's
 outline Button and its control radius; do not introduce square option boxes.
-Copy/Save feedback uses the existing unified toaster. Wide panels place settings beside preview; below 680px of
-container width they form a grid above it.
+Copy/Save feedback uses the existing unified toaster. Wide panels place settings
+beside preview. At 680px or less the settings scroll above the preview, with one
+column of groups at 520px or less.
 
 The document typography is scoped to `.share-page`, independent of the app scale:
 

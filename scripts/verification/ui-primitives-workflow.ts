@@ -8,7 +8,7 @@
  * MetadataBadge across both modes and three shell widths.
  *
  * Asserted invariants (DESIGN.md → Typography, Layout, Interaction States):
- *   - every control paints its contract tier (10/11/12/13/16/20px), never the
+ *   - every control paints its contract tier (10/11/12/14/16/20px), never the
  *     15px root that a dropped tier falls back to;
  *   - `height === min-height` for every Button size, and it equals the tier
  *     (18/22/26/30/34/38px) — xs/compact used to resolve to 34px;
@@ -23,7 +23,7 @@ import { verificationWorkflow } from './verification-artifacts'
 import { gotoWithRetry, launchWorkflowBrowser } from './workflow-browser'
 
 /** Contract pixel values at `--ui-scale: 1` and a 15px root. */
-const TIER_PX = { micro: 10, meta: 11, label: 12, body: 13, reading: 14, title: 16, display: 20 } as const
+const TIER_PX = { micro: 10, meta: 11, label: 12, body: 14, reading: 14, title: 16, display: 20 } as const
 const CONTROL_PX: Record<string, number> = { '22': 22, '26': 26, '30': 30, '34': 34, '38': 38 }
 const VIEWPORTS = [1280, 1536, 1920] as const
 const MODES = ['light', 'dark'] as const

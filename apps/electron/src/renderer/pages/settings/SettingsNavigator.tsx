@@ -44,7 +44,6 @@ interface SettingsItem {
   id: SettingsSubpage
   label: string
   icon: React.ComponentType<{ className?: string }>
-  description: string
 }
 
 interface SettingsItemRowProps {
@@ -70,7 +69,6 @@ function SettingsItemRow({ item, isSelected, isFirst, onSelect }: SettingsItemRo
 
   return (
     <div className="settings-item" data-selected={isSelected || undefined}>
-      {/* Separator - only show if not first */}
       {!isFirst && (
         <div className="settings-separator pl-12 pr-4">
           <Separator />
@@ -78,52 +76,28 @@ function SettingsItemRow({ item, isSelected, isFirst, onSelect }: SettingsItemRo
       )}
       {/* Wrapper for button with proper margins */}
       <div className="settings-content relative group select-none pl-2 mr-2">
-        {/* Icon - positioned absolutely for consistent alignment */}
-        <div className="absolute left-[20px] top-[14px] z-component-chrome">
-          <Icon
-            className={cn(
-              'w-4 h-4 shrink-0',
-              isSelected ? 'text-foreground' : 'text-text-secondary'
-            )}
-          />
-        </div>
-        {/* Main content button */}
         <button
           type="button"
           onClick={onSelect}
           aria-current={isSelected ? 'page' : undefined}
           className={cn(
-            'craft-control flex w-full items-start gap-2 pl-2 pr-4 py-3 text-left text-body outline-none rounded-lg',
+            'craft-control flex w-full items-center gap-3 rounded-shape-lg py-2 pl-3 pr-10 text-left text-body font-medium',
             // Fast hover transition (75ms vs default 150ms)
             'transition-[background-color] duration-75',
             isSelected
-              ? 'bg-foreground/5 hover:bg-foreground/7'
-              : 'hover:bg-foreground/2'
+              ? 'bg-foreground/5 text-foreground hover:bg-foreground/7'
+              : 'text-text-secondary hover:bg-foreground/2'
           )}
         >
-          {/* Spacer for icon */}
-          <div className="w-6 h-5 shrink-0" />
-          {/* Content column */}
-          <div className="flex flex-col min-w-0 flex-1">
-            <span
-              className={cn(
-                'font-medium',
-                isSelected ? 'text-foreground' : 'text-text-secondary'
-              )}
-            >
-              {item.label}
-            </span>
-            <span className="text-meta text-text-secondary line-clamp-1">
-              {item.description}
-            </span>
-          </div>
+          <Icon className="size-4 shrink-0" />
+          <span className="min-w-0 break-words">{item.label}</span>
         </button>
         {/* Action buttons - visible on hover or when menu is open */}
         <div
           data-touch-reveal="true"
           className={cn(
-            'craft-icon-button craft-row-actions absolute right-2 top-2 transition-opacity z-component-chrome',
-            menuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+            'craft-icon-button craft-row-actions absolute right-2 top-1/2 -translate-y-1/2 transition-opacity z-component-chrome',
+            menuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
           )}
         >
           <div className="flex items-center rounded-lg overflow-hidden border border-transparent hover:border-border/50">
@@ -169,7 +143,6 @@ export default function SettingsNavigator({
       id: item.id,
       label: t(item.labelKey),
       icon: SETTINGS_ICONS[item.id],
-      description: t(item.descriptionKey),
     })),
     [t]
   )

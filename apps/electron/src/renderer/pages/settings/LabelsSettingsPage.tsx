@@ -17,8 +17,6 @@ import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { EditPopover, EditButton, getEditConfig } from '@/components/ui/EditPopover'
-import { getDocSlug } from '@phaneris/shared/docs/doc-links'
-import { openDocs } from '@/atoms/docs'
 import { Loader2 } from 'lucide-react'
 import { useAppShellContext, useActiveWorkspace } from '@/context/AppShellContext'
 import { useLabels } from '@/hooks/useLabels'
@@ -57,7 +55,7 @@ export default function LabelsSettingsPage() {
 
   return (
     <div className="h-full flex flex-col">
-      <PanelHeader title={t("settings.labels.title")} actions={<HeaderMenu route={routes.view.settings('labels')} />} />
+      <PanelHeader title={t("settings.labels.title")} actions={<HeaderMenu route={routes.view.settings('labels')} helpFeature="labels" />} />
       <div className="flex-1 min-h-0">
         <ScrollArea className="h-full" viewportClassName="mask-fade-y">
           <div className="px-5 py-7 max-w-3xl mx-auto">
@@ -68,36 +66,9 @@ export default function LabelsSettingsPage() {
                 </div>
               ) : (
                 <>
-                  {/* About Section */}
-                  <SettingsSection title={t("settings.labels.aboutLabels")}>
-                    <SettingsCard className="px-4 py-3.5">
-                      <div className="text-body text-text-secondary leading-relaxed space-y-1.5">
-                        <p>
-                          {t("settings.labels.aboutText1")}
-                        </p>
-                        <p>
-                          {t("settings.labels.aboutText2")}
-                        </p>
-                        <p>
-                          {t("settings.labels.aboutText3")}
-                        </p>
-                        <p>
-                          <button
-                            type="button"
-                            onClick={() => openDocs(getDocSlug('labels'))}
-                            className="craft-control text-text-secondary hover:text-foreground underline underline-offset-2"
-                          >
-                            {t("chat.learnMore")}
-                          </button>
-                        </p>
-                      </div>
-                    </SettingsCard>
-                  </SettingsSection>
-
                   {/* Label Hierarchy Section */}
                   <SettingsSection
                     title={t("settings.labels.labelHierarchy")}
-                    description={t("settings.labels.labelHierarchyDesc")}
                     action={
                       <EditPopover
                         trigger={<EditButton />}
@@ -133,7 +104,6 @@ export default function LabelsSettingsPage() {
                   {/* Auto-Apply Rules Section */}
                   <SettingsSection
                     title={t("settings.labels.autoApplyRules")}
-                    description={t("settings.labels.autoApplyRulesDesc")}
                     action={
                       <EditPopover
                         trigger={<EditButton />}

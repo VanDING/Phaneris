@@ -16,7 +16,7 @@ export const FONT_SIZE_TIERS = {
   micro: 10,
   meta: 11,
   label: 12,
-  body: 13,
+  body: 14,
   reading: 14,
   title: 16,
   display: 20,

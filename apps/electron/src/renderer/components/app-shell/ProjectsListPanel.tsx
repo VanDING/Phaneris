@@ -145,12 +145,12 @@ function ProjectRow({ project, isSelected, isFirst, onClick, onDelete, onJumpToS
         <div>
           <EntityRow
             showSeparator={!isFirst}
-            separatorClassName="pl-10 pr-4"
             isSelected={isSelected}
             onMouseDown={(e: React.MouseEvent) => {
               if (e.button === 0) onClick()
             }}
-            icon={<FolderKanban className="h-3.5 w-3.5 text-text-secondary" />}
+            icon={<FolderKanban aria-hidden="true" className="size-full text-text-secondary" />}
+            resourceIcon
             title={config.name}
             subtitle={subtitle}
           />

@@ -6,7 +6,7 @@
       "10px",
       "11px",
       "12px",
-      "13px",
+      "14px",
       "14px",
       "16px",
       "20px"
@@ -42,7 +42,7 @@
         "className": "text-label"
       },
       "body": {
-        "value": "13px",
+        "value": "14px",
         "className": "text-body"
       },
       "reading": {

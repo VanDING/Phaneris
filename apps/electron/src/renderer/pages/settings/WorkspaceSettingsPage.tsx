@@ -441,10 +441,7 @@ export default function WorkspaceSettingsPage() {
             <AssistantBranchSettings key={activeWorkspaceId} workspaceId={activeWorkspaceId} />
 
             {/* Chat starters — new-chat prompt chips (max 3) */}
-            <SettingsSection
-              title={t('settings.workspace.chatStartersTitle')}
-              description={t('settings.workspace.chatStartersDesc')}
-            >
+            <SettingsSection title={t('settings.workspace.chatStartersTitle')}>
               <SettingsCard>
                 <div className="px-4 py-3">
                   <ChatStartersSection
@@ -461,7 +458,6 @@ export default function WorkspaceSettingsPage() {
               <SettingsCard>
                 <SettingsMenuSelectRow
                   label={t("settings.workspace.defaultMode")}
-                  description={t("settings.workspace.defaultModeDesc")}
                   value={permissionMode}
                   onValueChange={(v) => handlePermissionModeChange(v as PermissionMode)}
                   options={defaultModeOptions.map((m) => {
@@ -508,10 +504,7 @@ export default function WorkspaceSettingsPage() {
             </SettingsSection>
 
             {/* Default Sources */}
-            <SettingsSection
-              title={t("settings.workspace.defaultSources")}
-              description={t("settings.workspace.defaultSourcesDesc")}
-            >
+            <SettingsSection title={t("settings.workspace.defaultSources")}>
               {availableSources.length > 0 ? (
                 <SettingsCard>
                   {availableSources.map((source) => (

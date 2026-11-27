@@ -104,6 +104,16 @@ await verificationWorkflow('session-image-sharing', async run => {
       assert.equal(await preview().locator('.katex').count() > 0, true)
       assert.equal(await preview().locator('[data-share-resource-state="ready"] svg').count() > 0, true)
       assert.equal(await preview().locator('img').count(), 1)
+      const notification = page.locator('[data-slot="toast"][data-type="success"]').filter({ hasText: '图片已保存到当前会话' })
+      await notification.locator('.lucide-circle-check').waitFor()
+      const borders = await notification.evaluate(element => {
+        const style = getComputedStyle(element)
+        return [style.borderBlockStartColor, style.borderInlineEndColor, style.borderBlockEndColor, style.borderInlineStartColor]
+      })
+      assert.equal(new Set(borders).size, 1, 'Status uses the icon and keeps a neutral border on every side')
+      await notification.screenshot({ path: join(run.directory, 'save-notification-light.png') })
+      await notification.getByRole('button', { name: '打开位置', exact: true }).click()
+      await notification.waitFor({ state: 'hidden' })
       await page.screenshot({ path: join(run.directory, 'preview-light.png') })
       const before = await page.evaluate(() => window.shareFixture.records.copies.length)
       await page.getByRole('button', { name: '复制图片', exact: true }).click()
@@ -235,13 +245,39 @@ await verificationWorkflow('session-image-sharing', async run => {
     })
     await check('SI10b-flat-narrow-settings', async () => {
       await page.waitForFunction(() => !document.querySelector('[data-slot="toast"]'))
-      await page.setViewportSize({ width: 600, height: 900 })
-      const positions = await page.locator('.share-settings').evaluate(settings => ({
-        right: settings.getBoundingClientRect().right, bottom: settings.getBoundingClientRect().bottom,
-        stageTop: document.querySelector('.share-preview-column')!.getBoundingClientRect().top,
-      }))
-      assert(positions.right <= 600); assert(positions.stageTop >= positions.bottom)
-      assert.equal(await page.getByRole('button', { name: '时间戳', exact: true }).isVisible(), true)
+      await page.evaluate(() => window.shareFixture.setMode('light'))
+      await open('rich', 'a1'); await generate()
+      const scenarios = [
+        { width: 700, height: 800, stacked: false, language: 'en' },
+        { width: 600, height: 800, stacked: true, language: 'en' },
+        { width: 400, height: 640, stacked: true, language: 'zh-Hans' },
+      ] as const
+      for (const { width, height, stacked, language } of scenarios) {
+        await page.setViewportSize({ width, height })
+        await page.evaluate(language => window.shareFixture.setLanguage(language), language)
+        await page.getByRole('button', { name: language === 'en' ? 'Landscape' : '横向', exact: true }).waitFor()
+        await page.evaluate(() => document.fonts.ready)
+        const geometry = await page.locator('.share-settings').evaluate(settings => {
+          const { right, bottom, top } = settings.getBoundingClientRect()
+          const preview = document.querySelector('.share-preview-column')!.getBoundingClientRect()
+          const tabs = [...settings.querySelectorAll('[role="tab"]')].map(tab => tab.getBoundingClientRect().width)
+          const grids = [...settings.querySelectorAll('.share-setting-grid')].map(grid =>
+            [...grid.children].map(tile => tile.getBoundingClientRect()))
+          return {
+            right, bottom, top, previewTop: preview.top, previewLeft: preview.left, tabs,
+            overflows: settings.scrollWidth > settings.clientWidth,
+            tilesFit: grids.every(tiles => tiles.every(tile => tile.right <= right && Math.abs(tile.width - tiles[0].width) < 1)),
+          }
+        })
+        assert(!geometry.overflows && geometry.tilesFit && Math.abs(geometry.tabs[0] - geometry.tabs[1]) < 1, JSON.stringify(geometry))
+        assert(stacked ? geometry.previewTop >= geometry.bottom : geometry.previewLeft >= geometry.right && geometry.previewTop === geometry.top, JSON.stringify(geometry))
+        await preview().waitFor()
+        await page.screenshot({ path: join(run.directory, `settings-${width}-${language}.png`) })
+      }
+      const timestamp = page.getByRole('button', { name: '时间戳', exact: true })
+      const pressed = await timestamp.getAttribute('aria-pressed')
+      await timestamp.click()
+      assert.equal(await timestamp.getAttribute('aria-pressed'), pressed === 'true' ? 'false' : 'true')
       const radii = await page.locator('.share-tile').evaluateAll(tiles => tiles.map(tile => parseFloat(getComputedStyle(tile).borderRadius)))
       assert(radii.every(radius => radius > 0), 'Every setting uses the product button radius')
       await page.screenshot({ path: join(run.directory, 'preview-narrow.png') })

@@ -131,41 +131,40 @@ export default function SharePanel({ sessionId, title, messages, modelName, crea
   return <section ref={panel} className="share-panel absolute inset-0 z-dropdown bg-background flex flex-col min-h-0" aria-label={t('chat.imageShare.share')}>
     <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-4">
       <PreviewHeaderIconButton ref={back} disabled={busy} tooltip={t('chat.imageShare.back')} aria-label={t('chat.imageShare.back')} onClick={onBack}><ArrowLeft className="w-4 h-4" /></PreviewHeaderIconButton>
-      <h2 className="text-body font-semibold">{t('chat.imageShare.preview')}</h2>
+      <h2 className="shrink-0 text-title font-semibold">{t('chat.imageShare.preview')}</h2>
       <span className="min-w-0 truncate text-meta text-text-secondary">{title}</span>
       <div className="ml-auto"><PreviewHeaderIconButton disabled={busy} tooltip={t('common.close')} aria-label={t('common.close')} onClick={onClose}><X className="w-4 h-4" /></PreviewHeaderIconButton></div>
     </header>
     <div className="share-workspace">
       <aside className="share-settings" inert={busy || undefined}>
-        <h3 className="text-label font-semibold">{t('chat.imageShare.settings')}</h3>
+        <h3 className="text-title font-semibold">{t('chat.imageShare.settings')}</h3>
         <section className="share-setting-section">
           <div className="share-setting-label">{t('chat.imageShare.outputMode')}</div>
-          <div className="share-mode-tabs rounded-md border border-border bg-secondary p-0.5">
-            <SegmentedTabs appearance="segment" ariaLabel={t('chat.imageShare.outputMode')}
-              items={[{ id: 'auto', label: t('chat.imageShare.split') }, { id: 'long', label: t('chat.imageShare.single') }]}
-              value={layout} onChange={value => onOptionsChange({ ...options, layout: value })} className="w-full" />
-          </div>
+          <SegmentedTabs appearance="segment" ariaLabel={t('chat.imageShare.outputMode')}
+            items={[{ id: 'auto', label: t('chat.imageShare.split') }, { id: 'long', label: t('chat.imageShare.single') }]}
+            value={layout} onChange={value => onOptionsChange({ ...options, layout: value })}
+            className="share-mode-tabs rounded-shape-md border border-border bg-secondary p-0.5" />
           <p className="share-setting-hint">{t(single ? 'chat.imageShare.singleHint' : 'chat.imageShare.splitHint')}</p>
         </section>
         <section className="share-setting-section">
           <div className="share-setting-label">{t('chat.imageShare.pageRatio')}</div>
           <div className="share-setting-grid">{RATIO_ITEMS.map(item => <Button key={item.id} variant="outline" size="sm" className="share-tile"
             aria-pressed={ratio === item.id} disabled={single} onClick={() => onOptionsChange({ ...options, ratio: item.id })}>
-            <span className="share-ratio-shape" data-ratio={item.id} aria-hidden="true" /><span>{item.label}</span><Check className="share-tile-check w-3 h-3" />
+            <span className="share-ratio-shape" data-ratio={item.id} aria-hidden="true" /><span className="share-tile-label">{item.label}</span><Check aria-hidden="true" className="share-tile-check w-3 h-3" />
           </Button>)}</div>
         </section>
         <section className="share-setting-section">
           <div className="share-setting-label">{t('chat.imageShare.pageDirection')}</div>
           <div className="share-setting-grid">{ORIENTATION_ITEMS.map(item => <Button key={item.id} variant="outline" size="sm" className="share-tile"
             aria-pressed={orientation === item.id} disabled={single} onClick={() => onOptionsChange({ ...options, orientation: item.id })}>
-            <span className="share-orient-shape" data-orientation={item.id} aria-hidden="true" /><span>{t(item.labelKey)}</span><Check className="share-tile-check w-3 h-3" />
+            <span className="share-orient-shape" data-orientation={item.id} aria-hidden="true" /><span className="share-tile-label">{t(item.labelKey)}</span><Check aria-hidden="true" className="share-tile-check w-3 h-3" />
           </Button>)}</div>
         </section>
         <section className="share-setting-section">
           <div className="share-setting-label">{t('chat.imageShare.metadata')}</div>
           <div className="share-setting-grid">{INCLUDE_ITEMS.map(item => <Button key={item.id} variant="outline" size="sm" className="share-tile"
             aria-pressed={include[item.id]} onClick={() => onOptionsChange({ ...options, include: { ...include, [item.id]: !include[item.id] } })}>
-            <span>{t(item.labelKey)}</span><Check className="share-tile-check w-3 h-3" />
+            <span className="share-tile-label">{t(item.labelKey)}</span><Check aria-hidden="true" className="share-tile-check w-3 h-3" />
           </Button>)}</div>
         </section>
       </aside>
