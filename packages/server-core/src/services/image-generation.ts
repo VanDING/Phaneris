@@ -292,10 +292,12 @@ export async function generateImage(config: ImageProviderConfig, request: Genera
   // The SDK supplies zero-valued usage on transport errors as well. Those are
   // not evidence that an interrupted paid request was free.
   const reportedUsage = result.usage;
-  const observedUsage = reportedUsage && (reportedUsage.input + reportedUsage.output + reportedUsage.cacheRead + reportedUsage.cacheWrite > 0 || reportedUsage.cost.total > 0) ? reportedUsage : undefined;
+  const costReported = reportedUsage?.cost.totalFromProvider === true;
+  const observedUsage = reportedUsage && (costReported || reportedUsage.totalTokens > 0 || reportedUsage.cost.total > 0)
+    ? reportedUsage : undefined;
+  const costStatus = costReported ? 'reported' as const : observedUsage && priced ? 'estimated' as const : 'unknown' as const;
   const usage = observedUsage ? { inputTokens: observedUsage.input + observedUsage.cacheRead + observedUsage.cacheWrite,
-    outputTokens: observedUsage.output, costUsd: priced ? observedUsage.cost.total : undefined } : undefined;
-  const costStatus = observedUsage && priced ? 'estimated' as const : 'unknown' as const;
+    outputTokens: observedUsage.output, costUsd: costStatus === 'unknown' ? undefined : observedUsage.cost.total } : undefined;
   try {
   if (result.stopReason !== 'stop') throw new Error(result.errorMessage ?? `Image generation ${result.stopReason}`);
   const images = result.output.filter(item => item.type === 'image');

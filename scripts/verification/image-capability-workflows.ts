@@ -13,11 +13,14 @@ const workspace = { id: 'fixture', name: 'Fixture', rootPath: workspaceRoot, cre
 writeFileSync(join(configRoot, 'config.json'), JSON.stringify({ workspaces: [workspace], activeWorkspaceId: workspace.id }))
 const image = await sharp({ create: { width: 320, height: 240, channels: 3, background: '#3485a8' } }).png().toBuffer()
 let requests = 0, corrupt = false, delayed = false
+let reportedCost: number | undefined
 const api = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
   requests++; const body = await req.json() as any
   assert(body.modalities.includes('image')); assert.equal(body.messages[0].content[0].text, 'Fixture image')
   if (delayed) await Bun.sleep(2000)
-  return Response.json({ id: `fixture-${requests}`, choices: [{ message: { content: 'Fixture response', images: [{ image_url: { url: `data:image/png;base64,${(corrupt ? Buffer.from('invalid image') : image).toString('base64')}` } }] } }], usage: { prompt_tokens: 10, completion_tokens: 20 } })
+  const usage = { prompt_tokens: reportedCost === 0 ? 0 : 10, completion_tokens: reportedCost === 0 ? 0 : 20,
+    ...(reportedCost === undefined ? {} : { cost: reportedCost, is_byok: false }) }
+  return Response.json({ id: `fixture-${requests}`, choices: [{ finish_reason: 'stop', message: { content: 'Fixture response', images: [{ image_url: { url: `data:image/png;base64,${(corrupt ? Buffer.from('invalid image') : image).toString('base64')}` } }] } }], usage })
 } })
 const records: any[] = []
 async function check(id: string, fn: () => any) { try { records.push({ id, pass: true, observation: await fn() }) } catch (e) { records.push({ id, pass: false, error: String(e) }) } }
@@ -32,6 +35,15 @@ try {
     assert.equal(requests, count)
     corrupt = true; await assert.rejects(generation.generateImage(config, { prompt: 'Fixture image' }), /format|payload/); corrupt = false
     return { provider: result.provider, model: result.model, requests, costStatus: result.costStatus }
+  })
+  await check('OpenRouter explicitly billed zero is recorded even without token counts', async () => {
+    reportedCost = 0
+    try {
+      const result = await generation.generateImage({ provider: 'openrouter', apiKey: 'fixture', baseUrl: api.url.href }, { prompt: 'Fixture image' })
+      assert.equal(result.costStatus, 'reported')
+      assert.equal(result.usage?.costUsd, 0)
+      return { costStatus: result.costStatus, costUsd: result.usage.costUsd }
+    } finally { reportedCost = undefined }
   })
   await check('Model projection resizes copies and enforces image counts without altering original bytes', async () => {
     const { setImageProcessor } = await import('../../packages/server-core/src/services/image-utils.ts')
@@ -73,9 +85,9 @@ try {
     const request = { prompt: 'Fixture image' }
     const identity = { workspaceRoot, sessionId, purpose: 'image_generation' as const, provider: 'openrouter', model: 'google/gemini-2.5-flash-image', request }
     try {
-      corrupt = true
+      corrupt = true; reportedCost = 0.0025
       await assert.rejects(auxiliaryModelEffect(runtime, identity, () => generation.generateImage(config, request), () => {}))
-      corrupt = false; delayed = true
+      corrupt = false; reportedCost = undefined; delayed = true
       const controller = new AbortController(), before = requests
       const pending = auxiliaryModelEffect(runtime, { ...identity, signal: controller.signal }, () => generation.generateImage({ ...config, signal: controller.signal }, request), () => {})
       while (requests === before) await Bun.sleep(10)
@@ -86,10 +98,11 @@ try {
       assert.equal((outcomes[1]!.payload as { stopReason: string }).stopReason, 'aborted')
       const usage = runtime.queries.usage(workspaceRoot, { sessionId })
       assert.equal(usage[0]!.inputTokens, 10); assert.equal(usage[0]!.outputTokens, 20)
+      assert.equal(usage[0]!.costUsd, 0.0025); assert.equal((usage[0]!.payload as { costSource: string }).costSource, 'reported')
       assert.equal(usage[1]!.costUsd, undefined); assert.equal((usage[1]!.payload as { costSource: string }).costSource, 'unknown')
       assert.equal(runtime.queries.getCanonicalModelContext(workspaceRoot, sessionId).items.length, 0)
       return { outcomes: outcomes.length, invalidOutputUsage: usage[0], cancelled: true }
-    } finally { await runtime.close(); delayed = false; corrupt = false }
+    } finally { await runtime.close(); delayed = false; corrupt = false; reportedCost = undefined }
   })
   await check('Generated image remains a reviewed Artifact until explicit acceptance', async () => {
     const { createArtifactDraft, submitArtifact, acceptArtifact, reviseArtifact, discardArtifact } = await import('../../packages/shared/src/artifacts/index.ts')
@@ -109,7 +122,7 @@ try {
   })
 } finally {
   api.stop(true)
-  const output = join(root, '.cache/capability-integration/images.json')
+  const output = resolve(process.argv[2] ?? join(root, '.cache/capability-integration/images.json'))
   writeFileSync(output, JSON.stringify({ fixture, records }, null, 2)); console.log(JSON.stringify({ output, records }))
 }
 process.exit(records.every(r => r.pass) ? 0 : 1)

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * B1 failure matrix maintained for the current frozen Pi 1.6.0 SDK graph, the
+ * B1 failure matrix maintained for the current frozen Pi SDK graph, the
  * Anthropic/OpenAI tool-schema adapters as they serialize real requests, the
  * built-in provider endpoints, and the compaction reserve the Pi subprocess
  * reports for the *current* model.
@@ -29,22 +29,23 @@ try {
   evidence.checkArguments()
 
   // --- scene 1: the frozen dependency graph ---------------------------------
+  const piVersion = '1.7.0'
   const piPackages = ['pi-agent-core', 'pi-ai', 'pi-codemode', 'pi-coding-agent', 'pi-mcp', 'pi-schema', 'pi-telemetry', 'pi-tui']
   const piVersions: Record<string, string> = {}
   for (const name of piPackages) {
     piVersions[name] = JSON.parse(readFileSync(join(root, 'node_modules/@earendil-works', name, 'package.json'), 'utf8')).version
-    assert.equal(piVersions[name], '1.6.0', `${name} must be installed at 1.6.0`)
+    assert.equal(piVersions[name], piVersion, `Installed SDK version: ${name}`)
   }
   const lock = readFileSync(join(root, 'bun.lock'), 'utf8')
   // Pi's own exact pins must survive: no cross-parent dedupe of its SDK copies.
-  const codingAgentEntry = lock.split('\n').find(line => line.includes('"@earendil-works/pi-coding-agent@1.6.0"'))
-  assert(codingAgentEntry, 'pi-coding-agent must be locked at 1.6.0')
+  const codingAgentEntry = lock.split('\n').find(line => line.includes(`"@earendil-works/pi-coding-agent@${piVersion}"`))
+  assert(codingAgentEntry, `pi-coding-agent must be locked at ${piVersion}`)
   assert(codingAgentEntry!.includes('"undici": "8.12.4"'), "pi-coding-agent's published undici requirement must survive")
   assert(codingAgentEntry!.includes('"semver": "7.8.5"'), "pi-coding-agent's own semver pin must survive")
   assert(codingAgentEntry!.includes('"typebox": "1.3.27"'), "pi-coding-agent's own typebox pin must survive")
-  const aiEntry = lock.split('\n').find(line => line.includes('"@earendil-works/pi-ai@1.6.0"'))
-  assert(aiEntry, 'pi-ai must be locked at 1.6.0')
-  for (const pin of ['"@anthropic-ai/sdk": "0.129.0"', '"openai": "7.59.0"', '"@google/genai": "2.32.0"']) {
+  const aiEntry = lock.split('\n').find(line => line.includes(`"@earendil-works/pi-ai@${piVersion}"`))
+  assert(aiEntry, `pi-ai must be locked at ${piVersion}`)
+  for (const pin of ['"@anthropic-ai/sdk": "0.129.0"', '"openai": "7.59.0"', '"@google/genai": "3.6.1"', '"@aws-sdk/credential-provider-node": "3.972.82"']) {
     assert(aiEntry!.includes(pin), `pi-ai's own ${pin} pin must survive`)
   }
   const directUndici = JSON.parse(readFileSync(join(root, 'node_modules/undici/package.json'), 'utf8')).version
@@ -53,7 +54,7 @@ try {
   const piUndici = JSON.parse(readFileSync(fromPi.resolve('undici/package.json'), 'utf8')).version
   assert.equal(piUndici, '8.12.4')
   const overrides = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).overrides
-  assert.equal(overrides['undici@8.12.3'], undefined, 'Pi 1.6.0 pins Undici 8.12.4 directly')
+  assert.equal(overrides['undici@8.12.3'], undefined, 'Pi pins Undici 8.12.4 directly')
   assert.equal(overrides.undici, undefined, 'do not force Undici 6/7 parents onto 8')
   const directAnthropic = JSON.parse(readFileSync(join(root, 'node_modules/zod/package.json'), 'utf8')).version
   assert.equal(directAnthropic, '4.6.7')
@@ -61,7 +62,7 @@ try {
   assert.equal(JSON.parse(readFileSync(join(root, 'node_modules/http-cache-semantics/package.json'), 'utf8')).version, '4.3.0')
   const internalPins = { undici: directUndici, piUndici, zod: directAnthropic }
   evidence.json('sdk-graph.json', { piVersions, internalPins })
-  scenes.push('pi-160-uniform-sdk-graph')
+  scenes.push('pi-170-uniform-sdk-graph')
 
   // --- scene 2/3: tool schema as actually serialized -------------------------
   const requests: { url: string; body: Record<string, unknown> }[] = []

@@ -206,8 +206,7 @@ try {
     try {
       const recovery = runtime.recoverWorkspace(workspace)
       assert.equal(recovery.items[0]?.action, 'parked_unknown_effect')
-      const replay = await runtime.prepareTool(workspace, identity)
-      assert.equal(replay.created, false)
+      await assert.rejects(runtime.prepareTool(workspace, identity), /^Error: run_closed:/)
       return { operationId: prepared.operationId, recovery, automaticReplay: false }
     } finally { runtime.closeAll() }
   })
