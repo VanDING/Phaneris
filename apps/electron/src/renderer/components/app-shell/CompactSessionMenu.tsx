@@ -245,12 +245,13 @@ export function CompactSessionMenu({
           <button
             type="button"
             className={cn(
-              'craft-control flex items-center gap-1 px-2 py-1 rounded-md titlebar-no-drag min-w-0',
+              'craft-control flex items-center gap-1 px-2 py-1 rounded-md titlebar-no-drag min-w-0 max-w-full',
               'hover:bg-foreground/[0.04] transition-colors',
               'focus:outline-none focus-visible:ring-1 focus-visible:ring-ring',
               'data-popup-open:bg-foreground/[0.04]',
             )}
             aria-label={title}
+            title={title}
           >
             <motion.div
               initial={false}
@@ -291,7 +292,7 @@ export function CompactSessionMenu({
               <ChevronLeft className="h-4 w-4" />
             </button>
           )}
-          <DrawerTitle className="flex-1 min-w-0 truncate">{headerTitle}</DrawerTitle>
+          <DrawerTitle className="max-h-[35vh] flex-1 min-w-0 overflow-y-auto [overflow-wrap:anywhere]">{headerTitle}</DrawerTitle>
         </DrawerHeader>
 
         <div className="flex-1 min-h-0 overflow-y-auto px-2 pb-6">

@@ -16,15 +16,14 @@ export const emptyFormState: PreferencesFormState = {
   notes: '',
 }
 
-export function parsePreferences(json: string): {
+export function readPreferencesDocument(json: string): {
   form: PreferencesFormState
   document: Record<string, unknown>
-} {
+} | null {
   try {
     const parsed = JSON.parse(json)
-    const prefs = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? parsed as Record<string, unknown>
-      : {}
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    const prefs = parsed as Record<string, unknown>
     const location = prefs.location && typeof prefs.location === 'object' && !Array.isArray(prefs.location)
       ? prefs.location as Record<string, unknown>
       : {}
@@ -45,8 +44,12 @@ export function parsePreferences(json: string): {
       document: prefs,
     }
   } catch {
-    return { form: emptyFormState, document: {} }
+    return null
   }
+}
+
+export function parsePreferences(json: string) {
+  return readPreferencesDocument(json) ?? { form: emptyFormState, document: {} }
 }
 
 export function getInitials(name: string): string {

@@ -583,12 +583,17 @@ async function loadSessionMessages(
   }
 
   // Create the loading promise with all the fetch and update logic
-  const loadPromise = (async (): Promise<Session | null> => {
+  const loadPromise = Promise.resolve().then(async (): Promise<Session | null> => {
     const messagesBeforeRead = get(sessionAtomFamily(sessionId))?.messages
     // Fetch messages from main process
     const loadedSession = await window.electronAPI.getSessionMessages(sessionId)
-    if (!loadedSession) {
-      return get(sessionAtomFamily(sessionId))
+    const cachedSession = get(sessionAtomFamily(sessionId))
+    if (sessionLoadingPromises.get(sessionId) !== loadPromise || !loadedSession) {
+      return cachedSession?.messages.length ? cachedSession : null
+    }
+    if (!loadedSession.messages.length && !cachedSession?.messages.length
+      && ((cachedSession?.messageCount ?? 0) > 0 || cachedSession?.lastFinalMessageId)) {
+      return null
     }
 
     // Merge messages and disk-only fields into existing session, preserving in-memory UI state.
@@ -646,7 +651,7 @@ async function loadSessionMessages(
     }
 
     return mergedSession
-  })()
+  })
 
   // Cache the promise before awaiting
   sessionLoadingPromises.set(sessionId, loadPromise)
@@ -654,8 +659,7 @@ async function loadSessionMessages(
   try {
     return await loadPromise
   } finally {
-    // Always clean up the cache, whether success or failure
-    sessionLoadingPromises.delete(sessionId)
+    if (sessionLoadingPromises.get(sessionId) === loadPromise) sessionLoadingPromises.delete(sessionId)
   }
 }
 

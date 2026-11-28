@@ -54,9 +54,10 @@ export function AutomationInfoPage({
   onReplay,
   className,
 }: AutomationInfoPageProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const workspace = useActiveWorkspace()
-  const nextRuns = automation.cron ? computeNextRuns(automation.cron) : []
+  const timeZone = automation.timezone || automation.schedulerTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone
+  const nextRuns = automation.cron ? computeNextRuns(automation.cron, 3, timeZone) : []
 
   // Lightweight per-mount fetch — mirrors the pattern used in MessagingSettingsPage.
   // Only fired when the matcher actually declares a topic to avoid unnecessary IPC.
@@ -154,19 +155,15 @@ export function AutomationInfoPage({
                 {nextRuns.length > 0 && (
                   <Info_Table.Row label={t('automations.labelNextRuns')}>
                     <div className="flex flex-col gap-0.5">
-                      {(() => {
-                        const spansYears = nextRuns.length > 1 && nextRuns[0].getFullYear() !== nextRuns[nextRuns.length - 1].getFullYear()
-                        return nextRuns.map((date, i) => (
-                          <span key={i} className="text-body text-text-secondary">
-                            {date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(spansYears && { year: 'numeric' }) })}{' '}
-                            {date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })}
-                          </span>
-                        ))
-                      })()}
+                      {nextRuns.map(date => (
+                        <time key={date.getTime()} dateTime={date.toISOString()} className="text-body text-text-secondary">
+                          {date.toLocaleString(i18n.resolvedLanguage, { dateStyle: 'medium', timeStyle: 'short', timeZone })}
+                        </time>
+                      ))}
                     </div>
                   </Info_Table.Row>
                 )}
-                <Info_Table.Row label={t('automations.labelTimezone')} value={automation.timezone || t('automations.systemDefault')} />
+                <Info_Table.Row label={t('automations.labelTimezone')} value={timeZone} />
               </>
             )}
           </Info_Table>

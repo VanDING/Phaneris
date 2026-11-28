@@ -13,6 +13,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import type { DiffViewerSettings } from '@phaneris/ui'
+import { updatePreferencesDocument } from './update-preferences'
 
 export interface ResolvedDiffViewerSettings {
   diffStyle: 'unified' | 'split'
@@ -25,6 +26,7 @@ export function useDiffViewerSettings(): [
 ] {
   const [settings, setSettings] = useState<Partial<DiffViewerSettings>>({})
   const userChosenRef = useRef(false)
+  const pending = useRef(Promise.resolve())
 
   useEffect(() => {
     let stale = false
@@ -39,24 +41,16 @@ export function useDiffViewerSettings(): [
       } catch {
         // Ignore parse errors, use defaults
       }
-    })
+    }).catch(error => console.error('Failed to load diff viewer settings:', error))
     return () => { stale = true }
   }, [])
 
   const update = useCallback((next: DiffViewerSettings) => {
     userChosenRef.current = true
     setSettings(next)
-    window.electronAPI.readPreferences().then(({ content }) => {
-      try {
-        const prefs = JSON.parse(content)
-        prefs.diffViewer = next
-        prefs.updatedAt = Date.now()
-        window.electronAPI.writePreferences(JSON.stringify(prefs, null, 2))
-      } catch {
-        // Malformed preferences — write a fresh scope
-        window.electronAPI.writePreferences(JSON.stringify({ diffViewer: next, updatedAt: Date.now() }, null, 2))
-      }
-    })
+    pending.current = pending.current.then(async () => {
+      await updatePreferencesDocument(document => ({ ...document, diffViewer: next }))
+    }).catch(error => console.error('Failed to save diff viewer settings:', error))
   }, [])
 
   return [

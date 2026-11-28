@@ -162,6 +162,8 @@ export function PanelHeader({
 
   // Controlled dropdown state for anchoring to chevron while keeping full title clickable
   const [dropdownOpen, setDropdownOpen] = useState(false)
+  const [showFullMenuTitle, setShowFullMenuTitle] = useState(false)
+  const titleRef = React.useRef<HTMLHeadingElement>(null)
 
   // Force-close the desktop dropdown when compact mode takes over the title
   // slot — otherwise the open state survives unmount and the dropdown
@@ -183,8 +185,8 @@ export function PanelHeader({
       )}
     >
       <div className="flex min-w-0 max-w-full items-center justify-center gap-1">
-        <TitleHeading className={cn(
-          "truncate font-sans text-title font-semibold leading-tight",
+        <TitleHeading ref={titleRef} title={title || undefined} className={cn(
+          "min-w-0 truncate font-sans text-title font-semibold leading-tight",
           isRegeneratingTitle && "animate-shimmer-text"
         )}>{title}</TitleHeading>
         {badge}
@@ -203,7 +205,11 @@ export function PanelHeader({
   // consumers can render a Drawer-based menu instead of a Radix popover that
   // would otherwise get clipped by the panel container query.
   const desktopTitleNode = titleMenu ? (
-    <DropdownMenu open={dropdownOpen} onOpenChange={setDropdownOpen}>
+    <DropdownMenu open={dropdownOpen} onOpenChange={open => {
+      const heading = titleRef.current
+      if (open) setShowFullMenuTitle(!!heading && heading.scrollWidth > heading.clientWidth)
+      setDropdownOpen(open)
+    }}>
       {/* The whole clickable area is the trigger.
           The chevron used to be its own `DropdownMenuTrigger asChild` wrapping a
           `<span>` inside this button, so Radix stamped `type="button"
@@ -214,8 +220,10 @@ export function PanelHeader({
           the chevron stays as a visual affordance. */}
       <DropdownMenuTrigger asChild>
         <button
+          type="button"
+          title={title || undefined}
           className={cn(
-            "craft-row-focus flex items-center gap-1 px-2 py-1 rounded-md titlebar-no-drag min-w-0",
+            "craft-row-focus flex items-center gap-1 px-2 py-1 rounded-md titlebar-no-drag min-w-0 max-w-full",
             "hover:bg-foreground/[0.04] transition-colors",
             "focus:outline-none focus-visible:ring-1 focus-visible:ring-ring",
             dropdownOpen && "bg-foreground/[0.04]"
@@ -228,6 +236,9 @@ export function PanelHeader({
         </button>
       </DropdownMenuTrigger>
       <StyledDropdownMenuContent align="center" sideOffset={8}>
+        {showFullMenuTitle && (
+          <p className="max-w-[34ch] px-2 py-2 text-label font-medium [overflow-wrap:anywhere]">{title}</p>
+        )}
         {titleMenu}
       </StyledDropdownMenuContent>
     </DropdownMenu>
@@ -300,7 +311,7 @@ export function PanelHeader({
         </div>
       )}
       <div className="flex-1 min-w-0 flex items-center select-none">
-        <div className={cn("max-w-full overflow-hidden", !leadingAction && titleAlignment === 'center' && "mx-auto")}>
+        <div className={cn("min-w-0 max-w-full", !leadingAction && titleAlignment === 'center' && "mx-auto")}>
           {titleNode}
         </div>
       </div>

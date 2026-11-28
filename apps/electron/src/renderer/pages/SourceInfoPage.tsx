@@ -5,6 +5,7 @@
  * documentation (guide.md), and metadata. View-only.
  */
 
+import { deleteSourceWithConfirmation } from '@/components/app-shell/delete-source'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState, useMemo, useCallback } from 'react'
@@ -15,7 +16,6 @@ import { SourceMenu } from '@/components/app-shell/SourceMenu'
 import { cn } from '@/lib/utils'
 import { routes, navigate } from '@/lib/navigate'
 import { useNavigation } from '@/context/NavigationContext'
-import { toast } from '@phaneris/ui/ui/toast'
 import {
   Info_Page,
   Info_Section,
@@ -336,18 +336,10 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
 
   // Handle deleting source (navigates to source list, preserving current filter)
   const handleDelete = useCallback(async () => {
-    if (!source) return
-    try {
-      await window.electronAPI.deleteSource(workspaceId, sourceSlug)
-      toast.success(t('sourceInfo.deletedSource', { name: source.config.name }))
-      navigateToSource() // Navigate to source list, preserving filter
-      onDelete?.()
-    } catch (err) {
-      toast.error(t('sourceInfo.failedToDelete'), {
-        description: err instanceof Error ? err.message : undefined,
-      })
-    }
-  }, [source, workspaceId, sourceSlug, onDelete, navigateToSource, t])
+    if (!source || !(await deleteSourceWithConfirmation(workspaceId, source.config, t))) return
+    navigateToSource()
+    onDelete?.()
+  }, [source, workspaceId, onDelete, navigateToSource, t])
 
   // Handle opening in new window
   const handleOpenInNewWindow = useCallback(() => {

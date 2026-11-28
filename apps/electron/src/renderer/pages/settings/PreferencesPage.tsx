@@ -9,8 +9,8 @@
 import * as React from 'react'
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Camera, LockKeyhole, X } from 'lucide-react'
-import { Spinner } from '@phaneris/ui'
+import { Camera, X } from 'lucide-react'
+import { Button, Spinner } from '@phaneris/ui'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { personalProfileAtom } from '@/atoms/personal-profile'
 import { CrossfadeAvatar } from '@/components/ui/avatar'
@@ -30,45 +30,38 @@ import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { ProfileActivityHeatmap } from './ProfileActivityHeatmap'
 import PersonalUsageSection from './PersonalUsageSection'
 import { computeProfileActivity } from './profile-activity'
-import { emptyFormState, parsePreferences, getInitials, type PreferencesFormState } from '@/lib/personal-profile'
+import { emptyFormState, parsePreferences, readPreferencesDocument, getInitials, type PreferencesFormState } from '@/lib/personal-profile'
+import { updatePreferencesDocument } from '@/lib/update-preferences'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
   slug: 'preferences',
 }
 
-function buildPreferencesDocument(
-  state: PreferencesFormState,
-  existing: Record<string, unknown>,
-): Record<string, unknown> {
+function mergeProfileEdits(state: PreferencesFormState, baseline: PreferencesFormState, existing: Record<string, unknown>) {
   const prefs = { ...existing }
-  const existingLocation = prefs.location && typeof prefs.location === 'object' && !Array.isArray(prefs.location)
-    ? prefs.location as Record<string, unknown>
-    : {}
-
-  if (state.name) prefs.name = state.name
-  else delete prefs.name
-  if (state.avatarDataUrl) prefs.avatar = { kind: 'image', dataUrl: state.avatarDataUrl }
-  else delete prefs.avatar
-  if (state.timezone) prefs.timezone = state.timezone
-  else delete prefs.timezone
-  if (state.notes) prefs.notes = state.notes
-  else delete prefs.notes
-
-  const location = { ...existingLocation }
-  if (state.city) location.city = state.city
-  else delete location.city
-  if (state.country) location.country = state.country
-  else delete location.country
-  if (Object.keys(location).length > 0) prefs.location = location
-  else delete prefs.location
-
-  delete prefs.updatedAt
+  for (const field of ['name', 'timezone', 'notes'] as const) {
+    if (state[field] === baseline[field]) continue
+    if (state[field]) prefs[field] = state[field]
+    else delete prefs[field]
+  }
+  if (state.avatarDataUrl !== baseline.avatarDataUrl) {
+    if (state.avatarDataUrl) prefs.avatar = { kind: 'image', dataUrl: state.avatarDataUrl }
+    else delete prefs.avatar
+  }
+  if (state.city !== baseline.city || state.country !== baseline.country) {
+    const location = existing.location && typeof existing.location === 'object' && !Array.isArray(existing.location)
+      ? { ...existing.location }
+      : {} as Record<string, unknown>
+    for (const field of ['city', 'country'] as const) {
+      if (state[field] === baseline[field]) continue
+      if (state[field]) location[field] = state[field]
+      else delete location[field]
+    }
+    if (Object.keys(location).length) prefs.location = location
+    else delete prefs.location
+  }
   return prefs
-}
-
-function stablePreferencesJson(state: PreferencesFormState, existing: Record<string, unknown>): string {
-  return JSON.stringify(buildPreferencesDocument(state, existing), null, 2)
 }
 
 function formatCompactNumber(value: number, locale: string): string {
@@ -84,93 +77,73 @@ export default function PreferencesPage() {
   const [formState, setFormState] = useState<PreferencesFormState>(emptyFormState)
   const setPersonalProfile = useSetAtom(personalProfileAtom)
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
-  const [isLoading, setIsLoading] = useState(true)
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const [loadStatus, setLoadStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [saveFailed, setSaveFailed] = useState(false)
   const [preferencesPath, setPreferencesPath] = useState<string | null>(null)
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const isInitialLoadRef = useRef(true)
   const formStateRef = useRef(formState)
-  const preferencesDocumentRef = useRef<Record<string, unknown>>({})
-  const lastSavedRef = useRef<string>('')
+  const savedForm = useRef<PreferencesFormState | null>(null)
+  const saveQueue = useRef(Promise.resolve())
+  const mounted = useRef(false)
 
-  useEffect(() => {
-    formStateRef.current = formState
-  }, [formState])
+  const saveEdits = useCallback(() => {
+    saveQueue.current = saveQueue.current.then(async () => {
+      const baseline = savedForm.current
+      const state = formStateRef.current
+      if (!baseline || !(Object.keys(state) as Array<keyof PreferencesFormState>).some(field => state[field] !== baseline[field])) return
 
-  useEffect(() => {
-    const load = async () => {
-      const preferencesResult = await Promise.resolve(window.electronAPI.readPreferences())
-        .then(value => ({ status: 'fulfilled' as const, value }))
-        .catch(reason => ({ status: 'rejected' as const, reason }))
-
-      if (preferencesResult.status === 'fulfilled') {
-        const parsed = parsePreferences(preferencesResult.value.content)
-        setFormState(parsed.form)
-        setPersonalProfile(parsed.form)
-        setPreferencesPath(preferencesResult.value.path)
-        preferencesDocumentRef.current = parsed.document
-        lastSavedRef.current = stablePreferencesJson(parsed.form, parsed.document)
-      } else {
-        console.error('Failed to load stored user preferences:', preferencesResult.reason)
-      }
-
-      setIsLoading(false)
-      setTimeout(() => {
-        isInitialLoadRef.current = false
-      }, 100)
-    }
-    void load()
+      const serialized = await updatePreferencesDocument(document => mergeProfileEdits(state, baseline, document))
+      savedForm.current = state
+      setPersonalProfile(parsePreferences(serialized).form)
+      if (mounted.current) setSaveFailed(false)
+    }).catch(error => {
+      console.error('Failed to save profile preferences:', error)
+      if (mounted.current) setSaveFailed(true)
+    })
   }, [setPersonalProfile])
 
   useEffect(() => {
-    if (isInitialLoadRef.current || isLoading) return
-    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
+    let cancelled = false
+    void window.electronAPI.readPreferences().then(result => {
+      if (cancelled) return
+      const parsed = readPreferencesDocument(result.content)
+      if (!parsed) throw new Error('Invalid preferences document')
+      savedForm.current = parsed.form
+      formStateRef.current = parsed.form
+      setFormState(parsed.form)
+      setPersonalProfile(parsed.form)
+      setPreferencesPath(result.path)
+      setLoadStatus('ready')
+    }).catch(error => {
+      if (cancelled) return
+      console.error('Failed to load stored user preferences:', error)
+      setLoadStatus('error')
+    })
+    return () => { cancelled = true }
+  }, [loadAttempt, setPersonalProfile])
 
-    saveTimeoutRef.current = setTimeout(async () => {
-      try {
-        const stableJson = stablePreferencesJson(formState, preferencesDocumentRef.current)
-        const document = {
-          ...JSON.parse(stableJson) as Record<string, unknown>,
-          updatedAt: Date.now(),
-        }
-        const result = await window.electronAPI.writePreferences(JSON.stringify(document, null, 2))
-        if (result.success) {
-          setPersonalProfile(formState)
-          lastSavedRef.current = stableJson
-          preferencesDocumentRef.current = document
-        } else {
-          console.error('Failed to save preferences:', result.error)
-        }
-      } catch (error) {
-        console.error('Failed to save preferences:', error)
-      }
-    }, 500)
+  useEffect(() => {
+    if (loadStatus !== 'ready') return
+    const timeout = setTimeout(saveEdits, 500)
+    return () => clearTimeout(timeout)
+  }, [formState, loadStatus, saveEdits])
 
+  useEffect(() => {
+    mounted.current = true
     return () => {
-      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
+      mounted.current = false
+      saveEdits()
     }
-  }, [formState, isLoading, setPersonalProfile])
-
-  useEffect(() => () => {
-    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
-    const stableJson = stablePreferencesJson(formStateRef.current, preferencesDocumentRef.current)
-    if (lastSavedRef.current !== stableJson && !isInitialLoadRef.current) {
-      const document = {
-        ...JSON.parse(stableJson) as Record<string, unknown>,
-        updatedAt: Date.now(),
-      }
-      window.electronAPI.writePreferences(JSON.stringify(document, null, 2)).then(result => {
-        if (result.success) setPersonalProfile(parsePreferences(JSON.stringify(document)).form)
-      }).catch(error => {
-        console.error('Failed to save preferences on unmount:', error)
-      })
-    }
-  }, [setPersonalProfile])
+  }, [saveEdits])
 
   const updateField = useCallback(<K extends keyof PreferencesFormState>(
     field: K,
     value: PreferencesFormState[K],
   ) => {
-    setFormState(previous => ({ ...previous, [field]: value }))
+    if (!mounted.current || !savedForm.current) return
+    const next = { ...formStateRef.current, [field]: value }
+    formStateRef.current = next
+    setFormState(next)
   }, [])
 
   const chooseAvatar = useCallback(async () => {
@@ -191,19 +164,9 @@ export default function PreferencesPage() {
   const locationParts = [formState.city, formState.country].filter(Boolean)
   const profileMeta = [locationParts.join(', '), formState.timezone].filter(Boolean).join(' · ')
 
-  if (isLoading) {
-    return (
-      <div className="h-full flex items-center justify-center">
-        <Spinner className="text-title text-text-secondary" />
-      </div>
-    )
-  }
-
   const metrics = [
     [formatCompactNumber(profile.totalSessions, locale), t('settings.preferences.totalSessions')],
     [formatCompactNumber(profile.totalTokens, locale), t('settings.preferences.lifetimeTokens')],
-    [formatCompactNumber(profile.activeDays, locale), t('settings.preferences.activeDays')],
-    [formatCompactNumber(profile.longestStreak, locale), t('settings.preferences.longestStreak')],
   ]
 
   return (
@@ -212,7 +175,17 @@ export default function PreferencesPage() {
         title={t('settings.preferences.title')}
         actions={<HeaderMenu route={routes.view.settings('preferences')} helpFeature="preferences" />}
       />
-      <div className="flex-1 min-h-0">
+      {loadStatus === 'loading' ? (
+        <div className="flex flex-1 items-center justify-center" role="status">
+          <Spinner className="text-title text-text-secondary" />
+          <span className="sr-only">{t('common.loading')}</span>
+        </div>
+      ) : loadStatus === 'error' ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-4 text-center">
+          <p role="alert" className="text-body text-text-secondary">{t('settings.preferences.loadFailed')}</p>
+          <Button variant="outline" onClick={() => { setLoadStatus('loading'); setLoadAttempt(attempt => attempt + 1) }}>{t('common.retry')}</Button>
+        </div>
+      ) : <div className="flex-1 min-h-0">
         <ScrollArea className="h-full" viewportClassName="mask-fade-y">
           <div className="px-5 py-8 max-w-3xl mx-auto">
             <div className="space-y-8">
@@ -247,14 +220,11 @@ export default function PreferencesPage() {
                 </div>
                 <h2 className="mt-4 text-display font-semibold tracking-tight">{displayName}</h2>
                 {profileMeta && <p className="mt-1 text-body text-text-secondary">{profileMeta}</p>}
-                <div className="mt-2 inline-flex items-center gap-1.5 text-meta text-text-secondary">
-                  <LockKeyhole className="w-3 h-3" />
-                  <span>{t('settings.preferences.localOnly')}</span>
-                </div>
+                <p className="mt-2 text-meta text-text-secondary">{t('settings.preferences.avatarStorage')}</p>
               </section>
 
               <SettingsCard divided={false}>
-                <div className="grid grid-cols-2 sm:grid-cols-4">
+                <div className="grid grid-cols-2">
                   {metrics.map(([value, label], index) => (
                     <div
                       key={label}
@@ -279,7 +249,13 @@ export default function PreferencesPage() {
 
               <PersonalUsageSection />
 
-              <SettingsSection title={t('settings.preferences.basicInfo')}>
+              {saveFailed && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p role="alert" className="text-body text-destructive-text">{t('settings.preferences.saveFailed')}</p>
+                  <Button variant="outline" onClick={saveEdits}>{t('common.retry')}</Button>
+                </div>
+              )}
+              <SettingsSection title={t('settings.preferences.basicInfo')} description={t('settings.preferences.modelUse')}>
                 <SettingsCard>
                   <SettingsInput
                     label={t('settings.preferences.name')}
@@ -343,7 +319,7 @@ export default function PreferencesPage() {
             </div>
           </div>
         </ScrollArea>
-      </div>
+      </div>}
     </div>
   )
 }

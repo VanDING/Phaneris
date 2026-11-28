@@ -9,6 +9,7 @@
  * page opens `RtkUpdateDialog` directly.
  */
 
+import { updatePreferencesDocument } from '@/lib/update-preferences'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@phaneris/ui/ui/toast'
@@ -41,10 +42,7 @@ async function readPromptPreferences(): Promise<Record<string, unknown> | null> 
 }
 
 async function rememberDismissedVersion(version: string): Promise<void> {
-  const preferences = await readPromptPreferences()
-  if (!preferences) return // Keep malformed or unavailable preferences untouched.
-  const result = await window.electronAPI.writePreferences(JSON.stringify({ ...preferences, rtkUpdateDismissedVersion: version }, null, 2))
-  if (!result.success) throw new Error(result.error ?? 'Failed to save RTK prompt preference')
+  await updatePreferencesDocument(preferences => ({ ...preferences, rtkUpdateDismissedVersion: version }))
 }
 
 interface RtkUpdateDialogProps {

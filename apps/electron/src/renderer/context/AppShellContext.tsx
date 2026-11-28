@@ -178,6 +178,9 @@ export interface AppShellContextType {
 
   // Automation management
   /** Test an automation by ID — executes its actions and returns results */
+  sourcesReady?: boolean
+  automationsReady?: boolean
+  onAddProject?: () => void
   onTestAutomation?: (automationId: string) => void
   /** Toggle an automation's enabled state by ID */
   onToggleAutomation?: (automationId: string) => void

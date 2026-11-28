@@ -60,7 +60,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
   const log = deps.platform.logger
 
   // Get automations config for a workspace (read-only, resolves path server-side)
-  server.handle(RPC_CHANNELS.automations.GET, async (_ctx, workspaceId: string) => {
+  server.handle(RPC_CHANNELS.automations.GET, async (_ctx, workspaceId: string, includeSchedulerTimezone?: boolean) => {
     log.info(`AUTOMATIONS_GET: Loading automations for workspace: ${workspaceId}`)
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) {
@@ -75,7 +75,9 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
       const parsed = JSON.parse(content)
       const eventCount = parsed?.automations ? Object.keys(parsed.automations).length : 0
       log.info(`AUTOMATIONS_GET: Loaded ${eventCount} event type(s) from ${configPath}`)
-      return parsed
+      return includeSchedulerTimezone && parsed
+        ? { ...parsed, schedulerTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone }
+        : parsed
     } catch (error) {
       if (error instanceof Error && 'code' in error && (error as NodeJS.ErrnoException).code === 'ENOENT') {
         log.info(`AUTOMATIONS_GET: No automations.json found for workspace ${workspaceId}`)

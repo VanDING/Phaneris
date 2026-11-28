@@ -215,6 +215,8 @@ export interface AutomationListItem {
   cron?: string
   /** IANA timezone for cron */
   timezone?: string
+  /** Scheduler host time zone when the rule inherits the host default. */
+  schedulerTimezone?: string
   /** Permission mode */
   permissionMode?: PermissionMode
   /** Labels for prompt sessions */
@@ -444,7 +446,8 @@ function deriveAutomationSummary(event: string, matcher: AutomationsConfigMatche
  */
 export function parseAutomationsConfig(json: unknown): AutomationListItem[] {
   if (!json || typeof json !== 'object') return []
-  const config = json as AutomationsConfigFile
+  const config = json as AutomationsConfigFile & { schedulerTimezone?: string }
+  const schedulerTimezone = typeof config.schedulerTimezone === 'string' ? config.schedulerTimezone : undefined
   const eventMap = config.automations
   if (!eventMap || typeof eventMap !== 'object') return []
 
@@ -474,11 +477,12 @@ export function parseAutomationsConfig(json: unknown): AutomationListItem[] {
         event,
         matcherIndex: matcherIdx,
         name: deriveAutomationName(eventName, matcher),
-        summary: deriveAutomationSummary(eventName, matcher),
+        summary: deriveAutomationSummary(eventName, { ...matcher, timezone: matcher.timezone || schedulerTimezone }),
         enabled: matcher.enabled !== false,
         matcher: matcher.matcher,
         cron: matcher.cron,
         timezone: matcher.timezone,
+        schedulerTimezone,
         permissionMode: matcher.permissionMode,
         labels: matcher.labels,
         conditions: matcher.conditions,

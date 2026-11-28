@@ -23,6 +23,10 @@ import { Panel } from './Panel'
 import { PanelHeader } from './PanelHeader'
 import { PanelEmptyState } from '../content-panels/PanelEmptyState'
 import { MultiSelectPanel } from './MultiSelectPanel'
+import { Button } from '@phaneris/ui'
+import { openDocs } from '@/atoms/docs'
+import { getDocSlug } from '@phaneris/shared/docs/doc-links'
+import { EditPopover, getEditConfig } from '@/components/ui/EditPopover'
 import { MessagesSquare, Shapes } from 'lucide-react'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { sessionMetaMapAtom, type SessionMeta } from '@/atoms/sessions'
@@ -89,6 +93,9 @@ export function MainContentPanel({
   const {
     activeWorkspaceId,
     workspaces,
+    sourcesReady,
+    automationsReady,
+    isCompactMode,
     onSessionStatusChange,
     onArchiveSession,
     onSessionLabelsChange,
@@ -109,6 +116,7 @@ export function MainContentPanel({
   const selectedIds = useSelectedIds()
   const selectionCount = useSelectionCount()
   const { clearMultiSelect } = useSessionSelection()
+  const workspaceRoot = workspaces.find(workspace => workspace.id === activeWorkspaceId)?.rootPath
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
   const automations = useAtomValue(automationsAtom)
   // The detail pane used to repeat the navigator's "nothing configured" sentence,
@@ -305,7 +313,16 @@ export function MainContentPanel({
     // No source selected - empty state
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
-        <PanelEmptyState title={t(sources.length === 0 ? "emptyState.nothingYet" : "emptyState.selectItem")} />
+        {workspaceRoot && !isCompactMode && sourcesReady && sources.length === 0 && !navState.filter ? (
+          <PanelEmptyState
+            title={t('sourcesList.noSourcesConfigured')}
+            hint={t('sourcesList.emptyDescription')}
+            action={<>
+              <EditPopover trigger={<Button>{t('sourcesList.addSource')}</Button>} {...getEditConfig('add-source', workspaceRoot)} />
+              <Button variant="link" onClick={() => openDocs(getDocSlug('sources'))}>{t('common.learnMore')}</Button>
+            </>}
+          />
+        ) : sources.length > 0 ? <PanelEmptyState title={t('emptyState.selectItem')} /> : null}
       </Panel>
     )
   }
@@ -404,7 +421,16 @@ export function MainContentPanel({
     }
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
-        {automations.length > 0 && <PanelEmptyState title={t("emptyState.selectItem")} />}
+        {workspaceRoot && !isCompactMode && automationsReady && automations.length === 0 && !navState.filter ? (
+          <PanelEmptyState
+            title={t('automations.noAutomationsConfigured')}
+            hint={t('automations.emptyDescription')}
+            action={<>
+              <EditPopover trigger={<Button>{t('automations.addAutomation')}</Button>} {...getEditConfig('automation-config', workspaceRoot)} />
+              <Button variant="link" onClick={() => openDocs(getDocSlug('automations'))}>{t('common.learnMore')}</Button>
+            </>}
+          />
+        ) : automations.length > 0 ? <PanelEmptyState title={t('emptyState.selectItem')} /> : null}
       </Panel>
     )
   }
@@ -463,7 +489,7 @@ export function MainContentPanel({
       return wrapWithStoplight(
         <Panel variant="grow" className={className}>
           {metadata?.workspaceId === activeWorkspaceId
-            ? <ChatPage sessionId={navState.details.sessionId} />
+            ? <ChatPage key={navState.details.sessionId} sessionId={navState.details.sessionId} />
             : <div className="h-full w-full" aria-busy="true" />}
         </Panel>
       )

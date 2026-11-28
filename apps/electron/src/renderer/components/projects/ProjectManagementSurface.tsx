@@ -1,7 +1,10 @@
 import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { useAtomValue } from 'jotai'
-import { projectsAtom } from '@/atoms/projects'
+import { Button } from '@phaneris/ui'
+import { useAppShellContext } from '@/context/AppShellContext'
+import { PanelEmptyState } from '@/components/content-panels/PanelEmptyState'
+import { projectsStateAtom } from '@/atoms/projects'
 import type { ProjectsNavigationState } from '../../../shared/types'
 import ProjectInfoPage from '@/pages/ProjectInfoPage'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
@@ -29,7 +32,8 @@ function assertNeverProjectManagementView(view: never): never {
  */
 export function ProjectManagementSurface({ state }: ProjectManagementSurfaceProps) {
   const { t } = useTranslation()
-  const projects = useAtomValue(projectsAtom)
+  const { projects, status } = useAtomValue(projectsStateAtom)
+  const { onAddProject, isCompactMode } = useAppShellContext()
   /*
    * Detail routes now fall through to their projection. The two full-page editors
    * they used to render were replaced by the shared Task Definition overlay, so
@@ -64,9 +68,15 @@ export function ProjectManagementSurface({ state }: ProjectManagementSurfaceProp
             title={t('sidebar.projects')}
             centerTitleInPanel
           />
-          {projects.length > 0 && (
-            <div className="flex flex-1 items-center justify-center text-muted-foreground">
-              <p className="text-body">{t('projectsList.noProjectSelected')}</p>
+          {status === 'ready' && (
+            <div className="min-h-0 flex-1">
+              {projects.length ? <PanelEmptyState title={t('projectsList.noProjectSelected')} /> : !isCompactMode && (
+                <PanelEmptyState
+                  title={t('projectsList.empty')}
+                  hint={t('projectsList.emptyDescription')}
+                  action={onAddProject && <Button onClick={onAddProject}>{t('projectsList.addProject')}</Button>}
+                />
+              )}
             </div>
           )}
         </div>

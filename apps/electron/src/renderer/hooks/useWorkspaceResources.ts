@@ -17,10 +17,14 @@ function useWorkspaceResource<T>(
 ) {
   const [items, setItems] = useAtom(target)
   const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const retry = useCallback(() => setAttempt(n => n + 1), [])
 
   useLayoutEffect(() => {
     setItems([])
     setLoaded(false)
+    setFailed(false)
     if (!workspaceId) return
 
     let version = 0
@@ -29,9 +33,15 @@ function useWorkspaceResource<T>(
       const request = ++version
       try {
         const items = await readAfterReconnect(() => read(workspaceId))
-        if (active && request === version) setItems(items)
+        if (active && request === version) {
+          setItems(items)
+          setFailed(false)
+        }
       } catch (error) {
-        if (active && request === version) console.error('[Workspace] Failed to load resource:', iconKind, error)
+        if (active && request === version) {
+          setFailed(true)
+          console.error('[Workspace] Failed to load resource:', iconKind, error)
+        }
       } finally {
         if (active && request === version) setLoaded(true)
       }
@@ -46,6 +56,7 @@ function useWorkspaceResource<T>(
       if (rereadOnPush) { void refresh(); return }
       ++version
       setItems(next)
+      setFailed(false)
       setLoaded(true)
     })
     void refresh()
@@ -53,9 +64,9 @@ function useWorkspaceResource<T>(
       active = false
       unsubscribe()
     }
-  }, [workspaceId, setItems, read, subscribe, iconKind, rereadOnPush])
+  }, [workspaceId, setItems, read, subscribe, iconKind, rereadOnPush, attempt])
 
-  return { items, loaded }
+  return { items, loaded, failed, retry }
 }
 
 const readSources = (workspaceId: string) => window.electronAPI.getSources(workspaceId)

@@ -158,6 +158,7 @@ import {
   type NavigationState,
 } from "@/context/NavigationContext"
 import type { SettingsSubpage } from "../../../shared/types"
+import { deleteSourceWithConfirmation } from "./delete-source"
 import { SourcesListPanel } from "./SourcesListPanel"
 import { SkillsListPanel } from "./SkillsListPanel"
 import { PluginsListPanel } from "./PluginsListPanel"
@@ -665,7 +666,7 @@ function AppShellContent({
     onSelectWorkspace(targetWorkspaceId)
   }, [onSelectWorkspace])
   const {
-    automations, automationTestResults,
+    automations, automationTestResults, ready: automationsReady, failed: automationsFailed, reload: reloadAutomations,
     automationPendingDelete, pendingDeleteAutomation, setAutomationPendingDelete,
     handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, confirmDeleteAutomation,
     getAutomationHistory, handleReplayAutomation,
@@ -1386,6 +1387,35 @@ function AppShellContent({
     return deleted
   }, [session.selected, setSession, onDeleteSession])
 
+  // Handler for "Add Project" context menu action — creates a project directly
+  // Open the "Create Project" dialog so the user can provide a name up front.
+  // The previous flow auto-created with the default name and produced ugly
+  // permanent slugs (new-project, new-project-1, …).
+  const [createProjectDialogOpen, setCreateProjectDialogOpen] = useState(false)
+  const openAddProject = useCallback(() => {
+    if (!activeWorkspace?.id) return
+    setCreateProjectDialogOpen(true)
+  }, [activeWorkspace?.id])
+  const handleCreateProjectSubmit = useCallback(async (name: string) => {
+    if (!activeWorkspace?.id) return
+    setCreateProjectDialogOpen(false)
+    try {
+      const project = await window.electronAPI.createProject(activeWorkspace.id, { name })
+      navigate(routes.view.projects(project.slug))
+    } catch (err) {
+      console.error('[AppShell] Failed to create project:', err)
+      toast.error(t('projectsList.createFailed'))
+    }
+  }, [activeWorkspace?.id, t])
+
+  const sourcesReady = resources.sources.loaded && !resources.sources.failed
+  const projectEmptyInMain = !isAutoCompact && projectsStatus === 'ready' && projects.length === 0
+    && isProjectsNavigation(navState) && navState.view === 'overview' && !navState.details
+  const sourceEmptyInMain = !isAutoCompact && sourcesReady && sources.length === 0
+    && isSourcesNavigation(navState) && !navState.details && !sourceFilter
+  const automationEmptyInMain = !isAutoCompact && automationsReady && automations.length === 0
+    && isAutomationsNavigation(navState) && !navState.details && !automationFilter
+
   // Extend context value with shell-local data and callbacks.
   const appShellContextValue = React.useMemo<AppShellContextType>(() => ({
     ...contextValue,
@@ -1403,6 +1433,9 @@ function AppShellContent({
     onSessionSourcesChange: handleSessionSourcesChange,
     onJumpToTaskSessions: handleJumpToTaskSessions,
     isCompactMode: isAutoCompact,
+    sourcesReady,
+    automationsReady,
+    onAddProject: openAddProject,
     // Search state for ChatDisplay highlighting
     sessionListSearchQuery: searchActive ? searchQuery : undefined,
     isSearchModeActive: searchActive,
@@ -1415,7 +1448,7 @@ function AppShellContent({
     automationTestResults,
     getAutomationHistory,
     onReplayAutomation: handleReplayAutomation,
-  }), [contextValue, handleDeleteSession, sources, skills, plugins, handleSessionActivePluginChange, activeSessionWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, enabledModes, effectiveSessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation, chatStarters])
+  }), [contextValue, handleDeleteSession, sources, skills, plugins, handleSessionActivePluginChange, activeSessionWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, enabledModes, effectiveSessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation, chatStarters, sourcesReady, automationsReady, openAddProject])
 
   // Persist expanded folders to localStorage (workspace-scoped)
   React.useEffect(() => {
@@ -1688,27 +1721,6 @@ function AppShellContent({
     setTimeout(() => setEditPopoverOpen('automation-config'), 50)
   }, [captureContextMenuPosition])
 
-  // Handler for "Add Project" context menu action — creates a project directly
-  // Open the "Create Project" dialog so the user can provide a name up front.
-  // The previous flow auto-created with the default name and produced ugly
-  // permanent slugs (new-project, new-project-1, …).
-  const [createProjectDialogOpen, setCreateProjectDialogOpen] = useState(false)
-  const openAddProject = useCallback(() => {
-    if (!activeWorkspace?.id) return
-    setCreateProjectDialogOpen(true)
-  }, [activeWorkspace?.id])
-  const handleCreateProjectSubmit = useCallback(async (name: string) => {
-    if (!activeWorkspace?.id) return
-    setCreateProjectDialogOpen(false)
-    try {
-      const project = await window.electronAPI.createProject(activeWorkspace.id, { name })
-      navigate(routes.view.projects(project.slug))
-    } catch (err) {
-      console.error('[AppShell] Failed to create project:', err)
-      toast.error(t('projectsList.createFailed'))
-    }
-  }, [activeWorkspace?.id, t])
-
   /**
    * Resolve the "inherit sole active filter" rule for new sessions. Only
    * include-mode filters are candidates — an excluded status/label/project must
@@ -1834,17 +1846,10 @@ function AppShellContent({
 
   // Browser launcher state is derived inside SurfaceLauncherButtons.
 
-  // Delete Source - simplified since agents system is removed
   const handleDeleteSource = useCallback(async (sourceSlug: string) => {
-    if (!activeWorkspace) return
-    try {
-      await window.electronAPI.deleteSource(activeWorkspace.id, sourceSlug)
-      toast.success(t('toast.deletedSource'))
-    } catch (error) {
-      console.error('[Chat] Failed to delete source:', error)
-      toast.error(t('toast.failedToDeleteSource'))
-    }
-  }, [activeWorkspace, t])
+    const source = sources.find(item => item.config.slug === sourceSlug)
+    if (activeWorkspaceId && source) await deleteSourceWithConfirmation(activeWorkspaceId, source.config, t)
+  }, [activeWorkspaceId, sources, t])
 
   // Delete Skill
   const handleDeleteSkill = useCallback(async (skillSlug: string) => {
@@ -3286,6 +3291,9 @@ function AppShellContent({
               <SourcesListPanel
                 sources={sources}
                 loading={!resources.sources.loaded}
+                loadFailed={resources.sources.failed}
+                onRetry={resources.sources.retry}
+                emptyInMain={sourceEmptyInMain}
                 sourceFilter={sourceFilter}
                 workspaceRootPath={activeWorkspace?.rootPath}
                 onDeleteSource={handleDeleteSource}
@@ -3326,6 +3334,7 @@ function AppShellContent({
                 workspaceId={activeWorkspaceId}
                 onProjectClick={(slug) => navigate(routes.view.projects(slug))}
                 onAddProject={openAddProject}
+                emptyInMain={projectEmptyInMain}
                 onJumpToSessions={handleJumpToProjectSessions}
                 selectedProjectSlug={isProjectsNavigation(navState) && navState.details?.type === 'project' ? navState.details.projectSlug : null}
               />
@@ -3334,6 +3343,10 @@ function AppShellContent({
               /* Automations List - filtered by type if automationFilter is active */
               <AutomationsListPanel
                 automations={automations}
+                emptyInMain={automationEmptyInMain}
+                loading={!automationsReady && !automationsFailed}
+                loadFailed={automationsFailed}
+                onRetry={reloadAutomations}
                 automationFilter={automationFilter ? { kind: AUTOMATION_TYPE_TO_FILTER_KIND[automationFilter.automationType] ?? 'all' } : undefined}
                 onAutomationClick={handleAutomationSelect}
                 onTestAutomation={handleTestAutomation}

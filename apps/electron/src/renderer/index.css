@@ -1404,3 +1404,7 @@ html:not([data-theme]) [data-shell-platform="macos"] {
 }
 
 
+
+@container transcript (min-height: 235px) {
+  .session-landing { display: flex; }
+}

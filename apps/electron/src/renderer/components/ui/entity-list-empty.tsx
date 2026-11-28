@@ -9,6 +9,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription, EmptyContent } from './empty'
 import { getDocSlug, type DocFeature } from '@phaneris/shared/docs/doc-links'
+import { Button } from '@phaneris/ui'
 import { openDocs } from '@/atoms/docs'
 
 export interface EntityListEmptyScreenProps {
@@ -17,6 +18,7 @@ export interface EntityListEmptyScreenProps {
   description: string
   /** Auto-renders a "Learn more" button linking to this doc key */
   docKey?: DocFeature
+  prioritizeAction?: boolean
   /** Extra action buttons rendered after "Learn more" */
   children?: React.ReactNode
   className?: string
@@ -27,6 +29,7 @@ export function EntityListEmptyScreen({
   title,
   description,
   docKey,
+  prioritizeAction = false,
   children,
   className = 'flex-1',
 }: EntityListEmptyScreenProps) {
@@ -44,7 +47,10 @@ export function EntityListEmptyScreen({
       </EmptyHeader>
       {hasActions && (
         <EmptyContent>
-          {docKey && (
+          {prioritizeAction && children}
+          {docKey && (prioritizeAction ? (
+            <Button variant="link" onClick={() => openDocs(getDocSlug(docKey))}>{t('common.learnMore')}</Button>
+          ) : (
             <button
               onClick={() => openDocs(getDocSlug(docKey))}
               type="button"
@@ -52,8 +58,8 @@ export function EntityListEmptyScreen({
             >
               {t("common.learnMore")}
             </button>
-          )}
-          {children}
+          ))}
+          {!prioritizeAction && children}
         </EmptyContent>
       )}
     </Empty>

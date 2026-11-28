@@ -30,6 +30,7 @@ export interface ProjectsListPanelProps {
   onRetry: () => void
   onProjectClick: (slug: string) => void
   onAddProject?: () => void
+  emptyInMain?: boolean
   /** Jump to All Sessions filtered by this project's id. */
   onJumpToSessions?: (projectId: string) => void
   selectedProjectSlug?: string | null
@@ -43,6 +44,7 @@ export function ProjectsListPanel({
   onRetry,
   onProjectClick,
   onAddProject,
+  emptyInMain,
   onJumpToSessions,
   selectedProjectSlug,
   className,
@@ -80,6 +82,7 @@ export function ProjectsListPanel({
   }
 
   if (projects.length === 0) {
+    if (emptyInMain) return null
     return (
       <div className={cn('flex flex-col flex-1 min-h-0', className)}>
         <EntityListEmptyScreen

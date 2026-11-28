@@ -1,3 +1,4 @@
+import { Button, ErrorState } from '@phaneris/ui'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { DatabaseZap } from 'lucide-react'
@@ -44,6 +45,9 @@ export interface SourcesListPanelProps {
   className?: string
   /** Data still loading: withhold the empty state instead of claiming none exist. */
   loading?: boolean
+  emptyInMain?: boolean
+  loadFailed?: boolean
+  onRetry?: () => void
 }
 
 export function SourcesListPanel({
@@ -56,6 +60,9 @@ export function SourcesListPanel({
   localMcpEnabled = true,
   className,
   loading,
+  emptyInMain,
+  loadFailed,
+  onRetry,
 }: SourcesListPanelProps) {
   const { t } = useTranslation()
   const { workspaces, activeWorkspaceId } = useAppShellContext()
@@ -80,6 +87,12 @@ export function SourcesListPanel({
     return t('sourcesList.noSourcesConfigured')
   }, [sourceFilter, t])
 
+  if (loadFailed) {
+    return <ErrorState title={t('errors.failedToLoadItems')} compact actions={
+      <Button size="sm" variant="outline" onClick={onRetry}>{t('common.retry')}</Button>
+    } />
+  }
+
   return (
     <>
     <EntityPanel<LoadedSource>
@@ -91,20 +104,21 @@ export function SourcesListPanel({
       className={className}
       loading={loading}
       containerProps={{ 'data-list-role': 'sources', 'aria-label': t('sidebar.sources') }}
-      emptyState={
+      emptyState={emptyInMain ? <div /> : (
         <EntityListEmptyScreen
           icon={<DatabaseZap />}
           title={emptyMessage}
           description={t('sourcesList.emptyDescription')}
           docKey="sources"
+          prioritizeAction
         >
           {workspaceRootPath && (
             <EditPopover
               align="center"
               trigger={
-                <button className="inline-flex items-center h-7 px-3 text-meta font-medium rounded-shape-lg bg-background shadow-minimal hover:bg-foreground/[0.04] transition-colors">
+                <Button>
                   {t('sourcesList.addSource')}
-                </button>
+                </Button>
               }
               {...getEditConfig(
                 sourceFilter?.kind === 'type' ? `add-source-${sourceFilter.sourceType}` as EditContextKey : 'add-source',
@@ -113,7 +127,7 @@ export function SourcesListPanel({
             />
           )}
         </EntityListEmptyScreen>
-      }
+      )}
       filterText={(source) => source.config.name}
       filterPlaceholder={t('sidebar.filterSources')}
       mapItem={(source) => {

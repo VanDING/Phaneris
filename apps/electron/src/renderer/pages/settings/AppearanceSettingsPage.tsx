@@ -27,6 +27,7 @@ import {
   SettingsRow,
   SettingsSegmentedControl,
   SettingsMenuSelect,
+  SettingsMenuSelectRow,
   SettingsToggle,
 } from '@/components/settings'
 import { useAtom } from 'jotai'
@@ -239,6 +240,7 @@ export default function AppearanceSettingsPage() {
                 <SettingsCard>
                   <SettingsRow label={t("settings.appearance.mode")}>
                     <SettingsSegmentedControl
+                      aria-label={t("settings.appearance.mode")}
                       value={mode}
                       onValueChange={setMode}
                       options={[
@@ -253,6 +255,7 @@ export default function AppearanceSettingsPage() {
                   </SettingsRow>
                   <SettingsRow label={t("settings.appearance.font")}>
                     <SettingsSegmentedControl
+                      aria-label={t("settings.appearance.font")}
                       value={font}
                       onValueChange={setFont}
                       options={[
@@ -303,39 +306,37 @@ export default function AppearanceSettingsPage() {
               {workspaces.length > 0 && (
                 <SettingsSection title={t("settings.appearance.workspaceAvatarColor")}>
                   <SettingsCard>
-                    {workspaces.map((workspace) => {
+                    {workspaces.map(workspace => {
+                      const color = workspaceAvatarColors[workspace.id] || ''
+                      const label = t('settings.appearance.workspaceAvatarColorFor', { name: workspace.name })
                       return (
-                        <SettingsRow
-                          key={workspace.id}
-                          label={
-                            <div className="flex items-center gap-2">
-                              <ColorPicker
-                                value={workspaceAvatarColors[workspace.id] || ''}
-                                onChange={(hex) => setWorkspaceAvatarColor(workspace.id, hex)}
-                                onClear={() => clearWorkspaceAvatarColor(workspace.id)}
-                                clearLabel={t("settings.appearance.workspaceAvatarReset")}
-                                presets={PROJECT_COLOR_PALETTE}
-                                ariaLabel={t("settings.appearance.workspaceAvatarColor")}
-                                trigger={
-                                  <button
-                                    type="button"
-                                    className="craft-control cursor-pointer rounded hover:ring-2 hover:ring-foreground/20 transition-shadow"
-                                    aria-label={t("settings.appearance.workspaceAvatarColor")}
-                                  >
-                                    <WorkspaceAvatar
-                                      workspaceId={workspace.id}
-                                      workspaceName={workspace.name}
-                                      src={workspaceIconMap.get(workspace.id)}
-                                      className="w-4 h-4 rounded"
-                                    />
-                                  </button>
-                                }
-                              />
-                              <span>{workspace.name}</span>
-                            </div>
-                          }
-                        >
-                          <span className="text-label text-text-secondary">{DEFAULT_THEME_FILE.name}</span>
+                        <SettingsRow key={workspace.id} label={
+                          <div className="flex min-w-0 items-center gap-2">
+                            <WorkspaceAvatar
+                              workspaceId={workspace.id}
+                              workspaceName={workspace.name}
+                              src={workspaceIconMap.get(workspace.id)}
+                              className="size-4 shrink-0 rounded"
+                            />
+                            <span className="truncate" title={workspace.name}>{workspace.name}</span>
+                          </div>
+                        }>
+                          <ColorPicker
+                            value={color}
+                            onChange={hex => setWorkspaceAvatarColor(workspace.id, hex)}
+                            onClear={color ? () => clearWorkspaceAvatarColor(workspace.id) : undefined}
+                            clearLabel={t('settings.appearance.workspaceAvatarReset')}
+                            presets={PROJECT_COLOR_PALETTE}
+                            ariaLabel={label}
+                            align="end"
+                            trigger={
+                              <button type="button" className="craft-control flex min-h-6 items-center gap-2 rounded-sm px-2 text-label text-text-secondary hover:bg-foreground/5">
+                                <span className="sr-only">{label} · </span>
+                                {color && <span aria-hidden="true" className="size-3 rounded-sm border border-border" style={{ backgroundColor: color }} />}
+                                {color || t('settings.appearance.workspaceAvatarDefault')}
+                              </button>
+                            }
+                          />
                         </SettingsRow>
                       )
                     })}
@@ -410,13 +411,14 @@ export default function AppearanceSettingsPage() {
               >
                 <SettingsCard>
                   {KANBAN_COLUMNS.map(column => (
-                    <SettingsRow key={column.id} label={t(column.labelKey)}>
-                      <SettingsMenuSelect
-                        value={kanbanColumnStatus[column.id] ?? ''}
-                        onValueChange={(value) => setColumnStatus(column.id, value)}
-                        options={columnStatusOptions}
-                      />
-                    </SettingsRow>
+                    <SettingsMenuSelectRow
+                      key={column.id}
+                      label={t(column.labelKey)}
+                      ariaLabel={t(column.labelKey) + ' · ' + (columnStatusOptions.find(option => option.value === (kanbanColumnStatus[column.id] ?? ''))?.label ?? '')}
+                      value={kanbanColumnStatus[column.id] ?? ''}
+                      onValueChange={(value) => setColumnStatus(column.id, value)}
+                      options={columnStatusOptions}
+                    />
                   ))}
                 </SettingsCard>
               </SettingsSection>

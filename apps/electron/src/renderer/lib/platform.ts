@@ -38,7 +38,7 @@ export const isLinux =
  * which is irrelevant inside a regular browser tab).
  */
 export const isWebUI: boolean = Boolean(
-  (import.meta as { env?: { IS_WEBUI?: unknown } }).env?.IS_WEBUI,
+  import.meta.env?.IS_WEBUI,
 )
 
 /**

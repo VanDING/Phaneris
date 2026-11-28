@@ -9,6 +9,7 @@
  * using the shared EntityRow + createEntitySelection infrastructure.
  */
 
+import { Button, ErrorState } from '@phaneris/ui'
 import * as React from 'react'
 import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -162,6 +163,10 @@ function AutomationItem({
 
 export interface AutomationsListPanelProps {
   automations: AutomationListItem[]
+  emptyInMain?: boolean
+  loadFailed?: boolean
+  onRetry?: () => void
+  loading?: boolean
   automationFilter?: AutomationListFilter | null
   onAutomationClick: (automationId: string) => void
   onDeleteAutomation?: (automationId: string) => void
@@ -175,6 +180,10 @@ export interface AutomationsListPanelProps {
 
 export function AutomationsListPanel({
   automations,
+  emptyInMain,
+  loadFailed,
+  onRetry,
+  loading,
   automationFilter,
   onAutomationClick,
   onDeleteAutomation,
@@ -251,8 +260,19 @@ export function AutomationsListPanel({
     selectRange(toIndex, allIds)
   }, [filteredAutomations, selectRange])
 
+  if (loadFailed) {
+    return <ErrorState title={t('errors.failedToLoadItems')} compact actions={
+      <Button size="sm" variant="outline" onClick={onRetry}>{t('common.retry')}</Button>
+    } />
+  }
+
+  if (loading && !automations.length) {
+    return <p role="status" className="px-4 py-3 text-meta text-text-secondary">{t('common.loading')}</p>
+  }
+
   // Empty state
   if (automations.length === 0) {
+    if (emptyInMain) return null
     return (
       <div className={cn('flex flex-col flex-1 min-h-0', className)}>
         <EntityListEmptyScreen
@@ -260,14 +280,15 @@ export function AutomationsListPanel({
           title={t('automations.noAutomationsConfigured')}
           description={t('automations.emptyDescription')}
           docKey="automations"
+          prioritizeAction
         >
           {workspaceRootPath && (
             <EditPopover
               align="center"
               trigger={
-                <button className="inline-flex items-center h-7 px-3 text-meta font-medium rounded-shape-lg bg-background shadow-minimal hover:bg-foreground/[0.04] transition-colors">
+                <Button>
                   {t('automations.addAutomation')}
-                </button>
+                </Button>
               }
               {...getEditConfig('automation-config', workspaceRootPath)}
             />

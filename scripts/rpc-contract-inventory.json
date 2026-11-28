@@ -16,7 +16,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 363,
+          "line": 367,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -35,7 +35,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 369,
+          "line": 373,
           "args": [
             "enabled: boolean"
           ],
@@ -605,7 +605,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/automations.ts",
-          "line": 258,
+          "line": 260,
           "args": [
             "workspaceId: string",
             "eventName: string",
@@ -628,7 +628,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/automations.ts",
-          "line": 248,
+          "line": 250,
           "args": [
             "workspaceId: string",
             "eventName: string",
@@ -653,7 +653,8 @@
           "file": "packages/server-core/src/handlers/rpc/automations.ts",
           "line": 63,
           "args": [
-            "workspaceId: string"
+            "workspaceId: string",
+            "includeSchedulerTimezone?: boolean"
           ],
           "result": "inferred by TypeScript; see handler return",
           "owner": "explicit destination workspace"
@@ -672,7 +673,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/automations.ts",
-          "line": 269,
+          "line": 271,
           "args": [
             "workspaceId: string",
             "automationId: string",
@@ -695,7 +696,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/automations.ts",
-          "line": 347,
+          "line": 349,
           "args": [
             "workspaceId: string"
           ],
@@ -716,7 +717,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/automations.ts",
-          "line": 297,
+          "line": 299,
           "args": [
             "workspaceId: string",
             "automationId: string",
@@ -739,7 +740,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/automations.ts",
-          "line": 237,
+          "line": 239,
           "args": [
             "workspaceId: string",
             "eventName: string",
@@ -763,7 +764,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/automations.ts",
-          "line": 89,
+          "line": 91,
           "args": [
             "payload: import('@phaneris/shared/protocol').TestAutomationPayload"
           ],
@@ -1244,7 +1245,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 395,
+          "line": 399,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -1263,7 +1264,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 391,
+          "line": 395,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -1282,7 +1283,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 379,
+          "line": 383,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -1301,7 +1302,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 414,
+          "line": 418,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -1320,7 +1321,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 399,
+          "line": 403,
           "args": [
             "value: unknown"
           ],
@@ -1341,7 +1342,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 406,
+          "line": 410,
           "args": [
             "policy: unknown"
           ],
@@ -1362,7 +1363,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 385,
+          "line": 389,
           "args": [
             "enabled: boolean"
           ],
@@ -1383,7 +1384,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 419,
+          "line": 423,
           "args": [
             "enabled: boolean"
           ],
@@ -1948,7 +1949,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 114,
+          "line": 115,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -1967,7 +1968,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 288,
+          "line": 292,
           "args": [
             "sessionId: string"
           ],
@@ -1988,7 +1989,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 278,
+          "line": 282,
           "args": [
             "sessionId: string"
           ],
@@ -2009,7 +2010,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 293,
+          "line": 297,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -2028,7 +2029,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 283,
+          "line": 287,
           "args": [
             "sessionId: string",
             "draft: import('@phaneris/shared/config').SessionDraft"
@@ -2386,7 +2387,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 310,
+          "line": 314,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -2405,7 +2406,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 323,
+          "line": 327,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -2424,7 +2425,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 336,
+          "line": 340,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -2454,7 +2455,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 316,
+          "line": 320,
           "args": [
             "enabled: boolean"
           ],
@@ -2475,7 +2476,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 329,
+          "line": 333,
           "args": [
             "key: 'enter' | 'cmd-enter'"
           ],
@@ -2496,7 +2497,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 342,
+          "line": 346,
           "args": [
             "enabled: boolean"
           ],
@@ -5091,7 +5092,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 353,
+          "line": 357,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -5131,7 +5132,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 243,
+          "line": 244,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -5150,9 +5151,10 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 252,
+          "line": 253,
           "args": [
-            "content: string"
+            "content: string",
+            "expectedContent?: string"
           ],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -5809,7 +5811,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 431,
+          "line": 435,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -5828,7 +5830,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 449,
+          "line": 453,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -5847,7 +5849,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 443,
+          "line": 447,
           "args": [
             "opts?: { forceRecheck?: boolean }"
           ],
@@ -5868,7 +5870,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 437,
+          "line": 441,
           "args": [
             "enabled: boolean"
           ],
@@ -6044,7 +6046,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 102,
+          "line": 103,
           "args": [
             "sessionId: string",
             "_workspaceId: string"
@@ -6066,7 +6068,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 108,
+          "line": 109,
           "args": [
             "sessionId: string",
             "workspaceId: string",
@@ -6808,7 +6810,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 82,
+          "line": 83,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -6827,7 +6829,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 62,
+          "line": 63,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -6846,7 +6848,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 474,
+          "line": 478,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -6903,7 +6905,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 86,
+          "line": 87,
           "args": [
             "level: string"
           ],
@@ -6924,7 +6926,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 66,
+          "line": 67,
           "args": [
             "input: unknown"
           ],
@@ -8230,7 +8232,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 458,
+          "line": 462,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -8249,7 +8251,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 463,
+          "line": 467,
           "args": [
             "enabled: boolean"
           ],
@@ -9009,7 +9011,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 127,
+          "line": 128,
           "args": [
             "workspaceId: string"
           ],
@@ -9030,7 +9032,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/settings.ts",
-          "line": 156,
+          "line": 157,
           "args": [
             "workspaceId: string",
             "key: string",

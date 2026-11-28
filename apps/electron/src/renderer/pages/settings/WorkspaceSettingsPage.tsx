@@ -12,7 +12,7 @@
  */
 
 import * as React from 'react'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { WorkspaceConversationSettings } from '@/components/settings/WorkspaceConversationSettings'
 import { WorkspaceMemorySettings } from '@/components/settings/WorkspaceMemorySettings'
@@ -23,7 +23,7 @@ import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { cn } from '@/lib/utils'
 import { routes } from '@/lib/navigate'
-import { InlineExpand, Spinner } from '@phaneris/ui'
+import { Button, InlineExpand, Spinner } from '@phaneris/ui'
 import { RenameDialog } from '@/components/ui/rename-dialog'
 import type { PermissionMode, WorkspaceSettings, LoadedSource } from '../../../shared/types'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
@@ -54,12 +54,15 @@ export const meta: DetailsPageMeta = {
 // ============================================
 
 export default function WorkspaceSettingsPage() {
-  const { t } = useTranslation()
+  const { activeWorkspaceId } = useAppShellContext()
+  return <WorkspaceSettings key={activeWorkspaceId} />
+}
 
-  // Get active workspace from context
-  const appShellContext = useAppShellContext()
-  const activeWorkspaceId = appShellContext.activeWorkspaceId
-  const onRefreshWorkspaces = appShellContext.onRefreshWorkspaces
+function WorkspaceSettings() {
+  const { t } = useTranslation()
+  const { activeWorkspaceId, onRefreshWorkspaces } = useAppShellContext()
+  const pending = useRef(new Set<keyof WorkspaceSettings>())
+  const [pendingSettings, setPendingSettings] = useState(new Set<keyof WorkspaceSettings>())
 
   // Workspace settings state
   const [wsName, setWsName] = useState('')
@@ -71,6 +74,8 @@ export default function WorkspaceSettingsPage() {
   const [workingDirectory, setWorkingDirectory] = useState('')
   const [localMcpEnabled, setLocalMcpEnabled] = useState(true)
   const [isLoadingWorkspace, setIsLoadingWorkspace] = useState(true)
+  const [readFailed, setReadFailed] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
 
   // Default sources state
   const [availableSources, setAvailableSources] = useState<LoadedSource[]>([])
@@ -85,6 +90,7 @@ export default function WorkspaceSettingsPage() {
 
   // Load workspace settings when active workspace changes
   useEffect(() => {
+    let cancelled = false
     const loadWorkspaceSettings = async () => {
       if (!window.electronAPI || !activeWorkspaceId) {
         setIsLoadingWorkspace(false)
@@ -92,9 +98,12 @@ export default function WorkspaceSettingsPage() {
       }
 
       setIsLoadingWorkspace(true)
+      setReadFailed(false)
       try {
         const settings = await window.electronAPI.getWorkspaceSettings(activeWorkspaceId)
-        if (settings) {
+        if (cancelled) return
+        if (!settings) throw new Error('Workspace settings unavailable')
+        {
           setWsName(settings.name || '')
           setWsNameEditing(settings.name || '')
           setPermissionMode(settings.permissionMode || 'ask')
@@ -108,17 +117,13 @@ export default function WorkspaceSettingsPage() {
           // Load default source slugs
           const savedSlugs = settings.enabledSourceSlugs ?? []
 
-          // Load available sources and auto-heal stale slugs
+          // Display only sources that still exist in this workspace.
           const sources = await window.electronAPI.getSources(activeWorkspaceId)
+          if (cancelled) return
           setAvailableSources(sources)
           const validSlugs = new Set(sources.map(s => s.config.slug))
           const healedSlugs = savedSlugs.filter(s => validSlugs.has(s))
           setEnabledSourceSlugs(healedSlugs)
-
-          // Persist cleaned list if stale slugs were removed
-          if (healedSlugs.length !== savedSlugs.length) {
-            window.electronAPI.updateWorkspaceSetting(activeWorkspaceId, 'enabledSourceSlugs', healedSlugs)
-          }
         }
 
         // Try to load workspace icon (check common extensions)
@@ -127,6 +132,7 @@ export default function WorkspaceSettingsPage() {
         for (const ext of ICON_EXTENSIONS) {
           try {
             const iconData = await window.electronAPI.readWorkspaceImage(activeWorkspaceId, `./icon.${ext}`)
+            if (cancelled) return
             // IPC returns null for missing files - continue to next extension
             if (!iconData) {
               continue
@@ -147,14 +153,16 @@ export default function WorkspaceSettingsPage() {
           setWsIconUrl(null)
         }
       } catch (error) {
+        if (!cancelled) setReadFailed(true)
         console.error('Failed to load workspace settings:', error)
       } finally {
-        setIsLoadingWorkspace(false)
+        if (!cancelled) setIsLoadingWorkspace(false)
       }
     }
 
-    loadWorkspaceSettings()
-  }, [activeWorkspaceId])
+    void loadWorkspaceSettings()
+    return () => { cancelled = true }
+  }, [activeWorkspaceId, loadAttempt])
 
   // Subscribe to live source changes (additions/removals)
   useEffect(() => {
@@ -164,13 +172,7 @@ export default function WorkspaceSettingsPage() {
       setAvailableSources(sources)
       // Auto-heal: remove slugs for sources that no longer exist
       const validSlugs = new Set(sources.map(s => s.config.slug))
-      setEnabledSourceSlugs(prev => {
-        const healed = prev.filter(s => validSlugs.has(s))
-        if (healed.length !== prev.length && activeWorkspaceId) {
-          window.electronAPI.updateWorkspaceSetting(activeWorkspaceId, 'enabledSourceSlugs', healed)
-        }
-        return healed
-      })
+      setEnabledSourceSlugs(prev => prev.filter(slug => validSlugs.has(slug)))
     })
     return cleanup
   }, [activeWorkspaceId])
@@ -178,7 +180,9 @@ export default function WorkspaceSettingsPage() {
   // Save workspace setting
   const updateWorkspaceSetting = useCallback(
     async <K extends keyof WorkspaceSettings>(key: K, value: WorkspaceSettings[K]) => {
-      if (!window.electronAPI || !activeWorkspaceId) return false
+      if (!activeWorkspaceId || pending.current.has(key)) return false
+      pending.current.add(key)
+      setPendingSettings(new Set(pending.current))
 
       try {
         await window.electronAPI.updateWorkspaceSetting(activeWorkspaceId, key, value)
@@ -190,6 +194,9 @@ export default function WorkspaceSettingsPage() {
           description: message,
         })
         return false
+      } finally {
+        pending.current.delete(key)
+        setPendingSettings(new Set(pending.current))
       }
     },
     [activeWorkspaceId, t]
@@ -252,8 +259,7 @@ export default function WorkspaceSettingsPage() {
   // Workspace settings handlers
   const handlePermissionModeChange = useCallback(
     async (newMode: PermissionMode) => {
-      setPermissionMode(newMode)
-      await updateWorkspaceSetting('permissionMode', newMode)
+      if (await updateWorkspaceSetting('permissionMode', newMode)) setPermissionMode(newMode)
     },
     [updateWorkspaceSetting]
   )
@@ -284,8 +290,7 @@ export default function WorkspaceSettingsPage() {
 
   const handleLocalMcpEnabledChange = useCallback(
     async (enabled: boolean) => {
-      setLocalMcpEnabled(enabled)
-      await updateWorkspaceSetting('localMcpEnabled', enabled)
+      if (await updateWorkspaceSetting('localMcpEnabled', enabled)) setLocalMcpEnabled(enabled)
     },
     [updateWorkspaceSetting]
   )
@@ -295,8 +300,7 @@ export default function WorkspaceSettingsPage() {
       const newSlugs = checked
         ? [...enabledSourceSlugs, slug]
         : enabledSourceSlugs.filter(s => s !== slug)
-      setEnabledSourceSlugs(newSlugs)
-      await updateWorkspaceSetting('enabledSourceSlugs', newSlugs)
+      if (await updateWorkspaceSetting('enabledSourceSlugs', newSlugs)) setEnabledSourceSlugs(newSlugs)
     },
     [enabledSourceSlugs, updateWorkspaceSetting]
   )
@@ -319,14 +323,8 @@ export default function WorkspaceSettingsPage() {
         return
       }
 
-      // Update state and persist
-      setEnabledModes(newModes)
       setModeCyclingError(null)
-      try {
-        await updateWorkspaceSetting('cyclablePermissionModes', newModes)
-      } catch (error) {
-        console.error('Failed to save mode cycling settings:', error)
-      }
+      if (await updateWorkspaceSetting('cyclablePermissionModes', newModes)) setEnabledModes(newModes)
     },
     [enabledModes, updateWorkspaceSetting, t]
   )
@@ -350,6 +348,18 @@ export default function WorkspaceSettingsPage() {
         <PanelHeader title={t("settings.workspace.workspaceSettings")} actions={<HeaderMenu route={routes.view.settings('workspace')} helpFeature="workspaces" />} />
         <div className="flex-1 flex items-center justify-center">
           <Spinner className="text-text-secondary" />
+        </div>
+      </div>
+    )
+  }
+
+  if (readFailed) {
+    return (
+      <div className="flex h-full flex-col">
+        <PanelHeader title={t('settings.workspace.workspaceSettings')} />
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-4">
+          <p role="alert" className="text-body text-text-secondary">{t('settings.workspace.loadFailed')}</p>
+          <Button variant="outline" onClick={() => setLoadAttempt(attempt => attempt + 1)}>{t('common.retry')}</Button>
         </div>
       </div>
     )
@@ -423,11 +433,11 @@ export default function WorkspaceSettingsPage() {
                 title={t("settings.workspace.renameWorkspace")}
                 value={wsNameEditing}
                 onValueChange={setWsNameEditing}
-                onSubmit={() => {
+                onSubmit={async () => {
                   const newName = wsNameEditing.trim()
                   if (newName && newName !== wsName) {
+                    if (!(await updateWorkspaceSetting('name', newName))) return
                     setWsName(newName)
-                    updateWorkspaceSetting('name', newName)
                     onRefreshWorkspaces?.()
                   }
                   setRenameDialogOpen(false)
@@ -459,6 +469,7 @@ export default function WorkspaceSettingsPage() {
                 <SettingsMenuSelectRow
                   label={t("settings.workspace.defaultMode")}
                   value={permissionMode}
+                  disabled={pendingSettings.has('permissionMode')}
                   onValueChange={(v) => handlePermissionModeChange(v as PermissionMode)}
                   options={defaultModeOptions.map((m) => {
                     const option: Record<PermissionMode, { label: string; description: string }> = {
@@ -518,6 +529,7 @@ export default function WorkspaceSettingsPage() {
                       }
                       description={source.config.tagline}
                       checked={enabledSourceSlugs.includes(source.config.slug)}
+                      disabled={pendingSettings.has('enabledSourceSlugs')}
                       onCheckedChange={(checked) => handleSourceToggle(source.config.slug, checked)}
                     />
                   ))}
@@ -539,6 +551,7 @@ export default function WorkspaceSettingsPage() {
                         <button
                           type="button"
                           onClick={handleClearWorkingDirectory}
+                          disabled={pendingSettings.has('workingDirectory')}
                           className="craft-control inline-flex items-center h-8 px-3 text-body rounded-lg bg-background shadow-minimal hover:bg-foreground/[0.02] transition-colors text-text-secondary hover:text-foreground"
                         >
                           {t("common.clear")}
@@ -547,6 +560,7 @@ export default function WorkspaceSettingsPage() {
                       <button
                         type="button"
                         onClick={handleChangeWorkingDirectory}
+                        disabled={pendingSettings.has('workingDirectory')}
                         className="craft-control inline-flex items-center h-8 px-3 text-body rounded-lg bg-background shadow-minimal hover:bg-foreground/[0.02] transition-colors"
                       >
                         {t("common.change")}
@@ -558,6 +572,7 @@ export default function WorkspaceSettingsPage() {
                   label={t("settings.workspace.localMcpServers")}
                   description={t("settings.workspace.localMcpServersDesc")}
                   checked={localMcpEnabled}
+                  disabled={pendingSettings.has('localMcpEnabled')}
                   onCheckedChange={handleLocalMcpEnabledChange}
                 />
               </SettingsCard>

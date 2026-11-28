@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { isWebUI } from '@/lib/platform'
 import { PhanerisSymbol } from './icons/PhanerisSymbol'
 import LetterGlitch from './startup/vendor/LetterGlitch.jsx'
 import './startup/startup.css'
@@ -30,7 +31,7 @@ export function StartupBoundary({ children }: { children: (onReady: () => void) 
     })()
     return () => { cancelled = true }
   }, [requested])
-  return <>{children(markReady)}{!hidden && <SplashScreen ready={ready} onExitComplete={hideStartup} skipReveal={import.meta.env.IS_WEBUI === 'true'} />}</>
+  return <>{children(markReady)}{!hidden && <SplashScreen ready={ready} onExitComplete={hideStartup} skipReveal={isWebUI} />}</>
 }
 
 /** Fixed white brand surface; it never changes the workspace's theme. */
@@ -58,8 +59,10 @@ export function SplashScreen({ ready, onExitComplete, native = false, skipReveal
     else setExiting(true)
   }, [native, reduced, onExitComplete])
   useEffect(() => {
-    if (ready && (reduced || skipReveal)) entranceComplete()
-  }, [ready, reduced, skipReveal, entranceComplete])
+    if (!ready) return
+    if (skipReveal) onExitComplete()
+    else if (reduced) entranceComplete()
+  }, [ready, reduced, skipReveal, entranceComplete, onExitComplete])
   return (
     <div data-testid="app-splash" data-startup-phase={exiting ? 'exiting' : ready ? 'revealing' : 'loading'}
       className={`startup-surface${exiting ? ' startup-exiting' : ''}`}

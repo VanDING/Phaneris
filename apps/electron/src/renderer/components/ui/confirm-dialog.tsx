@@ -1,4 +1,5 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog"
+import { useRef } from "react"
 import { useTranslation } from "react-i18next"
 import {
   DialogContent,
@@ -62,6 +63,7 @@ export function ConfirmDialog({
   onExtra,
 }: ConfirmDialogProps) {
   const { t } = useTranslation()
+  const cancelRef = useRef<HTMLButtonElement>(null)
 
   // Register with the modal registry so Cmd+W / the window X close this dialog
   // before they reach the panels or the window itself.
@@ -69,13 +71,13 @@ export function ConfirmDialog({
 
   return (
     <AlertDialog.Root open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
-      <DialogContent className="sm:max-w-md" showCloseButton={!busy}>
+      <DialogContent className="sm:max-w-md" showCloseButton={!busy} initialFocus={cancelRef}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description ? <DialogDescription>{description}</DialogDescription> : null}
         </DialogHeader>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button ref={cancelRef} variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             {cancelLabel ?? t("common.cancel")}
           </Button>
           {extraLabel && onExtra ? (

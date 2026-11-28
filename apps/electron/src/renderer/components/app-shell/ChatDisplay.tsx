@@ -1370,7 +1370,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
               landing is exactly the space above the composer and centres the mark
               against the room that is actually free — not against the full panel,
               which would push it below optical centre once the composer is counted. */}
-          <div className="grid min-h-0 flex-1 grid-cols-1">
+          <div className="@container/transcript [container-type:size] grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] overflow-hidden">
           {/* === MESSAGES AREA: Scrollable list of message bubbles === */}
           {/* Left in flow (and left empty) when the landing shows: this cell is what
               reserves the height, and the landing overlays it. */}
@@ -1820,7 +1820,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
               Same grid cell as the transcript, not a child of it: the ScrollArea's
               content layer is `display: table` (so `h-full` cannot fill it) and the
               mask wrapper above would fade the outer 32px of the mark. */}
-          {showNewSessionLanding && <NewSessionLanding compact={compactMode} />}
+          {showNewSessionLanding && !inputValue?.trim() && <NewSessionLanding compact={compactMode} />}
           </div>
 
           {/* === INPUT CONTAINER: FreeForm or Structured Input === */}

@@ -8,7 +8,8 @@
  */
 
 import type { ReactNode } from 'react'
-import { memo, useMemo, useRef, useState, useCallback } from 'react'
+import { memo, startTransition, useEffect, useMemo, useRef, useState, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { StoredSession } from '@phaneris/core'
 import { cn } from '../../lib/utils'
 import { CHAT_LAYOUT, CHAT_CLASSES } from '../../lib/layout'
@@ -188,6 +189,21 @@ export function SessionViewer({
     return stable
   }, [session.messages])
 
+  const { t } = useTranslation()
+  const [batch, setBatch] = useState({ sessionId: session.id, count: 24 })
+  const count = mode === 'readonly' && turns.length > 48
+    ? Math.min(turns.length, batch.sessionId === session.id ? batch.count : 24)
+    : turns.length
+  const hasMore = count < turns.length
+
+  useEffect(() => {
+    if (!hasMore) return
+    const frame = requestAnimationFrame(() => {
+      startTransition(() => setBatch({ sessionId: session.id, count: count + 24 }))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [count, hasMore, session.id])
+
   // Track expanded turns (for controlled state)
   const [expandedTurns, setExpandedTurns] = useState<Set<string>>(() => {
     // Default: all turns collapsed, can override with defaultExpanded prop
@@ -240,6 +256,64 @@ export function SessionViewer({
     platformActions.onOpenMultiFileDiff?.(sessionId, turnId)
   }, [platformActions])
 
+  const rows = useMemo(() => turns.map((turn, index) => {
+    const deferPaint = mode === 'readonly' && index >= 24 && turns.length > 48
+    const deferredClass = deferPaint ? '[content-visibility:auto] [contain-intrinsic-block-size:auto_120px]' : undefined
+    if (turn.type === 'user') {
+      return (
+        <div key={turn.message.id} className={cn(CHAT_LAYOUT.userMessagePadding, deferredClass)}>
+          <UserMessageBubble
+            content={turn.message.content}
+            attachments={turn.message.attachments}
+            badges={turn.message.badges}
+            inputReception={turn.message.inputReception}
+            onUrlClick={platformActions.onOpenUrl}
+            onFileClick={platformActions.onOpenFile}
+          />
+        </div>
+      )
+    }
+
+    if (turn.type === 'system') {
+      const msgType = turn.message.role === 'error' ? 'error' :
+                     turn.message.role === 'warning' ? 'warning' :
+                     turn.message.role === 'info' ? 'info' : 'system'
+      return (
+        <SystemMessage
+          key={turn.message.id}
+          content={turn.message.content}
+          type={msgType}
+        />
+      )
+    }
+
+    if (turn.type === 'assistant') {
+      const assistantUiKey = getAssistantTurnUiKey(turn, index)
+      return (
+        <div key={assistantUiKey} className={deferredClass}>
+          <ViewerTurnCard
+            turnKey={assistantUiKey}
+            turn={turn}
+            isExpanded={expandedTurns.has(assistantUiKey)}
+            expandedActivityGroups={expandedActivityGroups}
+            platformActions={platformActions}
+            sessionId={session.id}
+            sessionFolderPath={sessionFolderPath}
+            annotationInteractionMode={mode === 'readonly' ? 'tooltip-only' : 'interactive'}
+            onToggleExpanded={handleExpandedChange}
+            onOpenTurnDetails={handleOpenTurnDetails}
+            onOpenActivityDetails={handleOpenActivityDetails}
+            onExpandedActivityGroupsChange={handleExpandedActivityGroupsChange}
+            onOpenMultiFileDiff={platformActions.onOpenMultiFileDiff ? handleOpenMultiFileDiff : undefined}
+          />
+        </div>
+      )
+    }
+
+    return null
+  }), [turns, mode, expandedTurns, expandedActivityGroups, platformActions, session.id, sessionFolderPath,
+    handleExpandedChange, handleOpenTurnDetails, handleOpenActivityDetails, handleExpandedActivityGroupsChange, handleOpenMultiFileDiff])
+
   return (
     <PlatformProvider actions={platformActions}>
       <div className={cn("flex flex-col h-full", className)}>
@@ -260,63 +334,8 @@ export function SessionViewer({
         >
           <div className="h-full overflow-y-auto">
             <div className={cn(CHAT_LAYOUT.maxWidth, "mx-auto", CHAT_LAYOUT.containerPadding, CHAT_LAYOUT.messageSpacing)}>
-            {turns.map((turn, index) => {
-              const deferPaint = mode === 'readonly' && index >= 24 && turns.length > 48
-              const deferredClass = deferPaint ? '[content-visibility:auto] [contain-intrinsic-block-size:auto_120px]' : undefined
-              if (turn.type === 'user') {
-                return (
-                  <div key={turn.message.id} className={cn(CHAT_LAYOUT.userMessagePadding, deferredClass)}>
-                    <UserMessageBubble
-                      content={turn.message.content}
-                      attachments={turn.message.attachments}
-                      badges={turn.message.badges}
-                      inputReception={turn.message.inputReception}
-                      onUrlClick={platformActions.onOpenUrl}
-                      onFileClick={platformActions.onOpenFile}
-                    />
-                  </div>
-                )
-              }
-
-              if (turn.type === 'system') {
-                const msgType = turn.message.role === 'error' ? 'error' :
-                               turn.message.role === 'warning' ? 'warning' :
-                               turn.message.role === 'info' ? 'info' : 'system'
-                return (
-                  <SystemMessage
-                    key={turn.message.id}
-                    content={turn.message.content}
-                    type={msgType}
-                  />
-                )
-              }
-
-              if (turn.type === 'assistant') {
-                const assistantUiKey = getAssistantTurnUiKey(turn, index)
-                return (
-                  <div key={assistantUiKey} className={deferredClass}>
-                    <ViewerTurnCard
-                      turnKey={assistantUiKey}
-                      turn={turn}
-                      isExpanded={expandedTurns.has(assistantUiKey)}
-                      expandedActivityGroups={expandedActivityGroups}
-                      platformActions={platformActions}
-                      sessionId={session.id}
-                      sessionFolderPath={sessionFolderPath}
-                      annotationInteractionMode={mode === 'readonly' ? 'tooltip-only' : 'interactive'}
-                      onToggleExpanded={handleExpandedChange}
-                      onOpenTurnDetails={handleOpenTurnDetails}
-                      onOpenActivityDetails={handleOpenActivityDetails}
-                      onExpandedActivityGroupsChange={handleExpandedActivityGroupsChange}
-                      onOpenMultiFileDiff={platformActions.onOpenMultiFileDiff ? handleOpenMultiFileDiff : undefined}
-                    />
-                  </div>
-                )
-              }
-
-              return null
-            })}
-
+            {rows.slice(0, count)}
+            {hasMore && <p role="status" className="text-center text-meta text-text-secondary">{t('common.loading')}</p>}
             {/* Bottom branding */}
             <div className={CHAT_CLASSES.brandingContainer}>
               <PhanerisLogo className="w-8 h-8 text-[#9570BE]/40" />

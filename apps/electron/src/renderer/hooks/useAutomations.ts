@@ -17,13 +17,16 @@ import { automationsAtom } from '@/atoms/automations'
 import { parseAutomationsConfig, type AutomationListItem, type TestResult, type ExecutionEntry } from '@/components/automations/types'
 
 async function loadAutomationsFromServer(workspaceId: string): Promise<AutomationListItem[]> {
-  const json = await window.electronAPI.getAutomations(workspaceId)
+  const json = await window.electronAPI.getAutomations(workspaceId, true)
   if (!json) return [] // No automations configured yet
   return parseAutomationsConfig(json)
 }
 
 export interface UseAutomationsResult {
   automations: AutomationListItem[]
+  ready: boolean
+  failed: boolean
+  reload: () => Promise<void>
   automationTestResults: Record<string, TestResult>
   automationPendingDelete: string | null
   pendingDeleteAutomation: AutomationListItem | undefined
@@ -41,6 +44,8 @@ export function useAutomations(
   activeWorkspaceId: string | null | undefined,
 ): UseAutomationsResult {
   const { t } = useTranslation()
+  const [loadedWorkspace, setLoadedWorkspace] = useState<string | null>(null)
+  const [failedWorkspace, setFailedWorkspace] = useState<string | null>(null)
   const [automations, setAutomations] = useState<AutomationListItem[]>([])
   const [automationTestResults, setAutomationTestResults] = useState<Record<string, TestResult>>({})
   const [automationPendingDelete, setAutomationPendingDelete] = useState<string | null>(null)
@@ -49,8 +54,8 @@ export function useAutomations(
   // Sync automations to Jotai atom for cross-component access (MainContentPanel)
   const setAutomationsAtom = useSetAtom(automationsAtom)
   useEffect(() => {
-    setAutomationsAtom(automations)
-  }, [automations, setAutomationsAtom])
+    setAutomationsAtom(loadedWorkspace === activeWorkspaceId ? automations : [])
+  }, [activeWorkspaceId, automations, loadedWorkspace, setAutomationsAtom])
 
   // Load automations from server and hydrate lastExecutedAt from history in one step.
   // This avoids the race where a config reload wipes timestamps before the
@@ -59,8 +64,10 @@ export function useAutomations(
     const version = ++requestVersion.current
     if (!activeWorkspaceId) {
       setAutomations([])
+      setLoadedWorkspace(null)
       return
     }
+    setFailedWorkspace(null)
     try {
       const items = await loadAutomationsFromServer(activeWorkspaceId)
       if (version !== requestVersion.current) return
@@ -70,9 +77,15 @@ export function useAutomations(
           item.lastExecutedAt = map[item.id] ?? item.lastExecutedAt
         }
       } catch { /* history unavailable — timestamps stay undefined */ }
-      if (version === requestVersion.current) setAutomations(items)
+      if (version === requestVersion.current) {
+        setAutomations(items)
+        setLoadedWorkspace(activeWorkspaceId)
+      }
     } catch {
-      if (version === requestVersion.current) setAutomations([])
+      if (version === requestVersion.current) {
+        setLoadedWorkspace(null)
+        setFailedWorkspace(activeWorkspaceId)
+      }
     }
   }, [activeWorkspaceId])
 
@@ -214,7 +227,10 @@ export function useAutomations(
   }, [activeWorkspaceId, t])
 
   return {
-    automations,
+    ready: !!activeWorkspaceId && loadedWorkspace === activeWorkspaceId,
+    failed: !!activeWorkspaceId && failedWorkspace === activeWorkspaceId,
+    reload: loadAndHydrate,
+    automations: loadedWorkspace === activeWorkspaceId ? automations : [],
     automationTestResults,
     automationPendingDelete,
     pendingDeleteAutomation,

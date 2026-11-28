@@ -19,9 +19,10 @@ interface PanelEmptyStateProps {
   hint?: ReactNode
   /** Optional icon rendered above the text */
   icon?: ReactNode
+  action?: ReactNode
 }
 
-export function PanelEmptyState({ title, hint, icon }: PanelEmptyStateProps) {
+export function PanelEmptyState({ title, hint, icon, action }: PanelEmptyStateProps) {
   const reduceMotion = useReducedMotionConfig()
 
   return (
@@ -32,7 +33,7 @@ export function PanelEmptyState({ title, hint, icon }: PanelEmptyStateProps) {
       transition={motionTween(reduceMotion, 'standard', 'enter')}
     >
       <Center className="h-full">
-        <EmptyState title={title} description={hint} icon={icon} className="h-full" />
+        <EmptyState title={title} description={hint} icon={icon} actions={action} />
       </Center>
     </motion.div>
   )

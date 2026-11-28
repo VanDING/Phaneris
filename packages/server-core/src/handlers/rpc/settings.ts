@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
-import { dirname } from 'path'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { atomicWriteFileSync } from '@phaneris/shared/utils/files'
 import { RPC_CHANNELS } from '@phaneris/shared/protocol'
 import { getPreferencesPath } from '@phaneris/shared/config';
 import { getSessionDraft, setSessionDraft, deleteSessionDraft, getAllSessionDrafts } from '@phaneris/shared/sessions';
@@ -249,12 +250,15 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   })
 
   // Write user preferences file (validates JSON before saving)
-  server.handle(RPC_CHANNELS.preferences.WRITE, async (_, content: string) => {
+  server.handle(RPC_CHANNELS.preferences.WRITE, async (_, content: string, expectedContent?: string) => {
     try {
       JSON.parse(content) // Validate JSON
       const path = getPreferencesPath()
+      if (expectedContent !== undefined && (existsSync(path) ? readFileSync(path, 'utf-8') : '{}') !== expectedContent) {
+        return { success: false, conflict: true }
+      }
       mkdirSync(dirname(path), { recursive: true })
-      writeFileSync(path, content, 'utf-8')
+      atomicWriteFileSync(path, content, { mode: 0o600 })
       return { success: true }
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : 'Unknown error' }

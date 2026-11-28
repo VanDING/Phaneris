@@ -637,7 +637,7 @@ export interface ElectronAPI {
   // User Preferences
   readPreferences(): Promise<{ content: string; exists: boolean; path: string }>
   getPersonalUsage?(refresh?: boolean): Promise<import('@phaneris/shared/protocol').PersonalUsageSnapshot | null>
-  writePreferences(content: string): Promise<{ success: boolean; error?: string }>
+  writePreferences(content: string, expectedContent?: string): Promise<{ success: boolean; error?: string; conflict?: boolean }>
 
   // Session Drafts (persisted composer state — text + attachment refs)
   getDraft(sessionId: string): Promise<import('@phaneris/shared/config').SessionDraft | null>
@@ -956,7 +956,7 @@ export interface ElectronAPI {
   onPagesChanged(callback: (workspaceId: string, pages: import('@phaneris/shared/pages/types').LoadedPage[]) => void): () => void
 
   // Automations
-  getAutomations(workspaceId: string): Promise<unknown>
+  getAutomations(workspaceId: string, includeSchedulerTimezone?: boolean): Promise<unknown>
 
   // Automation testing (manual trigger)
   testAutomation(payload: TestAutomationPayload): Promise<TestAutomationResult>
