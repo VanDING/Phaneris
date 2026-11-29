@@ -61,7 +61,7 @@ await verificationWorkflow(thresholdOnly ? 'compaction-percentage-browser' : 'up
   }
   const choose = async (label: string) => {
     const before = calls.filter(call => call.method === 'set').length
-    await input.click(); await page.locator('[data-option]').filter({ hasText: label }).first().click()
+    await input.click(); await page.getByRole('option').filter({ hasText: label }).first().click()
     await wait(() => calls.filter(call => call.method === 'set').length > before, 'UI write dispatched: ' + label)
     await wait(() => pendingUiWrites === 0, 'UI write acknowledged: ' + label)
     await wait(async () => !await input.isDisabled(), 'UI write settled: ' + label)

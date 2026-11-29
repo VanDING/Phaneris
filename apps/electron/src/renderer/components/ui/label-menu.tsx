@@ -1,8 +1,7 @@
+import { ComposerSuggestions, type SuggestionEditorRef, type ComposerSuggestion } from './ComposerSuggestions'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Plus } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { activateOnKey } from '@phaneris/ui'
 import { LabelIcon } from './label-icon'
 import type { LabelConfig } from '@phaneris/shared/labels'
 import { createLabelMenuItems, filterItems, segmentScore, type LabelMenuItem } from './label-menu-utils'
@@ -15,6 +14,7 @@ export { createLabelMenuItems, filterItems, type LabelMenuItem } from './label-m
 // ============================================================================
 
 export interface InlineLabelMenuProps {
+  editorRef: SuggestionEditorRef
   open: boolean
   onOpenChange: (open: boolean) => void
   items: LabelMenuItem[]
@@ -32,15 +32,6 @@ export interface InlineLabelMenuProps {
   /** Callback when a state is selected */
   onSelectState?: (stateId: string) => void
 }
-
-// ============================================================================
-// Shared Styles (matching slash-command-menu and mention-menu)
-// ============================================================================
-
-const MENU_CONTAINER_STYLE = 'overflow-hidden rounded-shape-lg bg-background text-foreground shadow-modal-small'
-const MENU_LIST_STYLE = 'max-h-[240px] overflow-y-auto py-1'
-const MENU_ITEM_STYLE = 'flex cursor-pointer select-none items-center gap-2.5 rounded-shape-md mx-1 px-2 py-1.5 text-body'
-const MENU_ITEM_SELECTED = 'bg-foreground/5'
 
 // ============================================================================
 // Filter utilities
@@ -81,6 +72,7 @@ export function filterSessionStatuses(states: SessionStatus[], filter: string): 
  * Appears above the cursor position and allows keyboard navigation across both sections.
  */
 export function InlineLabelMenu({
+  editorRef,
   open,
   onOpenChange,
   items,
@@ -94,241 +86,35 @@ export function InlineLabelMenu({
   onSelectState,
 }: InlineLabelMenuProps) {
   const { t } = useTranslation()
-  const menuRef = React.useRef<HTMLDivElement>(null)
-  const listRef = React.useRef<HTMLDivElement>(null)
-  const [selectedIndex, setSelectedIndex] = React.useState(0)
-  const filteredItems = filterItems(items, filter)
-  const filteredStates_ = filterSessionStatuses(states, filter)
-
-  // Build a unified flat index for keyboard navigation:
-  // [0..filteredStates_.length-1] = states, [filteredStates_.length..] = labels
-  const totalItemCount = filteredStates_.length + filteredItems.length
-
-  // When no items exist at all but onAddLabel is provided, show the "Add New Label" row
-  const showAddLabel = totalItemCount === 0 && !!onAddLabel
-
-  // Reset selection when filter changes
-  React.useEffect(() => {
-    setSelectedIndex(0)
-  }, [filter])
-
-  // Scroll selected item into view
-  React.useEffect(() => {
-    if (!listRef.current) return
-    const selectedEl = listRef.current.querySelector('[data-selected="true"]')
-    if (selectedEl) {
-      selectedEl.scrollIntoView({ block: 'nearest' })
-    }
-  }, [selectedIndex])
-
-  // Keyboard navigation (unified across states and labels)
-  React.useEffect(() => {
-    if (!open) return
-    if (totalItemCount === 0 && !showAddLabel) return
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      switch (e.key) {
-        case 'ArrowDown':
-          e.preventDefault()
-          if (!showAddLabel) {
-            setSelectedIndex(prev => (prev < totalItemCount - 1 ? prev + 1 : 0))
-          }
-          break
-        case 'ArrowUp':
-          e.preventDefault()
-          if (!showAddLabel) {
-            setSelectedIndex(prev => (prev > 0 ? prev - 1 : totalItemCount - 1))
-          }
-          break
-        case 'Enter':
-        case 'Tab':
-          e.preventDefault()
-          if (showAddLabel) {
-            onAddLabel?.(filter)
-            onOpenChange(false)
-          } else if (selectedIndex < filteredStates_.length) {
-            // Selected item is a state
-            onSelectState?.(filteredStates_[selectedIndex].id)
-            onOpenChange(false)
-          } else {
-            // Selected item is a label
-            const labelIndex = selectedIndex - filteredStates_.length
-            if (filteredItems[labelIndex]) {
-              onSelect(filteredItems[labelIndex].id)
-              onOpenChange(false)
-            }
-          }
-          break
-        case 'Escape':
-          e.preventDefault()
-          onOpenChange(false)
-          break
-      }
-    }
-
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [open, filteredStates_, filteredItems, totalItemCount, selectedIndex, onSelect, onSelectState, onAddLabel, onOpenChange, showAddLabel, filter])
-
-  // Close on click outside
-  React.useEffect(() => {
-    if (!open) return
-
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        onOpenChange(false)
-      }
-    }
-
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [open, onOpenChange])
-
-  // Hide if not open, or if no items and no "Add New Label" fallback
-  if (!open || (totalItemCount === 0 && !showAddLabel)) return null
-
-  // Position menu above cursor
-  const bottomPosition = typeof window !== 'undefined'
-    ? window.innerHeight - Math.round(position.y) + 8
-    : 0
-
-  // Whether to show section headers (only when both states and labels are present)
-  const showSectionHeaders = filteredStates_.length > 0 && filteredItems.length > 0
-
-  return (
-    <div
-      ref={menuRef}
-      data-inline-menu
-      className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, className)}
-      style={{ left: Math.round(position.x) - 10, bottom: bottomPosition, minWidth: 200, maxWidth: 260 }}
-    >
-      {/* A filter menu with its own ArrowUp/ArrowDown model: the rows are listbox
-          options so that keyboard model has an ARIA contract, and they stay
-          unfocusable because focus lives in the filter field. */}
-      <div ref={listRef} role="listbox" aria-label={t('sidebarMenu.editLabels')} className={MENU_LIST_STYLE}>
-        {showAddLabel ? (
-          /* "Add New Label" fallback row when nothing matches the filter */
-          <div
-            role="option"
-            tabIndex={-1}
-            aria-selected
-            data-selected="true"
-            onClick={() => {
-              onAddLabel?.(filter)
-              onOpenChange(false)
-            }}
-            onKeyDown={activateOnKey}
-            className={cn(MENU_ITEM_STYLE, MENU_ITEM_SELECTED)}
-          >
-            <div className="shrink-0 text-muted-foreground">
-              <Plus className="h-3.5 w-3.5" />
-            </div>
-            <span className="text-body">{t('sidebarMenu.addNewLabel')}</span>
-          </div>
-        ) : (
-          <>
-            {/* ── States section ── */}
-            {filteredStates_.length > 0 && (
-              <>
-                {showSectionHeaders && (
-                  <div className="px-3 pt-1.5 pb-1 text-meta font-medium text-text-secondary uppercase tracking-wider">
-                    States
-                  </div>
-                )}
-                {filteredStates_.map((state, index) => {
-                  const isSelected = index === selectedIndex
-                  const isActive = state.id === activeStateId
-                  return (
-                    <div
-                      key={`state-${state.id}`}
-                      role="option"
-                      tabIndex={-1}
-                      aria-selected={isSelected}
-                      data-selected={isSelected}
-                      onClick={() => {
-                        onSelectState?.(state.id)
-                        onOpenChange(false)
-                      }}
-                      onKeyDown={activateOnKey}
-                      onMouseEnter={() => setSelectedIndex(index)}
-                      className={cn(
-                        MENU_ITEM_STYLE,
-                        isSelected && MENU_ITEM_SELECTED,
-                        isActive && 'bg-foreground/7',
-                      )}
-                    >
-                      {/* State icon with resolved color */}
-                      <span
-                        className="shrink-0 flex items-center w-4 h-4 [&>svg]:w-full [&>svg]:h-full [&>img]:w-full [&>img]:h-full [&>span]:text-body"
-                        style={getStatusIconStyle(state)}
-                      >
-                        {state.icon}
-                      </span>
-                      <div className="flex-1 min-w-0 truncate">{state.label}</div>
-                      {/* Checkmark on active state */}
-                      {isActive && (
-                        <Check className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                      )}
-                    </div>
-                  )
-                })}
-              </>
-            )}
-
-            {/* ── Separator between sections ── */}
-            {showSectionHeaders && (
-              <div className="my-1 mx-2 border-t border-border/50" />
-            )}
-
-            {/* ── Labels section ── */}
-            {filteredItems.length > 0 && (
-              <>
-                {showSectionHeaders && (
-                  <div className="px-3 pt-1.5 pb-1 text-meta font-medium text-text-secondary uppercase tracking-wider">
-                    Labels
-                  </div>
-                )}
-                {filteredItems.map((item, index) => {
-                  // Offset index by state count for unified selectedIndex
-                  const flatIndex = filteredStates_.length + index
-                  const isSelected = flatIndex === selectedIndex
-                  return (
-                    <div
-                      key={item.id}
-                      role="option"
-                      tabIndex={-1}
-                      aria-selected={isSelected}
-                      data-selected={isSelected}
-                      onClick={() => {
-                        onSelect(item.id)
-                        onOpenChange(false)
-                      }}
-                      onKeyDown={activateOnKey}
-                      onMouseEnter={() => setSelectedIndex(flatIndex)}
-                      className={cn(
-                        MENU_ITEM_STYLE,
-                        isSelected && MENU_ITEM_SELECTED
-                      )}
-                    >
-                      {/* Label icon */}
-                      <LabelIcon label={item.config} size="lg" />
-                      {/* Label name with optional parent path */}
-                      <div className="flex-1 min-w-0 truncate">
-                        {item.parentPath && (
-                          <span className="text-muted-foreground">{item.parentPath}</span>
-                        )}
-                        <span>{item.label}</span>
-                      </div>
-                    </div>
-                  )
-                })}
-              </>
-            )}
-          </>
-        )}
-      </div>
-    </div>
-  )
+  if (!open) return null
+  const labels = filterItems(items, filter)
+  const statuses = filterSessionStatuses(states, filter)
+  const grouped = statuses.length > 0 && labels.length > 0
+  const options: ComposerSuggestion[] = statuses.map(state => ({
+    key: `state-${state.id}`, group: grouped ? t('sidebar.statuses') : undefined,
+    className: state.id === activeStateId ? 'bg-foreground/7' : undefined,
+    select: () => onSelectState?.(state.id),
+    content: <>
+      <span className="flex size-4 shrink-0 items-center [&>svg]:size-full [&>img]:size-full" style={getStatusIconStyle(state)}>{state.icon}</span>
+      <span className="min-w-0 flex-1 truncate">{state.label}</span>
+      {state.id === activeStateId && <Check className="size-3.5 shrink-0 text-muted-foreground" />}
+    </>,
+  }))
+  options.push(...labels.map(item => ({
+    key: `label-${item.id}`, group: grouped ? t('sessionMenu.labels') : undefined,
+    select: () => onSelect(item.id),
+    content: <><LabelIcon label={item.config} size="lg" /><span className="min-w-0 flex-1 truncate">
+      {item.parentPath && <span className="text-muted-foreground">{item.parentPath}</span>}{item.label}
+    </span></>,
+  })))
+  if (!options.length && onAddLabel) options.push({
+    key: 'create', select: () => onAddLabel(filter),
+    content: <><Plus className="size-3.5" />{t('sidebarMenu.addNewLabel')}</>,
+  })
+  if (!options.length) return null
+  return <ComposerSuggestions editorRef={editorRef} options={options} query={filter} position={position}
+    label={t('sidebarMenu.editLabels')} className={className} style={{ minWidth: 200, maxWidth: 260 }}
+    onClose={() => onOpenChange(false)} />
 }
 
 // ============================================================================

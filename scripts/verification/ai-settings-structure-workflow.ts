@@ -13,7 +13,7 @@ const launched = await launchWorkflowBrowser(), browser = launched.browser
 const page = await browser.newPage({ viewport: { width: 1040, height: 1000 } })
 page.setDefaultTimeout(5000)
 const records: Array<{ id: string; pass: boolean; error?: string }> = [], errors: string[] = []
-const options = page.locator('[data-slot="popover-content"][data-state="open"] [data-option]')
+const options = page.getByRole('option')
 const advanced = (id: string) => page.locator(`[data-ai-advanced="${id}"]`)
 const toggle = (id: string) => advanced(id).locator('[data-ai-advanced-toggle]')
 page.on('pageerror', error => errors.push(error.message))
@@ -24,7 +24,11 @@ async function check(id: string, action: () => Promise<void>) {
 async function load(query = '') {
   await page.goto(`${base}?${query}`, { waitUntil: 'networkidle', timeout: 90000 })
   await page.waitForFunction(() => typeof (window as any).aiStructureState === 'function')
-  await page.locator('[data-ai-settings-section="connections"], [data-workspace-conversation-settings]').first().waitFor()
+  if (new URLSearchParams(query).get('scenario') === 'workspace-error') {
+    await page.getByRole('button', { name: 'Retry', exact: true }).waitFor()
+  } else {
+    await page.locator('[data-ai-settings-section="connections"], [data-workspace-conversation-settings]').first().waitFor()
+  }
 }
 async function choose(control: ReturnType<typeof page.locator>, label: string) { await control.click(); await options.filter({ hasText: new RegExp('^' + label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).click() }
 try {
@@ -55,9 +59,9 @@ try {
   await check('Auxiliary models and percentage compaction are available in system AI settings', async () => {
     await load()
     const utility = page.locator('[data-ai-settings-section="utility"]')
-    await choose(utility.getByRole('button', { name: 'Default model for call_llm', exact: true }), 'GPT-5.4')
+    await choose(utility.getByLabel('Default model for call_llm', { exact: true }), 'GPT-5.4')
     await page.waitForFunction(() => (window as any).aiStructureState().connections[0].utilityModel === 'gpt-5.4')
-    await choose(utility.getByRole('button', { name: 'Default model for call_llm', exact: true }), 'Automatic')
+    await choose(utility.getByLabel('Default model for call_llm', { exact: true }), 'Automatic')
     await page.waitForFunction(() => !(window as any).aiStructureState().connections[0].utilityModel)
     await choose(page.locator('#compaction-threshold-select'), '85%')
     await page.waitForFunction(() => (window as any).aiStructureState().compactionThreshold?.percent === 85)
@@ -66,7 +70,7 @@ try {
   })
   await check('Custom image endpoints expose an Images API model field and save it', async () => {
     await load('scenario=compatible'); await toggle('images').click()
-    await choose(advanced('images').getByRole('button', { name: 'Connection', exact: true }), 'Image Gateway')
+    await choose(advanced('images').getByLabel('Connection', { exact: true }), 'Image Gateway')
     const model = advanced('images').getByPlaceholder('Image model ID supplied by this endpoint')
     await model.fill('gateway-image-model'); await page.keyboard.press('Tab')
     await page.waitForFunction(() => (window as any).aiStructureState().image.model === 'gateway-image-model')
@@ -141,10 +145,11 @@ try {
   await check('Workspace load failure exposes retry and does not invent editable defaults', async () => {
     await load('scenario=workspace-error&page=workspace')
     const editor = page.locator('[data-workspace-conversation-settings]')
-    await editor.getByRole('button', { name: 'Retry' }).waitFor()
+    const retry = page.getByRole('button', { name: 'Retry', exact: true })
+    await retry.waitFor()
     assert.equal(await editor.getByLabel('Connection', { exact: true }).count(), 0)
     await page.evaluate(() => { (window as any).aiStructureState().failWorkspaceLoad = false })
-    await editor.getByRole('button', { name: 'Retry' }).click()
+    await retry.click()
     await editor.getByLabel('Connection', { exact: true }).waitFor()
   })
   await check('Image automatic account is explicit; switching accounts resets model; save failure keeps prior choice', async () => {
@@ -153,7 +158,9 @@ try {
     await choose(image.getByLabel('Connection', { exact: true }), 'OpenAI')
     await choose(image.getByLabel('Model', { exact: true }), 'GPT Image 2')
     await choose(image.getByLabel('Connection', { exact: true }), 'OpenRouter')
-    assert.deepEqual(await page.evaluate(() => (window as any).aiStructureState().image), { connectionSlug: 'router' })
+    const stored = await page.evaluate(() => (window as any).aiStructureState().image)
+    assert.equal(stored.connectionSlug, 'router')
+    assert.equal(stored.model, undefined)
     await page.evaluate(() => { (window as any).aiStructureState().failImages = true })
     await choose(image.getByLabel('Connection', { exact: true }), 'OpenAI')
     assert.equal(await page.evaluate(() => (window as any).aiStructureState().image.connectionSlug), 'router')
@@ -187,7 +194,7 @@ try {
   })
   await check('Permissions has no redundant Guarded configuration redirect', async () => {
     await load(); await page.evaluate(() => (window as any).aiStructureNavigate('permissions'))
-    await page.getByText('About Permissions', { exact: true }).waitFor()
+    await page.getByText('Default Permissions', { exact: true }).waitFor()
     assert.equal(await page.getByRole('button', { name: 'Configure decision model' }).count(), 0)
     assert.equal(await page.getByText('Guarded', { exact: true }).count(), 0)
   })

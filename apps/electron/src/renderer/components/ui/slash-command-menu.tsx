@@ -1,3 +1,4 @@
+import { ComposerSuggestions, type SuggestionEditorRef } from './ComposerSuggestions'
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
 import { Command, CommandInput, CommandItem, CommandList, CommandEmpty } from '@/components/ui/command'
@@ -138,8 +139,6 @@ export const DEFAULT_SLASH_COMMAND_GROUPS: CommandGroup[] = [
 const MENU_CONTAINER_STYLE = 'min-w-[200px] overflow-hidden rounded-shape-lg bg-background text-foreground shadow-modal-small'
 const MENU_LIST_STYLE = 'max-h-[260px] overflow-y-auto py-1'
 const MENU_ITEM_STYLE = 'flex cursor-pointer select-none items-center gap-2 rounded-shape-md mx-1 px-2 py-1.5 text-body'
-const MENU_ITEM_SELECTED = 'bg-foreground/5'
-const MENU_SECTION_HEADER = 'px-3 py-1.5 mb-0.5 text-label font-medium text-muted-foreground border-b border-foreground/5'
 
 // ============================================================================
 // Shared: Filter utilities
@@ -181,11 +180,6 @@ function filterSections(sections: SlashSection[], filter: string): SlashSection[
       ),
     }))
     .filter(section => section.items.length > 0)
-}
-
-/** Flatten sections into a single array of items */
-function flattenSections(sections: SlashSection[]): SlashMenuItem[] {
-  return sections.flatMap(section => section.items)
 }
 
 // ============================================================================
@@ -334,6 +328,7 @@ export function SlashCommandMenu({
 // ============================================================================
 
 export interface InlineSlashCommandProps {
+  editorRef: SuggestionEditorRef
   open: boolean
   onOpenChange: (open: boolean) => void
   sections: SlashSection[]
@@ -349,6 +344,7 @@ export interface InlineSlashCommandProps {
 }
 
 export function InlineSlashCommand({
+  editorRef,
   open,
   onOpenChange,
   sections,
@@ -362,237 +358,27 @@ export function InlineSlashCommand({
   className,
 }: InlineSlashCommandProps) {
   const { t } = useTranslation()
-  const menuRef = React.useRef<HTMLDivElement>(null)
-  const listRef = React.useRef<HTMLDivElement>(null)
-  const [selectedIndex, setSelectedIndex] = React.useState(0)
-  const filteredSections = filterSections(sections, filter)
-  const flatItems = flattenSections(filteredSections)
-
-  // Reset selection when filter changes
-  React.useEffect(() => {
-    setSelectedIndex(0)
-  }, [filter])
-
-  // Scroll selected item into view
-  React.useEffect(() => {
-    if (!listRef.current) return
-    const selectedEl = listRef.current.querySelector('[data-selected="true"]')
-    if (selectedEl) {
-      selectedEl.scrollIntoView({ block: 'nearest' })
-    }
-  }, [selectedIndex])
-
-  // Handle item selection
-  const handleSelect = React.useCallback((item: SlashMenuItem) => {
-    if (isFolder(item)) {
-      onSelectFolder(item.path)
-    } else if (isPlugin(item)) {
-      onSelectPlugin(item.pluginName)
-    } else {
-      onSelectCommand(item.id)
-    }
-    onOpenChange(false)
-  }, [onSelectCommand, onSelectFolder, onSelectPlugin, onOpenChange])
-
-  // Keyboard navigation
-  // Don't attach listener when no items - allows Enter to propagate to input handler
-  React.useEffect(() => {
-    if (!open || flatItems.length === 0) return
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      switch (e.key) {
-        case 'ArrowDown':
-          e.preventDefault()
-          setSelectedIndex(prev => (prev < flatItems.length - 1 ? prev + 1 : 0))
-          break
-        case 'ArrowUp':
-          e.preventDefault()
-          setSelectedIndex(prev => (prev > 0 ? prev - 1 : flatItems.length - 1))
-          break
-        case 'Enter':
-        case 'Tab':
-          e.preventDefault()
-          if (flatItems[selectedIndex]) {
-            handleSelect(flatItems[selectedIndex])
-          }
-          break
-        case 'Escape':
-          e.preventDefault()
-          onOpenChange(false)
-          break
-      }
-    }
-
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [open, flatItems, selectedIndex, handleSelect, onOpenChange])
-
-  // Close on click outside
-  React.useEffect(() => {
-    if (!open) return
-
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        onOpenChange(false)
-      }
-    }
-
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [open, onOpenChange])
-
-  // Hide if no results or not open
-  if (!open || flatItems.length === 0) return null
-
-  // Calculate bottom position from window height (menu appears above cursor)
-  const bottomPosition = typeof window !== 'undefined'
-    ? window.innerHeight - Math.round(position.y) + 8
-    : 0
-
-  // Track current item index across all sections
-  let currentItemIndex = 0
-
-  return (
-    <div
-      ref={menuRef}
-      data-inline-menu
-      className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, className)}
-      style={{ left: Math.round(position.x) - 10, bottom: bottomPosition, minWidth: 220, maxWidth: 260 }}
-    >
-      {/* The ArrowUp/ArrowDown model lives in this component, so the rows carry
-          an explicit listbox contract; focus stays in the composer input. */}
-      <div ref={listRef} role="listbox" aria-label={t('commands.searchCommands')} className={MENU_LIST_STYLE}>
-        {filteredSections.map((section, sectionIndex) => (
-          <React.Fragment key={section.id}>
-            {/* Section header */}
-            <div className={MENU_SECTION_HEADER}>
-              {section.label}
-            </div>
-
-            {/* Section items */}
-            {section.items.map((item) => {
-              const itemIndex = currentItemIndex++
-              const isSelected = itemIndex === selectedIndex
-
-              if (isPlugin(item)) {
-                // Plugin item — resident activation, so the active one carries a
-                // check mark exactly like an active permission mode.
-                const isActive = activePlugin === item.pluginName
-                return (
-                  <div
-                    key={`${section.id}-${item.id}`}
-                    role="option"
-                    aria-selected={isSelected}
-                    tabIndex={-1}
-                    data-selected={isSelected}
-                    onClick={() => handleSelect(item)}
-                    onKeyDown={(event) => {
-                      // Assistive technology can put a virtual cursor on the option
-                      // even though Tab never reaches it; Enter there must select,
-                      // not fall through to the composer.
-                      if (event.key !== 'Enter' && event.key !== ' ') return
-                      event.preventDefault()
-                      event.stopPropagation()
-                      handleSelect(item)
-                    }}
-                    onMouseEnter={() => setSelectedIndex(itemIndex)}
-                    className={cn(
-                      MENU_ITEM_STYLE,
-                      isSelected && MENU_ITEM_SELECTED
-                    )}
-                  >
-                    <div className="shrink-0 text-muted-foreground">
-                      <Shapes className={MENU_ICON_SIZE} />
-                    </div>
-                    <div className="flex-1 min-w-0 truncate">
-                      <span>{item.label}</span>
-                      {item.description && (
-                        <span className="text-muted-foreground ml-1.5">{item.description}</span>
-                      )}
-                    </div>
-                    {isActive && (
-                      <div className="shrink-0 h-4 w-4 rounded-full bg-current flex items-center justify-center">
-                        <Check className="h-2.5 w-2.5 text-white dark:text-black" />
-                      </div>
-                    )}
-                  </div>
-                )
-              } else if (isFolder(item)) {
-                // Folder item - single line with path
-                return (
-                  <div
-                    key={`${section.id}-${item.id}`}
-                    role="option"
-                    aria-selected={isSelected}
-                    tabIndex={-1}
-                    data-selected={isSelected}
-                    onClick={() => handleSelect(item)}
-                    onKeyDown={(event) => {
-                      // Assistive technology can put a virtual cursor on the option
-                      // even though Tab never reaches it; Enter there must select,
-                      // not fall through to the composer.
-                      if (event.key !== 'Enter' && event.key !== ' ') return
-                      event.preventDefault()
-                      event.stopPropagation()
-                      handleSelect(item)
-                    }}
-                    onMouseEnter={() => setSelectedIndex(itemIndex)}
-                    className={cn(
-                      MENU_ITEM_STYLE,
-                      isSelected && MENU_ITEM_SELECTED
-                    )}
-                  >
-                    <div className="shrink-0 text-muted-foreground">
-                      <Icon_Folder className={MENU_ICON_SIZE} />
-                    </div>
-                    <div className="flex-1 min-w-0 truncate">
-                      <span>{item.label}</span>
-                      <span className="text-muted-foreground ml-1.5">{item.description}</span>
-                    </div>
-                  </div>
-                )
-              } else {
-                // Command item
-                const isActive = activeCommands.includes(item.id)
-                return (
-                  <div
-                    key={item.id}
-                    role="option"
-                    aria-selected={isSelected}
-                    tabIndex={-1}
-                    data-selected={isSelected}
-                    onClick={() => handleSelect(item)}
-                    onKeyDown={(event) => {
-                      // Assistive technology can put a virtual cursor on the option
-                      // even though Tab never reaches it; Enter there must select,
-                      // not fall through to the composer.
-                      if (event.key !== 'Enter' && event.key !== ' ') return
-                      event.preventDefault()
-                      event.stopPropagation()
-                      handleSelect(item)
-                    }}
-                    onMouseEnter={() => setSelectedIndex(itemIndex)}
-                    className={cn(
-                      MENU_ITEM_STYLE,
-                      isSelected && MENU_ITEM_SELECTED
-                    )}
-                  >
-                    <CommandItemContent command={item} isActive={isActive} />
-                  </div>
-                )
-              }
-            })}
-
-          </React.Fragment>
-        ))}
-      </div>
-      {/* Always-visible footer hint for @ mentions */}
-      <div className="h-px bg-border/50 mx-2" />
-      <div className="px-3 py-2.5 select-none text-meta text-muted-foreground">
-        Use @ for skills and files
-      </div>
-    </div>
-  )
+  if (!open) return null
+  const options = filterSections(sections, filter).flatMap(section => section.items.map(item => ({
+    key: `${section.id}-${item.id}`, group: section.label,
+    select: () => {
+      if (isFolder(item)) onSelectFolder(item.path)
+      else if (isPlugin(item)) onSelectPlugin(item.pluginName)
+      else onSelectCommand(item.id)
+    },
+    content: isFolder(item) || isPlugin(item) ? <>
+      {isFolder(item) ? <Icon_Folder className={MENU_ICON_SIZE} /> : <Shapes className={MENU_ICON_SIZE} />}
+      <span className="min-w-0 flex-1 truncate">{item.label}
+        {item.description && <span className="ml-1.5 text-muted-foreground">{item.description}</span>}
+      </span>
+      {isPlugin(item) && activePlugin === item.pluginName && <Check className="size-4 shrink-0" />}
+    </> : <CommandItemContent command={item} isActive={activeCommands.includes(item.id)} />,
+  })))
+  if (!options.length) return null
+  return <ComposerSuggestions editorRef={editorRef} options={options} query={filter} position={position}
+    label={t('commands.searchCommands')} className={className} style={{ minWidth: 220, maxWidth: 260 }}
+    footer={<div className="border-t border-border/50 px-3 py-2.5 text-meta text-muted-foreground">{t('chatInput.placeholder.mention')}</div>}
+    onClose={() => onOpenChange(false)} />
 }
 
 // ============================================================================

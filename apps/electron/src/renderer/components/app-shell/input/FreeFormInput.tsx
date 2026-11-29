@@ -1586,6 +1586,7 @@ export function FreeFormInput({
       >
         {/* Inline Slash Command Autocomplete */}
         <InlineSlashCommand
+          editorRef={richInputRef}
           open={inlineSlash.isOpen}
           onOpenChange={(open) => !open && inlineSlash.close()}
           sections={inlineSlash.sections}
@@ -1600,6 +1601,7 @@ export function FreeFormInput({
 
         {/* Inline Mention Autocomplete (skills, sources, files) */}
         <InlineMentionMenu
+          editorRef={richInputRef}
           open={inlineMention.isOpen}
           onOpenChange={(open) => !open && inlineMention.close()}
           sections={inlineMention.sections}
@@ -1613,6 +1615,7 @@ export function FreeFormInput({
 
         {/* Inline Label & State Autocomplete (#labels / #states) */}
         <InlineLabelMenu
+          editorRef={richInputRef}
           open={inlineLabel.isOpen}
           onOpenChange={(open) => !open && inlineLabel.close()}
           items={inlineLabel.items}
@@ -1889,6 +1892,8 @@ export function FreeFormInput({
                 isExpanded={false}
                 hasSelection={optimisticSourceSlugs.length > 0}
                 showChevron={false}
+                aria-haspopup="dialog"
+                aria-expanded={sourceDropdownOpen}
                 isOpen={sourceDropdownOpen}
                 disabled={disabled}
                 onClick={() => setSourceDropdownOpen(prev => !prev)}
@@ -1992,6 +1997,8 @@ export function FreeFormInput({
                 isExpanded={isEmptySession}
                 hasSelection={optimisticSourceSlugs.length > 0}
                 showChevron={true}
+                aria-haspopup="listbox"
+                aria-expanded={sourceDropdownOpen}
                 isOpen={sourceDropdownOpen}
                 disabled={disabled}
                 data-tutorial="source-selector-button"

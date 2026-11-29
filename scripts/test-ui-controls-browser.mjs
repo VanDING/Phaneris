@@ -44,8 +44,13 @@ try {
   check(await secret.getAttribute('type') === 'password', 'Keyboard hides secret')
   for (const label of ['面板设置', '更多操作']) {
     const button = sample.getByRole('button', { name: label, exact: true }).first()
+    const restingShadow = await button.evaluate(el => getComputedStyle(el).boxShadow)
     await button.focus()
-    check(await button.evaluate(el => getComputedStyle(el).outlineWidth) === '2px', `${label}: visible keyboard focus`)
+    check(await button.evaluate((el, resting) => {
+      const style = getComputedStyle(el)
+      return el.matches(':focus-visible') && (parseFloat(style.outlineWidth) >= 2 ||
+        (style.boxShadow !== 'none' && style.boxShadow !== resting))
+    }, restingShadow), `${label}: visible keyboard focus`)
   }
   const radioGroups = sample.getByRole('radiogroup')
   for (let i = 0; i < await radioGroups.count(); i++) {
@@ -79,6 +84,7 @@ try {
       await page.getByRole('option').first().waitFor()
       await page.keyboard.press('Escape')
       check(await dialog.isVisible(), 'Escape closes inner Select without closing Dialog')
+      await dialog.getByRole('combobox').and(page.locator(':focus')).waitFor()
       check(await dialog.getByRole('combobox').evaluate(el => el === document.activeElement), 'Inner overlay restores focus')
     }
     await page.keyboard.press('Escape')
@@ -86,22 +92,26 @@ try {
   }
   check(await trigger.evaluate(el => el === document.activeElement), 'Dialog restores trigger focus')
   results.timings.dialogRoundTripMs = times
-  // The searchable menu uses ordinary option buttons, including real keyboard focus.
-  const searchTrigger = sample.locator('button[aria-haspopup="dialog"]').filter({ hasText: /均衡|快速|深入/ }).first()
+  // Candidate navigation retains focus in the search field and identifies the active option.
+  const searchTrigger = sample.getByRole('combobox').and(page.locator('[aria-haspopup="dialog"]'))
   await searchTrigger.click()
-  const popover = page.locator('[data-slot="popover-content"]')
-  const search = popover.locator('input')
+  const search = page.getByRole('combobox').and(page.locator('input:visible'))
   await search.fill('no-such-option')
-  check(await popover.locator('button[data-option]').count() === 0, 'Search handles empty results')
+  check(await page.getByRole('option').count() === 0, 'Search handles empty results')
   await search.fill('')
-  await page.keyboard.press('ArrowDown')
-  check(await page.evaluate(() => document.activeElement.matches('button[data-option]')), 'ArrowDown enters filtered options')
+  await page.getByRole('option').first().waitFor()
+  await search.press('ArrowDown')
+  await page.waitForFunction(() => {
+    const field = document.activeElement
+    return field?.matches('input[role="combobox"]') && document.getElementById(field.getAttribute('aria-activedescendant') ?? '')?.getAttribute('role') === 'option'
+  })
+  check(await search.evaluate(el => el === document.activeElement), 'ArrowDown highlights a filtered option and retains input focus')
   await page.keyboard.press('Enter')
-  await popover.waitFor({ state: 'hidden' })
+  await search.waitFor({ state: 'hidden' })
   const row = sample.locator('.entity-row-btn')
   await row.focus()
-  await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('[data-testid="control-system"] .craft-row-actions')).opacity) > 0.99)
-  check(await sample.locator('.craft-row-actions').evaluate(el => Number(getComputedStyle(el).opacity)) > 0.99, 'Row actions reveal on keyboard focus')
+  await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('[data-testid="control-system"] [data-touch-reveal].craft-row-actions')).opacity) > 0.99)
+  check(await sample.locator('[data-touch-reveal].craft-row-actions').evaluate(el => Number(getComputedStyle(el).opacity)) > 0.99, 'Row actions reveal on keyboard focus')
   check(await sample.locator('button button').count() === 0, 'No nested buttons in settings or entity row')
   const more = sample.locator('.craft-row-actions button')
   await more.focus()

@@ -1,10 +1,10 @@
+import { ComposerSuggestions, type SuggestionEditorRef } from './ComposerSuggestions'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { cn } from '@/lib/utils'
 import { FadingText } from '@/components/ui/fading-text'
 import { SkillAvatar } from '@/components/ui/skill-avatar'
 import { SourceAvatar } from '@/components/ui/source-avatar'
-import { FileKindIcon, activateOnKey } from '@phaneris/ui'
+import { FileKindIcon } from '@phaneris/ui'
 import type { LoadedSkill, LoadedSource, FileSearchResult } from '../../../shared/types'
 import { AGENTS_PLUGIN_NAME } from '@phaneris/shared/skills/types'
 
@@ -32,6 +32,7 @@ export interface MentionSection {
 }
 
 export interface InlineMentionMenuProps {
+  editorRef: SuggestionEditorRef
   open: boolean
   onOpenChange: (open: boolean) => void
   sections: MentionSection[]
@@ -47,10 +48,6 @@ export interface InlineMentionMenuProps {
 // Shared Styles
 // ============================================================================
 
-const MENU_CONTAINER_STYLE = 'overflow-hidden rounded-shape-lg bg-background text-foreground shadow-modal-small'
-const MENU_LIST_STYLE = 'max-h-[240px] overflow-y-auto py-1'
-const MENU_ITEM_STYLE = 'flex cursor-pointer select-none items-center gap-3 rounded-shape-md mx-1 px-2 py-1.5 text-body'
-const MENU_ITEM_SELECTED = 'bg-foreground/5'
 // Type badge shown to the right of each item label (e.g. "Skill", "Source")
 const MENU_TYPE_BADGE = 'rounded-shape-sm shadow-minimal bg-background px-1.5 py-0.5 text-micro text-muted-foreground shrink-0'
 
@@ -203,6 +200,7 @@ export function isValidMentionTrigger(textBeforeCursor: string, atPosition: numb
 // ============================================================================
 
 export function InlineMentionMenu({
+  editorRef,
   open,
   onOpenChange,
   sections,
@@ -214,176 +212,33 @@ export function InlineMentionMenu({
   className,
 }: InlineMentionMenuProps) {
   const { t } = useTranslation()
-  const menuRef = React.useRef<HTMLDivElement>(null)
-  const listRef = React.useRef<HTMLDivElement>(null)
-  const [selectedIndex, setSelectedIndex] = React.useState(0)
-  const filteredSections = filterSections(sections, filter)
-  const flatItems = flattenItems(filteredSections)
-
-  // Reset selection when filter changes
-  React.useEffect(() => {
-    setSelectedIndex(0)
-  }, [filter])
-
-  // Keyboard navigation
-  // Don't attach listener when no items - allows Enter to propagate to input handler
-  React.useEffect(() => {
-    if (!open || flatItems.length === 0) return
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      switch (e.key) {
-        case 'ArrowDown':
-          e.preventDefault()
-          setSelectedIndex(prev => (prev < flatItems.length - 1 ? prev + 1 : 0))
-          break
-        case 'ArrowUp':
-          e.preventDefault()
-          setSelectedIndex(prev => (prev > 0 ? prev - 1 : flatItems.length - 1))
-          break
-        case 'Enter':
-        case 'Tab':
-          e.preventDefault()
-          if (flatItems[selectedIndex]) {
-            onSelect(flatItems[selectedIndex])
-            onOpenChange(false)
-          }
-          break
-        case 'Escape':
-          e.preventDefault()
-          onOpenChange(false)
-          break
-      }
-    }
-
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [open, flatItems, selectedIndex, onSelect, onOpenChange])
-
-  // Close on click outside
-  React.useEffect(() => {
-    if (!open) return
-
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        onOpenChange(false)
-      }
-    }
-
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [open, onOpenChange])
-
-  // Scroll selected item into view when navigating with keyboard
-  React.useEffect(() => {
-    if (!listRef.current) return
-    const selectedEl = listRef.current.querySelector('[data-selected="true"]')
-    if (selectedEl) {
-      selectedEl.scrollIntoView({ block: 'nearest' })
-    }
-  }, [selectedIndex])
-
   if (!open) return null
-
-  // Calculate bottom position from window height (menu appears above cursor)
-  const bottomPosition = typeof window !== 'undefined'
-    ? window.innerHeight - Math.round(position.y) + 8
-    : 0
-
-  return (
-    <div
-      ref={menuRef}
-      data-inline-menu
-      className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, className)}
-      style={{
-        left: Math.round(position.x) - 10,
-        bottom: bottomPosition,
-        width: maxWidth,
-        maxWidth,
-      }}
-    >
-      {/* Menu header — sticky above scroll area */}
-      <div className="px-3 py-1.5 text-label font-medium text-muted-foreground border-b border-foreground/5">
-        {t('chat.mentionFilesSkillsSources')}
-      </div>
-
-      <div ref={listRef} className={MENU_LIST_STYLE}>
-        {flatItems.length === 0 && filter && (
-          <div className="px-3 py-2 text-label text-text-secondary">{t('chat.noResults')}</div>
-        )}
-        {flatItems.map((item, itemIndex) => {
-          const isSelected = itemIndex === selectedIndex
-
-          return (
-            <div
-              key={`${item.type}-${item.id}`}
-              role="option"
-              aria-selected={isSelected}
-              tabIndex={-1}
-              data-selected={isSelected}
-              onClick={() => {
-                onSelect(item)
-                onOpenChange(false)
-              }}
-              onKeyDown={activateOnKey}
-              onMouseEnter={() => setSelectedIndex(itemIndex)}
-              className={cn(
-                MENU_ITEM_STYLE,
-                isSelected && MENU_ITEM_SELECTED
-              )}
-            >
-              {/* Icon based on type */}
-              <div className="shrink-0">
-                {item.type === 'skill' && item.skill && (
-                  <SkillAvatar skill={item.skill} size="sm" workspaceId={workspaceId} />
-                )}
-                {item.type === 'source' && item.source && (
-                  <SourceAvatar source={item.source} size="sm" />
-                )}
-                {item.type === 'folder' && (
-                  <FileKindIcon name={item.label} directory className="size-4" />
-                )}
-                {item.type === 'file' && (
-                  <FileKindIcon name={item.label} className="size-4" />
-                )}
-              </div>
-
-              {/* Label and optional path/badge */}
-              {(item.type === 'file' || item.type === 'folder') ? (
-                <>
-                  {/* File/folder: filename then parent path fading out on overflow */}
-                  <span className="shrink-0">{item.label}</span>
-                  {item.file?.relativePath && getParentDir(item.file.relativePath) && (
-                    <FadingText className="text-meta text-muted-foreground min-w-0 opacity-50" fadeWidth={20}>
-                      {getParentDir(item.file.relativePath)}
-                    </FadingText>
-                  )}
-                </>
-              ) : (
-                <>
-                  {/* Skill/source: label with type badge */}
-                  <div className="flex-1 min-w-0">
-                    <span className="truncate block">{item.label}</span>
-                  </div>
-                  <span className={MENU_TYPE_BADGE}>
-                    {item.type === 'skill' ? t('common.skill') : t('common.source')}
-                  </span>
-                </>
-              )}
-            </div>
-          )
-        })}
-
-      </div>
-    </div>
-  )
+  const options = flattenItems(filterSections(sections, filter)).map(item => ({
+    key: `${item.type}-${item.id}`,
+    select: () => onSelect(item),
+    content: <>
+      <span className="shrink-0 text-muted-foreground">
+        {item.type === 'skill' && item.skill && <SkillAvatar skill={item.skill} size="sm" workspaceId={workspaceId} />}
+        {item.type === 'source' && item.source && <SourceAvatar source={item.source} size="sm" />}
+        {(item.type === 'file' || item.type === 'folder') && <FileKindIcon name={item.label} directory={item.type === 'folder'} className="size-4" />}
+      </span>
+      {item.type === 'file' || item.type === 'folder' ? <>
+        <span className="shrink-0">{item.label}</span>
+        {item.file && getParentDir(item.file.relativePath) && <FadingText className="min-w-0 text-meta text-muted-foreground opacity-50" fadeWidth={20}>
+          {getParentDir(item.file.relativePath)}
+        </FadingText>}
+      </> : <>
+        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+        <span className={MENU_TYPE_BADGE}>{item.type === 'skill' ? t('common.skill') : t('common.source')}</span>
+      </>}
+    </>,
+  }))
+  const label = t('chat.mentionFilesSkillsSources')
+  return <ComposerSuggestions editorRef={editorRef} options={options} query={filter} position={position} label={label}
+    header={<div className="border-b border-foreground/5 px-3 py-1.5 text-label font-medium text-muted-foreground">{label}</div>}
+    empty={filter && <div className="px-3 py-2 text-label text-text-secondary">{t('chat.noResults')}</div>}
+    className={className} style={{ width: maxWidth, maxWidth: 'var(--available-width)' }} onClose={() => onOpenChange(false)} />
 }
-
-// ============================================================================
-// File icon component - picks icon variant based on file extension
-// ============================================================================
-
-
-/** Renders the appropriate file icon based on extension (code, image, or generic) */
 
 // ============================================================================
 // Hook for managing inline mention state

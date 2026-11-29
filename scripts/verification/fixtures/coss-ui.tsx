@@ -1,3 +1,4 @@
+import { ApplicationControls } from './coss-application-controls'
 
 import { createRoot } from 'react-dom/client'
 import { useRef, useState } from 'react'
@@ -113,4 +114,4 @@ function Fixture() {
     </main>
   )
 }
-createRoot(document.getElementById('root')!).render(<ModalProvider><Fixture /></ModalProvider>)
+createRoot(document.getElementById('root')!).render(<ModalProvider>{location.search === '?controls' ? <ApplicationControls /> : <Fixture />}</ModalProvider>)

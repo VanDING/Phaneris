@@ -1,5 +1,5 @@
 /**
- * Calendar - Date picker calendar based on react-day-picker v9.
+ * Calendar - Date picker calendar based on react-day-picker.
  *
  * DayPicker layout composed with the shared COSS-style controls.
  * Supports single/range selection and dropdown month/year navigation.
@@ -15,6 +15,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 function Calendar({
   className,
   classNames,
+  fixedWeeks = true,
   showOutsideDays = true,
   captionLayout = 'label',
   formatters,
@@ -24,6 +25,7 @@ function Calendar({
 
   return (
     <DayPicker
+      fixedWeeks={fixedWeeks}
       showOutsideDays={showOutsideDays}
       captionLayout={captionLayout}
       formatters={{
@@ -44,7 +46,7 @@ function Calendar({
         ),
         month: cn('relative flex w-full flex-col gap-4', defaultClassNames.month),
         nav: cn(
-          'absolute inset-x-0 top-1.5 flex h-(--cell-size) w-full items-center justify-between gap-1',
+          'pointer-events-none absolute inset-x-0 top-1.5 z-component-overlay flex h-(--cell-size) w-full items-center justify-between gap-1 [&>button]:pointer-events-auto',
           defaultClassNames.nav
         ),
         button_previous: cn(

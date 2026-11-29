@@ -2,7 +2,6 @@
  * SettingsMenuSelect
  *
  * Menu-style dropdown select with support for option descriptions.
- * Uses Radix Popover for collision detection and accessibility.
  * Includes search/filter when options exceed threshold.
  */
 
@@ -10,8 +9,9 @@ import * as React from 'react'
 import { useTranslation } from "react-i18next"
 import { Check, ChevronDown, Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { handleOptionNavigation } from '@/components/ui/option-navigation'
+import { Combobox } from '@base-ui/react/combobox'
+import { Select, SelectTrigger, SelectContent, SelectItem } from '@/components/ui/select'
+import { usePortalLayer } from '@phaneris/ui/context'
 import { settingsUI } from './SettingsUIConstants'
 
 export interface SettingsMenuSelectOption {
@@ -52,7 +52,6 @@ export interface SettingsMenuSelectProps {
 /**
  * SettingsMenuSelect - Menu-style dropdown with descriptions
  *
- * Uses Radix Popover for automatic collision detection and positioning.
  * Trigger styled like the model selector in FreeFormInput.
  * Includes search filter when options exceed 8 or searchable prop is true.
  */
@@ -94,115 +93,73 @@ export function SettingsMenuSelect({
     )
   }, [options, searchQuery])
 
-  const handleSelect = (optionValue: string) => {
-    onValueChange(optionValue)
-    setIsOpen(false)
-    setSearchQuery('')
-    // Clear preview on selection since the actual value is now set
-    onHover?.(null)
-  }
-
-  // Clear preview when popover closes (via click outside, escape, etc.)
+  const layer = usePortalLayer('dropdown')
+  const triggerClass = cn(
+    'craft-control inline-flex h-8 w-fit max-w-full items-center gap-1 rounded-lg bg-input px-3 text-body shadow-minimal',
+    'hover:bg-input/80 disabled:cursor-not-allowed disabled:opacity-50', className,
+  )
   const handleOpenChange = (open: boolean) => {
     setIsOpen(open)
     if (!open) {
-      onHover?.(null)
       setSearchQuery('')
-    } else if (showSearch) {
-      // Focus search input when opening
-      setTimeout(() => searchInputRef.current?.focus(), 0)
+      onHover?.(null)
     }
+  }
+  const optionText = (option: SettingsMenuSelectOption) => (
+    <span className="min-w-0 flex-1 text-left">
+      <span className={cn('block', settingsUI.label)}>{option.label}</span>
+      {option.description && <span className={cn('block', settingsUI.descriptionSmall, settingsUI.labelDescriptionGap)}>{option.description}</span>}
+    </span>
+  )
+  const triggerProps = { id, 'aria-label': ariaLabel, 'aria-describedby': describedBy, className: triggerClass }
+  const label = <span className="truncate">{selectedOption?.label || placeholder}</span>
+
+  if (!showSearch) {
+    return <Select value={value} disabled={disabled} onValueChange={onValueChange} onOpenChange={handleOpenChange}>
+      <SelectTrigger {...triggerProps}>{label}</SelectTrigger>
+      <SelectContent align="end" style={{ width: menuWidth, maxWidth: 'var(--available-width)' }} onMouseLeave={() => onHover?.(null)}>
+        {options.map(option => (
+          <SelectItem key={option.value} value={option.value} label={option.label}
+            onMouseEnter={() => onHover?.(option.value)} onFocus={() => onHover?.(option.value)}>
+            {optionText(option)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   }
 
   return (
-    <Popover open={isOpen} onOpenChange={handleOpenChange}>
-      <PopoverTrigger asChild disabled={disabled}>
-        <button
-          type="button"
-          id={id}
-          aria-label={ariaLabel}
-          aria-describedby={describedBy}
-          className={cn(
-            'craft-control inline-flex max-w-full items-center h-8 px-3 gap-1 text-body rounded-lg',
-            'bg-input shadow-minimal',
-            'hover:bg-input/80 transition-colors',
-            'disabled:cursor-not-allowed disabled:opacity-50',
-            isOpen && 'bg-foreground/[0.02]',
-            className
-          )}
-        >
-          <span className="truncate">{selectedOption?.label || placeholder}</span>
-          <ChevronDown className="opacity-50 shrink-0 size-3.5" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        sideOffset={4}
-        collisionPadding={8}
-        className="p-1.5"
-        onKeyDown={handleOptionNavigation}
-        style={{ width: menuWidth }}
-        onMouseLeave={() => onHover?.(null)}
-      >
-        {showSearch && (
-          <div className="relative mb-1.5">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-text-secondary" />
-            <input
-              ref={searchInputRef}
-              type="text"
-              aria-label={effectiveSearchPlaceholder}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={effectiveSearchPlaceholder}
-              className={cn(
-                'craft-control w-full h-8 pl-8 pr-3 text-body rounded-md',
-                'bg-foreground/5 border-0',
-                'placeholder:text-text-secondary',
-              )}
-            />
-          </div>
-        )}
-        <div className="space-y-0.5 max-h-64 overflow-auto">
-          {filteredOptions.length === 0 ? (
-            <div className="px-2.5 py-3 text-body text-text-secondary text-center">
-              {t('chat.noResults')}
+    <Combobox.Root<SettingsMenuSelectOption>
+      autoHighlight items={options} filteredItems={filteredOptions} value={selectedOption ?? null}
+      disabled={disabled} open={isOpen} onOpenChange={handleOpenChange}
+      inputValue={searchQuery} onInputValueChange={setSearchQuery}
+      itemToStringValue={option => option.value} itemToStringLabel={option => option.label}
+      isItemEqualToValue={(a, b) => a.value === b.value}
+      onValueChange={option => { if (option) onValueChange(option.value) }}
+      onItemHighlighted={option => onHover?.(option?.value ?? null)}
+    >
+      <Combobox.Trigger {...triggerProps}>{label}<ChevronDown className="size-3.5 shrink-0 opacity-50" /></Combobox.Trigger>
+      <Combobox.Portal>
+        <Combobox.Positioner align="end" sideOffset={4} collisionPadding={8} style={{ zIndex: layer }}>
+          <Combobox.Popup initialFocus={searchInputRef} style={{ width: menuWidth, maxWidth: 'var(--available-width)' }}
+            className="craft-popover popover-styled p-1.5" onMouseLeave={() => onHover?.(null)}>
+            <div className="relative mb-1.5">
+              <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-text-secondary" />
+              <Combobox.Input ref={searchInputRef} aria-label={effectiveSearchPlaceholder} placeholder={effectiveSearchPlaceholder}
+                className="craft-control h-8 w-full rounded-md bg-foreground/5 pl-8 pr-3 text-body" />
             </div>
-          ) : (
-            filteredOptions.map((option) => {
-              const isSelected = value === option.value
-              return (
-                <button
-                  key={option.value}
-                  data-option="true"
-                  aria-pressed={isSelected}
-                  onFocus={() => onHover?.(option.value)}
-                  type="button"
-                  onClick={() => handleSelect(option.value)}
-                  onMouseEnter={() => onHover?.(option.value)}
-                  className={cn(
-                    'craft-control craft-menu-item w-full flex items-center justify-between px-2.5 py-[var(--theme-menu-item-padding-y)] rounded-md',
-                    'hover:bg-foreground/5 transition-colors text-left',
-                    isSelected && 'bg-foreground/3'
-                  )}
-                >
-                  <div className="flex-1 min-w-0">
-                    <div className={settingsUI.label}>{option.label}</div>
-                    {option.description && (
-                      <div className={cn(settingsUI.descriptionSmall, settingsUI.labelDescriptionGap)}>
-                        {option.description}
-                      </div>
-                    )}
-                  </div>
-                  {isSelected && (
-                    <Check className="size-4 text-foreground shrink-0 ml-3" />
-                  )}
-                </button>
-              )
-            })
-          )}
-        </div>
-      </PopoverContent>
-    </Popover>
+            <Combobox.Empty className="p-2 text-meta text-text-secondary empty:hidden">{t('chat.noResults')}</Combobox.Empty>
+            <Combobox.List aria-label={ariaLabel ?? effectiveSearchPlaceholder} className="max-h-[min(16rem,var(--available-height))] overflow-auto">
+              {(option: SettingsMenuSelectOption) => (
+                <Combobox.Item key={option.value} value={option} className="craft-menu-item flex w-full items-center rounded-md px-2.5 py-[var(--theme-menu-item-padding-y)] data-highlighted:bg-foreground/5">
+                  {optionText(option)}<Combobox.ItemIndicator><Check className="ml-3 size-4" /></Combobox.ItemIndicator>
+                </Combobox.Item>
+              )}
+            </Combobox.List>
+          </Combobox.Popup>
+        </Combobox.Positioner>
+      </Combobox.Portal>
+    </Combobox.Root>
   )
 }
 

@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { MoreHorizontal, FileDiff, ArrowUpRight } from 'lucide-react'
-import { SimpleDropdown, SimpleDropdownItem } from '../ui/SimpleDropdown'
+import { Menu, type MenuItemEntry } from '../ui/Menu'
 import { cn } from '../../lib/utils'
 
 export interface TurnCardActionsMenuProps {
@@ -29,56 +29,27 @@ export function TurnCardActionsMenu({
   className,
 }: TurnCardActionsMenuProps) {
   const { t } = useTranslation()
-  const [isOpen, setIsOpen] = React.useState(false)
-
-  // Don't render if no actions available
-  if (!onOpenDetails && !onOpenMultiFileDiff) {
-    return null
+  const items: MenuItemEntry[] = []
+  if (onOpenMultiFileDiff && hasEditOrWriteActivities) {
+    items.push({ label: t('chat.viewFileChanges'), icon: <FileDiff />, onSelect: onOpenMultiFileDiff })
   }
+  if (onOpenDetails) {
+    items.push({ label: t('chat.viewTurnDetails'), icon: <ArrowUpRight />, onSelect: onOpenDetails })
+  }
+  if (!items.length) return null
 
   return (
-    <SimpleDropdown
-      align="end"
-      onOpenChange={setIsOpen}
+    <Menu
+      items={items}
       trigger={
-        <div
-          role="button"
-          tabIndex={0}
-          className={cn(
-            "p-1 rounded-shape-md transition-opacity shrink-0",
-            "opacity-0 group-hover:opacity-100",
-            "bg-background shadow-minimal",
-            "text-text-secondary hover:text-foreground",
-            "focus:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:opacity-100",
-            isOpen && "opacity-100 text-foreground",
-            className
-          )}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-            }
-          }}
-        >
-          <MoreHorizontal className="w-3 h-3" />
-        </div>
+        <button type="button" aria-label={t('common.moreActions')} className={cn(
+          'craft-control craft-row-actions shrink-0 rounded-shape-md bg-background p-1 text-text-secondary opacity-0 shadow-minimal transition-opacity',
+          'group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-ring',
+          'data-popup-open:text-foreground data-popup-open:opacity-100', className,
+        )}>
+          <MoreHorizontal className="size-3" />
+        </button>
       }
-    >
-      {onOpenMultiFileDiff && hasEditOrWriteActivities && (
-        <SimpleDropdownItem
-          onClick={onOpenMultiFileDiff}
-          icon={<FileDiff />}
-        >
-          {t('chat.viewFileChanges')}
-        </SimpleDropdownItem>
-      )}
-      {onOpenDetails && (
-        <SimpleDropdownItem
-          onClick={onOpenDetails}
-          icon={<ArrowUpRight />}
-        >
-          {t('chat.viewTurnDetails')}
-        </SimpleDropdownItem>
-      )}
-    </SimpleDropdown>
+    />
   )
 }

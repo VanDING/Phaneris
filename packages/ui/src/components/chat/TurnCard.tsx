@@ -2648,47 +2648,48 @@ export const TurnCard = React.memo(function TurnCard({
       {hasActivities && (
         <div className="group select-none" data-search-exclude="true">
           {/* Collapsed Header / Toggle */}
-          <button
-            onClick={toggleExpanded}
-            className={cn(
-              "flex items-center gap-2 w-full pl-2.5 pr-1.5 py-1.5 rounded-shape-lg text-left",
-              SIZE_CONFIG.fontSize,
-              "text-muted-foreground",
-              "hover:bg-muted/50 transition-colors",
-              "focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            )}
-          >
-            {/* Chevron with rotation animation - aligned with activity row icons */}
-            <motion.div
-              initial={false}
-              animate={{ rotate: isExpanded ? 90 : 0 }}
-              transition={{ duration: MOTION_DURATION.standard, ease: MOTION_EASE.enter }}
-              className={cn(SIZE_CONFIG.iconSize, "flex items-center justify-center shrink-0")}
+          <div className="flex items-center rounded-shape-lg pr-1.5 hover:bg-muted/50">
+            <button type="button" aria-expanded={isExpanded}
+              onClick={toggleExpanded}
+              className={cn(
+                "craft-control flex items-center gap-2 min-w-0 flex-1 pl-2.5 pr-1.5 py-1.5 rounded-shape-lg text-left",
+                SIZE_CONFIG.fontSize,
+                "text-muted-foreground",
+                "transition-colors",
+                "focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              )}
             >
-              <ChevronRight className={SIZE_CONFIG.iconSize} />
-            </motion.div>
+              {/* Chevron with rotation animation - aligned with activity row icons */}
+              <motion.div
+                initial={false}
+                animate={{ rotate: isExpanded ? 90 : 0 }}
+                transition={{ duration: MOTION_DURATION.standard, ease: MOTION_EASE.enter }}
+                className={cn(SIZE_CONFIG.iconSize, "flex items-center justify-center shrink-0")}
+              >
+                <ChevronRight className={SIZE_CONFIG.iconSize} />
+              </motion.div>
 
-            {/* Step count badge */}
-            <span className="-ml-0.5 shrink-0 px-1.5 py-0.5 rounded-shape-sm bg-background shadow-minimal text-micro font-medium tabular-nums">
-              {activities.length}
-            </span>
+              {/* Step count badge */}
+              <span className="-ml-0.5 shrink-0 px-1.5 py-0.5 rounded-shape-sm bg-background shadow-minimal text-micro font-medium tabular-nums">
+                {activities.length}
+              </span>
 
-            {/* Preview text with crossfade + inline failure count */}
-            <span className="relative flex-1 min-w-0 h-5 flex items-center">
-              <AnimatePresence initial={false}>
-                <motion.span
-                  key={previewText}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: MOTION_DURATION.emphasis, ease: MOTION_EASE.enter }}
-                  className="absolute inset-0 truncate"
-                >
-                  {previewText}
-                </motion.span>
-              </AnimatePresence>
-            </span>
-
+              {/* Preview text with crossfade + inline failure count */}
+              <span className="relative flex-1 min-w-0 h-5 flex items-center">
+                <AnimatePresence initial={false}>
+                  <motion.span
+                    key={previewText}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: MOTION_DURATION.emphasis, ease: MOTION_EASE.enter }}
+                    className="absolute inset-0 truncate"
+                  >
+                    {previewText}
+                  </motion.span>
+                </AnimatePresence>
+              </span>
+            </button>
             {/* Turn actions menu - use platform override or default */}
             {renderActionsMenu ? renderActionsMenu() : (
               <TurnCardActionsMenu
@@ -2697,7 +2698,7 @@ export const TurnCard = React.memo(function TurnCard({
                 hasEditOrWriteActivities={hasEditOrWriteActivities}
               />
             )}
-          </button>
+          </div>
           {requiresRecovery && (
             <div className="mx-2.5 mb-1.5 flex items-start gap-2 rounded-md border border-info/20 bg-info/10 px-2.5 py-2 text-meta text-info-text">
               <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />

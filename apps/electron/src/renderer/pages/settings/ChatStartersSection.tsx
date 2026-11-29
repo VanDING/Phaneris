@@ -195,6 +195,7 @@ function WorkspaceChatStarters({ workspaceId, onSaved }: ChatStartersSectionProp
           data-testid="chat-starter-prompt-input"
         />
         <InlineMentionMenu
+          editorRef={promptRef}
           open={inlineMention.isOpen}
           onOpenChange={open => { if (!open) inlineMention.close() }}
           sections={inlineMention.sections}

@@ -1,3 +1,4 @@
+import { NumberField } from '@base-ui/react/number-field'
 import type { TaskCreateRequest } from '@phaneris/shared/protocol'
 import * as React from 'react'
 import { ChevronLeft, ChevronDown, Sparkles, Plus, Trash2, Check, X, ExternalLink, RefreshCw, CheckCircle2, XCircle, CircleSlash, DatabaseZap, Zap, Folder } from 'lucide-react'
@@ -247,6 +248,8 @@ function SourcesField({
         ref={anchorRef}
         style={{ width: 168 }}
         title={title}
+        aria-haspopup="listbox"
+        aria-expanded={open}
         data-state={open ? 'open' : 'closed'}
         onClick={() => setOpen((prev) => !prev)}
       >
@@ -303,6 +306,8 @@ function SkillsField({
         ref={anchorRef}
         style={{ width: 168 }}
         title={title}
+        aria-haspopup="listbox"
+        aria-expanded={open}
         data-state={open ? 'open' : 'closed'}
         onClick={() => setOpen((prev) => !prev)}
       >
@@ -1208,17 +1213,14 @@ export function TaskEditor({
             </FieldRow>
 
             <FieldRow label={t('tasks.maxRepairs')}>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={MAX_REPAIR_ATTEMPTS_CAP}
-                value={maxRepairs}
-                onChange={(e) => setMaxRepairs(e.target.value)}
-                placeholder={String(DEFAULT_REPAIR_ATTEMPTS)}
-                title={t('tasks.maxRepairsHint')}
-                className="craft-field-input h-8 w-[88px] rounded-lg border border-border bg-background px-2.5 text-right text-label tabular-nums outline-none focus:border-foreground/25 placeholder:text-text-secondary"
-              />
+              <NumberField.Root min={0} max={MAX_REPAIR_ATTEMPTS_CAP} step={1}
+                value={maxRepairs === '' ? null : Number(maxRepairs)}
+                onValueChange={next => setMaxRepairs(next === null ? '' : String(next))}>
+                <NumberField.Input aria-label={t('tasks.maxRepairs')}
+                  placeholder={String(DEFAULT_REPAIR_ATTEMPTS)}
+                  title={t('tasks.maxRepairsHint')}
+                  className="craft-field-input h-8 w-[88px] rounded-lg border border-border bg-background px-2.5 text-right text-label tabular-nums outline-none focus:border-foreground/25 placeholder:text-text-secondary" />
+              </NumberField.Root>
             </FieldRow>
           </div>
         </div>

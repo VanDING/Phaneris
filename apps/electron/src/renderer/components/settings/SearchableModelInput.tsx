@@ -6,7 +6,7 @@
  */
 
 import * as React from 'react'
-import { handleOptionNavigation } from '@/components/ui/option-navigation'
+import { Autocomplete } from '@base-ui/react/autocomplete'
 import { useTranslation } from 'react-i18next'
 import { Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -21,6 +21,11 @@ export interface ModelOption {
 }
 
 export interface SearchableModelInputProps {
+  id?: string
+  'aria-describedby'?: string
+  disabled?: boolean
+  /** Override how a picked ID is applied, e.g. append it to a manual list. */
+  onSelectModel?: (id: string) => void
   /** Current value */
   value: string
   /** Change handler */
@@ -34,7 +39,7 @@ export interface SearchableModelInputProps {
   /** Whether models are currently being fetched */
   isLoading?: boolean
   /** Handler to fetch models (called when dropdown button is clicked) */
-  onFetchModels?: () => void
+  onFetchModels?: () => void | Promise<void>
   /** Whether fetch button should be disabled */
   fetchDisabled?: boolean
   /** Additional className */
@@ -42,6 +47,10 @@ export interface SearchableModelInputProps {
 }
 
 export function SearchableModelInput({
+  id,
+  'aria-describedby': describedBy,
+  disabled,
+  onSelectModel,
   value,
   onChange,
   onBlur,
@@ -56,6 +65,8 @@ export function SearchableModelInput({
   const [fetchError, setFetchError] = React.useState(false)
   const [isOpen, setIsOpen] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState('')
+  const fetchRequest = React.useRef(0)
+  const canBrowse = Boolean(onFetchModels || models.length)
   const searchInputRef = React.useRef<HTMLInputElement>(null)
 
   // Filter models based on search query
@@ -70,43 +81,40 @@ export function SearchableModelInput({
   }, [models, searchQuery])
 
   const handleSelect = (modelId: string) => {
-    onChange(modelId)
+    const applySelection = onSelectModel ?? onChange
+    applySelection(modelId)
     setIsOpen(false)
     setSearchQuery('')
     onBlur?.()
   }
 
-  const handleFetchClick = async () => {
-    if (onFetchModels) {
-      setFetchError(false)
-      try { await onFetchModels() } catch { setFetchError(true) }
-      setIsOpen(true)
-      // Focus search input after models load
-      setTimeout(() => searchInputRef.current?.focus(), 50)
-    }
-  }
-
   const handleOpenChange = (open: boolean) => {
     setIsOpen(open)
-    if (!open) {
-      setSearchQuery('')
-    } else if (models.length > 0) {
-      // Focus search input when opening
-      setTimeout(() => searchInputRef.current?.focus(), 0)
+    setSearchQuery('')
+    const request = ++fetchRequest.current
+    if (open && onFetchModels) {
+      setFetchError(false)
+      // The opener owns visibility even when the provider responds after dismissal.
+      void Promise.resolve().then(onFetchModels).catch(() => {
+        if (request === fetchRequest.current) setFetchError(true)
+      })
     }
   }
 
   return (
     <div className={cn('relative', className)}>
       <Input
-        aria-label={t("apiSetup.searchModels")}
+        id={id}
+        aria-label={id ? undefined : t("apiSetup.searchModels")}
+        aria-describedby={describedBy}
+        disabled={disabled}
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
-        className="pr-12"
+        className={canBrowse ? "pr-12" : undefined}
       />
-      <Popover open={isOpen} onOpenChange={handleOpenChange}>
+      {canBrowse && <Popover open={isOpen} onOpenChange={handleOpenChange}>
         <PopoverTrigger asChild>
           <Button
             aria-label={t("apiSetup.searchModels")}
@@ -114,31 +122,28 @@ export function SearchableModelInput({
             variant="outline"
             size="sm"
             className="absolute right-1 top-1 h-7"
-            onClick={handleFetchClick}
-            disabled={fetchDisabled || isLoading}
+            disabled={disabled || fetchDisabled}
           >
             {isLoading ? <Spinner className="size-3" /> : '▼'}
           </Button>
         </PopoverTrigger>
-        {(models.length > 0 || fetchError) && (
-          <PopoverContent
-            align="end"
-            onKeyDown={handleOptionNavigation}
-            sideOffset={4}
-            collisionPadding={8}
-            className="p-1.5 w-[var(--anchor-width)]"
-            style={{ minWidth: 280 }}
-          >
-            {fetchError && <p role="status" className="craft-field-error px-2 py-2">{t("common.errorLoadingContent")}</p>}
-            {/* Search input */}
+        <PopoverContent
+          initialFocus={searchInputRef}
+          align="end"
+          sideOffset={4}
+          collisionPadding={8}
+          className="p-1.5 w-[var(--anchor-width)]"
+          style={{ minWidth: 'min(280px, var(--available-width))' }}
+        >
+          {fetchError && <p role="status" className="craft-field-error px-2 py-2">{t("common.errorLoadingContent")}</p>}
+          <Autocomplete.Root<ModelOption> inline open autoHighlight="always" keepHighlight items={filteredModels}
+            filter={null} value={searchQuery} onValueChange={setSearchQuery} itemToStringValue={model => model.id}>
             <div className="relative mb-1.5">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-text-secondary" />
-              <input
+              <Autocomplete.Input
                 ref={searchInputRef}
                 type="text"
                 aria-label={t("apiSetup.searchModels")}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t("apiSetup.searchModels")}
                 className={cn(
                   'craft-control w-full h-8 pl-8 pr-3 text-body rounded-md',
@@ -148,33 +153,30 @@ export function SearchableModelInput({
               />
             </div>
             {/* Model list */}
-            <div className="max-h-64 overflow-auto space-y-0.5">
+            <Autocomplete.List aria-label={t("apiSetup.searchModels")} className="max-h-64 overflow-auto space-y-0.5">
               {filteredModels.length === 0 ? (
                 <div className="px-2.5 py-3 text-body text-text-secondary text-center">
-                  {t('chat.noResults')}
+                  {isLoading ? <Spinner className="size-3" /> : t('chat.noResults')}
                 </div>
               ) : (
                 filteredModels.map((model) => (
-                  <button
-                    key={model.id}
-                    data-option="true"
-                    aria-pressed={value === model.id}
-                    type="button"
+                  <Autocomplete.Item
+                    key={model.id} value={model}
                     className={cn(
                       'craft-control craft-menu-item w-full px-2.5 py-[var(--theme-menu-item-padding-y)] text-left text-body rounded-lg',
-                      'hover:bg-foreground/5 transition-colors',
+                      'data-highlighted:bg-foreground/5 transition-colors',
                       value === model.id && 'bg-foreground/3'
                     )}
                     onClick={() => handleSelect(model.id)}
                   >
                     {model.name || model.id}
-                  </button>
+                  </Autocomplete.Item>
                 ))
               )}
-            </div>
-          </PopoverContent>
-        )}
-      </Popover>
+            </Autocomplete.List>
+          </Autocomplete.Root>
+        </PopoverContent>
+      </Popover>}
     </div>
   )
 }

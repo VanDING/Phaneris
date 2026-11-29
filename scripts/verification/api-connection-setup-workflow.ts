@@ -107,7 +107,7 @@ await verificationWorkflow('api-connection-setup', async run => {
   const check = async (name: string, action: () => Promise<void>) => { await action(); checks.push(name); console.log(`PASS ${name}`) }
   const chooseSetting = async (id: string, text: string) => {
     await page.locator(id).click()
-    await page.locator('[data-option]').filter({ hasText: text }).first().click()
+    await page.getByRole('option').filter({ hasText: text }).first().click()
   }
   try {
     await check('Native providers require no model fields or catalog request', async () => {
@@ -177,17 +177,17 @@ await verificationWorkflow('api-connection-setup', async run => {
     await check('Auxiliary model persists, clears and reports rejected writes', async () => {
       await load('view=settings')
       const section = page.locator('[data-ai-settings-section="utility"]')
-      await section.getByRole('button', { name: 'Default model for call_llm', exact: true }).click()
-      await page.locator('[data-option]').filter({ hasText: 'Small model' }).click()
+      await section.getByLabel('Default model for call_llm', { exact: true }).click()
+      await page.getByRole('option').filter({ hasText: 'Small model' }).click()
       await page.waitForFunction(() => window.apiConnectionFixture.connections[0]?.utilityModel === 'fixture-small')
       assert.equal(getMiniModel(getLlmConnections()[0]!), 'fixture-small')
-      await section.getByRole('button', { name: 'Default model for call_llm', exact: true }).click()
-      await page.locator('[data-option]').filter({ hasText: 'Automatic' }).click()
+      await section.getByLabel('Default model for call_llm', { exact: true }).click()
+      await page.getByRole('option').filter({ hasText: 'Automatic' }).click()
       await page.waitForFunction(() => !window.apiConnectionFixture.connections[0]?.utilityModel)
       assert.equal(getMiniModel(getLlmConnections()[0]!), 'deepseek/deepseek-v4-flash')
       failSave = true
-      await section.getByRole('button', { name: 'Default model for call_llm', exact: true }).click()
-      await page.locator('[data-option]').filter({ hasText: 'Small model' }).click()
+      await section.getByLabel('Default model for call_llm', { exact: true }).click()
+      await page.getByRole('option').filter({ hasText: 'Small model' }).click()
       await section.getByRole('alert').waitFor(); assert.equal(getLlmConnections()[0]!.utilityModel, undefined); failSave = false
     })
     await check('Percentage thresholds persist, scale per model, retain legacy and clear', async () => {

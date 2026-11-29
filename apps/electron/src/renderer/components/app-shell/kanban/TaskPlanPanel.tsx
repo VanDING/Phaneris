@@ -13,6 +13,7 @@
  * `YYYY-MM-DD` for all-day work, `YYYY-MM-DDTHH:mm` for timed work — so a day the user
  * did not give a time keeps no time, instead of acquiring a midnight.
  */
+import { NumberField } from '@base-ui/react/number-field'
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -135,16 +136,12 @@ export function TaskPlanPanel({ value, onChange, statuses, workItems, selfId, di
         </label>
         <label className="flex flex-col gap-1 text-meta font-medium text-text-secondary">
           {t('kanban.workItemProgress')}
-          <input
-            type="number"
-            min={0}
-            max={100}
-            step={1}
-            disabled={disabled}
-            className={field}
-            value={value.progress}
-            onChange={(event) => onChange({ progress: event.target.value })}
-          />
+          <NumberField.Root min={0} max={100} step={1} disabled={disabled}
+            value={value.progress === '' ? null : Number(value.progress)}
+            onValueChange={next => onChange({ progress: next === null ? '' : String(next) })}>
+            <NumberField.Input aria-label={t('kanban.workItemProgress')}
+              className={field} />
+          </NumberField.Root>
         </label>
 
         {/*

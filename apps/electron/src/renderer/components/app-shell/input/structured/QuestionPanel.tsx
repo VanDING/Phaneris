@@ -1,3 +1,7 @@
+import { Checkbox } from '@base-ui/react/checkbox'
+import { CheckboxGroup } from '@base-ui/react/checkbox-group'
+import { Radio } from '@base-ui/react/radio'
+import { RadioGroup } from '@base-ui/react/radio-group'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { MessageCircleQuestion, Check, ChevronLeft, ChevronRight, X, Pencil } from 'lucide-react'
@@ -66,24 +70,19 @@ function OptionRow({
   index,
   selected,
   multiSelect,
-  onSelect,
 }: {
   label: string
   description?: string
   index: number
   selected: boolean
   multiSelect: boolean
-  onSelect: () => void
 }) {
   const { t } = useTranslation()
   const { text, recommended } = splitRecommended(label)
+  const Choice = multiSelect ? Checkbox.Root : Radio.Root
 
   return (
-    <button
-      type="button"
-      role={multiSelect ? 'checkbox' : 'radio'}
-      aria-checked={selected}
-      onClick={onSelect}
+    <Choice value={label}
       className={cn(
         'w-full flex items-start gap-2.5 rounded-md border px-2.5 py-2 text-left transition-colors',
         selected
@@ -123,7 +122,7 @@ function OptionRow({
           <span className="mt-0.5 block text-meta leading-4 text-muted-foreground">{description}</span>
         )}
       </span>
-    </button>
+    </Choice>
   )
 }
 
@@ -161,20 +160,6 @@ export function QuestionPanel({ request, onResponse, unstyled = false }: Questio
     setAnswers(prev => ({ ...prev, [id]: next }))
     setShowError(false)
   }, [])
-
-  const selectOption = React.useCallback((q: AskUserQuestion, label: string) => {
-    const current = answerFor(q.id)
-    if (q.multiSelect) {
-      const selected = current.selected.includes(label)
-        ? current.selected.filter(entry => entry !== label)
-        : [...current.selected, label]
-      patchAnswer(q.id, { ...current, selected })
-      return
-    }
-    // Single-select: a chosen option replaces any free-text answer.
-    patchAnswer(q.id, { id: q.id, selected: [label] })
-    setCustomDrafts(prev => ({ ...prev, [q.id]: '' }))
-  }, [answerFor, patchAnswer])
 
   const setCustom = React.useCallback((q: AskUserQuestion, text: string) => {
     setCustomDrafts(prev => ({ ...prev, [q.id]: text }))
@@ -290,6 +275,17 @@ export function QuestionPanel({ request, onResponse, unstyled = false }: Questio
   const customDraft = customDrafts[question.id] ?? answer.custom ?? ''
   const showCustomField = hasOptions
 
+  const options = (question.options ?? []).map((option, optionIndex) => (
+    <OptionRow
+      key={option.label}
+      label={option.label}
+      description={option.description}
+      index={optionIndex}
+      selected={answer.selected.includes(option.label)}
+      multiSelect={question.multiSelect === true}
+    />
+  ))
+
   return (
     <div
       className={cn(
@@ -323,25 +319,20 @@ export function QuestionPanel({ request, onResponse, unstyled = false }: Questio
           )}
         </div>
 
-        {(hasOptions || !showCustomField) && (
-          <div
-            role={question.multiSelect ? 'group' : 'radiogroup'}
-            aria-label={question.question}
-            className="space-y-1.5"
-          >
-            {(question.options ?? []).map((option, optionIndex) => (
-              <OptionRow
-                key={option.label}
-                label={option.label}
-                description={option.description}
-                index={optionIndex}
-                selected={answer.selected.includes(option.label)}
-                multiSelect={question.multiSelect === true}
-                onSelect={() => selectOption(question, option.label)}
-              />
-            ))}
-          </div>
-        )}
+        {(hasOptions || !showCustomField) && (question.multiSelect ? (
+          <CheckboxGroup aria-label={question.question} className="space-y-1.5" value={answer.selected}
+            onValueChange={selected => patchAnswer(question.id, { ...answer, selected })}>
+            {options}
+          </CheckboxGroup>
+        ) : (
+          <RadioGroup aria-label={question.question} className="space-y-1.5" value={answer.selected[0] ?? null}
+            onValueChange={(label: string) => {
+              patchAnswer(question.id, { id: question.id, selected: [label] })
+              setCustomDrafts(prev => ({ ...prev, [question.id]: '' }))
+            }}>
+            {options}
+          </RadioGroup>
+        ))}
 
         {/* Free-text answer. With options it is an extra row; without options it IS the answer. */}
         <div className={cn('flex items-start gap-2.5', showCustomField && 'rounded-md border border-dashed border-foreground/15 px-2.5 py-2')}>

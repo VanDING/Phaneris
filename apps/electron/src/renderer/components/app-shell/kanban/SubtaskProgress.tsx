@@ -1,3 +1,5 @@
+import { Progress } from '@base-ui/react/progress'
+import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import type { KanbanSubtask } from './types'
 
@@ -22,6 +24,7 @@ const PENDING_TRACK = 'color-mix(in srgb, currentColor 12%, transparent)'
  * count gives the exact tally. Renders nothing when there are no subtasks.
  */
 export function SubtaskProgress({ subtasks, total: totalProp, accent = 'var(--primary)', className }: SubtaskProgressProps) {
+  const { t } = useTranslation()
   const revealed = subtasks.length
   // Never let the denominator drop below what's already revealed (guards a stale/low total).
   const total = Math.max(totalProp ?? revealed, revealed)
@@ -31,13 +34,7 @@ export function SubtaskProgress({ subtasks, total: totalProp, accent = 'var(--pr
 
   return (
     <div className={cn('flex items-center gap-2', className)}>
-      <div
-        className="flex flex-1 gap-0.5"
-        role="progressbar"
-        aria-valuenow={done}
-        aria-valuemin={0}
-        aria-valuemax={total}
-      >
+      <Progress.Root className="flex flex-1 gap-0.5" aria-label={t('kanban.subtasks')} value={done} max={total}>
         {subtasks.map(subtask => (
           <span
             key={subtask.id}
@@ -59,7 +56,7 @@ export function SubtaskProgress({ subtasks, total: totalProp, accent = 'var(--pr
             style={{ backgroundColor: PENDING_TRACK }}
           />
         ))}
-      </div>
+      </Progress.Root>
       <span className="shrink-0 text-meta font-medium tabular-nums text-text-secondary">
         {done}/{total}
       </span>

@@ -1,3 +1,4 @@
+import { Tabs } from '@base-ui/react/tabs'
 /**
  * Run — the session's run view.
  *
@@ -461,40 +462,15 @@ export function TrajectoryView({
 
   return (
     <div className="trajectory-root flex h-full min-h-0 flex-col @container/trajectory">
-      <div className={css.runView} data-run-view>
+      <Tabs.Root className={css.runView} data-run-view value={runView} onValueChange={value => {
+        const view = RUN_VIEWS.find(item => item === value)
+        if (view) selectRunView(view)
+      }}>
         <div className={css.runToolbar} data-run-toolbar>
-          <div
-            className={css.runTabs}
-            role="tablist"
-            // Roving focus lives on the tabs. The container is programmatically
-            // focusable only so the composite widget satisfies the a11y contract
-            // without adding a second tab stop.
-            tabIndex={-1}
-            aria-label={t('trajectory.views.label')}
-            onKeyDown={event => {
-              if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return
-              const index = RUN_VIEWS.indexOf(runView)
-              const next = event.key === 'ArrowRight' ? (index + 1) % RUN_VIEWS.length
-                : event.key === 'ArrowLeft' ? (index + RUN_VIEWS.length - 1) % RUN_VIEWS.length
-                  : event.key === 'Home' ? 0 : RUN_VIEWS.length - 1
-              event.preventDefault()
-              const target = RUN_VIEWS[next]!
-              selectRunView(target)
-              document.getElementById(`${viewId}-tab-${target}`)?.focus()
-            }}
-          >
+          <Tabs.List className={css.runTabs} activateOnFocus aria-label={t('trajectory.views.label')}>
             {RUN_VIEWS.map(view => (
-              <button
-                key={view}
-                type="button"
-                role="tab"
-                id={`${viewId}-tab-${view}`}
-                aria-controls={`${viewId}-panel-${view}`}
-                tabIndex={runView === view ? 0 : -1}
-                aria-selected={runView === view}
-                className={`${css.runTab} craft-segment`}
-                onClick={() => selectRunView(view)}
-              >
+              <Tabs.Tab key={view} value={view} id={`${viewId}-tab-${view}`}
+                className={`${css.runTab} craft-segment`}>
                 {t(`trajectory.views.${view}`)}
                 {runView === view && (
                   <motion.span
@@ -505,9 +481,9 @@ export function TrajectoryView({
                     transition={motionTween(reduceMotion, 'standard', 'move')}
                   />
                 )}
-              </button>
+              </Tabs.Tab>
             ))}
-          </div>
+          </Tabs.List>
           <div className={css.runState}>
             <span className={`${css.statusBadge} ${stateTone}`} data-run-state>
               <span className={css.statusDot} />{stateLabel}
@@ -525,7 +501,7 @@ export function TrajectoryView({
           {stateView ?? (
             <div className={css.runMain}>
               {visitedViews.has('overview') && (
-                <section id={`${viewId}-panel-overview`} role="tabpanel" aria-labelledby={`${viewId}-tab-overview`} hidden={runView !== 'overview'} className={`${css.pane} motion-view-enter`}>
+                <Tabs.Panel keepMounted value="overview" id={`${viewId}-panel-overview`} className={`${css.pane} motion-view-enter`}>
                   <RunOverview
                     snapshot={snapshot}
                     turns={turns}
@@ -539,10 +515,10 @@ export function TrajectoryView({
                     onOpenDecisions={() => selectRunView('decisions')}
                     onOpenDecisionIssues={openDecisionIssues}
                   />
-                </section>
+                </Tabs.Panel>
               )}
               {visitedViews.has('trajectory') && (
-                <section id={`${viewId}-panel-trajectory`} role="tabpanel" aria-labelledby={`${viewId}-tab-trajectory`} hidden={runView !== 'trajectory'} className={`${css.pane} ${css.ledgerTheme} motion-view-enter`}>
+                <Tabs.Panel keepMounted value="trajectory" id={`${viewId}-panel-trajectory`} className={`${css.pane} ${css.ledgerTheme} motion-view-enter`}>
                   <div className="flex h-full min-h-0 flex-col">
                     {toolbar(true, true)}
                     <TrajectoryStrip
@@ -558,17 +534,17 @@ export function TrajectoryView({
                     />
                     {ledger}
                   </div>
-                </section>
+                </Tabs.Panel>
               )}
               {visitedViews.has('decisions') && (
-                <section id={`${viewId}-panel-decisions`} role="tabpanel" aria-labelledby={`${viewId}-tab-decisions`} hidden={runView !== 'decisions'} className={`${css.pane} motion-view-enter`}>
+                <Tabs.Panel keepMounted value="decisions" id={`${viewId}-panel-decisions`} className={`${css.pane} motion-view-enter`}>
                   {decisions
                     ? decisions({ onOpenContext: openDecisionContext, intent: decisionIntent })
                     : <div className={css.emptyState}><p>{t('run.decision.unavailable')}</p></div>}
-                </section>
+                </Tabs.Panel>
               )}
               {visitedViews.has('context') && (
-                <section id={`${viewId}-panel-context`} role="tabpanel" aria-labelledby={`${viewId}-tab-context`} hidden={runView !== 'context'} className={`${css.pane} motion-view-enter`}>
+                <Tabs.Panel keepMounted value="context" id={`${viewId}-panel-context`} className={`${css.pane} motion-view-enter`}>
                   <RunContextView
                     snapshot={snapshot}
                     focusedRequestSeq={contextFocus ?? focus?.requestSeq}
@@ -580,10 +556,10 @@ export function TrajectoryView({
                     onOpenChat={onOpenChat}
                     onOpenFile={onOpenFile}
                   />
-                </section>
+                </Tabs.Panel>
               )}
               {visitedViews.has('map') && sessionMap && (
-                <section id={`${viewId}-panel-map`} role="tabpanel" aria-labelledby={`${viewId}-tab-map`} hidden={runView !== 'map'} className={`${css.pane} motion-view-enter`}>
+                <Tabs.Panel keepMounted value="map" id={`${viewId}-panel-map`} className={`${css.pane} motion-view-enter`}>
                   <TrajectoryMapView
                     key={sessionMap.currentSessionId}
                     snapshot={snapshot}
@@ -619,11 +595,11 @@ export function TrajectoryView({
                     }}
                     onOpenSession={onOpenSession}
                   />
-                </section>
+                </Tabs.Panel>
               )}
             </div>
           )}
-      </div>
+      </Tabs.Root>
     </div>
   )
 }

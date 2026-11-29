@@ -6,8 +6,21 @@
  */
 
 import * as React from 'react'
-import { useRadioGroupNavigation } from '@/components/ui/radio-group-navigation'
+import { Radio } from '@base-ui/react/radio'
+import { RadioGroup } from '@base-ui/react/radio-group'
 import { cn } from '@/lib/utils'
+
+// Settings also supports jumping to either end, in addition to the radio group's arrow keys.
+function selectBoundaryOption(event: React.KeyboardEvent<HTMLDivElement>) {
+  if (event.key !== 'Home' && event.key !== 'End') return
+  const options = event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')
+  const option = options[event.key === 'Home' ? 0 : options.length - 1]
+  if (option) {
+    event.preventDefault()
+    option.focus()
+    option.click()
+  }
+}
 
 export interface SettingsSegmentedOption<T extends string = string> {
   /** Value for this option */
@@ -56,11 +69,8 @@ export function SettingsSegmentedControl<T extends string = string>({
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledBy,
 }: SettingsSegmentedControlProps<T>) {
-  const navigation = useRadioGroupNavigation(value, options)
   return (
-    <div
-      {...navigation}
-      role="radiogroup"
+    <RadioGroup value={value} onValueChange={onValueChange} onKeyDown={selectBoundaryOption}
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
       className={cn('inline-flex flex-wrap gap-1', className)}
@@ -69,13 +79,7 @@ export function SettingsSegmentedControl<T extends string = string>({
         const isSelected = option.value === value
 
         return (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            tabIndex={isSelected ? 0 : -1}
-            aria-checked={isSelected}
-            onClick={() => onValueChange(option.value)}
+          <Radio.Root key={option.value} value={option.value}
             className={cn(
               'craft-control motion-content flex items-center gap-1.5 rounded-lg transition-[color,background-color,box-shadow,opacity,transform]',
               size === 'sm' ? 'px-2 py-1 text-meta' : 'px-3 py-1.5 text-body',
@@ -101,10 +105,10 @@ export function SettingsSegmentedControl<T extends string = string>({
             >
               {option.label}
             </span>
-          </button>
+          </Radio.Root>
         )
       })}
-    </div>
+    </RadioGroup>
   )
 }
 
@@ -139,11 +143,8 @@ export function SettingsSegmentedControlCard<T extends string = string>({
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledBy,
 }: SettingsSegmentedControlCardProps<T>) {
-  const navigation = useRadioGroupNavigation(value, options)
   return (
-    <div
-      {...navigation}
-      role="radiogroup"
+    <RadioGroup value={value} onValueChange={onValueChange} onKeyDown={selectBoundaryOption}
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
       className={cn(
@@ -158,13 +159,7 @@ export function SettingsSegmentedControlCard<T extends string = string>({
         const isSelected = option.value === value
 
         return (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            tabIndex={isSelected ? 0 : -1}
-            aria-checked={isSelected}
-            onClick={() => onValueChange(option.value)}
+          <Radio.Root key={option.value} value={option.value}
             className={cn(
               'craft-control flex items-center gap-2 px-3 py-2.5 rounded-xl transition-colors text-left',
               isSelected ? 'bg-muted' : 'bg-muted/50 hover:bg-muted/70'
@@ -192,9 +187,9 @@ export function SettingsSegmentedControlCard<T extends string = string>({
             {option.icon && (
               <span className="ml-auto shrink-0">{option.icon}</span>
             )}
-          </button>
+          </Radio.Root>
         )
       })}
-    </div>
+    </RadioGroup>
   )
 }

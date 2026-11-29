@@ -13,6 +13,7 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Input } from "@/components/ui/input"
+import { SearchableModelInput } from "@/components/settings/SearchableModelInput"
 import { Label } from "@/components/ui/label"
 import {
   DropdownMenu,
@@ -607,10 +608,16 @@ export function ApiKeyInput({
           </summary>
           <div className="space-y-2 pt-2">
             <Label htmlFor="connection-default-model">{t('apiSetup.modelIds')}</Label>
-            <Input
+            <SearchableModelInput
               id="connection-default-model"
+              placeholder=""
               value={connectionDefaultModel}
-              onChange={e => { setConnectionDefaultModel(e.target.value); setModelError(null) }}
+              models={sameConnection ? (initialValues?.models ?? []).map(id => ({ id })) : []}
+              onChange={next => { setConnectionDefaultModel(next); setModelError(null) }}
+              onSelectModel={id => {
+                setConnectionDefaultModel(draft => [...new Set([...parseModelList(draft), id])].join(', '))
+                setModelError(null)
+              }}
               disabled={isDisabled}
               aria-describedby="manual-models-hint"
             />
