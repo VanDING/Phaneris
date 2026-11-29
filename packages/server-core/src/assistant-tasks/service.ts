@@ -99,10 +99,18 @@ export class AssistantTaskService {
     return this.store.applyReady(checkReady(projection, await this.host.readyFacts(projection)))
   }
 
-  control(input: DelegationTaskControl, actor?: 'user' | 'assistant'): TaskControlResult {
-    const result = this.store.control(input, actor)
+  control(input: DelegationTaskControl, actor?: 'user' | 'assistant', instructionAt?: number): TaskControlResult {
+    const result = this.store.control(input, actor, instructionAt)
     for (const receipt of result.receipts) this.host.changed(receipt.taskId)
     return result
+  }
+
+  changed(taskId?: string) { this.host.changed(taskId) }
+
+  ownWorker(...args: Parameters<AssistantTaskStore['ownWorker']>) {
+    const binding = this.store.ownWorker(...args)
+    this.host.changed(binding.taskId)
+    return binding
   }
 
   verify(input: DelegationTaskVerify, assignmentId?: string): TaskProjectionView {

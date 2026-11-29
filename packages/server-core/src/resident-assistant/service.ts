@@ -14,7 +14,7 @@ import type { AssignmentView, DelegationTaskControl, DelegationTaskQuery, TaskCo
 import type { ModelContextPolicy } from '../runtime-adapters/pi-driver'
 import { AssistantContextStore } from './context-store'
 import { AssistantMemoryStore } from './memory-store'
-import { AssistantDelegation, type DelegationHost } from './delegation'
+import { AssistantDelegation, dispatchFingerprint, type DelegationHost } from './delegation'
 import { mandateInForce } from '../assistant-tasks/authority'
 import { AssistantTaskService, type TaskServiceHost } from '../assistant-tasks/service'
 import { assignmentStateOf, workerCompletionEvidence } from '../assistant-tasks/dispatch'
@@ -139,19 +139,33 @@ export class ResidentAssistantService {
   }
   connect(host: DelegationHost): AssistantDelegation {
     this.assertOpen()
-    return this.delegation ??= new AssistantDelegation(this.workspace, { ...host, taskAdmissionBlock: receipt => {
-      const action = receipt.taskBinding && this.taskStore?.store.projection(receipt.taskBinding.taskId)?.control?.action
-      return action === 'pause' || action === 'terminate' ? { reason: 'configuration', owner: 'task', taskId: receipt.taskBinding?.taskId,
-        detail: `Task admission is closed by ${action}` } : undefined
-    }, restoreDeliverables: async receipt => {
-      if (!receipt.sessionId) return
-      const session = loadSession(this.workspace.rootPath, receipt.sessionId)
-      if (!session?.delegationIds?.includes(receipt.id) || session.sessionKind) return
-      const messages = session.messages.map(storedToMessage)
-      const input = messages.findLast(message => message.role === 'user' && !message.hidden)
-      const final = messages.findLast(message => message.role === 'assistant' && !message.isIntermediate && message.content.trim())
-      if (input && final && messages.indexOf(final) > messages.indexOf(input)) await registerDelegatedDeliverables(this.workspace, session.id, messages, [input.id])
-    } })
+    const tasks = this.taskStore
+    if (!tasks) throw new Error('Open the workspace Task store before connecting the Worker host')
+    const taskControl: NonNullable<DelegationHost['taskControl']> = receipt => receipt.taskBinding ? tasks.store.admissionControl(receipt.taskBinding.taskId) : 'missing'
+    return this.delegation ??= new AssistantDelegation(this.workspace, { ...host, taskControl,
+      recoverOwner: (receipt, title) => tasks.ownWorker(receipt, title, undefined, receipt.id),
+      recoverReservations: hasReceipt => {
+        for (const assignment of tasks.store.pendingDispatches()) {
+          if (hasReceipt(assignment.dispatchRequestId!)) continue
+          tasks.store.recordAssignment({ ...assignment, state: 'failed', updatedAt: Date.now(), error: 'Host stopped before Worker preparation was recorded' })
+          tasks.changed(assignment.taskId)
+        }
+      },
+      taskAdmissionBlock: receipt => {
+        const action = taskControl(receipt)
+        return action === 'pause' || action === 'terminate' || action === 'missing' ? { reason: 'configuration', owner: 'task', taskId: receipt.taskBinding?.taskId,
+          detail: `Task admission is closed by ${action}` } : undefined
+      },
+      restoreDeliverables: async receipt => {
+        if (!receipt.sessionId) return
+        const session = loadSession(this.workspace.rootPath, receipt.sessionId)
+        if (!session?.delegationIds?.includes(receipt.id) || session.sessionKind) return
+        const messages = session.messages.map(storedToMessage)
+        const input = messages.findLast(message => message.role === 'user' && !message.hidden)
+        const final = messages.findLast(message => message.role === 'assistant' && !message.isIntermediate && message.content.trim())
+        if (input && final && messages.indexOf(final) > messages.indexOf(input)) await registerDelegatedDeliverables(this.workspace, session.id, messages, [input.id])
+      },
+    })
   }
   async dispatch(sessionId: string, messages: readonly Message[], request: AssistantDispatch, originMessageId?: string): Promise<AssistantWork> {
     if (request.config.learnedMethods?.length && !request.taskBinding) throw new Error('A learned method requires a versioned Task assignment')
@@ -185,7 +199,27 @@ export class ResidentAssistantService {
         completionPolicy: input.completionPolicy, acceptanceCriteria: request.acceptanceCriteria ?? input.acceptanceCriteria }
     }
     selectedInputAttachments(origin, request.attachmentIds)
-    return this.delegation!.dispatch(sessionId, origin.id, request, identityRequest)
+    const tasks = this.taskStore!, work = this.delegation!
+    if (request.taskBinding) return work.dispatch(sessionId, origin.id, request, identityRequest)
+    const taskId = request.taskId ?? continuation?.receipt.taskBinding?.taskId
+    if (taskId) {
+      if (continuation && taskId !== continuation.receipt.taskBinding?.taskId) throw new Error('A continuation cannot change its Task')
+      return this.dispatchRecordedTask({ id: sessionId, input: () => origin, projectId: () => request.config.projectId,
+        taskChanged: id => tasks.changed(id), dispatch: bound => work.dispatch(sessionId, origin.id, bound, identityRequest) }, tasks, work, taskId, request)
+    }
+    const taskBinding = tasks.ownWorker({ originMessageId: origin.id, requestId: request.requestId, createdAt: Date.now(),
+      fingerprint: dispatchFingerprint(sessionId, identityRequest) }, request.title, request)
+    try {
+      return await work.dispatch(sessionId, origin.id, { ...request, taskBinding }, identityRequest)
+    } catch (error) {
+      const assignment = tasks.store.projection(taskBinding.taskId)?.assignments.find(item => item.id === taskBinding.assignmentId)
+      if (assignment && !work.assignmentReceipt(assignment)) tasks.store.recordAssignment({ ...assignment, state: 'failed',
+        updatedAt: Date.now(), error: error instanceof Error ? error.message : String(error) })
+      throw error
+    } finally {
+      this.refreshTaskAssignments(tasks, { taskId: taskBinding.taskId })
+      tasks.changed(taskBinding.taskId)
+    }
   }
   async continuationContext(sessionId: string, id: string): Promise<import('../context/work-preparation').WorkContinuation> {
     const { input } = await this.delegation!.continuation(id, sessionId)
@@ -627,12 +661,12 @@ export class ResidentAssistantService {
       delegationControlFn: async (input, toolExecutionId) => {
         const origin = this.definitionInput(session, toolExecutionId)
         const tasks = this.tasks(this.taskHost(session))
-        for (const taskId of input.taskIds) {
+        for (const taskId of input.taskIds ?? []) {
           const control = tasks.store.projection(taskId)?.control
           if (control?.actor === 'user' && control.at >= origin.timestamp)
             throw new Error('A newer direct user control supersedes this instruction; read task_query for the current status')
         }
-        return this.controlTasks(tasks, input, () => session.work(), 'assistant')
+        return this.controlTasks(tasks, input, () => session.work(), 'assistant', origin.timestamp)
       },
       delegationVerifyFn: async input => {
         const tasks = this.tasks(this.taskHost(session))
@@ -671,7 +705,12 @@ export class ResidentAssistantService {
       throw new Error(`Task ${taskId} is paused, terminated or already accepted`)
     if (definition.assignments.some(assignment => assignment.recoveryRequired))
       throw new Error('Inspect the unsettled Worker execution before dispatching this Task again')
-    if (!ready?.ready || ready.definitionVersion !== definitionVersion)
+    // Ordinary dispatches may have no formal acceptance rubric. A reviewed
+    // continuation of the same original grant retains that contract.
+    const originalGrant = request.continuationOf && definition.task.origin === 'worker_dispatch' && definitionVersion === 1
+      && definition.assignments.some(item => item.delegationId === request.continuationOf)
+    const missing = ready?.missing.filter(gap => !originalGrant || !['no_acceptance_criterion', 'no_recorded_requirement'].includes(gap))
+    if (!ready || missing?.length || ready.definitionVersion !== definitionVersion)
       throw new Error(`Task ${taskId} is not ready: ${ready?.missing.join(', ') || 'definition changed'}`)
     if (existing && existing.definitionVersion !== definitionVersion) throw new Error('This dispatch request belongs to an older Task definition')
     if (definition.assignments.some(item => item.id !== assignmentId && ['admitted', 'queued', 'running', 'stopping', 'stopped'].includes(item.state)))
@@ -700,7 +739,7 @@ export class ResidentAssistantService {
     try {
       return await session.dispatch({ ...request, config, goalQuote, taskBinding,
         instructions: `${request.instructions}\n\nRecorded Task ${taskId}, definition v${definitionVersion}, assignment ${assignmentId}. The current Task requirements govern this execution:\n${requirements}`,
-        acceptanceCriteria: definition.task.acceptance.map(item => item.statement) })
+        acceptanceCriteria: definition.task.acceptance.length ? definition.task.acceptance.map(item => item.statement) : request.acceptanceCriteria })
     } catch (error) {
       if (!work.assignmentReceipt(assignment)) tasks.store.recordAssignment({ ...assignment, state: 'failed',
         error: error instanceof Error ? error.message : String(error), updatedAt: Date.now() })
@@ -713,10 +752,11 @@ export class ResidentAssistantService {
     }
   }
 
-  async controlTasks(tasks: AssistantTaskService, input: DelegationTaskControl, getWork: () => Promise<AssistantDelegation>, actor: 'user' | 'assistant') {
-    const result = tasks.control(input, actor)
+  async controlTasks(tasks: AssistantTaskService, input: DelegationTaskControl, getWork: () => Promise<AssistantDelegation>, actor: 'user' | 'assistant', instructionAt?: number) {
+    const recovered = input.scope ? await getWork() : undefined
+    const result = tasks.control(input, actor, instructionAt)
     if (!result.receipts.some(item => tasks.store.projection(item.taskId)?.assignments.length)) return result
-    const work = await getWork()
+    const work = recovered ?? await getWork()
     for (const receipt of result.receipts) await this.applyTaskControl(tasks, work, input.requestId, receipt)
     work.resumeQueue()
     return result
@@ -729,7 +769,7 @@ export class ResidentAssistantService {
     for (const assignment of assignments) {
       if (tasks.store.projection(taskId)?.control?.requestId !== requestId) break
       const receipt = work.assignmentReceipt(assignment)
-      if (!receipt || ['result_ready', 'failed', 'cancelled', 'cancel_requested'].includes(receipt.state)) continue
+      if (!receipt || ['result_ready', 'failed', 'cancelled'].includes(receipt.state) || (receipt.state === 'cancel_requested' && action !== 'terminate')) continue
       const commandId = `task-control:${createHash('sha256').update(JSON.stringify([requestId, receipt.id])).digest('hex')}`
       try {
         if (action === 'terminate') await work.cancel(receipt.id)
@@ -743,8 +783,8 @@ export class ResidentAssistantService {
       }
     }
     this.refreshTaskAssignments(tasks, { taskId })
-    control.assignments = tasks.store.projection(taskId)?.assignments.map(assignment => ({ assignmentId: assignment.id,
-      state: assignment.state, error: errors.get(assignment.id) }))
+    control.assignments = tasks.store.projection(taskId)?.assignments.map(assignment => ({ assignmentId: assignment.id, delegationId: assignment.delegationId,
+      state: assignment.state, recoveryRequired: assignment.recoveryRequired, error: errors.get(assignment.id) }))
   }
 
   refreshTaskAssignments(tasks: AssistantTaskService, query: DelegationTaskQuery & { taskIds?: readonly string[] }): void {

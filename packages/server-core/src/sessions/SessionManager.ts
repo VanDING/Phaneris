@@ -3388,13 +3388,23 @@ export class SessionManager implements ISessionManager {
     }
     if (command.action === 'focus' && command.projectId && command.projectId !== managed.projectId) throw new Error('Select this project using the existing assistant project control before setting its context focus')
     if (command.action === 'resume' && this.withResidentContext(managed, context => context.topic(command.topicId).projectId) !== managed.projectId) throw new Error('Select the saved topic project using the existing assistant project control before resuming its working set')
-    this.residentForegroundAdmissions.add(assistant.id)
+    const releaseForeground = this.claimResidentForeground(assistant.id)
     try {
-      if (managed.runtime.isProcessing && managed.messages.some(input => managed.lastSentMessageIds?.includes(input.id) && input.inputSource?.kind === 'memory_maintenance')) {
+      // Inspect ownership under the same admission lock as inbox delivery. A
+      // previously admitted notice can start after the UI observed idle.
+      const background = await this.execution.admission(assistant.id, async () => {
+        if (!managed.runtime.isProcessing || !managed.lastSentMessageIds?.length) return
+        const backgroundOnly = managed.lastSentMessageIds.every(id => {
+          const source = managed.messages.find(input => input.id === id)?.inputSource
+          return source?.kind === 'memory_maintenance' || source?.kind === 'resident_event'
+        })
+        if (!backgroundOnly) return
         const stopped = Promise.withResolvers<void>()
         const unsubscribe = this.execution.subscribe(assistant.id, { state: processing => { if (!processing) stopped.resolve() } })
-        try { await this.cancelProcessing(assistant.id, true); await stopped.promise } finally { unsubscribe() }
-      }
+        // Settlement may itself use admission. Release the lock before waiting.
+        return { finished: this.cancelProcessing(assistant.id, true).then(() => stopped.promise).finally(unsubscribe) }
+      })
+      await background?.finished
       return await this.execution.admission(assistant.id, async () => {
         if (managed.runtime.isProcessing) throw new Error('Stop the current assistant response before changing its working set')
         if (command.action === 'delete_branches') {
@@ -3409,7 +3419,7 @@ export class SessionManager implements ISessionManager {
         return this.withResidentContext(managed, context => context.command(command.action === 'focus' ? { ...command, projectId: command.projectId ?? managed.projectId } : command, managed.messages, undefined, managed.projectId))
       })
     } finally {
-      this.residentForegroundAdmissions.delete(assistant.id)
+      releaseForeground()
       this.scheduleResidentInbox(workspaceId)
     }
   }
@@ -3456,7 +3466,7 @@ export class SessionManager implements ISessionManager {
     this.residentServices.get(workspaceId)?.schedule(() => this.deliverResidentInbox(workspaceId), error => sessionLog.warn('Resident inbox delivery needs attention:', error))
   }
   private residentExecutionMode(managed: ManagedSession): PermissionMode {
-    return managed.workerPermissionMode ?? getPermissionModeDiagnostics(managed.id).permissionMode
+    return managed.workerPermissionMode ?? managed.permissionMode ?? getPermissionModeDiagnostics(managed.id).permissionMode
   }
   async changeResidentExecutionMode(workspaceId: string, mode: PermissionMode): Promise<import('@phaneris/shared/protocol').ResidentAssistantMetadata> {
     const managed = await this.ensureResidentAssistant(workspaceId)
@@ -3478,7 +3488,15 @@ export class SessionManager implements ISessionManager {
     }
     this.scheduleResidentInbox(workspaceId)
   }
-  private readonly residentForegroundAdmissions = new Set<string>()
+  private readonly residentForegroundAdmissions = new Map<string, number>()
+  private claimResidentForeground(sessionId: string): () => void {
+    this.residentForegroundAdmissions.set(sessionId, (this.residentForegroundAdmissions.get(sessionId) ?? 0) + 1)
+    return () => {
+      const count = this.residentForegroundAdmissions.get(sessionId)!
+      if (count === 1) this.residentForegroundAdmissions.delete(sessionId)
+      else this.residentForegroundAdmissions.set(sessionId, count - 1)
+    }
+  }
 
   private async deliverResidentInbox(workspaceId: string): Promise<void> {
     if (this.shuttingDown) return
@@ -3803,14 +3821,16 @@ export class SessionManager implements ISessionManager {
         const snapshot = messages.find(message => message.id === receipt.inputMessageId)?.delegationInput
         const page = receipt.inputMessageId ? this.durableRuntime.queries.inputExecutions(managed.workspace.rootPath, target.id,
           runtimeInputAliases(messages, receipt.inputMessageId), { limit: 1 }) : { items: [], nextBefore: null, total: 0 }
-        const projection = projectWorkExecution(receipt, { messages, processing: target.runtime.isProcessing,
+        const activeInputIds = attributedRuntimeInputIds(messages, target.lastSentMessageIds)
+        const projection = projectWorkExecution(receipt, { messages, processing: target.runtime.isProcessing, activeInputIds,
           thinking: hasThinkingStream(target), streaming: !!target.streamingText }, page)
         const attempt = page.items[0]
         return { sessionStatus: root.sessionStatus ?? 'todo', goal: snapshot?.originGrant?.quote,
           runtime: { source: 'runtime' as const,
-            isProcessing: target.runtime.isProcessing && attributedRuntimeInputIds(messages, target.lastSentMessageIds).includes(receipt.inputMessageId!),
+            isProcessing: target.runtime.isProcessing && activeInputIds.includes(receipt.inputMessageId!),
             activity: projection.followUp && !['result_ready','failed','cancelled'].includes(receipt.state) ? 'waiting' as const : projection.activity ?? 'unknown',
             acceptedAt: attempt?.acceptedAt, updatedAt: attempt?.updatedAt, laterUserInput: !!projection.followUp,
+            followUp: projection.followUp,
             ...(attempt ? { elapsedMs: Math.max(0, (attempt.terminal?.at ?? Date.now()) - attempt.acceptedAt) } : {}) } }
       },
       capacity: () => assistantTaskCapacity(managed.workspace.rootPath),
@@ -3879,6 +3899,7 @@ export class SessionManager implements ISessionManager {
         const page = this.durableRuntime.queries.inputExecutions(managed.workspace.rootPath, target?.id ?? receipt.sessionId,
           owner ? runtimeInputAliases(owner.messages, receipt.inputMessageId) : receipt.inputMessageId, options)
         const projection = projectWorkExecution(receipt, { messages: owner?.messages ?? [], processing: !!target?.runtime.isProcessing,
+          activeInputIds: owner && attributedRuntimeInputIds(owner.messages, target?.lastSentMessageIds),
           thinking: !!target && hasThinkingStream(target), streaming: !!target?.streamingText }, page)
         return target && target.id !== receipt.sessionId ? { ...projection, continuationSessionId: target.id, coverage: 'original_input_with_continuation' as const } : projection
       },
@@ -8625,7 +8646,7 @@ initialSources: {
     const inputSource = existingMessageId ? this.sessions.get(sessionId)?.messages.find(message => message.id === existingMessageId)?.inputSource : attributedSource
     let receipted = false
     const managed = this.sessions.get(sessionId)
-    this.residentForegroundAdmissions.add(sessionId)
+    const releaseForeground = this.claimResidentForeground(sessionId)
     let admitted: Awaited<ReturnType<SessionManager['admitSessionInput']>>
     try {
       if (origin.kind === 'direct_user' && managed && managed.sessionKind !== 'resident_assistant' && !existingMessageId) {
@@ -8662,7 +8683,7 @@ initialSources: {
         inputSource,
         replay: { messageId: existingMessageId, authRetry: _isAuthRetry, userRetry: input.replay?.userRetry }
       }))
-    } finally { this.residentForegroundAdmissions.delete(sessionId) }
+    } finally { releaseForeground() }
     if (!receipted && admitted?.receipt) onAck(admitted.receipt.messageId, admitted.receipt.sessionId)
     await admitted?.finished
   }

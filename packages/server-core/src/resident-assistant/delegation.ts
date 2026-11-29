@@ -25,7 +25,7 @@ const WAIT_CHECK_INTERVAL_MS = 30_000
 export interface SessionDelegationPlan { config: EffectiveWorkerConfig; adjustments: string[]; configRevision?: string; capabilityRevision?: string }
 export type { LegacyDelegation } from './delegation-migration'
 export class SessionDelegationConflict extends Error {}
-function dispatchFingerprint(assistantSessionId: string, request: AssistantDispatch): string {
+export function dispatchFingerprint(assistantSessionId: string, request: AssistantDispatch): string {
   const { workAdmissionId: _admission, directUserPreparationId: _direct, ...userRequest } = request
   return createHash('sha256').update(canonicalJson({ assistantSessionId, request: userRequest })).digest('hex')
 }
@@ -33,6 +33,9 @@ export class SessionDelegationWait extends Error {
   constructor(readonly waitingFor: DelegationWaitBlocker) { super(waitingFor.detail ?? waitingFor.reason) }
 }
 export interface DelegationHost {
+  recoverOwner?(receipt: AssistantDelegationReceipt, title: string): NonNullable<AssistantDelegationReceipt['taskBinding']>
+  taskControl?(receipt: AssistantDelegationReceipt): 'pause' | 'resume' | 'terminate' | 'missing' | undefined
+  recoverReservations?(hasReceipt: (requestId: string) => boolean): void
   currentSessionIds?(): readonly string[]
   live?(receipt: AssistantDelegationReceipt): Pick<AssistantWork, 'sessionStatus' | 'runtime'> & { goal?: string }
   capacity?(): number
@@ -116,7 +119,10 @@ export class AssistantDelegation {
       evidenceValid: evidence => this.host.controlEvidenceValid?.(evidence) ?? false,
       apply: (receipt, command, supplements, context) => {
         if (!this.host.control) throw new Error('Worker management is unavailable in this Host')
-        return this.host.control(receipt, command, supplements, context, () => this.get(receipt.id).pendingControlId === command.commandId && !['cancel_requested', 'cancelled'].includes(this.get(receipt.id).state))
+        const allowed = () => this.host.taskControl?.(receipt) !== 'terminate'
+          && (command.action === 'pause' || !this.host.taskAdmissionBlock?.(receipt))
+        if (!allowed()) throw new Error('Task control closes admission for this Worker command')
+        return this.host.control(receipt, command, supplements, context, () => allowed() && this.get(receipt.id).pendingControlId === command.commandId && !['cancel_requested', 'cancelled'].includes(this.get(receipt.id).state))
       }, wake: () => this.kick(),
       rejected: async receipt => {
         if (receipt.state !== 'submitted' || this.host.pendingInput?.(receipt) || this.host.heldSessionIds?.().includes(receipt.sessionId!)) return
@@ -131,6 +137,30 @@ export class AssistantDelegation {
       const { migrateDelegations } = await import('./delegation-migration')
       await migrateDelegations(this.db, this.workspace.id, legacy => this.host.importLegacy(legacy), receipt => this.save(receipt))
     }
+    // Reconcile both journals before worker command replay or queue admission.
+    if (this.host.recoverOwner) {
+      const rows = this.db.prepare("SELECT w.body,i.title FROM work w LEFT JOIN work_index i ON i.id=w.id WHERE json_extract(w.body,'$.state') NOT IN ('result_ready','cancelled')").all() as Array<{ body: string; title?: string }>
+      for (const row of rows) {
+        let receipt = JSON.parse(row.body) as AssistantDelegationReceipt
+        if (!receipt.taskBinding || this.host.taskControl?.(receipt) === 'missing')
+          receipt = this.save({ ...receipt, taskBinding: this.host.recoverOwner(receipt, row.title ?? receipt.requestId) })
+        const control = this.host.taskControl?.(receipt)
+        if (control === 'terminate' && receipt.state !== 'failed') {
+          this.controls.supersede(receipt.id)
+          this.save({ ...receipt, state: 'cancel_requested', pendingControlId: undefined })
+          if (receipt.sessionId) {
+            try { await this.host.cancel(receipt) }
+            catch (error) {
+              this.save({ ...this.get(receipt.id), state: 'needs_attention', error: error instanceof Error ? error.message : String(error) })
+              this.host.reportError(error)
+            }
+          }
+        } else if (control === 'pause' && receipt.state === 'accepted') {
+          this.save({ ...receipt, state: 'paused' })
+        }
+      }
+    }
+    this.host.recoverReservations?.(id => !!this.db.prepare('SELECT 1 FROM work WHERE request_id=?').get(id))
     const interrupted = this.db.prepare("SELECT body FROM work WHERE json_extract(body,'$.state') IN ('preparing','submitting','submitted','cancel_requested','pause_requested')").all() as Array<{ body: string }>
     for (const row of interrupted) {
       const receipt = JSON.parse(row.body) as AssistantDelegationReceipt
@@ -236,11 +266,12 @@ export class AssistantDelegation {
     const requiredResources = query.id && input?.requiredResources?.length ? await this.host.requiredResources?.(receipt, input.requiredResources) : undefined
     const cached = this.db.prepare('SELECT title FROM work_index WHERE id=?').get(receipt.id) as { title: string } | undefined
     if (input && cached?.title !== input.title) this.db.prepare('UPDATE work_index SET title=? WHERE id=?').run(input.title, receipt.id)
-    const reason = !input ? 'Original assignment is unavailable' : execution?.followUp ? 'A later direct user input owns this Session'
+    const live = this.host.live?.(receipt)
+    const reason = !input ? 'Original assignment is unavailable' : execution?.followUp || live?.runtime?.laterUserInput ? 'A later direct user input owns this Session'
       : receipt.pendingControlId ? 'Another management command is pending' : ['result_ready', 'cancelled', 'cancel_requested'].includes(receipt.state) ? 'The original assignment has settled' : undefined
     const actions: NonNullable<AssistantWork['controlAvailability']>['actions'] = reason ? [] : ['plan', 'message', 'configure',
       ...(receipt.state === 'paused' ? ['resume' as const] : ['failed', 'needs_attention'].includes(receipt.state) ? ['pause' as const, 'retry' as const] : ['pause' as const])]
-    return { ...receipt, ...this.host.live?.(receipt), ...(query.id ? { requiredResources, outputManifest: this.results.get(receipt.id), controls: this.controls.list(receipt.id), controlAvailability: { actions, reason } } : {}), title: input?.title ?? cached?.title, ...(input ? { effectiveConfig: input.effectiveConfig, adjustments: input.adjustments, artifactBaselines: input.artifactBaselines, invalidation: input.invalidation, review: input.statusControl?.review,
+    return { ...receipt, ...live, ...(query.id ? { requiredResources, outputManifest: this.results.get(receipt.id), controls: this.controls.list(receipt.id), controlAvailability: { actions, reason } } : {}), title: input?.title ?? cached?.title, ...(input ? { effectiveConfig: input.effectiveConfig, adjustments: input.adjustments, artifactBaselines: input.artifactBaselines, invalidation: input.invalidation, review: input.statusControl?.review,
       configRevision: input.configRevision, capabilityRevision: input.capabilityRevision,
       acceptedConfigRevision: input.acceptedConfigRevision, acceptedPermissionMode: input.acceptedPermissionMode } : {}), ...(execution ? { execution } : {}) }
   }
@@ -265,16 +296,19 @@ export class AssistantDelegation {
     const fingerprint = dispatchFingerprint(assistantSessionId, identityRequest)
     const prior = this.replay(request.requestId, fingerprint)
     if (prior) { this.kick(); return this.view(prior) }
-    if (request.continuationOf && this.db.prepare("SELECT 1 FROM work WHERE json_extract(body,'$.continuationOf')=?").get(request.continuationOf))
-      throw new Error('This exact result already has an authorized continuation; inspect it instead of dispatching again')
     const plan = await this.host.plan(request)
     const concurrent = this.replay(request.requestId, fingerprint)
     if (concurrent) return this.view(concurrent)
+    if (request.continuationOf && this.db.prepare("SELECT 1 FROM work WHERE json_extract(body,'$.continuationOf')=?").get(request.continuationOf))
+      throw new Error('This exact result already has an authorized continuation; inspect it instead of dispatching again')
     if (request.targetSessionId && this.reserved(request.targetSessionId)) throw new Error('Target Session has a pending delegation')
     const receipt = this.save({ formatVersion: 2, id: randomUUID(), workspaceId: this.workspace.id, taskBinding: request.taskBinding,
       assistantSessionId, originMessageId, continuationOf: request.continuationOf, projectId: plan.config.projectId, requestId: request.requestId, fingerprint, targetSessionId: request.targetSessionId,
       state: 'preparing', seq: 0, createdAt: Date.now(), updatedAt: Date.now() }, { requestId: request.requestId, fingerprint, title: request.title, projectId: plan.config.projectId })
     try {
+      if (this.host.taskControl?.(receipt) === 'terminate') return this.view(this.save({ ...receipt, state: 'cancelled' }))
+      const closed = this.host.taskAdmissionBlock?.(receipt)
+      if (closed) throw new Error(closed.detail ?? 'Task admission is closed')
       const binding = await this.host.prepare(receipt, request, plan, sessionId => {
         this.save({ ...this.get(receipt.id), sessionId })
       })
@@ -506,14 +540,15 @@ export class AssistantDelegation {
       // answer is intermediate; only the last authorized FIFO turn may seal it.
       this.save({ ...receipt, state: 'submitted', error: undefined })
     }
-    else if (event.reason === 'complete' && event.finalMessageId) {
+    else if (event.reason === 'complete' && event.finalMessageId && (event.finalText?.trim() || settlement?.artifacts.length)) {
       const version = assignmentDefinitionVersion(receipt, settlement?.consumedInputIds ?? [])
       const sessionId = event.resultSessionId ?? event.sessionId
       this.save({ ...receipt, state: 'result_ready', error: undefined, resultDefinitionVersion: version,
         result: { sessionId, messageId: event.finalMessageId } }, undefined,
       settlement && version ? { ...settlement, version, sessionId, summary: event.finalText } : undefined)
     }
-    else this.save({ ...receipt, state: ['error','timeout'].includes(event.reason) ? 'failed' : 'needs_attention', error: `Session ${event.reason}; inspect its original execution.` })
+    else this.save({ ...receipt, state: ['error','timeout'].includes(event.reason) ? 'failed' : 'needs_attention',
+      error: event.reason === 'complete' ? 'Worker stopped without a final result or a registered deliverable.' : `Session ${event.reason}; inspect its original execution.` })
     await this.syncSessionStatus(this.get(receipt.id))
     this.kick()
   }

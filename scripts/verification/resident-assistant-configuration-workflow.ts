@@ -5,10 +5,17 @@ import { createResidentTaskHost, taskModelResponse } from './fixtures/resident-t
 // TM15 is fixed before changing permission propagation or validity diagnostics.
 await verificationWorkflow('resident-assistant-configuration', async run => {
   let release = Promise.withResolvers<void>(), started = false
+  let holdNotice = false, noticeStarted = false
+  const releaseNotice = Promise.withResolvers<void>()
   const requests: Array<{ at: number; worker: boolean; body: unknown }> = []
   const fixture = await createResidentTaskHost(run.directory, async (body, request) => {
     const text = JSON.stringify(body.messages), worker = !text.includes('resident_assistant_role')
     requests.push({ at: Date.now(), worker, body })
+    if (!worker && holdNotice && /"currentInputId":"resident-event:/.test(text.replaceAll('\\"', '"'))) {
+      holdNotice = false
+      noticeStarted = true
+      await Promise.race([releaseNotice.promise, new Promise<void>(resolve => request.signal.addEventListener('abort', () => resolve(), { once: true }))])
+    }
     if (worker && text.includes('HOLD_CONFIGURATION') && !text.includes('<worker_control>')) {
       started = true
       await Promise.race([release.promise, new Promise<void>(resolve => request.signal.addEventListener('abort', () => resolve(), { once: true }))])
@@ -80,9 +87,15 @@ await verificationWorkflow('resident-assistant-configuration', async run => {
     await fixture.sendMain('另一项独立讨论，代号 UNRELATED_BRANCH；仅确认。')
     const unrelated = await fixture.manager.assistantContext('alpha', { action: 'create', requestId: 'unrelated-branch', label: 'Unrelated discussion' })
     await fixture.manager.assistantContext('alpha', { action: 'hibernate', branchIds: [unrelated.focus.topicId!] })
+    holdNotice = true
     release.resolve(); await settle(isolated.id)
+    await until(() => noticeStarted)
+    const switched = await fixture.manager.assistantContext('alpha', { action: 'create', requestId: 'foreground-before-notice', label: 'Foreground request' })
+    assert(switched.focus.topicId)
+    releaseNotice.resolve()
+    scenes.push('foreground-context-admission-preempts-background-result-notification')
     evidence.push({ branch, work: await fixture.work(isolated.id) })
     scenes.push('TM15-unrelated-focus-does-not-invalidate-a-worker-material-packet')
     run.complete(scenes, ['Paid model management quality (separate live workflow)', 'Provider-side cancellation of already dispatched effects'])
-  } finally { release.resolve(); run.json('configuration-evidence.json', { scenes, evidence, requests }); await fixture.close() }
+  } finally { release.resolve(); releaseNotice.resolve(); run.json('configuration-evidence.json', { scenes, evidence, requests }); await fixture.close() }
 })

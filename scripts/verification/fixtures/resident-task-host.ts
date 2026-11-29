@@ -78,7 +78,7 @@ export async function createResidentTaskHost(directory: string,
     page: () => client.invoke(RPC_CHANNELS.residentAssistant.WORK, 'alpha', { view: 'current' }),
     control: (command: unknown) => client.invoke('residentAssistant:control', 'alpha', command),
     cancel: (id: string) => client.invoke(RPC_CHANNELS.residentAssistant.CANCEL_WORK, 'alpha', id),
-    async restart() { client.destroy(); await host.stop(); host = await boot(); client = await connect(); await client.invoke(RPC_CHANNELS.residentAssistant.GET, 'alpha') },
+    async restart(whileStopped?: () => void) { client.destroy(); await host.stop(); whileStopped?.(); host = await boot(); client = await connect(); await client.invoke(RPC_CHANNELS.residentAssistant.GET, 'alpha') },
     async close() { client.destroy(); await host.stop(); api.stop(true) },
   }
 }

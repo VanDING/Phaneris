@@ -4,7 +4,7 @@ import type { AssistantDelegationReceipt, AssistantWorkExecution } from '@phaner
 
 /** Read-only observations of the original input; later human work has its own attribution. */
 export function projectWorkExecution(receipt: AssistantDelegationReceipt, session: {
-  messages: readonly Message[]; processing: boolean; thinking: boolean; streaming: boolean
+  messages: readonly Message[]; processing: boolean; thinking: boolean; streaming: boolean; activeInputIds?: readonly string[]
 }, page: SessionInputExecutionsPage): AssistantWorkExecution {
   const index = session.messages.findIndex(message => message.id === receipt.inputMessageId)
   const input = session.messages[index]
@@ -26,6 +26,6 @@ export function projectWorkExecution(receipt: AssistantDelegationReceipt, sessio
     coverage: page.total ? continuationSessionId || original.some(message => message.inputSource?.kind === 'runtime_continuation') ? 'original_input_with_continuation' : 'original_input' : notStarted ? 'not_started' : 'unknown',
     attempts: page.items, nextBefore: page.nextBefore, totalAttempts: page.total, continuationSessionId, activity, toolName: tool?.toolDisplayMeta?.displayName ?? tool?.toolName,
     ...(failure ? { error: { messageId: failure.id, summary: (failure.errorOriginal || failure.errorDetails?.join('\n') || failure.content).slice(0, 2000), code: failure.errorCode } } : {}),
-    ...(followUp ? { followUp: { inputMessageId: followUp.id, at: followUp.timestamp, isProcessing: session.processing,
+    ...(followUp ? { followUp: { inputMessageId: followUp.id, at: followUp.timestamp, isProcessing: session.processing && !!session.activeInputIds?.includes(followUp.id),
       ...(result ? { result: { sessionId: receipt.sessionId!, messageId: result.id } } : {}) } } : {}) }
 }

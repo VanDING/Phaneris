@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import type { AssistantDelegationReceipt, AssistantDispatch, AssistantTaskBinding } from '@phaneris/session-tools-core/delegation-contracts'
 import { canonicalJson } from '@phaneris/shared/durable-runtime/identity'
 import type {
   DelegationTaskAmend, AssignmentResultView, AssignmentView, ChangeView, DelegationTaskCreate, GoalView, ReadyView, RequirementInput, RequirementView,
@@ -33,6 +34,7 @@ const SCHEMA_VERSION = 5
  */
 export class AssistantTaskStore {
   private readonly db: SqliteDatabase
+  private writing = false
   constructor(readonly workspace: { id: string; rootPath: string }) {
     const path = join(workspace.rootPath, 'assistant', 'tasks.db')
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
@@ -153,9 +155,13 @@ export class AssistantTaskStore {
   }
 
   private transaction<T>(fn: () => T): T {
+    // Synchronous nested definition/control operations join the owner's commit.
+    if (this.writing) return fn()
     this.db.exec('BEGIN IMMEDIATE')
+    this.writing = true
     try { const result = fn(); this.db.exec('COMMIT'); return result }
     catch (error) { try { this.db.exec('ROLLBACK') } catch { /* preserve the original failure */ } throw error }
+    finally { this.writing = false }
   }
 
   private body<T>(table: string, id: string, column = 'id'): T | undefined {
@@ -174,9 +180,46 @@ export class AssistantTaskStore {
   }
 
   createdTaskIds(inputMessageId: string): string[] {
-    const rows = this.db.prepare("SELECT json_extract(result,'$.task.id') AS id FROM requests WHERE input_message_id=? AND kind='create'")
+    const rows = this.db.prepare("SELECT json_extract(result,'$.task.id') AS id FROM requests WHERE input_message_id=? AND kind='create' AND intent_key NOT LIKE 'dispatch:%'")
       .all(inputMessageId) as Array<{ id: string }>
     return rows.map(row => row.id)
+  }
+
+  admissionControl(taskId: string): TaskControlAction | 'missing' | undefined {
+    const row = this.db.prepare("SELECT json_extract(c.body,'$.action') AS action FROM tasks t LEFT JOIN controls c ON c.task_id=t.id WHERE t.id=?")
+      .get(taskId) as { action: TaskControlAction | null } | undefined
+    return row ? row.action ?? undefined : 'missing'
+  }
+
+  pendingDispatches(): AssignmentView[] {
+    return (this.db.prepare("SELECT body FROM assignments WHERE state='admitted' AND json_extract(body,'$.dispatchRequestId') IS NOT NULL").all() as Array<{ body: string }>)
+      .map(row => JSON.parse(row.body) as AssignmentView)
+  }
+
+  /** Commit a dispatch's Task, Assignment and any historical hold together,
+   * before the separate Worker journal can create a Session or submit input. */
+  ownWorker(receipt: Pick<AssistantDelegationReceipt, 'requestId' | 'originMessageId' | 'fingerprint' | 'createdAt'>,
+    title: string, request?: AssistantDispatch, historicalId?: string): AssistantTaskBinding {
+    return this.transaction(() => {
+      const key = createHash('sha256').update(receipt.requestId).digest('hex')
+      const known = historicalId ? this.assignmentForDelegation(historicalId) : undefined
+      const owner = known && this.admissionControl(known.taskId) !== 'missing' ? known : undefined
+      const definition = owner ? this.assertProjection(owner.taskId) : this.create({
+        requestId: 'worker-owner:' + key, goalTitle: title, title,
+        requirements: request?.goalQuote ? [{ statement: request.title, scope: 'task', quote: request.goalQuote }] : [],
+        acceptance: request?.acceptanceCriteria,
+      }, receipt.originMessageId, { ...receipt, historical: !!historicalId })
+      const taskId = definition.task.id
+      const assignmentId = owner?.id ?? 'asg-' + key
+      if (!this.body<AssignmentView>('assignments', assignmentId)) this.recordAssignment({
+        id: assignmentId, taskId, dispatchRequestId: receipt.requestId, delegationId: historicalId,
+        definitionVersion: definition.definitionVersion, state: 'admitted',
+        requirementIds: definition.activeRequirements.map(item => item.id), createdAt: receipt.createdAt, updatedAt: Date.now(),
+      })
+      if (historicalId && !this.admissionControl(taskId)) this.control({ requestId: 'legacy-hold:' + key,
+        taskIds: [taskId], action: 'pause', reason: 'Historical Worker receipt recovered without a Task binding; review before resuming.' })
+      return { taskId, assignmentId, definitionVersion: owner?.definitionVersion ?? definition.definitionVersion }
+    })
   }
 
   projection(taskId: string): TaskProjectionView | undefined {
@@ -222,11 +265,11 @@ export class AssistantTaskStore {
    * produced them, in one transaction. An unclear target must be resolved before
    * this is called; nothing here invents a task out of a greeting.
    */
-  create(input: DelegationTaskCreate, inputMessageId?: string): TaskProjectionView {
-    const intentKey = input.goalId ? canonicalJson([input.goalId, input.title.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()]) : ''
+  create(input: DelegationTaskCreate, inputMessageId?: string, dispatch?: { fingerprint: string; createdAt: number; historical?: boolean }): TaskProjectionView {
+    const intentKey = dispatch ? 'dispatch:' + dispatch.fingerprint : input.goalId ? canonicalJson([input.goalId, input.title.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()]) : ''
     return this.replay(input.requestId, 'create', inputMessageId, () => this.transaction(() => {
       if (!!input.goalTitle === !!input.goalId) throw new Error('Provide a new goalTitle or an existing goalId')
-      const now = Date.now(), goalId = input.goalId ?? `goal-${randomUUID()}`, taskId = `task-${randomUUID()}`
+      const now = dispatch?.createdAt ?? Date.now(), goalId = input.goalId ?? `goal-${randomUUID()}`, taskId = `task-${randomUUID()}`
       for (const dependency of input.dependsOn ?? []) if (!this.body<TaskRecordView>('tasks', dependency)) throw new Error(`Unknown dependency task ${dependency}`)
       if (input.goalId) {
         if (!this.body<GoalView>('goals', goalId)) throw new Error(`Unknown Goal ${goalId}`)
@@ -235,6 +278,7 @@ export class AssistantTaskStore {
         this.db.prepare('INSERT INTO goals (id, body) VALUES (?, ?)').run(goalId, JSON.stringify(goal))
       }
       const task: TaskRecordView = { id: taskId, goalId, title: input.title, scopeIn: input.scopeIn ?? [], scopeOut: input.scopeOut ?? [],
+        origin: dispatch ? dispatch.historical ? 'historical_worker' : 'worker_dispatch' : undefined,
         acceptance: (input.acceptance ?? []).map((statement, index) => ({ id: `ac-${index + 1}`, statement })),
         deliverable: input.deliverable, dependsOn: input.dependsOn ?? [], definitionVersion: 1, createdAt: now, updatedAt: now }
       this.db.prepare('INSERT INTO tasks (id, goal_id, definition_version, body) VALUES (?, ?, 1, ?)').run(taskId, goalId, JSON.stringify(task))
@@ -339,21 +383,43 @@ export class AssistantTaskStore {
   }
 
   /** One durable control receipt per task; latest wins, idempotent by request id. */
-  control(input: DelegationTaskControl, actor?: 'user' | 'assistant'): TaskControlResult {
-    return this.replay(input.requestId, 'control', undefined, () => this.transaction(() => {
+  control(input: DelegationTaskControl, actor?: 'user' | 'assistant', instructionAt?: number): TaskControlResult {
+    const intentKey = input.scope ? 'terminate:assistant' : ''
+    const outcome = this.replay<TaskControlResult>(input.requestId, 'control', undefined, () => this.transaction(() => {
       const receipts: TaskControlResult['receipts'] = []
-      for (const taskId of input.taskIds) {
-        if (!this.body<TaskRecordView>('tasks', taskId)) throw new Error(`Unknown task ${taskId}`)
+      // Select inside the same write transaction as the receipts. A replay
+      // uses the original target set even if later work has arrived.
+      const targets = input.scope === 'assistant' ? (this.db.prepare(`
+        SELECT t.id FROM tasks t LEFT JOIN controls c ON c.task_id=t.id
+        LEFT JOIN verifications v ON v.rowid=(SELECT rowid FROM verifications WHERE task_id=t.id ORDER BY rowid DESC LIMIT 1)
+        WHERE (json_extract(c.body,'$.action') IS NOT 'terminate' OR EXISTS (
+          SELECT 1 FROM assignments a WHERE a.task_id=t.id AND (a.state IN ('admitted','queued','running','stopping','stopped')
+            OR json_extract(a.body,'$.recoveryRequired')=1)))
+          AND (json_extract(v.body,'$.verdict') IS NOT 'accepted' OR json_extract(v.body,'$.definitionVersion') IS NOT t.definition_version)
+          AND (? IS NULL OR (json_extract(t.body,'$.createdAt')<=?
+            AND (json_extract(c.body,'$.actor') IS NOT 'user' OR json_extract(c.body,'$.at')<?)))
+        ORDER BY t.rowid`).all(instructionAt ?? null, instructionAt ?? null, instructionAt ?? null) as Array<{ id: string }>).map(row => row.id) : input.taskIds!
+      for (const taskId of new Set(targets)) {
+        if (!this.body<TaskRecordView>('tasks', taskId)) {
+          const owner = this.assignmentForDelegation(taskId)
+          throw new Error(owner ? `Worker receipt ${taskId} belongs to Task ${owner.taskId}; use that Task ID` : `Unknown task ${taskId}`)
+        }
         const previous = this.body<{ action: TaskControlAction }>('controls', taskId, 'task_id')?.action
         if (previous === 'terminate' && input.action !== 'terminate') throw new Error(`Task ${taskId} is terminated; it cannot be paused or resumed`)
         const record = { taskId, action: input.action, requestId: input.requestId, at: Date.now(), reason: input.reason, actor }
         this.db.prepare('INSERT INTO controls (task_id, body) VALUES (?, ?) ON CONFLICT(task_id) DO UPDATE SET body=?').run(taskId, JSON.stringify(record), JSON.stringify(record))
         receipts.push({ taskId, action: input.action, previousAction: previous })
       }
-      const result = { receipts }
-      this.db.prepare('INSERT INTO requests (request_id, kind, result, input_message_id) VALUES (?, ?, ?, NULL)').run(input.requestId, 'control', JSON.stringify(result))
+      const result: TaskControlResult = input.scope ? { receipts, scope: input.scope, capturedAt: Date.now() } : { receipts }
+      this.db.prepare('INSERT INTO requests (request_id, kind, result, input_message_id, intent_key) VALUES (?, ?, ?, NULL, ?)').run(input.requestId, 'control', JSON.stringify(result), intentKey)
       return result
-    }))
+    }), intentKey)
+    if (input.taskIds) {
+      const targets = new Set(input.taskIds)
+      if (targets.size !== outcome.receipts.length || outcome.receipts.some(item => !targets.has(item.taskId) || item.action !== input.action))
+        throw new Error('Task control request ID already belongs to a different action or target')
+    }
+    return outcome
   }
 
   recordAssignment(assignment: AssignmentView): AssignmentView {

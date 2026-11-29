@@ -65,10 +65,12 @@ export type DelegationTaskQuery = z.infer<typeof DelegationTaskQuerySchema>
 
 export const DelegationTaskControlSchema = z.object({
   requestId: id.describe('Stable identity for this control intent. Reuse unchanged on retry.'),
-  taskIds: z.array(id).min(1).max(64),
+  taskIds: z.array(id).min(1).max(64).optional(),
+  scope: z.literal('assistant').optional().describe('Terminate all currently open resident Assistant Tasks in this workspace. Omit taskIds.'),
   action: z.enum(['pause', 'resume', 'terminate']).describe('pause freezes new admission and is resumable; terminate closes admission and retries permanently.'),
   reason: z.string().max(2000).optional(),
-}).strict()
+}).strict().refine(input => input.scope ? !input.taskIds && input.action === 'terminate' : !!input.taskIds,
+  'Provide taskIds, or scope=assistant with action=terminate')
 export type DelegationTaskControl = z.infer<typeof DelegationTaskControlSchema>
 
 export const DelegationTaskVerifySchema = z.object({
@@ -201,6 +203,7 @@ export interface VerificationView {
 }
 
 export interface TaskRecordView {
+  origin?: 'worker_dispatch' | 'historical_worker'
   id: string
   goalId: string
   title: string
@@ -255,9 +258,9 @@ export interface TaskControlReceipt {
   taskId: string
   action: TaskControlAction
   previousAction?: TaskControlAction
-  assignments?: Array<{ assignmentId: string; state: AssignmentState; error?: string }>
+  assignments?: Array<{ assignmentId: string; delegationId?: string; state: AssignmentState; recoveryRequired?: boolean; error?: string }>
 }
-export interface TaskControlResult { receipts: TaskControlReceipt[] }
+export interface TaskControlResult { receipts: TaskControlReceipt[]; scope?: 'assistant'; capturedAt?: number }
 
 /**
  * Dispatch request for one ready definition.

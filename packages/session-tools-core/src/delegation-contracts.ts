@@ -121,7 +121,7 @@ export interface AssistantWork extends AssistantDelegationReceipt {
   /** Full pinned authorization quote. The model overview may clip its preview. */
   goal?: string
   sessionStatus?: string
-  runtime?: { source: 'runtime'; isProcessing: boolean; activity: NonNullable<AssistantWorkExecution['activity']>; acceptedAt?: number; updatedAt?: number; elapsedMs?: number; laterUserInput?: boolean }
+  runtime?: { source: 'runtime'; isProcessing: boolean; activity: NonNullable<AssistantWorkExecution['activity']>; acceptedAt?: number; updatedAt?: number; elapsedMs?: number; laterUserInput?: boolean; followUp?: AssistantWorkExecution['followUp'] }
   invalidation?: SessionDelegationInput['invalidation']
   review?: NonNullable<SessionDelegationInput['statusControl']>['review']
   controlAvailability?: { actions: import('./worker-control-contracts').WorkerControl['action'][]; reason?: string }
