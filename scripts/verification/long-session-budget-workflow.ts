@@ -128,6 +128,7 @@ await verificationWorkflow('long-session-budget', async run => {
   }, action)
 
   try {
+    const expectedTurns = 200
     const started = Date.now()
     await gotoWithRetry(page, url)
     await page.locator('[data-perf-root]').waitFor()
@@ -135,12 +136,23 @@ await verificationWorkflow('long-session-budget', async run => {
     await page.evaluate(() => document.fonts.ready)
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
     const firstPaintMs = Date.now() - started
-    samples.push({ id: 'initial-render', firstPaintMs, turns: 200 })
+    samples.push({ id: 'initial-render', firstPaintMs, turns: expectedTurns })
 
     await check('LS1-initial-render-budget', async () => {
-      assert(firstPaintMs < 20_000, `200 turns took ${firstPaintMs}ms to reach a settled frame`)
+      assert(firstPaintMs < 20_000, `First paint for the ${expectedTurns}-turn transcript took ${firstPaintMs}ms`)
       await page.screenshot({ path: join(run.directory, 'long-session-top.png') })
     })
+
+    // The viewer mounts history in batches after first paint. Measure steady
+    // scrolling only once the fixture's final original turn is in the DOM.
+    const originalPrompts = page.locator('[data-perf-root]').getByText(/^Turn \d+: please review /)
+    const initiallyMounted = await originalPrompts.count()
+    const settleStarted = Date.now()
+    await originalPrompts.nth(expectedTurns - 1).waitFor({ state: 'attached', timeout: 60_000 })
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+    const mountedBeforeScroll = await originalPrompts.count()
+    run.json('transcript-ready.json', { initiallyMounted, mountedBeforeScroll, settleMs: Date.now() - settleStarted })
+    assert.equal(mountedBeforeScroll, expectedTurns)
 
     await check('LS2-scroll-frame-budget', async () => {
       const profile = await frameProfile(`
