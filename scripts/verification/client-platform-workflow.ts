@@ -79,7 +79,7 @@ await verificationWorkflow('client-platform', async run => {
     await page.getByTestId('app-splash').waitFor({ state: 'hidden', timeout: 60_000 })
     // Finish initial route restoration before exercising session navigation.
     await page.getByText('Projects', { exact: true }).first().click()
-    await page.getByText('Select a project to view its details', { exact: true }).waitFor()
+    await page.getByText('No projects yet', { exact: true }).waitFor()
     await page.getByRole('button', { name: 'All Sessions', exact: true }).first().click()
     await page.getByText('Governance session', { exact: true }).first().waitFor({ timeout: 60_000 })
     checks.push('production RPC facade reads persisted fixture sessions')

@@ -45,7 +45,7 @@ await verificationWorkflow('navigation-startup', async run => {
         if (id === 'bare-default-resident') {
           await page.getByTestId('resident-assistant-surface').waitFor({ state: 'visible', timeout: 5000 })
         } else {
-          await page.getByText('Select a project to view its details', { exact: true }).waitFor({ state: 'visible', timeout: 5000 })
+          await page.getByText('No projects yet', { exact: true }).waitFor({ state: 'visible', timeout: 5000 })
           assert.equal(await page.getByTestId('resident-assistant-surface').count(), 0)
         }
         checks.push(id)

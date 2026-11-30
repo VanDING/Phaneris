@@ -60,12 +60,12 @@ await verificationWorkflow('planning-performance', async run => {
     // foreground presentation; its independent restoration race is tracked
     // separately from collection performance and must not mask this workflow.
     await page.getByText('Projects', { exact: true }).first().click()
-    await page.getByText('Select a project to view its details', { exact: true }).waitFor({ timeout: 10_000 })
+    await page.getByText('No projects yet', { exact: true }).waitFor({ timeout: 10_000 })
     await page.evaluate(() => localStorage.setItem('i18nextLng', 'en'))
     await quiet()
     const budget = { warmPlanningMs: 2000, inputTwoFramesMs: 250, rendererHeapBytes: 256 * 1024 * 1024, backendRssBytes: 1024 * 1024 * 1024 }
     for (let repeat = 0; repeat < 3; repeat++) {
-      await navigate(page, 'projects'); await page.getByText('Select a project to view its details', { exact: true }).waitFor({ timeout: 10_000 }); await quiet(); await control('reset')
+      await navigate(page, 'projects'); await page.getByText('No projects yet', { exact: true }).waitFor({ timeout: 10_000 }); await quiet(); await control('reset')
       const begin = performance.now(); await navigate(page, 'calendar')
       await page.locator('[data-calendar-entry="planning-00000"]').first().waitFor({ timeout: 20_000 })
       await page.evaluate(() => new Promise<void>(resolveFrame => requestAnimationFrame(() => requestAnimationFrame(() => resolveFrame()))))
@@ -97,7 +97,7 @@ await verificationWorkflow('planning-performance', async run => {
     await second.goto(base + "/?route=projects"); await waitForBrowserCondition(second, async () => Boolean(window.electronAPI) && (await window.electronAPI.getTransportConnectionState()).status === 'connected')
     await second.getByTestId('app-splash').waitFor({ state: 'hidden', timeout: 60_000 })
     await second.getByText('Projects', { exact: true }).first().click({ timeout: 60_000 })
-    await second.getByText('Select a project to view its details', { exact: true }).waitFor({ timeout: 10_000 })
+    await second.getByText('No projects yet', { exact: true }).waitFor({ timeout: 10_000 })
     await second.waitForTimeout(650)
     await navigate(second, 'calendar'); await second.locator('[data-calendar-entry="planning-00000"]').first().waitFor(); await quiet(); await control('reset')
     await control('rename', { patch: { name: 'C02 cross-window verified' } }); await quiet()
@@ -148,7 +148,7 @@ await verificationWorkflow('planning-performance', async run => {
     await control('reset'); await page.evaluate(() => window.electronAPI.reconnectTransport()); await quiet()
     await page.locator('[data-calendar-entry="planning-00000"]').filter({ hasText: 'C02 after read retry' }).first().waitFor()
     assert.equal((await control('metrics')).reads.length, 1); checks.push('reconnect-revalidates-shared-projection-once')
-    await navigate(page, 'projects'); await page.getByText('Select a project to view its details', { exact: true }).waitFor(); await quiet(); await control('reset')
+    await navigate(page, 'projects'); await page.getByText('No projects yet', { exact: true }).waitFor(); await quiet(); await control('reset')
     await control('rename', { patch: { name: 'C02 changed while inactive' } }); await quiet(); assert.equal((await control('metrics')).reads.length, 0); checks.push('no-read-after-last-consumer-unsubscribes')
     await navigate(page, 'calendar'); await page.locator('[data-calendar-entry="planning-00000"]').filter({ hasText: 'C02 changed while inactive' }).first().waitFor(); checks.push('remount-revalidates-inactive-cache')
     const legacy = await page.evaluate(() => window.electronAPI.createCalendarEntry('planning', { title: 'A C02 legacy entry', date: '2026-10-14', endDate: '2026-10-15', time: '09:30', endTime: '11:45', note: 'Legacy note' }))
