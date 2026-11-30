@@ -55,7 +55,7 @@ export const criticalWorkflows = [
   { id: 'task-file-scope', entry: 'scripts/verification/task-file-scope-workflow.ts', minimum: 11, required: ['task-file-scope.json'] },
   { id: 'gantt-reschedule', entry: 'scripts/verification/gantt-reschedule-workflow.ts', minimum: 14, required: ['gantt-reschedule.json', 'gantt-desktop.png', 'gantt-760.png', 'trace.zip'] },
   { id: 'planning-collection', entry: 'scripts/verification/planning-collection-workflow.ts', minimum: 17, required: ['planning-collection.json', 'collection-final.png', 'trace.zip'] },
-  { id: 'planning-performance', entry: 'scripts/verification/planning-performance-workflow.ts', minimum: 20, required: ['planning-performance.json', 'session-facts.json', 'memory-sample.json', 'build-hashes.json', 'calendar-final.png', 'calendar-second-window.png', 'trace.zip', 'second-trace.zip'] },
+  { id: 'planning-performance', entry: 'scripts/verification/planning-performance-workflow.ts', minimum: 21, required: ['planning-performance.json', 'session-facts.json', 'memory-sample.json', 'build-hashes.json', 'calendar-final.png', 'calendar-second-window.png', 'trace.zip', 'second-trace.zip'] },
   { id: 'docs-locale', entry: 'scripts/verification/docs-locale-workflow.ts', minimum: 52, required: ['docs-locale.json', 'docs-zh-desktop.png', 'docs-zh-390.png', 'trace.zip'] },
   { id: 'markdown-file-links', entry: 'scripts/verification/markdown-file-links-workflow.ts', minimum: 18, required: ['markdown-file-links.json', 'file-links.png', 'trace.zip'] },
   { id: 'verification-output', entry: 'scripts/verification/verification-output-workflow.ts', minimum: 7, required: ['verification-output.json'] },
@@ -112,7 +112,7 @@ export const criticalWorkflows = [
   // HEIC acceptance can be rebuilt from a clean checkout.
   { id: 'upgrade-0153-fixtures', entry: 'scripts/verification/upgrade-0153-fixtures-workflow.ts', minimum: 1,
     required: ['generator-manifest.json', 'generator.log', 'generated/manifest.json'] },
-  { id: 'upgrade-0153-heic', entry: 'scripts/verification/upgrade-0153-heic-workflow.ts', minimum: 6,
+  { id: 'upgrade-0153-heic', entry: 'scripts/verification/upgrade-0153-heic-workflow.ts', minimum: 7,
     required: ['heic.json', 'transcode.json', 'python-tool.json'] },
   { id: 'upgrade-0153-heic-store', entry: 'scripts/verification/upgrade-0153-heic-store-workflow.ts', minimum: 6,
     required: ['heic-store.json', 'store-heic.json', 'variants.json', 'hygiene.json'] },

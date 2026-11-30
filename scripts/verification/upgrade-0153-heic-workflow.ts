@@ -22,7 +22,8 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { VerificationRun } from './verification-artifacts'
 import { withIpmaWidths } from './fixtures/heic-ipma'
@@ -55,10 +56,28 @@ try {
   const heic = read('photo.heic')
   const avif = read('photo.avif')
   const jpeg = read('control.jpg')
+  const unrelated = join(evidence.directory, 'unrelated-installation')
+  const resources = join(unrelated, 'resources', 'app')
+  const strayPackage = join(unrelated, 'node_modules', 'heic-convert')
+  mkdirSync(resources, { recursive: true })
+  mkdirSync(strayPackage, { recursive: true })
+  writeFileSync(join(strayPackage, 'index.js'), 'throw new Error("Loaded decoder outside the application")\n')
+  const previousResources = process.env.PHANERIS_RESOURCES_BASE
+  process.env.PHANERIS_RESOURCES_BASE = resources
+  let decoderModule: string
+  try {
+    decoderModule = resolveHeicDecoderModule()
+  } finally {
+    if (previousResources === undefined) delete process.env.PHANERIS_RESOURCES_BASE
+    else process.env.PHANERIS_RESOURCES_BASE = previousResources
+  }
+  const installedDecoder = createRequire(join(root, 'packages/server-core/package.json')).resolve('heic-convert')
+  assert.equal(decoderModule, installedDecoder, 'An absent staged decoder must resolve from the application module')
+  scenes.push('missing-staged-decoder-uses-the-application-dependency')
   const report: Record<string, unknown> = {
     fixtures: { encoder: manifest.encoders, heic: manifest.samples['photo.heic'] },
     decoder: {
-      module: resolveHeicDecoderModule(), maxBytes: MAX_HEIC_BYTES, maxPixels: MAX_HEIC_PIXELS,
+      module: decoderModule, maxBytes: MAX_HEIC_BYTES, maxPixels: MAX_HEIC_PIXELS,
       timeoutMs: HEIC_DECODE_TIMEOUT_MS, maxConcurrent: HEIC_MAX_CONCURRENT_TRANSCODES,
     },
   }

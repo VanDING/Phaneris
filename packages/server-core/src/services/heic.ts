@@ -390,12 +390,7 @@ export function resolveHeicDecoderModule(): string {
       cachedDecoderModulePath = staged;
       return staged;
     }
-    try {
-      cachedDecoderModulePath = createRequire(join(base, 'index.cjs')).resolve('heic-convert');
-      return cachedDecoderModulePath;
-    } catch (error) {
-      failures.push(`${base}: ${error instanceof Error ? error.message : String(error)}`);
-    }
+    failures.push(`${staged}: not installed`);
   }
   for (const base of moduleLocalBases()) {
     try {
