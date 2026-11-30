@@ -1435,15 +1435,8 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
   }
 
   private emitPendingChanged(workspaceId: string): void {
-    // Channel name kept symmetric with BINDING_CHANGED. Phase 3 wires the
-    // RPC channel constant; for now this is a no-op when the constant is
-    // absent.
-    const channel = (
-      RPC_CHANNELS.messaging as Record<string, string | undefined>
-    ).PENDING_CHANGED
-    if (!channel) return
     this.opts.publishEvent?.(
-      channel,
+      RPC_CHANNELS.messaging.PENDING_CHANGED,
       { to: 'workspace', workspaceId },
       workspaceId,
     )
@@ -1692,10 +1685,8 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
       const next = Array.from(new Set([...binding.config.allowedSenderIds, userId]))
       store.updateBindingConfig(bindingId, {
         allowedSenderIds: next,
-        // Defensive: ensure the binding is in allow-list mode after
-        // promotion. Otherwise a binding that was 'inherit' would still
-        // ignore the new allowedSenderIds entry.
-        accessMode: binding.config.accessMode === 'allow-list' ? 'allow-list' : 'allow-list',
+        // Promoting a sender makes this binding use its explicit list.
+        accessMode: 'allow-list',
       })
       state.gateway.getPendingStore().dismiss(platform, userId, {
         reason: 'not-on-binding-allowlist',
