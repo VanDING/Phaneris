@@ -1,12 +1,8 @@
 /**
  * AllowListPreview (playground only)
  *
- * Self-contained preview of the new Telegram allow-list / access-control UI.
- * Mounts the same shared components (`AccessModeBanner`, `OwnersListEditor`,
- * `PendingSendersList`, `BindingAllowListPopover`) that Phase 3 will wire
- * into the real `MessagingSettingsPage`. Backed entirely by playground mock
- * state via `__playgroundMessaging` so designers can flip variants without
- * any backend running.
+ * Renders the Telegram access controls used by MessagingSettingsPage with
+ * playground state supplied by __playgroundMessaging.
  */
 
 import * as React from 'react'

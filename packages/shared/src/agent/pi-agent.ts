@@ -1992,14 +1992,8 @@ export class PiAgent extends BaseAgent {
   }
 
   /**
-   * Route a proxy tool call to the appropriate handler based on tool name.
-   *
-   * - Session tools (SubmitPlan, config_validate, etc.) -> session-tools-core handlers
-   * - call_llm -> preExecuteCallLlm (BaseAgent)
-   * - mcp__* tools -> MCP server proxy (TODO)
-   * - api_* tools -> API source proxy (TODO)
-   *
-   * Returns { content: string; isError: boolean } matching subprocess protocol.
+   * Session tools dispatch by their registered name. Source tools must belong
+   * to the active connection pool before the host can invoke them.
    */
   private async routeToolCall(
     toolName: string,

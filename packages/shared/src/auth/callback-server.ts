@@ -9,7 +9,6 @@ const START_PORT = 6477;
 const MAX_PORT_ATTEMPTS = 100;
 
 export interface CallbackPayload {
-  // For now just the query params. In the future we may extend this with other request properties.
   query: Record<string, string>;
 }
 

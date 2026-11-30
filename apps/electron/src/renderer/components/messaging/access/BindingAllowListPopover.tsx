@@ -3,14 +3,12 @@
  *
  * Trigger is a small pill rendered next to the binding row's actions; click
  * opens a popover with three modes:
- *  - inherit     — fall back to workspace owners (default for new bindings)
- *  - allow-list  — explicit subset of senders (always includes the owner)
+ *  - inherit     — use the workspace's access policy for this platform
+ *  - allow-list  — admit only the selected sender IDs
  *  - open        — anyone in an accepted chat can route (back-compat / public)
  *
- * Phase 1 keeps the allow-list editor minimal: the user can see existing
- * allowed senders and toggle owner names on/off. Adding arbitrary senders
- * happens via the workspace pending-requests flow — this popover only lets
- * you slice down which subset of *known* users can talk to *this* binding.
+ * This editor selects from known workspace owners. New senders are approved
+ * through workspace pending requests.
  */
 
 import * as React from 'react'

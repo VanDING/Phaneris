@@ -17,8 +17,7 @@ export interface MessagingBindingInfo {
   enabled: boolean
   createdAt: number
   /**
-   * Per-binding access policy. Optional for back-compat with legacy clients
-   * that don't yet display this field. Phase 3 wires the renderer.
+   * Older bindings may lack an access policy. Settings displays those bindings as open.
    */
   accessMode?: 'inherit' | 'allow-list' | 'open'
   allowedSenderIds?: string[]

@@ -1387,10 +1387,7 @@ function AppShellContent({
     return deleted
   }, [session.selected, setSession, onDeleteSession])
 
-  // Handler for "Add Project" context menu action — creates a project directly
-  // Open the "Create Project" dialog so the user can provide a name up front.
-  // The previous flow auto-created with the default name and produced ugly
-  // permanent slugs (new-project, new-project-1, …).
+  // Ask for the name before creation because it determines the permanent project slug.
   const [createProjectDialogOpen, setCreateProjectDialogOpen] = useState(false)
   const openAddProject = useCallback(() => {
     if (!activeWorkspace?.id) return
