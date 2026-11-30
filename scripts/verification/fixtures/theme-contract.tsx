@@ -19,6 +19,7 @@ import { Provider } from 'jotai'
 import { ModalProvider } from '@/context/ModalContext'
 import { AppShellProvider, type AppShellContextType } from '@/context/AppShellContext'
 import AppearanceSettingsPage from '@/pages/settings/AppearanceSettingsPage'
+import en from '../../../packages/shared/src/i18n/locales/en.json'
 import zh from '../../../packages/shared/src/i18n/locales/zh-Hans.json'
 import { EscapeInterruptProvider } from '@/context/EscapeInterruptContext'
 import { InlineExecution } from '../../../packages/ui/src/components/chat/InlineExecution'
@@ -35,7 +36,7 @@ const sheet = await (sheets[host as keyof typeof sheets] ?? sheets.electron)()
 const style = document.createElement('style'); style.textContent = sheet.default; document.head.append(style)
 const i18n = createInstance()
 await i18n.init({ lng: params.get('appearance') === 'true' ? 'zh-Hans' : 'en', keySeparator: false,
-  resources: { en: { translation: {} }, 'zh-Hans': { translation: zh } }, fallbackLng: false, interpolation: { escapeValue: false } })
+  resources: { en: { translation: en }, 'zh-Hans': { translation: zh } }, fallbackLng: false, interpolation: { escapeValue: false } })
 const listeners = new Set<(value: ThemePreferences) => void>()
 let preferences: ThemePreferences = { mode: 'light', colorTheme: 'default', font: 'theme' }
 const definitions: Record<string, ThemeFile> = { ...BUILTIN_THEMES }

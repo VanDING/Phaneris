@@ -27,6 +27,7 @@ import type { StoredSession } from '@phaneris/core'
 import { ThemeDomainsContent } from './theme-domains-content'
 
 const params = new URLSearchParams(location.search)
+const selectOptions = [{ value: 'first', label: '第一项' }, { value: 'second', label: '第二项' }]
 const host = params.get('css')?.split('/').at(-1)?.replace('.css', '') ?? 'electron'
 const sheets = {
   electron: () => import('./theme-roles-css/electron.css?inline'),
@@ -72,8 +73,8 @@ function Roles() {
         <Input data-testid="invalid" aria-label="无效输入" aria-invalid="true" placeholder="请输入有效值" className="w-44" />
         <Dialog><DialogTrigger asChild><Button data-testid="dialog">打开对话框</Button></DialogTrigger>
           <DialogContent><DialogTitle>主题对话框</DialogTitle>
-            <Select defaultValue="first"><SelectTrigger data-testid="nested-select" aria-label="嵌套选项"><SelectValue /></SelectTrigger><SelectContent>
-              <SelectItem value="first">第一项</SelectItem><SelectItem value="second">第二项</SelectItem>
+            <Select items={selectOptions} defaultValue="first"><SelectTrigger data-testid="nested-select" aria-label="嵌套选项"><SelectValue /></SelectTrigger><SelectContent>
+              {selectOptions.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
             </SelectContent></Select>
             <Popover><PopoverTrigger asChild><Button data-testid="nested-popover">打开浮层</Button></PopoverTrigger><PopoverContent>
               <Button data-testid="popover-action">浮层操作</Button></PopoverContent></Popover>

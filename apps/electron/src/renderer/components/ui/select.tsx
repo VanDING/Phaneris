@@ -23,7 +23,7 @@ function SelectTrigger({
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        "craft-control craft-field-input flex h-control-lg w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border shadow-xs px-3 py-2 text-body placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 select-none data-popup-open:ring-1 data-popup-open:ring-foreground/30",
+        "craft-control craft-field-input flex h-control-lg w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border not-focus-visible:shadow-xs px-3 py-2 text-body placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 select-none data-popup-open:ring-1 data-popup-open:ring-foreground/30",
         className
       )}
       {...props}

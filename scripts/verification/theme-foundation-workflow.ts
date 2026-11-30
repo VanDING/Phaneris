@@ -168,8 +168,7 @@ await verificationWorkflow('theme-foundation', async run => {
             const after = await page.getByRole('listbox').evaluate(element => getComputedStyle(element).color)
             assert.notEqual(before, after, 'Open portal follows the mode')
             await page.keyboard.press('ArrowDown')
-            // Radix schedules arrow-key focus with setTimeout. Enter must follow
-            // that real focus move, otherwise it can select the previous item.
+            // Confirm the second option has keyboard focus before selecting it.
             await waitForBrowserCondition(page, () => document.activeElement?.getAttribute('role') === 'option'
               && document.activeElement.textContent === '第二项')
             await page.keyboard.press('Enter')

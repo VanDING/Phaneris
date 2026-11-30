@@ -7,6 +7,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 import { DEFAULT_THEME_FILE, themeToCSS, type ThemeDepth } from '@config/theme'
 
 const params = new URLSearchParams(location.search)
+const selectOptions = [{ value: 'one', label: '第一项' }, { value: 'two', label: '第二项' }]
 const host = params.get('host') ?? 'electron'
 const sheets = {
   ui: () => import('./theme-foundation-css/ui.css?inline'),
@@ -54,9 +55,9 @@ function Surface() {
       <div data-testid="field" className="craft-field-surface">
         <Input data-testid="wrapped" aria-label="包装输入" placeholder="包装输入" className="w-48" />
       </div>
-      <Select defaultValue="one">
+      <Select items={selectOptions} defaultValue="one">
         <SelectTrigger data-testid="select" aria-label="选项" className="w-48"><SelectValue /></SelectTrigger>
-        <SelectContent><SelectItem value="one">第一项</SelectItem><SelectItem value="two">第二项</SelectItem></SelectContent>
+        <SelectContent>{selectOptions.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
       </Select>
     </div>
     <div data-testid="clip" className="mt-6 overflow-hidden rounded-md">
