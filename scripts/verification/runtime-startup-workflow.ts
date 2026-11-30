@@ -31,7 +31,13 @@ await verificationWorkflow('runtime-startup', async evidence => {
       assert(runtime.queries.events(workspace, { sessionId: 'retained' }).some(event => event.type === 'user_message_committed'))
       assert.equal(runtime.queries.unsettledTools(workspace).length, 1)
       await assert.rejects(runtime.effects.prepareTool(workspace, { sessionId: 'retained', runOperationId: 'retained-run',
-        providerToolCallId: 'repeat', toolName: 'Write', args: { path: 'unknown.txt' } }), /unconfirmed outcome/)
+        providerToolCallId: 'repeat', toolName: 'Write', args: { path: 'unknown.txt' } }), { message: /^run_closed:/ })
+      const retryRun = `retry-${state}`
+      runtime.commands.acceptRun({ workspaceRootPath: workspace, sessionId: 'retained', operationId: retryRun,
+        turnId: retryRun, userMessageId: retryRun, userMessage: 'inspect the previous write' })
+      await assert.rejects(runtime.effects.prepareTool(workspace, { sessionId: 'retained', runOperationId: retryRun,
+        providerToolCallId: 'repeat', toolName: 'Write', args: { path: 'unknown.txt' } }), { message: /^effect_outcome_unknown:/ })
+      runtime.commands.completeRun(workspace, retryRun, 'interrupted')
       scenes.push(`${state}:normal-open-retains-facts-and-replay-protection`)
       await new Promise(resolve => setTimeout(resolve, 1200))
       assert(!existsSync(join(workspace, 'runtime/backups')))

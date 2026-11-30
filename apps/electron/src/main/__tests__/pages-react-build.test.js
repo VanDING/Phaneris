@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { scaffoldPage } from '../../../resources/docs/pages-scaffold.mjs'
 
-// Real compiler integration, using installed repository dependencies; no network.
+// The offline fixture links root node_modules. Its Slot dependency mirrors
+// the independently installed Pages scaffold.
 describe('Pages React single-file build', () => {
   let temporary
   let project
