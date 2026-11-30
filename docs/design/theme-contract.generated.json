@@ -24,7 +24,7 @@
     ]
   },
   "selection": {
-    "product": "default-only",
+    "product": "builtins",
     "legacy": "Default; preserve mode and font",
     "userFiles": "preserved, not selectable"
   },

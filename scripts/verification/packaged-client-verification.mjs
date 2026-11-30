@@ -108,10 +108,8 @@ function verifyNoLegacyBridge(resourcesDir) {
 
 function verifyBundledThemes(resourcesDir) {
   const dir = join(resourcesDir, 'app', 'dist', 'resources', 'themes')
-  // The product ships one canonical theme since Default-only consolidation;
-  // legacy ids migrate to it at runtime (default-theme-refinement-workflow.ts D01).
-  const expected = ['default.json']
-  check('exactly the canonical Default theme is bundled', dir, () => {
+  const expected = readdirSync(join(ELECTRON_DIR, 'resources', 'themes')).filter(file => file.endsWith('.json')).sort()
+  check('all canonical theme resources are bundled', dir, () => {
     const files = readdirSync(dir).filter(file => file.endsWith('.json')).sort()
     assert(JSON.stringify(files) === JSON.stringify(expected), `unexpected bundled themes: ${files.join(', ')}`)
     for (const file of files) {

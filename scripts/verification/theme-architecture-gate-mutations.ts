@@ -108,7 +108,7 @@ const mutations: Mutation[] = [
     id: 'FA09', rule: 'theme-resource-parity', failureMode: 'The Default resource drifts from its canonical definition',
     file: 'apps/electron/resources/themes/default.json',
     apply: source => replaceOnce(source, '#7851A9', '#7951A9'),
-    command: themeTest, expect: 'fail', expectPattern: /bundles exactly the canonical Default/,
+    command: themeTest, expect: 'fail', expectPattern: /bundles every product preset with a matching resource/,
   },
   {
     id: 'FA12', rule: 'crlf-tolerance', failureMode: 'A CRLF checkout must not break the CSS block parsing',

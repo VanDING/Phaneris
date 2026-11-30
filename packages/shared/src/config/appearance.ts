@@ -16,7 +16,7 @@ import { mergeDecisionLayerSettings, normalizeDecisionLayerSettings, type Decisi
 
 import { normalizeImageGenerationSettings, type ImageGenerationSettings } from './image-generation.ts';
 
-import { BUILTIN_THEMES, DEFAULT_THEME_FILE, isBuiltinThemeId, normalizeBuiltinThemeId, DEFAULT_THEME_PREFERENCES, isValidUserThemeId, resolveTheme, type ThemeOverrides, type ThemeFile, type PresetTheme, type ThemePreferences, type ThemeSummary } from './theme.ts';
+import { BUILTIN_THEMES, DEFAULT_THEME_FILE, isBuiltinThemeId, normalizeBuiltinThemeId, resolveProductThemeId, DEFAULT_THEME_PREFERENCES, isValidUserThemeId, resolveTheme, type ThemeOverrides, type ThemeFile, type PresetTheme, type ThemePreferences, type ThemeSummary } from './theme.ts';
 import type { ThemeDiagnostic } from './theme-manifest.ts';
 
 import { type NetworkProxySettings } from './types.ts';
@@ -494,14 +494,11 @@ export function ensurePresetThemes(): void {
 }
 
 /**
- * List the single product theme. Never modify or expose user-owned theme files.
+ * List the shipping presets without reading the user theme directory.
  */
 export function loadPresetThemes(): ThemeSummary[] {
-  // Product selection is intentionally Default-only. User files remain owned
-  // by the user; internal tooling may still validate them through the engine.
-  return [{ id: 'default', name: DEFAULT_THEME_FILE.name,
-    description: DEFAULT_THEME_FILE.description, author: DEFAULT_THEME_FILE.author,
-    supportedModes: DEFAULT_THEME_FILE.supportedModes }];
+  return Object.entries(BUILTIN_THEMES).map(([id, { name, description, author, supportedModes }]) =>
+    ({ id, name, description, author, supportedModes }));
 }
 
 /**
@@ -630,14 +627,6 @@ export function resetPresetTheme(_id: string): boolean {
 // Color Theme Selection (stored in config)
 // ============================================
 
-/**
- * Get the currently selected color theme ID.
- * Returns 'default' if not set.
- */
-function normalizeThemeSelectionId(_value: unknown): string {
-  return 'default';
-}
-
 /** Load the authoritative app-level theme preferences from config.json. */
 export function getThemePreferences(): ThemePreferences {
   const config = loadStoredConfig();
@@ -646,7 +635,7 @@ export function getThemePreferences(): ThemePreferences {
     mode: config?.themeMode === 'light' || config?.themeMode === 'dark' || config?.themeMode === 'system'
       ? config.themeMode
       : DEFAULT_THEME_PREFERENCES.mode,
-    colorTheme: normalizeThemeSelectionId(config?.colorTheme ?? configuredDefault),
+    colorTheme: resolveProductThemeId(config?.colorTheme ?? configuredDefault),
     font: config?.themeFont === 'theme' || config?.themeFont === 'inter' || config?.themeFont === 'system'
       ? config.themeFont
       : DEFAULT_THEME_PREFERENCES.font,
@@ -659,7 +648,7 @@ export function setThemePreferences(preferences: ThemePreferences): ThemePrefere
     mode: preferences.mode === 'light' || preferences.mode === 'dark' || preferences.mode === 'system'
       ? preferences.mode
       : DEFAULT_THEME_PREFERENCES.mode,
-    colorTheme: normalizeThemeSelectionId(preferences.colorTheme),
+    colorTheme: resolveProductThemeId(preferences.colorTheme),
     font: preferences.font === 'theme' || preferences.font === 'inter' || preferences.font === 'system'
       ? preferences.font
       : DEFAULT_THEME_PREFERENCES.font,

@@ -84,8 +84,7 @@ const POLICIES: Record<CliDomainNamespace, CliDomainPolicy> = {
     quickExamples: [
       'phaneris theme get',
       'phaneris theme list-presets',
-      'phaneris theme set-color-theme nord',
-      'phaneris theme set-workspace-color-theme default',
+      'phaneris theme set-color-theme default',
     ],
     bashGuardPaths: ['config.json'],
   },

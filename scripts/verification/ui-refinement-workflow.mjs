@@ -1,6 +1,6 @@
 /** Real browser visual checks. Run with a renderer dev server; writes JSON + PNGs. */
 import assert from 'node:assert/strict'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
@@ -11,7 +11,7 @@ const out = resolve(root, 'docs/verification/results/ui-refinement')
 await mkdir(out, { recursive: true })
 const browser = await chromium.launch({ headless: true, channel: process.env.PHANERIS_VERIFY_BROWSER_CHANNEL ?? 'msedge' })
 const report = { date: new Date().toISOString(), browser: browser.version(), checks: [], screenshots: [] }
-const themes = ['default', 'geek', 'cyberpunk-2077', 'ink']
+const { builtins } = JSON.parse(await readFile(resolve(root, 'docs/design/theme-contract.generated.json'), 'utf8'))
 const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } })
 await page.addInitScript(() => {
   localStorage.setItem('playground-selected-component', 'gantt-view')
@@ -31,18 +31,17 @@ async function check(name, run) {
 try {
   await page.goto(`${base}/playground.html`, { waitUntil: 'domcontentloaded', timeout: 120_000 })
   await page.locator('.phaneris-gantt .pg-bar').first().waitFor({ timeout: 120_000 })
-  await check('four built-in themes are available through the renderer API', async () => {
+  await check('the built-in themes are available through the renderer API', async () => {
     const names = await page.evaluate(async () => (await window.electronAPI.loadPresetThemes()).map(t => t.name))
-    assert.deepEqual(names, ['Default', 'Geek', 'Cyberpunk 2077', 'Ink'])
+    assert.deepEqual(names, builtins.map(theme => theme.name))
     return names
   })
-  for (const id of themes) {
-    for (const mode of (id === 'geek' || id === 'cyberpunk-2077' ? ['dark'] : ['light', 'dark'])) {
+  for (const { id, name, supportedModes } of builtins) {
+    for (const mode of supportedModes) {
       await check(`${id}/${mode}: quiet grid and visible progress`, async () => {
         // Switch using the actual control and ThemeProvider, including partial
         // theme inheritance, supported-mode resolution and the IPC loader.
         await page.locator('header [role="combobox"]').click()
-        const name = { default: 'Default', geek: 'Geek', 'cyberpunk-2077': 'Cyberpunk 2077', ink: 'Ink' }[id]
         await page.getByRole('option', { name, exact: true }).click()
         await page.getByRole('button', { name: mode === 'dark' ? 'Dark' : 'Light', exact: true }).click()
         await page.waitForFunction(({ id, mode }) => document.documentElement.dataset.themeStatus === 'ready'

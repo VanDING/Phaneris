@@ -1,7 +1,7 @@
 # 主题生成提示词（Theme Authoring Prompt）
 
 - 适用引擎：Phaneris / Craft（`packages/shared/src/config/theme.ts`、`schemas.ts`、`appearance.ts` 与 `packages/ui/src/lib/theme-compiler.ts`）
-- 当前字段、四套内置主题、实际 Shiki registry 和验证责任以[生成契约](../design/theme-contract.generated.md)为准；本提示词不替代浏览器计算值、opaque 与图片解码验收。
+- 当前字段、内置主题清单、实际 Shiki registry 和验证责任以[生成契约](../design/theme-contract.generated.md)为准。
 - 用途：把下面代码块里的内容**原样**作为提示词发给一个新 AI，它即可产出能通过严格校验、且视觉正确的主题 JSON 文件
 - 状态：本文所有约束均从源码逐条核对，非推测
 
@@ -43,7 +43,7 @@
 2. ID 必须匹配：`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`
    —— 即首字符必须是字母或数字，其余只允许字母、数字、`.`、`_`、`-`。
    **绝对不允许空格、中文、其他符号。**
-3. `default` 是**保留 ID**（大小写不敏感），禁止使用。
+3. 生成契约列出的全部内置主题 ID 均为保留名称，按大小写不敏感匹配。
 4. ❌ `Electric Purple.json`、`我的主题.json`、`Dracula 2.json`、`-nord.json`
    ✅ `electric-purple.json`、`dracula-2.json`、`nord.json`、`tokyo_night.json`
 5. `name` 字段（界面显示名）**不受**上述限制，可以含空格、中文、大写，例如 `"name": "Electric Purple"`。
@@ -300,7 +300,7 @@ dark（44 个）：
 
 # 九、交付前自检清单（逐条核对后再输出）
 
-- [ ] 文件名符合 `^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`，且不是 `default`
+- [ ] 文件名符合 `^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`，且与内置主题 ID 无冲突
 - [ ] 顶层与 `dark` 内**没有任何未知键**（严格模式）
 - [ ] `dark` 内没有 `name`/`description`/`supportedModes`/`shikiTheme`/`mode`/`dark` 等元数据键
 - [ ] 所有枚举值都在允许列表内
@@ -330,7 +330,7 @@ dark（44 个）：
 
 | 提示词中的约束 | 源码位置 |
 |---|---|
-| ID 正则、`default` 保留 | `packages/shared/src/config/theme.ts:45-50` |
+| ID 正则、内置名称保留 | `packages/shared/src/config/theme.ts` 的 `isValidUserThemeId` |
 | 严格模式、未知键拒绝 | `packages/shared/src/config/schemas.ts` 的 `PresetThemeSchema` / `ThemeOverridesSchema` |
 | CSS 值禁止 `;` `{}` | `schemas.ts` 的 CSS 值结构约束；合法性另由浏览器 compiler 检查 |
 | 数值范围 | `theme-manifest.ts` 的目标属性与范围，`theme-compiler.ts` 检查计算值 |

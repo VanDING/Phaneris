@@ -13,9 +13,9 @@ await verificationWorkflow('default-theme-refinement', async run => {
     try { await action(); checks.push({ id, passed: true }); console.log(`PASS ${id}`) }
     catch (error) { checks.push({ id, passed: false, error: String(error) }); console.log(`FAIL ${id}: ${error}`) }
   }
-  await check('D01-default-only-bundled', () => {
-    assert.deepEqual(Object.keys(BUILTIN_THEMES), ['default'])
-    assert.deepEqual(readdirSync(join(root, 'apps/electron/resources/themes')).filter(name => name.endsWith('.json')), ['default.json'])
+  await check('D01-product-themes-bundled', () => {
+    assert.deepEqual(readdirSync(join(root, 'apps/electron/resources/themes')).filter(name => name.endsWith('.json')).sort(),
+      Object.keys(BUILTIN_THEMES).map(id => id + '.json').sort())
   })
   await check('D02-legacy-storage', async () => {
     const configDir = join(run.directory, 'isolated-config'); mkdirSync(join(configDir, 'themes'), { recursive: true })
@@ -29,12 +29,19 @@ await verificationWorkflow('default-theme-refinement', async run => {
       for(const id of ['geek','cyberpunk-2077','ink','owned','default']) {
         assert.deepEqual(setThemePreferences({mode:'dark',colorTheme:id,font:'inter'}),{mode:'dark',colorTheme:'default',font:'inter'});
       }
-      assert.deepEqual(loadPresetThemes().map(t=>t.id),['default']);
+      const ids = ${JSON.stringify(Object.keys(BUILTIN_THEMES))};
+      assert.deepEqual(loadPresetThemes().map(t=>t.id), ids);
+      for (const colorTheme of ids) {
+        const preferences = {mode:'dark',colorTheme,font:'system'};
+        assert.deepEqual(setThemePreferences(preferences), preferences);
+        assert.deepEqual(getThemePreferences(), preferences);
+        assert.equal(JSON.parse(readFileSync(join(process.env.PHANERIS_CONFIG_DIR, 'config.json'))).colorTheme, colorTheme);
+      }
       const ws=join(process.env.PHANERIS_CONFIG_DIR,'workspace'); mkdirSync(ws,{recursive:true});
       const data={id:'fixture',name:'Legacy',defaults:{colorTheme:'owned'}}; writeFileSync(join(ws,'config.json'),JSON.stringify(data));
       assert.equal(getWorkspaceColorTheme(ws),undefined); assert.equal(JSON.parse(readFileSync(join(ws,'config.json'),'utf8')).defaults.colorTheme,'owned');
       assert.equal(JSON.parse(readFileSync(join(process.env.PHANERIS_CONFIG_DIR,'themes/owned.json'),'utf8')).name,'Owned');
-      console.log('Default-only migration, mode/font preservation, workspace inheritance, user ownership verified');`
+      console.log('Built-in selection, legacy fallback, mode/font preservation, workspace inheritance and user ownership verified');`
     const child = Bun.spawn([process.execPath, '-e', source], { cwd: root, env: { ...process.env, PHANERIS_CONFIG_DIR: configDir }, stdout: 'pipe', stderr: 'pipe' })
     const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
     samples.push({ storage: stdout, stderr }); assert.equal(code, 0, stderr)
@@ -101,12 +108,18 @@ await verificationWorkflow('default-theme-refinement', async run => {
       }, DEFAULT_THEME_FILE)
       samples.push({ hoverContrasts: ratios }); assert(ratios.every(sample => sample.ratio >= 4.5), JSON.stringify(ratios.filter(sample => sample.ratio < 4.5)))
     })
-    await check('D06-appearance-no-theme-switcher', async () => {
+    await check('D06-appearance-default-theme', async () => {
       await page.goto(`${server.url}?css=electron.css&appearance=true`, { waitUntil: 'networkidle', timeout: 120_000 })
       await page.getByText('Default', { exact: true }).waitFor()
-      assert.equal(await page.getByRole('button', { name: 'Default', exact: true }).count(), 0)
+      assert.equal(await page.getByRole('combobox', { name: '颜色主题' }).count(), 0)
+      for (const mode of ['light', 'dark'] as const) {
+        await page.getByRole('radio', { name: mode === 'light' ? '浅色' : '深色', exact: true }).click()
+        await page.waitForFunction(mode => document.documentElement.dataset.themeStatus === 'ready'
+          && document.documentElement.classList.contains(mode), mode)
+        assert.equal((await page.evaluate(() => window.electronAPI.getThemePreferences())).colorTheme, 'default')
+        await page.screenshot({ path: join(run.directory, `appearance-default-${mode}.png`) })
+      }
       assert.equal(await page.getByText('工作区主题', { exact: true }).count(), 0)
-      await page.screenshot({ path: join(run.directory, 'appearance-light.png') })
     })
     await check('D07-no-page-errors', () => assert.deepEqual(errors, []))
     await check('D09-status-actions-keyboard-and-touch', async () => {
@@ -119,7 +132,7 @@ await verificationWorkflow('default-theme-refinement', async run => {
         for (const mode of ['light', 'dark'] as const) {
           await actions.evaluate(mode => window.themeContract.choose('default', mode), mode)
           await actions.waitForFunction(mode => JSON.parse(document.querySelector('[data-testid="state"]')!.textContent!).mode === mode, mode)
-          for (const [surface, name] of [['inline-success', 'common.done'], ['inline-error', 'common.retry']]) {
+          for (const [surface, name] of [['inline-success', 'Done'], ['inline-error', 'Retry']]) {
             const button = actions.getByTestId(surface!).getByRole('button', { name, exact: true })
             const rect = await button.boundingBox(); assert(rect && rect.width >= 43.9 && rect.height >= 43.9)
             await button.focus(); await actions.keyboard.press('Enter')

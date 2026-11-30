@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { BUILTIN_THEMES } from '../theme';
 
 const STORAGE_MODULE = pathToFileURL(join(import.meta.dir, '..', 'storage.ts')).href;
 const temporaryDirectories: string[] = [];
@@ -46,7 +47,7 @@ afterEach(() => {
 });
 
 describe('user theme storage', () => {
-  test('lists built-ins and confined valid user themes while keeping Twilight immutable', () => {
+  test('lists built-ins and confines lookups of user theme files', () => {
     const configDir = makeConfigDir();
     const themesDir = join(configDir, 'themes');
     writeFileSync(join(themesDir, 'alpha.json'), validTheme('Alpha'));
@@ -89,7 +90,7 @@ describe('user theme storage', () => {
       validIds: boolean[];
     };
 
-    expect(result.ids).toEqual(['default']);
+    expect(result.ids).toEqual(Object.keys(BUILTIN_THEMES));
     expect(result.builtinName).toBe('Default');
     expect(result.builtinPath).toBe('builtin:default');
     expect(result.traversal).toBeNull();
@@ -110,9 +111,9 @@ describe('user theme storage', () => {
         files: readdirSync(${JSON.stringify(join(configDir, 'themes'))}),
       }));
     `) as { themes: { id: string; name: string; path: string }[]; alias: string; selection: string; files: string[] };
-    expect(result.themes).toEqual([
-      { id: 'default', name: 'Default', path: 'builtin:default' },
-    ]);
+    expect(result.themes).toEqual(Object.entries(BUILTIN_THEMES).map(([id, { name }]) => ({
+      id, name, path: `builtin:${id}`,
+    })));
     expect(result.alias).toBe('Default');
     expect(result.selection).toBe('default');
     expect(result.files).toEqual([]);
@@ -127,7 +128,7 @@ describe('user theme storage', () => {
       initializeThemeStorage();
       console.log(JSON.stringify({ ids: loadPresetThemes().map(t => t.id), geek: loadPresetTheme('geek')?.theme.name }));
     `) as { ids: string[]; geek: string };
-    expect(result.ids).toEqual(['default']);
+    expect(result.ids).toEqual(Object.keys(BUILTIN_THEMES));
     expect(result.geek).toBe('Default');
     for (const id of collisions) expect(readFileSync(join(configDir, 'themes', `${id}.json`), 'utf8')).toBe(validTheme(`User ${id}`));
   });

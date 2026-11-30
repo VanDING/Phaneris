@@ -11,9 +11,11 @@ import React, {
 } from 'react'
 import * as storage from '@/lib/local-storage'
 import {
+  BUILTIN_THEMES,
   DEFAULT_SHIKI_THEME,
   DEFAULT_THEME_FILE,
   getShikiTheme,
+  resolveProductThemeId,
   resolveTheme,
   resolveThemeMode,
   themeToCSS,
@@ -138,8 +140,7 @@ function loadStoredTheme(): StartupThemeCache | null {
   const cached = storage.get<StoredThemeCacheInput | null>(storage.KEYS.theme, null)
   if (!cached || !isThemeMode(cached.mode)) return null
 
-  const colorTheme = 'default'
-
+  const colorTheme = resolveProductThemeId(cached.colorTheme)
 
   if (cached.version === 3 && isFontFamily(cached.font)) {
     return {
@@ -348,8 +349,8 @@ export function ThemeProvider({
     persistPreferences({ mode: nextMode })
   }, [persistPreferences])
 
-  const setColorTheme = useCallback((_nextTheme: string) => {
-    persistPreferences({ colorTheme: 'default' })
+  const setColorTheme = useCallback((nextTheme: string) => {
+    persistPreferences({ colorTheme: resolveProductThemeId(nextTheme) })
   }, [persistPreferences])
 
   const setFont = useCallback((nextFont: FontFamily) => {
@@ -450,7 +451,8 @@ export function ThemeProvider({
     }
 
     const loadPresetTheme = window.electronAPI?.loadPresetTheme
-    if (!loadPresetTheme && requestedId !== 'default') {
+    const builtin = Object.hasOwn(BUILTIN_THEMES, requestedId) ? BUILTIN_THEMES[requestedId] : undefined
+    if (!loadPresetTheme && !builtin) {
       failToDefault(`Theme loader is unavailable for "${requestedId}".`)
       return () => {
         cancelled = true
@@ -458,8 +460,8 @@ export function ThemeProvider({
       }
     }
 
-    const load: Promise<PresetTheme | null> = requestedId === 'default'
-      ? Promise.resolve({ id: 'default', path: 'builtin:default', theme: DEFAULT_THEME_FILE })
+    const load: Promise<PresetTheme | null> = builtin
+      ? Promise.resolve({ id: requestedId, path: `builtin:${requestedId}`, theme: builtin })
       : loadPresetTheme!(requestedId)
     void load.then(async (preset) => {
       if (cancelled || generation !== themeRequestGeneration.current) return

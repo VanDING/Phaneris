@@ -7,6 +7,7 @@
  */
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { BUILTIN_THEMES } from '../../../packages/shared/src/config/theme';
 
 const DIST = join(import.meta.dir, '..', 'dist');
 
@@ -24,7 +25,7 @@ const required = [
   'resources/pi-agent-server/worker.js',
   'resources/pi-agent-server/node_modules/quickjs-wasi/quickjs.wasm',
   'resources/pi-agent-server/node_modules/quickjs-wasi/package.json',
-  'resources/themes/default.json',
+  ...Object.keys(BUILTIN_THEMES).map(id => `resources/themes/${id}.json`),
   'resources/docs',
 ];
 

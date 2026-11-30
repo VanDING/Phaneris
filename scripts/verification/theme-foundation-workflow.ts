@@ -9,6 +9,7 @@ import { verificationWorkflow } from './verification-artifacts'
 import { gotoWithRetry, launchWorkflowBrowser, waitForBrowserCondition } from './workflow-browser'
 import { startProcess, testSecret, type RunningProcess } from './fixtures/governance-process-support'
 import { RPC_CHANNELS } from '../../packages/shared/src/protocol/channels'
+import { BUILTIN_THEMES } from '../../packages/shared/src/config/theme'
 
 declare global { interface Window { themeWatchEvents: { themeId: string }[] } }
 
@@ -400,7 +401,7 @@ await verificationWorkflow('theme-foundation', async run => {
       await button.focus(); await retry.keyboard.press('Tab'); await retry.keyboard.press('Shift+Tab'); visibleFocus(await focus(retry, 'button:focus'))
       await retry.keyboard.press('Enter'); await ready(retry); await applied(retry, 'default', 'light', 'system'); await retry.close()
     })
-    // Legacy files remain user-owned and cannot activate a second product theme.
+    // Legacy files remain user-owned and cannot activate a custom theme.
     const themesDir = join(config, 'themes'), livePath = join(themesDir, 'watcher-theme.json')
     mkdirSync(themesDir, { recursive: true })
     const definition = JSON.stringify({ name: 'Watcher theme', accent: '#5438bb', background: '#fffafa' })
@@ -409,7 +410,7 @@ await verificationWorkflow('theme-foundation', async run => {
       await second.evaluate(() => window.electronAPI.setThemePreferences({ mode: 'light', colorTheme: 'watcher-theme', font: 'system' }))
       await applied(first, 'default', 'light', 'system'); await applied(second, 'default', 'light', 'system')
       assert.equal(readFileSync(livePath, 'utf8'), definition)
-      assert.deepEqual((await first.evaluate(() => window.electronAPI.loadPresetThemes())).map(theme => theme.id), ['default'])
+      assert.deepEqual((await first.evaluate(() => window.electronAPI.loadPresetThemes())).map(theme => theme.id), Object.keys(BUILTIN_THEMES))
     })
     await check('TC10-invalid-user-file-does-not-disrupt', async () => {
       writeFileSync(livePath, '{"name":')

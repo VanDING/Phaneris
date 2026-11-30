@@ -24,38 +24,23 @@
   align-items: center;
   transform: translateX(-50%);
 }
-.resident-entry, .resident-peek {
-  --resident-base: #FAF7FD;
-  --resident-ink: #24172F;
-  --resident-dim: #594568;
-  --resident-pixel-0: #FCFAFE;
-  --resident-pixel-1: #F3EEF9;
-  --resident-pixel-2: #E3D7F0;
-  --resident-pixel-3: #B597DD;
-  --resident-pixel-4: #7B55AE;
-  --resident-pixel-5: #4E2C7B;
-  --resident-edge: rgb(120 81 169 / 18%);
-  --resident-highlight: rgb(255 255 255 / 70%);
-  --resident-contact: rgb(33 20 50 / 10%);
-  --resident-ambient: rgb(33 20 50 / 34%);
-  --resident-far-shadow: rgb(120 81 169 / 22%);
-  --resident-rest-shadow: inset 0 0 0 1px var(--resident-edge), 0 2px 4px rgb(33 20 50 / 8%), 0 12px 26px -18px rgb(33 20 50 / 28%);
-  --resident-lift-shadow: inset 0 0 0 1px var(--resident-edge), inset 0 1px 0 var(--resident-highlight), 0 4px 8px var(--resident-contact), 0 20px 34px -16px var(--resident-ambient), 0 34px 54px -28px var(--resident-far-shadow);
+/* A quiet surface behind the labels, with the theme's full accent in the pixel field. */
+.resident-entry {
+  --resident-base: color-mix(in srgb, var(--popover-solid) 96%, var(--accent));
+  --resident-edge: color-mix(in srgb, var(--border) 76%, var(--accent));
+  --resident-pixel-0: var(--popover-solid);
+  --resident-pixel-1: color-mix(in srgb, var(--accent) 8%, var(--popover-solid));
+  --resident-pixel-2: color-mix(in srgb, var(--accent) 20%, var(--popover-solid));
+  --resident-pixel-3: color-mix(in srgb, var(--accent) 56%, var(--popover-solid));
+  --resident-pixel-4: var(--accent);
+  --resident-pixel-5: color-mix(in srgb, var(--accent) 75%, var(--foreground));
 }
-[data-resident-mode="dark"] {
-  --resident-base: #15101E;
-  --resident-ink: #F6F0FC;
-  --resident-dim: #DED0EF;
-  --resident-pixel-0: #B194DF;
-  --resident-pixel-1: #7851A9;
-  --resident-pixel-2: #E6D9FF;
-  --resident-pixel-3: #4E2C7B;
-  --resident-edge: rgb(220 203 247 / 30%);
-  --resident-highlight: rgb(255 255 255 / 12%);
-  --resident-contact: rgb(0 0 0 / 32%);
-  --resident-ambient: rgb(0 0 0 / 68%);
-  --resident-far-shadow: rgb(120 81 169 / 30%);
-  --resident-rest-shadow: inset 0 0 0 1px rgb(225 213 249 / 18%), 0 2px 4px rgb(0 0 0 / 26%), 0 16px 32px -18px rgb(0 0 0 / 55%);
+.resident-entry[data-resident-mode="dark"] {
+  --resident-base: color-mix(in srgb, var(--background) 94%, var(--accent));
+  --resident-pixel-0: var(--accent);
+  --resident-pixel-1: color-mix(in srgb, var(--accent) 65%, var(--background));
+  --resident-pixel-2: color-mix(in srgb, var(--accent) 60%, var(--foreground));
+  --resident-pixel-3: color-mix(in srgb, var(--accent) 35%, var(--background));
 }
 .resident-island {
   --z-resident-pixels: -2;
@@ -73,9 +58,9 @@
   overflow: hidden;
   border: 0;
   border-radius: var(--shape-lg);
-  color: var(--resident-ink);
+  color: var(--foreground);
   background: var(--resident-base);
-  box-shadow: var(--resident-rest-shadow);
+  box-shadow: var(--shadow-minimal);
   cursor: pointer;
   text-align: left;
   touch-action: manipulation;
@@ -89,17 +74,17 @@
 }
 .resident-island::after { box-shadow: inset 0 0 0 1px var(--resident-edge); }
 .resident-pixels { position: absolute; z-index: var(--z-resident-pixels); left: 50%; top: 50%; width: 360px; height: 40px; transform: translate(-50%, -50%); pointer-events: none; image-rendering: pixelated; }
-.resident-entry[data-peeking="true"] .resident-island, .resident-island:focus-visible { box-shadow: var(--resident-lift-shadow); }
-.resident-island:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.resident-entry[data-peeking="true"] .resident-island, .resident-island:focus-visible { box-shadow: var(--shadow-middle); }
+.resident-island:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .resident-island[aria-disabled="true"] { cursor: default; }
 .resident-island[aria-busy="true"] { cursor: progress; }
 .resident-island-copy { min-width: 0; flex: 1; display: flex; align-items: center; gap: 10px; }
 .resident-island-name { display: flex; align-items: center; gap: 6px; line-height: 1.25; }
 .resident-online { width: 4px; height: 4px; background: var(--accent); border-radius: 50%; flex: none; }
-.resident-island-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--resident-dim); line-height: 1.35; }
-.resident-island-pending { flex: none; display: flex; align-items: center; gap: 5px; color: var(--resident-dim); }
+.resident-island-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--foreground-dimmed); line-height: 1.35; }
+.resident-island-pending { flex: none; display: flex; align-items: center; gap: 5px; color: var(--foreground-dimmed); }
 .resident-island-pending[data-pending="true"] { color: var(--info-text); }
-.resident-chevron { flex: none; color: var(--resident-dim); transition: transform 180ms cubic-bezier(.16, 1, .3, 1); }
+.resident-chevron { flex: none; color: var(--foreground-dimmed); transition: transform 180ms cubic-bezier(.16, 1, .3, 1); }
 .resident-entry[data-peeking="true"] .resident-chevron { transform: rotate(180deg); }
 
 /* Radix supplies the portal, collisions, dismissal and keyboard traversal. */

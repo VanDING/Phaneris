@@ -338,23 +338,16 @@ phaneris theme validate --preset nord
 phaneris theme list-presets
 
 # Inspect a specific preset
-phaneris theme get-preset dracula
+phaneris theme get-preset default
 
 # Set app default preset
-phaneris theme set-color-theme nord
-
-# Set workspace override
-phaneris theme set-workspace-color-theme dracula
-
-# Clear workspace override (inherit app default)
-phaneris theme set-workspace-color-theme default
+phaneris theme set-color-theme default
 ```
 
 ### Notes
-- `default` is the only built-in theme and its ID is reserved.
-- All other themes are user-owned JSON files in `~/.phaneris/themes/`.
-- `set-color-theme` and `set-workspace-color-theme` require an existing user theme ID (`default` is always valid).
-- Workspace override is stored in `workspace/config.json` under `defaults.colorTheme`.
+- `list-presets` lists the selectable built-ins. Use one of their IDs with `set-color-theme`.
+- Workspaces inherit the application theme. Unrecognized selections resolve to `default`.
+- Theme JSON files in `~/.phaneris/themes/` remain user-owned.
 - The deprecated `~/.phaneris/theme.json` override is migrated once and is not part of runtime resolution.
 <!-- cli:theme:end -->
 

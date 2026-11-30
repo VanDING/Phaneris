@@ -18,8 +18,14 @@ export function ResidentPixelField({ isDark, lifted }: { isDark: boolean; lifted
     const context = canvas?.getContext('2d')
     if (!canvas || !context) return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const style = getComputedStyle(canvas)
-    const palette = Array.from({ length: isDark ? 4 : 6 }, (_, index) => style.getPropertyValue(`--resident-pixel-${index}`).trim())
+    const readPalette = () => {
+      const style = getComputedStyle(canvas)
+      return Array.from({ length: isDark ? 4 : 6 }, (_, index) => {
+        context.fillStyle = style.getPropertyValue(`--resident-pixel-${index}`).trim()
+        return context.fillStyle
+      })
+    }
+    let palette = readPalette()
     let frame = 0
     let visible = false
     let last = 0
@@ -47,6 +53,10 @@ export function ResidentPixelField({ isDark, lifted }: { isDark: boolean; lifted
       }
       context.globalAlpha = 1
     }
+    const onThemeChange = () => {
+      palette = readPalette()
+      draw(reduced.matches ? 0.6 : elapsed)
+    }
     const resize = () => {
       const dpr = Math.min(2, window.devicePixelRatio || 1)
       canvas.width = Math.round(360 * dpr)
@@ -71,6 +81,7 @@ export function ResidentPixelField({ isDark, lifted }: { isDark: boolean; lifted
     }
     const observer = new IntersectionObserver(([entry]) => { visible = entry!.isIntersecting; sync() })
     observer.observe(canvas)
+    window.addEventListener('craft-theme-change', onThemeChange)
     window.addEventListener('resize', sync)
     document.addEventListener('visibilitychange', sync)
     reduced.addEventListener('change', sync)
@@ -78,6 +89,7 @@ export function ResidentPixelField({ isDark, lifted }: { isDark: boolean; lifted
     return () => {
       cancelAnimationFrame(frame)
       observer.disconnect()
+      window.removeEventListener('craft-theme-change', onThemeChange)
       window.removeEventListener('resize', sync)
       document.removeEventListener('visibilitychange', sync)
       reduced.removeEventListener('change', sync)

@@ -45,7 +45,9 @@ import { setProjectColorTreatment, useProjectColorTreatment } from '@/hooks/useP
 import { PROJECT_COLOR_PALETTE, type ProjectColorTreatment } from '@/utils/project-colors'
 import { Info_DataTable, SortableHeader } from '@/components/info/Info_DataTable'
 import { Info_Badge } from '@/components/info/Info_Badge'
-import { DEFAULT_THEME_FILE } from '@config/theme'
+import { BUILTIN_THEMES } from '@config/theme'
+
+const themeOptions = Object.entries(BUILTIN_THEMES).map(([value, theme]) => ({ value, label: theme.name }))
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -114,6 +116,8 @@ export default function AppearanceSettingsPage() {
   const {
     mode,
     setMode,
+    colorTheme,
+    setColorTheme,
     font,
     setFont,
     themeLoadError,
@@ -250,9 +254,18 @@ export default function AppearanceSettingsPage() {
                       ]}
                     />
                   </SettingsRow>
-                  <SettingsRow label={t("settings.appearance.colorTheme")}>
-                    <span className="text-label text-text-secondary">{DEFAULT_THEME_FILE.name}</span>
-                  </SettingsRow>
+                  {themeOptions.length > 1 ? (
+                    <SettingsMenuSelectRow
+                      label={t("settings.appearance.colorTheme")}
+                      value={colorTheme}
+                      onValueChange={setColorTheme}
+                      options={themeOptions}
+                    />
+                  ) : (
+                    <SettingsRow label={t("settings.appearance.colorTheme")}>
+                      <span className="text-label text-text-secondary">{BUILTIN_THEMES.default!.name}</span>
+                    </SettingsRow>
+                  )}
                   <SettingsRow label={t("settings.appearance.font")}>
                     <SettingsSegmentedControl
                       aria-label={t("settings.appearance.font")}

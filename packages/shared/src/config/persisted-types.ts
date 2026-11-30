@@ -28,7 +28,7 @@ export interface StoredConfig {
   // Notifications
   notificationsEnabled?: boolean;  // Desktop notifications for task completion (default: true)
   // Appearance
-  colorTheme?: string;  // Legacy-compatible field; product reads/writes resolve to 'default'.
+  colorTheme?: string;  // Built-in preset ID; unrecognized historical selections resolve to Default.
   themeMode?: 'light' | 'dark' | 'system';
   themeFont?: 'theme' | 'inter' | 'system';
   /** Interface scale: multiplies control geometry and type, not reading width. */

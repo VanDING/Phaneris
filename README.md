@@ -82,7 +82,7 @@ Pi SDK 1.7.0 is pinned across the runtime. The historical [1.1.0 upgrade impleme
 
 ## Personal by design
 
-Profile and appearance are local product surfaces, not account requirements. The profile summarizes local activity without including message content, and keeps user-authored preferences separate from observed usage. The semantic theme engine controls color, surfaces, depth, borders, typography, icon weight, and density, with app-level defaults and per-workspace overrides.
+Profile and appearance are local product surfaces, not account requirements. The profile summarizes local activity without including message content, and keeps user-authored preferences separate from observed usage. The semantic theme engine controls color, surfaces, depth, borders, typography, icon weight, and density. The Default theme supports light and dark modes in Settings → Appearance. Workspaces inherit the app setting.
 
 <img src="docs/assets/readme/local-profile.png" alt="Local profile with a private activity summary, activity insights, and basic info" width="100%" />
 

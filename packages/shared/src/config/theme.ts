@@ -5,7 +5,7 @@
  * Light mode is default, with optional dark mode overrides.
  *
  * Theme sources:
- * - Product theme: Default (`default`), with light and dark variants.
+ * - Read-only product themes with light and dark variants.
  * - File/compiler types remain compatible for internal tools and future use.
  */
 
@@ -49,7 +49,7 @@ const USER_THEME_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 
 /** Whether a filename stem is a safe, non-reserved user theme ID. */
 export function isValidUserThemeId(id: string): boolean {
-  return id.toLowerCase() !== 'default' && USER_THEME_ID_PATTERN.test(id);
+  return !Object.hasOwn(BUILTIN_THEMES, id.toLowerCase()) && USER_THEME_ID_PATTERN.test(id);
 }
 
 /**
@@ -537,8 +537,8 @@ export const DEFAULT_THEME: ThemeOverrides = {
   // `--font-cjk` and splices them in, while a theme file has to spell them out
   // because this value is what the engine reports as the resolved typography.
   // The theme test compares the expanded forms, so the two may differ in
-  // formatting but never in resolved family order. Any theme that omits
-  // `fontSans` inherits this one; every built-in declares its own.
+  // formatting but never in resolved family order. Themes that omit
+  // `fontSans` inherit this stack.
   // The bundled faces ("Inter Variable", "JetBrains Mono Variable" and the
   // Han-capable "Noto Sans SC Variable", all from `@fontsource-variable/*`) are
   // served from the app bundle — no font CDN. See that file for why the system
@@ -584,6 +584,11 @@ export const DEFAULT_THEME: ThemeOverrides = {
 /** Static, fallback and compiled Default use the same measured color policy. */
 export function defaultSemanticColors(isDark: boolean) {
   const colors = isDark ? { ...DEFAULT_THEME, ...DEFAULT_THEME.dark } : DEFAULT_THEME;
+  return semanticColorsFromHex(colors);
+}
+
+/** Shipped palettes use opaque hex. Browser compilation resolves arbitrary CSS first. */
+export function semanticColorsFromHex(colors: ThemeColors & SurfaceColors) {
   return deriveThemeSemanticColors({
     foreground: themeHexColor(colors.foreground!), background: themeHexColor(colors.background!),
     surfaces: [colors.background, colors.paper, colors.muted, colors.card, colors.input, colors.popoverSolid, colors.secondary, colors.userMessageBubble].map(value => themeHexColor(value!)),
@@ -660,7 +665,12 @@ export const BUILTIN_THEMES: Readonly<Record<string, ThemeFile>> = {
   default: DEFAULT_THEME_FILE,
 };
 
-/** Compatibility alias for the user-designed Twilight theme's original filename. */
+/** Only shipped presets are selectable in product preferences and startup caches. */
+export function resolveProductThemeId(value: unknown): string {
+  return typeof value === 'string' && Object.hasOwn(BUILTIN_THEMES, value) ? value : 'default';
+}
+
+/** Retired product theme IDs still load the canonical fallback. */
 export function normalizeBuiltinThemeId(id: string): string {
   return ['twilight', 'geek', 'cyberpunk-2077', 'ink'].includes(id.toLowerCase()) ? 'default' : id;
 }

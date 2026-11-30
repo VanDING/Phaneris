@@ -8,4 +8,6 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 ## Bug Fixes
 
+- The top-bar assistant now uses the active theme for its pixel pattern, surface and border. Switching between two light or two dark themes also updates the pattern with reduced motion enabled.
+
 ## Breaking Changes

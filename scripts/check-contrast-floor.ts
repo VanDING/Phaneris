@@ -25,7 +25,7 @@
  */
 import assert from 'node:assert/strict'
 import { BUILTIN_THEMES, DEFAULT_THEME, resolveTheme, resolveThemeMode, type ThemeOverrides } from '../packages/shared/src/config/theme'
-import { defaultSemanticColors } from '../packages/shared/src/config/theme'
+import { semanticColorsFromHex } from '../packages/shared/src/config/theme'
 import { THEME_COLOR_POLICY } from '../packages/shared/src/config/theme-color-policy'
 
 const TEXT_FLOOR = 4.5
@@ -106,6 +106,10 @@ interface EffectivePalette {
   mutedForeground: string
   secondary: string
   accent: string
+  ring: string
+  input: string
+  popoverSolid: string
+  navigator: string
   userMessageBubble: string
   card: string
   paper: string
@@ -125,6 +129,10 @@ function effectiveTheme(theme: ThemeOverrides, dark: boolean): EffectivePalette 
     mutedForeground: pick('mutedForeground'),
     secondary: pick('secondary'),
     accent: pick('accent'),
+    ring: pick('ring'),
+    input: pick('input'),
+    popoverSolid: pick('popoverSolid'),
+    navigator: colors.navigator ?? pick('background'),
     userMessageBubble: pick('userMessageBubble'),
     card: pick('card'),
     paper: pick('paper'),
@@ -155,7 +163,7 @@ function samplesFor(theme: string, mode: 'light' | 'dark', palette: EffectivePal
   const graphic = (pair: string, foreground: string, background: string): Sample => ({
     theme, mode, pair, foreground, background, ratio: contrastRatio(foreground, background), floor: GRAPHIC_FLOOR,
   })
-  const semantic = defaultSemanticColors(mode === 'dark')
+  const semantic = semanticColorsFromHex(palette)
   return [
     text('foreground / background', palette.foreground, palette.background),
     text('foreground / muted', palette.foreground, palette.muted),
@@ -171,22 +179,20 @@ function samplesFor(theme: string, mode: 'light' | 'dark', palette: EffectivePal
       { ...text(`${role}-text / worst surface and 20% wash`, semantic.tokens[`--${role}-text`]!, palette.background), background: 'shared surfaces', ratio: semantic.contrasts[role] },
       graphic(`${role} icon / background`, palette[role], palette.background),
       graphic(`${role} icon / muted`, palette[role], palette.muted),
+      graphic(`${role} icon / navigator`, palette[role], palette.navigator),
+      graphic(`${role} icon / user bubble`, palette[role], palette.userMessageBubble),
     ]),
     // Status chips paint `bg-info/10` (and friends) under `text-info-text`; the
     // 10% wash moves the surface by well under a point, so the canvas pair is
     // the conservative bound.
-    graphic('focus ring / background', palette.accent, palette.background),
-    graphic('focus ring / muted', palette.accent, palette.muted),
+    graphic('focus ring / background', palette.ring, palette.background),
+    graphic('focus ring / muted', palette.ring, palette.muted),
   ]
 }
 
 const results: Sample[] = []
 for (const [id, theme] of Object.entries(BUILTIN_THEMES)) {
-  // A theme with one supported mode always renders in that mode, whatever the
-  // user picks — Geek and Cyberpunk 2077 are dark-only, so `--on-accent` is
-  // black there. Sampling them as "light" would report a pair the product never
-  // paints, and hiding that behind a mode assumption is how a real failure gets
-  // missed. `resolveThemeMode` is the runtime rule; use it here too.
+  // Sample each mode the product can actually paint.
   const seen = new Set<'light' | 'dark'>()
   for (const requested of ['light', 'dark'] as const) {
     const mode = resolveThemeMode(theme, requested)

@@ -16,7 +16,7 @@ const linear = (value: number) => value <= .04045 ? value / 12.92 : ((value + .0
 const gamma = (value: number) => value <= .0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - .055
 
 export function themeHexColor(value: string): ThemeRGBA {
-  if (!/^#[a-f\d]{6}$/i.test(value)) throw new Error(`Default colors must use opaque six-digit hex: ${value}`)
+  if (!/^#[a-f\d]{6}$/i.test(value)) throw new Error(`Built-in theme colors must use opaque six-digit hex: ${value}`)
   return [1, 3, 5].map(index => parseInt(value.slice(index, index + 2), 16)).concat(255)
 }
 function opaque(top: ThemeRGBA, bottom: ThemeRGBA): number[] {

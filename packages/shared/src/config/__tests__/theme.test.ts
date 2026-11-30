@@ -153,7 +153,7 @@ describe('theme resolution', () => {
     expect(resourceTheme).toEqual(DEFAULT_THEME_FILE);
   });
 
-  test('bundles exactly the canonical Default theme', () => {
+  test('bundles every product preset with a matching resource', () => {
     expect(Object.keys(BUILTIN_THEMES)).toEqual(['default']);
     for (const [id, theme] of Object.entries(BUILTIN_THEMES)) {
       const path = resolve(import.meta.dir, `../../../../../apps/electron/resources/themes/${id}.json`);

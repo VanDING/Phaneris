@@ -34,15 +34,57 @@ const { createServer } = require('node:http')
     await page.waitForFunction(() => !document.documentElement.dataset.theme && document.documentElement.dataset.themeStatus === 'ready'
       && !document.documentElement.classList.contains('dark'))
     checks.push('native authoritative preferences apply before acceptance')
+    await mainWindow.evaluate(window => window.setContentSize(1440, 900))
+    await page.getByTestId('resident-close').click()
+    const navigatorToggle = page.getByRole('button', { name: /^(Show navigation list|Hide navigation list|显示导航列表|收起导航列表)$/ })
+    await navigatorToggle.waitFor()
+    if (await navigatorToggle.getAttribute('aria-expanded') === 'false') await navigatorToggle.click()
+    await page.getByText(fixture.sessionName, { exact: true }).first().click()
+    await page.getByRole('heading', { name: '纸上的春天' }).waitFor()
     const id = await page.evaluate(() => window.electronAPI.browserPane.create({ workspaceId: 'fixture', show: false }))
     samples.push(await waitViews('default', 'light')); checks.push('real main preload deliver initial theme to toolbar and empty state')
-    for (const theme of ['default', 'ink', 'geek', 'cyberpunk-2077']) for (const mode of ['light', 'dark']) {
-      const preferences = await page.evaluate(({ theme, mode }) => window.electronAPI.setThemePreferences({ mode, colorTheme: theme, font: 'inter' }), { theme, mode })
-      assert.equal(preferences.colorTheme, 'default'); assert.equal(preferences.mode, mode)
-      await page.waitForFunction(mode => !document.documentElement.dataset.theme && document.documentElement.dataset.themeStatus === 'ready'
-        && document.documentElement.classList.contains('dark') === (mode === 'dark'), mode)
-      samples.push({ requestedTheme: theme, preferences, views: await waitViews('default', mode) })
-      checks.push(`native theme delivery ${theme}/${mode} resolves to default/${mode}`)
+    const presets = await page.evaluate(() => window.electronAPI.loadPresetThemes())
+    const ids = presets.map(preset => preset.id)
+    // Switch adjacent palettes in the same mode, including with the animation clock stopped.
+    for (const mode of ['light', 'dark']) for (const theme of [...ids, 'ink', 'geek', 'cyberpunk-2077']) {
+      const expected = ids.includes(theme) ? theme : 'default'
+      const preferences = await page.evaluate(({ theme, mode }) => window.electronAPI.setThemePreferences({ mode, colorTheme: theme, font: 'theme' }), { theme, mode })
+      assert.equal(preferences.colorTheme, expected); assert.equal(preferences.mode, mode)
+      await page.waitForFunction(({ expected, mode }) => (document.documentElement.dataset.theme ?? 'default') === expected
+        && document.documentElement.dataset.themeStatus === 'ready'
+        && document.documentElement.classList.contains('dark') === (mode === 'dark'), { expected, mode })
+      samples.push({ requestedTheme: theme, preferences, views: await waitViews(expected, mode) })
+      if (ids.includes(theme)) {
+        if (theme === ids[0]) await page.emulateMedia({ reducedMotion: mode === 'light' ? 'reduce' : 'no-preference' })
+        await page.waitForFunction(() => {
+          const field = document.querySelector('.resident-pixels')
+          const ink = document.createElement('canvas').getContext('2d')
+          ink.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
+          ink.fillRect(0, 0, 1, 1)
+          const [r, g, b] = ink.getImageData(0, 0, 1, 1).data
+          const pixels = field.getContext('2d').getImageData(0, 0, field.width, field.height).data
+          for (let i = 0; i < pixels.length; i += 4) {
+            if (pixels[i + 3] > 100 && Math.abs(pixels[i] - r) <= 2 &&
+              Math.abs(pixels[i + 1] - g) <= 2 && Math.abs(pixels[i + 2] - b) <= 2) return true
+          }
+          return false
+        }, null, { timeout: 5_000 })
+        const design = await page.evaluate(async () => {
+          await document.fonts.ready
+          const root = document.documentElement, style = getComputedStyle(root)
+          return { depth: root.dataset.themeDepth, density: root.dataset.themeDensity,
+            radius: style.getPropertyValue('--theme-radius').trim(), font: getComputedStyle(document.body).fontFamily }
+        })
+        const preset = await page.evaluate(theme => window.electronAPI.loadPresetTheme(theme), theme)
+        const authored = mode === 'dark' ? { ...preset.theme, ...preset.theme.dark } : preset.theme
+        if (authored.depth) assert.equal(design.depth, authored.depth)
+        if (authored.density) assert.equal(design.density, authored.density)
+        if (authored.radius) assert.equal(design.radius, authored.radius)
+        if (authored.fontSans) assert(design.font.includes(authored.fontSans.split(',')[0].replaceAll('"', '')), design.font)
+        samples.push({ theme, mode, design })
+        await page.screenshot({ path: join(fixture.output, `conversation-${theme}-${mode}.png`), animations: 'disabled' })
+      }
+      checks.push(`native theme delivery ${theme}/${mode} resolves to ${expected}/${mode}`)
     }
     await mainWindow.evaluate(window => { window.setContentSize(1280, 900); window.webContents.setZoomFactor(2) })
     // Native resize and Chromium zoom reach the renderer asynchronously; two

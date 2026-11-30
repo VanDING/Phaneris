@@ -90,11 +90,8 @@ Rules:
   `*-text` variant that retains the raw color when readable and adjusts only as far as AA text contrast requires.
 - Never introduce a new hex in a component. Author it in the theme engine
   (`DEFAULT_THEME` or a theme file) so every host and mode receives it.
-- **One theme, two mode values.** Default is the only selectable product theme.
-  Light uses `#7851A9`; dark uses `#B194DF`, matching the approved Run palette.
-  App and workspace legacy selections resolve to Default without changing mode
-  or font, or deleting user files. Shared schema/compiler types remain available
-  for internal validation, not as additional user-facing themes.
+- **Built-in theme.** Default uses violet accents in light (`#7851A9`) and dark (`#B194DF`) modes.
+  Workspaces inherit the app selection. Retired preset IDs fall back to Default.
 - **One color algorithm.** `theme-color-policy.ts` owns static, fallback and
   runtime semantic colors. Keep readable raw values; otherwise search in 1%
   OKLab steps toward foreground, measuring actual emitted colors across the
@@ -170,7 +167,7 @@ Rules:
 
 Text and informative graphics have floors, not preferences. Both are WCAG 2.1
 values and both are enforced by `bun run check:contrast-floor` against every
-built-in palette (Default, Geek, Cyberpunk 2077, Ink) in every supported mode:
+built-in palette in every supported mode:
 
 | Content | Floor | Applies to |
 | --- | --- | --- |
