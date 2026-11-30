@@ -41,4 +41,3 @@ dialog .inspector{width:auto}.compound{min-width:0}
 [data-attachment]{max-width:164px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:1100px){.workbench{display:none}}
 @media(max-width:640px){.topbar .brand span{display:inline}.panehead .iconbtn{width:32px}.fileline{gap:4px}.fileline .reveal{margin-left:auto}.fileline small{margin-left:0}}
-

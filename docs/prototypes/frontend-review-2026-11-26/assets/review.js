@@ -19,4 +19,3 @@ function renderReview(){
 }
 root.addEventListener('click',e=>{const btn=e.target.closest('[data-pick]');if(!btn)return;selected=Number(btn.dataset.pick);renderReview();const focus=$('[data-pick="'+selected+'"]');focus.focus({preventScroll:true});focus.scrollIntoView({block:'nearest',inline:'nearest'});});
 renderReview();
-

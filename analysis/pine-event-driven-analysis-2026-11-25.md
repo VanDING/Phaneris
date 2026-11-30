@@ -40,7 +40,7 @@ src/timers.ts  → 调度，产出 timer/<name> 事件（和普通事件同构�
 interface PineEvent {
   id: number;        // 事件日志行号
   ts: number;
-  topic: string;     // 层级寻址，cam/+/motion, source/# 
+  topic: string;     // 层级寻址，cam/+/motion, source/#
   source: string;    // "source:<name>" | "router" | "timer" | "agent:<id>"
   payload: unknown;
   cause?: number;    // 由哪个事件引发

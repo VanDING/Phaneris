@@ -175,7 +175,7 @@ Twenty-three former plans, placeholders and dated research documents were moved 
 
 `bun run check:docs` (wired into `validate:ci`) fails on:
 
-- a relative Markdown link that does not resolve in the maintained docs, root documents, workspace READMEs or bundled help, or a machine-specific absolute path (`E:/…`, `/Users/…`);
+- a broken relative Markdown link in the maintained docs, root documents, workspace READMEs, [research index](../analysis/README.md) or bundled help, or a machine-specific absolute path;
 - an architecture document without a rule-2 `Status:` line;
 - a maintained Markdown file under `docs/` that is unreachable from this index.
 

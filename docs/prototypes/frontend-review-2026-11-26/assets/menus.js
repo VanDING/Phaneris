@@ -124,4 +124,3 @@
   document.addEventListener('scroll',e=>{if(parent&&!parent.contains(e.target)&&!child?.contains(e.target))close();},true);
   if(view==='menus'){openParent($('[data-menu]'));openChild(0);}
 })();
-

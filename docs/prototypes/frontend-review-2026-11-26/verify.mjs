@@ -126,4 +126,3 @@ try{
   assert.deepEqual(errors,[]);
   console.log('Verified 8 scenes at 1440×900, 1024×768 and 390×844. Captured review images and checked keyboard, pointer, menu delays, both safe-triangle directions, dialogs and sample state.');
 }finally{await browser.close();}
-

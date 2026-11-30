@@ -262,4 +262,3 @@ Phaneris 已按回合组织对话，能把当前提问留在阅读位置，长�
 [citems]: https://github.com/openai/codex/blob/61369c4e95c37ebd3a8cbe8437e3c060d132bc5d/codex-rs/app-server-protocol/src/protocol/v2/thread.rs#L2003
 [phistory]: ../packages/server-core/src/sessions/session-history.ts
 [pseed]: ../apps/electron/resources/config-defaults.json#L19
-

@@ -60,6 +60,8 @@ function walk(dir: string, out: string[] = []): string[] {
 const entryFiles = readdirSync(ROOT, { withFileTypes: true })
   .filter(entry => entry.isFile() && entry.name.endsWith('.md'))
   .map(entry => join(ROOT, entry.name));
+const researchIndex = join(ROOT, 'analysis', 'README.md');
+if (existsSync(researchIndex)) entryFiles.push(researchIndex);
 for (const group of ['apps', 'packages']) {
   for (const entry of readdirSync(join(ROOT, group), { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;

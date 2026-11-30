@@ -201,4 +201,3 @@ document.addEventListener('submit',e=>{
   else{messages.set(sessionId,[...(messages.get(sessionId)||[]),text]);drafts.delete(sessionId);if(!samples[sessionId][2]&&samples[sessionId][0]==='新会话')samples[sessionId][0]=text.slice(0,12);}
   attachments.delete(key);render();$('.composer textarea').focus();$('#transcript').scrollTop=$('#transcript').scrollHeight;
 });
-

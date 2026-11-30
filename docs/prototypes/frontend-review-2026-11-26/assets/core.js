@@ -65,4 +65,3 @@ function header(crumb,title,tools='') {
 function installNav() {
   $('[data-appmenu]')?.addEventListener('click',()=>showDialog('工作空间','<div class="mobile-links">'+sidebar()+navlink('assistant','Home','常驻助手',view==='assistant')+'</div>'));
 }
-
