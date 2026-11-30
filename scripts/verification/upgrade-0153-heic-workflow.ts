@@ -230,7 +230,7 @@ try {
 
   evidence.complete(scenes, [
     'Windows packaged Electron renderer drag/drop/paste path (separate native acceptance)',
-    'macOS/Linux execution',
+    `Host platforms other than ${process.platform}`,
     'live model upload of a transcoded attachment',
   ])
 } catch (error) { failure = error }

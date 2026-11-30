@@ -23,7 +23,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { VerificationRun } from './verification-artifacts'
 
 const root = resolve(import.meta.dir, '../..')
@@ -283,7 +283,7 @@ try {
 
   // ==========================================================================
   // Process accounting: every child this workflow spawns is tracked by pid and
-  // checked with both a signal-0 probe and tasklist (the Windows equivalent).
+  // checked with both a signal-0 probe and the host process table.
   // ==========================================================================
   interface PidRecord { scene: string; pid: number | null }
 
@@ -294,17 +294,28 @@ try {
   function processState(pid: number) {
     let killProbe: string
     try { process.kill(pid, 0); killProbe = 'alive' } catch (error: any) { killProbe = String(error?.code ?? error?.message ?? 'unknown') }
-    const listing = Bun.spawnSync(['tasklist', '/FI', `PID eq ${pid}`, '/NH']).stdout.toString()
-    const first = listing.split('\n').map(line => line.trim()).filter(Boolean)[0] ?? ''
+    const windows = process.platform === 'win32'
+    // Including this runner lets ps succeed even after the child has exited.
+    const query = windows
+      ? ['tasklist', '/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH']
+      : ['ps', '-p', `${process.pid},${pid}`, '-o', 'pid=', '-o', 'comm=']
+    const result = Bun.spawnSync(query)
+    assert.equal(result.exitCode, 0, result.stderr.toString())
+    const row = result.stdout.toString().match(windows
+      ? new RegExp(`^"([^"]+)","${pid}".*$`, 'm')
+      : new RegExp(`^[ \\t]*${pid}[ \\t]+([^\\r\\n]+)`, 'm'))
     return {
       pid,
       killProbe,
-      tasklisted: listing.includes(String(pid)),
-      image: first.split(/\s+/)[0] ?? '',
-      listing: first,
+      tasklisted: row !== null,
+      image: row ? basename(row[1]!.trim()) : '',
+      listing: row?.[0].trim() ?? '',
       exit: exits.get(pid) ?? null,
     }
   }
+
+  const runnerState = processState(process.pid)
+  assert(runnerState.tasklisted && runnerState.image, 'The process table must identify the running verifier')
 
   async function waitForExit(pid: number | null, timeoutMs = 20_000) {
     assert.equal(typeof pid, 'number', 'the subprocess pid must be observable')
@@ -487,7 +498,7 @@ try {
   /**
    * Production teardown, then prove the child is gone while its pid cannot yet
    * have been recycled: the ChildProcess exit event plus a signal-0 probe and
-   * tasklist immediately after `disposeForRestart()`/`destroy()`.
+   * the host process table immediately after `disposeForRestart()`/`destroy()`.
    */
   async function teardown(agent: any, destroy = true) {
     const pid = childPid(agent)
@@ -496,7 +507,7 @@ try {
     const state = await waitForExit(pid)
     assert.ok(state.exit, `child ${pid} must report its own exit (code/signal)`)
     assert.equal(state.killProbe, 'ESRCH', `child ${pid} must not answer a signal-0 probe: ${JSON.stringify(state)}`)
-    assert.equal(state.tasklisted, false, `tasklist must not list child ${pid}: ${JSON.stringify(state)}`)
+    assert.equal(state.tasklisted, false, `The process table still lists child ${pid}: ${JSON.stringify(state)}`)
     if (pid !== null) teardowns.set(pid, state)
     return state
   }
@@ -771,7 +782,7 @@ try {
       for (const stall of stalls.splice(0)) stall.close()
       const exit = await teardown(agent)
       assert.equal(exit.killProbe, 'ESRCH', `the subprocess must exit after disposeForRestart: ${JSON.stringify(exit)}`)
-      assert.equal(exit.tasklisted, false, 'tasklist must not list the child any more')
+      assert.equal(exit.tasklisted, false, 'The child must be absent from the process table')
       assert.ok(exit.exit, 'the child exit must have been observed')
 
       evidence.json('pi-abort.json', {
@@ -1252,7 +1263,7 @@ try {
       exit: entry.pid === null ? null : exits.get(entry.pid) ?? null,
       stateAtTeardown: atTeardown,
       probeAtSummary: now,
-      recycledAtSummary: probeAlive && now!.image.toLowerCase() !== 'bun.exe',
+      recycledAtSummary: Boolean(now?.tasklisted && now.image.toLowerCase() !== runnerState.image.toLowerCase()),
       aliveAtSummary: probeAlive,
     }
   })
@@ -1262,15 +1273,14 @@ try {
     assert.ok(entry.stateAtTeardown, `child ${entry.pid} from ${entry.scene} was never torn down`)
     assert.equal(entry.stateAtTeardown!.killProbe, 'ESRCH', `child ${entry.pid} from ${entry.scene} was alive at teardown`)
     assert.equal(entry.stateAtTeardown!.tasklisted, false, `child ${entry.pid} from ${entry.scene} was listed at teardown`)
-    // A recycled pid owned by an unrelated image is not our child; a bun.exe that
-    // still answers is an orphan.
+    // A different executable can acquire the same pid after the child's exit.
     assert.equal(entry.aliveAtSummary && !entry.recycledAtSummary, false,
       `child ${entry.pid} from ${entry.scene} still looks alive: ${JSON.stringify(entry.probeAtSummary)}`)
   }
 
   const untested = [
     'live provider APIs (never contacted: the model boundary is the loopback Bun.serve fixture)',
-    'macOS/Linux execution (this run is Windows only)',
+    `Host platforms other than ${process.platform}`,
     'OAuth token refresh and credential rotation against a real provider',
     'provider-directed retry-after honouring (the fixture sends no retry-after header)',
     'signed installers/release artifacts',
@@ -1283,6 +1293,7 @@ try {
     provider: { url: providerUrl, kind: 'Bun.serve OpenAI chat-completions SSE fixture, 127.0.0.1 only' },
     models: { a: MODEL_A, b: MODEL_B },
     requests,
+    processTableProbe: runnerState,
     processes: finalProcesses,
     workflowPid: process.pid,
     subprocessEntry: join(root, 'packages/pi-agent-server/dist/index.js'),

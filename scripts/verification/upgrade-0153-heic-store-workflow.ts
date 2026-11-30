@@ -287,7 +287,7 @@ try {
 
   evidence.complete(scenes, [
     'Windows packaged Electron renderer drag/drop/paste path (this drives the RPC handler in-process)',
-    'macOS/Linux execution',
+    `Host platforms other than ${process.platform}`,
     'live model upload of a transcoded attachment',
   ])
 } catch (error) { failure = error }
