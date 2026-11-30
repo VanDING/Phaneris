@@ -2,7 +2,7 @@
  * AllowListPreview (playground only)
  *
  * Renders the Telegram access controls used by MessagingSettingsPage with
- * playground state supplied by __playgroundMessaging.
+ * local owners, pending requests and bindings.
  */
 
 import * as React from 'react'
@@ -150,7 +150,7 @@ export function AllowListPreview({
     [topicBindingAccess],
   )
 
-  // Sync mock state for any IPC consumers (Phase 3 wiring will read these).
+  // Keep the IPC mocks in sync with the preview controls.
   React.useEffect(() => {
     playgroundAllowListHandle.setOwners('telegram', owners)
   }, [owners])

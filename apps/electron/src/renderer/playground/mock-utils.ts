@@ -265,9 +265,8 @@ export interface PlaygroundMessagingHandle {
 }
 
 /**
- * Allow-list mock control. Lets AllowListPreview drive the workspace-level
- * owners / pending / per-binding-access mock state without going through the
- * IPC mocks. Phase 3 wiring will read the same state via electronAPI.
+ * AllowListPreview sets the owners, pending senders and binding policies
+ * returned by the playground's electronAPI mocks.
  */
 export interface PlaygroundAllowListHandle {
   setAccessMode: (platform: AllowListPlatform, mode: PlatformAccessMode) => void
