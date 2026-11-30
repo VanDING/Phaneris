@@ -41,7 +41,7 @@ const fixtureSha256 = createHash('sha256').update(JSON.stringify(fixtures)).dige
 let web: ReturnType<typeof createWebuiHandler> | undefined, route: ReturnType<typeof nodeHttpAdapter> | undefined
 const lists = new Set<string>([RPC_CHANNELS.workItems.LIST, RPC_CHANNELS.calendar.LIST])
 const changes = new Set<string>([RPC_CHANNELS.workItems.CHANGED, RPC_CHANNELS.calendar.CHANGED])
-let reads: { channel: string; workspaceId: string; elapsedMs: number; bytes: number; rows: number; startedAt: number }[] = []
+let reads: { channel: string; workspaceId: string; clientId: string; canaryColumnId?: string; elapsedMs: number; bytes: number; rows: number; startedAt: number }[] = []
 let pushes: { channel: string; workspaceId: string; at: number }[] = [], projections: { rows: number; elapsedMs: number }[] = []
 let inFlight = 0, maxInFlight = 0, failNextList = false, failNextWrite = false
 let failedReads = 0
@@ -103,7 +103,9 @@ const instance = await bootstrapServer({
         const result = await handler(ctx, ...args), elapsedMs = performance.now() - start
         if (taskUI && channel === RPC_CHANNELS.tasks.CREATE && taskPublications.length === 1) throw new Error('Fixture response lost after committed publication')
         if (isList) {
-          reads.push({ channel, workspaceId: String(args[0]), elapsedMs, bytes: Buffer.byteLength(JSON.stringify(result)), rows: Array.isArray(result) ? result.length : 0, startedAt })
+          const rows = Array.isArray(result) ? result : []
+          const canaryColumnId = channel === RPC_CHANNELS.workItems.LIST ? rows.find(item => item.id === 'planning-00000')?.columnId : undefined
+          reads.push({ channel, workspaceId: String(args[0]), clientId: ctx.clientId, canaryColumnId, elapsedMs, bytes: Buffer.byteLength(JSON.stringify(result)), rows: rows.length, startedAt })
           if (holdNext) { holdNext = false; await new Promise<void>(resolveHeld => { held = resolveHeld }) }
         }
         return result
@@ -149,7 +151,14 @@ route = nodeHttpAdapter(async request => {
         return Response.json({ ok: true })
       }
       case 'burst': {
-        // Dispatch the burst in one turn. Each rename still waits for durable storage.
+        // Board moves invalidate the projection before awaiting disk, so all
+        // eleven writes enter the same notification window on any filesystem.
+        const moves = Array.from({ length: 10 }, (_, index) =>
+          manager.setKanbanColumn('planning-00000', index % 2 === 0 ? 'todo' : 'done'))
+        await Promise.all([...moves, manager.setKanbanColumn('other-canary', 'done')])
+        return Response.json({ ok: true })
+      }
+      case 'rename-burst': {
         const edits = Array.from({ length: 10 }, (_, index) =>
           manager.renameSession('planning-00000', `C02 burst ${index + 1}`))
         await Promise.all([...edits, manager.renameSession('other-canary', 'C02 other workspace burst')])

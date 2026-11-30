@@ -7,7 +7,7 @@ import { gotoWithRetry, launchWorkflowBrowser, waitForBrowserCondition } from '.
 import { startProcess, testSecret } from './fixtures/governance-process-support'
 
 interface Metrics {
-  reads: { channel: string; workspaceId: string; elapsedMs: number; bytes: number; rows: number }[]
+  reads: { channel: string; workspaceId: string; clientId: string; canaryColumnId?: string; elapsedMs: number; bytes: number; rows: number }[]
   pushes: { channel: string; workspaceId: string; at: number }[]
   projections: { rows: number; elapsedMs: number }[]
   inFlight: number; maxInFlight: number; held: boolean; fixtureSha256: string; count: number; memory: { rss: number }
@@ -108,8 +108,12 @@ await verificationWorkflow('planning-performance', async run => {
     for (const workspaceId of ['planning', 'other']) for (const channel of ['workItems:changed', 'calendar:changed']) {
       assert.equal(burst.pushes.filter(event => event.workspaceId === workspaceId && event.channel === channel).length, 1)
     }
-    assert.equal(burst.reads.length, 2); checks.push('ten-writes-and-two-workspaces-coalesce-without-losing-notifications')
+    assert.deepEqual(burst.reads.map(read => read.canaryColumnId), ['done', 'done'])
+    assert.equal(new Set(burst.reads.map(read => read.clientId)).size, 2)
+    checks.push('ten-writes-and-two-workspaces-coalesce-without-losing-notifications')
+    await control('rename-burst')
     for (const target of [page, second]) await target.locator('[data-calendar-entry="planning-00000"]').filter({ hasText: 'C02 burst 10' }).first().waitFor()
+    checks.push('both-clients-render-the-final-durably-renamed-title')
     await page.evaluate(() => window.electronAPI.sessionCommand('planning-00000', { type: 'archive' })); await quiet()
     for (const target of [page, second]) assert.equal(await target.locator('[data-calendar-entry="planning-00000"]').count(), 0)
     await page.evaluate(() => window.electronAPI.sessionCommand('planning-00000', { type: 'unarchive' })); await quiet()
