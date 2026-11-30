@@ -1,5 +1,18 @@
 # 验证脚本与结果
 
+## 开发基线
+
+在仓库根目录执行 `bun install --frozen-lockfile`、`bun run validate:ci`、`bun run test:critical` 和 `bun run build:smoke`。后两项写出带有源码提交、场景和产物清单的验证目录。针对单个改动，也可用 `bun run <脚本路径>` 运行下列工作流，通过 `--output-dir=<新目录>` 指定证据位置。
+
+| 修改范围 | 工作流 | 主要产物 |
+| --- | --- | --- |
+| 助手派工、范围取消与重启恢复 | [任务生命周期控制](../../scripts/verification/assistant-lifecycle-control-workflow.ts) | `control-evidence.json` |
+| Worker 需要的资源及其实际调用 | [资源回执](../../scripts/verification/worker-resource-receipts-workflow.ts) | `resource-receipts.json` |
+| 文件变更、撤销与重新加载 | [会话文件净变化](../../scripts/verification/session-file-net-changes-workflow.ts) | `file-net-changes.json` |
+| 长输入折叠、展开与滚动 | [聊天输入阅读](../../scripts/verification/chat-prompt-reading-workflow.ts) | `layout.json` |
+
+## 历次专项记录
+
 2026-11-13：[0.6.3 助手错误与桌面卡顿专项](resident-context-063-stability-report-2026-11-13.md)记录安装版只读调查、上下文前台回收、来源精确读取与共享依赖验证修复，以及 125 项隔离/原生回归。
 
 2026-11-02：[Pi SDK 1.5.0 升级与验证](pi-sdk-1.5.0-upgrade.md)，包含统一版本图、JSON Schema 校验与大参数流式调用、真实 1.3.0 会话升级、codemode 与宿主边界回归。

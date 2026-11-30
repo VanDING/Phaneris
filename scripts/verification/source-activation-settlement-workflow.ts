@@ -270,10 +270,10 @@ await verificationWorkflow('source-activation-settlement', async evidence => {
       f.runtime.execution.accept(handle, { operationId: 'old-run', userMessageId: 'old-message', userMessage: 'Interrupted source task' })
       const request = { sessionId: id, runOperationId: 'old-run', turnId: 'old-message', providerRequestId: 'late-request', provider: 'fixture', model: 'fixture', canonicalRequestHash: 'fixture' }
       const model = await f.runtime.effects.prepareModel(ws, request)
+      if (kind === 'unknown-tool') await f.runtime.effects.prepareTool(ws, { sessionId: id, runOperationId: 'old-run', providerToolCallId: 'unknown-write', toolName: 'Write', args: { path: 'unknown.txt' } })
       assert.equal((await f.runtime.execution.finish(handle, 'interrupted')).kind, 'parked')
       if (kind !== 'unknown-model') {
         await f.runtime.effects.commitModelOutcome(ws, { ...request, operationId: model.operationId, stopReason: 'aborted', content: [] } satisfies DurableModelOutcomeRequest)
-        if (kind === 'unknown-tool') await f.runtime.effects.prepareTool(ws, { sessionId: id, runOperationId: 'old-run', providerToolCallId: 'unknown-write', toolName: 'Write', args: { path: 'unknown.txt' } })
       }
       if (kind === 'late-model') {
         await f.manager.sendMessage(id, 'Continue after the real late T2')
@@ -286,7 +286,7 @@ await verificationWorkflow('source-activation-settlement', async evidence => {
         assert(f.requests.length > 0)
         if (kind === 'unknown-tool') {
           assert.equal(f.runtime.queries.unsettledTools(ws, 'old-run').length, 1)
-          await assert.rejects(f.runtime.effects.prepareTool(ws, { sessionId: id, runOperationId: 'old-run', providerToolCallId: 'repeat-write', toolName: 'Write', args: { path: 'unknown.txt' } }), /unconfirmed outcome/)
+          await assert.rejects(f.runtime.effects.prepareTool(ws, { sessionId: id, runOperationId: 'old-run', providerToolCallId: 'repeat-write', toolName: 'Write', args: { path: 'unknown.txt' } }), { message: /^run_closed:/ })
         }
       }
     } finally { await f.close() }
