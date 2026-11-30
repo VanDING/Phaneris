@@ -117,7 +117,8 @@ Electron Desktop  ·  Web UI  ·  phaneris CLI
 
 ### 环境要求
 
-- [Bun](https://bun.sh/)：与 `package.json` 固定的版本一致（`1.4.4`）
+- 使用[根清单](package.json)中 `packageManager` 固定的 [Bun](https://bun.sh/) 版本
+- Electron 工具和 WhatsApp Worker 使用 [.node-version](.node-version) 固定的 Node.js 版本
 - 至少一个受支持模型 provider 的凭据
 - macOS、Windows 或 Linux
 

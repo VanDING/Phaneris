@@ -7,13 +7,13 @@ The primary desktop client for Phaneris. It provides the multi-session workspace
 From the repository root:
 
 ```bash
-bun install
+bun install --frozen-lockfile
 bun run electron:dev       # development with renderer HMR
 bun run electron:build     # production bundles and resources
 bun run electron:start     # build and launch
 ```
 
-Use Bun 1.4.2, as pinned by the root `packageManager` field and build scripts.
+Use the Bun version in the root [packageManager field](../../package.json) and the Node.js version in [.node-version](../../.node-version).
 
 ## Runtime architecture
 

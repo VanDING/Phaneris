@@ -2,21 +2,15 @@
 /**
  * Documentation gate.
  *
- * Enforces the three things `docs/README.md` promises but nothing checked:
- *
- *   1. Every relative link (and link to a repo file) inside `docs/**\/*.md` resolves.
- *   2. Every document declares a status, and every `docs/architecture/*.md` uses one of the
- *      five words maintenance rule 2 requires (proposed | accepted | deferred | superseded | historical).
- *   3. Every document is reachable from the `docs/README.md` index.
- *
- * Rationale: these three failures accumulated silently (28 broken links, 7 statuses that
- * contradicted the code, 34 unregistered documents) because no gate looked at `docs/`.
+ * Checks repository-relative links in maintained documentation, architecture
+ * status declarations and reachability from the docs index. Both output
+ * formats exit with a failing status when they report a problem.
  *
  * Usage:
  *   bun run check:docs
  *   bun run check:docs --json
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 
@@ -63,7 +57,20 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-const docs: DocFile[] = walk(DOCS)
+const entryFiles = readdirSync(ROOT, { withFileTypes: true })
+  .filter(entry => entry.isFile() && entry.name.endsWith('.md'))
+  .map(entry => join(ROOT, entry.name));
+for (const group of ['apps', 'packages']) {
+  for (const entry of readdirSync(join(ROOT, group), { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const dir = join(ROOT, group, entry.name);
+    for (const file of readdirSync(dir, { withFileTypes: true })) {
+      if (file.isFile() && /^README(?:\.[\w-]+)?\.md$/.test(file.name)) entryFiles.push(join(dir, file.name));
+    }
+  }
+}
+
+const docs: DocFile[] = [...walk(DOCS), ...entryFiles, ...walk(join(ROOT, 'apps/electron/resources/docs'))]
   .sort()
   .map((abs) => {
     const text = readFileSync(abs, 'utf8');
@@ -155,7 +162,8 @@ const indexDoc = docs.find((d) => d.abs === INDEX);
 if (!indexDoc) {
   failures.push('docs/README.md is missing');
 } else {
-  const byAbs = new Map(docs.map((d) => [d.abs, d]));
+  const indexedDocs = docs.filter(doc => doc.rel.startsWith('docs/'));
+  const byAbs = new Map(indexedDocs.map((d) => [d.abs, d]));
   const reached = new Set<string>([INDEX]);
   const queue: DocFile[] = [indexDoc];
   while (queue.length > 0) {
@@ -173,7 +181,7 @@ if (!indexDoc) {
       queue.push(byAbs.get(target)!);
     }
   }
-  for (const doc of docs) {
+  for (const doc of indexedDocs) {
     if (reached.has(doc.abs)) continue;
     failures.push(`${doc.rel}: not reachable from docs/README.md`);
   }
@@ -191,7 +199,8 @@ if (process.argv.includes('--json')) {
     console.error(`\n${failures.length} documentation problem(s):`);
     for (const f of failures) console.error(`  - ${f}`);
     console.error('\nFix the documents, not this gate.');
-    process.exit(1);
+  } else {
+    console.log('Documentation gate OK.');
   }
-  console.log('Documentation gate OK.');
 }
+if (failures.length) process.exitCode = 1;

@@ -41,7 +41,7 @@ Status: accepted — 当前实现基线
                 ▼                                    ▼
 ┌───────────────────────────────┐   ┌────────────────────────────────────────────┐
 │  pi-agent-server（独立子进程）│   │  <workspace>/runtime/runtime.db   ← 权威     │
-│  @earendil-works/pi-* 1.1.0   │   │  runtime_events · operations ·              │
+│  @earendil-works/pi-*         │   │  runtime_events · operations ·              │
 │  provider API · 内置工具      │   │  tool_operations · usage_ledger · 投影游标   │
 └───────────────────────────────┘   └────────────────────────────────────────────┘
                                                              ▲
@@ -130,7 +130,7 @@ apps/                          packages/
 ├──────────────────────────────────────────────────────────────────────────┤
 │ L-1 运行时      durable-runtime（T1/T2 权威 + Runtime Host）· agent driver  │
 ├──────────────────────────────────────────────────────────────────────────┤
-│ L-2 Agent 进程  pi-agent-server  ←→  @earendil-works/pi-* 1.1.0          │
+│ L-2 Agent 进程  pi-agent-server  ←→  @earendil-works/pi-*                │
 ├──────────────────────────────────────────────────────────────────────────┤
 │ L-3 持久化      runtime.db（权威）· session.jsonl · .pi-sessions · 凭据   │
 └──────────────────────────────────────────────────────────────────────────┘
@@ -394,7 +394,7 @@ bun run build:wa-worker            WhatsApp worker（--target=node）
 | **renderer 源码仍由两个 app 共享** | WebUI 仍 include/alias Electron renderer；宿主访问已通过显式初始化的有限 platform ports/兼容 facade | 共享源码仍是**未版本化、未发布**的内部库。浏览器 3 条历史闭包例外已消除、46 个 alias/shim 收缩为 4 个；延迟 adapter、能力错误与两个宿主真实场景有证据。尚无独立发布消费者，不为拆目录新增 workspace |
 | **两套主题源头** | `packages/ui/src/styles/index.css`（585 行，仅 viewer 用）与 electron 自维护的 1717 行 `index.css`（electron 用，webui 靠 `@import` 继承）；字体栈单源于 `packages/ui/src/styles/typography.css` | **已有检查**：`packages/shared/src/config/__tests__/theme.test.ts` 逐 token 比对两者与 `themeToCSS(DEFAULT_THEME_FILE)`，并已进入 `test:shared:config`（`validate:ci` 与 pre-push）与 `test:critical`。2026-10-10 之前该检查是红的，见[清理计划 §2.1](../archive/system-cleanup-optimization-plan-2026-10-10.md) |
 | **客户端初始化为显式契约** | 两个宿主都等待 transport connected 和 `initializeClient(platform)`，再挂载业务 App；Electron 保留只读 contextBridge 原句柄 | bootstrap 延迟/断连/ready 由真实场景验证。旧 facade 为兼容保留，新 owner 引用有限 port；Web 原生能力明确失败，原生专用设置不发跨宿主 RPC |
-| **Pi SDK 版本已对齐（2026-10-11 核对）** | 当前四处声明与安装版本均为 **1.1.0**（`packages/shared`、`packages/pi-agent-server`、`packages/server-core`、根 `package.json`）；`docs/guides/pi-kernel.md` 与 `apps/electron/README.md` 同步 | 历史上曾出现三处不一致（1.0.0 / 0.86.1 / 实际 1.0.2），本行保留作为"文档版本会漂移"的证据 |
+| **Pi SDK 版本归属** | [根清单](../../package.json)和消费包固定同一版本，实际解析记录在 [Bun 锁文件](../../bun.lock)。[内核指南](../guides/pi-kernel.md)说明当前版本与运行时约束 | 历次版本及验证范围见[依赖升级记录](../README.md#dependencies) |
 | **core 职责说明已校准（2026-10-11）** | 清单与 README 明确只有类型/纯工具；存储与 agent 在 shared | 保持叶子包职责，避免向 core 引入 I/O |
 | **依赖与 lock 归属已裁定** | 根借用候选归零；47 个消费对明确 runtime/peer/provider/tooling owner，Bun 用相同版本范围重算 lock | 冷缓存 frozen install 不改 lock；distinct package@version 从 1,756 降至 1,645，新增版本身份 0。不按 placement 重排误判升级，也不手写删除平台 optional 节点 |
 | **viewer 后端未配置** | `SERVICE_URLS.viewer = null`（`identity.generated.ts`） | 本 fork 不提供 viewer 服务端；`/s/{id}` 路由依赖外部部署 |

@@ -117,7 +117,8 @@ The connection layer supports major hosted providers, OAuth-backed products, clo
 
 ### Requirements
 
-- [Bun](https://bun.sh/) at the version pinned by `package.json` (`1.4.4`)
+- [Bun](https://bun.sh/) at the version pinned by the [root package manifest](package.json)
+- Node.js at the version pinned in [.node-version](.node-version) for Electron tooling and the WhatsApp worker
 - Credentials for at least one supported model provider
 - macOS, Windows, or Linux
 

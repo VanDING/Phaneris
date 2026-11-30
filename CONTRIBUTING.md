@@ -6,14 +6,15 @@ Thank you for helping improve Phaneris (RE). Contributions should preserve the p
 
 ### Requirements
 
-- [Bun 1.4](https://bun.sh/) or the version pinned by the root `packageManager` field
+- [Bun](https://bun.sh/) at the version pinned by the root [packageManager field](package.json)
+- Node.js at the version pinned in [.node-version](.node-version) for Electron tooling and the WhatsApp worker
 - macOS, Linux, or Windows
 - Credentials for any provider or external service involved in the change
 
 ```bash
 git clone ssh://git@ssh.github.com:443/VanDING/Phaneris.git
 cd Phaneris
-bun install
+bun install --frozen-lockfile
 cp .env.example .env
 bun run electron:dev
 ```
