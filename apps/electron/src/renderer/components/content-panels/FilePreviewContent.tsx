@@ -78,7 +78,10 @@ function FilePreview(props: FilePreviewContentProps) {
       } else if (media || format.preview === 'image') {
         const data = await window.electronAPI.readFileBinary(filePath)
         if (stale) return
-        objectUrl = URL.createObjectURL(new Blob([new Uint8Array(data)], { type: mimeType ?? format.mimeType }))
+        const bytes = data.buffer instanceof ArrayBuffer
+          ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+          : new Uint8Array(data)
+        objectUrl = URL.createObjectURL(new Blob([bytes], { type: mimeType ?? format.mimeType }))
         setUrl(objectUrl)
       } else if (format.preview === 'pdf') {
         const data = await window.electronAPI.readFileBinary(filePath)

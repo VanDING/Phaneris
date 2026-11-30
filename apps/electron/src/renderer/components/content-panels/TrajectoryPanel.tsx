@@ -17,6 +17,7 @@ import {
   type RunReliabilityFacts, type TrajectorySessionMap,
 } from '@phaneris/ui'
 import { useSessionDecisions } from '@/hooks/useSessionDecisions'
+import { useSessionCacheReader } from '@/hooks/useSessionCacheReader'
 import { SessionDecisions } from './SessionDecisions'
 import { openDecisionModelSettings } from '@/lib/ai-settings-navigation'
 import { PanelEmptyState } from './PanelEmptyState'
@@ -34,6 +35,7 @@ export function TrajectoryPanel({ sessionId }: { sessionId?: string }) {
   const { t } = useTranslation()
   const currentActiveSessionId = useAtomValue(activeSessionIdAtom)
   const activeSessionId = sessionId ?? currentActiveSessionId
+  useSessionCacheReader(activeSessionId)
   const session = useAtomValue(sessionAtomFamily(activeSessionId ?? 'missing'))
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
   const ensureMessagesLoaded = useSetAtom(ensureSessionMessagesLoadedAtom)

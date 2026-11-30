@@ -78,6 +78,10 @@ export const RPC_INPUT_CONTRACTS = {
   [c.sessions.COMMAND]: tuple(id, object),
   [c.sessions.GET_MESSAGES]: tuple(id),
   [c.sessions.READ_MESSAGES]: tuple(id, object.optional()),
+  [c.sessions.READ_HISTORY]: tuple(id, z.discriminatedUnion('source', [
+    z.object({ source: z.literal('file'), before: z.number().int().positive(), generation: text.max(256) }),
+    z.object({ source: z.literal('host'), before: id.max(1024), generation: text.max(256) }),
+  ]).optional()),
   [c.sessions.CLOSE_MESSAGES_READ]: tuple(id, id),
   [c.sessions.GET_RECOVERY_EVIDENCE]: tuple(id, id.optional()),
   [c.sessions.GET_FILE_NET_CHANGES]: tuple(id),

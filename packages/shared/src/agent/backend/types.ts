@@ -534,6 +534,7 @@ export interface AgentBackend {
   disposeForRestart?(): Promise<void>;
   /** True only when no RPC, permission or tool work depends on the live runtime. */
   canHibernate?(): boolean;
+  hasResidentProcess?(): boolean;
 
   /** Get current thinking level */
   getThinkingLevel(): ThinkingLevel;

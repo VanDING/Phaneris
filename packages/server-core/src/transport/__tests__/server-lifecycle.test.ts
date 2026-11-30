@@ -276,7 +276,8 @@ describe('transport memory budgets', () => {
   it('bounds replay bytes for large events and preserves sequence gaps for resync', () => {
     const server = createServer() as any
     const client = { eventBuffer: [] as Array<{ seq: number; bytes: number }>, eventBufferBytes: 0, lastSentSeq: 0 }
-    for (let i = 0; i < 12; i++) server.bufferAndMaybeSendEvent(client, 'test', ['x'.repeat(1024 * 1024)], Date.now(), false)
+    const prefix = `{"type":"event","id":"test","channel":"test","args":["${'x'.repeat(1024 * 1024)}"]`
+    for (let i = 0; i < 12; i++) server.bufferAndMaybeSendEvent(client, { prefix, bytes: Buffer.byteLength(prefix) }, Date.now(), false)
     expect(client.lastSentSeq).toBe(12)
     expect(client.eventBufferBytes).toBeLessThanOrEqual(8 * 1024 * 1024)
     expect(client.eventBuffer[0]!.seq).toBeGreaterThan(1)

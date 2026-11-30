@@ -176,23 +176,21 @@ export function NavigationProvider({
   const { t } = useTranslation()
   const [, setSession] = useSession()
 
-  // Read session metadata directly from atom (reactive to session changes)
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
   const sessionMetas = useMemo(() => Array.from(sessionMetaMap.values()), [sessionMetaMap])
   const updateSessionMeta = useSetAtom(updateSessionMetaAtom)
   // Label tree for filter matching (auto-select must agree with the visible list).
   const { labels: labelConfigs } = useLabels(workspaceId)
 
-  // Store reference for reading fresh atom values in callbacks (avoids stale closures)
   const store = useStore()
   const resident = useResidentAssistantSession(workspaceId, isReady && ordinarySessionsReady)
-  const isSessionsReady = ordinarySessionsReady && resident.ready
+  const [initialRoute] = useState(() => parseRouteToNavigationState(new URLSearchParams(location.search).get('route') ?? ''))
+  const initialId = initialRoute && isSessionsNavigation(initialRoute) ? initialRoute.details?.sessionId : undefined
+  const initialSession = initialId ? sessionMetaMap.get(initialId) : undefined
+  const ordinaryDeepLink = initialSession && !initialSession.sessionKind && [workspaceId, remoteWorkspaceId].includes(initialSession.workspaceId)
+  const isSessionsReady = ordinarySessionsReady && (resident.ready || ordinaryDeepLink === true)
 
   const { getFirstSourceSlug, getFirstSkillSlug } = useNavigationResourceDefaults()
-
-  // =========================================================================
-  // DERIVED NAVIGATION STATE (from Primary Surface)
-  // =========================================================================
 
   const primarySurface = useAtomValue(primarySurfaceAtom)
   const foregroundSessionIds = useAtomValue(foregroundSessionIdsAtom)
@@ -863,8 +861,7 @@ export function NavigationProvider({
       }
 
       if (!isReady || !isSessionsReady) {
-        // Initial restoration needs ordinary and resident metadata. Keep the
-        // latest explicit intent until that restoration can no longer replace it.
+        // Keep the latest explicit intent until initial restoration can no longer replace it.
         pendingNavigationRef.current = { route, options }
         return
       }

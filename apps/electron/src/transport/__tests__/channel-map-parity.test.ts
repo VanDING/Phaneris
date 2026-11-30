@@ -23,6 +23,7 @@ type ApiToChannelMapKeys = Exclude<
   | 'onTransportConnectionStateChanged'
   | 'reconnectTransport'
   | 'isChannelAvailable'
+  | 'cancelSessionHistoryPage' // cancel the preload's pull loop and release its read lease
   | 'getSystemWarnings' // reads env var set at startup — no IPC needed
   | 'relaunchApp' // direct IPC to main process — not through WS RPC
   | 'completeStartup' // native startup handoff — direct IPC, never routed to a server

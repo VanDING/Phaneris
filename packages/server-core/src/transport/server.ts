@@ -35,8 +35,9 @@ import { createLogger } from '@phaneris/shared/utils'
 
 interface BufferedEvent {
   seq: number
-  /** Shared serialized envelope — one allocation referenced by all client buffers. */
-  data: string
+  /** Each client owns its sequence suffix. The serialized body is shared. */
+  prefix: string
+  suffix: string
   timestamp: number
   bytes: number
 }
@@ -197,15 +198,22 @@ export class WsRpcServer implements RpcServer {
 
   push(channel: string, target: PushTarget, ...args: unknown[]): void {
     const timestamp = Date.now()
+    let serialized: { prefix: string; bytes: number } | undefined
+    const deliver = (client: ClientConnection, connected: boolean) => {
+      if (!this.matchesTarget(client, target)) return
+      if (!serialized) {
+        const prefix = serializeEnvelope({ id: randomUUID(), type: 'event', channel, args, serverId: this.serverId }).slice(0, -1)
+        serialized = { prefix, bytes: Buffer.byteLength(prefix) }
+      }
+      this.bufferAndMaybeSendEvent(client, serialized, timestamp, connected)
+    }
 
     for (const client of this.clients.values()) {
-      if (!this.matchesTarget(client, target)) continue
-      this.bufferAndMaybeSendEvent(client, channel, args, timestamp, true)
+      deliver(client, true)
     }
 
     for (const { client } of this.disconnectedClients.values()) {
-      if (!this.matchesTarget(client, target)) continue
-      this.bufferAndMaybeSendEvent(client, channel, args, timestamp, false)
+      deliver(client, false)
     }
   }
 
@@ -537,7 +545,7 @@ export class WsRpcServer implements RpcServer {
 
                 // Replay missed events in order
                 for (const event of replayEvents) {
-                  this.safeSend(ws, event.data)
+                  this.safeSend(ws, event.prefix + event.suffix, event.bytes)
                 }
 
                 transportLog.info('Client reconnected with replay', {
@@ -815,31 +823,21 @@ export class WsRpcServer implements RpcServer {
   /** Assign a per-client seq, retain the event for replay, and optionally send it immediately. */
   private bufferAndMaybeSendEvent(
     client: ClientConnection,
-    channel: string,
-    args: unknown[],
+    event: { prefix: string; bytes: number },
     timestamp: number,
     shouldSend: boolean,
   ): void {
     client.lastSentSeq += 1
     const seq = client.lastSentSeq
 
-    const envelope: MessageEnvelope = {
-      id: randomUUID(),
-      type: 'event',
-      channel,
-      args,
-      serverId: this.serverId,
-      seq,
-    }
-
-    const data = serializeEnvelope(envelope)
-    const bytes = Buffer.byteLength(data)
-    client.eventBuffer.push({ seq, data, timestamp, bytes })
+    const suffix = `,"seq":${seq}}`
+    const bytes = event.bytes + suffix.length
+    client.eventBuffer.push({ seq, prefix: event.prefix, suffix, timestamp, bytes })
     client.eventBufferBytes += bytes
     this.evictBuffer(client)
 
     if (shouldSend) {
-      this.safeSend(client.ws, data)
+      this.safeSend(client.ws, event.prefix + suffix, bytes)
     }
   }
 
@@ -954,12 +952,12 @@ export class WsRpcServer implements RpcServer {
     }
   }
 
-  private safeSend(ws: WebSocket, data: string): void {
+  private safeSend(ws: WebSocket, data: string, bytes?: number): void {
     if (ws.readyState === ws.OPEN) {
       // Terminate a slow consumer before ws retains an unbounded send queue.
       // Reconnect replays retained events, or uses the existing resync path if
       // the replay window has expired. Never silently drop a terminal event.
-      if (ws.bufferedAmount + Buffer.byteLength(data) > Math.max(MAX_MESSAGE_PAYLOAD_BYTES, 16 * 1024 * 1024)) {
+      if (ws.bufferedAmount + (bytes ?? Buffer.byteLength(data)) > Math.max(MAX_MESSAGE_PAYLOAD_BYTES, 16 * 1024 * 1024)) {
         ws.terminate()
         return
       }

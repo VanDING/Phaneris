@@ -35,7 +35,8 @@ import { rendererPerf } from '@/lib/perf'
 import { navigate, routes } from '@/lib/navigate'
 import { coerceInputText } from '@/lib/input-text'
 import { deriveSessionMessagesLoadState, formatSessionLoadFailure } from '@/lib/session-load'
-import { ensureSessionMessagesLoadedAtom, forceSessionMessagesReloadAtom, loadedSessionsAtom, sessionMetaMapAtom, sessionAtomFamily } from '@/atoms/sessions'
+import { ensureSessionMessagesLoadedAtom, forceSessionMessagesReloadAtom, loadedSessionsAtom, sessionMetaMapAtom, sessionAtomFamily, loadSessionHistoryWindowAtom, sessionHistoryWindowsAtom } from '@/atoms/sessions'
+import { chatFocusRequestAtom } from '@/atoms/content-panel-ui'
 import { selectChatSession, equalChatSessions } from '@/lib/chat-session-view'
 import { kanbanEditorTargetAtom } from '@/atoms/kanban'
 import { getSessionTitle } from '@/utils/session'
@@ -107,7 +108,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
   } = useSessionOptionsFor(sessionId)
 
   // Search reads the live transcript; the normal buffered view need not render
-  // invisible text deltas. The underlying session remains complete for all readers.
+  // invisible text deltas.
   const displaySessionAtom = React.useMemo(() => {
     const source = sessionAtomFamily(sessionId)
     return isSearchModeActive ? source : selectAtom(source, selectChatSession, equalChatSessions)
@@ -117,6 +118,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
   // Track if messages are loaded for this session (for lazy loading)
   const loadedSessions = useAtomValue(loadedSessionsAtom)
   const messagesLoaded = loadedSessions.has(sessionId)
+  const historyWindow = useAtomValue(sessionHistoryWindowsAtom).get(sessionId)
+  const chatFocusRequest = useAtomValue(chatFocusRequestAtom)
 
   // Check if session exists in metadata (for loading state detection)
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
@@ -138,10 +141,13 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
 
   // Fallback: ensure messages are loaded when session is viewed
   const ensureMessagesLoaded = useSetAtom(ensureSessionMessagesLoadedAtom)
+  const loadHistoryWindow = useSetAtom(loadSessionHistoryWindowAtom)
   const forceMessagesReload = useSetAtom(forceSessionMessagesReloadAtom)
   const [messagesLoadError, setMessagesLoadError] = React.useState<string | null>(null)
   const [messagesRetrying, setMessagesRetrying] = React.useState(false)
   const autoForcedReloadSessionRef = React.useRef<string | null>(null)
+  const needsFullHistory = resident || (isSearchModeActive && (sessionListSearchQuery?.trim().length ?? 0) >= 2)
+    || chatFocusRequest?.sessionId === sessionId
   const shouldForceInitialMessagesReload = React.useMemo(() => {
     const expectedMessageCount = session?.messageCount ?? sessionMeta?.messageCount ?? 0
     return messagesLoaded
@@ -167,9 +173,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
       autoForcedReloadSessionRef.current = sessionId
     }
 
-    const loadPromise = useForceReload
-      ? forceMessagesReload(sessionId)
-      : ensureMessagesLoaded(sessionId)
+    const load = useForceReload ? forceMessagesReload : needsFullHistory ? ensureMessagesLoaded : loadHistoryWindow
+    const loadPromise = load(sessionId)
 
     loadPromise
       .then((loadedSession) => {
@@ -186,7 +191,12 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     return () => {
       cancelled = true
     }
-  }, [sessionId, ensureMessagesLoaded, forceMessagesReload, shouldForceInitialMessagesReload])
+  }, [sessionId, ensureMessagesLoaded, forceMessagesReload, loadHistoryWindow, needsFullHistory, shouldForceInitialMessagesReload])
+
+  const loadEarlier = React.useCallback(async () => {
+    try { await loadHistoryWindow(sessionId, true) }
+    catch (error) { toast.error(formatSessionLoadFailure(error)) }
+  }, [sessionId, loadHistoryWindow])
 
   const handleRetryMessagesLoad = React.useCallback(async () => {
     setMessagesLoadError(null)
@@ -457,10 +467,15 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
   }
   const handleRename = React.useCallback(() => { setRenameName(displayTitle); setEditingTitle(true) }, [displayTitle])
   React.useEffect(() => { setEditingTitle(false); setShareSnapshot(null); setSharePreview(false); setShareSelected(new Set()) }, [sessionId])
-  const openImageShare = React.useCallback((initialMessageId?: string) => {
+  const openImageShare = React.useCallback(async (initialMessageId?: string) => {
     const { session, sessionId, displayTitle, messagesReady, modelName, createdAt } = shareContext.current
     if (!session || !messagesReady) return
-    const messages = collectShareMessages(session.messages, !!session.isProcessing)
+    const complete = await ensureMessagesLoaded(sessionId).catch(error => {
+      toast.error(formatSessionLoadFailure(error))
+      return null
+    })
+    if (!complete || shareContext.current.sessionId !== sessionId || !shareRoot.current) return
+    const messages = collectShareMessages(complete.messages, !!complete.isProcessing)
     if (!messages.length) return
     shareOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setShareSnapshot({ sessionId, title: displayTitle, messages, modelName, createdAt,
@@ -468,7 +483,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     setShareSelected(new Set(messages.some(message => message.id === initialMessageId) ? [initialMessageId!] : []))
     setSharePreview(false)
     setShareOptions(DEFAULT_SHARE_OPTIONS)
-  }, [])
+  }, [ensureMessagesLoaded])
   const closeImageShare = React.useCallback(() => {
     setShareSnapshot(null)
     setSharePreview(false)
@@ -798,7 +813,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     messagesLoadError: messageLoadState.error,
     messagesRetrying: messagesRetrying,
     onRetryMessagesLoad: handleRetryMessagesLoad,
-    searchQuery: sessionListSearchQuery,
+    searchQuery: needsFullHistory && !messagesLoaded ? '' : sessionListSearchQuery,
+    onLoadEarlier: historyWindow?.older && !needsFullHistory ? loadEarlier : undefined,
     isSearchModeActive: isSearchModeActive,
     onMatchInfoChange: onChatMatchInfoChange,
     connectionUnavailable: connectionUnavailable,

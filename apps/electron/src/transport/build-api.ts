@@ -7,7 +7,7 @@
 
 import type { RpcClient } from '@phaneris/server-core/transport'
 import { readSessionSnapshot } from '@phaneris/server-core/transport/session-read-client'
-import { RPC_CHANNELS } from '@phaneris/shared/protocol'
+import { RPC_CHANNELS, type SessionHistoryCursor } from '@phaneris/shared/protocol'
 import type { ElectronAPI } from '../shared/types'
 
 // ---------------------------------------------------------------------------
@@ -31,6 +31,7 @@ export function buildClientApi(
 ): ElectronAPI {
   const api: Record<string, unknown> = {}
   const nested: Record<string, Record<string, unknown>> = {}
+  const historyReads = new Map<string, AbortController>()
 
   for (const [key, entry] of Object.entries(channelMap)) {
     let fn: (...a: unknown[]) => unknown
@@ -47,6 +48,19 @@ export function buildClientApi(
         const session = await readSessionSnapshot(client, metadata.id, isChannelAvailable)
         if (!session) throw new Error('Resident assistant Session is no longer available')
         return session
+      }
+    } else if (entry.channel === RPC_CHANNELS.sessions.READ_HISTORY) {
+      fn = async (...args: unknown[]) => {
+        const id = args[0]
+        if (typeof id !== 'string') throw new TypeError('Session id must be a string')
+        historyReads.get(id)?.abort()
+        const controller = new AbortController()
+        historyReads.set(id, controller)
+        try {
+          return await readSessionSnapshot(client, id, isChannelAvailable, { before: args[1] as SessionHistoryCursor | undefined, signal: controller.signal })
+        } finally {
+          if (historyReads.get(id) === controller) historyReads.delete(id)
+        }
       }
     } else if (entry.channel === RPC_CHANNELS.sessions.GET_MESSAGES) {
       fn = (...args: unknown[]) => {
@@ -79,6 +93,7 @@ export function buildClientApi(
 
   // Expose channel availability check for GUI-aware code
   api.isChannelAvailable = isChannelAvailable ?? (() => true)
+  api.cancelSessionHistoryPage = (id: string) => { historyReads.get(id)?.abort() }
 
   return api as unknown as ElectronAPI
 }

@@ -56,6 +56,7 @@ export async function seedFixtures(configDir: string, profile: ProfileName, comp
     }
     if (compareHistory && i < 4) {
       session.messages[3]!.content = `PERF_OLD_${session.id}`
+      session.messages[2303]!.content = `PERF_PRECEDING_${session.id}`
       if (i === 0) {
         const query = 'PERF_NAVIGATION'
         session.messages[7]!.content = 'Early ' + query

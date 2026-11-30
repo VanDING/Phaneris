@@ -5,7 +5,16 @@
  * Ensures sessions always have valid status references.
  */
 
-import { isValidStatusId } from './storage.ts';
+import { isValidStatusId, loadStatusConfig } from './storage.ts';
+
+/** Reuse one config snapshot during a workspace's session listing. */
+export function createSessionStatusValidator(workspaceRootPath: string): (status: string | undefined) => string {
+  let statusIds: ReadonlySet<string> | undefined;
+  return status => {
+    if (status) statusIds ??= new Set(loadStatusConfig(workspaceRootPath).statuses.map(item => item.id));
+    return validateSessionStatus(workspaceRootPath, status, statusIds);
+  };
+}
 
 /**
  * Validate and normalize a session's status
@@ -13,11 +22,13 @@ import { isValidStatusId } from './storage.ts';
  *
  * @param workspaceRootPath - Workspace root path
  * @param sessionStatus - Status ID to validate
+ * @param statusIds - Optional snapshot of the workspace's configured IDs
  * @returns Valid status ID (or 'todo' fallback)
  */
 export function validateSessionStatus(
   workspaceRootPath: string,
-  sessionStatus: string | undefined
+  sessionStatus: string | undefined,
+  statusIds?: ReadonlySet<string>,
 ): string {
   // Default to 'todo' if undefined
   if (!sessionStatus) {
@@ -25,7 +36,7 @@ export function validateSessionStatus(
   }
 
   // Check if status exists in workspace config
-  if (isValidStatusId(workspaceRootPath, sessionStatus)) {
+  if (statusIds?.has(sessionStatus) ?? isValidStatusId(workspaceRootPath, sessionStatus)) {
     return sessionStatus;
   }
 

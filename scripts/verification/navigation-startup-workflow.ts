@@ -26,17 +26,31 @@ await verificationWorkflow('navigation-startup', async run => {
     assert(response.ok); return response.json() as Promise<{ residentBlocked: number }>
   }
   try {
-    for (const id of ['delayed-project-click', 'last-explicit-navigation-wins', 'project-deep-link', 'bare-default-resident']) {
+    for (const id of ['delayed-project-click', 'last-explicit-navigation-wins', 'project-deep-link', 'bare-default-resident', 'explicit-session-before-resident']) {
       const context = await launched.browser.newContext({ viewport: { width: 1600, height: 900 }, reducedMotion: 'reduce' })
       const page = await context.newPage(); page.on('pageerror', error => errors.push(error.message))
+      let openedOrdinarySession = false
+      page.on('websocket', socket => socket.on('framesent', frame => {
+        if (typeof frame.payload !== 'string') return
+        try {
+          const message = JSON.parse(frame.payload)
+          if (message.type === 'request' && message.channel === 'sessions:readHistory' && message.args?.[0] === 'planning-00000') openedOrdinarySession = true
+        } catch { /* Ignore non-RPC frames. */ }
+      }))
       try {
         await control('hold-resident')
         await context.addInitScript(() => localStorage.setItem('i18nextLng', 'en'))
         assert((await context.request.post(base + '/api/auth', { data: { password: testSecret } })).ok())
-        await gotoWithRetry(page, base + (id === 'project-deep-link' ? '/?route=projects' : '/'))
+        const route = id === 'project-deep-link' ? '/?route=projects'
+          : id === 'explicit-session-before-resident' ? '/?route=allSessions/session/planning-00000' : '/'
+        await gotoWithRetry(page, base + route)
         await page.getByTestId('app-splash').waitFor({ state: 'hidden', timeout: 30_000 })
         const until = Date.now() + 10_000
         while (!(await control('metrics')).residentBlocked) { assert(Date.now() < until); await Bun.sleep(25) }
+        if (id === 'explicit-session-before-resident') {
+          const ordinaryUntil = Date.now() + 5_000
+          while (!openedOrdinarySession) { assert(Date.now() < ordinaryUntil, 'Ordinary session must open while resident metadata is blocked'); await Bun.sleep(25) }
+        }
         if (id === 'last-explicit-navigation-wins') await page.evaluate(() => window.dispatchEvent(new CustomEvent('phaneris-navigate', { detail: { route: 'calendar' } })))
         if (id === 'delayed-project-click' || id === 'last-explicit-navigation-wins') await page.getByText('Projects', { exact: true }).first().click()
         await control('release-resident')
@@ -44,6 +58,9 @@ await verificationWorkflow('navigation-startup', async run => {
         await page.waitForTimeout(800)
         if (id === 'bare-default-resident') {
           await page.getByTestId('resident-assistant-surface').waitFor({ state: 'visible', timeout: 5000 })
+        } else if (id === 'explicit-session-before-resident') {
+          assert(page.url().includes('planning-00000'))
+          assert.equal(await page.getByTestId('resident-assistant-surface').count(), 0)
         } else {
           await page.getByText('No projects yet', { exact: true }).waitFor({ state: 'visible', timeout: 5000 })
           assert.equal(await page.getByTestId('resident-assistant-surface').count(), 0)

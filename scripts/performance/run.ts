@@ -10,6 +10,7 @@ import { chromium, type Browser, type Page } from 'playwright'
 import { checkEnvironment, manifest, root, run } from '../check-environment'
 import { profiles, type ProfileName } from './fixtures'
 import { measurePiStartup } from './pi-startup'
+import type { SessionHistoryCursor, SessionHistoryPage } from '@phaneris/shared/protocol'
 
 checkEnvironment()
 const profile: ProfileName = process.argv.includes('--smoke') ? 'smoke' : 'baseline'
@@ -99,13 +100,17 @@ try {
   const rpcPending = new Map<string, { channel: string; startedMs: number; navigation: number; resourceKey?: string }>()
   const startupRpc: { channel: string; startedMs: number; elapsedMs: number; navigation: number; resourceKey?: string; resultKind?: string }[] = []
   let observingFiles = false, netChangeReads = 0
+  const historyReads: Array<{ sessionId: string; cursor: boolean }> = []
   let observingStartup = true
   let startupNavigation = 0
   page.on('websocket', socket => {
     socket.on('framesent', event => {
-      if ((!observingStartup && !observingFiles) || typeof event.payload !== 'string') return
+      if ((!observingStartup && !observingFiles && !historyOnly) || typeof event.payload !== 'string') return
       try {
         const envelope = JSON.parse(event.payload)
+        if (historyOnly && envelope.type === 'request' && envelope.channel === 'sessions:readHistory') {
+          historyReads.push({ sessionId: envelope.args[0], cursor: Boolean(envelope.args[1]) })
+        }
         if (observingFiles && envelope.type === 'request' && envelope.channel === 'sessions:getFileNetChanges') netChangeReads++
         if (observingStartup && envelope.type === 'request') rpcPending.set(envelope.id, { channel: envelope.channel, startedMs: performance.now() - started,
           navigation: startupNavigation, resourceKey: envelope.channel === 'workspace:readImage' ? JSON.stringify(envelope.args?.slice(0, 2)) : undefined })
@@ -160,6 +165,36 @@ try {
         await frames()
       }
       const first = await select(session.id)
+      const residency = await control('history-residency', session.id)
+      assert.deepEqual(residency, { loaded: false, messages: 0 }, 'Opening the recent window must not load the whole history into the host')
+      assert(historyReads.some(read => read.sessionId === session.id && !read.cursor), 'The initial transcript must use the recent history RPC')
+      if (index === 0) {
+        const pages: { latest?: string[]; earlier?: string[]; marker?: boolean; stale?: SessionHistoryPage | null } = await page.evaluate(async id => {
+          const { electronAPI } = window as Window & { electronAPI?: {
+            getSessionHistoryPage(sessionId: string, before?: SessionHistoryCursor): Promise<SessionHistoryPage | null>
+          } }
+          if (!electronAPI) throw new Error('The WebUI history API is unavailable')
+          const latest = await electronAPI.getSessionHistoryPage(id)
+          const earlier = latest?.older ? await electronAPI.getSessionHistoryPage(id, latest.older) : undefined
+          const stale = latest?.older
+            ? await electronAPI.getSessionHistoryPage(id, { ...latest.older, generation: 'stale-fixture' })
+            : undefined
+          return { latest: latest?.messages.map(message => message.id), earlier: earlier?.messages.map(message => message.id),
+            marker: earlier?.messages.some(message => message.content === `PERF_PRECEDING_${id}`), stale }
+        }, session.id)
+        assert(pages.latest && pages.earlier && pages.marker, 'The preceding page must contain the earlier reply')
+        assert(pages.latest.length < 256 && pages.earlier.length < 256)
+        assert.equal(pages.stale, null, 'A cursor from a different file generation must fail closed')
+        assert(!pages.earlier.some(id => pages.latest!.includes(id)), 'History pages overlapped')
+        const loadEarlier = page.locator('[data-load-earlier-history]').first()
+        const boundary = historyReads.length
+        for (let request = 0; request < 3 && !historyReads.slice(boundary).some(read => read.sessionId === session.id && read.cursor); request++) {
+          await loadEarlier.dispatchEvent('click')
+          await frames()
+        }
+        await page.locator('[data-search-root="response"]').getByText(`PERF_PRECEDING_${session.id}`, { exact: true }).waitFor({ state: 'attached' })
+        report.historyPaging = { latestMessages: pages.latest.length, earlierMessages: pages.earlier.length, markerRendered: true, residency }
+      }
       const warmed = []
       for (let index = 0; index < 3; index++) {
         await select(parkingId)
@@ -263,6 +298,18 @@ try {
     assert.deepEqual(fileViewRequests, [0, 0, 1, 1, 2], 'Read current disk changes only when entering Changed')
     report.fileViewRequests = fileViewRequests
     observingFiles = false
+    const coldMetadataId = ready.sessions.at(-1)!.id
+    const metadata = await control('metadata-io', coldMetadataId)
+    assert.equal(metadata.snapshotCommits, 0)
+    assert.equal(metadata.metadataCommits, 2)
+    assert.equal(metadata.skippedMetadata, 1)
+    assert.equal(metadata.orderedFinalUnread, false, 'A later read must clear a still-pending unread update')
+    assert.equal((await control('history-residency', coldMetadataId)).loaded, false)
+    report.metadataIo = metadata
+    const loaded = await control('load-all')
+    const pressure = await control('evict-pressure')
+    assert(pressure.loadedSessions <= 8 && pressure.loadedSessions < loaded.loadedSessions, 'The host must enforce its warm transcript budget before the idle timeout')
+    report.historyRetention = { loaded, pressure }
     report.historyScope = 'Cold first visit in an already loaded Web UI and three warm switches per session. Workload order is reversed in the second pair. Search times end at a rendered highlight and record viewport position separately. WebSocket byte counts include all incoming frames in each measurement window.'
     assert.equal(pageErrors.length, 0, pageErrors.join('\n'))
     report.status = 'passed'
@@ -402,6 +449,7 @@ try {
     browserTiming: await page.evaluate(() => (window as any).__perf), before: streamBefore, after: await sample() }
   console.log(`[performance] ${options.sessions} backend histories, ${options.soakSeconds}s real idle, accelerated eviction`)
   report.retention = { beforeLoad: await control('metrics'), afterLoad: await control('load-all'),
+    afterPressureSweep: await control('evict-pressure'),
     afterAdvancedClockSweep: await control('evict') }
   const soak = []
   for (let seconds = 0; seconds < options.soakSeconds; seconds += 3) {
@@ -419,8 +467,12 @@ try {
     const api = (window as any).electronAPI, workspaceId = 'performance-workspace'
     const item = await api.createWorkItem(workspaceId, { title: 'FACT_SHARED_中文', statusId: 'todo', startAt: day, dueAt: day, progress: 25 })
     await api.updateWorkItem(workspaceId, item.id, { title: 'FACT_SHARED_已完成', statusId: 'done', progress: 100 })
-    const [items, calendar, session] = await Promise.all([api.listWorkItems(workspaceId), api.listCalendarEntries(workspaceId), api.getSessionMessages(item.id)])
-    return { item: items.find((r: any) => r.id === item.id), calendar: calendar.find((r: any) => r.id === item.id), session: { id: session.id, name: session.name, sessionStatus: session.sessionStatus, startAt: session.startAt, dueAt: session.dueAt, progress: session.progress } }
+    const [items, calendar, session, statuses] = await Promise.all([
+      api.listWorkItems(workspaceId), api.listCalendarEntries(workspaceId), api.getSessionMessages(item.id), api.listStatuses(workspaceId),
+    ])
+    return { item: items.find((r: any) => r.id === item.id), calendar: calendar.find((r: any) => r.id === item.id),
+      statusLabel: statuses.find((status: { id: string; label: string }) => status.id === 'done')?.label,
+      session: { id: session.id, name: session.name, sessionStatus: session.sessionStatus, startAt: session.startAt, dueAt: session.dueAt, progress: session.progress } }
   }, day)
   assert.equal(planning.item.title, planning.session.name); assert.equal(planning.item.title, planning.calendar.title)
   assert.equal(planning.item.statusId, planning.session.sessionStatus); assert.equal(planning.item.statusId, 'done')
@@ -429,7 +481,8 @@ try {
   await page.goto(origin + '/?route=projects/list', { waitUntil: 'domcontentloaded' })
   const factRow = page.getByRole('button').filter({ has: page.getByText('FACT_SHARED_已完成', { exact: true }) })
   await factRow.waitFor({ state: 'visible' })
-  assert((await factRow.innerText()).includes('Done'), 'Table did not show the canonical completed status')
+  assert(planning.statusLabel, 'The fixture must define the completed status')
+  await factRow.getByText(planning.statusLabel, { exact: true }).waitFor({ state: 'visible' })
   await page.screenshot({ path: output.replace(/\.json$/, '') + '.table.png' })
   await page.goto(origin + '/?route=calendar', { waitUntil: 'domcontentloaded' })
   await page.locator(`[data-calendar-entry="${planning.item.id}"]`).getByText('FACT_SHARED_已完成', { exact: true }).waitFor({ state: 'visible' })

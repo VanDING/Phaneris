@@ -3,6 +3,7 @@ import { useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import type { TaskProjectionView } from '@phaneris/session-tools-core/task-delegation-contracts'
 import { ensureSessionMessagesLoadedAtom, sessionAtomFamily } from '@/atoms/sessions'
+import { useSessionCacheReader } from '@/hooks/useSessionCacheReader'
 import { Button } from '@/components/ui/button'
 import { navigate, routes } from '@/lib/navigate'
 import { actionsFor, askedReasonOf, type FocusAction } from './focus-board'
@@ -40,6 +41,7 @@ export function TaskCardDetails({ task, workspaceId, connected, onRefresh, waitT
   const candidate = attempt?.result?.definitionVersion === task.definitionVersion ? attempt.result : undefined
   const result = task.verification?.result ?? candidate
   const evidenceId = result?.source.sessionId ?? workerId
+  useSessionCacheReader(connected ? evidenceId : null)
   const session = useAtomValue(sessionAtomFamily(evidenceId ?? ''))
   const load = useSetAtom(ensureSessionMessagesLoadedAtom)
   const present = useSetAtom(residentNavigationAtom)

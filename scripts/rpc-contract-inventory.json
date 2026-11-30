@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
-  "channels": 455,
-  "centrallyValidatedMethods": 75,
-  "typedResultPorts": 91,
+  "channels": 456,
+  "centrallyValidatedMethods": 76,
+  "typedResultPorts": 92,
   "rows": [
     {
       "key": "appearance.GET_RICH_TOOL_DESCRIPTIONS",
@@ -6092,7 +6092,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 360,
+          "line": 366,
           "args": [
             "sessionId: string",
             "silent?: boolean"
@@ -6114,7 +6114,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 262,
+          "line": 268,
           "args": [
             "sessionId: string",
             "readId: string"
@@ -6136,7 +6136,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 408,
+          "line": 414,
           "args": [
             "sessionId: string",
             "command: import('@phaneris/shared/protocol').SessionCommand"
@@ -6158,7 +6158,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 324,
+          "line": 330,
           "args": [
             "workspaceId: string",
             "options?: import('@phaneris/shared/protocol').CreateSessionOptions"
@@ -6180,7 +6180,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 334,
+          "line": 340,
           "args": [
             "sessionId: string"
           ],
@@ -6201,7 +6201,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 711,
+          "line": 717,
           "args": [
             "sessionId: string"
           ],
@@ -6222,7 +6222,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 737,
+          "line": 743,
           "args": [
             "sessionId: string"
           ],
@@ -6254,7 +6254,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 206,
+          "line": 207,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -6273,7 +6273,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 277,
+          "line": 283,
           "args": [
             "sessionId: string"
           ],
@@ -6294,7 +6294,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 597,
+          "line": 603,
           "args": [
             "sessionId: string",
             "scope: SessionFileScope = 'session'"
@@ -6316,7 +6316,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 248,
+          "line": 249,
           "args": [
             "sessionId: string"
           ],
@@ -6337,7 +6337,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 674,
+          "line": 680,
           "args": [
             "sessionId: string"
           ],
@@ -6358,7 +6358,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 514,
+          "line": 520,
           "args": [
             "sessionId: string"
           ],
@@ -6379,7 +6379,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 523,
+          "line": 529,
           "args": [
             "sessionId: string"
           ],
@@ -6400,7 +6400,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 268,
+          "line": 274,
           "args": [
             "sessionId: string",
             "toolOperationId: string"
@@ -6422,7 +6422,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 234,
+          "line": 235,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -6441,7 +6441,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 732,
+          "line": 738,
           "args": [
             "named handler; see source"
           ],
@@ -6462,7 +6462,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 749,
+          "line": 755,
           "args": [
             "targetWorkspaceId: string",
             "payload: import('@phaneris/shared/protocol').RemoteSessionTransferPayload"
@@ -6484,7 +6484,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 366,
+          "line": 372,
           "args": [
             "sessionId: string",
             "shellId: string"
@@ -6506,7 +6506,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 243,
+          "line": 244,
           "args": [
             "workspaceId: string"
           ],
@@ -6527,10 +6527,32 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 296,
+          "line": 302,
           "args": [
             "sessionId: string",
             "toolOperationId: string"
+          ],
+          "result": "inferred by TypeScript; see handler return",
+          "owner": "session workspace guard"
+        }
+      ]
+    },
+    {
+      "key": "sessions.READ_HISTORY",
+      "channel": "sessions:readHistory",
+      "domain": "sessions",
+      "routing": "remote-eligible",
+      "kind": "method",
+      "runtimeValidation": "protocol input contract + existing domain checks",
+      "resultContract": "SessionReadChunk | null",
+      "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
+      "sites": [
+        {
+          "file": "packages/server-core/src/handlers/rpc/sessions.ts",
+          "line": 263,
+          "args": [
+            "sessionId: string",
+            "before?: SessionHistoryCursor"
           ],
           "result": "inferred by TypeScript; see handler return",
           "owner": "session workspace guard"
@@ -6549,7 +6571,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 256,
+          "line": 257,
           "args": [
             "sessionId: string",
             "cursor?: SessionReadCursor"
@@ -6571,7 +6593,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 310,
+          "line": 316,
           "args": [
             "sessionId: string",
             "request: Omit<import('@phaneris/shared/durable-runtime').ModelReconciliationRequest, 'sessionId' | 'actor'>"
@@ -6593,7 +6615,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 282,
+          "line": 288,
           "args": [
             "sessionId: string",
             "request: Omit<import('@phaneris/shared/durable-runtime').ToolReconciliationRequest, 'sessionId' | 'actor'>"
@@ -6615,7 +6637,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 398,
+          "line": 404,
           "args": [
             "sessionId: string",
             "requestId: string",
@@ -6638,7 +6660,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 391,
+          "line": 397,
           "args": [
             "sessionId: string",
             "requestId: string",
@@ -6661,7 +6683,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 384,
+          "line": 390,
           "args": [
             "sessionId: string",
             "requestId: string",
@@ -6686,7 +6708,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 536,
+          "line": 542,
           "args": [
             "workspaceId: string",
             "query: string",
@@ -6709,7 +6731,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 352,
+          "line": 358,
           "args": [
             "sessionId: string",
             "message: string",
@@ -6734,7 +6756,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 690,
+          "line": 696,
           "args": [
             "sessionId: string",
             "content: string"
@@ -6767,7 +6789,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 666,
+          "line": 672,
           "args": [
             "scope: SessionFileScope = 'session'"
           ],
@@ -6788,7 +6810,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 616,
+          "line": 622,
           "args": [
             "sessionId: string",
             "scope: SessionFileScope = 'session'"
@@ -7566,7 +7588,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 372,
+          "line": 378,
           "args": [
             "taskId: string"
           ],

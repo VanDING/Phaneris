@@ -47,6 +47,8 @@ export interface ISessionManager {
   getSessions(workspaceId?: string): Session[]
   getSessionWorkspaceId(sessionId: string): string | null
   getSession(sessionId: string): Promise<Session | null>
+  getSessionHistoryPage?(sessionId: string, before?: import('@phaneris/shared/protocol').SessionHistoryCursor):
+    Promise<import('@phaneris/shared/protocol').SessionHistoryPage | null>
   getOrCreateResidentAssistant(workspaceId: string): Promise<Session>
   getResidentAssistantMetadata(workspaceId: string): Promise<import('@phaneris/shared/protocol').ResidentAssistantMetadata>
   changeResidentExecutionMode(workspaceId: string, mode: import('@phaneris/shared/agent/mode-types').PermissionMode): Promise<import('@phaneris/shared/protocol').ResidentAssistantMetadata>
@@ -117,7 +119,7 @@ export interface ISessionManager {
   markSessionRead(sessionId: string): Promise<void>
   markSessionUnread(sessionId: string): Promise<void>
   markAllSessionsRead(workspaceId: string): Promise<void>
-  setActiveViewingSession(sessionId: string | null, workspaceId: string): void
+  setActiveViewingSession(sessionId: string | null, workspaceId: string, clientId?: string): void
   clearActiveViewingSession(workspaceId: string): void
 
   // ---------------------------------------------------------------------------

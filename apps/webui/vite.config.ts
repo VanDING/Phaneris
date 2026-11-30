@@ -6,6 +6,7 @@ import { resolve } from 'path'
 import { reactPdfAlias } from '../../scripts/build/react-pdf-alias.ts'
 
 export default defineConfig({
+  worker: { format: 'es' },
   plugins: [
     react(),
     babel({

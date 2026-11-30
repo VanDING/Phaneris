@@ -37,6 +37,7 @@ export const RPC_CHANNELS = {
     DELETE: 'sessions:delete',
     GET_MESSAGES: 'sessions:getMessages',
     READ_MESSAGES: 'sessions:readMessages',
+    READ_HISTORY: 'sessions:readHistory',
     CLOSE_MESSAGES_READ: 'sessions:closeMessagesRead',
     GET_RECOVERY_EVIDENCE: 'sessions:getRecoveryEvidence',
     GET_FILE_NET_CHANGES: 'sessions:getFileNetChanges',

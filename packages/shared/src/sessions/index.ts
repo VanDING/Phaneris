@@ -92,7 +92,9 @@ export {
 // JSONL helpers (for direct access if needed)
 export {
   readSessionHeader,
+  readSessionHeaderAsync,
   readSessionJsonl,
+  readSessionJsonlAsync,
   writeSessionJsonl,
   createSessionHeader,
   expandSessionPath,

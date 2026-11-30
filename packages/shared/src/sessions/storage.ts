@@ -39,7 +39,7 @@ import type {
   SessionStatus,
 } from './types.ts';
 import type { Plan } from '../agent/plan-types.ts';
-import { validateSessionStatus } from '../statuses/validation.ts';
+import { createSessionStatusValidator } from '../statuses/validation.ts';
 import { debug } from '../utils/debug.ts';
 import { getStatusCategory } from '../statuses/storage.ts';
 import { readSessionHeader, readSessionJsonl } from './jsonl.ts';
@@ -309,20 +309,17 @@ export function loadSession(workspaceRootPath: string, sessionId: string): Store
 export function listSessions(workspaceRootPath: string): SessionMetadata[] {
   const span = perf.span('session.listSessions');
   const entries = sessionDirectoryEntries(workspaceRootPath);
+  const validateStatus = createSessionStatusValidator(workspaceRootPath);
   span.mark('readdir');
   const sessions: SessionMetadata[] = [];
 
   for (const entry of entries) {
-      const sessionDir = entry.path;
-      const jsonlFile = join(sessionDir, 'session.jsonl');
-
-      if (existsSync(jsonlFile)) {
-        const header = readSessionHeader(jsonlFile);
-        if (header) {
-          const metadata = headerToMetadata(header, workspaceRootPath);
-          if (metadata) sessions.push(metadata);
-        }
-      }
+    const jsonlFile = join(entry.path, 'session.jsonl');
+    if (!existsSync(jsonlFile)) continue;
+    const header = readSessionHeader(jsonlFile);
+    if (!header) continue;
+    const metadata = headerToMetadata(header, entry, workspaceRootPath, validateStatus);
+    if (metadata) sessions.push(metadata);
   }
   span.mark('parsed');
   span.setMetadata('count', sessions.length);
@@ -337,15 +334,19 @@ export function listSessions(workspaceRootPath: string): SessionMetadata[] {
  * Convert SessionHeader to SessionMetadata
  * Used for fast session list loading from JSONL format.
  */
-function headerToMetadata(header: SessionHeader, workspaceRootPath: string): SessionMetadata | null {
+function headerToMetadata(
+  header: SessionHeader,
+  entry: { id: string; path: string },
+  workspaceRootPath: string,
+  validateStatus: (status: string | undefined) => string,
+): SessionMetadata | null {
   try {
     // Migration: accept old 'todoState' field from pre-rename session files
     const rawStatus = header.sessionStatus ?? (header as unknown as { todoState?: string }).todoState;
-    // Validate sessionStatus against workspace status config
-    const validatedStatus = validateSessionStatus(workspaceRootPath, rawStatus);
+    const validatedStatus = validateStatus(rawStatus);
 
-    // Count plan files for this session
-    const planCount = listPlanFiles(workspaceRootPath, header.id).length;
+    const plansDir = header.id === entry.id ? join(entry.path, 'plans') : getSessionPlansPath(workspaceRootPath, header.id);
+    const planCount = readPlanNames(plansDir).length;
 
     // Migration: For sessions created before sdkCwd was added, use workingDirectory as fallback.
     // Preserve explicit "no project directory" intent in startup metadata. The
@@ -1029,13 +1030,8 @@ export function listPlanFiles(
   sessionId: string
 ): Array<{ name: string; path: string; modifiedAt: number }> {
   const plansDir = getSessionPlansPath(workspaceRootPath, sessionId);
-  if (!existsSync(plansDir)) {
-    return [];
-  }
-
   try {
-    const files = readdirSync(plansDir)
-      .filter(f => f.endsWith('.md'))
+    const files = readPlanNames(plansDir)
       .map(f => {
         const filePath = join(plansDir, f);
         const stats = existsSync(filePath) ? statSync(filePath) : null;
@@ -1048,6 +1044,15 @@ export function listPlanFiles(
       .sort((a, b) => b.modifiedAt - a.modifiedAt);
 
     return files;
+  } catch {
+    return [];
+  }
+}
+
+function readPlanNames(plansDir: string): string[] {
+  if (!existsSync(plansDir)) return [];
+  try {
+    return readdirSync(plansDir).filter(name => name.endsWith('.md'));
   } catch {
     return [];
   }

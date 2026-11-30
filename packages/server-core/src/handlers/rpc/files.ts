@@ -143,7 +143,7 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
       await assertReadableSize(safePath)
       const buffer = await readFile(safePath)
       // Return as Uint8Array (serializes to ArrayBuffer over IPC)
-      return new Uint8Array(buffer)
+      return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error'
       deps.platform.logger.error('readFileBinary error:', message)

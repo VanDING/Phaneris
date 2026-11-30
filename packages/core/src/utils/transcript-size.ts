@@ -1,12 +1,37 @@
 import type { Message } from '../types/index.ts'
 
-/** Conservative string/record estimate for cache admission; does not serialize payloads. */
-export function estimateTranscriptBytes(messages: Message[]): number {
+/** Estimate the reachable transcript, including nested tool input and shared snapshots. */
+export function estimateTranscriptBytes(messages: readonly Message[]): number {
+  const seen = new Set<object>()
+  const pending: unknown[] = [messages]
   let bytes = 0
-  for (const message of messages) {
-    bytes += 512 + 2 * (message.content.length + (message.toolResult?.length ?? 0) + (message.promptSnapshot?.length ?? 0))
-    const context = message.contextSnapshot
-    if (context) bytes += context.messages.length * 192 + context.tools.length * 256
+  while (pending.length) {
+    const value = pending.pop()
+    if (typeof value === 'string') {
+      bytes += 16 + value.length * 2
+      continue
+    }
+    if (value === null || typeof value !== 'object' || seen.has(value)) continue
+    seen.add(value)
+    if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) {
+      const buffer = ArrayBuffer.isView(value) ? value.buffer : value
+      if (buffer !== value && !seen.has(buffer)) {
+        seen.add(buffer)
+        bytes += buffer.byteLength
+      } else if (buffer === value) {
+        bytes += buffer.byteLength
+      }
+      bytes += 48
+    } else if (Array.isArray(value)) {
+      bytes += 32 + value.length * 8
+      for (const item of value) pending.push(item)
+    } else {
+      bytes += 192
+      for (const child of Object.values(value)) {
+        bytes += 16
+        pending.push(child)
+      }
+    }
   }
   return bytes
 }

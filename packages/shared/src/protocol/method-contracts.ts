@@ -27,6 +27,7 @@ export interface RpcMethodArguments {
   // normal-call types come from the owning DTO/domain, not a second validator.
   [c.sessions.CREATE]: [workspaceId: string, options?: CreateSessionOptions]
   [c.sessions.READ_MESSAGES]: [sessionId: string, cursor?: import('./session-read').SessionReadCursor]
+  [c.sessions.READ_HISTORY]: [sessionId: string, cursor?: import('./session-read').SessionHistoryCursor]
   [c.sessions.GET_RECOVERY_EVIDENCE]: [sessionId: string, toolOperationId: string]
   [c.sessions.GET_FILE_NET_CHANGES]: [sessionId: string]
   [c.sessions.RECONCILE_TOOL]: [sessionId: string, request: Omit<import('../durable-runtime').ToolReconciliationRequest, 'sessionId' | 'actor'>]
@@ -136,6 +137,7 @@ export interface RpcMethodResults {
   [c.sessions.GET_MESSAGES]: Session | null
   [c.sessions.GET_FILE_NET_CHANGES]: import('../durable-runtime/file-change-evidence').SessionFileNetChanges
   [c.sessions.READ_MESSAGES]: SessionReadChunk | null
+  [c.sessions.READ_HISTORY]: SessionReadChunk | null
   [c.sessions.SEND_MESSAGE]: SendMessageReceipt
   [c.sessions.CREATE]: Session
   [c.sessions.EXPORT_REMOTE_TRANSFER]: RemoteSessionTransferPayload | null

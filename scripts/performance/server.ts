@@ -11,7 +11,7 @@ import { setSearchPlatform, setImageProcessor } from '@phaneris/server-core/serv
 import { createDurableRuntime } from '@phaneris/server-core/durable-runtime'
 import { getCredentialManager } from '@phaneris/shared/credentials'
 import { SecureStorageBackend } from '../../packages/shared/src/credentials/backends/secure-storage'
-import { saveSession, loadSession, getSessionFilePath } from '@phaneris/shared/sessions'
+import { saveSession, loadSession, getSessionFilePath, readSessionHeader, sessionPersistenceQueue } from '@phaneris/shared/sessions'
 import { root } from '../check-environment'
 import { fixtureSession, profiles, seedFixtures, workspaceId, type ProfileName } from './fixtures'
 
@@ -75,7 +75,7 @@ const internal = sm as unknown as {
 function metrics() {
   const sessions = [...internal.sessions.values()]
   return { memory: process.memoryUsage(), cpu: process.cpuUsage(), loadedSessions: sessions.filter(s => s.messagesLoaded).length,
-    loadedMessages: sessions.reduce((n, s) => n + s.messages.length, 0), pid: process.pid }
+    loadedMessages: sessions.reduce((n, s) => n + s.messages.length, 0), persistence: sessionPersistenceQueue.ioMetrics(), pid: process.pid }
 }
 function diskFiles(dir: string, prefix = ''): Record<string, number> {
   const files: Record<string, number> = {}
@@ -163,6 +163,27 @@ route = nodeHttpAdapter(async req => {
     const body = await req.json() as { command: string; sessionId: string }
     switch (body.command) {
       case 'metrics': return Response.json(metrics())
+      case 'history-residency': return Response.json({
+        loaded: internal.sessions.get(body.sessionId)?.messagesLoaded ?? false,
+        messages: internal.sessions.get(body.sessionId)?.messages.length ?? 0,
+      })
+      case 'metadata-io': {
+        const before = sessionPersistenceQueue.ioMetrics()
+        await sm.markSessionUnread(body.sessionId)
+        await sm.markSessionUnread(body.sessionId)
+        await sm.markSessionRead(body.sessionId)
+        await sm.markSessionRead(body.sessionId)
+        const after = sessionPersistenceQueue.ioMetrics()
+        await Promise.all([sm.markSessionUnread(body.sessionId), sm.markSessionRead(body.sessionId)])
+        const orderedFinalUnread = readSessionHeader(getSessionFilePath(fixture.workspaceRoot, body.sessionId))?.hasUnread
+        return Response.json({
+          snapshotCommits: after.snapshotCommits - before.snapshotCommits,
+          metadataCommits: after.metadataCommits - before.metadataCommits,
+          metadataBytes: after.metadataBytes - before.metadataBytes,
+          skippedMetadata: after.skippedMetadata - before.skippedMetadata,
+          orderedFinalUnread,
+        })
+      }
       case 'handler-timings': return Response.json(handlerTimings)
       case 'history-files': return Response.json(fixture.sessions.map(session => ({ id: session.id,
         bytes: statSync(getSessionFilePath(fixture.workspaceRoot, session.id)).size })))
@@ -178,6 +199,7 @@ route = nodeHttpAdapter(async req => {
         return Response.json({ firstReadMs: samples[0], repeatedReadMs: samples.slice(1), ...counts })
       }
       case 'load-all': for (const session of fixture.sessions) await sm.getSession(session.id); return Response.json(metrics())
+      case 'evict-pressure': await internal.releaseIdleSessions(Date.now() + 6_000); return Response.json(metrics())
       case 'evict': await internal.releaseIdleSessions(Date.now() + 16 * 60_000); return Response.json(metrics())
       case 'stream': void stream(body.sessionId, profiles[profile].deltas).catch(error => { console.error(error); process.exitCode = 1 }); return Response.json({ started: true })
       case 'persistence': return Response.json(await persistence())

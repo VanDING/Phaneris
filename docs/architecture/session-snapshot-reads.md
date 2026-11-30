@@ -1,13 +1,14 @@
 # Session snapshot storage and bounded reads
 
-Status: accepted — implemented; the limits below match `protocol/session-read.ts` and `handlers/rpc/session-read-store.ts` as of 2026-10-06.
+Status: accepted
 
-Session message reads keep the complete `Session` contract used by Chat, Map and Trajectory. The transport no longer requires the complete session to fit in one WebSocket envelope.
+Full history reads retain the complete `Session` contract for search, Map, Trajectory and other consumers that need the entire transcript. Ordinary chat can start from the latest page.
 
 - `sessions:readMessages(sessionId, cursor?)` captures an immutable snapshot on the first call. Later calls pull up to 512 KiB of UTF-8 JSONL bytes using the returned read ID and offset. Binary RPC encoding keeps each envelope below the existing 16 MiB limit, even for a single message larger than that limit.
+- `sessions:readHistory(sessionId, before?)` opens the latest chat page or the page before a cursor. Each page contains at most 20 user turns and 256 records. Multi-chunk pages use the full-read transport for subsequent chunks. A missing endpoint or invalidated history cursor sends the client through the existing full-read path.
 - The first record contains session metadata and the message count. Following records contain messages. The client validates offsets, lengths, UTF-8 and message count, expands snapshot references, and publishes only the complete result.
-- Read leases belong to one client, workspace and session. They expire after 120 seconds of inactivity and close on completion, read failure or client disconnect. Limits are two reads per client, sixteen globally, 512 MiB per compact snapshot and 1 GiB of total reserved snapshot bytes. Temporary files use owner-only permissions. Process crashes can leave temporary files in the OS temp directory.
-- This bounds transport messages, not the complete frontend history. Oversized snapshots fail explicitly; there is no silent truncation. Ordinary oversized RPC replies return `PAYLOAD_TOO_LARGE` without closing a healthy connection. Queue pressure protections remain in place.
+- Multi-chunk leases belong to one client, workspace and session. They expire after 120 seconds of inactivity and close on completion, read failure or client disconnect. Limits are two reads per client, sixteen globally, 512 MiB per compact snapshot and 1 GiB of total reserved snapshot bytes. Single-chunk reads finish inline. Multi-chunk temporary files use owner-only permissions and may survive a process crash.
+- Full reads assemble the complete frontend transcript. Oversized snapshots fail explicitly. Ordinary oversized RPC replies return `PAYLOAD_TOO_LARGE` while a healthy connection stays open. Queue pressure protections remain in place.
 
 ## Snapshot references
 

@@ -10,6 +10,7 @@
 
 import { atom } from 'jotai'
 import { estimateTranscriptBytes } from '@phaneris/core/utils'
+import type { SessionHistoryCursor } from '@phaneris/shared/protocol'
 import type { Getter, Setter } from 'jotai/vanilla'
 import { atomFamily } from 'jotai-family'
 import { activeSessionIdAtom as workbenchActiveSessionIdAtom } from './active-session'
@@ -184,39 +185,62 @@ export const sessionIdsAtom = atom<string[]>([])
  * Sessions are loaded with empty messages initially, messages are fetched on-demand
  */
 export const loadedSessionsAtom = atom<Set<string>>(new Set<string>())
+export const sessionHistoryWindowsAtom = atom(new Map<string, { older?: SessionHistoryCursor }>())
+const sessionHistoryLoads = new Map<string, Promise<Session | null>>()
 
 // Per-store bookkeeping, intentionally not reactive UI state.
 const sessionCacheAccessAtom = atom(() => new Map<string, number>())
 const sessionCacheReadersAtom = atom(() => new Map<string, number>())
+const transcriptWeights = new WeakMap<readonly Message[], number>()
 
-export const pinSessionCacheAtom = atom(null, (get, _set, sessionId: string, pin: boolean) => {
+export const pinSessionCacheAtom = atom(null, (get, set, sessionId: string, pin: boolean) => {
   const readers = get(sessionCacheReadersAtom)
   const count = (readers.get(sessionId) ?? 0) + (pin ? 1 : -1)
   if (count > 0) readers.set(sessionId, count)
   else readers.delete(sessionId)
   get(sessionCacheAccessAtom).set(sessionId, Date.now())
+  if (!pin && count === 0) {
+    if (sessionHistoryLoads.delete(sessionId)) window.electronAPI?.cancelSessionHistoryPage?.(sessionId)
+    set(pruneSessionCacheAtom)
+  }
 })
 
 export const pruneSessionCacheAtom = atom(null, (get, set, now: number = Date.now()) => {
   const loaded = get(loadedSessionsAtom)
+  const windows = get(sessionHistoryWindowsAtom)
   const access = get(sessionCacheAccessAtom)
   const readers = get(sessionCacheReadersAtom)
   const active = get(workbenchActiveSessionIdAtom) ?? get(activeSessionIdAtom)
-  const sorted = [...loaded].sort((a, b) => (access.get(b) ?? now) - (access.get(a) ?? now))
-  const retained = new Set(loaded)
-  let retainedBytes = 0
-  for (let i = 0; i < sorted.length; i++) {
-    const id = sorted[i]!
+  const sorted = [...new Set([...loaded, ...windows.keys()])].sort((a, b) => (access.get(b) ?? now) - (access.get(a) ?? now))
+  const candidates = sorted.flatMap(id => {
     if (!access.has(id)) access.set(id, now)
-    const age = now - access.get(id)!
     const session = get(sessionAtomFamily(id))
-    const bytes = session ? estimateTranscriptBytes(session.messages) : 0
-    retainedBytes += bytes
-    if (age < 2 * 60_000 || (i < 8 && age < 15 * 60_000 && retainedBytes <= 64 * 1024 * 1024)) continue
-    if (!session || id === active || readers.has(id) || sessionLoadingPromises.has(id)
+    if (!session) return []
+    const messages = session.messages
+    const bytes = transcriptWeights.get(messages) ?? estimateTranscriptBytes(messages)
+    transcriptWeights.set(messages, bytes)
+    const pinned = id === active || readers.has(id) || sessionLoadingPromises.has(id) || sessionHistoryLoads.has(id)
       || session.isProcessing || session.isAsyncOperationOngoing
       || get(backgroundTasksAtomFamily(id)).some(task => task.status === 'running')
-      || session.messages.some(message => message.isStreaming || message.isQueued)) continue
+      || messages.some(message => message.isStreaming || message.isPending || message.isQueued)
+    return [{ id, session, bytes, pinned }]
+  })
+  const retained = new Set(loaded)
+  const retainedWindows = new Map(windows)
+  let retainedBytes = 0
+  let retainedCount = 0
+  for (const { pinned, bytes } of candidates) {
+    if (!pinned) continue
+    retainedBytes += bytes
+    retainedCount++
+  }
+  for (const { id, session, bytes, pinned } of candidates) {
+    if (pinned) continue
+    if (now - access.get(id)! < 15 * 60_000 && retainedCount < 8 && retainedBytes + bytes <= 64 * 1024 * 1024) {
+      retainedBytes += bytes
+      retainedCount++
+      continue
+    }
     const meta = get(sessionMetaMapAtom).get(id)
     set(sessionAtomFamily(id), {
       ...session,
@@ -225,10 +249,11 @@ export const pruneSessionCacheAtom = atom(null, (get, set, now: number = Date.no
       lastFinalMessageId: meta?.lastFinalMessageId,
     })
     retained.delete(id)
-    retainedBytes -= bytes
+    retainedWindows.delete(id)
     access.delete(id)
   }
   if (retained.size !== loaded.size) set(loadedSessionsAtom, retained)
+  if (retainedWindows.size !== windows.size) set(sessionHistoryWindowsAtom, retainedWindows)
 })
 
 
@@ -353,6 +378,10 @@ export const initializeSessionsAtom = atom(
       }
     }
     get(sessionCacheAccessAtom).clear()
+    for (const id of oldIds) {
+      if (sessionHistoryLoads.delete(id)) window.electronAPI?.cancelSessionHistoryPage?.(id)
+    }
+    set(sessionHistoryWindowsAtom, new Map())
     // Reset loaded sessions tracking — new workspace needs fresh lazy loading
     set(loadedSessionsAtom, new Set<string>())
 
@@ -417,20 +446,23 @@ export const refreshSessionsMetadataAtom = atom(
 
     // Update each session atom, preserving messages for loaded sessions
     const unloadedIds: string[] = []
+    const windows = new Map(get(sessionHistoryWindowsAtom))
     for (const session of sessions) {
       const currentSession = get(sessionAtomFamily(session.id))
-      const shouldPreserveMessages = !!currentSession && loadedSessionIds.has(session.id)
+      const shouldPreserveMessages = !!currentSession && (loadedSessionIds.has(session.id) || windows.has(session.id))
       const nextSession = shouldPreserveMessages && currentSession
         ? { ...session, messages: currentSession.messages }
         : session
 
       set(sessionAtomFamily(session.id), nextSession)
+      if (!shouldPreserveMessages) windows.delete(session.id)
 
       // Track sessions that lost their messages so lazy-loading re-fetches them
       if (!shouldPreserveMessages && loadedSessionIds.has(session.id)) {
         unloadedIds.push(session.id)
       }
     }
+    set(sessionHistoryWindowsAtom, windows)
 
     // Remove overwritten sessions from loadedSessionsAtom
     if (unloadedIds.length > 0) {
@@ -520,6 +552,9 @@ export const removeSessionAtom = atom(
     // Remove from IDs list
     get(sessionCacheAccessAtom).delete(sessionId)
     get(sessionCacheReadersAtom).delete(sessionId)
+    if (sessionHistoryLoads.delete(sessionId)) window.electronAPI?.cancelSessionHistoryPage?.(sessionId)
+    const windows = new Map(get(sessionHistoryWindowsAtom))
+    if (windows.delete(sessionId)) set(sessionHistoryWindowsAtom, windows)
     const ids = get(sessionIdsAtom)
     set(sessionIdsAtom, ids.filter(id => id !== sessionId))
 
@@ -581,6 +616,7 @@ async function loadSessionMessages(
   if (existingPromise) {
     return existingPromise
   }
+  if (sessionHistoryLoads.delete(sessionId)) window.electronAPI?.cancelSessionHistoryPage?.(sessionId)
 
   // Create the loading promise with all the fetch and update logic
   const loadPromise = Promise.resolve().then(async (): Promise<Session | null> => {
@@ -648,6 +684,8 @@ async function loadSessionMessages(
       const newLoadedSessions = new Set(get(loadedSessionsAtom))
       newLoadedSessions.add(sessionId)
       set(loadedSessionsAtom, newLoadedSessions)
+      const windows = new Map(get(sessionHistoryWindowsAtom))
+      if (windows.delete(sessionId)) set(sessionHistoryWindowsAtom, windows)
     }
 
     return mergedSession
@@ -659,7 +697,10 @@ async function loadSessionMessages(
   try {
     return await loadPromise
   } finally {
-    if (sessionLoadingPromises.get(sessionId) === loadPromise) sessionLoadingPromises.delete(sessionId)
+    if (sessionLoadingPromises.get(sessionId) === loadPromise) {
+      sessionLoadingPromises.delete(sessionId)
+      set(pruneSessionCacheAtom)
+    }
   }
 }
 
@@ -669,6 +710,55 @@ export const ensureSessionMessagesLoadedAtom = atom(
     return loadSessionMessages(get, set, sessionId)
   }
 )
+
+/** Chat keeps a bounded first window. Search, Run and other full readers use the complete load action. */
+export const loadSessionHistoryWindowAtom = atom(null, async (get, set, id: string, earlier = false): Promise<Session | null> => {
+  get(sessionCacheAccessAtom).set(id, Date.now())
+  const initial = get(sessionAtomFamily(id))
+  const windowState = get(sessionHistoryWindowsAtom).get(id)
+  if (get(loadedSessionsAtom).has(id) || (windowState && !earlier) || (earlier && !windowState?.older)) return initial
+  const fullLoad = sessionLoadingPromises.get(id)
+  if (fullLoad) return fullLoad
+  const pending = sessionHistoryLoads.get(id)
+  if (pending) return pending
+
+  const job: Promise<Session | null> = Promise.resolve().then(async () => {
+    const page = await window.electronAPI.getSessionHistoryPage?.(id, windowState?.older)
+    if (sessionHistoryLoads.get(id) !== job) return sessionLoadingPromises.get(id) ?? get(sessionAtomFamily(id))
+    if (!page) return loadSessionMessages(get, set, id)
+    const { older, ...session } = page
+    const existing = get(sessionAtomFamily(id))
+    if (!existing) return null
+    const messages = session.messages
+    const existingMessages = existing.messages
+    const pageIds = new Set(messages.map(message => message.id))
+    const live = new Map(existingMessages.map(message => [message.id, message]))
+    const merged: Session = {
+      ...existing,
+      tokenUsage: session.tokenUsage ?? existing.tokenUsage,
+      sessionFolderPath: session.sessionFolderPath ?? existing.sessionFolderPath,
+      messageCount: Math.max(existing.messageCount ?? 0, session.messageCount ?? 0, messages.length),
+      messages: earlier
+        ? [...messages.filter(message => !live.has(message.id)), ...existingMessages]
+        : [...messages.map(message => live.get(message.id) ?? message), ...existingMessages.filter(message => !pageIds.has(message.id))],
+    }
+    set(sessionAtomFamily(id), merged)
+    set(sessionHistoryWindowsAtom, new Map(get(sessionHistoryWindowsAtom)).set(id, { older }))
+    return merged
+  })
+  sessionHistoryLoads.set(id, job)
+  try {
+    return await job
+  } catch (error) {
+    if (sessionHistoryLoads.get(id) === job) throw error
+    return sessionLoadingPromises.get(id) ?? get(sessionAtomFamily(id))
+  } finally {
+    if (sessionHistoryLoads.get(id) === job) {
+      sessionHistoryLoads.delete(id)
+      set(pruneSessionCacheAtom)
+    }
+  }
+})
 
 /**
  * Force-refresh session messages even if the session is currently marked as loaded.

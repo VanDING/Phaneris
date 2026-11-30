@@ -9,6 +9,8 @@ import { buildAgentSessionSnapshot, buildSessionTaskContext } from './agent-prod
 import { createSessionAgentCallbacks } from './agent-product-callbacks'
 import { projectTaskContinuity } from '@phaneris/shared/agent/task-continuity'
 import { readSessionOriginals } from './session-history'
+import { liveHistoryStart, readFileHistoryPage } from './session-history-page'
+import type { SessionHistoryCursor, SessionHistoryPage } from '@phaneris/shared/protocol'
 import { knowledgeSourceVersion } from '@phaneris/shared/agent/knowledge-materials'
 import { getSourceReader } from '../context/source-reader'
 import { WorkerControlInterrupted } from '../resident-assistant/worker-controls'
@@ -878,6 +880,7 @@ interface ManagedSession extends SessionPlanningFields {
   backgroundTaskRegistry: Map<string, RunningBackgroundTask>
   // Whether messages have been loaded from disk (for lazy loading)
   lastAccessAt?: number
+  historyGeneration?: string
   messagesLoaded: boolean
   // Pending auth request tracking (for unified auth flow)
   pendingAuthRequestId?: string
@@ -1266,6 +1269,7 @@ export class SessionManager implements ISessionManager {
     })
   })
   private idleSessionTimer?: NodeJS.Timeout
+  private idleSessionSweep?: NodeJS.Timeout
   private idleSweepRunning = false
   private shuttingDown = false
 
@@ -1381,6 +1385,7 @@ export class SessionManager implements ISessionManager {
    * marked as unread when assistant completes - if user is viewing it, don't mark unread.
    */
   private activeViewingSession: Map<string, string> = new Map()
+  private readonly clientViewingSessions = new Map<string, { workspaceId: string; sessionId: string }>()
   /** Coordinates startup initialization waiters from IPC handlers. */
   private initGate = new InitGate()
   // O(1) index: taskId → sessionId for background task output lookup (avoids O(n) session scan)
@@ -1613,6 +1618,7 @@ export class SessionManager implements ISessionManager {
    * {@link findClientsWithCapability} instead of trying to ship to a dead client.
    */
   onClientDisconnected(clientId: string): void {
+    if (this.clientViewingSessions.delete(clientId)) this.scheduleIdleSessionSweep()
     for (const [sid, pinned] of this.browserHostByCanvas) {
       if (pinned === clientId) this.browserHostByCanvas.delete(sid)
     }
@@ -2282,7 +2288,7 @@ export class SessionManager implements ISessionManager {
 
       this.idleSessionTimer ??= setInterval(() => {
         void this.releaseIdleSessions().catch(error => sessionLog.warn('Idle session cleanup failed', error))
-      }, 60_000)
+      }, 30_000)
       this.idleSessionTimer.unref?.()
 
       // Load existing sessions from disk
@@ -2446,6 +2452,7 @@ export class SessionManager implements ISessionManager {
   // Build the StoredSession snapshot and hand it to the persistence queue.
   // Caller must ensure `managed.messagesLoaded` is true.
   private enqueuePersist(managed: ManagedSession): void {
+    managed.historyGeneration = undefined
     this.productRepository.enqueue(managed.id, () => ({
       ...pickSessionFields(managed),
       id: managed.id,
@@ -2832,10 +2839,40 @@ export class SessionManager implements ISessionManager {
     if (!m) return null
 
     // Lazy-load messages from disk if not yet loaded
+    const cold = !m.messagesLoaded
     await this.ensureMessagesLoaded(m)
+    if (this.sessions.get(sessionId) !== m) return null
+    if (cold) this.scheduleIdleSessionSweep()
     migrateSessionArtifacts(m.workspace.rootPath, m.id)
 
     return managedToSession(m, { messages: m.messages })
+  }
+
+  async getSessionHistoryPage(sessionId: string, before?: SessionHistoryCursor): Promise<SessionHistoryPage | null> {
+    const managed = this.sessions.get(sessionId)
+    if (!managed) return null
+    const root = managed.workspace.rootPath
+    const canReadFile = !managed.runtime.isProcessing && !this.productRepository.hasUncommittedWrites(sessionId)
+      && !this.messageLoadingPromises.has(sessionId)
+    if (canReadFile && (before?.source === 'file' || (!before && !managed.messagesLoaded))
+      && this.durableRuntime.queries.events(root, { sessionId, limit: 1 }).length === 0) {
+      const page = await readFileHistoryPage(join(getSessionStoragePath(root, sessionId), 'session.jsonl'),
+        before?.source === 'file' ? before : undefined)
+      if (page?.header.id === sessionId && this.sessions.get(sessionId) === managed && !managed.runtime.isProcessing
+        && !this.productRepository.hasUncommittedWrites(sessionId) && (before || !managed.messagesLoaded)) {
+        migrateSessionArtifacts(root, sessionId)
+        return { ...managedToSession(managed, { messages: page.messages, tokenUsage: page.header.tokenUsage }), older: page.older }
+      }
+    }
+    if (before?.source === 'file') return null
+    const session = await this.getSession(sessionId)
+    if (!session) return null
+    const generation = managed.historyGeneration ??= randomUUID()
+    const end = before ? session.messages.findIndex(message => message.id === before.before) : session.messages.length
+    if (end < 0 || (before && before.generation !== generation)) return null
+    const start = liveHistoryStart(session.messages, end)
+    return { ...session, messages: session.messages.slice(start, end),
+      older: start ? { source: 'host', before: session.messages[start]!.id, generation } : undefined }
   }
 
   private readonly imageRecoveryStarts = new Map<string, Promise<{ sessionId: string }>>()
@@ -2915,7 +2952,8 @@ export class SessionManager implements ISessionManager {
    * Internal: Load messages from disk storage into the managed session.
    */
   private async loadMessagesFromDisk(managed: ManagedSession): Promise<void> {
-    const storedSession = this.productRepository.load(managed.workspace.rootPath, managed.id)
+    const storedSession = await this.productRepository.loadAsync(managed.workspace.rootPath, managed.id)
+    if (managed.messagesLoaded || this.sessions.get(managed.id) !== managed) return
     if (storedSession) {
       this.restoreStoredSession(managed, storedSession, 'lazy-read')
       sessionLog.debug(`Lazy-loaded ${managed.messages.length} messages for session ${managed.id}`)
@@ -2925,6 +2963,7 @@ export class SessionManager implements ISessionManager {
 
   /** Restore product state synchronously; cold writes retain caller-owned metadata. */
   private restoreStoredSession(managed: ManagedSession, stored: StoredSession, mode: 'cold-persist' | 'lazy-read'): void {
+    managed.historyGeneration = undefined
     managed.messages = (stored.messages || []).map(storedToMessage)
     managed.pendingPlanExecution = stored.pendingPlanExecution
     this.applyDurableRecoveryStatus(managed)
@@ -5164,41 +5203,61 @@ export class SessionManager implements ISessionManager {
     return managed ? resolveSessionWorkingDirectory(managed.workspace.rootPath, sessionId, managed.workingDirectory) : undefined
   }
 
-  /** Retain a small warm set, but never evict active or uncommitted work. */
+  private scheduleIdleSessionSweep(): void {
+    if (this.idleSessionSweep || this.shuttingDown) return
+    this.idleSessionSweep = setTimeout(() => {
+      this.idleSessionSweep = undefined
+      void this.releaseIdleSessions().catch(error => sessionLog.warn('Idle session cleanup failed', error))
+    }, 5_000)
+    this.idleSessionSweep.unref?.()
+  }
+
+  /** Retain idle transcripts and Pi children under independent budgets. */
   private async releaseIdleSessions(now = Date.now()): Promise<void> {
     if (this.idleSweepRunning) return
     this.idleSweepRunning = true
     try {
       const warm = [...this.sessions.values()].filter(m => m.messagesLoaded || m.runtime.agent)
         .sort((a, b) => (b.lastAccessAt ?? b.lastMessageAt ?? 0) - (a.lastAccessAt ?? a.lastMessageAt ?? 0))
-      const eligible = (m: ManagedSession) => !this.shuttingDown && !m.runtime.isProcessing && !m.isAsyncOperationOngoing
+      const idleFor = (m: ManagedSession) => now - (m.lastAccessAt ?? m.lastMessageAt ?? 0)
+      const eligible = (m: ManagedSession) => !this.shuttingDown && this.sessions.get(m.id) === m
+        && !m.runtime.isProcessing && !m.isAsyncOperationOngoing
         && !m.runtime.activeDurableRunOperationId && !m.authRetryInProgress && !m.pendingAuthRequest
         && m.runtime.messageQueue.length === 0 && !this.messageLoadingPromises.has(m.id)
         && !this.isSessionBeingViewed(m.id, m.workspace.id)
         && ![...m.backgroundTaskRegistry.values()].some(task => task.status === 'running')
-        && (!m.runtime.agent || m.runtime.agent.canHibernate?.() === true)
+        && (!m.runtime.agent || m.runtime.agent.canHibernate?.() === true) && idleFor(m) >= 5_000
+      const candidates = warm.map(managed => ({ managed, bytes: managed.messagesLoaded ? estimateTranscriptBytes(managed.messages) : 0,
+        pinned: !eligible(managed) || this.agentRefreshLocks.has(managed.id) }))
       let retainedBytes = 0
-      for (let index = 0; index < warm.length; index++) {
-        const managed = warm[index]!
-        const idleMs = now - (managed.lastAccessAt ?? managed.lastMessageAt ?? 0)
-        const bytes = estimateTranscriptBytes(managed.messages)
-        retainedBytes += bytes
-        if (idleMs < 2 * 60_000 || (index < 8 && idleMs < 15 * 60_000 && retainedBytes <= 64 * 1024 * 1024)) continue
-        if (!eligible(managed) || this.agentRefreshLocks.has(managed.id)) continue
-        await this.flushSession(managed.id)
-        if (!eligible(managed) || now - (managed.lastAccessAt ?? 0) < 2 * 60_000) continue
+      let retainedHistories = 0
+      let retainedIdlePi = 0
+      for (const { managed, bytes, pinned } of candidates) {
+        if (pinned && managed.messagesLoaded) { retainedBytes += bytes; retainedHistories++ }
+      }
+      for (const { managed, bytes, pinned } of candidates) {
+        if (pinned) continue
+        const keepHistory = managed.messagesLoaded && idleFor(managed) < 15 * 60_000
+          && retainedHistories < 8 && retainedBytes + bytes <= 64 * 1024 * 1024
+        if (keepHistory) { retainedBytes += bytes; retainedHistories++ }
+        const hasPi = managed.runtime.agent?.hasResidentProcess?.() === true
+        const keepPi = hasPi && retainedIdlePi === 0 && idleFor(managed) < 2 * 60_000
+        const releaseHistory = managed.messagesLoaded && !keepHistory
+        if (keepPi && !releaseHistory) retainedIdlePi++
+        if (!releaseHistory && (!hasPi || keepPi)) continue
+        try { await this.flushSession(managed.id) }
+        catch (error) { sessionLog.warn('Could not flush an idle session', { sessionId: managed.id, error }); continue }
+        if (!eligible(managed) || this.agentRefreshLocks.has(managed.id) || this.productRepository.hasUncommittedWrites(managed.id)) continue
         // Existing send/config paths await this same lock before using a runtime.
         const work = this.disposeManagedAgentRuntime(managed, 'idle memory budget')
         this.agentRefreshLocks.set(managed.id, work)
         try {
           await work
-          if (!eligible(managed) || this.productRepository.hasPending(managed.id)
-            || now - (managed.lastAccessAt ?? 0) < 2 * 60_000) continue
+          if (!releaseHistory || !eligible(managed) || this.productRepository.hasUncommittedWrites(managed.id)) continue
           managed.messageCount = Math.max(managed.messageCount ?? 0, managed.messages.length)
           managed.lastFinalMessageId = this.getLastFinalAssistantMessageId(managed.messages)
           managed.messages = []
           managed.messagesLoaded = false
-          retainedBytes -= bytes
           managed.lastSentMessage = undefined
           managed.lastSentAttachments = undefined
           managed.lastSentStoredAttachments = undefined
@@ -7911,16 +7970,22 @@ initialSources: {
    * Called when user navigates to a session. Used to determine whether to mark
    * new messages as unread - if user is viewing, don't mark unread.
    */
-  setActiveViewingSession(sessionId: string | null, workspaceId: string): void {
-    if (sessionId) {
+  setActiveViewingSession(sessionId: string | null, workspaceId: string, clientId?: string): void {
+    if (clientId) {
+      if (sessionId) this.clientViewingSessions.set(clientId, { workspaceId: this.sessions.get(sessionId)?.workspace.id ?? workspaceId, sessionId })
+      else this.clientViewingSessions.delete(clientId)
+    } else if (sessionId) {
       this.activeViewingSession.set(workspaceId, sessionId)
+    } else {
+      this.activeViewingSession.delete(workspaceId)
+    }
+    this.scheduleIdleSessionSweep()
+    if (sessionId) {
       // When user starts viewing a session that's not processing, clear unread
       const managed = this.sessions.get(sessionId)
       if (managed && !managed.runtime.isProcessing && managed.hasUnread) {
-        this.markSessionRead(sessionId)
+        void this.markSessionRead(sessionId).catch(error => sessionLog.warn('Could not mark session read', { sessionId, error }))
       }
-    } else {
-      this.activeViewingSession.delete(workspaceId)
     }
   }
 
@@ -7930,13 +7995,21 @@ initialSources: {
    */
   clearActiveViewingSession(workspaceId: string): void {
     this.activeViewingSession.delete(workspaceId)
+    for (const [clientId, view] of this.clientViewingSessions) {
+      if (view.workspaceId === workspaceId) this.clientViewingSessions.delete(clientId)
+    }
+    this.scheduleIdleSessionSweep()
   }
 
   /**
    * Check if a session is currently being viewed by the user
    */
   private isSessionBeingViewed(sessionId: string, workspaceId: string): boolean {
-    return this.activeViewingSession.get(workspaceId) === sessionId
+    if (this.activeViewingSession.get(workspaceId) === sessionId) return true
+    for (const view of this.clientViewingSessions.values()) {
+      if (view.workspaceId === workspaceId && view.sessionId === sessionId) return true
+    }
+    return false
   }
 
   /**
@@ -7951,31 +8024,19 @@ initialSources: {
     // (user is viewing but we want to wait for processing to complete)
     if (managed.runtime.isProcessing) return
 
-    await this.ensureMessagesLoaded(managed)
-    if (managed.runtime.isProcessing) return
-    let needsPersist = false
-
-    // Update lastReadMessageId for legacy/manual unread functionality
-    if (managed.messages.length > 0) {
-      const lastFinalId = this.getLastFinalAssistantMessageId(managed.messages)
-      if (lastFinalId && managed.lastReadMessageId !== lastFinalId) {
-        managed.lastReadMessageId = lastFinalId
-        needsPersist = true
-      }
+    if (!managed.messagesLoaded && !managed.lastFinalMessageId && (managed.messageCount ?? 0) > 0) {
+      await this.ensureMessagesLoaded(managed)
+      if (managed.runtime.isProcessing || this.sessions.get(sessionId) !== managed) return
     }
-
-    // Clear hasUnread flag (primary source of truth for NEW badge)
-    if (managed.hasUnread) {
-      managed.hasUnread = false
-      needsPersist = true
-    }
-
-    // Persist changes
-    if (needsPersist) {
-      this.persistSession(managed)
-      await this.productRepository.flush(sessionId)
-      this.emitUnreadSummaryChanged()
-    }
+    const lastReadMessageId = (managed.messagesLoaded
+      ? this.getLastFinalAssistantMessageId(managed.messages)
+      : managed.lastFinalMessageId) ?? managed.lastReadMessageId
+    if (!managed.hasUnread && managed.lastReadMessageId === lastReadMessageId
+      && !this.productRepository.hasUncommittedWrites(sessionId)) return
+    await this.productRepository.commitMetadata(managed.workspace.rootPath, sessionId, managed, {
+      lastReadMessageId, hasUnread: false,
+    })
+    this.emitUnreadSummaryChanged()
   }
 
   /**
@@ -7985,12 +8046,9 @@ initialSources: {
   async markSessionUnread(sessionId: string): Promise<void> {
     const managed = this.sessions.get(sessionId)
     if (managed) {
-      await this.ensureMessagesLoaded(managed)
-      managed.hasUnread = true
-      managed.lastReadMessageId = undefined
-      // Persist to disk
-      this.persistSession(managed)
-      await this.productRepository.flush(sessionId)
+      await this.productRepository.commitMetadata(managed.workspace.rootPath, sessionId, managed, {
+        lastReadMessageId: undefined, hasUnread: true,
+      })
       this.emitUnreadSummaryChanged()
     }
   }
@@ -8000,20 +8058,15 @@ initialSources: {
    * Called from "Mark All Read" context menu on "All Sessions".
    */
   async markAllSessionsRead(workspaceId: string): Promise<void> {
-    const updates: Promise<void>[] = []
-    for (const managed of this.sessions.values()) {
-      if (managed.workspace.id !== workspaceId) continue
-      if (managed.hidden || managed.isArchived) continue
-      if (managed.runtime.isProcessing) continue
-      if (!managed.hasUnread) continue
-      managed.hasUnread = false
-      this.persistSession(managed)
-      updates.push(this.productRepository.flush(managed.id))
+    const unread = [...this.sessions.values()].filter(managed =>
+      managed.workspace.id === workspaceId && !managed.hidden && !managed.isArchived && managed.hasUnread)
+    for (let offset = 0; offset < unread.length; offset += 4) {
+      await Promise.all(unread.slice(offset, offset + 4).map(async managed => {
+        if (this.sessions.get(managed.id) !== managed || managed.runtime.isProcessing || !managed.hasUnread) return
+        await this.productRepository.commitMetadata(managed.workspace.rootPath, managed.id, managed, { hasUnread: false })
+      }))
     }
-    if (updates.length > 0) {
-      await Promise.all(updates)
-      this.emitUnreadSummaryChanged()
-    }
+    if (unread.length) this.emitUnreadSummaryChanged()
   }
 
   async renameSession(sessionId: string, name: string): Promise<void> {
@@ -9844,6 +9897,7 @@ initialSources: {
     }
     managed.lastAccessAt = Date.now()
     this.applyDurableUsageProjection(managed)
+    this.scheduleIdleSessionSweep()
     // 1b. Orphan backstop: with the default per-turn subprocess model, any
     // background sub-agent still marked `running` dies when this turn's
     // subprocess is torn down. Flip those registry entries to `orphaned` so a
@@ -12982,6 +13036,8 @@ resources: {
     sessionLog.info('Cleaning up resources...')
     if (this.idleSessionTimer) clearInterval(this.idleSessionTimer)
     this.idleSessionTimer = undefined
+    if (this.idleSessionSweep) clearTimeout(this.idleSessionSweep)
+    this.idleSessionSweep = undefined
 
     // Stop all ConfigWatchers (file system watchers)
     for (const [path, watcher] of this.configWatchers) {

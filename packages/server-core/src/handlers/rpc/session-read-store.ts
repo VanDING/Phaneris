@@ -3,7 +3,7 @@ import { open, unlink, type FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SnapshotEncoder } from '@phaneris/core/utils'
-import { CodedError, SESSION_READ_CHUNK_BYTES, SESSION_READ_MAX_BYTES, type Session, type SessionReadChunk } from '@phaneris/shared/protocol'
+import { CodedError, SESSION_READ_CHUNK_BYTES, SESSION_READ_MAX_BYTES, type SessionHistoryPage, type SessionReadChunk } from '@phaneris/shared/protocol'
 import type { RequestContext } from '../../transport/types'
 
 interface ReadState {
@@ -24,7 +24,7 @@ export class SessionReadStore {
   private totalBytes = 0
   constructor(private options: { maxBytes?: number; chunkBytes?: number; ttlMs?: number; tempDir?: string } = {}) {}
 
-  async start(ctx: RequestContext, session: Session): Promise<SessionReadChunk> {
+  async start(ctx: RequestContext, session: SessionHistoryPage): Promise<SessionReadChunk> {
     if (this.reads.size >= 16 || [...this.reads.values()].filter(read => read.owner === ctx.clientId).length >= 2) {
       throw new CodedError('TRANSFER_TOO_LARGE', 'Too many concurrent session reads')
     }
@@ -56,6 +56,15 @@ export class SessionReadStore {
       // appended turn cannot change the snapshot halfway through a multi-chunk read.
       for (const message of messages) append(encoder.encode(message))
       batches.push(batch)
+      // One-chunk reads already own an immutable in-memory payload. There is
+      // no subsequent pull that requires a temporary file or resident lease.
+      if (state.bytes <= (this.options.chunkBytes ?? SESSION_READ_CHUNK_BYTES)) {
+        const data = Buffer.from(batches.join(''), 'utf8')
+        this.reads.delete(id)
+        this.totalBytes -= state.bytes
+        return { format: 'session-jsonl-v1', readId: id, offset: 0, nextOffset: state.bytes, totalBytes: state.bytes,
+          data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength), done: true, leaseReleased: true }
+      }
       const handle = await open(state.path, 'wx+', 0o600)
       state.handle = handle
       if (state.closed) throw new CodedError('CLIENT_DISCONNECTED', 'Session read was cancelled')
@@ -84,7 +93,8 @@ export class SessionReadStore {
       if (!result.bytesRead) throw new CodedError('TRANSFER_VERIFICATION_FAILED', 'Session read ended before the declared length')
       bytesRead += result.bytesRead
     }
-    return { format: 'session-jsonl-v1', readId, offset, nextOffset: offset + length, totalBytes: state.bytes, data: new Uint8Array(data), done: offset + length === state.bytes }
+    return { format: 'session-jsonl-v1', readId, offset, nextOffset: offset + length, totalBytes: state.bytes,
+      data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength), done: offset + length === state.bytes }
   }
 
   async close(ctx: RequestContext, sessionId: string, readId: string): Promise<void> {

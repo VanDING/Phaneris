@@ -21,6 +21,7 @@ import { BrowseTree } from './BrowseTree'
 import { ArtifactsPanel } from './ArtifactsPanel'
 import { activeSessionIdAtom } from '@/atoms/active-session'
 import { ensureSessionMessagesLoadedAtom, loadedSessionsAtom, sessionAtomFamily, sessionMetaMapAtom } from '@/atoms/sessions'
+import { useSessionCacheReader } from '@/hooks/useSessionCacheReader'
 import { filesPanelFocusRequestAtom, filesPanelViewAtom, type FilesPanelView } from '@/atoms/content-panel-ui'
 import { useSessionActivities } from '@/lib/use-session-activities'
 import { collectFileChangesFromActivities } from '@/lib/file-changes'
@@ -42,6 +43,7 @@ export function FilesPanel({ sessionId }: { sessionId?: string }) {
   const session = useAtomValue(sessionAtomFamily(activeSessionId ?? 'missing'))
   const ensureMessagesLoaded = useSetAtom(ensureSessionMessagesLoadedAtom)
   const [view, setView] = useAtom(filesPanelViewAtom)
+  useSessionCacheReader(view === 'artifacts' ? null : activeSessionId)
   const [query, setQuery] = useState('')
   const [loadError, setLoadError] = useState(false)
   const focusRequest = useAtomValue(filesPanelFocusRequestAtom)
@@ -56,7 +58,7 @@ export function FilesPanel({ sessionId }: { sessionId?: string }) {
   // Changed derives its diffs from tool activities — both need the messages.
   // A restored session starts with an empty message list, so ask for them
   // rather than rendering an attachment-less tree until something else loads.
-  const needsMessages = view === 'changed' || (view === 'browse' && (session?.messages?.length ?? 0) === 0)
+  const needsMessages = view !== 'artifacts' && !messagesLoaded
 
   useEffect(() => {
     if (focusRequest?.sessionId !== activeSessionId) return

@@ -276,6 +276,7 @@ export class PiAgent extends BaseAgent {
   private subprocessReadyReject: ((error: Error) => void) | null = null;
   /** Includes credentials, transport readiness, policy acknowledgement and tool sync. */
   private subprocessStartup: Promise<void> | null = null;
+  private subprocessStarting = false;
   private subprocessEpoch = 0;
   private destroyed = false;
 
@@ -598,9 +599,11 @@ export class PiAgent extends BaseAgent {
     if (!this.subprocessStartup) {
       const startup = this.spawnSubprocess(this.subprocessEpoch);
       this.subprocessStartup = startup;
-      void startup.catch(() => {
-        if (this.subprocessStartup === startup) this.killSubprocess();
-      });
+      this.subprocessStarting = true;
+      void startup.then(
+        () => { if (this.subprocessStartup === startup) this.subprocessStarting = false; },
+        () => { if (this.subprocessStartup === startup) this.killSubprocess(); },
+      );
     }
     await this.subprocessStartup;
   }
@@ -3370,7 +3373,7 @@ export class PiAgent extends BaseAgent {
   }
 
   canHibernate(): boolean {
-    return !this._isProcessing
+    return !this._isProcessing && !(this.subprocessStartup && this.subprocessStarting)
       && this.pendingPermissions.size === 0
       && this.pendingAskUser.size === 0
       && this.pendingToolExecutions.size === 0
@@ -3383,6 +3386,10 @@ export class PiAgent extends BaseAgent {
       && this.pendingAutoCompactionToggles.size === 0
       && this.pendingRuntimeConfigUpdates.size === 0
       && this.bufferedDurableToolStarts.size === 0;
+  }
+
+  hasResidentProcess(): boolean {
+    return this.subprocess !== null && this.subprocess.exitCode === null && this.subprocess.signalCode === null;
   }
 
   async disposeForRestart(): Promise<void> {

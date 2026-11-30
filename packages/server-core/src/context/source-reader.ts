@@ -2,7 +2,7 @@ import { closeSync, existsSync, openSync, readSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { createHash } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
-import { SOURCE_INDEX_WORKER } from './source-index-worker'
+import { scanSourceLines, SOURCE_INDEX_WORKER } from './source-index-worker'
 import type { StoredMessage, SessionHeader } from '@phaneris/shared/sessions'
 import { getSessionFilePath, validateSessionId, expandSessionPath, getSessionSourceIndex, registerSessionSourceIndex, sessionSourceSignature, sessionSourceIndexMetrics, releaseSessionSourceIndex } from '@phaneris/shared/sessions'
 
@@ -62,27 +62,19 @@ export class SourceReader {
     const written = getSessionSourceIndex(file, signature)
     if (written) return written
     const fd = openSync(file, 'r'), entries: Entry[] = []
-    let pending = Buffer.alloc(0), position = 0, header: SessionHeader | undefined
+    let header: SessionHeader | undefined
     const consume = (line: Buffer, offset: number) => {
-      if (!line.length) return
       const parsed = JSON.parse(expandSessionPath(line.toString('utf8'), dirname(file)))
       this.counts.decodedRecords++
       if (!header) { header = parsed as SessionHeader; return }
       entries.push({ id: (parsed as StoredMessage).id, offset, length: line.length, version: digest(line) })
     }
     try {
-      for (;;) {
-        const block = Buffer.allocUnsafe(64 * 1024), bytes = readSync(fd, block, 0, block.length, null)
-        if (!bytes) break
+      scanSourceLines(block => {
+        const bytes = readSync(fd, block, 0, block.length, null)
         this.counts.bytesRead += bytes; this.counts.indexScanBytes += bytes
-        pending = Buffer.concat([pending, block.subarray(0, bytes)])
-        let newline: number
-        while ((newline = pending.indexOf(10)) >= 0) {
-          consume(pending.subarray(0, newline), position)
-          position += newline + 1; pending = pending.subarray(newline + 1)
-        }
-      }
-      if (pending.length) consume(pending, position)
+        return bytes
+      }, consume)
     } finally { closeSync(fd) }
     if (!header) throw new Error('source_unavailable: Session header is missing')
     if (header.id !== sessionId) throw new Error('source_identity_conflict: Session header does not match its path')

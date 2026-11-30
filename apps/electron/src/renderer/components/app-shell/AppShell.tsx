@@ -88,7 +88,6 @@ import { CompactSessionListFilter } from "./CompactSessionListFilter"
 import type { ChatDisplayHandle } from "./ChatDisplay"
 import { LeftSidebar } from "./LeftSidebar"
 import { useSession } from "@/hooks/useSession"
-import { ensureSessionMessagesLoadedAtom } from "@/atoms/sessions"
 import { AppShellProvider, type AppShellContextType } from "@/context/AppShellContext"
 import { EscapeInterruptProvider, useEscapeInterrupt } from "@/context/EscapeInterruptContext"
 import { useTheme } from "@/context/ThemeContext"
@@ -878,9 +877,6 @@ function AppShellContent({
     if (el) el.scrollIntoView({ block: 'nearest' })
   }, [filterDropdownSelectedIdx])
 
-  // Ensure session messages are loaded when selected
-  const ensureMessagesLoaded = useSetAtom(ensureSessionMessagesLoadedAtom)
-
   // Handle selecting a source from the list (preserves current filter type)
   const handleSourceSelect = React.useCallback((source: LoadedSource) => {
     if (!activeWorkspaceId) return
@@ -1369,13 +1365,6 @@ function AppShellContent({
         return { pinnedStatusId: null, pinnedLabelId: null, pinnedFlagged: false }
     }
   }, [sessionFilter])
-
-  // Ensure session messages are loaded when selected
-  React.useEffect(() => {
-    if (session.selected) {
-      ensureMessagesLoaded(session.selected)
-    }
-  }, [session.selected, ensureMessagesLoaded])
 
   // Wrap delete handler to clear selection when deleting the currently selected session
   // This prevents stale state during re-renders that could cause crashes

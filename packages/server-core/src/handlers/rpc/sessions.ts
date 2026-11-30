@@ -13,7 +13,7 @@ import type { HandlerDeps } from '../handler-deps'
 import type { ISessionManager } from '../session-manager-interface'
 import { setTransferableHandler } from './transfer'
 import { SessionReadStore } from './session-read-store'
-import type { SessionReadCursor } from '@phaneris/shared/protocol'
+import type { SessionHistoryCursor, SessionReadCursor } from '@phaneris/shared/protocol'
 import { cancelSessionSearchesForClient } from '../../services/search'
 
 const sessionReads = new SessionReadStore()
@@ -135,6 +135,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.sessions.DELETE,
   RPC_CHANNELS.sessions.GET_MESSAGES,
   RPC_CHANNELS.sessions.READ_MESSAGES,
+  RPC_CHANNELS.sessions.READ_HISTORY,
   RPC_CHANNELS.sessions.CLOSE_MESSAGES_READ,
   RPC_CHANNELS.sessions.GET_RECOVERY_EVIDENCE,
   RPC_CHANNELS.sessions.GET_FILE_NET_CHANGES,
@@ -258,6 +259,11 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
     if (cursor) return sessionReads.read(ctx, sessionId, cursor.readId, cursor.offset)
     const session = await sessionManager.getSession(sessionId)
     return session ? sessionReads.start(ctx, session) : null
+  })
+  server.handle(RPC_CHANNELS.sessions.READ_HISTORY, async (ctx, sessionId: string, before?: SessionHistoryCursor) => {
+    assertSessionWorkspaceOwnership(sessionManager, ctx, sessionId)
+    const page = await sessionManager.getSessionHistoryPage?.(sessionId, before ?? undefined)
+    return page ? sessionReads.start(ctx, page) : null
   })
   server.handle(RPC_CHANNELS.sessions.CLOSE_MESSAGES_READ, async (ctx, sessionId: string, readId: string) => {
     await sessionReads.close(ctx, sessionId, readId)
@@ -430,7 +436,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         return sessionManager.markSessionUnread(sessionId)
       case 'setActiveViewing':
         // Track which session user is actively viewing (for unread state machine)
-        return sessionManager.setActiveViewingSession(sessionId, command.workspaceId)
+        return sessionManager.setActiveViewingSession(sessionId, command.workspaceId, ctx.clientId)
       case 'setPermissionMode':
         return sessionManager.setSessionPermissionMode(sessionId, command.mode)
       case 'setContextPolicy':

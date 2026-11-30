@@ -339,6 +339,7 @@ const EXPECTED_CHANNELS: string[] = [
   "sessions:killShell",
   "sessions:markAllRead",
   "sessions:queryReconcileTool",
+  "sessions:readHistory",
   "sessions:readMessages",
   "sessions:reconcileModel",
   "sessions:reconcileTool",

@@ -1,5 +1,5 @@
 import { getMessageStructureSource } from '@phaneris/core/utils'
-import { pinSessionCacheAtom } from '@/atoms/sessions'
+import { useSessionCacheReader } from '@/hooks/useSessionCacheReader'
 import { useInputPreferences } from '@/hooks/useInputPreferences'
 import * as React from "react"
 import { useTranslation } from "react-i18next"
@@ -23,6 +23,7 @@ import { useAtom, useSetAtom, useStore } from "jotai"
 import { workbenchStateAtom } from '@/atoms/workbench'
 
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { isChatAtBottom, observeChatScrollAnchor } from '@/lib/chat-scroll-anchor'
 import { contextBadgeUsage } from '@/lib/context-usage'
@@ -239,6 +240,7 @@ interface ChatDisplayProps {
   messagesRetrying?: boolean
   /** Retry lazy-loading the session transcript */
   onRetryMessagesLoad?: () => void
+  onLoadEarlier?: () => Promise<void>
   // Tutorial
   /** Disable send action (for tutorial guidance) */
   disableSend?: boolean
@@ -359,6 +361,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   messagesLoadError,
   messagesRetrying = false,
   onRetryMessagesLoad,
+  onLoadEarlier,
   // Tutorial
   disableSend = false,
   // Search highlighting
@@ -373,12 +376,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // Connection unavailable
   connectionUnavailable = false,
 }, ref) {
-  const pinSessionCache = useSetAtom(pinSessionCacheAtom)
-  React.useEffect(() => {
-    if (!session?.id) return
-    pinSessionCache(session.id, true)
-    return () => pinSessionCache(session.id, false)
-  }, [session?.id, pinSessionCache])
+  useSessionCacheReader(session?.id)
   const { t } = useTranslation()
   const [chatFocusRequest, setChatFocusRequest] = useAtom(chatFocusRequestAtom)
   const [focusedTrajectoryTurnKey, setFocusedTrajectoryTurnKey] = useState<string | null>(null)
@@ -857,6 +855,43 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     }))
   }, [pendingFollowUpAnnotations])
 
+  const earlierPosition = React.useRef<{ sessionId?: string; turn: string; offset: number } | null>(null)
+  const [loadingEarlier, setLoadingEarlier] = useState(false)
+  const loadEarlier = React.useCallback(() => {
+    const viewport = scrollViewportRef.current
+    if (viewport && startIndex > 0) {
+      const { scrollHeight, scrollTop } = viewport
+      setHistoryWindow({ sessionId: session?.id, start: Math.max(0, startIndex - TURNS_PER_PAGE), end: windowForSession?.end ?? null })
+      requestAnimationFrame(() => { viewport.scrollTop = viewport.scrollHeight - scrollHeight + scrollTop })
+      return
+    }
+    const anchor = viewport?.querySelector<HTMLElement>('[data-transcript-turn]')
+    if (!onLoadEarlier || loadingEarlier || !viewport || !anchor?.dataset.transcriptTurn) return
+    earlierPosition.current = { sessionId: session?.id, turn: anchor.dataset.transcriptTurn,
+      offset: anchor.getBoundingClientRect().top - viewport.getBoundingClientRect().top }
+    setLoadingEarlier(true)
+    void onLoadEarlier().finally(() => setLoadingEarlier(false))
+  }, [onLoadEarlier, loadingEarlier, session?.id, startIndex, windowForSession?.end])
+
+  React.useLayoutEffect(() => {
+    const position = earlierPosition.current
+    if (!position || position.sessionId !== session?.id) return
+    const index = allTurns.findIndex(turn => getTurnKey(turn) === position.turn)
+    if (index < 1) return
+    earlierPosition.current = null
+    const end = Math.min(allTurns.length, index + TURNS_PER_PAGE)
+    setHistoryWindow({ sessionId: position.sessionId, start: Math.max(0, index - TURNS_PER_PAGE),
+      end: end === allTurns.length ? null : end })
+    const frame = requestAnimationFrame(() => {
+      const viewport = scrollViewportRef.current
+      if (!viewport) return
+      const anchor = [...viewport.querySelectorAll<HTMLElement>('[data-transcript-turn]')]
+        .find(row => row.dataset.transcriptTurn === position.turn)
+      if (anchor) viewport.scrollTop += anchor.getBoundingClientRect().top - viewport.getBoundingClientRect().top - position.offset
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [allTurns, session?.id])
+
   // Track scroll position to toggle sticky-bottom behavior
   // - User scrolls up → unstick (stop auto-scrolling)
   // - User scrolls back to bottom → re-stick (resume auto-scrolling)
@@ -871,11 +906,13 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       const height = viewport.scrollHeight
       setHistoryWindow({ sessionId: session?.id, start: Math.max(0, startIndex - TURNS_PER_PAGE), end: windowForSession?.end ?? null })
       requestAnimationFrame(() => { viewport.scrollTop = viewport.scrollHeight - height + scrollTop })
+    } else if (scrollTop < 64 && viewport.scrollHeight - viewport.clientHeight > 128 && onLoadEarlier && !loadingEarlier) {
+      loadEarlier()
     } else if (endIndex < allTurns.length && viewport.scrollHeight - viewport.clientHeight - scrollTop < 100) {
       const end = Math.min(allTurns.length, endIndex + TURNS_PER_PAGE)
       setHistoryWindow({ sessionId: session?.id, start: startIndex, end: end === allTurns.length ? null : end })
     }
-  }, [startIndex, endIndex, allTurns.length, session?.id, windowForSession?.end])
+  }, [startIndex, endIndex, allTurns.length, session?.id, windowForSession?.end, onLoadEarlier, loadingEarlier, loadEarlier])
 
   // Set up scroll event listener
   React.useEffect(() => {
@@ -1479,9 +1516,16 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                     </div>
                   )}
                   {/* Load more indicator - shown when there are older messages */}
-                  {hasMoreAbove && (
+                  {hasMoreAbove && !onLoadEarlier && (
                     <div className="text-center text-text-secondary text-meta py-3 select-none">
                       ↑ {t('chat.scrollUpForEarlier', { count: startIndex })}
+                    </div>
+                  )}
+                  {onLoadEarlier && (
+                    <div className="flex justify-center py-3">
+                      <Button variant="ghost" size="sm" disabled={loadingEarlier} onClick={loadEarlier} data-load-earlier-history>
+                        {t('run.context.loadMore')}
+                      </Button>
                     </div>
                   )}
                   {turns.map((turn, index) => {

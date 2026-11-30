@@ -95,6 +95,7 @@ function mergeHeaderWithExternalMetadata(localHeader: SessionHeader, diskHeader:
  * write owns its temp file even when independent queue owners share a Session.
  */
 class SessionPersistenceQueue {
+  private readonly io = { snapshotCommits: 0, snapshotBytes: 0, metadataCommits: 0, metadataBytes: 0, skippedMetadata: 0 }
   private pending = new Map<string, PendingWrite>()
   private writeInProgress = new Map<string, Promise<void>>()
   private metadataFailures = new WeakSet<Promise<void>>()
@@ -171,6 +172,7 @@ class SessionPersistenceQueue {
         const filePath = getSessionFilePath(workspaceRootPath, sessionId)
         const source = await open(filePath, 'r')
         let header!: SessionHeader, initial!: BigIntStats, temporary!: string, headerLine!: string
+        let metadataBytes = 0
         let locators: SessionSourceEntry[] | undefined, written: BigIntStats | undefined
         try {
           initial = await source.stat({ bigint: true })
@@ -185,14 +187,21 @@ class SessionPersistenceQueue {
             parts.push(buffer.subarray(0, bytesRead)); offset += bytesRead
           }
           const current = JSON.parse(stripBom(Buffer.concat(parts).toString('utf8'))) as SessionHeader
-          header = { ...current, ...(typeof patch === 'function' ? patch(current) : patch) }
+          const changes = typeof patch === 'function' ? patch(current) : patch
+          header = { ...current, ...changes }
           if (header.id !== sessionId) throw new Error('Product metadata session identity mismatch')
+          if ((Object.keys(changes) as Array<keyof HeaderPatch>).every(key => Object.is(current[key], changes[key]))) {
+            this.io.skippedMetadata++
+            publish(current)
+            return
+          }
           const opened = await openProductTemporary(filePath)
           temporary = opened.path
           const target = opened.handle
           try {
             headerLine = makeSessionPathPortable(JSON.stringify(header), dirname(filePath)) + '\n'
             await target.writeFile(headerLine)
+            metadataBytes += Buffer.byteLength(headerLine)
             const indexed = getSessionSourceIndex(filePath, sessionSourceSignature(initial))
             if (indexed) {
               const shift = Buffer.byteLength(headerLine) - offset
@@ -203,6 +212,7 @@ class SessionPersistenceQueue {
               const { bytesRead } = await source.read(buffer, 0, buffer.length, offset)
               if (!bytesRead) break
               await target.writeFile(buffer.subarray(0, bytesRead)); offset += bytesRead
+              metadataBytes += bytesRead
             }
             await target.sync()
             if (locators) written = await target.stat({ bigint: true })
@@ -222,6 +232,8 @@ class SessionPersistenceQueue {
         }
         publish(header)
         await syncParentDirectory(filePath)
+        this.io.metadataCommits++
+        this.io.metadataBytes += metadataBytes
         if (written && locators) await publishWrittenIndex(filePath, written, headerLine, locators)
       } catch (error) { this.metadataFailures.add(writePromise); throw error }
     })
@@ -325,6 +337,7 @@ class SessionPersistenceQueue {
       // M-23: session transcripts are private — owner read/write only.
       const { path: tmpFile, handle: tempHandle } = await openProductTemporary(filePath)
       let written: BigIntStats | undefined
+      let snapshotBytes = 0
       try {
         // FileHandle.writeFile accepts an async iterable at runtime, but the
         // Node.js type definitions used by server packages do not. Write each
@@ -332,7 +345,9 @@ class SessionPersistenceQueue {
         for await (const chunk of chunks()) {
           // write() may complete only part of a buffer. writeFile() handles
           // short writes while preserving the current file position.
-          await tempHandle.writeFile(Buffer.from(chunk, 'utf-8'))
+          const bytes = Buffer.from(chunk, 'utf-8')
+          await tempHandle.writeFile(bytes)
+          snapshotBytes += bytes.length
         }
         await tempHandle.sync()
         if (locators) written = await tempHandle.stat({ bigint: true })
@@ -359,6 +374,8 @@ class SessionPersistenceQueue {
       // suppress that documented platform limitation; every other failure is
       // still fatal and leaves the caller aware persistence was incomplete.
       await syncParentDirectory(filePath)
+      this.io.snapshotCommits++
+      this.io.snapshotBytes += snapshotBytes
       if (locators && written) await publishWrittenIndex(filePath, written, headerLine, locators)
       debug(`[PersistenceQueue] Wrote session ${sessionId}`)
     } catch (error) {
@@ -417,12 +434,16 @@ class SessionPersistenceQueue {
     await Promise.all([...sessionIds].map(id => this.flush(id)))
   }
 
-  /**
-   * Check if a session has a pending write.
-   */
   hasPending(sessionId: string): boolean {
     return this.pending.has(sessionId)
   }
+
+  /** An active commit also owns the file until its durability barrier settles. */
+  hasUncommittedWrites(sessionId: string): boolean {
+    return this.hasPending(sessionId) || this.writeInProgress.has(sessionId)
+  }
+
+  ioMetrics() { return { ...this.io } }
 
   /**
    * Get the metadata signature of the last header we wrote for a session.

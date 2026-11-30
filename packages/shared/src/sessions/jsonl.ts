@@ -5,7 +5,7 @@
  * Format: Line 1 = SessionHeader, Lines 2+ = StoredMessage (one per line)
  */
 
-import { openSync, readSync, closeSync, readFileSync } from 'fs';
+import { openSync, readSync, closeSync, readFileSync, createReadStream } from 'fs';
 import { createHash } from 'node:crypto';
 import { SnapshotEncoder, SnapshotDecoder, SnapshotReferenceError } from '@phaneris/core/utils';
 import { atomicWriteFileSync } from '../utils/files.ts';
@@ -136,19 +136,7 @@ export function readSessionJsonl(sessionFile: string, options?: { strict?: boole
 
     // Migration: For sessions created before sdkCwd was added, use workingDirectory as fallback.
     // This is correct because the old code used workingDirectory for SDK's cwd parameter.
-    const workingDir = header.workingDirectory === 'none' ? 'none' : header.workingDirectory ? expandPath(header.workingDirectory) : undefined;
-    const sdkCwd = header.sdkCwd ? expandPath(header.sdkCwd) : workingDir === 'none' ? undefined : workingDir;
-
-    return {
-      ...pickSessionFields(header),
-      // Path expansion for portable paths
-      workspaceRootPath: expandPath(header.workspaceRootPath),
-      workingDirectory: workingDir,
-      sdkCwd,
-      // Runtime fields
-      messages,
-      tokenUsage: header.tokenUsage,
-    } as StoredSession;
+    return restoreSessionJsonl(header, messages);
   } catch (error) {
     // Strict read-only consumers reject the whole source as unreadable. Ordinary
     // reads still surface broken references to prevent an incomplete rewrite.
@@ -156,6 +144,61 @@ export function readSessionJsonl(sessionFile: string, options?: { strict?: boole
     debug('[jsonl] Failed to read session:', sessionFile, error);
     return null;
   }
+}
+
+/** Cold interactive reads release raw file blocks as each message is decoded. */
+export async function readSessionJsonlAsync(sessionFile: string): Promise<StoredSession | null> {
+  try {
+    const stream = createReadStream(sessionFile, { encoding: 'utf8' });
+    const decoder = new SnapshotDecoder();
+    const directory = dirname(sessionFile);
+    const messages: StoredMessage[] = [];
+    const fragments: string[] = [];
+    let header: SessionHeader | undefined;
+    const consume = (line: string) => {
+      if (!line.length) return;
+      if (!header) {
+        header = normalizeHeaderPermissionModes(safeJsonParse(expandSessionPath(line, directory)) as SessionHeader);
+        return;
+      }
+      const message = parseSessionMessage(decoder, line, directory);
+      if (message) messages.push(message);
+    };
+    for await (const chunk of stream) {
+      const text = chunk as string;
+      let start = 0;
+      for (let end = text.indexOf('\n'); end >= 0; end = text.indexOf('\n', start)) {
+        const part = text.slice(start, end);
+        if (fragments.length) {
+          fragments.push(part);
+          consume(fragments.join(''));
+          fragments.length = 0;
+        } else {
+          consume(part);
+        }
+        start = end + 1;
+      }
+      if (start < text.length) fragments.push(text.slice(start));
+    }
+    if (fragments.length) consume(fragments.join(''));
+    return header ? restoreSessionJsonl(header, messages) : null;
+  } catch (error) {
+    if (error instanceof SnapshotReferenceError) throw error;
+    debug('[jsonl] Failed to read session:', sessionFile, error);
+    return null;
+  }
+}
+
+function restoreSessionJsonl(header: SessionHeader, messages: StoredMessage[]): StoredSession {
+  const workingDirectory = header.workingDirectory === 'none' ? 'none' : header.workingDirectory ? expandPath(header.workingDirectory) : undefined;
+  return {
+    ...pickSessionFields(header),
+    workspaceRootPath: expandPath(header.workspaceRootPath),
+    workingDirectory,
+    sdkCwd: header.sdkCwd ? expandPath(header.sdkCwd) : workingDirectory === 'none' ? undefined : workingDirectory,
+    messages,
+    tokenUsage: header.tokenUsage,
+  } as StoredSession;
 }
 
 /**
@@ -328,16 +371,18 @@ function parseMessagesResilient(lines: Iterable<string>, sessionDir: string, str
   const messages: StoredMessage[] = [];
   const decoder = new SnapshotDecoder();
   for (const line of lines) {
-    try {
-      messages.push(decoder.decode<StoredMessage>(JSON.parse(expandSessionPath(line, sessionDir))));
-    } catch (error) {
-      if (strict) throw error;
-      // Never turn a broken shared reference into silent evidence loss or an empty-session rewrite.
-      if (error instanceof SnapshotReferenceError) throw error;
-      // Corrupted/truncated line (likely from a crash during write).
-      // Skip it and continue — losing one message is better than losing all.
-      debug('[jsonl] Skipping corrupted message line (truncated?):', line.substring(0, 100));
-    }
+    const message = parseSessionMessage(decoder, line, sessionDir, strict);
+    if (message) messages.push(message);
   }
   return messages;
+}
+
+function parseSessionMessage(decoder: SnapshotDecoder, line: string, sessionDir: string, strict = false): StoredMessage | undefined {
+  try {
+    return decoder.decode<StoredMessage>(JSON.parse(expandSessionPath(line, sessionDir)));
+  } catch (error) {
+    // A broken shared reference must fail the read so a later save cannot erase evidence.
+    if (strict || error instanceof SnapshotReferenceError) throw error;
+    debug('[jsonl] Skipping corrupted message line (truncated?):', line.substring(0, 100));
+  }
 }

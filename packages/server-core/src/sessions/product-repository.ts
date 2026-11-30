@@ -1,5 +1,5 @@
 /** Product persistence adapter. Execution recovery and admission remain on the Runtime Host. */
-import { loadSession, sessionPersistenceQueue, type StoredSession, type SessionHeader } from '@phaneris/shared/sessions'
+import { getSessionFilePath, loadSession, readSessionJsonlAsync, sessionPersistenceQueue, type StoredSession, type SessionHeader } from '@phaneris/shared/sessions'
 import { messageToStored, type Message } from '@phaneris/core/types'
 
 export type SessionProductSnapshot = Omit<StoredSession, 'messages' | 'tokenUsage' | 'createdAt' | 'lastUsedAt'> & {
@@ -9,6 +9,9 @@ export type SessionProductSnapshot = Omit<StoredSession, 'messages' | 'tokenUsag
 }
 export class SessionProductRepository {
   load(workspaceRootPath: string, sessionId: string): StoredSession | null { return loadSession(workspaceRootPath, sessionId) }
+  loadAsync(workspaceRootPath: string, sessionId: string): Promise<StoredSession | null> {
+    return readSessionJsonlAsync(getSessionFilePath(workspaceRootPath, sessionId))
+  }
   enqueue(sessionId: string, readSnapshot: () => SessionProductSnapshot): void {
     sessionPersistenceQueue.enqueueLazy(sessionId, () => {
       const snapshot = readSnapshot()
@@ -36,6 +39,6 @@ export class SessionProductRepository {
     try { await sessionPersistenceQueue.flush(sessionId) }
     finally { sessionPersistenceQueue.cancel(sessionId) }
   }
-  hasPending(sessionId: string): boolean { return sessionPersistenceQueue.hasPending(sessionId) }
+  hasUncommittedWrites(sessionId: string): boolean { return sessionPersistenceQueue.hasUncommittedWrites(sessionId) }
   getLastWrittenSignature(sessionId: string): string | undefined { return sessionPersistenceQueue.getLastWrittenSignature(sessionId) }
 }
