@@ -47,8 +47,10 @@ bun run typecheck:all      # All workspace type checks
 bun run validate:dev       # Type checks and core runtime/document tests
 bun run validate:ci        # CI validation plus i18n parity and coverage
 bun run test:critical      # Curated runtime/streaming/recovery tests, one process per package
-bun run build:smoke        # Real production bundlers plus server-distribution import smoke
+bun run build:smoke        # Linux/macOS: production bundlers and server-distribution smoke
 ```
+
+For production builds on Windows, run `bun run electron:build`, `bun run webui:build`, and `bun run viewer:build`. The [Linux validation job](.github/workflows/validate.yml) assembles the server distribution, starts its production wrapper outside the repository, and exercises authenticated RPC.
 
 Useful development commands:
 

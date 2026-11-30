@@ -2,7 +2,9 @@
 
 ## 开发基线
 
-在仓库根目录执行 `bun install --frozen-lockfile`、`bun run validate:ci`、`bun run test:critical` 和 `bun run build:smoke`。后两项写出带有源码提交、场景和产物清单的验证目录。针对单个改动，也可用 `bun run <脚本路径>` 运行下列工作流，通过 `--output-dir=<新目录>` 指定证据位置。
+在仓库根目录执行 `bun install --frozen-lockfile`、`bun run validate:ci` 和 `bun run test:critical`。在 Linux 或 macOS 上执行 `bun run build:smoke`，覆盖生产构建和服务端发行包的独立启动。Windows 的生产构建入口是 `bun run electron:build`、`bun run webui:build` 和 `bun run viewer:build`，服务端发行包由 [Linux CI](../../.github/workflows/validate.yml) 验证。
+
+关键流程和生产冒烟测试写出含源码提交、场景和产物清单的验证目录。针对单个改动，可用 `bun run <脚本路径>` 运行下列工作流，通过 `--output-dir=<新目录>` 指定证据位置。
 
 | 修改范围 | 工作流 | 主要产物 |
 | --- | --- | --- |
