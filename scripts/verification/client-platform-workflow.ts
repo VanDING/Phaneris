@@ -67,7 +67,7 @@ await verificationWorkflow('client-platform', async run => {
     let release!: () => void
     const delayed = new Promise<void>(resolve => { release = resolve })
     await page.route('**/api/config', async route => { await delayed; await route.continue() })
-    await page.goto(base, { waitUntil: 'domcontentloaded' })
+    await page.goto(base + '/?route=projects', { waitUntil: 'domcontentloaded' })
     assert.equal(await page.evaluate(() => document.documentElement.dataset.clientPlatform), undefined)
     checks.push('business renderer is absent while adapter configuration is delayed')
     release()
@@ -77,10 +77,8 @@ await verificationWorkflow('client-platform', async run => {
     const value = await page.evaluate(async () => ({ sessions: await window.electronAPI.getSessions(), state: await window.electronAPI.getTransportConnectionState() }))
     assert(value.sessions.some(item => item.id === session.id)); assert.equal(value.state.status, 'connected')
     await page.getByTestId('app-splash').waitFor({ state: 'hidden', timeout: 60_000 })
-    // Finish initial route restoration before exercising session navigation.
-    await page.getByText('Projects', { exact: true }).first().click()
     await page.getByText('No projects yet', { exact: true }).waitFor()
-    await page.getByRole('button', { name: 'All Sessions', exact: true }).first().click()
+    await page.getByRole('button', { name: /^All Sessions \d+$/ }).click()
     await page.getByText('Governance session', { exact: true }).first().waitFor({ timeout: 60_000 })
     checks.push('production RPC facade reads persisted fixture sessions')
     await page.getByText('Governance session', { exact: true }).first().click()

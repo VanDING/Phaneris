@@ -14,13 +14,8 @@ async function wait(page, predicate, argument) {
 exports.changeLanguageAndReturn = async function changeLanguageAndReturn(page, label, sessionName) {
   await page.locator('.sidebar-settings-trigger').click()
   await page.locator('.settings-item').filter({ hasText: /Appearance|外观/ }).locator('button').first().click()
-  await page.locator('[data-layout="settings-row"]').filter({ has: page.getByText(/^(Language|语言)$/) }).getByRole('button').click()
-  try {
-    await page.locator('[data-option="true"]').filter({ has: page.getByText(label, { exact: true }) }).click()
-  } catch (error) {
-    const buttons = await page.getByRole('button').allTextContents()
-    throw new Error(`Language selection failed: ${JSON.stringify(buttons)}`, { cause: error })
-  }
+  await page.locator('[data-layout="settings-row"]').filter({ has: page.getByText(/^(Language|语言)$/) }).getByRole('combobox').click()
+  await page.getByRole('option', { name: label, exact: true }).click()
   const language = label === 'English' ? 'en' : 'zh-Hans'
   await wait(page, expected => window.localStorage.getItem('i18nextLng') === expected, language)
   await page.getByRole('button', { name: /All Sessions|所有会话/ }).first().click()

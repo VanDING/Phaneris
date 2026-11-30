@@ -148,12 +148,13 @@ route = nodeHttpAdapter(async request => {
         writeFileSync(path, JSON.stringify(header) + (boundary < 0 ? '\n' : source.slice(boundary)))
         return Response.json({ ok: true })
       }
-      case 'burst':
-        // Title edits enqueue persistence and can form a real <250ms burst;
-        // planning writes flush to disk individually and may span many windows.
-        for (let index = 1; index <= 10; index++) await manager.renameSession('planning-00000', `C02 burst ${index}`)
-        await manager.renameSession('other-canary', 'C02 other workspace burst')
+      case 'burst': {
+        // Dispatch the burst in one turn. Each rename still waits for durable storage.
+        const edits = Array.from({ length: 10 }, (_, index) =>
+          manager.renameSession('planning-00000', `C02 burst ${index + 1}`))
+        await Promise.all([...edits, manager.renameSession('other-canary', 'C02 other workspace burst')])
         return Response.json({ ok: true })
+      }
       case 'facts': {
         await manager.flushAllSessions()
         const id = body.id ?? 'planning-00000', item = loadSession(body.workspaceId === 'other' ? other : workspace, id)

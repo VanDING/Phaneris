@@ -14,7 +14,12 @@ await verificationWorkflow('rpc-contracts', async run => {
   const manager = {
     getSessions: () => [{ id: 'session-one', workspaceId: 'workspace-one' }],
     getSessionWorkspaceId: (id: string) => id === 'session-one' ? 'workspace-one' : null,
-    async sendMessage(_id: string, _message: string, _a: unknown, _s: unknown, _o: unknown, _q: unknown, _b: unknown, ack: (id: string) => void) { effects++; ack('message-one') },
+    submitInput(_id: string, input: { text: string; options?: unknown }) {
+      effects++
+      assert.equal(input.text, 'hello')
+      assert.deepEqual(input.options, { futureOption: 'preserved' })
+      return { accepted: Promise.resolve({ accepted: true, messageId: 'message-one' }), finished: Promise.resolve() }
+    },
   }
   const logger = { info() {}, warn() {}, error() {}, debug() {} }
   registerSessionsHandlers(server, { sessionManager: manager, platform: { logger } } as unknown as HandlerDeps)
