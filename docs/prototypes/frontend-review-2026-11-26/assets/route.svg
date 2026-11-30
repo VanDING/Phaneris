@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 190" role="img" aria-labelledby="t d">
+<title id="t">北岸三个观察点的步行顺序</title><desc id="d">示意图，从西侧旧码头沿北岸向东，经过堤岸台阶，抵达桥下步道。路线不按比例。</desc>
+<rect width="720" height="190" fill="#f3f3f3"/>
+<g stroke="#dedede" fill="none" stroke-width="12">
+<path d="M-20 8 80 62 110 119 M80 62 134 -15 M120 107 180 35 238 -14 M157 66 211 94 291 -8 M216 77 265 107 329 49 359 -9 M316 63 393 98 450 -8 M414 66 486 87 568 -12 M511 58 578 78 648 12 684 -11 M621 41 704 67 744 43"/>
+</g>
+<g fill="#e6e6e6"><path d="m14 19 42 22-16 30L0 48Z M118 15l25 14-19 28-25-13Z M178 10l23 15-21 27-24-13Z M254 24l26 17-27 32-24-14Z M343 18l49 15-16 33-55-15Z M434 8l57 12-17 37-53-10Z M523 7l30 7-23 31-32-10Z M619 5l25 5-32 31-30-10Z M679 18l41 12-12 22-53-15Z"/></g>
+<path d="M-35 148C75 202 130 169 206 154S317 168 391 164 479 154 544 132 647 106 755 128" fill="none" stroke="#d2d2d2" stroke-width="52"/>
+<g fill="none" stroke="#b3b3b3" stroke-width="2"><path d="M-24 117C72 161 131 146 200 130S300 140 380 138 493 121 542 104 652 85 739 102"/><path d="m574 168-29-96m36 95-29-97"/></g>
+<path d="M83 135C133 143 166 116 215 114S310 128 357 123 450 122 509 98 572 84 620 83" fill="none" stroke="#5c5c5c" stroke-width="3" stroke-linecap="round" stroke-dasharray="5 5"/>
+<g fill="#fff" stroke="#383838" stroke-width="3"><circle cx="83" cy="135" r="6"/><circle cx="357" cy="123" r="6"/><circle cx="620" cy="83" r="6"/></g>
+</svg>
+
