@@ -49,9 +49,20 @@ export interface ResidentSessionPort {
   materialsStale(): void
   canonical(excludeOperationId?: string): DurableCanonicalModelContext
   work(): Promise<AssistantDelegation>
-  dispatch(request: AssistantDispatch): Promise<AssistantWork>
+  dispatch(request: AssistantDispatch, originMessageId?: string): Promise<AssistantWork>
   taskChanged(taskId?: string): void
   memoryChanged(result: { record: { id: string }; version: number }): void
+}
+
+/** A punctuation-only follow-up continues the immediately preceding direct instruction in this project. */
+export function instructionBeforeNudge(messages: readonly Message[], input: Message): Message {
+  if (!/^[？?]+$/u.test(input.content.trim())) return input
+  const index = messages.findLastIndex(message => message.id === input.id)
+  const previous = index > 0 && messages.slice(0, index).findLast(message =>
+    message.role === 'user' && !message.hidden && hasDirectUserAuthority(message.inputSource) && !/^[？?]+$/u.test(message.content.trim()))
+  if (!previous || previous.isQueued || (previous.projectScope?.projectId ?? null) !== (input.projectScope?.projectId ?? null))
+    throw new Error('task_authority: no preceding direct instruction in this project')
+  return previous
 }
 
 /** A Source activation resumes the same foreground request. Follow only Host
@@ -590,13 +601,39 @@ export class ResidentAssistantService {
         const tasks = this.tasks(this.taskHost(session)), work = await session.work()
         const priorWork = request.continuationOf ? (await work.query({ id: request.continuationOf })).items[0] : undefined
         const priorTaskId = priorWork?.taskBinding?.taskId
-        const sourceIds = sourceContinuation && input.inputSource?.kind === 'runtime_continuation' ? input.inputSource.inputMessageIds : [input.id]
+        const direct = hasDirectUserAuthority(input.inputSource) ? instructionBeforeNudge(session.messages(), input) : input
+        const sourceIds = sourceContinuation && input.inputSource?.kind === 'runtime_continuation' ? input.inputSource.inputMessageIds
+          : direct.id === input.id ? [input.id] : [input.id, direct.id]
         const recorded = [...new Set(sourceIds.flatMap(id => tasks.store.createdTaskIds(id)))]
         if (!request.taskId && !priorTaskId && recorded.length > 1) throw new Error('This input created multiple Tasks; provide the Task ID for this assignment')
         const taskId = request.taskId ?? priorTaskId ?? recorded[0]
-        if (!taskId) return session.dispatch(admitted)
+        if (!taskId) return session.dispatch(admitted, direct.id === input.id ? undefined : direct.id)
         if (request.continuationOf && taskId !== priorTaskId)
           throw new Error('A continuation cannot change the original assignment’s Task')
+        // Resolve a follow-up against this Task's recorded instructions. Historical material
+        // can support requirements, but cannot independently grant new execution authority.
+        if (!request.continuationOf && hasDirectUserAuthority(input.inputSource)) {
+          const definition = tasks.store.projection(taskId)
+          const originalId = definition?.changes[0]?.inputMessageId
+          const original = session.messages().find(message => message.id === originalId)
+          if (original && (original.projectScope?.projectId ?? null) === (input.projectScope?.projectId ?? null) &&
+            definition?.changes.some(change => change.inputMessageId === direct.id)) {
+            let grant = request.goalQuote && direct.content.includes(request.goalQuote) ? direct : original
+            if (request.goalQuote && !grant.content.includes(request.goalQuote)) {
+              // Late intake after a clarification can cite the immediately preceding original
+              // instruction as its goal. Older sources stay evidence only.
+              const messages = session.messages()
+              const originalIndex = messages.findIndex(message => message.id === original.id)
+              const preceding = messages.slice(0, originalIndex).findLast(message => message.role === 'user'
+                && !message.hidden && hasDirectUserAuthority(message.inputSource))
+              if (preceding && !preceding.isQueued && (preceding.projectScope?.projectId ?? null) === (original.projectScope?.projectId ?? null) &&
+                definition.activeRequirements.some(item => item.scope === 'goal' && item.inputMessageId === preceding.id && item.quote === request.goalQuote))
+                grant = preceding
+            }
+            return this.dispatchRecordedTask({ ...session, input: () => grant, dispatch: bound => session.dispatch(bound, grant.id) }, tasks, work, taskId, admitted)
+          }
+          if (direct.id !== input.id) throw new Error('task_authority: this follow-up has no recorded instruction for the selected Task')
+        }
         return this.dispatchRecordedTask(session, tasks, work, taskId, admitted)
       },
       assistantWorkFn: async query => (await session.work()).query(query),
@@ -610,17 +647,19 @@ export class ResidentAssistantService {
       // The trusted input text goes with it, so the task service can check that
       // every quote is the user's own words.
       delegationCreateFn: async (input, toolExecutionId) => {
-        const origin = this.definitionInput(session, toolExecutionId)
-        return this.tasks(this.taskHost(session)).create(input, origin?.id, { directUser: true, inputContent: origin?.content })
+        const origin = this.definitionInput(session, toolExecutionId, true)
+        const tasks = this.tasks(this.taskHost(session))
+        const created = tasks.create(input, origin.id, this.definitionAuthority(session, origin, input.requirements))
+        return created.task.acceptance.length && created.activeRequirements.length ? created : (await tasks.refreshReady(created.task.id))!
       },
       delegationAmendFn: async (input, toolExecutionId) => {
-        const origin = this.definitionInput(session, toolExecutionId)
+        const origin = this.definitionInput(session, toolExecutionId, true)
         const tasks = this.tasks(this.taskHost(session))
         if (input.dependsOn !== undefined && tasks.store.projection(input.taskId)?.assignments.some(assignment => assignment.dispatchRequestId)) {
           await session.work()
           this.refreshTaskAssignments(tasks, { taskId: input.taskId })
         }
-        const amended = tasks.amend(input, origin.id, { directUser: true, inputContent: origin.content })
+        const amended = tasks.amend(input, origin.id, this.definitionAuthority(session, origin, input.requirements))
         // Changed prerequisites are checked when the next Assignment is admitted.
         if (amended.changes.at(-1)?.dependencies || !amended.assignments.some(assignment => assignment.dispatchRequestId)) return amended
         const work = await session.work()
@@ -636,7 +675,8 @@ export class ResidentAssistantService {
             try {
               const source = this.memory.readSource({ sessionId: session.id, messageId: origin.id })
               const change = amended.changes.at(-1)!
-              const difference = change.items.map(item => `${item.action}: ${amended.requirements.find(requirement => requirement.id === item.requirementId)!.statement}`).join('\n')
+              const difference = [...change.items.map(item => `${item.action}: ${amended.requirements.find(requirement => requirement.id === item.requirementId)!.statement}`),
+                ...change.acceptance?.after.map(item => `Acceptance: ${item.statement}`) ?? []].join('\n')
               const message = `Task ${current.task.id}, definition v${current.definitionVersion}. Apply these newer direct user requirements to the same deliverable. Preserve unaffected requirements, update interim output as needed, and report the revised file.\n\n${difference}`
               if (message.length > 6000) throw new Error('The recorded correction exceeds the Worker message limit')
               await work.controls.control({ action: 'message', id: receipt.id, expectedSeq: receipt.seq, commandId,
@@ -654,6 +694,7 @@ export class ResidentAssistantService {
         return tasks.store.projection(current.task.id)!
       },
       delegationQueryFn: async input => {
+        await session.work()
         const tasks = this.tasks(this.taskHost(session))
         this.refreshTaskAssignments(tasks, input)
         return tasks.query(input)
@@ -682,11 +723,25 @@ export class ResidentAssistantService {
    * in. An internal event, a worker report or a historical statement can move
    * execution facts, never the task definition.
    */
-  private definitionInput(session: ResidentSessionPort, toolExecutionId?: string): Message {
+  private definitionAuthority(session: ResidentSessionPort, origin: Message, requirements?: readonly { sourceMessageId?: string }[]) {
+    const ids = new Set(requirements?.flatMap(item => item.sourceMessageId ? [item.sourceMessageId] : []))
+    const sources = new Map<string, string>()
+    if (ids.size) {
+      for (const message of session.messages()) {
+        if (ids.has(message.id) && message.role === 'user' && !message.hidden && !message.isQueued &&
+          hasDirectUserAuthority(message.inputSource) && (message.projectScope?.projectId ?? null) === (origin.projectScope?.projectId ?? null))
+          sources.set(message.id, message.content)
+        if (message.id === origin.id) break
+      }
+    }
+    return { directUser: true, inputContent: origin.content, sources }
+  }
+
+  private definitionInput(session: ResidentSessionPort, toolExecutionId?: string, followNudge = false): Message {
     const input = foregroundInstruction(session)
     if (!input) throw new Error('task_authority: a definition change needs a direct user input; internal events cannot define or change work')
     if (!toolExecutionId) throw new Error('task_authority: definition changes require Host producer admission')
-    return input
+    return followNudge ? instructionBeforeNudge(session.messages(), input) : input
   }
 
   async dispatchRecordedTask(session: Pick<ResidentSessionPort, 'id' | 'input' | 'dispatch' | 'taskChanged' | 'projectId'>, tasks: AssistantTaskService, work: AssistantDelegation,
@@ -711,7 +766,7 @@ export class ResidentAssistantService {
       && definition.assignments.some(item => item.delegationId === request.continuationOf)
     const missing = ready?.missing.filter(gap => !originalGrant || !['no_acceptance_criterion', 'no_recorded_requirement'].includes(gap))
     if (!ready || missing?.length || ready.definitionVersion !== definitionVersion)
-      throw new Error(`Task ${taskId} is not ready: ${ready?.missing.join(', ') || 'definition changed'}`)
+      throw new Error(`Task ${taskId} is not ready: ${ready?.missing.join(', ') || 'definition changed'}${missing?.includes('no_acceptance_criterion') ? '. Repair this same Task with task_amend.acceptance before retrying.' : ''}`)
     if (existing && existing.definitionVersion !== definitionVersion) throw new Error('This dispatch request belongs to an older Task definition')
     if (definition.assignments.some(item => item.id !== assignmentId && ['admitted', 'queued', 'running', 'stopping', 'stopped'].includes(item.state)))
       throw new Error(`Task ${taskId} already has an active assignment; amend the Task instead`)

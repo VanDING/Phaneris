@@ -10,7 +10,7 @@ import { isRegexAutoLabelRule, findLabelById } from '@phaneris/shared/labels'
 import { loadLabelConfig, saveLabelConfig, listLabelsFlat } from '@phaneris/shared/labels/storage'
 import { evaluateAutoLabels, validateAutoLabelRule } from '@phaneris/shared/labels/auto'
 import type { PluginInstallConfirmation, PluginInstallResult, PluginSummaryDto } from '@phaneris/shared/plugins'
-import { inspectSchedules, changeSchedule, ScheduleChange } from './product-automations'
+import { inspectSchedules, inspectRunnableAutomations, changeSchedule, ScheduleChange } from './product-automations'
 import { discoverProductEdits } from './product-edit-workflows'
 import type { RpcServer } from '../transport/types'
 
@@ -114,7 +114,7 @@ const pageTerms: Partial<Record<SettingsSubpage, string>> = {
 }
 
 export function productCapabilities(server: RpcServer | null, ws: { id: string; rootPath: string }, sessionId: string,
-  projectId: () => string | undefined, connectedMcp: (slug: string) => boolean) {
+  projectId: () => string | undefined, connectedMcp: (slug: string) => boolean, runAutomation?: (id: string) => Promise<unknown>) {
   const handler = (channel: string) => server?.registeredHandler?.(channel)
   const invoke = async (channel: string, ...args: unknown[]) => {
     const method = handler(channel)
@@ -143,6 +143,7 @@ export function productCapabilities(server: RpcServer | null, ws: { id: string; 
     productCapabilities: async (query = '', target?: string) => {
       const entries = [
         ...settings.map(item => ({ id: item.id, description: item.description, read: !!handler(item.get), write: !!handler(item.set), schema: item.schema })),
+        { id: 'automations.run', description: '立即运行、手动触发或补跑一个已有定时自动化 · list runnable schedules and app-event rules, or run one saved workspace automation once by exact ID. Returns action receipts; prompt sessions may still be executing.', read: true, write: !!runAutomation, schema: z.object({ id: text }).strict() },
         { id: 'automations.schedule', description: 'Phaneris 工作区内置定时自动化、定时任务、每日/每周执行 · cron, scheduler, timer, recurring reminders. List, create, edit, pause or resume by ID. Runs create a new session in this workspace. External delivery is a separate integration.', read: true, write: true, schema: ScheduleChange },
         { id: 'sources', description: '数据源连接 · register HTTP MCP; for OAuth use source_oauth_trigger with the saved slug, then source_activate after consent. Inspect, enable or disable existing sources.', read: true, write: true, schema: sourceChange },
         { id: 'labels.autoRules', description: '自动标签规则 · inspect workspace labels and append a regex rule to an existing label. Use the label ID. For bulk, semantic or structural edits use edit.edit-auto-rules.', read: true, write: true, schema: appendLabelRule },
@@ -163,6 +164,7 @@ export function productCapabilities(server: RpcServer | null, ws: { id: string; 
         taskEdits: discoverProductEdits(ws.rootPath, projectId(), query, target) }
     },
     inspectProduct: async (id: string, target?: string) => {
+      if (id === 'automations.run') return { id, scope: ws.id, automations: inspectRunnableAutomations(ws.rootPath) }
       if (id === 'automations.schedule') {
         const schedules = inspectSchedules(ws.rootPath)
         if (!target) return { id, scope: ws.id, schedules }
@@ -183,6 +185,10 @@ export function productCapabilities(server: RpcServer | null, ws: { id: string; 
       return { id, scope: scopeOf(id), value: await getSetting(item) }
     },
     configureProduct: async (id: string, value: unknown) => {
+      if (id === 'automations.run' && runAutomation) {
+        const input = z.object({ id: text }).strict().parse(value)
+        return runAutomation(input.id)
+      }
       if (id === 'automations.schedule') return { id, scope: ws.id, saved: await changeSchedule(ws.rootPath, ScheduleChange.parse(value)) }
       if (id === 'plugins.install') {
         const { packagePath } = installPlugin.parse(value)

@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { createLogger } from '../../utils/debug.ts';
 import type { EventBus, BaseEventPayload } from '../event-bus.ts';
 import type { AutomationHandler, AutomationsConfigProvider } from './types.ts';
-import { APP_EVENTS, type AutomationEvent, type WebhookAction, type WebhookActionResult, type AppEvent } from '../types.ts';
+import { APP_EVENTS, type AutomationMatcher, type AutomationEvent, type WebhookAction, type WebhookActionResult, type AppEvent } from '../types.ts';
 import { matcherMatches, buildWebhookEnv, expandEnvVars } from '../utils.ts';
 import { executeWithRetry, redactUrl, isTransientFailure, permitsWebhookRetry, createWebhookHistoryEntry, expandWebhookAction } from '../webhook-utils.ts';
 import { RetryScheduler } from '../retry-scheduler.ts';
@@ -139,14 +139,17 @@ export class WebhookHandler implements AutomationHandler {
       return;
     }
 
-    const matchers = this.configProvider.getMatchersForEvent(event);
-    if (matchers.length === 0) return;
+    const matchers = this.configProvider.getMatchersForEvent(event).filter(matcher => matcherMatches(matcher, event, payload as unknown as Record<string, unknown>));
+    const results = await this.executeMatches(event, payload, matchers);
+    if (results.length) this.options.onWebhookResults?.(results);
+  }
+
+  async executeMatches(event: AutomationEvent, payload: BaseEventPayload, matchers: AutomationMatcher[]): Promise<WebhookActionResult[]> {
 
     // Collect webhook actions from matching matchers, threading matcher IDs for history
     const webhookTasks: WebhookTask[] = [];
 
     for (const matcher of matchers) {
-      if (!matcherMatches(matcher, event, payload as unknown as Record<string, unknown>)) continue;
 
       for (const action of matcher.actions) {
         if (action.type === 'webhook') {
@@ -155,7 +158,7 @@ export class WebhookHandler implements AutomationHandler {
       }
     }
 
-    if (webhookTasks.length === 0) return;
+    if (webhookTasks.length === 0) return [];
 
     log.debug(`[WebhookHandler] Processing ${webhookTasks.length} webhooks for ${event}`);
 
@@ -205,11 +208,7 @@ export class WebhookHandler implements AutomationHandler {
       })).catch(error => log.debug(`[WebhookHandler] Failed to write history: ${error}`));
     }
 
-    // Deliver results via callback
-    if (results.length > 0 && this.options.onWebhookResults) {
-      log.debug(`[WebhookHandler] Delivering ${results.length} webhook results`);
-      this.options.onWebhookResults(results);
-    }
+    return results;
   }
 
   private async deliver(task: WebhookTask, env: Record<string, string>): Promise<WebhookActionResult> {

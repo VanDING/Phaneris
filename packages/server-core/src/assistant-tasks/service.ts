@@ -6,6 +6,12 @@ import type {
   DelegationTaskAmend, DelegationTaskCreate, DelegationTaskControl, TaskControlResult, TaskPageView, TaskProjectionView, DelegationTaskQuery, DelegationTaskVerify,
 } from '@phaneris/session-tools-core/task-delegation-contracts'
 
+interface DefinitionAuthority {
+  directUser: boolean
+  inputContent?: string
+  sources?: ReadonlyMap<string, string>
+}
+
 export interface TaskServiceHost {
   /** Current execution facts for the assignment this task would admit. */
   readyFacts(task: TaskProjectionView): Promise<ReadyFacts>
@@ -22,12 +28,12 @@ export interface TaskServiceHost {
  * a quote is a verbatim excerpt, not a paraphrase. When the Host supplies no
  * text (an internal caller that already validated), there is nothing to compare.
  */
-function assertQuotesFromInput(requirements: readonly { quote?: string }[] | undefined, inputContent: string | undefined): void {
-  if (inputContent === undefined) return
-  const source = inputContent.replace(/\s+/g, ' ').trim()
+function assertQuotesFromInput(requirements: readonly { quote?: string; sourceMessageId?: string }[] | undefined, inputContent: string | undefined, sources?: ReadonlyMap<string, string>): void {
   for (const requirement of requirements ?? []) {
     if (!requirement.quote) continue
-    if (source.includes(requirement.quote.replace(/\s+/g, ' ').trim())) continue
+    const source = requirement.sourceMessageId ? sources?.get(requirement.sourceMessageId) : inputContent
+    if (source === undefined && !requirement.sourceMessageId) continue
+    if (source?.replace(/\s+/g, ' ').includes(requirement.quote.replace(/\s+/g, ' ').trim())) continue
     throw new Error('task_authority: A requirement quote must be an excerpt of the user input that defines this work')
   }
 }
@@ -64,17 +70,17 @@ export class AssistantTaskService {
    * for its own requirements, so the delegation path has to hold the same line
    * before the old contract can be retired.
    */
-  create(input: DelegationTaskCreate, inputMessageId: string | undefined, authority: { directUser: boolean; inputContent?: string }): TaskProjectionView {
+  create(input: DelegationTaskCreate, inputMessageId: string | undefined, authority: DefinitionAuthority): TaskProjectionView {
     if (!authority.directUser) throw new Error('task_authority: only a direct user instruction can define new work')
-    assertQuotesFromInput(input.requirements, authority.inputContent)
+    assertQuotesFromInput(input.requirements, authority.inputContent, authority.sources)
     const projection = this.store.create(input, inputMessageId)
     this.host.changed(projection.task.id)
     return projection
   }
 
-  amend(input: DelegationTaskAmend, inputMessageId: string | undefined, authority: { directUser: boolean; inputContent?: string }): TaskProjectionView {
+  amend(input: DelegationTaskAmend, inputMessageId: string | undefined, authority: DefinitionAuthority): TaskProjectionView {
     if (!authority.directUser) throw new Error('task_authority: only a direct user instruction can change requirements')
-    assertQuotesFromInput(input.requirements, authority.inputContent)
+    assertQuotesFromInput(input.requirements, authority.inputContent, authority.sources)
     const projection = this.store.amend(input, inputMessageId)
     this.host.changed(projection.task.id)
     return projection

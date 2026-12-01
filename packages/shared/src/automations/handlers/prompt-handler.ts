@@ -49,8 +49,12 @@ export class PromptHandler implements AutomationHandler {
       return;
     }
 
-    const matchers = this.configProvider.getMatchersForEvent(event);
-    if (matchers.length === 0) return;
+    const matchers = this.configProvider.getMatchersForEvent(event).filter(matcher => matcherMatches(matcher, event, payload as unknown as Record<string, unknown>));
+    const pendingPrompts = this.collectMatches(event, payload, matchers);
+    if (pendingPrompts.length) this.options.onPromptsReady?.(pendingPrompts);
+  }
+
+  collectMatches(event: AutomationEvent, payload: BaseEventPayload, matchers: AutomationMatcher[]): PendingPrompt[] {
 
     // Group prompt actions by matcher for per-matcher history
     const matcherPrompts: Array<{
@@ -62,7 +66,6 @@ export class PromptHandler implements AutomationHandler {
     }> = [];
 
     for (const matcher of matchers) {
-      if (!matcherMatches(matcher, event, payload as unknown as Record<string, unknown>)) continue;
 
       const prompts: Array<{ prompt: PromptAction; labels?: string[]; permissionMode?: PermissionMode }> = [];
       for (const action of matcher.actions) {
@@ -82,7 +85,7 @@ export class PromptHandler implements AutomationHandler {
       }
     }
 
-    if (matcherPrompts.length === 0) return;
+    if (matcherPrompts.length === 0) return [];
 
     const totalPrompts = matcherPrompts.reduce((s, m) => s + m.prompts.length, 0);
     log.debug(`[PromptHandler] Processing ${totalPrompts} prompts for ${event}`);
@@ -131,11 +134,7 @@ export class PromptHandler implements AutomationHandler {
 
     }
 
-    // Deliver prompts via callback
-    if (pendingPrompts.length > 0 && this.options.onPromptsReady) {
-      log.debug(`[PromptHandler] Delivering ${pendingPrompts.length} prompts`);
-      this.options.onPromptsReady(pendingPrompts);
-    }
+    return pendingPrompts;
   }
 
   /**

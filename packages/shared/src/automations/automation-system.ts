@@ -25,6 +25,7 @@ import { PromptHandler, EventLogHandler, WebhookHandler, ScriptHandler, type Aut
 import { type AutomationsConfig, type AutomationEvent, type AutomationMatcher, type PendingPrompt, type WebhookActionResult, type ScriptActionResult, type AppEvent, type AgentEvent, type AgentAutomationInput } from './types.ts';
 import { buildPageRefreshMatchers } from '../pages/refresh.ts';
 import { loadAutomationsConfigLenient } from './validation.ts';
+import { evaluateConditions } from './conditions.ts';
 import { matcherMatchesAgentInput } from './utils.ts';
 import { SchedulerService, type SchedulerTickPayload } from '../scheduler/scheduler-service.ts';
 
@@ -336,6 +337,32 @@ export class AutomationSystem implements AutomationsConfigProvider {
       .some(matcher => matcher.enabled !== false && !!matcher.cron && matcher.actions.length > 0);
     if (this.options.enableScheduler && scheduled) this.startScheduler();
     else this.stopScheduler();
+  }
+
+  /** An explicit user trigger selects the matcher. Its saved conditions and action policies still govern execution. */
+  async runManual(event: AppEvent, matcher: AutomationMatcher, startPrompts: (prompts: PendingPrompt[]) => Promise<Array<{
+    type: 'prompt'; sessionId?: string; skipped?: string; error?: string;
+  }>>) {
+    if (this.disposed || !this.promptHandler || !this.scriptHandler || !this.webhookHandler) throw new Error('Automation host is unavailable');
+    const now = new Date();
+    const payload = { workspaceId: this.options.workspaceId, timestamp: now.getTime(), trigger: 'manual',
+      ...(event === 'SchedulerTick' ? { localTime: now.toTimeString().slice(0, 5), utcTime: now.toISOString() } : {}) };
+    if (matcher.enabled === false) throw new Error('Automation is disabled');
+    if (matcher.conditions?.length && !evaluateConditions(matcher.conditions, { payload, matcherTimezone: matcher.timezone })) throw new Error('Automation conditions are not satisfied');
+    const selected = [matcher];
+    const [prompts, scripts, webhooks] = await Promise.allSettled([
+      startPrompts(this.promptHandler.collectMatches(event, payload, selected)),
+      this.scriptHandler.executeMatches(event, payload, selected),
+      this.webhookHandler.executeMatches(event, payload, selected),
+    ]);
+    // Preserve successful siblings when another action handler fails after admission.
+    return [
+      ...(prompts.status === 'fulfilled' ? prompts.value : [{ type: 'prompt', error: String(prompts.reason) }]),
+      ...(scripts.status === 'fulfilled' ? scripts.value.map(({ type, success, exitCode, stderr }) =>
+        ({ type, success, exitCode, error: success ? undefined : stderr.slice(0, 500) })) : [{ type: 'script', error: String(scripts.reason) }]),
+      ...(webhooks.status === 'fulfilled' ? webhooks.value.map(({ type, success, statusCode, deliveryId, outcome, error }) =>
+        ({ type, success, statusCode, deliveryId, outcome, error })) : [{ type: 'webhook', error: String(webhooks.reason) }]),
+    ];
   }
 
   isSchedulerRunning(): boolean { return this.scheduler !== null; }

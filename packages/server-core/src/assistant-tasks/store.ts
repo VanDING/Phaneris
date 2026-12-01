@@ -296,6 +296,7 @@ export class AssistantTaskStore {
 
   /** Versions requirements and prerequisites together. */
   amend(input: DelegationTaskAmend, inputMessageId?: string): TaskProjectionView {
+    const intentKey = input.acceptance ? canonicalJson([input.taskId, input.acceptance]) : input.taskId
     return this.replay(input.requestId, 'amend', inputMessageId, () => this.transaction(() => {
       const task = this.body<TaskRecordView>('tasks', input.taskId)
       if (!task) throw new Error(`Unknown task ${input.taskId}`)
@@ -333,20 +334,23 @@ export class AssistantTaskStore {
         items.push({ requirementId, action: 'withdrawn', version: requirement.version })
       }
       this.writeRequirements(input.taskId, input.requirements ?? [], inputMessageId, now, items)
-      if (!items.length && !dependencies) throw new Error('A task change must update prerequisites or add, replace, withdraw or keep a requirement')
+      const acceptance = input.acceptance && (input.acceptance.length !== task.acceptance.length
+        || input.acceptance.some((statement, index) => statement !== task.acceptance[index]?.statement))
+        ? { before: task.acceptance, after: input.acceptance.map((statement, index) => ({ id: `ac-v${task.definitionVersion + 1}-${index + 1}`, statement })) } : undefined
+      if (!items.length && !dependencies && !acceptance) throw new Error('A task change must update acceptance, prerequisites or requirements')
       const version = task.definitionVersion + 1
       this.db.prepare('UPDATE tasks SET definition_version=?, body=? WHERE id=?')
-        .run(version, JSON.stringify({ ...task, dependsOn: dependencies?.after ?? task.dependsOn, definitionVersion: version, updatedAt: now }), task.id)
+        .run(version, JSON.stringify({ ...task, acceptance: acceptance?.after ?? task.acceptance, dependsOn: dependencies?.after ?? task.dependsOn, definitionVersion: version, updatedAt: now }), task.id)
       const change: ChangeView = { id: `chg-${randomUUID()}`, taskId: task.id, requestId: input.requestId, inputMessageId,
-        reason: input.reason, items, dependencies, producedVersion: version, createdAt: now }
+        reason: input.reason, items, dependencies, acceptance, producedVersion: version, createdAt: now }
       this.db.prepare('INSERT INTO changes (id, task_id, request_id, body) VALUES (?, ?, ?, ?)').run(change.id, change.taskId, change.requestId, JSON.stringify(change))
-      if (inputMessageId && items.some(item => item.action !== 'kept'))
+      if (inputMessageId && (acceptance || items.some(item => item.action !== 'kept')))
         this.recordLearningEvent({ id: change.id, kind: 'correction', taskId: task.id, definitionVersion: version, sessionId: null, messageId: inputMessageId })
       const projection = this.assertProjection(task.id)
       this.db.prepare('INSERT INTO requests (request_id, kind, result, input_message_id, intent_key) VALUES (?, ?, ?, ?, ?)')
-        .run(input.requestId, 'amend', JSON.stringify(projection), inputMessageId ?? null, input.taskId)
+        .run(input.requestId, 'amend', JSON.stringify(projection), inputMessageId ?? null, intentKey)
       return projection
-    }), input.taskId)
+    }), intentKey)
   }
 
   private writeRequirementState(requirement: RequirementView, state: RequirementView['state'], supersededBy?: string): void {
@@ -361,7 +365,7 @@ export class AssistantTaskStore {
       if (input.supersedes && !replacement) throw new Error(`Unknown requirement ${input.supersedes}`)
       if (replacement && replacement.state !== 'active') throw new Error(`Requirement ${input.supersedes} is already ${replacement.state}`)
       const requirement: RequirementView = { id: `req-${randomUUID()}`, taskId, version: ++version, statement: input.statement,
-        scope: input.scope, state: 'active', supersedes: replacement?.id, quote: input.quote, inputMessageId, createdAt: now }
+        scope: input.scope, state: 'active', supersedes: replacement?.id, quote: input.quote, inputMessageId: input.sourceMessageId ?? inputMessageId, createdAt: now }
       this.db.prepare('INSERT INTO requirements (id, task_id, version, state, body) VALUES (?, ?, ?, ?, ?)')
         .run(requirement.id, taskId, requirement.version, 'active', JSON.stringify(requirement))
       if (replacement) this.writeRequirementState(replacement, 'superseded', requirement.id)

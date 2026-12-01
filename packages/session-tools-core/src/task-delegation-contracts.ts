@@ -24,8 +24,9 @@ export const RequirementInputSchema = z.object({
   statement,
   scope: z.enum(REQUIREMENT_SCOPES),
   /** Verbatim user clause this statement was read from, when one exists. */
-  quote: z.string().min(1).max(6000).optional(),
-}).strict()
+  quote: z.string().trim().min(1).max(6000).optional(),
+  sourceMessageId: id.optional().describe('For an earlier user requirement, cite its original direct user message together with its exact quote.'),
+}).strict().refine(input => !input.sourceMessageId || !!input.quote, 'sourceMessageId requires an exact user quote')
 export type RequirementInput = z.infer<typeof RequirementInputSchema>
 
 export const DelegationTaskCreateSchema = z.object({
@@ -37,7 +38,7 @@ export const DelegationTaskCreateSchema = z.object({
   scopeIn: z.array(z.string().min(1).max(2000)).max(32).optional().describe('Explicitly included content.'),
   scopeOut: z.array(z.string().min(1).max(2000)).max(32).optional().describe('Content the user excluded or must not be touched.'),
   requirements: z.array(RequirementInputSchema).max(64).optional().describe('What must hold for this result, each with its own scope.'),
-  acceptance: z.array(z.string().min(1).max(2000)).max(32).optional().describe('Inspectable conditions for acceptance.'),
+  acceptance: z.array(z.string().min(1).max(2000)).max(32).optional().describe('Task-level acceptance conditions. Required before dispatch even when Goal successCriteria is present.'),
   deliverable: z.string().max(2000).optional().describe('Required form of the result, e.g. a self-contained HTML file.'),
   dependsOn: z.array(id).max(32).optional().describe('Tasks whose accepted result this one consumes.'),
 }).strict().refine(input => !!input.goalTitle !== !!input.goalId, 'Provide a new goalTitle or an existing goalId')
@@ -48,6 +49,7 @@ export const DelegationTaskAmendSchema = z.object({
   requestId: id.describe('Stable identity for this change. Reuse unchanged on retry.'),
   taskId: id,
   requirements: z.array(RequirementInputSchema).max(64).optional().describe('Statements to add, or corrections via supersedes.'),
+  acceptance: z.array(z.string().trim().min(1).max(2000)).min(1).max(32).optional().describe('Replace the Task acceptance criteria. Use this field to repair no_acceptance_criterion on the original Task.'),
   withdraw: z.array(id).max(64).optional().describe('Existing requirement ids this input withdraws.'),
   keep: z.array(id).max(64).optional().describe('Existing requirement ids this input explicitly leaves in force.'),
   dependsOn: z.array(id).max(32).optional().describe('Replace this Task’s prerequisite list. Use the Task IDs whose accepted results the next execution needs.'),
@@ -127,6 +129,7 @@ export interface ChangeView {
   reason?: string
   items: Array<{ requirementId: string; action: 'added' | 'replaced' | 'withdrawn' | 'kept'; version: number }>
   dependencies?: { before: string[]; after: string[] }
+  acceptance?: { before: TaskRecordView['acceptance']; after: TaskRecordView['acceptance'] }
   /** Definition version this change produced. */
   producedVersion: number
   createdAt: number

@@ -14,7 +14,7 @@
 import { createLogger } from '../../utils/debug.ts';
 import type { EventBus, BaseEventPayload } from '../event-bus.ts';
 import type { AutomationHandler, AutomationsConfigProvider } from './types.ts';
-import { APP_EVENTS, type AutomationEvent, type ScriptAction, type ScriptActionResult, type AppEvent } from '../types.ts';
+import { APP_EVENTS, type AutomationMatcher, type AutomationEvent, type ScriptAction, type ScriptActionResult, type AppEvent } from '../types.ts';
 import { matcherMatches, buildScriptEnv } from '../utils.ts';
 import { executeScriptAction, createScriptHistoryEntry } from '../script-executor.ts';
 import { appendAutomationHistoryEntry } from '../history-store.ts';
@@ -78,12 +78,15 @@ export class ScriptHandler implements AutomationHandler {
       return;
     }
 
-    const matchers = this.configProvider.getMatchersForEvent(event);
-    if (matchers.length === 0) return;
+    const matchers = this.configProvider.getMatchersForEvent(event).filter(matcher => matcherMatches(matcher, event, payload as unknown as Record<string, unknown>));
+    const results = await this.executeMatches(event, payload, matchers);
+    if (results.length) this.options.onScriptResults?.(results);
+  }
+
+  async executeMatches(event: AutomationEvent, payload: BaseEventPayload, matchers: AutomationMatcher[]): Promise<ScriptActionResult[]> {
 
     const matched: MatcherScripts[] = [];
     for (const matcher of matchers) {
-      if (!matcherMatches(matcher, event, payload as unknown as Record<string, unknown>)) continue;
 
       const actions = matcher.actions.filter((a): a is ScriptAction => a.type === 'script');
       if (actions.length > 0) {
@@ -91,7 +94,7 @@ export class ScriptHandler implements AutomationHandler {
       }
     }
 
-    if (matched.length === 0) return;
+    if (matched.length === 0) return [];
 
     log.debug(`[ScriptHandler] Processing ${matched.length} matchers with script actions for ${event}`);
 
@@ -156,10 +159,7 @@ export class ScriptHandler implements AutomationHandler {
       })
     );
 
-    if (results.length > 0 && this.options.onScriptResults) {
-      log.debug(`[ScriptHandler] Delivering ${results.length} script results`);
-      this.options.onScriptResults(results);
-    }
+    return results;
   }
 
   /**

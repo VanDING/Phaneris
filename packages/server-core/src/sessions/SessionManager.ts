@@ -153,7 +153,9 @@ import { AssistantDelegation, SessionDelegationConflict, SessionDelegationWait, 
 import { assistantTaskCapacity } from '../resident-assistant/delegation-scheduling'
 import { assertSessionDependencies } from './planning-dependencies'
 import { canonicalJson } from '@phaneris/shared/durable-runtime/identity'
-import { ResidentAssistantService, type ResidentSessionPort } from '../resident-assistant/service'
+import { instructionBeforeNudge, ResidentAssistantService, type ResidentSessionPort } from '../resident-assistant/service'
+import { rejectedDispatches } from '../resident-assistant/dispatch-feedback'
+import { runSavedAutomation } from '../resident-assistant/product-automations'
 import { productCapabilities } from '../resident-assistant/product-capabilities'
 import { assignmentDefinitionVersion, workerCompletionEvidence } from '../assistant-tasks/dispatch'
 import { registerDelegatedDeliverables } from '../resident-assistant/deliverables'
@@ -1317,7 +1319,7 @@ export class SessionManager implements ISessionManager {
     return { run: true, depth }
   }
 
-  private async runPromptAutomations(workspaceId: string, workspaceRootPath: string, prompts: PendingPrompt[]): Promise<void> {
+  private async runPromptAutomations(workspaceId: string, workspaceRootPath: string, prompts: PendingPrompt[], manual = false) {
     const writeHistory = async (entry: Parameters<typeof createPromptHistoryEntry>[0]) => {
       try {
         await appendAutomationHistoryEntry(workspaceRootPath, createPromptHistoryEntry(entry))
@@ -1326,36 +1328,39 @@ export class SessionManager implements ISessionManager {
       }
     }
     const conditions = new Map<string, Promise<{ run: boolean; reason?: string }>>()
-    await Promise.allSettled(prompts.map(async (pending) => {
-      const guard = this.automationLoopGuard(pending)
-      if (!guard.run) {
-        sessionLog.info(`[Automations] ${pending.automationName ?? 'Automation'} skipped: ${guard.reason}`)
-        if (pending.matcherId) await writeHistory({ matcherId: pending.matcherId, ok: true, prompt: pending.prompt, skipped: guard.reason })
-        return
-      }
-      if (pending.semanticCondition && this.decisionFeatureActive('automationConditions')) {
-        const key = pending.matcherId ?? pending.semanticCondition.question
-        const condition = conditions.get(key) ?? this.shouldRunPromptAutomation(pending)
-        conditions.set(key, condition)
-        const result = await condition
-        if (!result.run) {
-          if (pending.matcherId) await writeHistory({ matcherId: pending.matcherId, ok: true, prompt: pending.prompt, skipped: result.reason })
-          return
-        }
-      }
+    return Promise.all(prompts.map(async (pending) => {
       try {
+        const guard = this.automationLoopGuard(pending)
+        if (!guard.run) {
+          sessionLog.info(`[Automations] ${pending.automationName ?? 'Automation'} skipped: ${guard.reason}`)
+          if (pending.matcherId) await writeHistory({ matcherId: pending.matcherId, ok: true, prompt: pending.prompt, skipped: guard.reason })
+          return { type: 'prompt' as const, skipped: guard.reason }
+        }
+        if (pending.semanticCondition && this.decisionFeatureActive('automationConditions')) {
+          const key = pending.matcherId ?? pending.semanticCondition.question
+          const condition = conditions.get(key) ?? this.shouldRunPromptAutomation(pending)
+          conditions.set(key, condition)
+          const result = await condition
+          if (!result.run) {
+            if (pending.matcherId) await writeHistory({ matcherId: pending.matcherId, ok: true, prompt: pending.prompt, skipped: result.reason })
+            return { type: 'prompt' as const, skipped: result.reason }
+          }
+        }
         const { sessionId } = await this.executePromptAutomation({
           workspaceId, workspaceRootPath, prompt: pending.prompt, labels: pending.labels,
           permissionMode: pending.permissionMode, mentions: pending.mentions,
           llmConnection: pending.llmConnection, model: pending.model, thinkingLevel: pending.thinkingLevel,
           automationName: pending.automationName, automationId: pending.matcherId,
           triggerEvent: pending.event, chainDepth: guard.depth, telegramTopic: pending.telegramTopic,
+          waitForCompletion: !manual,
         })
         if (pending.matcherId) await writeHistory({ matcherId: pending.matcherId, ok: true, sessionId, prompt: pending.prompt })
         sessionLog.info(`[Automations] Created session ${sessionId} from prompt action`)
+        return { type: 'prompt' as const, sessionId }
       } catch (error) {
         if (pending.matcherId) await writeHistory({ matcherId: pending.matcherId, ok: false, prompt: pending.prompt, error: String(error) })
         sessionLog.error('[Automations] Failed to execute prompt action:', error)
+        return { type: 'prompt' as const, error: String(error) }
       }
     }))
   }
@@ -1959,7 +1964,7 @@ export class SessionManager implements ISessionManager {
         workspaceRootPath,
         workspaceId,
         enableScheduler: true,
-        onPromptsReady: (prompts) => this.runPromptAutomations(workspaceId, workspaceRootPath, prompts),
+        onPromptsReady: (prompts) => { void this.runPromptAutomations(workspaceId, workspaceRootPath, prompts).catch(error => sessionLog.error('[Automations] Prompt run failed:', error)) },
         onError: (event, error) => {
           sessionLog.error(`Automation failed for ${event}:`, error.message)
         },
@@ -4244,6 +4249,8 @@ export class SessionManager implements ISessionManager {
   async getAssistantTasks(workspaceId: string, query: import('@phaneris/session-tools-core/task-delegation-contracts').DelegationTaskQuery) {
     const managed = await this.ensureResidentAssistant(workspaceId)
     const service = this.residentService(managed.workspace), tasks = service.tasks(this.taskServiceHost(managed))
+    // The first panel read after a restart may race recovery of an interrupted Worker.
+    await this.residentWork(workspaceId)
     service.refreshTaskAssignments(tasks, query)
     const page = await tasks.query(query)
     for (const task of page.items) {
@@ -6000,9 +6007,9 @@ export class SessionManager implements ISessionManager {
         // canonical items with the selected view, so this never re-injects turn bodies.
         canonical: () => this.durableRuntime.queries.getCanonicalModelContext(managed.workspace.rootPath, managed.id),
         work: () => this.residentWork(managed.workspace.id),
-        dispatch: async request => {
+        dispatch: async (request, originMessageId) => {
           await this.residentWork(managed.workspace.id)
-          return this.residentService(managed.workspace).dispatch(managed.id, managed.messages, request)
+          return this.residentService(managed.workspace).dispatch(managed.id, managed.messages, request, originMessageId)
         },
         taskChanged: taskId => this.broadcastAssistantTasksChanged(managed.workspace.id, taskId),
         memoryChanged: result => this.eventSink?.(RPC_CHANNELS.assistantMemory.CHANGED, { to: 'workspace', workspaceId: managed.workspace.id }, { workspaceId: managed.workspace.id, id: result.record.id, version: result.version }),
@@ -7135,7 +7142,16 @@ initialSources: {
           log: (message: string) => sessionLog.info(message),
         }),
         ...(assistantPort ? { ...this.residentService(managed.workspace).tools(assistantPort),
-          ...productCapabilities(this.rpcServer, managed.workspace, managed.id, assistantPort.projectId, slug => managed.mcpPool?.isConnected(slug) ?? false) } : {}),
+          ...productCapabilities(this.rpcServer, managed.workspace, managed.id, assistantPort.projectId, slug => managed.mcpPool?.isConnected(slug) ?? false,
+            async id => {
+              const input = assistantPort.input()
+              if (!input || input.role !== 'user' || input.hidden || !hasDirectUserAuthority(input.inputSource) || input.isQueued
+                || managed.messages.some(m => m.isQueued && hasDirectUserAuthority(m.inputSource))) throw new Error('Running a schedule requires a current direct user request')
+              const system = this.automationSystems.get(managed.workspace.rootPath)
+              if (!system) throw new Error('Workspace scheduler is unavailable')
+              return runSavedAutomation(managed.workspace.rootPath, managed.id, instructionBeforeNudge(managed.messages, input).id, id, (event, matcher) =>
+                system.runManual(event, matcher, prompts => this.runPromptAutomations(managed.workspace.id, managed.workspace.rootPath, prompts, true)))
+            }) } : {}),
         readSessionMessagesFn: async (sessionId, query) => {
           const target = this.sessions.get(sessionId ?? managed.id)
           if (!target || target.workspace.id !== managed.workspace.id) throw new Error('Session history is not available in this workspace.')
@@ -9421,6 +9437,15 @@ initialSources: {
             return 'defer'
           }
           sessionLog.info('Chat completed via complete event')
+
+          if (managed.sessionKind === 'resident_assistant' && hasDirectUserAuthority(userMessage.inputSource)) {
+            for (const feedback of rejectedDispatches(managed.messages, userMessage.id)) {
+              if (managed.messages.some(message => message.id === feedback.id)) continue
+              const timestamp = this.monotonic()
+              managed.messages.push({ ...feedback, projectScope: userMessage.projectScope, role: 'info', infoLevel: 'warning', timestamp })
+              this.sendEvent({ type: 'info', sessionId, message: feedback.content, timestamp, level: 'warning' }, managed.workspace.id)
+            }
+          }
 
           // Check if we got an assistant response in this turn
           // If not, the SDK may have hit context limits or other issues
