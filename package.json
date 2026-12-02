@@ -1,6 +1,6 @@
 {
   "name": "phaneris",
-  "version": "0.6.13",
+  "version": "0.6.14",
   "license": "Apache-2.0",
   "description": "Open-source desktop and server agent workspace powered by the Pi SDK",
   "type": "module",
