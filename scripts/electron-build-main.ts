@@ -281,6 +281,11 @@ async function main(): Promise<void> {
       logLevel: "warning",
     });
     await esbuild.build({
+      entryPoints: ["packages/server-core/src/resident-assistant/history-worker.ts"],
+      outfile: join(DIST_DIR, "assistant-history-worker.cjs"),
+      bundle: true, platform: "node", format: "cjs", minify: true,
+    });
+    await esbuild.build({
       entryPoints: ["apps/electron/src/main/index.ts"],
       bundle: true,
       platform: "node",
@@ -322,7 +327,7 @@ async function main(): Promise<void> {
 
   // Verify the output
   console.log("🔍 Verifying build output...");
-  for (const file of [OUTPUT_FILE, join(DIST_DIR, MERMAID_OUTPUT)]) {
+  for (const file of [OUTPUT_FILE, join(DIST_DIR, MERMAID_OUTPUT), join(DIST_DIR, "assistant-history-worker.cjs")]) {
     const verification = await verifyJsFile(file);
     if (!verification.valid) {
       console.error("Build verification failed:", verification.error);

@@ -10,6 +10,7 @@ interface Checkpoint {
   start_offset: number; end_offset: number; full_chars: number; created_at: number; acknowledgement: string | null
 }
 interface PendingSource { session_id: string; message_id: string; body: string; project_id: string | null; through: number; full_chars: number }
+export type GrantedHistorySource = { match: Omit<HistoryMatch, 'snippet' | 'range'>; fullChars: number }
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
 
 export function initializeHistoryExtraction(db: SqliteDatabase): void {
@@ -56,22 +57,47 @@ export function historyExtractionCoverage(db: SqliteDatabase): MemoryExtractionC
 /** One bounded slice per existing Runtime run. No model, task or source copy. */
 export function maintainHistory(db: SqliteDatabase, command: MemoryMaintenanceCommand, runId: string,
   read: (source: { sessionId: string; messageId: string; expectedContentHash?: string }) => MemorySourceResult,
-  memory: (id: string) => MemoryRecord, sourceMessageIds?: readonly string[],
+  memory: (id: string) => MemoryRecord, granted?: readonly GrantedHistorySource[],
   projectEntry?: (reference: { projectId: string; entryId: string }, source: { sessionId: string; messageId: string; contentHash: string }) => boolean): MemoryMaintenanceResult {
   return db.transaction((): MemoryMaintenanceResult => {
+    // A maintenance grant already identifies exact versions of the original
+    // messages. Its checkpoints do not depend on the workspace search catalogue.
+    const progress = (sources: readonly GrantedHistorySource[]) => {
+      const statement = db.prepare(`SELECT COUNT(acknowledgement) AS acknowledged,
+        COALESCE(MAX(CASE WHEN acknowledgement IS NOT NULL THEN end_offset END),0) AS through
+        FROM history_extraction WHERE session_id=? AND message_id=? AND content_hash=? AND project_id IS ?`)
+      return sources.map(({ match, fullChars }) => {
+        const row = statement.get(match.sessionId, match.messageId, match.contentHash, match.projectId ?? null) as { acknowledged: number; through: number }
+        return { ...row, match, fullChars }
+      })
+    }
+    const readCoverage = (): MemoryExtractionCoverage => {
+      if (!granted) return historyExtractionCoverage(db)
+      const rows = progress(granted)
+      const processedMessages = rows.filter(row => row.acknowledged && row.through >= row.fullChars).length
+      return { scope: 'job', pendingSessions: 0, unreadableSessions: 0, processedMessages,
+        partialMessages: rows.filter(row => row.acknowledged && row.through < row.fullChars).length,
+        pendingMessages: rows.length - processedMessages, unavailableMessages: 0,
+        unparsedAttachmentMessages: rows.filter(row => row.match.attachmentCount > 0).length }
+    }
+    const indexedSource = (sessionId: string, messageId: string) => {
+      if (granted) return granted.find(({ match }) => match.sessionId === sessionId && match.messageId === messageId)?.match
+      const row = db.prepare(`SELECT m.body FROM history_messages m JOIN history_sessions s ON s.id=m.session_id
+        WHERE m.session_id=? AND m.message_id=? AND s.state='indexed'`).get(sessionId, messageId) as { body: string } | undefined
+      return row && JSON.parse(row.body) as HistoryMatch
+    }
     const selected = db.prepare('SELECT checkpoint_id FROM history_extraction_reads WHERE run_id=?').get(runId) as { checkpoint_id: string } | undefined
     if (command.action === 'acknowledge') {
       if (selected?.checkpoint_id !== command.checkpointId) throw new Error('Read the extraction checkpoint in this Runtime run before acknowledging it')
       const checkpoint = db.prepare('SELECT * FROM history_extraction WHERE id=?').get(command.checkpointId) as Checkpoint
       const source = read({ sessionId: checkpoint.session_id, messageId: checkpoint.message_id, expectedContentHash: checkpoint.content_hash })
-      const current = db.prepare(`SELECT json_extract(m.body,'$.projectId') AS project_id,json_extract(m.body,'$.contentHash') AS content_hash FROM history_messages m
-        JOIN history_sessions s ON s.id=m.session_id WHERE m.session_id=? AND m.message_id=? AND s.state='indexed'`).get(checkpoint.session_id, checkpoint.message_id) as { project_id: string | null; content_hash: string } | undefined
-      if (!current || current.project_id !== checkpoint.project_id || current.content_hash !== source.contentHash) throw new Error('Extraction source version or project scope changed; read the current source again')
+      const current = indexedSource(checkpoint.session_id, checkpoint.message_id)
+      if (!current || (current.projectId ?? null) !== checkpoint.project_id || current.contentHash !== source.contentHash) throw new Error('Extraction source version or project scope changed; read the current source again')
       if (command.conclusion === 'deferred') {
         if (checkpoint.acknowledgement) throw new Error('Extraction checkpoint is already acknowledged')
         db.prepare('INSERT INTO history_extraction_deferrals VALUES(?,?,?,?) ON CONFLICT(run_id) DO UPDATE SET reason=excluded.reason')
           .run(runId, checkpoint.id, command.reason, Date.now())
-        return { status: 'deferred', checkpointId: checkpoint.id, reason: command.reason, coverage: historyExtractionCoverage(db) }
+        return { status: 'deferred', checkpointId: checkpoint.id, reason: command.reason, coverage: readCoverage() }
       }
       const acknowledgement = canonicalJson({ conclusion: command.conclusion, reason: command.reason, candidateIds: [...new Set(command.candidateIds ?? [])].sort(),
         ...(command.projectEntries ? { projectEntries: command.projectEntries } : {}) })
@@ -87,28 +113,30 @@ export function maintainHistory(db: SqliteDatabase, command: MemoryMaintenanceCo
         throw new Error('Project checkpoint requires an intact entry from this exact source version and project')
       }
       db.prepare('UPDATE history_extraction SET acknowledgement=? WHERE id=?').run(acknowledgement, checkpoint.id)
-      return { status: 'acknowledged', checkpointId: checkpoint.id, coverage: historyExtractionCoverage(db) }
+      return { status: 'acknowledged', checkpointId: checkpoint.id, coverage: readCoverage() }
     }
     if (selected) {
       const checkpoint = db.prepare('SELECT * FROM history_extraction WHERE id=?').get(selected.checkpoint_id) as Checkpoint
-      if (checkpoint.acknowledgement) return { status: 'budget_exhausted', coverage: historyExtractionCoverage(db) }
+      if (checkpoint.acknowledgement) return { status: 'budget_exhausted', coverage: readCoverage() }
       if ((command.sessionId && command.sessionId !== checkpoint.session_id) || (command.projectId && command.projectId !== checkpoint.project_id)) throw new Error('This Runtime run already selected a different extraction source')
       const source = read({ sessionId: checkpoint.session_id, messageId: checkpoint.message_id, expectedContentHash: checkpoint.content_hash })
-      const body = db.prepare(`SELECT m.body,json_extract(m.body,'$.projectId') AS project_id FROM history_messages m JOIN history_sessions s ON s.id=m.session_id
-        WHERE m.session_id=? AND m.message_id=? AND s.state='indexed'`).get(source.sessionId, source.messageId) as { body: string; project_id: string | null } | undefined
-      if (!body || body.project_id !== checkpoint.project_id) throw new Error('Extraction source scope changed or is no longer indexed')
+      const body = indexedSource(source.sessionId, source.messageId)
+      if (!body || (body.projectId ?? null) !== checkpoint.project_id) throw new Error('Extraction source scope changed or is no longer indexed')
       return { status: 'source', checkpointId: checkpoint.id, requestIdPrefix: `extract:${checkpoint.id}`,
-        source: { ...JSON.parse(body.body) as HistoryMatch, projectId: checkpoint.project_id ?? undefined },
+        source: { ...body, projectId: checkpoint.project_id ?? undefined },
         content: source.content.slice(checkpoint.start_offset, checkpoint.end_offset),
-        range: { offset: checkpoint.start_offset, end: checkpoint.end_offset, fullChars: checkpoint.full_chars }, coverage: historyExtractionCoverage(db) }
+        range: { offset: checkpoint.start_offset, end: checkpoint.end_offset, fullChars: checkpoint.full_chars }, coverage: readCoverage() }
     }
-    const pending = db.prepare(projection + `SELECT * FROM sources WHERE (acknowledged=0 OR through<full_chars)
+    const pending = granted ? progress(granted).filter(row => !row.acknowledged || row.through < row.fullChars)
+      .sort((a, b) => Number(b.match.role === 'user') - Number(a.match.role === 'user') ||
+        (b.match.timestamp ?? 0) - (a.match.timestamp ?? 0) || a.match.messageId.localeCompare(b.match.messageId))
+      .slice(0, 16).map(({ match, fullChars, through }) => ({ session_id: match.sessionId, message_id: match.messageId,
+        project_id: match.projectId ?? null, body: JSON.stringify(match), full_chars: fullChars, through }))
+      : db.prepare(projection + `SELECT * FROM sources WHERE (acknowledged=0 OR through<full_chars)
       AND NOT COALESCE(unavailable,0) AND (? IS NULL OR project_id=?) AND (? IS NULL OR session_id=?)
-      AND (? IS NULL OR message_id IN (SELECT value FROM json_each(?)))
       ORDER BY CASE json_extract(body,'$.role') WHEN 'user' THEN 0 WHEN 'assistant' THEN 1 ELSE 2 END,
         COALESCE(json_extract(body,'$.timestamp'),0) DESC,session_id ASC,message_id ASC LIMIT 16`)
-      .all(command.projectId ?? null, command.projectId ?? null, command.sessionId ?? null, command.sessionId ?? null,
-        sourceMessageIds ? JSON.stringify(sourceMessageIds) : null, sourceMessageIds ? JSON.stringify(sourceMessageIds) : null) as PendingSource[]
+      .all(command.projectId ?? null, command.projectId ?? null, command.sessionId ?? null, command.sessionId ?? null) as PendingSource[]
     for (const item of pending) {
       const reference = JSON.parse(item.body) as HistoryMatch
       let source: MemorySourceResult
@@ -128,8 +156,8 @@ export function maintainHistory(db: SqliteDatabase, command: MemoryMaintenanceCo
       db.prepare('INSERT INTO history_extraction_reads VALUES(?,?)').run(runId, checkpointId)
       return { status: 'source', checkpointId, requestIdPrefix: `extract:${checkpointId}`,
         source: { ...reference, projectId: item.project_id ?? undefined },
-        content: source.content.slice(item.through, end), range: { offset: item.through, end, fullChars: source.content.length }, coverage: historyExtractionCoverage(db) }
+        content: source.content.slice(item.through, end), range: { offset: item.through, end, fullChars: source.content.length }, coverage: readCoverage() }
     }
-    return { status: pending.length === 16 ? 'blocked' : 'idle', coverage: historyExtractionCoverage(db) }
+    return { status: pending.length === 16 ? 'blocked' : 'idle', coverage: readCoverage() }
   })()
 }

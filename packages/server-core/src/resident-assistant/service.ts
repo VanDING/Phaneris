@@ -259,7 +259,7 @@ export class ResidentAssistantService {
     }
     work.resumeQueue()
   }
-  async completed(input: { sessionId: string; resident: boolean; messages: Message[]; inputIds?: string[]; facts(): RuntimeEvent[];
+  async completed(input: { sessionId: string; resident: boolean; projectId?: string; messages: Message[]; inputIds?: string[]; facts(): RuntimeEvent[];
     dependencies?: ResidentDependencies; completion: SessionCompletionEvent; handoffContinuing: boolean; persist(): Promise<void>; wake(): void }): Promise<void> {
     const facts = input.facts()
     const owner = facts.findLast(fact => fact.type === 'user_message_committed' && input.inputIds?.includes((fact.payload as { messageId: string }).messageId))
@@ -268,8 +268,9 @@ export class ResidentAssistantService {
     if (maintenanceIndex >= 0) for (const message of input.messages.slice(maintenanceIndex + 1)) if (message.role !== 'user') message.hidden = true
     annotateToolSources(facts, input.messages, input.inputIds ?? [])
     const base = segment?.dependencies ?? input.dependencies
-    const index = input.messages.findIndex(message => message.id === input.inputIds?.[0])
-    const produced = new Set(index < 0 ? [] : input.messages.slice(index + 1).filter(message => message.role === 'assistant' || message.role === 'tool'))
+    const index = input.messages.findLastIndex(message => message.id === input.inputIds?.[0])
+    const turn = index < 0 ? [] : input.messages.slice(index)
+    const produced = new Set(turn.filter(message => message.role === 'assistant' || message.role === 'tool'))
     const tools = new Map([...produced].filter(message => message.role === 'tool' && message.durableOperationId).map(message => [message.durableOperationId!, message]))
     const knowledge = facts.flatMap(fact => {
       if (fact.type !== 'tool_outcome_committed') return []
@@ -295,7 +296,7 @@ export class ResidentAssistantService {
     const maintenance = maintenanceInput && this.memory.maintenance.active(maintenanceInput.id)
     if (maintenance) this.memory.maintenance.finish(maintenance, input.completion.reason === 'complete')
     else if (input.completion.reason === 'complete' && !input.handoffContinuing && !this.stopping && !input.messages.some(message => input.inputIds?.includes(message.id) && message.inputSource?.kind === 'resident_event')) {
-      this.memory.enqueueMaintenance(input.sessionId, input.inputIds ?? [])
+      this.memory.enqueueMaintenance(input.sessionId, input.projectId, input.resident, turn, input.inputIds ?? [])
     }
     if (segment) {
       const delivered = input.completion.reason === 'complete' && input.completion.finalMessageId && segment.requests.some(request => request.disposition === 'committed')
@@ -311,7 +312,6 @@ export class ResidentAssistantService {
           .catch(error => { this.delegation?.reportDeliveryError(error); return [] }) : []
       await this.delegation?.complete(input.completion, owner && evidence ? { runOperationId: owner.operationId, consumedInputIds: evidence.consumedInputIds, artifacts } : undefined)
     }
-    if (!input.resident && !this.stopping) this.memory.history({ limit: 1 })
     input.wake()
   }
   modelContext(session: ResidentSessionPort): ModelContextPolicy {
@@ -911,7 +911,7 @@ export class ResidentAssistantService {
   }
   private maintenanceWakeAt(): number | undefined {
     if (readAssistantMemoryPolicy(this.workspace).learning !== 'automatic') return
-    const deadlines = [this.taskStore?.store.nextLearningEventAt(), this.memory.maintenanceStatus().nextAt].filter((n): n is number => n !== undefined)
+    const deadlines = [this.taskStore?.store.nextLearningEventAt(), this.memory.maintenance.nextAt()].filter((n): n is number => n !== undefined)
     return deadlines.length ? Math.min(...deadlines) : undefined
   }
 

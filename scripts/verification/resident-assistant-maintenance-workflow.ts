@@ -167,6 +167,32 @@ await verificationWorkflow('resident-assistant-maintenance', async run => {
     assert((await manager.getSession(assistant.id))!.isProcessing)
     foregroundRelease.resolve(); await userResponse
     scenes.push('A topic change cannot silently cancel an active direct user response')
+    const { openSqliteDatabase } = await import('../../packages/server-core/src/runtime/sqlite')
+    const audit = openSqliteDatabase(join(root, 'assistant', 'memory', 'memory.db'))
+    try {
+      const indexed = () => (audit.prepare('SELECT COUNT(*) AS n FROM history_messages').get() as { n: number }).n
+      assert.equal(indexed(), 0, 'Automatic learning must finish and resume without building a workspace search catalogue')
+      const ordinary = await manager.createSession('alpha', { name: 'Incremental chat', workingDirectory: 'none' })
+      await manager.sendMessage(ordinary.id, 'First ordinary turn.')
+      const queued = () => (audit.prepare('SELECT COUNT(*) AS n FROM maintenance_jobs WHERE source_session=?').get(ordinary.id) as { n: number }).n
+      await until(() => queued() === 1)
+      assert.equal(indexed(), 0, 'A paused workspace retains a reference without indexing conversations')
+      const search = () => client.invoke(RPC_CHANNELS.assistantMemory.HISTORY, 'alpha', { sessionId: ordinary.id })
+      await search()
+      audit.exec(`CREATE TABLE search_writes(kind TEXT, message_id TEXT);
+        CREATE TRIGGER search_inserts AFTER INSERT ON history_messages BEGIN INSERT INTO search_writes VALUES('insert', NEW.message_id); END;
+        CREATE TRIGGER search_updates AFTER UPDATE ON history_messages BEGIN INSERT INTO search_writes VALUES('update', NEW.message_id); END;
+        CREATE TRIGGER search_deletes AFTER DELETE ON history_messages BEGIN INSERT INTO search_writes VALUES('delete', OLD.message_id); END;`)
+      await manager.sendMessage(ordinary.id, 'Second ordinary turn.')
+      await until(() => queued() === 2)
+      assert.deepEqual(audit.prepare('SELECT kind FROM search_writes').all(), [])
+      const page = await search()
+      assert(page.items.some(item => item.snippet.includes('Second ordinary turn.')))
+      const writes = audit.prepare('SELECT kind, message_id FROM search_writes').all() as Array<{ kind: string; message_id: string }>
+      assert(writes.length > 0 && writes.every(row => row.kind === 'insert'), 'Appending a turn must preserve existing search rows')
+      run.json('ordinary-chat-index-writes.json', { queued: queued(), writes })
+      scenes.push('Automatic learning processes exact sources; paused chat queues references and explicit search updates only changed rows')
+    } finally { audit.close() }
     run.json('maintenance-evidence.json', { scenes, status: memory.maintenanceStatus(), records, checkpoints })
     run.complete(scenes, ['Paid model extraction quality', 'OS process isolation'])
     console.log(JSON.stringify({ passed: scenes.length, output: run.directory }))

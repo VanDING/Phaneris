@@ -20,7 +20,8 @@ export class MemoryMaintenanceQueue {
     const columns = db.prepare('PRAGMA table_info(maintenance_jobs)').all() as {name: string}[]
     if (!columns.some(column => column.name === 'task_event'))
       db.exec('ALTER TABLE maintenance_jobs ADD COLUMN task_event TEXT')
-    db.exec('CREATE TABLE IF NOT EXISTS maintenance_method_receipts(job TEXT PRIMARY KEY, conclusion TEXT NOT NULL)')
+    db.exec(`CREATE TABLE IF NOT EXISTS maintenance_method_receipts(job TEXT PRIMARY KEY, conclusion TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS maintenance_pending_source ON maintenance_jobs(source_session) WHERE state='pending' AND task_event IS NULL`)
     // The workspace writer lease guarantees that no previous owner's run is live.
     db.prepare("UPDATE maintenance_jobs SET state='pending',next_at=? WHERE state='running'").run(Date.now() + 1000)
   }
@@ -46,19 +47,22 @@ export class MemoryMaintenanceQueue {
         .run(id, sessionId, projectId ?? null, body, Date.now() + 1000, Date.now())
     })()
   }
+  nextAt(): number | undefined {
+    const row = this.db.prepare("SELECT MIN(next_at) AS at FROM maintenance_jobs WHERE state='pending'").get() as { at: number | null }
+    return row.at ?? undefined
+  }
   status() {
     const day = new Date().toISOString().slice(0, 10)
     const counts = this.db.prepare('SELECT state,COUNT(*) AS count FROM maintenance_jobs GROUP BY state').all() as Array<{ state: string; count: number }>
     const admissions = this.db.prepare('SELECT kind,COUNT(*) AS count FROM maintenance_admissions WHERE day=? GROUP BY kind').all(day) as Array<{ kind: string; count: number }>
-    const next = this.db.prepare("SELECT MIN(next_at) AS at FROM maintenance_jobs WHERE state='pending'").get() as { at: number | null }
     const count = (state: string) => counts.find(item => item.state === state)?.count ?? 0
     return { pending: count('pending'), running: count('running'), done: count('done'), attention: count('attention'),
       modelCalls: admissions.find(item => item.kind === 'model')?.count ?? 0, toolCalls: admissions.find(item => item.kind === 'tool')?.count ?? 0,
-      nextAt: next.at ?? undefined }
+      nextAt: this.nextAt() }
   }
   claim(): MemoryMaintenanceJob | undefined {
     return this.db.transaction(() => {
-      if (this.status().running) return
+      if (this.db.prepare("SELECT 1 FROM maintenance_jobs WHERE state='running' LIMIT 1").get()) return
       const day = new Date().toISOString().slice(0, 10)
       const used = this.db.prepare("SELECT COUNT(*) AS count FROM maintenance_admissions WHERE kind='run' AND day=?").get(day) as { count: number }
       if (used.count >= 8) {

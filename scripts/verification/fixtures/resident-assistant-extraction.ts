@@ -31,6 +31,11 @@ const provider = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request
   writeFileSync(join(output, 'provider-requests.json'), JSON.stringify(requests, null, 2))
   assert(requests.length < 95, 'Extraction stays within a bounded main Runtime budget')
   const messages = body.messages as Array<{ role: string; content?: unknown }>
+  const chunk = (value: object, finish_reason: string | null = null) => `data: ${JSON.stringify({ id: 'extraction-fixture', object: 'chat.completion.chunk', created: 1, model: 'fixture', choices: [{ index: 0, delta: value, finish_reason }] })}\n\n`
+  // A scheduled maintenance run has its own conversation and must not advance the foreground mock.
+  if (messages.some(message => message.role === 'user' && typeof message.content === 'string' && message.content.startsWith('Host-scoped memory maintenance.'))) {
+    return new Response(chunk({ role: 'assistant', content: 'BACKGROUND_DONE' }, 'stop') + 'data: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
+  }
   const last = messages.filter(message => message.role === 'tool').at(-1)
   const text = last ? typeof last.content === 'string' ? last.content : JSON.stringify(last.content) : undefined
   const result = text ? text.startsWith('{') ? JSON.parse(text) as Record<string, unknown> : { error: text } : undefined
@@ -60,7 +65,6 @@ const provider = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request
   if (call?.name === 'assistant_memory_maintenance' && (call.args as { command: { action: string } }).command.action === 'acknowledge') lastAcknowledgement = (call.args as { command: object }).command
   step++
   const delta = call ? { tool_calls: [{ index: 0, id: `extract-${requests.length}`, type: 'function', function: { name: `mcp__session__${call.name}`, arguments: JSON.stringify(call.args) } }] } : { content: 'EXTRACTION_TURN_DONE' }
-  const chunk = (value: object, finish_reason: string | null = null) => `data: ${JSON.stringify({ id: 'extraction-fixture', object: 'chat.completion.chunk', created: 1, model: 'fixture', choices: [{ index: 0, delta: value, finish_reason }] })}\n\n`
   return new Response(chunk({ role: 'assistant' }) + chunk(delta, call ? 'tool_calls' : 'stop') + 'data: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
 } })
 writeFileSync(join(config, 'config.json'), JSON.stringify({ workspaces, activeWorkspaceId: 'alpha', setupDeferred: true, defaultLlmConnection: 'fixture',
@@ -92,7 +96,16 @@ let assistantId = ''
 async function turn(next: Plan) {
   plan = next; step = 0; responses = []; candidateId = undefined; repeatedAck = false
   await client.invoke(RPC_CHANNELS.residentAssistant.CONTEXT, 'alpha', { action: 'focus', label: 'Extraction verification', anchors: [] })
-  await manager.sendMessage(assistantId, `EXTRACTION_MAIN_TURN_${turns.length}`)
+  const messageId = `extraction-input-${turns.length}`
+  const settled = Promise.withResolvers<void>()
+  const unsubscribe = manager.onSessionComplete(event => {
+    if (event.sessionId === assistantId && event.inputMessageIds?.includes(messageId)) settled.resolve()
+  })
+  const timeout = setTimeout(() => settled.reject(new Error(`Extraction input did not settle: ${messageId}`)), 30000)
+  try {
+    const submission = manager.submitInput(assistantId, { messageId, text: `EXTRACTION_MAIN_TURN_${turns.length}` }, { kind: 'direct_user', channel: 'legacy' })
+    await Promise.all([submission.finished, settled.promise])
+  } finally { clearTimeout(timeout); unsubscribe() }
   turns.push({ plan: { ...next, onPage: undefined }, responses })
   return responses
 }

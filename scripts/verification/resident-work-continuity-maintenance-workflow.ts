@@ -21,16 +21,16 @@ await verificationWorkflow('resident-work-continuity-maintenance', async run => 
     tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0 } })
   const memory = new AssistantMemoryStore(workspace)
   try {
-    const source = memory.maintain({ action: 'next', sessionId: 'maintenance-source' }, 'maintenance-1')
+    const source = await memory.maintain({ action: 'next', sessionId: 'maintenance-source' }, 'maintenance-1')
     assert.equal(source.status, 'source'); if (source.status !== 'source') throw new Error('No maintenance source')
-    const deferred = memory.maintain({ action: 'acknowledge', checkpointId: source.checkpointId,
+    const deferred = await memory.maintain({ action: 'acknowledge', checkpointId: source.checkpointId,
       conclusion: 'deferred', reason: 'Cannot currently write the source project destination' }, 'maintenance-1')
     assert.equal(deferred.status, 'deferred')
     assert.equal(deferred.coverage.processedMessages, source.coverage.processedMessages)
-    const retried = memory.maintain({ action: 'next', sessionId: 'maintenance-source' }, 'maintenance-2')
+    const retried = await memory.maintain({ action: 'next', sessionId: 'maintenance-source' }, 'maintenance-2')
     assert.equal(retried.status, 'source'); if (retried.status !== 'source') throw new Error('Deferred source disappeared')
     assert.equal(retried.checkpointId, source.checkpointId)
-    const acknowledged = memory.maintain({ action: 'acknowledge', checkpointId: retried.checkpointId,
+    const acknowledged = await memory.maintain({ action: 'acknowledge', checkpointId: retried.checkpointId,
       conclusion: 'no_candidate', reason: 'Reviewed; no durable additional observation is justified' }, 'maintenance-2')
     assert.equal(acknowledged.status, 'acknowledged')
     assert.equal(acknowledged.coverage.processedMessages, source.coverage.processedMessages + 1)

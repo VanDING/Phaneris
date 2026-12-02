@@ -16,11 +16,11 @@ export function buildResidentMemoryCallbacks({ workspace, memory, assertResident
     return operation(memory)
   }
   return {
-    ...(currentRun ? { assistantMemoryMaintenanceFn: async (input: import('@phaneris/session-tools-core/memory-maintenance-contracts').MemoryMaintenanceCommand) => withMemory(store => {
+    ...(currentRun ? { assistantMemoryMaintenanceFn: async (input: import('@phaneris/session-tools-core/memory-maintenance-contracts').MemoryMaintenanceCommand) => withMemory(async store => {
       const job = maintenanceJob?.()
       if (job && input.action === 'next' && (input.scope === 'workspace' || input.sessionId && input.sessionId !== job.sessionId || input.projectId && input.projectId !== job.projectId)) throw new Error('Maintenance cannot widen its source grant')
       const command = input.action === 'next' ? { ...input, ...(job ? { sessionId: job.sessionId, projectId: job.projectId } : { projectId: input.scope === 'workspace' ? undefined : input.projectId ?? currentProject?.() }) } : input
-      const result = store.maintain(command, currentRun(), job)
+      const result = await store.maintain(command, currentRun(), job)
       if (result.status === 'source') track?.({ sources: [{ sessionId: result.source.sessionId, messageId: result.source.messageId,
         contentHash: result.source.contentHash, ranges: [result.range] }] })
       return result
@@ -33,9 +33,9 @@ export function buildResidentMemoryCallbacks({ workspace, memory, assertResident
       track?.({ sources: items.map(item => ({ sessionId, messageId: item.messageId, contentHash: item.contentHash, ranges: [{ offset: 0, end: item.content.length }] })) })
       return { items, nextOffset: offset + limit < messages.length ? offset + limit : null }
     }) } : {}),
-    assistantHistorySearchFn: async input => withMemory(store => {
+    assistantHistorySearchFn: async input => withMemory(async store => {
       const projectId = input.scope === 'workspace' ? undefined : input.projectId ?? currentProject?.()
-      const result = store.history({ ...input, projectId, includeWorkspace: input.includeWorkspace ?? !!projectId }); track?.({ sources: result.items.map(item => ({ sessionId: item.sessionId, messageId: item.messageId, contentHash: item.contentHash, ranges: [item.range] })) }); return result
+      const result = await store.history({ ...input, projectId, includeWorkspace: input.includeWorkspace ?? !!projectId }); track?.({ sources: result.items.map(item => ({ sessionId: item.sessionId, messageId: item.messageId, contentHash: item.contentHash, ranges: [item.range] })) }); return result
     }),
     assistantMemorySearchFn: async input => withMemory(store => {
       const projectId = input.scope === 'workspace' ? undefined : input.projectId ?? currentProject?.()

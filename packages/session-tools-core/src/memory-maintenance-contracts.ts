@@ -15,6 +15,8 @@ export const MemoryMaintenanceCommandSchema = z.discriminatedUnion('action', [
 ])
 export type MemoryMaintenanceCommand = z.infer<typeof MemoryMaintenanceCommandSchema>
 export interface MemoryExtractionCoverage {
+  /** Present for automatic maintenance, whose visibility is limited to its granted sources. */
+  scope?: 'job'
   pendingSessions: number
   unreadableSessions: number
   processedMessages: number

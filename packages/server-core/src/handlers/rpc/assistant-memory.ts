@@ -12,7 +12,7 @@ export function registerAssistantMemoryHandlers(
   deps: Pick<HandlerDeps, 'windowManager'> & Partial<Pick<HandlerDeps, 'sessionManager'>>,
   resolveWorkspace: (id: string) => { id: string; rootPath: string } | null = getWorkspaceByNameOrId,
 ): void {
-  async function access<T>(ctx: RequestContext, workspaceId: string, operation: (store: AssistantMemoryStore) => T): Promise<T> {
+  async function access<T>(ctx: RequestContext, workspaceId: string, operation: (store: AssistantMemoryStore) => T | Promise<T>): Promise<T> {
     const accepted = ctx.workspaceId ?? (ctx.webContentsId !== null ? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId) : null)
     if (!accepted || accepted !== workspaceId) throw new Error('Workspace context does not permit this memory request')
     const workspace = resolveWorkspace(workspaceId)
@@ -22,7 +22,7 @@ export function registerAssistantMemoryHandlers(
       return operation(deps.sessionManager.getAssistantMemoryStore(workspaceId))
     }
     const store = new AssistantMemoryStore(workspace)
-    try { return operation(store) } finally { store.close() }
+    try { return await operation(store) } finally { store.close() }
   }
   server.handle(RPC_CHANNELS.assistantMemory.QUERY, (ctx, workspaceId: string, query: MemoryQuery) =>
     access(ctx, workspaceId, store => store.query(query)))

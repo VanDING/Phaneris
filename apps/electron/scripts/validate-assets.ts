@@ -13,6 +13,7 @@ const DIST = join(import.meta.dir, '..', 'dist');
 
 const required = [
   'main.cjs',
+  'assistant-history-worker.cjs',
   'bootstrap-preload.cjs',
   'browser-toolbar-preload.cjs',
   'interceptor.cjs',

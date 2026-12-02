@@ -2,15 +2,17 @@ import { createHash, randomUUID } from 'node:crypto'
 import { canonicalJson } from '@phaneris/shared/durable-runtime/identity'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { loadSession, validateSessionId } from '@phaneris/shared/sessions'
+import { Worker } from 'node:worker_threads'
+import { validateSessionId } from '@phaneris/shared/sessions'
+import { messageToStored, type Message, type SourceMaterialReference } from '@phaneris/core/types'
 import { getSourceReader, type SourceReader } from '../context/source-reader'
 import { readAssistantMemoryPolicy, assertAssistantMemoryLearning } from '@phaneris/shared/workspaces'
 import type { MemoryMutation, MemoryMutationResult, MemoryQuery, MemoryQueryResult, MemoryRecord, MemorySource, MemorySourceResult, MemorySourceRead, MemorySourcePage } from '@phaneris/shared/protocol'
 import { openSqliteDatabase, type SqliteDatabase } from '../runtime/sqlite'
-import { initializeHistoryIndex, queryHistory } from './history-index'
+import { initializeHistoryIndex } from './history-index'
 import { isDirectUserMessage, historySourceContent, sourceContentHash, sourceContentMatches } from './source-provenance'
 import type { HistoryQuery, HistoryPage } from '@phaneris/session-tools-core/history-contracts'
-import { initializeHistoryExtraction, maintainHistory, historyExtractionCoverage } from './history-extraction'
+import { initializeHistoryExtraction, maintainHistory, historyExtractionCoverage, type GrantedHistorySource } from './history-extraction'
 import type { MemoryMaintenanceCommand, MemoryMaintenanceResult } from '@phaneris/session-tools-core/memory-maintenance-contracts'
 import type { MemorySuppressionQuery, MemorySuppressionPage, MemorySuppressionMerge, MemorySuppressionMergeResult } from '@phaneris/session-tools-core/memory-contracts'
 import type { MemoryLookupQuery, MemoryLookupResult, MemoryLookupItem, MemoryInspectQuery, MemoryInspectResult } from '@phaneris/session-tools-core/memory-lookup-contracts'
@@ -79,7 +81,14 @@ export class AssistantMemoryStore {
     this.methods.recover()
   }
 
-  close(): void { this.db.close() }
+  private historyQueue: Promise<void> = Promise.resolve()
+  private historyWorker?: Worker
+  private closed = false
+  close(): void {
+    this.closed = true
+    void this.historyWorker?.terminate()
+    this.db.close()
+  }
   /** Request references only: Project text and entry authority remain in MEMORY.md. */
   projectRequest(id: string): ProjectMemoryRequestReceipt | undefined {
     return this.db.prepare('SELECT fingerprint,project_id AS projectId,entry_id AS entryId FROM project_requests WHERE id=?').get(id) as ProjectMemoryRequestReceipt | undefined
@@ -229,36 +238,65 @@ export class AssistantMemoryStore {
     return outcome
   }
 
-  history(query: HistoryQuery): HistoryPage {
-    return this.withSourceSnapshot(() => queryHistory(this.db, this.workspace.rootPath, query, this.version(), source => {
-      try { this.readSource({ ...source, expectedContentHash: source.contentHash }); return true } catch { return false }
-    }))
+  private catalogue(query: HistoryQuery): Promise<HistoryPage>
+  private catalogue(): Promise<null>
+  private catalogue(query?: HistoryQuery): Promise<HistoryPage | null> {
+    const run = this.historyQueue.then(async () => {
+      if (this.closed) throw new Error('Memory store closed')
+      const entry = join(__dirname, process.versions.bun ? 'history-worker.ts' : 'assistant-history-worker.cjs')
+      const worker = new Worker(entry, { workerData: { workspace: this.workspace, query } })
+      this.historyWorker = worker
+      try {
+        return await new Promise<HistoryPage | null>((resolve, reject) => {
+          worker.once('message', resolve)
+          worker.once('error', reject)
+          worker.once('exit', code => reject(new Error(`History worker exited without a result (${code})`)))
+        })
+      } finally { this.historyWorker = undefined }
+    })
+    this.historyQueue = run.then(() => {}, () => {})
+    return run
+  }
+  async history(query: HistoryQuery): Promise<HistoryPage> {
+    const page = await this.catalogue(query)
+    await getSourceReader(this.workspace.rootPath).warm(page.items.map(source => source.sessionId))
+    if (this.closed || this.version() !== page.memoryVersion) throw new Error('Memory changed during history search; restart query')
+    return this.withSourceSnapshot(() => ({ ...page, items: page.items.filter(source => {
+      try {
+        const current = this.readSource({ ...source, expectedContentHash: source.contentHash })
+        return current.projectId === source.projectId
+      } catch { return false }
+    }) }))
   }
 
   maintenanceStatus() { return this.maintenance.status() }
-  enqueueMaintenance(sessionId: string, inputIds: readonly string[]): void {
-    const source = loadSession(this.workspace.rootPath, sessionId)
-    if (!source) return
-    const start = source.messages.findIndex(message => inputIds.includes(message.id))
-    if (start < 0) return
-    const eligible = source.messages.slice(start).filter(message => isDirectUserMessage(message) && inputIds.includes(message.id)
-      || source.sessionKind !== 'resident_assistant' && message.type === 'assistant' && !message.isIntermediate && !!message.content.trim())
-    const groups = new Map<string | undefined, import('@phaneris/core/types').SourceMaterialReference[]>()
-    for (const message of eligible) {
-      if (this.suppressed({ sessionId, messageId: message.id })) continue
-      try {
-        const item = this.readSource({ sessionId, messageId: message.id }), projectId = message.projectScope ? message.projectScope.projectId ?? undefined : source.projectId
-        groups.set(projectId, [...groups.get(projectId) ?? [], { sessionId, messageId: message.id, contentHash: item.contentHash }])
-      } catch { /* Withdrawn/corrupt sources cannot be scheduled as fresh material. */ }
+  enqueueMaintenance(sessionId: string, sessionProjectId: string | undefined, resident: boolean, turn: readonly Message[], inputIds: readonly string[]): void {
+    // Retain exact source references during pause. Admission revalidates the
+    // committed bytes, provenance and current policy before a job may run.
+    const groups = new Map<string | undefined, SourceMaterialReference[]>()
+    for (const message of turn) {
+      const eligible = message.role === 'user' && inputIds.includes(message.id) && isDirectUserMessage(messageToStored(message))
+        || !resident && message.role === 'assistant' && !message.isIntermediate && !!message.content.trim()
+      if (!eligible || this.suppressed({ sessionId, messageId: message.id })) continue
+      const projectId = message.projectScope ? message.projectScope.projectId ?? undefined : sessionProjectId
+      const sources = groups.get(projectId) ?? []
+      sources.push({ sessionId, messageId: message.id, contentHash: sourceContentHash(this.workspace.rootPath, sessionId, message.content) })
+      groups.set(projectId, sources)
     }
     for (const [projectId, sources] of groups) this.maintenance.enqueue(sessionId, projectId, sources)
   }
-  assertMaintenance(job: MemoryMaintenanceJob): void {
+  assertMaintenance(job: MemoryMaintenanceJob): GrantedHistorySource[] {
     this.maintenance.assert(job)
     assertAssistantMemoryLearning(readAssistantMemoryPolicy(this.workspace), 'automatic')
-    this.withSourceSnapshot(() => {
-      for (const source of job.sources) if (this.readSource({ ...source, expectedContentHash: source.contentHash }).projectId !== job.projectId) throw new Error('Maintenance source project scope changed')
-    })
+    return this.withSourceSnapshot(() => job.sources.flatMap((ref): GrantedHistorySource[] => {
+      const source = this.readSource({ ...ref, expectedContentHash: ref.contentHash })
+      if (source.projectId !== job.projectId) throw new Error('Maintenance source project scope changed')
+      const { message, header } = this.sourceSnapshot.get(this.sourceKey(ref))!
+      if (header.sessionKind === 'resident_assistant' && !source.directUser) return []
+      return [{ fullChars: source.content.length, match: { sessionId: ref.sessionId, messageId: ref.messageId, contentHash: source.contentHash, projectId: source.projectId,
+        role: message.type, inputSource: message.inputSource, directUser: source.directUser, timestamp: source.timestamp,
+        attachmentCount: message.attachments?.length ?? 0, attachmentContentIndexed: false } }]
+    }))
   }
   assertMaintenanceMutation(job: MemoryMaintenanceJob, command: MemoryMutation): void {
     this.assertMaintenance(job)
@@ -270,13 +308,11 @@ export class AssistantMemoryStore {
     const projectId = command.action === 'remember' ? command.projectId : this.get(command.id).projectId
     if (projectId !== job.projectId) throw new Error('Maintenance cannot change project ownership')
   }
-  maintain(command: MemoryMaintenanceCommand, runId: string, job?: MemoryMaintenanceJob): MemoryMaintenanceResult {
+  async maintain(command: MemoryMaintenanceCommand, runId: string, job?: MemoryMaintenanceJob): Promise<MemoryMaintenanceResult> {
+    if (!job) await this.catalogue()
     return this.withSourceSnapshot(() => {
-      // Refresh source identity before selecting/acknowledging checkpoints. This
-      // bounded catalogue pass never invokes a model or replays a Session.
-      if (job) this.assertMaintenance(job)
-      this.history({ limit: 1, sessionId: job?.sessionId })
-      return maintainHistory(this.db, command, runId, source => this.readSource(source), id => this.view(this.get(id)), job?.sources.map(source => source.messageId),
+      const granted = job && this.assertMaintenance(job)
+      return maintainHistory(this.db, command, runId, source => this.readSource(source), id => this.view(this.get(id)), granted,
         (reference, source) => this.projects.verifyEntry(reference, source))
     })
   }
