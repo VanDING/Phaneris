@@ -3128,7 +3128,8 @@ export class BrowserPaneManager implements IBrowserPaneManager {
   }
 
   private applyThemeColor(instance: BrowserInstance, color: string | null): void {
-    if (instance.themeColor === color) return
+    // The built-in New Tab follows the app palette as it changes.
+    if (instance.onInternalPage || instance.themeColor === color) return
     instance.themeColor = color
     if (!instance.window.isDestroyed() && !instance.toolbarView.webContents.isDestroyed()) {
       instance.toolbarView.webContents.send(TOOLBAR_CHANNELS.THEME_COLOR, color)

@@ -1,14 +1,14 @@
 # Themes
 
-Phaneris currently offers **Default** as its only product theme, with light and dark palettes. In **Settings → Appearance**, choose **System**, **Light** or **Dark**. Font preferences remain independent.
+**Default** is the only bundled theme and supports System, Light and Dark. In **Settings → Appearance → Color theme**, you can also select any installed local theme.
 
-Default combines white paper, cool neutral surfaces and violet emphasis in light mode; dark mode uses graphite surfaces and softer violet. Amber, green and red mean attention, success and failure. Run shares this visual family and adds categorical data colors for context inspection.
+Default pairs white paper and violet accents in light mode with a near-black canvas, charcoal panels and a lighter violet for accents and keyboard focus in dark mode. Amber, green and red mark attention, success and failure.
 
-## Existing preferences
+## Local themes
 
-Previous selections of Geek, Cyberpunk 2077, Ink and user themes resolve to Default. Workspace theme overrides are inactive. Mode and font preferences are preserved. Workspace avatars, project identity and kanban colors remain separately configurable.
+Place a valid theme JSON file in `~/.phaneris/themes/`. The picker displays its `name` and saves the filename stem as the theme ID. The built-in ID `default` and the legacy alias `twilight` are reserved. When a selected file changes, the app reloads it. If it is missing or invalid, Appearance shows a warning and uses Default until the file is restored or another theme is selected.
 
-Phaneris does not delete or overwrite files in `~/.phaneris/themes/`. These files are no longer selectable product themes. Reading workspace settings does not rewrite the original file.
+Workspaces inherit the app theme. Font preferences, workspace avatars, project identity and kanban colors remain independently configurable.
 
 ## Color and readability
 
@@ -18,7 +18,7 @@ Startup CSS, runtime snapshots and fallback colors share one derivation policy. 
 
 ## Configuration and troubleshooting
 
-`themeMode`, `colorTheme` and `themeFont` in `config.json` are authoritative preferences. The product color theme resolves to `default`. The renderer cache only assists startup.
+`themeMode`, `colorTheme` and `themeFont` in `config.json` are authoritative preferences. The renderer cache only assists startup.
 
 If the mode is unexpected, check whether Appearance follows the operating system. If an individual control looks wrong, report the control and its state. The internal theme schema, compiler diagnostics and contrast gates remain available for engineering verification and future work.
 

@@ -5,8 +5,7 @@
  * Light mode is default, with optional dark mode overrides.
  *
  * Theme sources:
- * - Read-only product themes with light and dark variants.
- * - File/compiler types remain compatible for internal tools and future use.
+ * - Read-only built-ins plus validated presets in the user themes directory.
  */
 
 import type { ThemeDiagnostic } from './theme-manifest';
@@ -49,7 +48,7 @@ const USER_THEME_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 
 /** Whether a filename stem is a safe, non-reserved user theme ID. */
 export function isValidUserThemeId(id: string): boolean {
-  return !Object.hasOwn(BUILTIN_THEMES, id.toLowerCase()) && USER_THEME_ID_PATTERN.test(id);
+  return USER_THEME_ID_PATTERN.test(id) && !isBuiltinThemeId(id);
 }
 
 /**
@@ -472,7 +471,7 @@ export function themeDerivedCSS(isDark: boolean): string {
     '--shadow-minimal-flat: 0 0 0 var(--edge-hairline) color-mix(in srgb, var(--foreground) 6%, transparent);',
     `--shadow-border-opacity: ${isDark ? '0.15' : '0.08'};`,
     `--shadow-blur-opacity: ${isDark ? '0.12' : '0.06'};`,
-    `--user-message-bubble-dimmed: ${isDark ? '#252525' : '#F7F7F7'};`,
+    `--user-message-bubble-dimmed: ${isDark ? 'color-mix(in srgb, var(--user-message-bubble) 75%, var(--background))' : '#F7F7F7'};`,
     ...Object.entries(defaultSemanticColors(isDark).tokens).map(([name, value]) => `${name}: ${value};`),
   ];
   for (const step of [1.5, 2, 3, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 95]) {
@@ -487,7 +486,7 @@ export function themeDerivedCSS(isDark: boolean): string {
  */
 export const BACKGROUND_HEX = {
   light: '#FFFFFF', // Matches DEFAULT_THEME.background
-  dark: '#171A21', // Matches DEFAULT_THEME.dark.background
+  dark: '#08090A', // Matches DEFAULT_THEME.dark.background
 } as const;
 
 /**
@@ -553,30 +552,30 @@ export const DEFAULT_THEME: ThemeOverrides = {
   "iconStrokeLinecap": "round",
   "density": "comfortable",
   "dark": {
-    "background": "#171A21",
-    "backgroundElevated": "#252A35",
-    "foreground": "#EEF0F6",
-    "foregroundDimmed": "#ACB5C6",
-    "card": "#1E222B",
-    "cardForeground": "#EEF0F6",
-    "popoverForeground": "#EEF0F6",
-    "secondary": "#252A35",
-    "secondaryForeground": "#E0E4EE",
-    "muted": "#252A35",
-    "mutedForeground": "#ACB5C6",
-    "border": "#353D4C",
-    "userMessageBubble": "#2B2B2B",
+    "background": "#08090A",
+    "backgroundElevated": "#1B1C20",
+    "foreground": "#F5F5F7",
+    "foregroundDimmed": "#A5A5AE",
+    "card": "#0F1011",
+    "cardForeground": "#F5F5F7",
+    "popoverForeground": "#F5F5F7",
+    "secondary": "#1B1C20",
+    "secondaryForeground": "#DCDCE3",
+    "muted": "#161719",
+    "mutedForeground": "#A5A5AE",
+    "border": "#303136",
+    "userMessageBubble": "#232429",
     "accent": "#B194DF",
     "ring": "#B194DF",
     "info": "#DFBB7C",
     "success": "#8BC7A9",
     "destructive": "#ECA2AC",
-    "paper": "#1E222B",
-    "input": "#1E222B",
-    "popover": "#252A35",
-    "popoverSolid": "#252A35",
+    "paper": "#0F1011",
+    "input": "#161719",
+    "popover": "#1B1C20",
+    "popoverSolid": "#1B1C20",
     "depth": "flat",
-    "shadowColor": "#08090C",
+    "shadowColor": "#08090A",
     "shadowStrength": 0.22
   }
 };
@@ -646,7 +645,7 @@ export interface ThemeSummary {
 /** Default is the immutable default; its stable selection ID remains `default`. */
 export const DEFAULT_THEME_FILE: ThemeFile = {
   "name": "Default",
-  "description": "纯白纸面、墨色文字与灰白用户消息，细边线和轻投影建立清晰层次；配套石墨深色版，紫色仅用于重点。",
+  "description": "纯白纸面、墨色文字与灰白用户消息，细边线和轻投影建立清晰层次；深色以近黑画布、炭灰面板和紫色强调区分层次。",
   "author": "Phaneris",
   "license": "MIT",
   "supportedModes": [
@@ -665,14 +664,17 @@ export const BUILTIN_THEMES: Readonly<Record<string, ThemeFile>> = {
   default: DEFAULT_THEME_FILE,
 };
 
-/** Only shipped presets are selectable in product preferences and startup caches. */
+/** Normalize preferences without reading user files; the loader reports missing or invalid presets. */
 export function resolveProductThemeId(value: unknown): string {
-  return typeof value === 'string' && Object.hasOwn(BUILTIN_THEMES, value) ? value : 'default';
+  if (typeof value !== 'string' || !USER_THEME_ID_PATTERN.test(value)) return 'default';
+  return normalizeBuiltinThemeId(value);
 }
 
-/** Retired product theme IDs still load the canonical fallback. */
+/** Twilight was renamed to Default. User filenames retain their original case. */
 export function normalizeBuiltinThemeId(id: string): string {
-  return ['twilight', 'geek', 'cyberpunk-2077', 'ink'].includes(id.toLowerCase()) ? 'default' : id;
+  const lower = id.toLowerCase();
+  if (lower === 'twilight') return 'default';
+  return Object.hasOwn(BUILTIN_THEMES, lower) ? lower : id;
 }
 
 export function isBuiltinThemeId(id: string): boolean {

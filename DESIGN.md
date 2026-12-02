@@ -59,7 +59,7 @@ Phaneris is an operator's console: a cool, quiet workspace where agent sessions,
 files and tools share one continuous surface. The visual language is ink on
 paper, not chrome on glass. Three characteristics define it:
 
-- **Cool neutrality.** Backgrounds are white or blue-graphite; the only
+- **Cool neutrality.** Backgrounds are white or near-black; the only
   saturated color is the violet accent, reserved for focus and selection.
 - **Micro-contrast over borders.** Space, surface luminance and a single hairline
   separate things. Boxes inside boxes are the exception, not the default.
@@ -73,14 +73,14 @@ Roles, not hues:
 
 | Role | Light | Dark | Use |
 | --- | --- | --- | --- |
-| Canvas | `#FFFFFF` | `#171A21` | App ground |
-| Raised | `#FFFFFF` | `#1E222B` | Cards, panels |
-| Sunken | `#F7F8FB` | `#252A35` | Wells, toolbars, inactive rows |
-| Ink | `#222630` | `#EEF0F6` | Primary text |
-| Dimmed ink | `#626B7B` | `#ACB5C6` | Secondary text |
-| Border | `#E2E6ED` | `#353D4C` | Hairlines and control outlines |
+| Canvas | `#FFFFFF` | `#08090A` | App ground |
+| Raised | `#FFFFFF` | `#0F1011` | Cards, panels |
+| Sunken | `#F7F8FB` | `#161719` | Wells, toolbars, inactive rows |
+| Ink | `#222630` | `#F5F5F7` | Primary text |
+| Dimmed ink | `#626B7B` | `#A5A5AE` | Secondary text |
+| Border | `#E2E6ED` | `#303136` | Hairlines and control outlines |
 | Accent | `#7851A9` | `#B194DF` | Focus, selection, active state |
-| User bubble | `#F3F3F3` | `#2B2B2B` | User message surface (neutral, not accent) |
+| User bubble | `#F3F3F3` | `#232429` | User message surface (neutral, not accent) |
 
 Rules:
 
@@ -90,8 +90,8 @@ Rules:
   `*-text` variant that retains the raw color when readable and adjusts only as far as AA text contrast requires.
 - Never introduce a new hex in a component. Author it in the theme engine
   (`DEFAULT_THEME` or a theme file) so every host and mode receives it.
-- **Built-in theme.** Default uses violet accents in light (`#7851A9`) and dark (`#B194DF`) modes.
-  Workspaces inherit the app selection. Retired preset IDs fall back to Default.
+- **Built-in theme.** Default uses violet for emphasis and keyboard focus in both light (`#7851A9`) and dark (`#B194DF`) modes.
+  Workspaces inherit the app selection. Appearance lists the built-in and local presets.
 - **One color algorithm.** `theme-color-policy.ts` owns static, fallback and
   runtime semantic colors. Keep readable raw values; otherwise search in 1%
   OKLab steps toward foreground, measuring actual emitted colors across the
@@ -255,7 +255,7 @@ Rules:
 ## Icons
 
 - Stroke weight has exactly one source: `--icon-stroke-width` (1.65 Default,
-  theme-adjustable — Ink uses 1.4). Three rules carry it:
+  adjustable by local themes). Three rules carry it:
   `.lucide` for Lucide, `svg[stroke="currentColor"]` for hand-written product
   glyphs, and nothing at all for injected third-party SVG (Mermaid, Shiki, PDF),
   which brings its own stroke intent.

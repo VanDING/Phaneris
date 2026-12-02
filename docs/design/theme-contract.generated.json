@@ -24,9 +24,9 @@
     ]
   },
   "selection": {
-    "product": "builtins",
-    "legacy": "Default; preserve mode and font",
-    "userFiles": "preserved, not selectable"
+    "product": "built-ins and validated user presets",
+    "legacy": "twilight aliases Default",
+    "userFiles": "read-only, listed by filename ID"
   },
   "tokens": {
     "background": {

@@ -90,7 +90,7 @@ describe('user theme storage', () => {
       validIds: boolean[];
     };
 
-    expect(result.ids).toEqual(Object.keys(BUILTIN_THEMES));
+    expect(result.ids).toEqual([...Object.keys(BUILTIN_THEMES), 'alpha']);
     expect(result.builtinName).toBe('Default');
     expect(result.builtinPath).toBe('builtin:default');
     expect(result.traversal).toBeNull();
@@ -119,17 +119,17 @@ describe('user theme storage', () => {
     expect(result.files).toEqual([]);
   });
 
-  test('preserves colliding legacy files without duplicating built-in choices', () => {
+  test('loads former preset IDs from user files and reserves the Twilight alias', () => {
     const configDir = makeConfigDir();
     const collisions = ['twilight', 'geek', 'cyberpunk-2077', 'ink'];
     for (const id of collisions) writeFileSync(join(configDir, 'themes', `${id}.json`), validTheme(`User ${id}`));
     const result = runStorageScript(configDir, `
       import { loadPresetTheme, loadPresetThemes, initializeThemeStorage } from '${STORAGE_MODULE}';
       initializeThemeStorage();
-      console.log(JSON.stringify({ ids: loadPresetThemes().map(t => t.id), geek: loadPresetTheme('geek')?.theme.name }));
-    `) as { ids: string[]; geek: string };
-    expect(result.ids).toEqual(Object.keys(BUILTIN_THEMES));
-    expect(result.geek).toBe('Default');
+      console.log(JSON.stringify({ ids: loadPresetThemes().map(t => t.id), names: ['ink', 'geek', 'cyberpunk-2077', 'twilight'].map(id => loadPresetTheme(id)?.theme.name) }));
+    `) as { ids: string[]; names: string[] };
+    expect(result.ids).toEqual(['default', 'cyberpunk-2077', 'geek', 'ink']);
+    expect(result.names).toEqual(['User ink', 'User geek', 'User cyberpunk-2077', 'Default']);
     for (const id of collisions) expect(readFileSync(join(configDir, 'themes', `${id}.json`), 'utf8')).toBe(validTheme(`User ${id}`));
   });
 

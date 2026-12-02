@@ -43,7 +43,7 @@
 2. ID 必须匹配：`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`
    —— 即首字符必须是字母或数字，其余只允许字母、数字、`.`、`_`、`-`。
    **绝对不允许空格、中文、其他符号。**
-3. 生成契约列出的全部内置主题 ID 均为保留名称，按大小写不敏感匹配。
+3. 生成契约列出的全部内置主题 ID 及旧别名 `twilight` 均为保留名称，按大小写不敏感匹配。
 4. ❌ `Electric Purple.json`、`我的主题.json`、`Dracula 2.json`、`-nord.json`
    ✅ `electric-purple.json`、`dracula-2.json`、`nord.json`、`tokyo_night.json`
 5. `name` 字段（界面显示名）**不受**上述限制，可以含空格、中文、大写，例如 `"name": "Electric Purple"`。

@@ -272,8 +272,10 @@ await verificationWorkflow('theme-foundation', async run => {
     // Real HTTP authentication + WebSocket server + production WebUI. No fake bridge.
     const config = join(run.directory, 'config'), workspace = join(run.directory, 'workspace')
     mkdirSync(config); mkdirSync(workspace)
+    mkdirSync(join(config, 'themes'))
+    writeFileSync(join(config, 'themes/ink.json'), JSON.stringify({ name: 'Local ink', accent: '#643ab7' }))
     writeFileSync(join(config, 'config.json'), JSON.stringify({ workspaces: [{ id: 'theme-fixture', name: 'Theme workspace', rootPath: workspace, createdAt: 1 }],
-      activeWorkspaceId: 'theme-fixture', setupDeferred: true, themeMode: 'light', colorTheme: 'geek', themeFont: 'inter' }))
+      activeWorkspaceId: 'theme-fixture', setupDeferred: true, themeMode: 'light', colorTheme: 'default', themeFont: 'inter' }))
     stage('production-build:start', { command: 'webui:build' })
     const build = Bun.spawn([process.execPath, 'run', 'webui:build'], { cwd: root, stdout: 'pipe', stderr: 'pipe' })
     const [out, err, code] = await bounded('production-build', 600_000,
@@ -368,7 +370,7 @@ await verificationWorkflow('theme-foundation', async run => {
     await check('TF03-stale-cache', () => applied(second, 'default', 'light', 'inter'))
     await check('TF04-cross-client', async () => {
       await second.evaluate(() => window.electronAPI.setThemePreferences({ mode: 'dark', colorTheme: 'ink', font: 'system' }))
-      await applied(first, 'default', 'dark', 'system'); await applied(second, 'default', 'dark', 'system')
+      await applied(first, 'ink', 'dark', 'system'); await applied(second, 'ink', 'dark', 'system')
     })
     await check('TF05-reconnect-missed-event', async () => {
       try {
@@ -382,12 +384,12 @@ await verificationWorkflow('theme-foundation', async run => {
     })
     await check('TF06-post-reconnect-events', async () => {
       await second.evaluate(() => window.electronAPI.setThemePreferences({ mode: 'light', colorTheme: 'ink', font: 'system' }))
-      await applied(first, 'default', 'light', 'system'); await applied(second, 'default', 'light', 'system')
+      await applied(first, 'ink', 'light', 'system'); await applied(second, 'ink', 'light', 'system')
     })
     await check('TF07-reload-persisted', async () => {
       const persisted = JSON.parse(readFileSync(join(config, 'config.json'), 'utf8'))
-      assert.equal(persisted.colorTheme, 'default'); assert.equal(persisted.themeMode, 'light'); assert.equal(persisted.themeFont, 'system')
-      await first.reload({ waitUntil: 'domcontentloaded' }); await ready(first); await applied(first, 'default', 'light', 'system')
+      assert.equal(persisted.colorTheme, 'ink'); assert.equal(persisted.themeMode, 'light'); assert.equal(persisted.themeFont, 'system')
+      await first.reload({ waitUntil: 'domcontentloaded' }); await ready(first); await applied(first, 'ink', 'light', 'system')
       await first.getByText('Theme workspace', { exact: true }).first().waitFor({ timeout: 60_000 })
       await first.locator('.z-splash').waitFor({ state: 'detached' }); await settle(first)
       await first.screenshot({ path: join(run.directory, 'web-persisted.png') })
@@ -399,23 +401,25 @@ await verificationWorkflow('theme-foundation', async run => {
       await retry.goto(webBase, { waitUntil: 'domcontentloaded' })
       const button = retry.getByRole('button', { name: /Retry|重试/, exact: true }); await button.waitFor()
       await button.focus(); await retry.keyboard.press('Tab'); await retry.keyboard.press('Shift+Tab'); visibleFocus(await focus(retry, 'button:focus'))
-      await retry.keyboard.press('Enter'); await ready(retry); await applied(retry, 'default', 'light', 'system'); await retry.close()
+      await retry.keyboard.press('Enter'); await ready(retry); await applied(retry, 'ink', 'light', 'system'); await retry.close()
     })
-    // Legacy files remain user-owned and cannot activate a custom theme.
     const themesDir = join(config, 'themes'), livePath = join(themesDir, 'watcher-theme.json')
     mkdirSync(themesDir, { recursive: true })
     const definition = JSON.stringify({ name: 'Watcher theme', accent: '#5438bb', background: '#fffafa' })
-    await check('TC10-user-file-does-not-activate', async () => {
+    await check('TC10-select-user-theme', async () => {
       writeFileSync(livePath, definition)
       await second.evaluate(() => window.electronAPI.setThemePreferences({ mode: 'light', colorTheme: 'watcher-theme', font: 'system' }))
-      await applied(first, 'default', 'light', 'system'); await applied(second, 'default', 'light', 'system')
+      await applied(first, 'watcher-theme', 'light', 'system'); await applied(second, 'watcher-theme', 'light', 'system')
       assert.equal(readFileSync(livePath, 'utf8'), definition)
-      assert.deepEqual((await first.evaluate(() => window.electronAPI.loadPresetThemes())).map(theme => theme.id), Object.keys(BUILTIN_THEMES))
+      assert.deepEqual((await first.evaluate(() => window.electronAPI.loadPresetThemes())).map(theme => theme.id), [...Object.keys(BUILTIN_THEMES), 'ink', 'watcher-theme'])
     })
-    await check('TC10-invalid-user-file-does-not-disrupt', async () => {
+    await check('TC10-invalid-file-fallback-and-repair', async () => {
       writeFileSync(livePath, '{"name":')
       await second.evaluate(() => window.electronAPI.setThemePreferences({ mode: 'dark', colorTheme: 'watcher-theme', font: 'inter' }))
-      await applied(first, 'default', 'dark', 'inter'); await applied(second, 'default', 'dark', 'inter')
+      for (const target of [first, second]) await target.waitForFunction(() =>
+        document.documentElement.dataset.themeStatus === 'error' && !document.documentElement.dataset.theme)
+      writeFileSync(livePath, definition)
+      await applied(first, 'watcher-theme', 'dark', 'inter'); await applied(second, 'watcher-theme', 'dark', 'inter')
       assert.equal(await first.locator('html').getAttribute('data-scenic'), null)
     })
     await webContexts[0].tracing.stop({ path: join(run.directory, 'web-trace.zip') })

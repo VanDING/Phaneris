@@ -34,7 +34,6 @@ await verificationWorkflow('run-redesign', async run => {
   const prototypeCss = readFileSync(join(root, 'docs/prototypes/run-redesign-2026-10-23/styles.css'), 'utf8')
   const parseColors = (body: string) => Object.fromEntries([...body.matchAll(/--([a-z-]+):([^;{}]+)/g)].map(match => [match[1], match[2]!.trim().toLowerCase()]))
   const prototypeLight = parseColors(prototypeCss.match(/:root\{([^}]+)\}/)![1]!)
-  const prototypeDark = { ...prototypeLight, ...parseColors(prototypeCss.match(/:root\[data-theme=dark\]\{([^}]+)\}/)![1]!) }
   const paletteNames = ['surface', 'canvas', 'subtle', 'line', 'strong-line', 'ink', 'muted', 'accent', 'accent-bg', 'accent-text', 'success', 'success-bg', 'warning', 'warning-bg', 'danger', 'danger-bg']
   const paletteOf = (page: import('playwright').Page) => page.locator('[data-run-view]').evaluate((node, names) => {
     const style = getComputedStyle(node)
@@ -755,7 +754,16 @@ await verificationWorkflow('run-redesign', async run => {
     await settle(dark)
 
     await check('R23 dark 390px renders every view without horizontal overflow', async () => {
-      assert.deepEqual(await paletteOf(dark), expectedPalette(prototypeDark))
+      const themeColors = await dark.locator('html').evaluate(root => {
+        const style = getComputedStyle(root)
+        return Object.fromEntries(Object.entries({
+          surface: 'card', canvas: 'background', subtle: 'muted', line: 'border',
+          ink: 'foreground', muted: 'text-secondary', accent: 'accent', 'accent-text': 'accent-text',
+          success: 'success', warning: 'info', danger: 'destructive',
+        }).map(([role, token]) => [role, style.getPropertyValue(`--${token}`).trim().toLowerCase()]))
+      })
+      const runColors = await paletteOf(dark)
+      for (const [role, color] of Object.entries(themeColors)) assert.equal(runColors[role], color, role)
       const labels = await dark.getByRole('tab').allInnerTexts()
       assert.equal(labels.length, 5)
       assert.equal(labels[0]?.trim(), '概览')
@@ -785,8 +793,8 @@ await verificationWorkflow('run-redesign', async run => {
       await visiblePanel(dark).locator('[data-role-kind="tool"]').first().waitFor()
       const colors = await trajectoryPalette(dark)
       assert.deepEqual(colors.spans, { user: [138, 212, 152], system: [185, 154, 239], message: [130, 184, 239], tool: [101, 213, 198] })
-      assert.deepEqual(colors.ink, [238, 240, 246])
-      assert.deepEqual(colors.surface, [30, 34, 43])
+      assert.deepEqual(colors.ink, [245, 245, 247])
+      assert.deepEqual(colors.surface, [15, 16, 17])
       for (const badge of colors.badges) assert(badge.contrast >= 4.5, `${badge.kind} dark contrast ${badge.contrast}`)
       assert(await dark.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
       await shot(dark, 'trajectory-dark-palette-390')

@@ -47,7 +47,7 @@ import { Info_DataTable, SortableHeader } from '@/components/info/Info_DataTable
 import { Info_Badge } from '@/components/info/Info_Badge'
 import { BUILTIN_THEMES } from '@config/theme'
 
-const themeOptions = Object.entries(BUILTIN_THEMES).map(([value, theme]) => ({ value, label: theme.name }))
+const builtinOptions = Object.entries(BUILTIN_THEMES).map(([value, theme]) => ({ value, label: theme.name }))
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -125,6 +125,32 @@ export default function AppearanceSettingsPage() {
     snapshot,
   } = useTheme()
   const { workspaces, sessionStatuses } = useAppShellContext()
+
+  const [themeOptions, setThemeOptions] = useState(builtinOptions)
+  useEffect(() => {
+    const api = window.electronAPI
+    if (!api?.loadPresetThemes) return
+    let generation = 0
+    const refresh = async () => {
+      const request = ++generation
+      try {
+        const themes = await api.loadPresetThemes()
+        if (request === generation) setThemeOptions(themes.map(({ id, name }) => ({ value: id, label: name })))
+      } catch (error) {
+        console.warn('Failed to load theme choices:', error)
+      }
+    }
+    void refresh()
+    const unsubscribe = api.onUserThemesChanged?.(refresh)
+    const unsubscribeConnection = api.onTransportConnectionStateChanged?.(state => {
+      if (state.status === 'connected') void refresh()
+    })
+    return () => {
+      generation++
+      unsubscribe?.()
+      unsubscribeConnection?.()
+    }
+  }, [])
 
   // Fetch workspace icons as data URLs (file:// URLs don't work in renderer)
   const workspaceIconMap = useWorkspaceIcons(workspaces)
@@ -254,18 +280,13 @@ export default function AppearanceSettingsPage() {
                       ]}
                     />
                   </SettingsRow>
-                  {themeOptions.length > 1 ? (
-                    <SettingsMenuSelectRow
-                      label={t("settings.appearance.colorTheme")}
-                      value={colorTheme}
-                      onValueChange={setColorTheme}
-                      options={themeOptions}
-                    />
-                  ) : (
-                    <SettingsRow label={t("settings.appearance.colorTheme")}>
-                      <span className="text-label text-text-secondary">{BUILTIN_THEMES.default!.name}</span>
-                    </SettingsRow>
-                  )}
+                  <SettingsMenuSelectRow
+                    label={t("settings.appearance.colorTheme")}
+                    value={colorTheme}
+                    placeholder={colorTheme}
+                    onValueChange={setColorTheme}
+                    options={themeOptions}
+                  />
                   <SettingsRow label={t("settings.appearance.font")}>
                     <SettingsSegmentedControl
                       aria-label={t("settings.appearance.font")}

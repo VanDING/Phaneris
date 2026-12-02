@@ -43,7 +43,7 @@ These files are used by electron-builder or the app directly, not synced to user
 | `source.png` | Default source icon |
 | `generate-icons.sh` | Legacy macOS-only icon script (`sips`/`iconutil`). Superseded — see below. |
 | `pi-agent-server/` | Bundled Pi agent server for Pi SDK sessions (#5b in build-win.ps1) |
-| `themes/*.json` | One read-only product theme: Default (`default`), light and dark; never copied into the user-owned themes directory |
+| `themes/*.json` | Default is the only bundled theme, with light and dark palettes. User themes are loaded separately |
 
 ## Icon generation
 
@@ -84,8 +84,7 @@ The files in this folder are the **source of truth** for bundled defaults:
 - Edit files in `docs/` to update documentation
 - Edit `themes/default.json` together with the canonical `DEFAULT_THEME_FILE`
   snapshot to update Default; a test prevents them from drifting
-- Other built-ins were removed. `theme:generate` publishes Default from the canonical
-  TypeScript snapshot; `check:themes` checks the resource and CSS contract.
+- Run `theme:generate` to publish the Default resource and `check:themes` to verify it.
 
 `~/.phaneris/themes/*.json` is user-owned. Never seed, overwrite, reset, or
 delete files in that directory. The application only ensures the directory exists.

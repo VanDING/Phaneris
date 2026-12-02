@@ -163,6 +163,7 @@ describe('theme resolution', () => {
     expect(DEFAULT_THEME_FILE.name).toBe('Default');
     expect(DEFAULT_THEME_FILE.accent).toBe('#7851A9');
     expect(DEFAULT_THEME_FILE.dark?.accent).toBe('#B194DF');
+    expect(DEFAULT_THEME_FILE.dark?.ring).toBe(DEFAULT_THEME_FILE.dark?.accent);
   });
 
   test('keeps Electron startup backgrounds aligned with the Default CSS colors', () => {
@@ -170,7 +171,7 @@ describe('theme resolution', () => {
     // the literal types produced by BACKGROUND_HEX's as-const assertion.
     const actual: Record<'light' | 'dark', string> = BACKGROUND_HEX;
     // BrowserWindow accepts hex; keep startup surfaces on the applied Default palette.
-    expect(actual).toEqual({ light: '#FFFFFF', dark: '#171A21' });
+    expect(actual).toEqual({ light: '#FFFFFF', dark: '#08090A' });
   });
 
   test('keeps static CSS palettes, typography and material tokens synchronized with Default', () => {

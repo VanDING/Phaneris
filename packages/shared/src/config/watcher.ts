@@ -64,7 +64,7 @@ import { getSessionFilePath } from '../sessions/paths';
 import type { SessionHeader } from '../sessions/types.ts';
 import { AUTOMATIONS_CONFIG_FILE } from '../automations/constants.ts';
 import { ensureUserThemesDir, getAppThemesDir } from './appearance.ts';
-import { isBuiltinThemeId, isValidUserThemeId } from './theme.ts';
+import { isValidUserThemeId } from './theme.ts';
 
 // ============================================================
 // Active Watcher Registry (duplicate detection)
@@ -1152,7 +1152,7 @@ export class UserThemeWatcher {
     for (const file of readdirSync(themesDir)) {
       if (!file.endsWith('.json')) continue;
       const id = file.slice(0, -5);
-      if (!isValidUserThemeId(id) || isBuiltinThemeId(id)) continue;
+      if (!isValidUserThemeId(id)) continue;
       try {
         const themePath = join(themesDir, file), actualThemePath = realpathSync(themePath);
         if (this.pathKey(dirname(actualThemePath)) !== this.pathKey(themesDir) || statSync(actualThemePath).size > 256 * 1024) continue;
@@ -1197,7 +1197,7 @@ export class UserThemeWatcher {
     if (!filename) {
       this.refreshAssets(themesDir);
       for (const file of readdirSync(themesDir)) if (file.endsWith('.json')) {
-        const id = file.slice(0, -5); if (isValidUserThemeId(id) && !isBuiltinThemeId(id)) this.emit(id);
+        const id = file.slice(0, -5); if (isValidUserThemeId(id)) this.emit(id);
       }
       return;
     }
@@ -1205,7 +1205,7 @@ export class UserThemeWatcher {
     if (this.pathKey(dirname(path)) === this.pathKey(themesDir) && path.endsWith('.json')) {
       const id = basename(path, '.json');
       this.refreshAssets(themesDir);
-      if (isValidUserThemeId(id) && !isBuiltinThemeId(id)) this.emit(id);
+      if (isValidUserThemeId(id)) this.emit(id);
       return;
     }
     const affected = this.assetThemes.get(this.pathKey(path));

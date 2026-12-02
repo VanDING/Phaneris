@@ -345,7 +345,7 @@ phaneris theme set-color-theme default
 ```
 
 ### Notes
-- `list-presets` lists the selectable built-ins. Use one of their IDs with `set-color-theme`.
+- `list-presets` lists the built-ins and valid user themes. Use a listed ID with `set-color-theme`.
 - Workspaces inherit the application theme. Unrecognized selections resolve to `default`.
 - Theme JSON files in `~/.phaneris/themes/` remain user-owned.
 - The deprecated `~/.phaneris/theme.json` override is migrated once and is not part of runtime resolution.

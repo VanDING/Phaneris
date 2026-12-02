@@ -6,7 +6,8 @@ import { join, resolve } from 'node:path'
 import { verificationWorkflow } from './verification-artifacts'
 await verificationWorkflow('theme-native', async run => {
   const root = resolve(import.meta.dir, '../..'), config = join(run.directory, 'config'), workspace = join(run.directory, 'workspace')
-  mkdirSync(config); mkdirSync(workspace)
+  mkdirSync(join(config, 'themes'), { recursive: true }); mkdirSync(workspace)
+  writeFileSync(join(config, 'themes/local-test.json'), JSON.stringify({ name: 'Local test', accent: '#6076B5' }))
   process.env.PHANERIS_CONFIG_DIR = config
   const { createSession, saveSession } = await import('../../packages/shared/src/sessions/storage')
   const session = await createSession(workspace, { name: '春季展览 · 展签校对', sessionStatus: 'todo' })
@@ -29,6 +30,9 @@ await verificationWorkflow('theme-native', async run => {
     const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
     writeFileSync(join(run.directory, 'native-process.log'), out + err); assert.equal(code, 0, (out + err).slice(-5000))
     const report = JSON.parse(readFileSync(join(run.directory, 'theme-native.json'), 'utf8')) as { checks: string[] }
-    assert(report.checks.length >= 12); run.complete(report.checks, ['Signed installer/release', 'Other OS runs are separate artifacts', 'Physical mobile keyboard'])
+    for (const theme of ['default', 'local-test']) for (const mode of ['light', 'dark']) {
+      assert(report.checks.includes(`native theme delivery ${theme}/${mode} resolves to ${theme}/${mode}`))
+    }
+    run.complete(report.checks, ['Signed installer/release', 'Other OS runs are separate artifacts', 'Physical mobile keyboard'])
   } finally { clearTimeout(timer) }
 })

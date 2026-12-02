@@ -19,17 +19,15 @@ await verificationWorkflow('default-theme-refinement', async run => {
   })
   await check('D02-legacy-storage', async () => {
     const configDir = join(run.directory, 'isolated-config'); mkdirSync(join(configDir, 'themes'), { recursive: true })
-    writeFileSync(join(configDir, 'config.json'), JSON.stringify({ credentials: {}, workspaces: [], activeWorkspaceId: '', themeMode: 'light', colorTheme: 'geek', themeFont: 'system' }))
+    writeFileSync(join(configDir, 'config.json'), JSON.stringify({ credentials: {}, workspaces: [], activeWorkspaceId: '', themeMode: 'light', colorTheme: 'owned', themeFont: 'system' }))
     writeFileSync(join(configDir, 'themes/owned.json'), JSON.stringify({ name: 'Owned', accent: '#3b82f6' }))
     const source = `import assert from 'node:assert/strict';
       import {getThemePreferences,setThemePreferences,loadPresetThemes} from './packages/shared/src/config/appearance.ts';
       import {getWorkspaceColorTheme} from './packages/shared/src/workspaces/storage.ts';
       import {readFileSync,mkdirSync,writeFileSync} from 'node:fs'; import {join} from 'node:path';
-      assert.deepEqual(getThemePreferences(),{mode:'light',colorTheme:'default',font:'system'});
-      for(const id of ['geek','cyberpunk-2077','ink','owned','default']) {
-        assert.deepEqual(setThemePreferences({mode:'dark',colorTheme:id,font:'inter'}),{mode:'dark',colorTheme:'default',font:'inter'});
-      }
-      const ids = ${JSON.stringify(Object.keys(BUILTIN_THEMES))};
+      assert.deepEqual(getThemePreferences(),{mode:'light',colorTheme:'owned',font:'system'});
+      assert.equal(setThemePreferences({mode:'dark',colorTheme:'twilight',font:'inter'}).colorTheme,'default');
+      const ids = [...${JSON.stringify(Object.keys(BUILTIN_THEMES))}, 'owned'];
       assert.deepEqual(loadPresetThemes().map(t=>t.id), ids);
       for (const colorTheme of ids) {
         const preferences = {mode:'dark',colorTheme,font:'system'};
@@ -110,13 +108,29 @@ await verificationWorkflow('default-theme-refinement', async run => {
     })
     await check('D06-appearance-default-theme', async () => {
       await page.goto(`${server.url}?css=electron.css&appearance=true`, { waitUntil: 'networkidle', timeout: 120_000 })
-      await page.getByText('Default', { exact: true }).waitFor()
-      assert.equal(await page.getByRole('combobox', { name: '颜色主题' }).count(), 0)
+      const picker = page.getByRole('combobox', { name: '颜色主题' })
+      const choices = [...Object.entries(BUILTIN_THEMES), ['owned', { name: 'Owned' }], ['default', DEFAULT_THEME_FILE]] as const
+      for (const [id, { name }] of choices) {
+        await picker.click()
+        await page.getByRole('option', { name, exact: true }).click()
+        await page.waitForFunction(id => (document.documentElement.dataset.theme ?? 'default') === id
+          && document.documentElement.dataset.themeStatus === 'ready', id)
+        assert.equal((await page.evaluate(() => window.electronAPI.getThemePreferences())).colorTheme, id)
+      }
+      let lightBounds
+
       for (const mode of ['light', 'dark'] as const) {
         await page.getByRole('radio', { name: mode === 'light' ? '浅色' : '深色', exact: true }).click()
         await page.waitForFunction(mode => document.documentElement.dataset.themeStatus === 'ready'
           && document.documentElement.classList.contains(mode), mode)
         assert.equal((await page.evaluate(() => window.electronAPI.getThemePreferences())).colorTheme, 'default')
+        const bounds = await picker.boundingBox()
+        assert(bounds)
+        if (mode === 'light') lightBounds = bounds
+        else {
+          assert.deepEqual(bounds, lightBounds, 'Default mode switch must preserve control geometry')
+          assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement, '::before').backgroundColor), 'rgb(8, 9, 10)')
+        }
         await page.screenshot({ path: join(run.directory, `appearance-default-${mode}.png`) })
       }
       assert.equal(await page.getByText('工作区主题', { exact: true }).count(), 0)

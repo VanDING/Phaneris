@@ -39,7 +39,7 @@ await i18n.init({ lng: params.get('appearance') === 'true' ? 'zh-Hans' : 'en', k
   resources: { en: { translation: en }, 'zh-Hans': { translation: zh } }, fallbackLng: false, interpolation: { escapeValue: false } })
 const listeners = new Set<(value: ThemePreferences) => void>()
 let preferences: ThemePreferences = { mode: 'light', colorTheme: 'default', font: 'theme' }
-const definitions: Record<string, ThemeFile> = { ...BUILTIN_THEMES }
+const definitions: Record<string, ThemeFile> = { ...BUILTIN_THEMES, owned: { name: 'Owned', accent: '#3b82f6' } }
 const harness = {
   choose(id: string, mode: 'light' | 'dark', theme?: ThemeFile) {
     if (theme) definitions[id] = theme
@@ -55,6 +55,7 @@ window.electronAPI = {
   getThemePreferences: async () => preferences,
   setThemePreferences: async next => { preferences = next; return next },
   onThemePreferencesChange: callback => { listeners.add(callback); return () => { listeners.delete(callback) } },
+  loadPresetThemes: async () => Object.entries(definitions).map(([id, { name }]) => ({ id, name })),
   loadPresetTheme: async id => definitions[id] ? { id, path: `fixture:${id}`, theme: definitions[id] } : null,
   getToolIconMappings: async () => [],
   getHomeDir: async () => 'E:/isolated-fixture',

@@ -103,6 +103,11 @@ html[data-theme-mismatch]::before {
   pointer-events: none;
 }
 
+/* Keep the Default dark canvas opaque when the system material is light. */
+html.dark[data-theme-mismatch]:not([data-theme])::before {
+  background: var(--background);
+}
+
 /* =============================================================================
    SCENIC THEME MODE
 

@@ -1,6 +1,6 @@
 /** appearance ownership. config.json writes belong exclusively to repository.ts. */
 
-import { existsSync, mkdirSync, readFileSync, statSync, realpathSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, statSync, readdirSync, realpathSync } from 'fs';
 
 import { join, dirname, resolve, relative, isAbsolute } from 'path';
 
@@ -16,7 +16,7 @@ import { mergeDecisionLayerSettings, normalizeDecisionLayerSettings, type Decisi
 
 import { normalizeImageGenerationSettings, type ImageGenerationSettings } from './image-generation.ts';
 
-import { BUILTIN_THEMES, DEFAULT_THEME_FILE, isBuiltinThemeId, normalizeBuiltinThemeId, resolveProductThemeId, DEFAULT_THEME_PREFERENCES, isValidUserThemeId, resolveTheme, type ThemeOverrides, type ThemeFile, type PresetTheme, type ThemePreferences, type ThemeSummary } from './theme.ts';
+import { BUILTIN_THEMES, DEFAULT_THEME_FILE, normalizeBuiltinThemeId, resolveProductThemeId, DEFAULT_THEME_PREFERENCES, isValidUserThemeId, resolveTheme, type ThemeOverrides, type ThemeFile, type PresetTheme, type ThemePreferences, type ThemeSummary } from './theme.ts';
 import type { ThemeDiagnostic } from './theme-manifest.ts';
 
 import { type NetworkProxySettings } from './types.ts';
@@ -469,7 +469,12 @@ function isPathWithin(parentDir: string, candidatePath: string): boolean {
 
 function readValidatedThemeFile(path: string, id: string, diagnostics?: ThemeDiagnostic[]): ThemeFile | null {
   try {
-    if (statSync(path).size > MAX_THEME_FILE_BYTES) {
+    const file = statSync(path);
+    if (!file.isFile()) {
+      diagnostics?.push({ path: id, code: 'load', severity: 'error', message: 'Expected a theme JSON file' });
+      return null;
+    }
+    if (file.size > MAX_THEME_FILE_BYTES) {
       debug(`[ThemeStorage] Ignoring theme "${id}" because its JSON exceeds 256 KiB`);
       diagnostics?.push({ path: id, code: 'load', severity: 'error', message: 'Theme JSON exceeds 256 KiB' });
       return null;
@@ -493,12 +498,38 @@ export function ensurePresetThemes(): void {
   initializeThemeStorage();
 }
 
-/**
- * List the shipping presets without reading the user theme directory.
- */
+function confinedThemePath(root: string, id: string): string | null {
+  const path = realpathSync(join(root, `${id}.json`));
+  return isPathWithin(root, path) ? path : null;
+}
+
+/** List metadata only. Scenic assets are materialized when the theme is selected. */
 export function loadPresetThemes(): ThemeSummary[] {
-  return Object.entries(BUILTIN_THEMES).map(([id, { name, description, author, supportedModes }]) =>
+  const builtins = Object.entries(BUILTIN_THEMES).map(([id, { name, description, author, supportedModes }]) =>
     ({ id, name, description, author, supportedModes }));
+  const userThemes: ThemeSummary[] = [];
+  try {
+    ensureUserThemesDir();
+    const root = realpathSync(APP_THEMES_DIR);
+    for (const entry of readdirSync(root)) {
+      if (!entry.endsWith('.json')) continue;
+      const id = entry.slice(0, -5);
+      if (!isValidUserThemeId(id)) continue;
+      try {
+        const path = confinedThemePath(root, id);
+        const theme = path && readValidatedThemeFile(path, id);
+        if (theme) {
+          const { name, description, author, supportedModes } = theme;
+          userThemes.push({ id, name, description, author, supportedModes });
+        }
+      } catch (error) {
+        debug(`[ThemeStorage] Failed to inspect theme "${id}"`, error);
+      }
+    }
+  } catch (error) {
+    debug('[ThemeStorage] Could not list user themes', error);
+  }
+  return [...builtins, ...userThemes.sort((a, b) => a.name.localeCompare(b.name))];
 }
 
 /**
@@ -582,7 +613,7 @@ function resolveThemeBackgroundImage(theme: ThemeFile, themePath: string, diagno
  */
 export function loadPresetTheme(id: string): PresetTheme | null {
   const builtinId = normalizeBuiltinThemeId(id);
-  if (isBuiltinThemeId(builtinId)) {
+  if (Object.hasOwn(BUILTIN_THEMES, builtinId)) {
     return { id: builtinId, path: `builtin:${builtinId}`, theme: BUILTIN_THEMES[builtinId]! };
   }
   if (!isValidUserThemeId(id)) return null;
@@ -596,8 +627,8 @@ export function loadPresetTheme(id: string): PresetTheme | null {
 
   try {
     const themesRoot = realpathSync(APP_THEMES_DIR);
-    const realThemePath = realpathSync(path);
-    if (!isPathWithin(themesRoot, realThemePath)) return null;
+    const realThemePath = confinedThemePath(themesRoot, id);
+    if (!realThemePath) return null;
     const diagnostics: ThemeDiagnostic[] = [];
     const theme = readValidatedThemeFile(realThemePath, id, diagnostics);
     if (!theme) return { id, path, theme: DEFAULT_THEME_FILE, diagnostics };

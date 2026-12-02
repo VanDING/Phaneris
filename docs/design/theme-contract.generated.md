@@ -60,7 +60,7 @@
 
 结构使用 [schemas.ts](../../packages/shared/src/config/schemas.ts)，文件、路径和图片限制使用 [appearance.ts](../../packages/shared/src/config/appearance.ts)。浏览器 [compiler](../../packages/ui/src/lib/theme-compiler.ts) 验语法、引用依赖、计算值、opaque 和图片解码；错误不能标记 ready，回退 Default 并保留 requested/applied 与 diagnostics。合法现代 CSS、var fallback、calc 和相对单位仍可使用。
 
-外观设置提供上表中的内置主题。无法识别的历史选择回退到 Default，明暗模式和字体独立保存。工作区继承应用主题。用户主题文件保留在用户目录中。
+外观设置提供上表中的内置主题，以及用户主题目录中的有效预设。文件缺失或无效时显示 Default 并提示原因。明暗模式和字体独立保存，工作区继承应用主题。
 
 颜色职责：`--accent/info/success/destructive` 是原始填充、边框与图标色；`--*-text` 为文字色；`--on-*` 是各自实底上的文字色，不能跨角色借用。
 

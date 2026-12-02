@@ -1,14 +1,14 @@
 # Appearance and Default Theme
 
-Phaneris currently offers one product theme: **Default**, with light and dark variants. Choose **System**, **Light**, or **Dark** in Settings → Appearance. Font preferences remain independent.
+**Default** is the only bundled theme and supports System, Light and Dark. In **Settings → Appearance → Color theme**, you can also select any installed local theme.
 
-Default uses white paper, cool neutral surfaces and violet emphasis in light mode; dark mode uses graphite surfaces and softer violet. Amber means attention, green means success, and red means failure. The Run views use the same visual family, with distinct colors for context categories.
+Default pairs white paper and violet accents in light mode with a near-black canvas, charcoal panels and a lighter violet for accents and keyboard focus in dark mode. Amber, green and red mark attention, success and failure.
 
-## Existing configurations
+## Local themes
 
-Previous color-theme selections (including Geek, Cyberpunk 2077, Ink and user themes) resolve to Default. Workspace color overrides are inactive. Changing mode or font persists Default through the normal atomic preferences API. These changes do not delete or overwrite files under `~/.phaneris/themes/`, or rewrite workspace files when reading them.
+Place a valid theme JSON file in `~/.phaneris/themes/`. The picker displays its `name` and saves the filename stem as the theme ID. The built-in ID `default` and the legacy alias `twilight` are reserved. When a selected file changes, the app reloads it. If it is missing or invalid, Appearance shows a warning and uses Default until the file is restored or another theme is selected.
 
-Workspace avatar colors and project colors still identify workspaces and projects; they do not change the application palette.
+Workspaces inherit the app theme. Font preferences, workspace avatars, project identity and kanban colors remain independently configurable.
 
 ## Color responsibilities
 
@@ -25,4 +25,4 @@ Readable original colors are retained. Text is adjusted only when contrast is in
 
 `packages/shared/src/config/theme.ts` owns Default. `theme-color-policy.ts` owns derivation and contrast thresholds. Generated CSS, bundled JSON and contract documentation must be regenerated together with `bun run theme:generate`; `bun run check:themes` rejects drift. `bun run check:contrast-floor` checks text at 4.5:1 and meaningful graphics at 3:1.
 
-The existing file schema, browser compiler, validation diagnostics and internal theme tools remain available for engineering use and future development. They do not add selectable product themes. User-authored HTML, PDFs, terminal ANSI output and vendor logos retain their own colors.
+User-authored HTML, PDFs, terminal ANSI output and vendor logos retain their own colors.

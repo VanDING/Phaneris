@@ -13,10 +13,8 @@
   </script>
   <style>
     html, body, #root { margin: 0; padding: 0; height: 100%; width: 100%; overflow: hidden; }
-    html, body { background: #fafafb; }
-    @media (prefers-color-scheme: dark) {
-      html, body { background: #2b292e; }
-    }
+    html, body { background: var(--background, #FFFFFF); }
+    html.dark, html.dark body { background: var(--background, #08090A); }
   </style>
 </head>
 <body>

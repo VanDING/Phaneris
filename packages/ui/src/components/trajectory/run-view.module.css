@@ -7,8 +7,8 @@
  *
  * Category colors come from run-palette.css across every Run view. Text labels and
  * numeric values carry the same information without depending on color alone.
- * The default theme's surfaces and status tints match that prototype in both
- * modes; other themes keep their semantic surfaces, ink and status tokens.
+ * Default light retains the original paper and tinted status surfaces.
+ * Default dark follows the shared charcoal surface and semantic color tokens.
  */
 
 .runView {
@@ -50,7 +50,7 @@
   container-type: inline-size;
 }
 
-:global(:root:not([data-theme])) .runView {
+:global(:root:not(.dark):not([data-theme])) .runView {
   --run-surface: #fff;
   --run-canvas: #f7f8fb;
   --run-subtle: #f3f5f9;
@@ -70,22 +70,9 @@
 }
 
 :global(:root.dark:not([data-theme])) .runView {
-  --run-surface: #1e222b;
-  --run-canvas: #171a21;
-  --run-subtle: #252a35;
-  --run-line: #353d4c;
-  --run-strong-line: #69758a;
-  --run-ink: #eef0f6;
-  --run-muted: #acb5c6;
-  --run-accent: #b194df;
-  --run-accent-bg: #342b44;
-  --run-accent-text: #d0b5f1;
-  --run-success: #8bc7a9;
-  --run-success-bg: #23392e;
-  --run-warning: #dfbb7c;
-  --run-warning-bg: #3b3223;
-  --run-danger: #eca2ac;
-  --run-danger-bg: #3c2930;
+  --run-surface: var(--card);
+  --run-canvas: var(--background);
+  --run-subtle: var(--muted);
 }
 
 /* ── shell ──────────────────────────────────────────────────────────────── */
