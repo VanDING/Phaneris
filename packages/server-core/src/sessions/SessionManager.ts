@@ -24,7 +24,7 @@ import { parseMentions } from '@phaneris/shared/mentions'
 import { prepareSessionSourceResources, type SessionSourceResources } from './source-resources'
 import { createSessionSourceActivation } from '../sources/session-source-activation'
 import { attributedRuntimeInputIds, runtimeInputAliases } from '../runtime-adapters/input-lineage'
-import { prepareDelegationRefresh } from '../resident-assistant/delegation-refresh'
+import { prepareDelegationRefresh, recoveredWorkerFiles } from '../resident-assistant/delegation-refresh'
 import { WriterLeaseBusyError } from '../runtime/writer-lease'
 import { hasAssistantStorage } from '../resident-assistant/storage-migration'
 import { copyAssignmentAttachments, assignmentAttachmentsValid } from '../resident-assistant/assignment-attachments'
@@ -154,6 +154,7 @@ import { assistantTaskCapacity } from '../resident-assistant/delegation-scheduli
 import { assertSessionDependencies } from './planning-dependencies'
 import { canonicalJson } from '@phaneris/shared/durable-runtime/identity'
 import { instructionBeforeNudge, ResidentAssistantService, type ResidentSessionPort } from '../resident-assistant/service'
+import { residentCoordinationMode } from '@phaneris/shared/agent/resident-role'
 import { rejectedDispatches } from '../resident-assistant/dispatch-feedback'
 import { runSavedAutomation } from '../resident-assistant/product-automations'
 import { productCapabilities } from '../resident-assistant/product-capabilities'
@@ -1373,7 +1374,7 @@ export class SessionManager implements ISessionManager {
    * instead of being delivered to the wrong agent.
    */
   private readonly pendingInputRequests = new Map<string, import('@phaneris/shared/protocol').PendingInputRequest>()
-  private pendingAskUserRequests: Map<string, { sessionId: string }> = new Map()
+  private pendingAskUserRequests: Map<string, { sessionId: string; inputId?: string; questions?: import('@phaneris/session-tools-core').AskUserQuestion[] }> = new Map()
   // Privileged approval binding + audit logger
   private privilegedExecutionBroker = new PrivilegedExecutionBroker(sessionLog)
   // Session-local admin remember windows (exact command hash binding)
@@ -3213,23 +3214,30 @@ export class SessionManager implements ISessionManager {
     return result
   }
 
-  private async settleInterruptedWorkerReads(sessionId: string): Promise<void> {
+  private async reconcileInterruptedWorkerTools(sessionId: string): Promise<void> {
     const managed = this.sessions.get(sessionId)
     if (!managed || managed.runtime.isProcessing) return
     await this.execution.admission(sessionId, async () => {
       const root = managed.workspace.rootPath
       if (managed.runtime.isProcessing || this.durableRuntime.queries.hasPendingReceipts(root, sessionId)) return
       const unsettled = this.durableRuntime.queries.unsettledTools(root, undefined, sessionId)
-      const reads = unsettled.map(item => item.dispatch
-        && this.durableRuntime.evidence.getRecoveryEvidence(root, item.dispatch.operationId))
-      if (!reads.length || reads.some(read => !read || read.runOperation.phase !== 'recovery_parked'
-        || read.verdict.kind !== 'reconcile_required' || read.verdict.dispatch.recoveryMode !== 'safe_replay'
-        || !['read', 'grep', 'find', 'ls'].includes(read.verdict.dispatch.toolName.toLowerCase()))) return
-      for (const read of reads) {
-        if (read?.verdict.kind !== 'reconcile_required') continue
-        this.reconcileTool({ sessionId, toolOperationId: read.verdict.dispatch.operationId,
-          actor: { type: 'system', id: 'assistant-worker-scheduler' }, decision: 'manual_abandon', evidence: [],
-          reason: 'Worker stopped with an unfinished read-only operation. Its result was not collected.' })
+      for (const item of unsettled) {
+        if (!item.dispatch) continue
+        const snapshot = this.durableRuntime.evidence.getRecoveryEvidence(root, item.dispatch.operationId)
+        if (snapshot?.runOperation.phase !== 'recovery_parked' || snapshot.verdict.kind !== 'reconcile_required') continue
+        const { toolName, operationId, recoveryMode } = snapshot.verdict.dispatch
+        const name = toolName.replace(/^mcp__session__/, '').toLowerCase()
+        const actor = { type: 'system', id: 'assistant-worker-scheduler' } as const
+        if (name === 'report_task_result') {
+          const manifest = this.residentServices.get(managed.workspace.id)?.delegation?.results.reportedOperation(sessionId, operationId)
+          if (manifest) this.reconcileTool({ sessionId, toolOperationId: operationId, actor, decision:'completed',
+            reason:'The original result operation committed its manifest.',
+            evidence:[{ source:'other', summary:'Task result revision ' + manifest.revision, observedAt:Date.now(), externalReference:operationId }],
+            result: {content:[{type:'text',text:JSON.stringify(manifest)}], structuredContent:{}, isError:false} })
+        } else if (recoveryMode === 'safe_replay' && ['read', 'grep', 'find', 'ls', 'get_session_info'].includes(name)) {
+          this.reconcileTool({ sessionId, toolOperationId: operationId, actor, decision: 'manual_abandon', evidence: [],
+            reason: 'Worker stopped with an unfinished read-only operation. Its result was not collected.' })
+        }
       }
     })
   }
@@ -3542,6 +3550,37 @@ export class SessionManager implements ISessionManager {
     }
   }
 
+  private async publishCommissionGoal(assistant: ManagedSession, goalId: string): Promise<void> {
+    const resident = this.residentService(assistant.workspace)
+    const store = resident.tasks(this.taskServiceHost(assistant)).store
+    const goal = store.commissionGoal(goalId)
+    if (!goal.ready || !goal.assessment) return
+    const id = 'commission-delivery:'+goalId+':'+goal.signature
+    if (assistant.messages.some(m => m.id===id)) { await this.flushSession(assistant.id); store.finishCommissionFollowup(id); return }
+    const lines: string[] = []
+    for (const task of goal.tasks) {
+      const verified = store.projection(task.id)?.verification
+      if (verified?.verdict!=='accepted' || !verified.result || resident.memory.isSourceSuppressed(verified.result.source)) continue
+      for (const output of verified.result.outputs.filter(o => o.role==='final' && !o.hidden)) {
+        const file = getArtifact({workspaceRootPath:assistant.workspace.rootPath},output.artifactId,output.revision)
+        if (!file.activePath) continue
+        const title = output.title.replace(/[\[\]\\\r\n]/g,' ')
+        const path = file.activePath.replaceAll('\\','/').replaceAll('<','%3C').replaceAll('>','%3E')
+        lines.push('- ['+title+'](<'+path+'>)')
+      }
+    }
+    if (lines.length) {
+      const original = assistant.messages.find(m => m.id===goal.steps[0]?.inputId)
+      const content = goal.assessment+'\n\n'+lines.join('\n')
+      const timestamp=this.monotonic()
+      assistant.messages.push({id,role:'info',infoLevel:'success',timestamp,content,projectScope:original?.projectScope})
+      this.persistSession(assistant)
+      await this.flushSession(assistant.id)
+      this.sendEvent({type:'info',sessionId:assistant.id,messageId:id,message:content,level:'success',timestamp},assistant.workspace.id)
+    }
+    store.finishCommissionFollowup(id)
+  }
+
   private async deliverResidentInbox(workspaceId: string): Promise<void> {
     if (this.shuttingDown) return
     const coordinator = this.residentServices.get(workspaceId)?.delegation
@@ -3554,6 +3593,44 @@ export class SessionManager implements ISessionManager {
         || assistant.autoRetryPending && !assistant.autoRetryPending.committed && assistant.autoRetryPending.deadlineMs > Date.now()) return
       await this.ensureMessagesLoaded(assistant)
       if (assistant.messages.some(message => message.isQueued && message.role === 'user' && !message.hidden && isDirectUserSource(message.inputSource))) return
+      const resident = this.residentService(assistant.workspace)
+      const tasks = resident.tasks(this.taskServiceHost(assistant))
+      if (coordinator) for (const step of tasks.store.commissionSteps({pending:true})) {
+        await resident.dispatchCommissionStep({ id: assistant.id, messages: () => assistant.messages,
+          projectId: () => assistant.projectId, taskChanged: id => this.broadcastAssistantTasksChanged(workspaceId,id),
+          dispatch: (request,origin) => resident.dispatch(assistant.id,assistant.messages,request,origin) }, tasks, coordinator, step)
+      }
+      for (let pending = tasks.store.nextCommissionFollowup(); pending; pending = tasks.store.nextCommissionFollowup()) {
+        const check = pending
+        if (check.goalId && check.id.startsWith('commission-delivery:')) {
+          await this.publishCommissionGoal(assistant,check.goalId)
+          tasks.store.finishCommissionFollowup(check.id)
+          continue
+        }
+        const original = assistant.messages.find(m => m.id === check.inputId && m.role==='user' && !m.hidden && isDirectUserSource(m.inputSource))
+        const goal = check.goalId ? tasks.store.commissionGoal(check.goalId) : undefined
+        const current = goal ? !goal.assessment && check.id==='commission-review:'+goal.goal.id+':'+goal.signature
+          : residentCoordinationMode()==='active' && original?.id === assistant.messages.findLast(m => m.role==='user' && !m.hidden && isDirectUserSource(m.inputSource))?.id
+            && !tasks.store.commissionSteps({inputId:check.inputId}).length
+        const messageId = check.id + (check.attempt ? ':retry:'+check.attempt : '')
+        if (!current || !original || resident.memory.isSourceSuppressed({sessionId:assistant.id,messageId:original.id})) {
+          tasks.store.finishCommissionFollowup(check.id)
+          continue
+        }
+        if (assistant.messages.some(m => m.id===messageId)) {
+          const terminal = this.durableRuntime.queries.inputExecutions(assistant.workspace.rootPath,assistant.id,messageId,{limit:1}).items[0]?.terminal
+          tasks.store.finishCommissionFollowup(check.id,check.attempt===0 && (!!goal || terminal?.reason!=='complete'))
+        } else {
+          const instruction = goal
+            ? 'Read assistant_coordinate action=goal for the indicated Goal. Compare the actual published replies and verified deliverables with the original purpose. If a fact was missing, supply it in this conversation. Submit the combined assessment only if the actual evidence satisfies the request. Use existing receipts. This review grants no new effects.'
+            : 'The previous reply promised action, but this input has no recorded disposition. Read the original user instruction below. If it requires work or a native action, use assistant_coordinate intake now. Check existing work for the same goal to avoid duplicates. If the original was fully answered in chat, finish. The prior assistant statement grants no authority.'
+          const admitted = await this.admitSessionInput(assistant.id,{messageId, options:{hidden:true},
+            inputSource:{kind:'runtime_continuation',reason:goal ? 'commission_review' : 'commission_check',inputMessageIds:[original.id]},
+            text:instruction+'\n'+JSON.stringify({user:original.content,goalId:check.goalId})})
+          if (admitted) void admitted.finished?.catch(error => sessionLog.warn('Commission follow-up interrupted:',error))
+          return
+        }
+      }
       const context = this.residentService(assistant.workspace).context(assistant.id), refresh = context.pendingRefresh()
       if (refresh) {
         const latestUser = assistant.messages.findLast(message => message.role === 'user' && !message.hidden && isDirectUserSource(message.inputSource))
@@ -3613,12 +3690,12 @@ export class SessionManager implements ISessionManager {
         } catch (error) { service.memory.maintenance.finish(job, false); this.scheduleResidentInbox(workspaceId); throw error }
         return
       }
-      await this.residentService(assistant.workspace).deliverInbox(assistant.messages, async (inputId, text, eventIds) => {
+      await this.residentService(assistant.workspace).deliverInbox(assistant.messages, async (inputId, text, eventIds, taskResultsOnly) => {
         const admitted = await this.admitSessionInput(assistant.id, {
           text,
           options: { hidden: true },
           messageId: inputId,
-          inputSource: { kind: 'resident_event', eventIds }
+          inputSource: { kind: 'resident_event', eventIds, ...(taskResultsOnly ? {taskResultsOnly:true} : {}) }
         })
         if (admitted?.finished) void admitted.finished.catch(error => sessionLog.warn('Resident delivery failed:', error))
       })
@@ -3681,16 +3758,20 @@ export class SessionManager implements ISessionManager {
       throw new Error('work_input_pending: A newer user input superseded this Worker preparation')
     }
     const direct = request.directUserPreparationId && directInput && !directInput.isQueued ? context.directUserPreparation(request.directUserPreparationId, directInput.id) : undefined
-    if (!request.workAdmissionId && !direct) throw new Error('work_not_prepared: Prepare current requirements before creating Worker input')
+    const commission = request.commissionInputId && request.taskBinding && directInput && !directInput.isQueued && directInput.id === request.commissionInputId
+      ? this.residentService(assistant.workspace).tasks(this.taskServiceHost(assistant)).store.commissionSteps({inputId: directInput.id})
+        .find(s => (s.kind === 'work' || s.kind === 'change') && s.taskId === request.taskBinding!.taskId && s.state === 'running'
+          && request.requestId === 'commission:' + s.inputId + ':' + s.position + (s.evidence ? ':' + s.evidence : '')) : undefined
+    if (!request.workAdmissionId && !direct && !commission) throw new Error('work_not_prepared: Prepare current requirements before creating Worker input')
     // A direct dispatch carries no preparation: the assignment is bounded by the
     // exact branches and sources this call named, or by the assistant's recorded
     // selection. Nothing is inherited from an invocation-time generation record.
-    const selected = scope ? scope.branchIds : direct!.branchIds
+    const selected = scope ? scope.branchIds : direct?.branchIds ?? []
     if (!request.context?.branchIds.length && selected.length > 1) throw new Error('context_task_scope_required: Select this Worker task material branches explicitly')
     const branchIds = request.context?.branchIds.length ? request.context.branchIds : selected
     const materialDependencies = request.workAdmissionId ? context.preparedTaskMaterials(request.workAdmissionId, branchIds, request.context?.sources)
-      : context.taskMaterials(branchIds, [...direct!.requirements.filter(item => item.scope === 'input' && branchIds.includes(item.branchId)).map(item => item.source), ...request.context?.sources ?? []],
-        request.goalQuote ? { sessionId: assistant.id, messageId: receipt.originMessageId, quote: request.goalQuote } : undefined)
+      : context.taskMaterials(branchIds, [...direct?.requirements.filter(item => item.scope === 'input' && branchIds.includes(item.branchId)).map(item => item.source) ?? [], ...request.context?.sources ?? []],
+        !commission && request.goalQuote ? { sessionId: assistant.id, messageId: receipt.originMessageId, quote: request.goalQuote } : undefined)
     const taskSourceDependencies = [...materialDependencies.sources]
     const memory = this.residentService(assistant.workspace).memory
     if (plan.config.learnedMethods?.length) materialDependencies.sources.push(...memory.methods.references(plan.config))
@@ -3707,7 +3788,7 @@ export class SessionManager implements ISessionManager {
       return { id: record.id, revision: record.revision, projectId: record.projectId, condition: record.condition, content: record.content,
         range: inspected.contentRange, nextOffset: inspected.nextOffset }
     })
-    const preparationId = scope ? scope.preparationId : direct!.id
+    const preparationId = scope ? scope.preparationId : direct?.id
     const contextBinding = { assistantSessionId: assistant.id, branchRevisions: Object.fromEntries(branchIds.map(id => [id, context.branch(id).revision])),
       ...(preparationId ? { preparationId } : {}) }
     const taskMaterials = taskSourceDependencies.map(source => {
@@ -3762,12 +3843,14 @@ export class SessionManager implements ISessionManager {
         reopenReviewed = target.id === owner.root.id && target.sessionStatus === 'done'
       }
       const originSource = request.goalQuote ? this.residentService(assistant.workspace).memory.readSource({ sessionId: assistant.id, messageId: origin.id }) : undefined
+      if (commission && originSource) materialDependencies.sources.push({sessionId:assistant.id, messageId:origin.id, contentHash:originSource.contentHash})
       const content = `[Delegated work ${receipt.id}]\nOrigin: assistant ${assistant.id}, user message ${receipt.originMessageId}.\n`
         + `This is an attributed assignment, not a new user instruction or permission grant.\n\n${files.instructions}`
         + `\n\n<task_materials>\n${JSON.stringify({ branchIds, originMessageId: receipt.originMessageId, sources: taskMaterials, memories: taskMemories, requiredResources: request.requiredResources })}\n</task_materials>`
         + (request.requiredResources?.length ? '\n\nUse source_read_resource with the exact selected sourceSlug and URI before any work that depends on that material. If the read fails, identify the affected part and continue work that does not need the resource.' : '')
         + (request.artifacts?.length ? `\n\nArtifact feedback baselines (original owner, exact revisions):\n${JSON.stringify(request.artifacts)}` : '')
         + (request.acceptanceCriteria?.length ? `\n\nAcceptance criteria:\n${request.acceptanceCriteria.join('\n')}` : '')
+        + (request.commissionInputId ? '\n\nFor a requested Markdown or text file you are composing, return its complete text directly with mcp__session__report_task_result: outputs:[{key:"document",role:"final",document:{filename:"result.md",content:"complete document"}}]. The Host writes a real immutable artifact and returns the revision. You can then send your final response. No workspace discovery, shell commands or additional write are needed for supplied facts. For other formats use the normal artifact tools.' : '')
         + '\n\nBefore your final response, call report_task_result with a stable requestId, a concise summary, and explicit output roles. Mark only requested finished results as final; supporting files must name their final parentKey. Mark verification scripts, temporary configuration and other process material as intermediate unless they are themselves requested results. Use outputs:[] for a text-only result. The Host validates ownership and versions; reporting does not imply user acceptance.'
       const input: Message = { id: inputMessageId, role: 'user', timestamp: this.monotonic(), content,
         projectScope: { projectId: plan.config.projectId ?? null },
@@ -3786,6 +3869,8 @@ export class SessionManager implements ISessionManager {
           attachmentMaterials: files.materials.length ? files.materials : undefined,
           artifactBaselines: request.artifacts,
           acceptanceCriteria: request.acceptanceCriteria, requestedConfig: request.config, effectiveConfig: plan.config,
+          allowedSourceSlugs: [...new Set([...plan.config.enabledSourceSlugs,
+            ...request.config.enabledSourceSlugs ?? loadWorkspaceConfig(assistant.workspace.rootPath)?.defaults?.enabledSourceSlugs ?? []])],
           configRevision: plan.configRevision, capabilityRevision: plan.capabilityRevision,
           acceptedConfigRevision: plan.configRevision, acceptedPermissionMode: plan.config.permissionMode,
           adjustments: plan.adjustments, baseMessageId: target.messages.at(-1)?.id } }
@@ -3955,6 +4040,9 @@ export class SessionManager implements ISessionManager {
         const originalSession = receipt.sessionId ? this.sessions.get(receipt.sessionId) : candidates[0]
         if (!originalSession) return {}
         const { root, target, chain, messages } = await this.workerSessionChain(managed.workspace.id, originalSession.id)
+        if (receipt.requestId.startsWith('commission:')) {
+          for (const worker of chain) await this.reconcileInterruptedWorkerTools(worker.id)
+        }
         const input = root.messages.find(message => message.inputSource?.kind === 'delegation' && message.inputSource.delegationId === receipt.id)
         if (input) {
           const latest = latestDelegationInput(messages, input.id)
@@ -3965,21 +4053,24 @@ export class SessionManager implements ISessionManager {
             const facts = this.durableRuntime.queries.events(managed.workspace.rootPath, { sessionId: target.id, operationId: attempt.operationId })
             const final = facts.findLast(fact => fact.type === 'assistant_message_committed' && fact.modelVisible && !fact.partial
               && !(fact.payload as { isIntermediate?: boolean }).isIntermediate)
-            const source = final && indexSessionMessages(facts, target.messages).get((final.payload as { messageId: string }).messageId)
-            if (source?.role === 'assistant' && source.content.trim()) {
+            const evidence = workerCompletionEvidence(facts, attempt.operationId)
+            const report = this.residentServices.get(managed.workspace.id)?.delegation?.results
+              .finalReportSource(target.id,attempt.operationId,evidence.finalReportOperationId,target.messages)
+            const source = report?.message ?? (final && indexSessionMessages(facts, target.messages).get((final.payload as { messageId: string }).messageId))
+            if (source && (report || source.role === 'assistant' && source.content.trim())) {
               const accepted = target.messages.find(message => message.id === attempt.inputMessageId)
               const dependencies = accepted?.delegationRefresh?.materialDependencies ?? accepted?.delegationInput?.materialDependencies ?? input.delegationInput?.materialDependencies
               if (dependencies) {
                 const toolIds = new Set(facts.filter(fact => fact.type === 'tool_outcome_committed').map(fact => (fact.payload as { operationId: string }).operationId))
                 this.residentService(managed.workspace).memory.registerDerivedSources([
-                  { sessionId: target.id, messageId: source.id }, { sessionId: target.id, messageId: (final!.payload as { messageId: string }).messageId },
+                  { sessionId: target.id, messageId: source.id },
+                  ...(final ? [{ sessionId: target.id, messageId: (final.payload as {messageId:string}).messageId }] : []),
                   ...target.messages.filter(message => message.role === 'tool' && message.durableOperationId && toolIds.has(message.durableOperationId)).map(message => ({ sessionId: target.id, messageId: message.id })),
                 ], dependencies)
               }
-              const evidence = workerCompletionEvidence(facts, attempt.operationId)
-              const version = assignmentDefinitionVersion(receipt, evidence.consumedInputIds)
+              const version = assignmentDefinitionVersion(receipt, attributedRuntimeInputIds(messages, evidence.consumedInputIds))
               const revisedResult = version && receipt.taskBinding && version > receipt.taskBinding.definitionVersion ? {
-                version, sessionId: target.id, runOperationId: attempt.operationId, summary: source.content,
+                version, sessionId: target.id, runOperationId: attempt.operationId, summary: report?.summary ?? source.content,
                 artifacts: await registerDelegatedDeliverables(managed.workspace, target.id, target.messages, [attempt.inputMessageId], evidence.toolOperations)
                   .catch(error => { sessionLog.warn('Unable to recover the requested output revision:', error); return [] }),
               } : undefined
@@ -4015,6 +4106,32 @@ export class SessionManager implements ISessionManager {
             if (!continuation && !admission?.deliveryObserved && page.items.length === 0 && input.inputReception?.disposition !== 'rejected') {
               return { sessionId: target.id, inputMessageId: input.id, resume: 'original' }
             }
+            const lastRun = page.items[0]
+            if (receipt.requestId.startsWith('commission:') && receipt.state !== 'pause_requested' && latest.delegationInput
+              && lastRun && lastRun.terminal?.reason !== 'complete' && !this.execution.view(target.id).blocked
+              && (!latest.delegationInput.materialDependencies || this.delegatedMaterialsValid(target, latest.delegationInput.materialDependencies))) {
+              const id = 'worker-recovery:' + lastRun.operationId
+              const facts = page.items.toReversed().flatMap(run => this.durableRuntime.queries.events(managed.workspace.rootPath, { sessionId:target.id, operationId:run.operationId }))
+              const files = await recoveredWorkerFiles(facts, messages)
+              if (files && !messages.some(m => m.id === id) && !messages.some(m => m.id.startsWith('worker-recovery:') && m.inputSource?.kind === 'runtime_continuation' && m.inputSource.inputMessageIds.includes(input.id))) {
+                const manifest = this.residentServices.get(managed.workspace.id)?.delegation?.results.get(receipt.id)
+                const reported = manifest && { revision:manifest.revision, definitionVersion:manifest.taskDefinitionVersion, summary:manifest.summary,
+                  outputs:manifest.outputs.map(o => ({key:o.key, title:o.title, revision:o.revision, path:o.sourcePath})) }
+                target.messages.push({ id, role:'user', hidden:true, timestamp:this.monotonic(), projectScope:input.projectScope,
+                  attachments:latest.attachments, skillSlugs:latest.skillSlugs, isQueued:false,
+                  inputReception:{ disposition:'saved', reason:'Original assignment resumed after verified application restart' },
+                  inputSource:{ kind:'runtime_continuation', reason:'worker_control', inputMessageIds:[input.id,latest.id].filter((value,i,a) => a.indexOf(value) === i) },
+                  delegationInput:{ ...structuredClone(latest.delegationInput), ...(files.deliverablesOnly ? {recoveryMode:'deliverables_only' as const} : {}), submittedAt:undefined, baseMessageId:target.messages.at(-1)?.id },
+                  content: 'Continue the same assignment after Host restart. Reuse completed files and report the finished result once.\n'
+                    + (files.deliverablesOnly ? 'Prior commands have already settled. Read available evidence and return a document via report_task_result. If the evidence is insufficient, report the remaining gap. Other actions are disabled.\n' : '')
+                    + latest.content + '\nVerified files already written: ' + JSON.stringify(files.files)
+                    + (files.artifacts.length ? '\nSubmitted Artifact revisions from this assignment: ' + JSON.stringify(files.artifacts) + '. Reference the applicable artifactId and expectedRevision when reporting.' : '')
+                    + (reported ? '\nExisting result manifest: ' + JSON.stringify(reported) + '. If it already satisfies the current instructions, send your final answer now. For a changed document report the new revision with expectedRevision=' + reported.revision : '') })
+                this.persistSession(target)
+                await this.flushSession(target.id)
+                return { sessionId:root.id, inputMessageId:input.id, resume:'original' }
+              }
+            }
           }
         }
         return { sessionId: root.id, inputMessageId: input?.id }
@@ -4043,7 +4160,7 @@ export class SessionManager implements ISessionManager {
         await this.flushSession(target.id)
         return { sessionId: target.id, inputMessageId: input.id }
       },
-      settleInterruptedReads: id => this.settleInterruptedWorkerReads(id),
+      settleInterruptedReads: id => this.reconcileInterruptedWorkerTools(id),
       heldSessionIds: () => {
         const roots = new Set(this.durableRuntime.queries.unsettledSessionIds(managed.workspace.rootPath))
         for (const session of this.sessions.values()) if (session.workspace.id === managed.workspace.id && session.runtime.isProcessing) roots.add(session.id)
@@ -4070,8 +4187,11 @@ export class SessionManager implements ISessionManager {
           catch (error) { throw new SessionDelegationConflict(error instanceof Error ? error.message : 'Artifact feedback baseline is unavailable') }
           if (snapshot.materialDependencies && !this.delegatedMaterialsValid(target, snapshot.materialDependencies)) throw new SessionDelegationConflict('Delegated materials changed after acceptance; review the current requirements before executing')
           const controlled = input.inputSource?.kind === 'runtime_continuation' && input.inputSource.reason === 'worker_control'
+          const isControlAcknowledgement = (message: Message) => message.role === 'user' && !message.delegationInput
+            && message.inputSource?.kind === 'runtime_continuation' && message.inputSource.reason === 'worker_control'
+            && message.inputSource.inputMessageIds.includes(rootInput.id)
           if (controlled ? messages.slice(messages.indexOf(rootInput) + 1).some(message => message.role === 'user' && isDirectUserSource(message.inputSource))
-            : target.messages.filter(message => message.id !== input.id).at(-1)?.id !== snapshot.baseMessageId) {
+            : target.messages.findLast(message => message.id !== input.id && !isControlAcknowledgement(message))?.id !== snapshot.baseMessageId) {
             throw new SessionDelegationConflict('Session history changed after acceptance; review the latest user input before continuing')
           }
           this.assertDelegationConfig(target, snapshot.effectiveConfig)
@@ -4254,6 +4374,19 @@ export class SessionManager implements ISessionManager {
     await this.residentWork(workspaceId)
     service.refreshTaskAssignments(tasks, query)
     const page = await tasks.query(query)
+    if (!query.taskId) {
+      const candidates = query.goalId ? [query.goalId] : [...new Set([
+        ...tasks.store.openCommissionGoalsWithoutTask(managed.projectId, query.limit ?? 20),
+        ...tasks.store.recentCommissions(managed.projectId).map(step => step.goalId),
+        ...page.items.map(t => t.goal.id),
+      ])]
+      const goals = candidates.filter(id => tasks.store.commissionSteps({goalId:id}).length)
+      page.goals = goals.map(id => {
+        const result = tasks.store.commissionGoal(id)
+        return { id, title: result.goal.title, ready: result.ready, assessment: result.assessment,
+          outstanding: result.outstanding.map(step => ({ ...step, evidence: step.evidence?.slice(0, 500) })) }
+      })
+    }
     for (const task of page.items) {
       if (task.stage !== 'running') continue
       const attempt = task.assignments.at(-1)
@@ -4485,6 +4618,12 @@ export class SessionManager implements ISessionManager {
       const branchIds = Object.keys(snapshot.contextBinding?.branchRevisions ?? {})
       const invocation = snapshot.contextBinding?.preparationId ? ownerContext.workPreparation(snapshot.contextBinding.preparationId) : undefined
       const currentMaterials = ownerContext.taskMaterials(branchIds, [], grant)
+      const resident = this.residentService(assistant.workspace)
+      const revisionTask = receipt.requestId.startsWith('commission:') && receipt.taskBinding && command.action==='message'
+        && command.commandId.startsWith('task-revision:') ? resident.tasks(this.taskServiceHost(assistant)) : undefined
+      const dependencies = revisionTask?.store.projection(receipt.taskBinding!.taskId)?.task.dependsOn
+      const verified = dependencies?.length ? resident.prerequisiteMaterials(revisionTask!,dependencies) : undefined
+      if (dependencies?.length && !verified) throw new Error('Wait for the current prerequisite revisions before applying the Worker change.')
       currentMaterials.sources.push(...ownerContext.taskMaterials([], invocation?.requirements.filter(requirement => requirement.scope === 'input').map(requirement => requirement.source) ?? []).sources)
       const revisionSources = currentMaterials.sources.map(reference => {
         const source = memory.readSource({ ...reference, expectedContentHash: reference.contentHash })
@@ -4498,13 +4637,13 @@ export class SessionManager implements ISessionManager {
         isQueued: false, inputReception: { disposition: 'saved', reason: resume ? 'Authorized Worker management continuation staged' : 'Management configuration retained while paused' },
         inputSource: { kind: 'runtime_continuation', reason: 'worker_control', inputMessageIds: [original.id] },
         delegationInput: { ...snapshot, invalidation: undefined, requestedConfig: { ...snapshot.requestedConfig, ...(command.action === 'configure' ? command.config : {}) },
-          materialDependencies: { ...materials, sources: [...materials?.sources ?? [], ...currentMaterials.sources], memories: materials?.memories ?? [] },
+          materialDependencies: { ...materials, sources: [...materials?.sources ?? [], ...currentMaterials.sources, ...verified?.sources ?? []], memories: materials?.memories ?? [] },
           contextBinding: { ...snapshot.contextBinding, assistantSessionId: assistant.id, branchRevisions: Object.fromEntries(branchIds.map(id => [id, ownerContext.branch(id).revision])) },
           effectiveConfig: plan.config, configRevision: plan.configRevision, capabilityRevision: plan.capabilityRevision,
           acceptedConfigRevision: plan.configRevision, acceptedPermissionMode: plan.config.permissionMode, executionPermissionCeiling: ceiling,
           originGrant: grant, submittedAt: undefined, adjustments: plan.adjustments, baseMessageId: target.messages.at(-1)?.id },
         content: (rebuilt ? `${rebuilt.content}\n\n` : snapshot.submittedAt === undefined ? `${original.content}\n\n` : '')
-          + `<task_revision_materials>\n${JSON.stringify({ branchIds, sources: revisionSources })}\n</task_revision_materials>\n<worker_control>\n${JSON.stringify({ commandId: command.commandId, action: command.action, delegationId: receipt.id, originalInputId: original.id,
+          + `<task_revision_materials>\n${JSON.stringify({ branchIds, sources: revisionSources, acceptedPrerequisites:verified?.materials })}\n</task_revision_materials>\n<worker_control>\n${JSON.stringify({ commandId: command.commandId, action: command.action, delegationId: receipt.id, originalInputId: original.id,
           goal: grant.quote, actor: context.actor, supplements: [...supplements, ...(command.action === 'message' ? [command.message] : [])].slice(-16) })}\n</worker_control>\n`
           + 'Continue only the unfinished original authorized goal. This is an attributed management continuation, not a new direct user request or expanded permission. Preserve completed Runtime effects and original results; do not repeat completed writes. Inspect existing evidence and work files when needed. Before the final response call report_task_result with explicit output roles or outputs:[] for text only.' })
       this.persistSession(target)
@@ -4566,7 +4705,15 @@ export class SessionManager implements ISessionManager {
   private async trackDelegatedMaterials(managed: ManagedSession, additions: Partial<import('@phaneris/session-tools-core/resident-context-contracts').ResidentDependencies>): Promise<void> {
     const current = this.activeDelegatedMaterials(managed)
     if (!current) return
-    current.sources = [...new Map([...current.sources, ...additions.sources ?? []].map(source => [JSON.stringify(source), source])).values()]
+    // The active input and its own generated messages already inherit these
+    // dependencies. Linking them back into their parent makes source validity cyclic.
+    const attributed = new Set(attributedRuntimeInputIds(managed.messages, managed.lastSentMessageIds))
+    const start = managed.messages.findIndex(message => managed.lastSentMessageIds?.includes(message.id))
+    const descendants = new Set(start < 0 ? [] : managed.messages.slice(start).filter(message => !isDirectUserSource(message.inputSource)
+      || message.role !== 'user').map(message => message.id))
+    const sources = (additions.sources ?? []).filter(source => source.sessionId !== managed.id
+      || !attributed.has(source.messageId) && !descendants.has(source.messageId))
+    current.sources = [...new Map([...current.sources, ...sources].map(source => [JSON.stringify(source), source])).values()]
     current.memories = [...new Map([...current.memories, ...additions.memories ?? []].map(source => [canonicalJson(source), source])).values()]
     current.knowledge = [...new Map([...current.knowledge ?? [], ...additions.knowledge ?? []].map(source => [canonicalJson(source), source])).values()]
     this.persistSession(managed); await this.flushSession(managed.id)
@@ -6013,6 +6160,7 @@ export class SessionManager implements ISessionManager {
           return this.residentService(managed.workspace).dispatch(managed.id, managed.messages, request, originMessageId)
         },
         taskChanged: taskId => this.broadcastAssistantTasksChanged(managed.workspace.id, taskId),
+        publishGoal: (goalId: string) => this.publishCommissionGoal(managed,goalId),
         memoryChanged: result => this.eventSink?.(RPC_CHANNELS.assistantMemory.CHANGED, { to: 'workspace', workspaceId: managed.workspace.id }, { workspaceId: managed.workspace.id, id: result.record.id, version: result.version }),
       } : undefined
       const projectMemoryContext = (): import('../resident-assistant/project-memory').ProjectMemoryContext => {
@@ -6036,6 +6184,10 @@ export class SessionManager implements ISessionManager {
         assertTool: async request => {
           this.assertWorkerManagementBoundary(managed)
           const name = request.toolName.replace(/^mcp__session__/, '')
+          if (this.activeDelegationInput(managed)?.recoveryMode === 'deliverables_only'
+            && !['read','ls','grep','find','get_session_info','artifact_status','report_task_result'].includes(name.toLowerCase())) {
+            throw new Error('Recovery permits reading existing evidence and returning assignment documents. Other operations require a new instruction.')
+          }
           const slug = ['source_read_resource', 'source_get_prompt'].includes(name) && typeof request.args.sourceSlug === 'string'
             ? request.args.sourceSlug : request.toolName.match(/^mcp__([a-z0-9-]+)__/i)?.[1]
           if (slug && slug !== 'session') await this.trackDelegatedMaterials(managed, { knowledge: [{ sourceSlug: slug, version: knowledgeSourceVersion(managed.workspace.rootPath, slug) }] })
@@ -6605,7 +6757,16 @@ initialSources: {
       }
       backend.onAskUserRequest = (requestId: string, questions: import('@phaneris/session-tools-core').AskUserQuestion[]) => {
         sessionLog.info(`Ask-user request for session ${managed.id}: ${requestId} (${questions.length} question(s))`)
-        this.pendingAskUserRequests.set(requestId, { sessionId: managed.id })
+        const origin = managed.sessionKind === 'resident_assistant' && managed.messages.find(m =>
+          managed.lastSentMessageIds?.includes(m.id) && m.role === 'user' && !m.hidden && hasDirectUserAuthority(m.inputSource))
+        if (origin && residentCoordinationMode() === 'active') {
+          const store = this.residentService(managed.workspace).tasks(this.taskServiceHost(managed)).store
+          const purpose = questions.map(q => q.question).join('\n').slice(0,2000)
+          if (!store.commissionSteps({inputId:origin.id}).length) store.acceptCommission(origin.id, origin.projectScope?.projectId ?? undefined,
+            { action:'intake', goal:origin.content.trim().slice(0, 200), items:[{kind:'clarify',purpose}] })
+          else store.recordWorkQuestion(origin.id,purpose)
+        }
+        this.pendingAskUserRequests.set(requestId, { sessionId: managed.id, inputId: origin ? origin.id : undefined, questions })
         this.residentServices.get(managed.workspace.id)?.delegation?.decision(managed.id, requestId, 'ask_user')
         this.sendEvent({
           type: 'ask_user_request',
@@ -6868,7 +7029,7 @@ initialSources: {
       // Wire up session self-management and Artifact tools.
       mergeSessionScopedToolCallbacks(managed.id, {
         terminalReadFn: (maxChars?: number) => this.terminalReader?.(managed.workspace.id, maxChars) ?? null,
-        reportTaskResultFn: async command => {
+        reportTaskResultFn: async (command, toolOperationId) => {
           const owner = managed.handoffRootSessionId ? this.sessions.get(managed.handoffRootSessionId) : managed
           const coordinator = this.residentServices.get(managed.workspace.id)?.delegation
           if (!owner || managed.sessionKind === 'resident_assistant' || !coordinator || !managed.runtime.activeDurableRunOperationId)
@@ -6879,11 +7040,12 @@ initialSources: {
           const receipt = input && coordinator.receiptForInput(owner.id, input.id)
           if (!receipt || !input?.delegationInput) throw new Error('No delegated input owns this execution')
           const manifest = coordinator.results.declare(receipt, { inputMessageId: input.id, sessionId: managed.id,
-            ownerSessionId: owner.id, runOperationId: managed.runtime.activeDurableRunOperationId,
-            taskDefinitionVersion: assignmentDefinitionVersion(receipt, managed.lastSentMessageIds ?? []),
+            ownerSessionId: owner.id, runOperationId: managed.runtime.activeDurableRunOperationId, toolOperationId,
+            taskDefinitionVersion: assignmentDefinitionVersion(receipt, inputs),
             workingDirectory: (this.activeDelegationInput(managed) ?? input.delegationInput).effectiveConfig.workingDirectory }, command)
           this.broadcastArtifactsChanged(managed.workspace.id)
-          return manifest
+          return { ...manifest, finishAssignmentTurn: Boolean(toolOperationId && receipt.requestId.startsWith('commission:')
+            && manifest.runOperationId===managed.runtime.activeDurableRunOperationId && manifest.outputs.some(output => output.role==='final')) }
         },
         artifactStatusFn: async (artifactId?: string) => {
           if (artifactId) {
@@ -7142,8 +7304,9 @@ initialSources: {
           source: () => ({ runOperationId: managed.runtime.activeDurableRunOperationId }),
           log: (message: string) => sessionLog.info(message),
         }),
-        ...(assistantPort ? { ...this.residentService(managed.workspace).tools(assistantPort),
-          ...productCapabilities(this.rpcServer, managed.workspace, managed.id, assistantPort.projectId, slug => managed.mcpPool?.isConnected(slug) ?? false,
+        ...(assistantPort ? (() => {
+          const resident = this.residentService(managed.workspace)
+          const product = productCapabilities(this.rpcServer, managed.workspace, managed.id, assistantPort.projectId, slug => managed.mcpPool?.isConnected(slug) ?? false,
             async id => {
               const input = assistantPort.input()
               if (!input || input.role !== 'user' || input.hidden || !hasDirectUserAuthority(input.inputSource) || input.isQueued
@@ -7152,7 +7315,10 @@ initialSources: {
               if (!system) throw new Error('Workspace scheduler is unavailable')
               return runSavedAutomation(managed.workspace.rootPath, managed.id, instructionBeforeNudge(managed.messages, input).id, id, (event, matcher) =>
                 system.runManual(event, matcher, prompts => this.runPromptAutomations(managed.workspace.id, managed.workspace.rootPath, prompts, true)))
-            }) } : {}),
+            })
+          return { ...resident.tools(assistantPort, product.reconcileProduct), ...product, configureProduct: (id: string,value: unknown) =>
+            resident.applyNative(assistantPort,id,value,() => product.configureProduct(id,value)) }
+        })() : {}),
         readSessionMessagesFn: async (sessionId, query) => {
           const target = this.sessions.get(sessionId ?? managed.id)
           if (!target || target.workspace.id !== managed.workspace.id) throw new Error('Session history is not available in this workspace.')
@@ -7375,6 +7541,25 @@ initialSources: {
             && this.execution.view(managed.id).isProcessing && !this.execution.view(managed.id).stopRequested }
         },
         isConnected: slug => managed.mcpPool?.isConnected(slug) ?? false,
+        prepareActivation: slug => {
+          const snapshot = this.activeDelegationInput(managed)
+          if (!snapshot || snapshot.effectiveConfig.enabledSourceSlugs.includes(slug)) return
+          if (!(snapshot.allowedSourceSlugs ?? snapshot.requestedConfig.enabledSourceSlugs ?? []).includes(slug))
+            throw new Error('This source is outside the current assignment. Request a configuration change on the original Task.')
+          const issue = this.delegatedExecutionIssue(managed)
+          if (issue) throw new Error(issue.detail)
+          const previous = snapshot.configRevision
+          const plan = this.residentService(managed.workspace).resolve({ ...snapshot.effectiveConfig,
+            enabledSourceSlugs: [...snapshot.effectiveConfig.enabledSourceSlugs,slug] }, snapshot.effectiveConfig)
+          return async () => {
+            if (snapshot !== this.activeDelegationInput(managed) || snapshot.configRevision !== previous) throw new Error('Assignment changed during source activation')
+            this.assertDelegationConfig(managed,plan.config)
+            const prior = { effectiveConfig: snapshot.effectiveConfig, configRevision: snapshot.configRevision, capabilityRevision: snapshot.capabilityRevision }
+            Object.assign(snapshot,{ effectiveConfig: plan.config, configRevision: plan.configRevision, capabilityRevision: plan.capabilityRevision })
+            try { this.persistSession(managed); await this.flushSession(managed.id) }
+            catch (error) { Object.assign(snapshot,prior); throw error }
+          }
+        },
         applied: snapshot => { managed.sourceRuntime = snapshot; managed.sourceRuntimeAppliedTo = managed.runtime.agent ?? undefined },
         invalidate: () => { managed.sourceRuntime = undefined; managed.sourceRuntimeAppliedTo = undefined },
         changed: () => {
@@ -8698,6 +8883,55 @@ initialSources: {
     await turn.finished
   }
 
+  /** A bare resume in the owning Worker is a user management command. Substantive
+   * follow-ups remain ordinary direct inputs and cannot acquire the old Task. */
+  private async continueWorkerInput(managed: ManagedSession, text: string, messageId: string): Promise<boolean> {
+    await this.ensureMessagesLoaded(managed)
+    const root = managed.handoffRootSessionId ? this.sessions.get(managed.handoffRootSessionId) : managed
+    if (!root) return false
+    if (root !== managed) await this.ensureMessagesLoaded(root)
+    const messages = root === managed ? root.messages : [...root.messages,...managed.messages]
+    const original = messages.findLast(m => m.role === 'user' && (m.inputSource?.kind === 'delegation' || isDirectUserSource(m.inputSource)))
+    if (original?.inputSource?.kind !== 'delegation') return false
+    const work = await this.residentWork(managed.workspace.id)
+    const receipt = work.receiptForInput(root.id,original.id)
+    if (!receipt?.taskBinding) return false
+    const existing = managed.messages.find(m => m.id === messageId)
+    if (existing) {
+      if (existing.content !== text || existing.inputSource?.kind !== 'runtime_continuation' || !existing.inputSource.inputMessageIds.includes(original.id)) throw new Error('Input identity conflict')
+      return true
+    }
+    const commandId = 'user-resume:' + messageId
+    const assistant = this.sessions.get(original.inputSource.assistantSessionId)
+    if (!assistant || assistant.workspace.id !== managed.workspace.id) throw new Error('Original Assistant is unavailable')
+    let command = work.controls.get(commandId)
+    if (!command) {
+      const tasks = this.residentService(managed.workspace).tasks(this.taskServiceHost(assistant))
+      const task = tasks.store.projection(receipt.taskBinding.taskId)
+      if (!task || task.control?.action === 'terminate' || ['accepted','cancelled'].includes(task.stage)
+        || ['cancelled','cancel_requested'].includes(receipt.state)) throw new Error('This Task has already been closed')
+      if (task.assignments.at(-1)?.id !== receipt.taskBinding.assignmentId) throw new Error('A newer assignment owns this Task')
+      if (task.control?.action === 'pause') {
+        const resumed = await this.controlAssistantTasks(managed.workspace.id, { requestId:commandId, taskIds:[task.task.id], action:'resume' })
+        const failure = resumed.receipts.flatMap(r => r.assignments ?? []).find(a => a.error)
+        if (failure) throw new Error(failure.error)
+      } else if (['failed','needs_attention','paused'].includes(receipt.state)) {
+        const result = await work.controls.control({ id: receipt.id, expectedSeq: receipt.seq, commandId,
+          action: receipt.state === 'paused' ? 'resume' : 'retry' }, 'user')
+        command = result.command
+      }
+    }
+    if (command?.phase === 'rejected') throw new Error(command.error ?? 'Worker continuation was rejected')
+    const acknowledgement: Message = { id:messageId, role:'user', timestamp:this.monotonic(), content:text,
+      inputSource:{kind:'runtime_continuation',reason:'worker_control',inputMessageIds:[original.id]},
+      inputReception:{disposition:'saved', reason:'User Worker control ' + commandId} }
+    if (!managed.messages.some(m => m.id === messageId)) managed.messages.push(acknowledgement)
+    this.persistSession(managed)
+    await this.flushSession(managed.id)
+    this.sendEvent({type:'user_message',sessionId:managed.id,message:acknowledgement,status:'accepted',receptionOnly:true}, managed.workspace.id)
+    return true
+  }
+
   private async runInputSubmission(sessionId: string, input: SessionInputIntent, origin: InputOrigin, onAck: (messageId: string, ownerSessionId?: string) => void): Promise<void> {
     const { text: message, attachments, storedAttachments, options } = input
     const clientInputId = origin.kind === 'direct_user' ? input.clientInputId ?? options?.clientInputId : undefined
@@ -8716,6 +8950,11 @@ initialSources: {
     const inputSource = existingMessageId ? this.sessions.get(sessionId)?.messages.find(message => message.id === existingMessageId)?.inputSource : attributedSource
     let receipted = false
     const managed = this.sessions.get(sessionId)
+    if (managed && !managed.sessionKind && origin.kind === 'direct_user' && !existingMessageId && !options?.hidden
+      && !attachments?.length && !storedAttachments?.length && !options?.skillSlugs?.length && /^(?:继续(?:本任务)?|continue(?: this task)?|resume(?: this task)?)[.!。！]?$/iu.test(message.trim())) {
+      const messageId = admissionMessageId || randomUUID()
+      if (await this.continueWorkerInput(managed,message,messageId)) { onAck(messageId,sessionId); return }
+    }
     const releaseForeground = this.claimResidentForeground(sessionId)
     let admitted: Awaited<ReturnType<SessionManager['admitSessionInput']>>
     try {
@@ -8994,6 +9233,16 @@ initialSources: {
         userMessage.isQueued = true
         const payload = { message, attachments, storedAttachments, options, messageId: userMessage.id, optimisticMessageId: options?.optimisticMessageId } as QueuedSessionInput
         this.execution.enqueue(managed.id, payload)
+        if (managed.sessionKind==='resident_assistant' && residentCoordinationMode()==='active' && !userMessage.hidden
+          && isDirectUserSource(userMessage.inputSource) && managed.lastSentMessageIds?.length===1) {
+          const owner=managed.messages.find(item => item.id===managed.lastSentMessageIds![0])
+          const inbox=this.residentServices.get(managed.workspace.id)?.delegation
+          if (owner?.inputSource?.kind==='resident_event' && inbox?.yieldResultNotice(owner.inputSource.eventIds,owner.id,
+            this.execution.view(managed.id).activeRunOperationId,userMessage.id)) {
+            this.execution.requestStop(managed.id,AbortReason.Redirect)
+            managed.preTurnDecisionAbort?.abort()
+          }
+        }
         // Only claim interruption when a steer attempt actually aborted the
         // in-flight turn. In 'queue' mode the current turn runs to natural
         // completion, so the replayed turn must NOT inject the "previous response
@@ -10438,10 +10687,19 @@ initialSources: {
 
     const cancelled = response.cancelled === true
     sessionLog.info(`Ask-user response for ${requestId}: cancelled=${cancelled}, answers=${response.answers?.length ?? 0}`)
-    return managed.runtime.agent.respondToAskUser(requestId, {
+    const accepted = managed.runtime.agent.respondToAskUser(requestId, {
       answers: response.answers ?? [],
       ...(cancelled ? { cancelled: true } : {}),
     })
+    if (accepted && !cancelled && pending.inputId && managed.lastSentMessageIds?.includes(pending.inputId)) {
+      const text = response.answers.flatMap(answer => {
+        const question = pending.questions?.find(q => q.id === answer.id)
+        const value = [...answer.selected,answer.custom].filter(Boolean).join(', ')
+        return question && value ? [question.question + ' — ' + value] : []
+      }).join('\n')
+      if (text) this.residentService(managed.workspace).tasks(this.taskServiceHost(managed)).store.recordClarification(pending.inputId,requestId,text)
+    }
+    return accepted
   }
 
   /**

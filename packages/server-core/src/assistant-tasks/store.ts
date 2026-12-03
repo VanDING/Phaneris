@@ -6,7 +6,7 @@ import { canonicalJson } from '@phaneris/shared/durable-runtime/identity'
 import type {
   DelegationTaskAmend, AssignmentResultView, AssignmentView, ChangeView, DelegationTaskCreate, GoalView, ReadyView, RequirementInput, RequirementView,
   TaskControlAction, DelegationTaskControl, TaskControlResult, TaskPageView, TaskProjectionView, DelegationTaskQuery, TaskRecordView,
-  DelegationTaskVerify, VerificationView,
+  DelegationTaskVerify, VerificationView, CommissionIntake, CommissionItem, CommissionDisposition,
 } from '@phaneris/session-tools-core/task-delegation-contracts'
 import { countStages, projectTask } from './stage'
 import type { ApprovalInput, ApprovalRecord, MandateInput, MandateRecord } from './authority'
@@ -22,7 +22,7 @@ export interface TaskLearningEvent {
   definitionVersion: number
   kind: 'correction' | 'review'
 }
-const SCHEMA_VERSION = 5
+const SCHEMA_VERSION = 7
 
 /**
  * The single writer of delegation definitions in a workspace.
@@ -99,6 +99,300 @@ export class AssistantTaskStore {
       ALTER TABLE learning_events ADD COLUMN failures INTEGER NOT NULL DEFAULT 0;
       PRAGMA user_version=5;
       COMMIT;`)
+    if (current < 6) this.db.exec(`BEGIN IMMEDIATE;
+      CREATE TABLE commission_inputs(input_id TEXT PRIMARY KEY, project_id TEXT, plan TEXT NOT NULL);
+      CREATE INDEX commission_project ON commission_inputs(project_id);
+      CREATE TABLE commission_steps(input_id TEXT NOT NULL, position INTEGER NOT NULL, goal_id TEXT NOT NULL, task_id TEXT,
+        state TEXT NOT NULL, evidence TEXT, PRIMARY KEY(input_id, position));
+      CREATE INDEX commission_goal ON commission_steps(goal_id);
+      CREATE INDEX commission_dispatch ON commission_steps(state,task_id);
+      CREATE INDEX commission_task ON commission_steps(task_id);
+      CREATE TABLE commission_answers(input_id TEXT NOT NULL, request_id TEXT PRIMARY KEY, body TEXT NOT NULL);
+      CREATE INDEX commission_answers_input ON commission_answers(input_id);
+      CREATE TABLE commission_assessments(goal_id TEXT PRIMARY KEY, signature TEXT NOT NULL, assessment TEXT NOT NULL);
+      PRAGMA user_version=6;
+      COMMIT;`)
+    if (current < 7) this.db.exec(`BEGIN IMMEDIATE;
+      CREATE TABLE commission_followups(id TEXT PRIMARY KEY, input_id TEXT NOT NULL, goal_id TEXT, pending INTEGER NOT NULL, attempt INTEGER NOT NULL);
+      CREATE INDEX commission_followups_pending ON commission_followups(pending) WHERE pending=1;
+      PRAGMA user_version=7;
+      COMMIT;`)
+  }
+
+  queueCommissionFollowup(inputId: string, goal?: {id: string; signature: string}): void {
+    const id = goal ? 'commission-review:' + goal.id + ':' + goal.signature : 'commission-check:' + inputId
+    this.db.prepare('INSERT OR IGNORE INTO commission_followups VALUES(?,?,?,1,0)').run(id,inputId,goal?.id ?? null)
+  }
+
+  nextCommissionFollowup() {
+    return this.db.prepare('SELECT id,input_id AS inputId,goal_id AS goalId,attempt FROM commission_followups WHERE pending=1 ORDER BY rowid LIMIT 1').get() as
+      {id:string; inputId:string; goalId:string|null; attempt:number} | undefined
+  }
+
+  finishCommissionFollowup(id: string, retry = false): void {
+    this.db.prepare('UPDATE commission_followups SET pending=?,attempt=attempt+1 WHERE id=? AND pending=1').run(retry ? 1 : 0,id)
+  }
+
+  recordWorkQuestion(inputId: string, purpose: string): void {
+    this.transaction(() => {
+      const steps=this.commissionSteps({inputId})
+      if (steps.some(s => s.kind==='clarify')) return
+      const work=steps.filter(s => s.item.kind==='work')
+      if (work.length!==1 || steps.some(s => !['work','reply'].includes(s.kind))) throw new Error('Name the specific work waiting for this decision.')
+      const target=work[0]!
+      const item:CommissionItem={kind:'clarify',purpose,forWork:[target.purpose]}
+      this.db.prepare("UPDATE commission_inputs SET plan=json_insert(plan,'$.items[#]',json(?)) WHERE input_id=?").run(JSON.stringify(item),inputId)
+      this.db.prepare("INSERT INTO commission_steps VALUES(?,?,?,NULL,'pending',NULL)").run(inputId,steps.length,target.goalId)
+      if (target.state==='pending') this.moveCommissionStep(target,'awaiting_answer')
+    })
+  }
+
+  recordClarification(inputId: string, requestId: string, answer: string, sourceMessageId = requestId): void {
+    this.transaction(() => {
+      if (!this.db.prepare('INSERT OR IGNORE INTO commission_answers VALUES(?,?,?)').run(inputId, requestId, answer).changes) return
+      const steps = this.commissionSteps({inputId})
+      const waiting = steps.find(s => s.kind === 'clarify' && s.state === 'pending')
+      if (!waiting || waiting.item.kind!=='clarify') return
+      this.moveCommissionStep(waiting, 'done', requestId)
+      let position=steps.length
+      for (const step of steps) {
+        const alreadyStarted = step.kind==='work' && ['running','recorded'].includes(step.state) && waiting.item.forWork?.includes(step.purpose)
+        if ((!alreadyStarted && step.state !== 'awaiting_answer') || !step.taskId) continue
+        this.amend({ requestId: 'answer:' + requestId + ':' + step.position, taskId: step.taskId,
+          requirements: [{ scope:'task', statement:answer, sourceMessageId, quote:answer }] }, sourceMessageId)
+        if (alreadyStarted) {
+          const item:CommissionItem={kind:'change',taskId:step.taskId,instructions:answer}
+          this.db.prepare("UPDATE commission_inputs SET plan=json_insert(plan,'$.items[#]',json(?)) WHERE input_id=?").run(JSON.stringify(item),inputId)
+          this.db.prepare("INSERT INTO commission_steps VALUES(?,?,?,?,'pending',NULL)").run(inputId,position++,step.goalId,step.taskId)
+        } else this.moveCommissionStep(step, 'pending')
+      }
+    })
+  }
+
+  clarifications(inputId: string): Array<{ request_id: string; body: string }> {
+    return this.db.prepare('SELECT request_id,body FROM commission_answers WHERE input_id=? ORDER BY rowid').all(inputId) as Array<{ request_id: string; body: string }>
+  }
+
+  recoverNativeClaims(): void {
+    this.db.prepare(`UPDATE commission_steps SET state='unknown', evidence='No receipt was committed before the Host stopped'
+      WHERE state='running' AND task_id IS NULL`).run()
+  }
+
+  /** Native effects and dialogs can remain open without a Task in the board's task page. */
+  openCommissionGoalsWithoutTask(projectId: string | undefined, limit: number): string[] {
+    const rows = this.db.prepare(`SELECT s.goal_id AS id FROM commission_steps s
+      JOIN commission_inputs i ON i.input_id=s.input_id
+      WHERE s.task_id IS NULL AND s.state IN ('pending','running','recorded','unknown','blocked','awaiting_answer')
+      AND i.project_id IS ? GROUP BY s.goal_id
+      ORDER BY MAX(CASE WHEN s.state IN ('unknown','blocked') THEN 1 ELSE 0 END) DESC, MAX(s.rowid) DESC LIMIT ?`)
+      .all(projectId ?? null,limit) as Array<{id:string}>
+    return rows.map(row => row.id)
+  }
+
+  recentCommissions(projectId: string | undefined, limit = 4): CommissionDisposition[] {
+    const rows = this.db.prepare('SELECT input_id FROM commission_inputs WHERE project_id IS ? ORDER BY rowid DESC LIMIT ?').all(projectId ?? null,limit) as Array<{input_id:string}>
+    return rows.flatMap(row => this.commissionSteps({inputId:row.input_id}).map(({item: _item,...step}) => ({
+      ...step, purpose: step.purpose.slice(0,240), evidence: step.evidence?.slice(0,240) })))
+  }
+
+  assertGoalScope(goalId: string, projectId: string | undefined, ownsLegacyInput: (id: string) => boolean): void {
+    const bound = this.db.prepare(`SELECT i.project_id FROM commission_steps s JOIN commission_inputs i ON i.input_id=s.input_id
+      WHERE s.goal_id=? LIMIT 1`).get(goalId) as { project_id: string | null } | undefined
+    if (bound && bound.project_id === (projectId ?? null)) return
+    if (!bound) {
+      const origins = this.db.prepare(`SELECT json_extract(c.body,'$.inputMessageId') AS id FROM tasks t
+        JOIN changes c ON c.rowid=(SELECT MIN(rowid) FROM changes WHERE task_id=t.id) WHERE t.goal_id=?`).all(goalId) as { id: string }[]
+      if (origins.length && origins.every(row => ownsLegacyInput(row.id))) return
+    }
+    throw new Error('Goal is unavailable in the current project')
+  }
+
+  /** Freeze all semantic decisions and their dispatch intents in the same transaction. */
+  acceptCommission(inputId: string, projectId: string | undefined, plan: CommissionIntake, ownsLegacyInput: (id: string) => boolean = () => false, instructionAt?: number) {
+    return this.transaction(() => {
+      const prior = this.db.prepare('SELECT plan, project_id FROM commission_inputs WHERE input_id=?').get(inputId) as { plan: string; project_id: string | null } | undefined
+      const frozen = prior ? this.commissionSteps({ inputId }) : []
+      let additions = plan.items
+      if (prior) {
+        if (prior.project_id !== (projectId ?? null)) throw new Error('Input belongs to another project')
+        const admitted = new Set(frozen.map(step => canonicalJson(step.item)))
+        additions = plan.items.filter(item => !admitted.has(canonicalJson(item)))
+        if (!additions.length) return frozen
+        const lastAnswer = frozen.findLast(step => step.kind === 'clarify' && step.state === 'done')
+        if (!lastAnswer || !this.db.prepare('SELECT request_id FROM commission_answers WHERE request_id=? AND input_id=?').get(lastAnswer.evidence ?? '', inputId)
+          || frozen.some(step => step.kind === 'work' && additions.some(item => item.kind === 'work' && item.title === step.purpose))) {
+          throw new Error('The original disposition was recorded. Use its receipts. A later user instruction can change the work.')
+        }
+        const saved = JSON.parse(prior.plan) as CommissionIntake
+        if (saved.items.length + additions.length > 32) throw new Error('Too many items for this input')
+        this.db.prepare('UPDATE commission_inputs SET plan=? WHERE input_id=?').run(JSON.stringify({ ...saved, items: [...saved.items, ...additions] }), inputId)
+        this.db.prepare("UPDATE commission_steps SET evidence=? WHERE input_id=? AND position=?").run('applied:' + lastAnswer.evidence, inputId, lastAnswer.position)
+      } else {
+        this.db.prepare('INSERT INTO commission_inputs VALUES(?,?,?)').run(inputId, projectId ?? null, JSON.stringify(plan))
+      }
+      const citedGoals = new Set(plan.items.flatMap(item => 'taskId' in item ? [this.assertProjection(item.taskId).goal.id] : []))
+      if (plan.goalId) citedGoals.add(plan.goalId)
+      for (const id of citedGoals) this.assertGoalScope(id, projectId, ownsLegacyInput)
+      let goalId = plan.goalId ?? frozen[0]?.goalId ?? (citedGoals.size === 1 ? [...citedGoals][0] : undefined)
+      if (!goalId && additions.some(item => !('taskId' in item))) {
+        goalId = 'goal-' + randomUUID()
+        const now = Date.now()
+        const goal: GoalView = { id: goalId, title: plan.goal, successCriteria: [plan.goal], createdAt: now, updatedAt: now }
+        this.db.prepare('INSERT INTO goals VALUES(?,?)').run(goalId, JSON.stringify(goal))
+      }
+      const titles = new Map(frozen.flatMap(step => step.item.kind === 'work' && step.taskId ? [[step.item.title, step.taskId] as const] : []))
+      const answers = this.clarifications(inputId)
+      const uniqueEffects = new Set<string>()
+      for (const item of [...frozen.map(step => step.item), ...additions]) {
+        const key = item.kind === 'native' ? canonicalJson([item.kind, item.capability, item.value])
+          : item.kind === 'change' || item.kind === 'control' ? canonicalJson([item.kind, item.taskId]) : undefined
+        if (!key) continue
+        if (uniqueEffects.has(key)) throw new Error('Combine repeated changes to the same target in one disposition.')
+        uniqueEffects.add(key)
+      }
+      const single = plan.items.filter(item => item.kind === 'work').length === 1
+      const clarifications = additions.filter(item => item.kind === 'clarify')
+      if (clarifications.length > 1) throw new Error('Group outstanding business decisions into one clarification dialog and list the affected work titles.')
+      const clarify = clarifications[0]
+      if (clarify?.forWork?.some(title => !additions.some(item => item.kind === 'work' && item.title === title))) throw new Error('Unknown work title for clarification')
+      const workItems = additions.filter(item => item.kind === 'work')
+      if (clarify && !clarify.blockAllBecause && workItems.length > 1 && workItems.every(item => clarify.forWork?.includes(item.title)))
+        throw new Error('This disposition would stop every independent deliverable. If the user supplied a fallback for missing information, proceed with eligible work. If every deliverable genuinely requires this decision, retain the clarification and explain why in blockAllBecause.')
+      for (const [index, item] of additions.entries()) {
+        const position = frozen.length + index
+        const requestId = 'intake:' + inputId + ':' + position
+        let taskId: string | undefined, owner = goalId
+        if (item.kind === 'work') {
+          if (titles.has(item.title)) throw new Error('Give independently deliverable work distinct titles')
+          const existing = this.db.prepare("SELECT id FROM tasks WHERE goal_id=? AND json_extract(body,'$.title')=? LIMIT 1")
+            .get(goalId ?? null,item.title) as {id:string}|undefined
+          if (existing) throw new Error('This Goal already owns "' + item.title + '" as ' + existing.id
+            + '. Resubmit the complete disposition with change for only the new requirements on that Task and keep for Tasks continuing as before. No part of this proposal was written.')
+          const dependencies = item.after?.map(key => {
+            const local = titles.get(key)
+            if (local) return local
+            const dependency = this.assertProjection(key)
+            this.assertGoalScope(dependency.goal.id, projectId, ownsLegacyInput)
+            return key
+          })
+          if (dependencies?.length && goalId && citedGoals.has(goalId)) {
+            const siblings = this.db.prepare('SELECT id,body FROM tasks WHERE goal_id=?').all(goalId) as {id:string;body:string}[]
+            const overlap = siblings.find(sibling => {
+              const task:TaskRecordView = JSON.parse(sibling.body)
+              return task.dependsOn.length === dependencies.length && task.dependsOn.every(id => dependencies.includes(id))
+                && !item.additionalTo?.includes(sibling.id) && ![...titles.values()].includes(sibling.id)
+            })
+            if (overlap) throw new Error('Existing deliverable "' + (JSON.parse(overlap.body) as TaskRecordView).title + '" (' + overlap.id
+              + ') already uses these prerequisites. Apply its new requirements with change. For an explicitly additional output use additionalTo with its ID.')
+          }
+          const selected = item.answers?.map(index => {
+            if (!answers[index - 1]) throw new Error('Unknown clarification number')
+            return answers[index - 1]!
+          }) ?? (single ? answers : [])
+          const definition = this.create({ goalId, title: item.title, requestId, acceptance: item.acceptance,
+            requirements: [{ statement: item.instructions, scope: 'task' }, ...selected.map(a => ({
+              statement: a.body, scope: 'task' as const, sourceMessageId: a.request_id, quote: a.body }))],
+            dependsOn: dependencies }, inputId)
+          taskId = definition.task.id
+          titles.set(item.title, taskId)
+        } else if ('taskId' in item) {
+          taskId = item.taskId
+          owner = this.assertProjection(taskId).goal.id
+          if (item.kind === 'change') this.amend({ requestId, taskId, requirements: [{ statement: item.instructions, scope: 'task', supersedes: item.supersedes }], acceptance: item.acceptance }, inputId)
+          if (item.kind === 'control') this.control({ requestId, taskIds:[taskId], action:item.action, reason:item.reason }, 'assistant', instructionAt)
+        }
+        if (!owner) throw new Error('Missing Goal for this item')
+        const waitsForAnswer = item.kind === 'work' && clarify && (clarify.forWork?.includes(item.title) ?? single)
+        const state = item.kind === 'keep' ? 'done' : waitsForAnswer ? 'awaiting_answer' : 'pending'
+        this.db.prepare('INSERT INTO commission_steps VALUES(?,?,?,?,?,NULL)').run(inputId, position, owner, taskId ?? null, state)
+      }
+      return this.commissionSteps({ inputId })
+    })
+  }
+
+  commissionSteps(filter: {inputId: string} | {goalId: string} | {taskId: string} | {pending: true}): Array<CommissionDisposition & { item: CommissionItem }> {
+    const where = 'inputId' in filter ? 's.input_id=?' : 'goalId' in filter ? 's.goal_id=?' : 'taskId' in filter ? 's.task_id=?' : `s.state IN ('pending','running') AND s.task_id IS NOT NULL
+      AND (json_extract(i.plan,'$.items['||s.position||'].kind')='control' OR (
+      NOT EXISTS(SELECT 1 FROM commission_steps held WHERE held.task_id=s.task_id AND held.state='awaiting_answer')
+      AND
+      NOT EXISTS(SELECT 1 FROM controls c WHERE c.task_id=s.task_id AND json_extract(c.body,'$.action') IN ('pause','terminate'))
+      AND NOT EXISTS(SELECT 1 FROM tasks t, json_each(t.body,'$.dependsOn') d JOIN tasks parent ON parent.id=d.value
+        WHERE t.id=s.task_id AND NOT EXISTS(SELECT 1 FROM verifications v WHERE v.rowid=(SELECT MAX(rowid) FROM verifications WHERE task_id=parent.id)
+        AND json_extract(v.body,'$.verdict')='accepted' AND json_extract(v.body,'$.definitionVersion')=parent.definition_version))))`
+    const args = 'inputId' in filter ? [filter.inputId] : 'goalId' in filter ? [filter.goalId] : 'taskId' in filter ? [filter.taskId] : []
+    const rows = this.db.prepare(`SELECT s.input_id AS inputId,s.position,s.goal_id AS goalId,s.task_id AS taskId,s.state,s.evidence,
+      json_extract(i.plan,'$.items['||s.position||']') AS spec FROM commission_steps s JOIN commission_inputs i ON i.input_id=s.input_id
+      WHERE ${where} ORDER BY s.rowid ${'pending' in filter ? 'LIMIT 64' : ''}`).all(...args) as Array<Omit<CommissionDisposition,'kind'|'purpose'> & { spec: string }>
+    return rows.map(({spec,...row}) => {
+      const item: CommissionItem = JSON.parse(spec)
+      return { ...row, item, kind: item.kind, purpose: item.kind === 'work' ? item.title : item.kind === 'change' ? item.instructions : item.kind === 'keep' ? item.taskId : item.kind === 'control' ? item.reason : item.purpose }
+    })
+  }
+
+  moveCommissionStep(step: Pick<CommissionDisposition,'inputId'|'position'|'state'>, state: CommissionDisposition['state'], evidence?: string): boolean {
+    return this.db.prepare('UPDATE commission_steps SET state=?,evidence=? WHERE input_id=? AND position=? AND state=?')
+      .run(state, evidence ?? null, step.inputId, step.position, step.state).changes === 1
+  }
+
+  finishReplies(inputId: string, messageId: string, answer?: string): void {
+    const steps = this.commissionSteps({ inputId })
+    if (!answer?.trim()) return
+    const normalize = (text:string) => text.normalize('NFKC').toLocaleLowerCase().replace(/[\s,，]/gu,'')
+    const delivered = normalize(answer)
+    for (const step of steps) if (step.item.kind === 'reply' && (step.state === 'pending' || step.state === 'recorded')) {
+      const needsReview = step.item.evidenceTerms?.some(term => !delivered.includes(normalize(term)))
+      if (needsReview && step.state==='recorded') continue
+      this.moveCommissionStep(step,needsReview ? 'recorded' : 'done',messageId)
+    }
+    if (steps.some(step => step.taskId)) return
+    for (const id of new Set(steps.map(step => step.goalId))) {
+      const current = this.commissionGoal(id)
+      if (!current.tasks.length && current.ready && !current.assessment) this.commissionGoal(id, answer.slice(0,2000))
+      else if (!current.tasks.length && !current.assessment && current.outstanding.length
+        && current.outstanding.every(s => s.kind==='reply' && s.state==='recorded')) {
+        this.queueCommissionFollowup(inputId,{id,signature:current.signature})
+      }
+    }
+  }
+
+  unresolvedNative(capability: string) {
+    const inputs = this.db.prepare(`SELECT DISTINCT s.input_id AS id FROM commission_steps s JOIN commission_inputs i ON i.input_id=s.input_id
+      WHERE s.state IN ('running','unknown') AND s.task_id IS NULL AND json_extract(i.plan,'$.items['||s.position||'].capability')=?`).all(capability) as {id:string}[]
+    return inputs.flatMap(row => this.commissionSteps({inputId:row.id})).filter(step => step.kind === 'native' && ['running','unknown'].includes(step.state))
+  }
+
+  commissionGoal(goalId: string, assessment?: string) {
+    const goal = this.body<GoalView>('goals', goalId)
+    if (!goal) throw new Error('Unknown Goal')
+    const tasks = (this.db.prepare('SELECT id FROM tasks WHERE goal_id=? ORDER BY rowid').all(goalId) as Array<{id:string}>)
+      .map(row => this.assertProjection(row.id))
+    const steps = this.commissionSteps({ goalId }).map(({ item: _item, ...step }) => step)
+    const withdrawn = new Set(tasks.filter(t => t.stage === 'cancelled' && t.control?.action === 'terminate').map(t => t.task.id))
+    const outstanding = steps.filter(step => step.state !== 'done' && !(step.taskId && withdrawn.has(step.taskId) && ['work','change','keep'].includes(step.kind))
+      && !(step.state === 'recorded' && step.taskId && tasks.find(t => t.task.id === step.taskId)?.stage === 'accepted'))
+    const signature = createHash('sha256').update(canonicalJson([steps, tasks.map(t => [t.task.id,t.definitionVersion,t.verification?.id ?? null,t.stage])])).digest('hex')
+    const ready = !outstanding.length && (!tasks.length || withdrawn.size < tasks.length)
+      && tasks.every(t => t.stage === 'accepted' || withdrawn.has(t.task.id))
+    if (assessment) {
+      if (!ready) throw new Error('Required obligations or current Task reviews are still outstanding')
+      this.transaction(() => {
+        this.db.prepare('INSERT OR REPLACE INTO commission_assessments VALUES(?,?,?)').run(goalId, signature, assessment)
+        if (steps.length && tasks.some(task => task.verification?.result?.outputs.some(output => output.role==='final' && !output.hidden))) {
+          this.db.prepare('INSERT OR IGNORE INTO commission_followups VALUES(?,?,?,1,0)')
+            .run('commission-delivery:'+goalId+':'+signature,steps[0]!.inputId,goalId)
+        }
+      })
+    }
+    const review = this.db.prepare('SELECT assessment FROM commission_assessments WHERE goal_id=? AND signature=?').get(goalId,signature) as {assessment:string}|undefined
+    return { goal, signature, steps, tasks: tasks.map(t => ({id:t.task.id,title:t.task.title,stage:t.stage,verification:t.verification?.reason})), outstanding, ready, assessment: review?.assessment }
+  }
+
+  assessCommissionGoal(goalId:string, assessment:string, reviewedReplies:readonly string[]) {
+    return this.transaction(() => {
+      for (const step of this.commissionSteps({goalId})) if (step.kind==='reply' && step.state==='recorded'
+        && step.evidence && reviewedReplies.includes(step.evidence)) this.moveCommissionStep(step,'done',step.evidence)
+      return this.commissionGoal(goalId,assessment)
+    })
   }
 
   private recordLearningEvent(event: TaskLearningEvent): void {

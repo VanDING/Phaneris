@@ -35,6 +35,7 @@ await verificationWorkflow('assistant-cross-run-learning', async (run) => {
   type PlannedRun = {label: string; input: string; step: number; taskId?: string; choice?: {slug:string; id:string; revision:number}}
   const businessRuns: PlannedRun[] = ['B','C'].map(label => ({label,input:'请处理订单 '+label+'。'+goal,step:0}))
   const workerReports = new Set<string>()
+  const coordinated = process.env.PHANERIS_VERIFICATION_COORDINATED_LEARNING === '1'
   const marker = 'CALIBER_' + crypto.randomUUID()
   const fixture = await createResidentTaskHost(run.directory, async (body) => {
     const content = JSON.stringify(body.messages)
@@ -88,8 +89,20 @@ await verificationWorkflow('assistant-cross-run-learning', async (run) => {
         if (step===1) {
           assert(Array.isArray(value.items),'Planner did not receive the method directory')
           business.choice = value.items[0]
+          if (coordinated) {
+            const selected = business.choice
+            return invoke('assistant_coordinate',{command:{action:'intake', goal:'报价比较',items:[{
+              kind:'work', title:'报价清单 '+business.label, instructions:goal+' 完成 LEARNING_CASE_'+business.label,
+              acceptance:['交付报价清单'], ...(selected ? {skillSlugs:[selected.slug],learnedMethods:[{
+                id:selected.id,revision:selected.revision,reason:'比较报价时需要核对含税口径'}]} : {}) }]}})
+          }
           return invoke('task_create',{requestId:'business-'+business.label,goalTitle:'报价比较',title:'报价工作 '+business.label,
             requirements:[{statement:goal,scope:'task'}],acceptance:['交付报价清单']})
+        }
+        if (coordinated) {
+          assert(value[0]?.taskId,'Coordinator did not return a Task receipt')
+          business.taskId = value[0].taskId
+          return taskModelResponse(body,'已登记委托')
         }
         assert(value.task?.id,'Planner did not receive the Task reference')
         business.taskId = value.task.id
@@ -123,6 +136,11 @@ await verificationWorkflow('assistant-cross-run-learning', async (run) => {
       const report = caseId === 'A1' ? '按报价金额排序：甲 100 元、乙 105 元、丙 108 元。'
         : selected || caseId === 'A2' ? '甲 100 元未税（原文第 1 行）。乙 105 元含税（第 2 行），丙 108 元含税（第 3 行）。乙、丙可直接比较；甲缺税额，需补数后排名。'
         : '报价清单：甲 100 元、乙 105 元、丙 108 元。'
+      if (coordinated && ['B','C'].includes(caseId)) {
+        workerReports.add(caseId)
+        return taskModelResponse(body,'',{name:'mcp__session__report_task_result', args:{
+          requestId:'result-'+caseId, summary,outputs:[{key:'quotes',role:'final',document:{filename:'quotes.md',content:report}}]}})
+      }
       return taskModelResponse(body, '', { name: 'write', args: { path, content: report } })
     }
     if (!workerReports.has(caseId)) {
@@ -307,9 +325,16 @@ await verificationWorkflow('assistant-cross-run-learning', async (run) => {
     assert.deepEqual((await method({ action: 'search', query: '比较报价' }, '为当前项目查找报价方法')).items, [])
     await fixture.manager.setSessionProjectId(fixture.assistant.id, project.id)
     const businessDelivery = async (plan: PlannedRun) => {
-      await fixture.sendMain(plan.input)
-      await fixture.until(() => !!plan.taskId)
-      return verifyDelivery(plan.taskId!,plan.label)
+      const previous = process.env.PHANERIS_ASSISTANT_COORDINATION
+      if (coordinated) process.env.PHANERIS_ASSISTANT_COORDINATION = 'active'
+      try {
+        await fixture.sendMain(plan.input)
+        await fixture.until(() => !!plan.taskId)
+        return await verifyDelivery(plan.taskId!,plan.label)
+      } finally {
+        if (previous === undefined) delete process.env.PHANERIS_ASSISTANT_COORDINATION
+        else process.env.PHANERIS_ASSISTANT_COORDINATION = previous
+      }
     }
     const applied = await businessDelivery(businessRuns[0]!)
     assert.equal(businessRuns[0]!.choice?.id,release.id)
@@ -453,6 +478,7 @@ await verificationWorkflow('assistant-cross-run-learning', async (run) => {
         'partial-model-delivery',
         'scoped-standing-grant-and-revocation',
         'source-withdrawn-after-restart',
+        ...(coordinated ? ['coordinated-B-method-delivery-and-C-withdrawal'] : []),
       ],
       ['Long-term effectiveness'],
     )

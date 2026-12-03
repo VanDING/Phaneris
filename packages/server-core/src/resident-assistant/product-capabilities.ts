@@ -10,7 +10,7 @@ import { isRegexAutoLabelRule, findLabelById } from '@phaneris/shared/labels'
 import { loadLabelConfig, saveLabelConfig, listLabelsFlat } from '@phaneris/shared/labels/storage'
 import { evaluateAutoLabels, validateAutoLabelRule } from '@phaneris/shared/labels/auto'
 import type { PluginInstallConfirmation, PluginInstallResult, PluginSummaryDto } from '@phaneris/shared/plugins'
-import { inspectSchedules, inspectRunnableAutomations, changeSchedule, ScheduleChange } from './product-automations'
+import { inspectSchedules, inspectRunnableAutomations, changeSchedule, savedRunReceipt, ScheduleChange } from './product-automations'
 import { discoverProductEdits } from './product-edit-workflows'
 import type { RpcServer } from '../transport/types'
 
@@ -28,6 +28,10 @@ const appendLabelRule = z.object({
   sample: z.string().min(1).max(256).optional().describe('If provided, verify it against the new rule before saving.'),
 }).strict()
 const installPlugin = z.object({ packagePath: text.describe('Absolute path to the local plugin directory the user requested.') }).strict()
+function matchesLabelRule(candidate: Parameters<typeof isRegexAutoLabelRule>[0], rule: Pick<z.infer<typeof appendLabelRule>,'pattern'|'flags'|'valueTemplate'>) {
+  return isRegexAutoLabelRule(candidate) && candidate.pattern === rule.pattern
+    && (candidate.flags ?? 'gi') === (rule.flags ?? 'gi') && candidate.valueTemplate === rule.valueTemplate
+}
 type Setting = { id: string; description: string; get: string; set: string; schema: z.ZodType; field?: string;
   property?: string; nested?: string; workspaceScope?: boolean; merge?: boolean }
 const setting = (id: string, description: string, get: string, set: string, schema: z.ZodType = flag): Setting =>
@@ -163,6 +167,26 @@ export function productCapabilities(server: RpcServer | null, ws: { id: string; 
         })),
         taskEdits: discoverProductEdits(ws.rootPath, projectId(), query, target) }
     },
+    reconcileProduct: async (inputId: string, id: string, value: unknown) => {
+      if (id === 'labels.autoRules') {
+        const rule = appendLabelRule.parse(value)
+        const saved = findLabelById(loadLabelConfig(ws.rootPath).labels, rule.labelId)?.autoRules?.find(candidate => matchesLabelRule(candidate,rule))
+        return saved && {id, scope:ws.id, labelId:rule.labelId, saved}
+      }
+      if (id === 'automations.run') {
+        const receipt = savedRunReceipt(ws.rootPath, sessionId, inputId, z.object({ id:text }).parse(value).id)
+        return receipt && ['submitted','completed'].includes(receipt.status) ? receipt : undefined
+      }
+      if (id === 'automations.schedule') {
+        const { id: target, prompt, ...changes } = ScheduleChange.parse(value)
+        const saved = target && inspectSchedules(ws.rootPath).find(row => row.id === target)
+        if (saved && Object.entries(changes).every(([key,v]) => isDeepStrictEqual(saved[key as keyof typeof saved], v))
+          && (prompt === undefined || saved.actions.length === 1 && saved.actions[0]?.prompt === prompt)) return { id, saved }
+        return
+      }
+      const setting = settings.find(s => s.id === id)
+      if (setting && isDeepStrictEqual(await getSetting(setting), value)) return { id, value }
+    },
     inspectProduct: async (id: string, target?: string) => {
       if (id === 'automations.run') return { id, scope: ws.id, automations: inspectRunnableAutomations(ws.rootPath) }
       if (id === 'automations.schedule') {
@@ -215,9 +239,7 @@ export function productCapabilities(server: RpcServer | null, ws: { id: string; 
         if (!validation.valid) throw new Error(validation.errors.join('\n'))
         const matches = sample ? evaluateAutoLabels(sample, [{ ...label, children: [], autoRules: [rule] }]) : undefined
         if (matches && !matches.some(match => !label.valueType || match.value)) throw new Error('The sample did not match the rule or yield the required label value.')
-        const equivalent = (candidate: NonNullable<typeof label.autoRules>[number]) => isRegexAutoLabelRule(candidate)
-          && candidate.pattern === rule.pattern && (candidate.flags ?? 'gi') === (rule.flags ?? 'gi')
-          && candidate.valueTemplate === rule.valueTemplate
+        const equivalent = (candidate: NonNullable<typeof label.autoRules>[number]) => matchesLabelRule(candidate, rule)
         const changed = !label.autoRules?.some(equivalent)
         if (changed) {
           label.autoRules = [...(label.autoRules ?? []), rule]

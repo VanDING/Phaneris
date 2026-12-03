@@ -35,6 +35,7 @@ export function attachSessionSelfManagementBindings(
   context: SessionToolContext,
   sessionId: string,
 ): void {
+  Object.defineProperty(context, 'assistantCoordinate', { get: () => getSessionScopedToolCallbacks(sessionId)?.assistantCoordinateFn, configurable: true, enumerable: true });
   for (const key of ['productCapabilities', 'inspectProduct', 'configureProduct'] as const) {
     Object.defineProperty(context, key, { get: () => getSessionScopedToolCallbacks(sessionId)?.[key], configurable: true, enumerable: true });
   }

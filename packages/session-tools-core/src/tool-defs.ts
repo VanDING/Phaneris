@@ -52,7 +52,7 @@ import { MemoryMaintenanceCommandSchema } from './memory-maintenance-contracts.t
 import { HistoryQuerySchema } from './history-contracts.ts';
 import { handleAssistantDelegate, handleAssistantWork, handleAssistantCancelWork, handleAssistantWorkerOptions } from './handlers/assistant-work.ts';
 import { handleTaskCreate, handleTaskAmend, handleTaskQuery, handleTaskControl, handleTaskVerify } from './handlers/assistant-tasks.ts';
-import { DelegationTaskAmendSchema, DelegationTaskCreateSchema, DelegationTaskControlSchema, DelegationTaskQuerySchema, DelegationTaskVerifySchema } from './task-delegation-contracts.ts';
+import { AssistantCoordinateSchema, DelegationTaskAmendSchema, DelegationTaskCreateSchema, DelegationTaskControlSchema, DelegationTaskQuerySchema, DelegationTaskVerifySchema } from './task-delegation-contracts.ts';
 import { AssistantModelDispatchSchema, AssistantWorkQuerySchema, WorkerOptionsQuerySchema } from './delegation-contracts.ts';
 import { AssistantDeliveryAckSchema, ReportTaskResultSchema } from './task-result-contracts.ts';
 import { handleListSessions } from './handlers/list-sessions.ts';
@@ -960,6 +960,10 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   // Delegation definition. The Assistant states meaning; the Host owns identity,
   // versions, authority, admission and receipts. These five calls replace the
   // bookkeeping the older context/prepare tools pushed onto the model.
+  { name: 'assistant_coordinate', family: 'session-management', exposure: 'direct', executionMode: 'registry', safeMode: 'allow',
+    description: 'Coordinate a whole user commission. Intake lists all independent work, amendments, preserved tasks, native settings, answers and unresolved questions in one call. The Host records all clauses together and starts ready work automatically. Keep constraints with the work they govern. For an arrived result inspect the Task, assess its criteria, then review. Goal shows remaining obligations and accepts a combined quality assessment after all deliveries. Ordinary conversation needs no intake.',
+    inputSchema: z.object({ command: AssistantCoordinateSchema }), handler: async (ctx, args) => ctx.assistantCoordinate
+      ? successResponse(JSON.stringify(await ctx.assistantCoordinate(AssistantCoordinateSchema.parse(args.command), ctx.toolExecutionId))) : errorResponse('Coordination requires the workspace Assistant.') },
   { name: 'task_create', family: 'session-management', exposure: 'direct', executionMode: 'registry', safeMode: 'allow',
     description: 'Record the delegation this trusted input established: what the user wants, the independently acceptable result, included/excluded scope, requirements with their own scope, acceptance conditions and required deliverable form. The Host assigns the Goal and Task identity, the first requirement versions and the Change, and returns the projection. Use for real delegation only — greetings, questions and read-only checks do not create a Task. Reuse requestId unchanged on retry; a new user message is a new intent.',
     inputSchema: DelegationTaskCreateSchema, handler: handleTaskCreate },
@@ -999,7 +1003,8 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
     description: 'Declare a delegated task result before your final reply. Separate final files, supporting material (with parentKey), and intermediate scripts/logs/configuration. Include an empty outputs array for a text-only result. Reference real scoped file paths or owned Artifact ids and exact revisions. This records evidence, not delivery or user acceptance. Reuse requestId unchanged on retry; changed manifests require a new requestId and expectedRevision. Read get_session_info.taskResultRevision for the current delegated manifest revision when revising a result.',
     inputSchema: ReportTaskResultSchema, executionMode: 'registry', safeMode: 'allow', handler: async (ctx, args) => {
       if (!ctx.reportTaskResult) return errorResponse('Task result reporting is unavailable in this Session');
-      return successResponse(JSON.stringify(await ctx.reportTaskResult(args)));
+      const { finishAssignmentTurn, ...manifest } = await ctx.reportTaskResult(ReportTaskResultSchema.parse(args), ctx.toolExecutionId);
+      return { ...successResponse(JSON.stringify(manifest)), ...(finishAssignmentTurn ? { continuation: 'complete_assignment' as const } : {}) };
     } },
   { name: 'source_activate', family: 'resources', exposure: 'direct',
     description: 'Connect an existing enabled and authenticated Source in this Session. Does not create a Source, enable a globally disabled Source, change credentials or grant tool effects. If availability is immediate, continue with its read tools now. A newly connected source may need one Host continuation. Discover configured slugs with assistant_worker_options(kind=sources).',

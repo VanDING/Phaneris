@@ -251,7 +251,7 @@ export interface TextContent {
  */
 export interface ToolResult {
   /** Host-confirmed lifecycle outcome; absence means normal continuation. */
-  continuation?: 'continue' | 'await_user';
+  continuation?: 'continue' | 'await_user' | 'complete_assignment';
   content: TextContent[];
   /**
    * Optional structured payload for MCP clients.

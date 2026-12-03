@@ -643,7 +643,7 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
     // Error/info/warning messages are standalone
     if (message.role === 'error' || message.role === 'info' || message.role === 'warning') {
       // Flush current turn first (mark as interrupted if info message)
-      const isInterruption = message.role === 'info'
+      const isInterruption = message.role === 'info' && !message.id.startsWith('commission-delivery:')
       // For error/warning (not info), the previous turn is complete
       if (currentTurn && !isInterruption) currentTurn.isComplete = true
       flushCurrentTurn(isInterruption)

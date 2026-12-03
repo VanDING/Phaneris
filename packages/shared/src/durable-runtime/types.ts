@@ -378,7 +378,7 @@ export type DurableCanonicalContextItem =
 export interface DurableCanonicalModelContext {
   cursor: number
   items: DurableCanonicalContextItem[]
-  resident?: { segmentId: string; contextText: string; preparation?: WorkPreparationBinding }
+  resident?: { segmentId: string; contextText: string; preparation?: WorkPreparationBinding; reviewScope?: 'goal' | 'task' }
   fenced?: boolean
   blocked?: string
 }

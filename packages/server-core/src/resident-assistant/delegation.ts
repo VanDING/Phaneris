@@ -272,7 +272,7 @@ export class AssistantDelegation {
     const actions: NonNullable<AssistantWork['controlAvailability']>['actions'] = reason ? [] : ['plan', 'message', 'configure',
       ...(receipt.state === 'paused' ? ['resume' as const] : ['failed', 'needs_attention'].includes(receipt.state) ? ['pause' as const, 'retry' as const] : ['pause' as const])]
     return { ...receipt, ...live, ...(query.id ? { requiredResources, outputManifest: this.results.get(receipt.id), controls: this.controls.list(receipt.id), controlAvailability: { actions, reason } } : {}), title: input?.title ?? cached?.title, ...(input ? { effectiveConfig: input.effectiveConfig, adjustments: input.adjustments, artifactBaselines: input.artifactBaselines, invalidation: input.invalidation, review: input.statusControl?.review,
-      configRevision: input.configRevision, capabilityRevision: input.capabilityRevision,
+      completionPolicy: input.completionPolicy, configRevision: input.configRevision, capabilityRevision: input.capabilityRevision,
       acceptedConfigRevision: input.acceptedConfigRevision, acceptedPermissionMode: input.acceptedPermissionMode } : {}), ...(execution ? { execution } : {}) }
   }
   private replay(requestId: string, fingerprint: string): AssistantDelegationReceipt | undefined {
@@ -376,27 +376,52 @@ export class AssistantDelegation {
     const rows = this.db.prepare(`SELECT e.sequence,e.body,c.phase,c.run_id FROM inbox_events e LEFT JOIN inbox_consumption c ON c.event_id=e.event_id
       LEFT JOIN inbox_retry r ON r.event_id=e.event_id
       WHERE json_extract(e.body,'$.kind') IN ('result_ready','failed','needs_attention','decision_requested')
-      AND (${automatic ? `(c.phase IS NULL OR c.phase='attention') AND COALESCE(r.attempts,0)<${deliveryBudget} AND COALESCE(r.next_at,0)<=?` : "c.phase IS NULL OR c.phase!='delivered'"})
+      AND (${automatic ? `(c.phase IS NULL OR c.phase IN ('pending','attention')) AND COALESCE(r.attempts,0)<${deliveryBudget} AND COALESCE(r.next_at,0)<=?` : "c.phase IS NULL OR c.phase!='delivered'"})
       ORDER BY e.sequence LIMIT 20`).all(...(automatic ? [Date.now()] : [])) as
       Array<{ sequence: number; body: string; phase: ResidentInboxEvent['phase'] | null; run_id: string | null }>
     return rows.map(row => ({ ...JSON.parse(row.body), sequence: row.sequence, phase: row.phase ?? 'pending', enteredRunId: row.run_id ?? undefined })) as ResidentInboxEvent[]
+  }
+  deliveryEvents(ids: readonly string[]): ResidentInboxEvent[] {
+    if (!ids.length) return []
+    const rows = this.db.prepare(`SELECT e.body,e.sequence,c.phase FROM inbox_events e
+      LEFT JOIN inbox_consumption c ON c.event_id=e.event_id WHERE e.event_id IN (SELECT value FROM json_each(?)) ORDER BY e.sequence`)
+      .all(JSON.stringify(ids)) as Array<{body:string;sequence:number;phase:ResidentInboxEvent['phase']}>
+    return rows.map(row => ({ ...JSON.parse(row.body), sequence:row.sequence, phase:row.phase ?? 'pending' }))
   }
   unsettledDeliveries(): Array<{ runId: string; phase: string }> {
     return this.db.prepare("SELECT DISTINCT run_id AS runId,phase FROM inbox_consumption WHERE phase IN ('prepared','entered','handled')").all() as Array<{ runId: string; phase: string }>
   }
   enterEvents(eventIds: string[], runId: string): void {
     this.db.transaction(() => { for (const id of eventIds) this.db.prepare(`INSERT INTO inbox_consumption VALUES(?,'entered',?,NULL)
-      ON CONFLICT(event_id) DO UPDATE SET phase='entered',run_id=excluded.run_id WHERE phase!='delivered' AND (phase!='handled' OR run_id!=excluded.run_id)`).run(id, runId) })()
+      ON CONFLICT(event_id) DO UPDATE SET phase='entered',run_id=excluded.run_id WHERE phase!='delivered' AND (phase!='handled' OR run_id!=excluded.run_id)
+      AND phase!='pending'`).run(id, runId) })()
+  }
+  /** Relinquish an untouched result notice when a real foreground input is already saved.
+   * The same events remain eligible after it, with a new input identity and no failure charge. */
+  yieldResultNotice(eventIds: string[], inputId: string, runId: string | undefined, foregroundId: string): boolean {
+    if (!eventIds.length) return false
+    return this.db.transaction(() => {
+      const ids=JSON.stringify(eventIds)
+      const eligible=this.db.prepare(`SELECT COUNT(*) AS n FROM inbox_consumption c JOIN inbox_events e ON e.event_id=c.event_id
+        WHERE c.event_id IN (SELECT value FROM json_each(?)) AND json_extract(e.body,'$.kind')='result_ready'
+        AND c.phase IN ('prepared','entered') AND c.run_id IN (?,?)`).get(ids,inputId,runId ?? inputId) as {n:number}
+      if (eligible.n!==eventIds.length) return false
+      this.db.prepare("UPDATE inbox_consumption SET phase='pending',run_id=? WHERE event_id IN (SELECT value FROM json_each(?))").run('yield:'+foregroundId,ids)
+      this.db.prepare('UPDATE inbox_retry SET attempts=MAX(0,attempts-1),next_at=0 WHERE event_id IN (SELECT value FROM json_each(?))').run(ids)
+      return true
+    })()
   }
   claimEvents(eventIds: string[], inputId: string): void {
     this.db.transaction(() => { for (const id of eventIds) {
       const previous = this.db.prepare('SELECT phase FROM inbox_consumption WHERE event_id=?').get(id) as { phase: string } | undefined
-      if (previous && previous.phase !== 'attention') continue
+      if (previous && previous.phase !== 'attention' && previous.phase !== 'pending') continue
       this.db.prepare("INSERT INTO inbox_consumption VALUES(?,'prepared',?,NULL) ON CONFLICT(event_id) DO UPDATE SET phase='prepared',run_id=excluded.run_id,delivery=NULL").run(id, inputId)
       this.db.prepare('INSERT INTO inbox_retry VALUES(?,1,0) ON CONFLICT(event_id) DO UPDATE SET attempts=attempts+1,next_at=0').run(id)
     } })()
   }
   deliveryInputId(events: ResidentInboxEvent[]): string {
+    const yielded = events.find(event => event.enteredRunId?.startsWith('yield:'))?.enteredRunId
+    if (yielded) return `resident-event:${events[0]!.eventId}:after:${yielded.slice(6)}`
     const attempts = Math.max(0, ...events.map(event => (this.db.prepare('SELECT attempts FROM inbox_retry WHERE event_id=?').get(event.eventId) as { attempts: number } | undefined)?.attempts ?? 0))
     return `resident-event:${events[0]!.eventId}${attempts ? `:retry:${attempts + 1}` : ''}`
   }
@@ -443,10 +468,10 @@ export class AssistantDelegation {
       for (const id of eventIds) this.db.prepare("UPDATE inbox_consumption SET phase='handled' WHERE event_id=? AND run_id=? AND phase='entered'").run(id, runId)
     })()
   }
-  async review(command: TaskReview): Promise<unknown> {
+  async review(command: TaskReview, definitionCurrent: () => boolean = () => true): Promise<unknown> {
     await this.ready
     const receipt = this.get(command.delegationId)
-    const matches = (current: AssistantDelegationReceipt) => current.state === 'result_ready' && current.seq === command.expectedSeq
+    const matches = (current: AssistantDelegationReceipt) => definitionCurrent() && current.state === 'result_ready' && current.seq === command.expectedSeq
       && current.result?.sessionId === command.result.sessionId && current.result.messageId === command.result.messageId
     if (!matches(receipt)) throw new Error('Task result or sequence changed; read the current result before reviewing')
     if (!this.host.review) throw new Error('Task review is unavailable in this Host')

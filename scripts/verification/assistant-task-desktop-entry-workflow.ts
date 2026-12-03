@@ -14,6 +14,8 @@ import { verificationWorkflow } from './verification-artifacts'
  * docs/verification/assistant-refactor-2026-11-18-failure-matrix.md.
  */
 await verificationWorkflow('assistant-task-desktop-entry', async run => {
+  // Exercise the compatibility entry for existing low-level tool callers.
+  process.env.PHANERIS_ASSISTANT_COORDINATION ??= 'legacy'
   mkdirSync(resolve('.cache/verification'), { recursive: true })
   const config = join(run.directory, 'config'), root = join(config, 'alpha')
   mkdirSync(root, { recursive: true })

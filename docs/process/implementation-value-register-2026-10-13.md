@@ -218,6 +218,10 @@
 | [G01–G08 存量治理](project-governance-audit-plan-2026-10-16.md) | implemented — 用户于 2026-10-16 确认整体计划，本机验证完成；验收绑定提交前源码，后续提交见 Git 历史 | 依据实际复现完成八项局部治理；[失败矩阵](../verification/project-governance-failure-matrix-2026-10-16.md)先于产品修改，[实施报告](../verification/project-governance-implementation-2026-10-16.md)记录 19 个专项场景、既有 33 场景和完整测试通过。首导航/平台限制保留，文档索引问题经后续授权清理已解决。沿用原功能/API/存储格式，未新增依赖、功能或门禁；不重开历史提案 |
 | [第二轮 R2-01–R2-04](project-governance-round2-plan-2026-10-16.md) | implemented — 用户整体确认后按 B0–B5 实施；结果绑定未提交源码摘要 | [实施报告](../verification/project-governance-round2-implementation-2026-10-16.md)：24 个新场景、既有 19+33 场景、6,301 项测试通过；MCP 并发/退出、页面初始化、列表旧响应、测试进程清理已修复，初次目录请求 2→1。首屏/编译调查未形成可归因修改；分发/平台/账户限制保留，无新增功能、依赖或门禁 |
 
+### 2026-12-03 常驻助手整项委托
+
+用户批准按主规划完整实施。先取得 0.6.14 安装版基线，再把多项受理、任务版本、依赖派工、回执及整体验收接入常驻助手。隔离启用的完整九场全部通过。无开关切换的完整九场通过七场，工作区已恢复兼容默认，保留显式启用和只读比对。[主规划](../architecture/resident-assistant-product-plan-2026-12-03.md) · [实际任务与 Worker](../architecture/assistant-execution-continuity-2026-12-03.md) · [逐场结果与交付原件](../verification/assistant-commission-2026-12-03.md)
+
 ### 待评审提案（未进入实施队列）
 
 此处仅登记新需求的评估与规划材料，不自动新增工作包、改变 R01–R07 顺序或触发验证/实施。用户授权规划落盘不等于授权原型、安装依赖或功能接入；开始后续工作须另行明确授权并在本表登记范围。

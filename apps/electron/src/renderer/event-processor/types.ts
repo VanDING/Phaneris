@@ -300,6 +300,7 @@ export interface InfoEvent {
   type: 'info'
   sessionId: string
   message: string
+  messageId?: string
   statusType?: 'compaction_complete'
   level?: 'info' | 'warning' | 'error' | 'success'
   /** Timestamp from main process for consistent ordering */

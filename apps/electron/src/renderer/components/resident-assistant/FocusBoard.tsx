@@ -85,6 +85,12 @@ export function FocusBoard(props: BoardProps) {
     useAssistantTasks(props.workspaceId, taskId)
   const tasks = detail && !page.items.some(item => item.task.id === detail.task.id) ? [...page.items, detail] : page.items
   const active = tasks.filter(item => taskGroup(item) !== 'settled')
+  const goals = page.goals ?? []
+  const openClauses = goals.flatMap(goal => goal.outstanding.filter(step => !step.taskId || step.state === 'blocked' || step.state === 'unknown'))
+  const clauses = openClauses.map(step => <p key={step.inputId + '/' + step.position} className="focus-lead-summary">
+    {t(step.state === 'blocked' || step.state === 'unknown' ? 'residentAssistant.summary.blocked' : 'residentAssistant.pending')} · {step.purpose}
+    {step.evidence && (step.state === 'blocked' || step.state === 'unknown') && <span> · {step.evidence}</span>}
+  </p>)
   const ordered = [...new Set([
     ...active.filter(item => taskGroup(item) === 'needs'),
     ...active.filter(item => item.assignments.at(-1)?.waitingFor),
@@ -146,6 +152,7 @@ export function FocusBoard(props: BoardProps) {
     const visibleOutput = outputs[0]
     return <div className="focus-board focus-peek" data-testid="focus-board" data-surface="peek">
       {notice}
+      {clauses.slice(0, 3)}
       {ordered.slice(0, 3).map(item => {
         const assignment = item.assignments.at(-1)
         const reason = assignment?.waitingFor ? waitText(assignment.waitingFor)
@@ -156,7 +163,7 @@ export function FocusBoard(props: BoardProps) {
           {reason && <span className="focus-lead-summary">{reason}</span>}
         </button>
       })}
-      {!ordered.length && !notice && <p className="focus-empty">{t(loading ? 'residentAssistant.loading' : 'residentAssistant.noCurrentWork')}</p>}
+      {!ordered.length && !clauses.length && !notice && <p className="focus-empty">{t(loading ? 'residentAssistant.loading' : 'residentAssistant.noCurrentWork')}</p>}
       {visibleOutput && props.onOpenOutput && <div className="focus-disclosure pt-2">
         <p className="focus-meta">{t(visibleOutput.pending ? 'residentAssistant.tasks.stage.candidate_result' : 'residentAssistant.recentDelivery')} · {visibleOutput.title}</p>
         <OutputRow output={visibleOutput.output} onPreview={props.onOpenOutput} disabled={!connected} />
@@ -176,6 +183,11 @@ export function FocusBoard(props: BoardProps) {
           {props.onClose && <PreviewHeaderIconButton tooltip={t('common.close')} aria-label={t('common.close')} onClick={props.onClose}><X className="size-4" /></PreviewHeaderIconButton>}
         </header>
         {notice}
+        {clauses}
+        {goals.filter(goal => goal.ready || goal.assessment).map(goal => <div key={goal.id} className="focus-disclosure">
+          <p className="focus-meta">{goal.title} · {t(goal.assessment ? 'residentAssistant.summary.completed' : 'residentAssistant.pending')}</p>
+          {goal.assessment && <p>{goal.assessment}</p>}
+        </div>)}
         {tasks.length > 0 ? <ul className="focus-cards">{tasks.map(task => {
           const expanded = taskId === task.task.id
           const waiting = task.stage === 'queued' ? task.assignments.at(-1)?.waitingFor : undefined
@@ -191,7 +203,7 @@ export function FocusBoard(props: BoardProps) {
                 waitText={waiting && waitText(waiting)} blockerTitle={waiting && waitTitle(waiting)} />}
             </details>
           </li>
-        })}</ul> : !notice && <p className="focus-empty" role="status">{t(loading ? 'residentAssistant.loading' : 'residentAssistant.tasks.empty')}</p>}
+        })}</ul> : !notice && !goals.length && <p className="focus-empty" role="status">{t(loading ? 'residentAssistant.loading' : 'residentAssistant.tasks.empty')}</p>}
       </section>
       <section className="focus-section">
         <header className="focus-section-heading"><Files className="size-4" aria-hidden="true" /><h2>{t('residentAssistant.summary.filesHeading')}</h2></header>

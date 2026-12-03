@@ -7,7 +7,7 @@ import type { DurableRuntime } from '../../../packages/server-core/src/durable-r
 
 export interface TaskModelRequest {
   model: string; messages: Array<{ role: string; content?: unknown }>
-  tools?: Array<{ function: { name: string } }>
+  tools?: Array<{ function: { name: string; parameters?: Record<string,unknown> } }>
 }
 export function taskModelResponse(body: TaskModelRequest, content: string, call?: { name: string; args: unknown }): Response {
   const chunk = (delta: object, finish_reason: string | null = null) => `data: ${JSON.stringify({ id: 'task-management-fixture', object: 'chat.completion.chunk', model: body.model, choices: [{ index: 0, delta, finish_reason }] })}\n\n`
@@ -19,7 +19,10 @@ export function taskModelResponse(body: TaskModelRequest, content: string, call?
 /** Disposable real Host/RPC/Pi/Runtime. Imported before config owners, with no
  * dependency on the installed app, existing Work tasks or paid credentials. */
 export async function createResidentTaskHost(directory: string,
-  respond: (body: TaskModelRequest, request: Request) => Response | Promise<Response>, options: { concurrency?: number; model?: string; initialGoal?: string } = {}) {
+  respond: (body: TaskModelRequest, request: Request) => Response | Promise<Response>, options: { concurrency?: number; model?: string; initialGoal?: string; defaultCoordination?: boolean } = {}) {
+  // A rollout test can remove the override to exercise the real product default.
+  if (options.defaultCoordination) delete process.env.PHANERIS_ASSISTANT_COORDINATION
+  else process.env.PHANERIS_ASSISTANT_COORDINATION ??= 'legacy'
   const config = join(directory, 'config'), root = join(config, 'alpha')
   mkdirSync(root, { recursive: true }); process.env.PHANERIS_CONFIG_DIR = config; process.env.NODE_ENV = 'test'
   const api = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: async request => respond(await request.json() as TaskModelRequest, request) })

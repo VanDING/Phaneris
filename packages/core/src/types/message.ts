@@ -334,9 +334,9 @@ export interface Message {
     | { kind: 'task'; taskRunId?: string }
     | { kind: 'session_message' } | { kind: 'delegation'; delegationId: string; assistantSessionId: string; originMessageId: string }
     | { kind: 'imported_history'; importId: string; importedAt: number }
-    | { kind: 'resident_event'; eventIds: string[] }
+    | { kind: 'resident_event'; eventIds: string[]; taskResultsOnly?: boolean }
     | { kind: 'memory_maintenance'; jobId: string; sourceSessionId: string }
-    | { kind: 'runtime_continuation'; reason: 'source_activation' | 'memory_refresh' | 'worker_control' | 'context_handoff' | 'background_task' | 'plan' | 'decision'; inputMessageIds: string[] };
+    | { kind: 'runtime_continuation'; reason: 'source_activation' | 'commission_check' | 'commission_review' | 'memory_refresh' | 'worker_control' | 'context_handoff' | 'background_task' | 'plan' | 'decision'; inputMessageIds: string[] };
   delegationInput?: import('./session-execution').SessionDelegationInput;
   /** Host-captured turn ownership. Explicit null remains unassigned after later project switches. */
   projectScope?: { projectId: string | null };

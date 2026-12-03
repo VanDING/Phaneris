@@ -292,8 +292,9 @@ export function handleInfo(
   }
 
   // Otherwise, add as new info message
+  if (event.messageId && session.messages.some(m => m.id === event.messageId)) return { state, effects: [] }
   const infoMessage: Message = {
-    id: generateMessageId(),
+    id: event.messageId ?? generateMessageId(),
     role: 'info',
     content: event.message,
     timestamp: event.timestamp ?? Date.now(),

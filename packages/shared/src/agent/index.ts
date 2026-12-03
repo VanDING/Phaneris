@@ -50,6 +50,7 @@ export {
   getModeState,
   hydratePreviousPermissionMode,
   getPermissionModeDiagnostics,
+  isReadOnlyBashCommand,
   resolveEffectivePermissionMode,
   setGuardedModeActiveResolver,
   initializeModeState,

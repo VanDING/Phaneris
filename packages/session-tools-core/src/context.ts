@@ -179,12 +179,13 @@ export interface SessionToolContext {
   assistantContextHistory?: (input: { query?: string; offset?: number; limit?: number }) => Promise<unknown>;
   assistantContext?: (input: import('./resident-context-contracts').ResidentContextCommand, toolExecutionId?: string, signal?: AbortSignal) => Promise<import('./resident-context-contracts').ResidentContextState>;
   assistantDeliveryAck?: (input: import('./task-result-contracts').AssistantDeliveryAck) => Promise<unknown>;
-  reportTaskResult?: (input: import('./task-result-contracts').ReportTaskResult) => Promise<import('./task-result-contracts').TaskOutputManifest>;
+  reportTaskResult?: (input: import('./task-result-contracts').ReportTaskResult, toolOperationId?: string) => Promise<import('./task-result-contracts').TaskOutputManifest & { finishAssignmentTurn?: boolean }>;
   assistantDelegate?: (input: import('./delegation-contracts').AssistantDispatch, toolExecutionId?: string) => Promise<import('./delegation-contracts').AssistantWork>;
   assistantWorkerOptions?: (input: import('./delegation-contracts').WorkerOptionsQuery) => Promise<import('./delegation-contracts').WorkerOptionsPage>;
   assistantWork?: (input: import('./delegation-contracts').AssistantWorkQuery) => Promise<import('./delegation-contracts').AssistantWorkPage>;
   assistantCancelWork?: (id: string) => Promise<import('./delegation-contracts').AssistantWork>;
   /** Delegation definition: the Host owns identity, versions, authority and receipts. */
+  assistantCoordinate?: (input: import('./task-delegation-contracts').AssistantCoordinate, toolExecutionId?: string) => Promise<unknown>;
   delegationCreate?: (input: import('./task-delegation-contracts').DelegationTaskCreate, toolExecutionId?: string) => Promise<import('./task-delegation-contracts').TaskProjectionView>;
   delegationAmend?: (input: import('./task-delegation-contracts').DelegationTaskAmend, toolExecutionId?: string) => Promise<import('./task-delegation-contracts').TaskProjectionView>;
   delegationQuery?: (input: import('./task-delegation-contracts').DelegationTaskQuery) => Promise<import('./task-delegation-contracts').TaskPageView>;

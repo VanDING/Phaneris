@@ -286,7 +286,8 @@ export class SessionContext extends WorkPreparationStore {
   }
   assertBusinessTool(request: DurableToolPrepareRequest, currentInputId = this.get().activeSegment?.inputMessageId): void {
     const name = request.toolName.replace(/^mcp__session__/, '')
-    if (name !== 'assistant_delegate' && !(name === 'assistant_worker_control' && ['resume', 'retry', 'message', 'configure'].includes(String((request.args.command as { action?: string } | undefined)?.action)))) return
+    const action = (request.args.command as { action?: string } | undefined)?.action
+    if (name !== 'assistant_delegate' && !(name === 'assistant_coordinate' && action === 'intake') && !(name === 'assistant_worker_control' && ['resume', 'retry', 'message', 'configure'].includes(String(action)))) return
     const segment = this.segmentForRun(request.runOperationId)
     if (!segment || segment.inputMessageId !== currentInputId) throw new Error('work_input_conflict: A newer input owns the foreground; inspect current requirements')
     const producer = segment.requests.find(item => item.modelOperationId === request.toolBatchId)

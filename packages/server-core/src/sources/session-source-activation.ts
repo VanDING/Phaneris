@@ -17,6 +17,7 @@ interface SourceActivationOwner {
   tokenRefreshManager(): TokenRefreshManager | undefined
   lease(): { valid(): boolean; owned(): boolean }
   isConnected(slug: string): boolean
+  prepareActivation?(slug: string): (() => Promise<void>) | undefined
   applied(snapshot: SessionSourceSnapshot): void
   invalidate(): void
   changed(): void
@@ -37,6 +38,7 @@ export function createSessionSourceActivation(owner: SourceActivationOwner): (sl
       const source = loadSource(owner.workspaceRootPath, slug)
       if (!lease.valid() || !source || !isSourceUsable(source)) return false
       const identity = connectionIdentity(source), previous = owner.enabled()
+      const commit = owner.prepareActivation?.(slug)
       const selected = previous.includes(slug) ? previous : [...previous, slug]
       if (selected !== previous) owner.select(selected)
       const current = () => {
@@ -69,6 +71,7 @@ export function createSessionSourceActivation(owner: SourceActivationOwner): (sl
         if (source.config.type !== 'local' && !(slug in built.mcpServers || slug in built.apiServers)) return await rollback()
         await owner.backend.setSourceServers(built.mcpServers, built.apiServers, built.intendedSlugs)
         if (!current() || owner.enabled() !== built.selection || source.config.type !== 'local' && !owner.isConnected(slug)) return await rollback()
+        await commit?.()
         owner.applied(built)
         owner.changed()
         return true

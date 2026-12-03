@@ -43,6 +43,8 @@ export interface RequiredSourceResource { sourceSlug: string; uri: string }
 export interface ContextReadMetrics { bytesRead: number; indexScanBytes: number; decodedRecords: number; selectedCharacters: number; rebuilds: number }
 
 export interface SessionDelegationInput {
+  /** After an interruption, finish from recorded effects and publish owned documents only. */
+  recoveryMode?: 'deliverables_only'
   invalidation?: { code: 'task_requirements_changed' | 'attachments_changed' | 'materials_withdrawn' | 'permission_ceiling_tightened' | 'configuration_changed' | 'capability_changed' | 'management_pending'; detail: string; action: 'configure' | 'refresh_materials' | 'inspect_effects'; at: number; boundary: 'prepare' | 'tool' | 'response'; providerRequestId?: string; runOperationId?: string }
   /** Literal paths relative to the effective working directory. Scheduling
    * contract shared with Tasks, not an operating-system sandbox. */
@@ -60,6 +62,8 @@ export interface SessionDelegationInput {
   materialDependencies?: { sources: SourceMaterialReference[]; memories: MemoryMaterialReference[]; scenarios?: ScenarioMaterialReference[]; knowledge?: KnowledgeMaterialReference[] }
   requestId: string; fingerprint: string; title: string; acceptanceCriteria?: string[]
   requestedConfig: SessionExecutionConfig; effectiveConfig: ResolvedSessionExecutionConfig; adjustments: string[]
+  /** Source activation ceiling at admission. Older assignments retain their explicit sources. */
+  allowedSourceSlugs?: string[]
   configRevision?: string; capabilityRevision?: string
   acceptedConfigRevision?: string; acceptedPermissionMode?: NonNullable<SessionExecutionConfig['permissionMode']>
   baseMessageId?: string; submittedAt?: number

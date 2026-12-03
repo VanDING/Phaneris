@@ -74,6 +74,17 @@ function reportManualRun(receipt: ManualRunReceipt) {
   return receipt
 }
 
+/** Look up the original occurrence without claiming or replaying an action. */
+export function savedRunReceipt(root: string, sessionId: string, inputId: string, automationId: string): ManualRunReceipt | undefined {
+  const path = join(root, 'assistant', 'manual-automations.db')
+  if (!existsSync(path)) return
+  const db = openSqliteDatabase(path)
+  try {
+    const row = db.prepare('SELECT receipt FROM manual_runs WHERE id=?').get(JSON.stringify([sessionId, inputId, automationId])) as { receipt: string | null } | undefined
+    return row?.receipt ? JSON.parse(row.receipt) as ManualRunReceipt : undefined
+  } finally { db.close() }
+}
+
 /** Claim the user input before performing any action. After a host crash its outcome
  * may need reconciliation in automation history; replay must never send again. */
 export async function runSavedAutomation(root: string, sessionId: string, inputId: string, automationId: string,

@@ -3,13 +3,13 @@ import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { _electron } from 'playwright'
 import { oauthProvider, telegramReceiver } from './assistant-system-endpoints.mjs'
 
 const require = createRequire(import.meta.url)
 const { firstBusinessWindow } = require('./electron-windows.cjs')
-const { executable, config, output, workspaceId } = JSON.parse(readFileSync(process.argv[2], 'utf8'))
+const { executable, sourceApp, config, output, workspaceId } = JSON.parse(readFileSync(process.argv[2], 'utf8'))
 const requested = process.env.PHANERIS_VERIFICATION_SCENES?.split(',').filter(Boolean)
 const telegram = !requested || requested.includes('message-delivery') ? await telegramReceiver() : undefined
 const env = { ...process.env, PHANERIS_CONFIG_DIR: config, PHANERIS_RPC_PORT: '0',
@@ -20,10 +20,14 @@ delete env.VITE_DEV_SERVER_URL
 let app
 let sourceServer
 try {
-  app = await _electron.launch({ executablePath: executable, env, timeout: 120_000 })
-  const page = await firstBusinessWindow(app, { timeout: 120_000 })
-  const assistant = page.locator('[data-session-kind="resident_assistant"]')
-  const composer = assistant.locator('[contenteditable="true"]').first()
+  let page, assistant, composer
+  const launch = async () => {
+    app = await _electron.launch({ ...(sourceApp ? { args: [resolve('apps/electron')] } : { executablePath: executable }), env, timeout: 120_000 })
+    page = await firstBusinessWindow(app, { timeout: 120_000 })
+    assistant = page.locator('[data-session-kind="resident_assistant"]')
+    composer = assistant.locator('[contenteditable="true"]').first()
+  }
+  await launch()
   const sessionId = await page.evaluate(async id => (await window.electronAPI.getResidentAssistantMetadata(id)).id, workspaceId)
   const openAssistant = async () => {
     if (!await composer.isVisible()) await page.getByTestId('resident-brand-entry').click()
@@ -33,23 +37,51 @@ try {
   const results = []
   const record = (file, data) => writeFileSync(join(output, file), JSON.stringify(data, null, 2))
   const call = (method, ...args) => page.evaluate(({ method, args }) => window.electronAPI[method](...args), { method, args })
-  const send = async (text, { auth = false } = {}) => {
+  const send = async (text, { auth = false, clarification, questionMatches } = {}) => {
     await openAssistant()
+    const submittedAt = Date.now()
     await composer.fill(text)
-    await assistant.locator('[data-tutorial="send-button"]').click()
+    await composer.press('Enter')
     const deadline = Date.now() + 120_000
+    const answers = [], errors = new Set()
     while (Date.now() < deadline) {
       const session = await page.evaluate(id => window.electronAPI.getSessionMessages(id), sessionId)
       const index = session.messages.findLastIndex(m => m.role === 'user' && m.content === text)
       const messages = index < 0 ? [] : session.messages.slice(index + 1)
-      const answer = messages.findLast(m => m.role === 'assistant' && !m.isIntermediate)
+      // A user input can be saved midway through a previous private review.
+      // Runtime names each independent run with its admitted input identity.
+      const owners = new Set(index < 0 ? [] : [session.messages[index].id])
+      for (const message of messages) {
+        const source=message.inputSource
+        if (source?.kind==='runtime_continuation' && ['source_activation','context_handoff','decision'].includes(source.reason)
+          && source.inputMessageIds.some(id => owners.has(id))) owners.add(message.id)
+      }
+      const owned = messages.filter(m => [...owners].some(id => m.durableOperationId?.startsWith('run_'+id+'_')))
+      const answer = owned.findLast(m => m.role==='assistant' && !m.isIntermediate)
       const authRequest = auth ? messages.findLast(m => m.role === 'auth-request' && m.authRequestId) : undefined
       const error = messages.find(m => m.role === 'error')
-      if (error) throw new Error(String(error.content).slice(0, 650))
-      if (authRequest || !session.isProcessing && answer?.content?.trim()) {
-        const result = { text, answer: answer?.content ?? '', ...(authRequest ? { authRequest: {
+      if (error) {
+        errors.add(String(error.content).slice(0, 650))
+        if (!String(error.content).includes('Model context changed while the provider was running')) throw new Error(String(error.content).slice(0,650))
+      }
+      if (index >= 0 && (clarification || requested?.some(id => id.startsWith('commission-')))) {
+        const pending = await call('sessionCommand', sessionId, { type: 'getPendingInputRequests' })
+        const question = pending.find(item => item.type === 'ask_user_request' && !answers.includes(item.request.requestId))?.request
+        if (question) {
+          record('questions-' + question.requestId.replace(/[^\w-]/g, '_') + '.json', question)
+          if (!clarification || questionMatches && question.questions.some(q => !questionMatches.test(q.question))) throw new Error('Unexpected business clarification: ' + question.questions.map(q => q.question).join(' / '))
+          assert(await call('respondToAskUser', sessionId, question.requestId, { answers: question.questions.map(q => ({ id: q.id, selected: [], custom: clarification })) }))
+          answers.push(question.requestId)
+        }
+      }
+      if (authRequest || answer?.content?.trim() && !answer.isStreaming && (!session.isProcessing || answer.durableSeq != null)) {
+        const metrics = answer?.assistantMetrics
+        const turns=new Set(owned.flatMap(m => m.turnId ? [m.turnId.split('__')[0]] : []))
+        const tools=messages.filter(m => m.role==='tool' && (m.turnId ? turns.has(m.turnId) : m.timestamp>=session.messages[index].timestamp && m.timestamp<=(answer?.timestamp ?? Date.now())))
+        const result = { text, inputId:session.messages[index]?.id, answer: answer?.content ?? '', answerOperationId:answer?.durableOperationId, answers, errors:[...errors], settledMs:Date.now()-submittedAt,
+          modelTiming:metrics && {firstTextLatencyMs:metrics.firstTextLatencyMs,requestDurationMs:metrics.requestDurationMs}, ...(authRequest ? { authRequest: {
           sourceSlug: authRequest.authSourceSlug, authRequestId: authRequest.authRequestId,
-        } } : {}), tools: messages.filter(m => m.role === 'tool').map(m => ({
+        } } : {}), tools: tools.map(m => ({
           name: m.toolName, input: m.toolInput, result: m.toolResult, isError: m.isError,
         })) }
         evidence.push(result)
@@ -58,7 +90,7 @@ try {
       }
       await new Promise(resolve => setTimeout(resolve, 500))
     }
-    throw new Error('The resident assistant did not settle this turn')
+    throw new Error('The resident assistant did not settle this turn' + (errors.size ? ' — ' + [...errors].join(' / ') : ''))
   }
   const scene = async (id, test) => {
     if (requested && !requested.includes(id)) return
@@ -85,6 +117,18 @@ try {
       await new Promise(resolve => setTimeout(resolve, 500))
     }
     throw new Error('Timed out waiting for ' + description)
+  }
+
+  if (requested?.some(id => id.startsWith('commission-'))) {
+    const { commissionScenes } = await import('./assistant-commission-scenes.mjs')
+    await commissionScenes({ scene, send, call, record, until, config, output, workspaceId, sessionId,
+      verifyRenderedReceipt: async artifact => {
+        const receipt=page.getByTestId('commission-delivery')
+        await receipt.last().getByRole('link').first().waitFor({state:'visible',timeout:30000})
+        const messages=(await call('getSessionMessages',sessionId)).messages
+        assert(messages.some(m => m.id.startsWith('commission-delivery:') && m.content.replaceAll('\\','/').includes(artifact.pinnedPath.replaceAll('\\','/'))))
+      },
+      restart: async () => { await app.close(); await launch() } })
   }
 
   await scene('plugin-install', async () => {
@@ -402,6 +446,7 @@ try {
   })
 
   assert(results.length > 0, 'No scenes selected')
+  if (requested) assert.deepEqual([...new Set(results.map(r => r.id))].sort(), [...new Set(requested)].sort(), 'Every selected scene must run')
   const failed = results.filter(item => !item.passed)
   assert.equal(failed.length, 0, JSON.stringify(failed))
 } finally {

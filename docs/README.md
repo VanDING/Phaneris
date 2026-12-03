@@ -42,6 +42,7 @@ Historical upstream integration (October 2026): [0.15.0 / 0.15.1 non-UI implemen
 | --- | --- | --- |
 | [Chat popout card failure matrix](verification/markdown-popout-card-failure-matrix-2026-10-12.md) | Written before implementation; browser verified | Restore centered cards and Markdown source mode; 18 browser scenes and archived before/after evidence. [Results](verification/results/markdown-popout-card-2026-10-12/README.md). |
 | [Governance domain ownership](architecture/governance-domain-ownership.md) | Accepted | Configuration, protocol, Pi and product assembly ownership. |
+| [常驻助手 0.6.x 产品复盘与下一阶段主规划](architecture/resident-assistant-product-plan-2026-12-03.md) | 工作区可显式启用 | 从开发原意和实际 Worker 记录确定协调职责。默认入口实测通过七场、两场需介入，已恢复兼容默认。[桌面基线与实施验收](verification/assistant-commission-2026-12-03.md) |
 | [Model-facing harness](architecture/model-facing-harness.md) | Implemented on branch; local verification | Prompt compilation, tool contracts/discovery/effects, task continuity, explicit skills and source/plugin boundaries; evidence limits are explicit. |
 | [Architecture overview](architecture/overview.md) | Current baseline | Structural map; §10 lists the known drift and tech debt without owners. |
 | [Durable Agent Runtime ADR](architecture/durable-agent-runtime.md) | Accepted, implemented baseline | Runtime Host authority, T1/T2 effects, recovery and projections. Compatibility storage remains; target expansions and read-model retirement are governed by the value register. |

@@ -1,7 +1,56 @@
 import { isDirectUserSource } from '../sessions/input-contracts'
 import type { Message, SessionDelegationInput } from '@phaneris/core/types'
 import type { RuntimeEvent } from '@phaneris/shared/durable-runtime'
+import type { ToolDispatchIntent, ToolOutcome } from '@phaneris/shared/durable-runtime/types'
+import { isReadOnlyBashCommand } from '@phaneris/shared/agent'
+import { parseArtifactEvent } from '@phaneris/shared/artifacts'
+import { readFileRevision } from '@phaneris/shared/durable-runtime/file-change-evidence'
 import type { AssistantMemoryStore } from './memory-store'
+
+/** Resume after an app exit only when the journal accounts for every possible effect. */
+export async function recoveredWorkerFiles(facts: readonly RuntimeEvent[], messages: readonly Message[]) {
+  const outcomes = new Map(facts.filter(f => f.type === 'tool_outcome_committed').map(f => {
+    const outcome = f.payload as unknown as ToolOutcome
+    return [outcome.operationId, outcome]
+  }))
+  const files = new Map<string, string>()
+  const artifacts = new Map<string, {artifactId: string; revision: string}>()
+  let deliverablesOnly = false
+  for (const event of facts) {
+    if (event.type !== 'tool_dispatch_committed') continue
+    const intent = event.payload as unknown as ToolDispatchIntent
+    if (intent.recoveryMode === 'safe_replay') continue
+    const outcome = outcomes.get(intent.operationId)
+    if (!outcome) return
+    const name = intent.toolName.replace(/^mcp__session__/, '').toLowerCase()
+    if (['read','find','ls','grep','get_session_info','tool_search','report_task_result'].includes(name)) continue
+    if (['artifact_create','artifact_apply','artifact_inspect','artifact_render','artifact_status','artifact_submit'].includes(name)) {
+      if (outcome.isError) return
+      if (name === 'artifact_submit') {
+        const result = outcome.result as {content?: Array<{text?: string}>} | null
+        const snapshot = parseArtifactEvent(result?.content?.[0]?.text)
+        if (!snapshot?.revision || snapshot.sessionId !== event.sessionId) return
+        artifacts.set(snapshot.artifactId, {artifactId:snapshot.artifactId, revision:snapshot.revision})
+      }
+      // The native Artifact owner already recorded the local draft operation.
+      // Recovery may report its pinned submission, never repeat or approve it.
+      deliverablesOnly = true
+      continue
+    }
+    if (name === 'bash') {
+      const args = messages.find(m => m.role === 'tool' && m.durableOperationId === intent.operationId)?.toolInput
+      if (typeof args?.command === 'string' && isReadOnlyBashCommand(args.command)) continue
+      // A terminal command may already have changed the outside world. Allow
+      // finishing its document from evidence, with all further effects disabled.
+      deliverablesOnly = true
+      continue
+    }
+    if (!['write','edit'].includes(name) || outcome.isError || outcome.fileMutation?.after === undefined) return
+    files.set(outcome.fileMutation.path, outcome.fileMutation.after)
+  }
+  for (const [path, contents] of files) if (await readFileRevision(path) !== contents) return
+  return { files: [...files.keys()], artifacts:[...artifacts.values()], deliverablesOnly }
+}
 
 /** Rebuild from pinned human scope, never from withdrawn model-authored instructions. */
 export function prepareDelegationRefresh(input: { original: Message; snapshot: SessionDelegationInput; messages: readonly Message[];

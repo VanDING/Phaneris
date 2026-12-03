@@ -24,6 +24,8 @@ if (childLog) {
   process.once('SIGTERM', () => { void host.stop().finally(() => process.exit()) })
   appendFileSync(childLog, `RPC ready ws://127.0.0.1:${host.port}\n`)
 } else await verificationWorkflow('assistant-task-recovery', async run => {
+  // This replay starts with an assignment created through the legacy contract.
+  process.env.PHANERIS_ASSISTANT_COORDINATION ??= 'legacy'
   const config = join(run.directory, 'config'), root = join(config, 'alpha')
   mkdirSync(root, { recursive: true })
   process.env.PHANERIS_CONFIG_DIR = config

@@ -80,7 +80,7 @@ export type WorkerOptionsQuery = z.infer<typeof WorkerOptionsQuerySchema>
 export interface WorkerOptionsPage { items: Array<Record<string, unknown>>; nextOffset: number | null; catalogRevision: string; permissionCeiling: NonNullable<WorkerConfig['permissionMode']> }
 export type WorkerConfig = SessionExecutionConfig
 /** Host-only correlation, deliberately absent from the model input schema. */
-export type AssistantDispatch = z.infer<typeof AssistantModelDispatchSchema> & { workAdmissionId?: string; directUserPreparationId?: string; taskBinding?: AssistantTaskBinding }
+export type AssistantDispatch = z.infer<typeof AssistantModelDispatchSchema> & { workAdmissionId?: string; directUserPreparationId?: string; commissionInputId?: string; taskBinding?: AssistantTaskBinding }
 export interface AssistantTaskBinding { taskId: string; assignmentId: string; definitionVersion: number }
 export type AssistantWorkQuery = z.infer<typeof AssistantWorkQuerySchema>
 export type EffectiveWorkerConfig = ResolvedSessionExecutionConfig
@@ -118,6 +118,7 @@ export type WorkerResourceStatus = RequiredSourceResource & (
   | { status: 'read'; operationId: string; sessionId: string; sourceVersion: string; resultHash: string }
 )
 export interface AssistantWork extends AssistantDelegationReceipt {
+  completionPolicy?: 'assistant_review' | 'user_review'
   /** Full pinned authorization quote. The model overview may clip its preview. */
   goal?: string
   sessionStatus?: string

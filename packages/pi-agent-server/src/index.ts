@@ -133,6 +133,27 @@ function withDurableAccounting(stream: StreamFn, purposeInput?: 'cache_warm' | (
   return withCustomEndpointOutputPolicy((model, context, options) => {
     const purpose = typeof purposeInput === 'function' ? purposeInput() : purposeInput;
     if (purpose || initConfig?.sessionKind !== 'resident_assistant' || !residentContext) return metered(model, context, options);
+    if (residentContext.reviewScope) {
+      // Restrict both the SDK tool list and its accumulated system tool changes.
+      const name = 'mcp__session__assistant_coordinate';
+      const goal = residentContext.reviewScope === 'goal';
+      const taskId = Type.Optional(Type.String({description:'Omit for the only result in this notification.'}));
+      const command = goal ? Type.Object({ action:Type.Literal('goal'), goalId:Type.String(), assessment:Type.Optional(Type.String({description:'Omit to read the evidence. Supply the combined judgment after reviewing it.'})) }, {additionalProperties:false})
+        : Type.Union([
+          Type.Object({action:Type.Literal('inspect'),taskId}, {additionalProperties:false}),
+          Type.Object({action:Type.Literal('review'),taskId,verdict:Type.Union([Type.Literal('accepted'),Type.Literal('rework'),Type.Literal('needs_user')]),
+            evidence:Type.Array(Type.String({description:'One assessment for each criterion, in order.'})),reason:Type.String(),goalAssessment:Type.Optional(Type.String())}, {additionalProperties:false}),
+        ]);
+      context = { ...context, messages: context.messages.map(message => message.role !== 'system' ? message : {
+        ...message,
+        toolsRemoved: message.toolsRemoved?.filter(removed => removed.name === name),
+        toolsAdded: message.toolsAdded?.filter(tool => tool.name === name).map(tool => ({
+          ...tool,
+          description: goal ? 'Read the original Goal evidence or sign its overall assessment.' : 'Inspect the pinned files and acceptance criteria for a result in this notification, then sign its review. The Host dispatches dependent work.',
+          parameters: Type.Object({command}, {additionalProperties:false}),
+        })),
+      }) };
+    }
     const usage = sessionLifecycle.current && readContextUsage(sessionLifecycle.current);
     const reserve = usage?.compactionSettings?.reserveTokens;
     if (requestCapacity(model, context, reserve, usage?.contextUsage?.tokens).availableInputTokens >= 1000) return metered(model, context, options);
@@ -1372,6 +1393,9 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
       // Handoff is a successful tool boundary. Keep T2 before SDK abort, and
       // abort synchronously so no follow-up model request outruns the UI pause.
       if (handsControlToUI(sdkToolName) && result.details?.continuation === 'await_user') sessionLifecycle.current?.agent.abort();
+      if (sdkToolName === 'mcp__session__report_task_result' && outcomeSeq !== undefined && result.details?.continuation === 'complete_assignment') {
+        result.terminate = true;
+      }
       return result;
     }, preflight).finally(() => { toolResultBudgets.get(toolCallId)?.finish(toolCallId); toolResultBudgets.delete(toolCallId); });
   };

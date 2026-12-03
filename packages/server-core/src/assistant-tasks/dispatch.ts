@@ -17,18 +17,21 @@ export function assignmentDefinitionVersion(receipt: AssistantDelegationReceipt,
 
 export function workerCompletionEvidence(facts: readonly RuntimeEvent[], runOperationId: string) {
   const consumedInputIds = new Set<string>(), toolOperations = new Set<string>()
+  let finalReportOperationId: string | undefined
   for (const fact of facts) {
     if (fact.operationId !== runOperationId) continue
     if (fact.type === 'tool_outcome_committed') {
-      const outcome = fact.payload as { operationId: string; isError?: boolean }
+      const outcome = fact.payload as { operationId: string; toolName?: string; isError?: boolean; result?: {details?: {continuation?: string}} }
       if (!outcome.isError) toolOperations.add(outcome.operationId)
+      if (!outcome.isError && outcome.toolName === 'mcp__session__report_task_result'
+        && outcome.result?.details?.continuation === 'complete_assignment') finalReportOperationId = outcome.operationId
     } else if (fact.type === 'model_outcome_committed') {
       const outcome = fact.payload as { consumedInputIds?: string[]; stopReason?: string; contextDisposition?: string }
       if (outcome.contextDisposition !== 'stale' && !['aborted', 'error'].includes(outcome.stopReason ?? ''))
         for (const inputId of outcome.consumedInputIds ?? []) consumedInputIds.add(inputId)
     }
   }
-  return { consumedInputIds: [...consumedInputIds], toolOperations }
+  return { consumedInputIds: [...consumedInputIds], toolOperations, finalReportOperationId }
 }
 
 /**

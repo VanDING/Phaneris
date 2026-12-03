@@ -13,7 +13,7 @@ import {
 import { FEATURE_FLAGS } from '../../../feature-flags.ts';
 import { isDecisionFeatureActive } from '../../../decisions/resolve.ts';
 import { getCapabilityPromptSections } from '../../../prompts/system.ts';
-import { isResidentAssistantToolAllowed } from '../../resident-role.ts';
+import { isResidentAssistantToolAllowed, legacyDelegationTool, residentCoordinationMode } from '../../resident-role.ts';
 
 export type SessionToolProxyDef = JsonSchemaToolDef;
 
@@ -35,7 +35,8 @@ export function getSessionToolProxyDefs(workspaceRootPath?: string, role?: strin
     const instructions = guidance.filter(s => ids.includes(s.id)).map(s => s.content).join('');
     const residentAuth = role === 'resident_assistant'
       && /^mcp__session__source_(?:(?:\w+_)?oauth_trigger|credential_prompt)$/.test(def.name);
-    return { ...def, ...(residentAuth ? { exposure: 'direct' as const } : {}),
+    const compatibility = role === 'resident_assistant' && residentCoordinationMode() === 'active' && legacyDelegationTool(def.name);
+    return { ...def, ...(residentAuth ? { exposure: 'direct' as const } : compatibility ? { exposure: 'deferred' as const } : {}),
       ...(def.namespace ? { namespace: { ...def.namespace, ...(instructions ? { instructions } : {}) } } : {}) };
   });
 }

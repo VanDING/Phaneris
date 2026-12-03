@@ -14,6 +14,58 @@ import type { TaskOutputReference } from './task-result-contracts'
 const id = z.string().min(1).max(200)
 const statement = z.string().min(1).max(24000)
 
+const shortText = z.string().trim().min(1).max(2000)
+const outcome = z.string().trim().min(1).max(200)
+const commissionItem = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('work'), title: outcome, instructions: statement, acceptance: z.array(shortText).min(1).max(32),
+    after: z.array(outcome).max(32).optional().describe('Earlier deliverable titles in this request or existing Task IDs.'),
+    additionalTo:z.array(id).max(32).optional().describe('When an existing deliverable has the same prerequisites, identify it only if the user asked for another distinct deliverable alongside it.'),
+    personalReview: z.boolean().optional(), skillSlugs: z.array(id).max(32).optional(),
+    sources: z.array(id).max(32).optional().describe('Authorized workspace sources needed for this assignment.'),
+    attachmentIds: z.array(id).max(16).optional().describe('In a multi-part commission select only the supplied files this Worker needs.'),
+    answers: z.array(z.number().int().positive()).max(32).optional().describe('Numbers of user clarifications applicable to this part of a multi-part commission.'),
+    learnedMethods: z.array(z.object({ id, revision: z.number().int().positive(), reason: shortText })).max(8).optional() }).strict(),
+  z.object({ kind: z.literal('change'), taskId: id, instructions: statement.describe('Only the new requirements that the current user instruction assigns to this specific Task. Previously agreed work stays in force.'),
+    supersedes: id.optional(), acceptance: z.array(shortText).min(1).max(32).optional() }).strict(),
+  z.object({ kind: z.literal('keep'), taskId: id }).strict().describe('The user wants this Task to carry on in its original version. A separate change to the combined output or another Task leaves this Task untouched.'),
+  z.object({ kind: z.literal('control'), taskId:id, action:z.enum(['pause','resume','terminate']), reason:shortText }).strict(),
+  z.object({ kind: z.literal('native'), capability: id, value: z.unknown(), purpose: shortText }).strict(),
+  z.object({ kind: z.literal('reply'), purpose: shortText,
+    evidenceTerms:z.array(z.string().trim().min(1).max(160)).min(1).max(12).optional()
+      .describe('Known names, values or identifiers the user must receive in this reply. Include only facts grounded in available evidence.') }).strict(),
+  z.object({ kind: z.literal('clarify'), purpose: shortText,
+    blockAllBecause: shortText.optional().describe('When holding several independent deliverables, identify the business decision needed by every part. A single requested deliverable may wait for its own required input.'),
+    forWork: z.array(outcome).max(32).optional()
+    .describe('Titles of work items waiting for this business decision. Other items may start immediately.') }).strict(),
+])
+export const CommissionIntakeSchema = z.object({ action: z.literal('intake'), goal: outcome,
+  goalId: id.optional().describe('Existing Goal when extending it.'),
+  items: z.array(commissionItem).min(1).max(32) }).strict()
+export type CommissionIntake = z.infer<typeof CommissionIntakeSchema>
+export type CommissionItem = CommissionIntake['items'][number]
+export const AssistantCoordinateSchema = z.discriminatedUnion('action', [
+  CommissionIntakeSchema,
+  z.object({action:z.literal('resolve'), inputId:id, source:z.enum(['original','current']),
+    quote:shortText.describe('Words from the original instruction or latest direct user reply that actually settle the open decision.')}).strict(),
+  z.object({ action: z.literal('inspect'), taskId: id.optional().describe('Omit for the single result in the current delivery.') }).strict(),
+  z.object({ action: z.literal('review'), taskId: id.optional().describe('Omit for the single result in the current delivery.'), verdict: z.enum(['accepted','rework','needs_user']),
+    evidence: z.array(shortText).min(1).max(32).describe('Assessment in order of the acceptance criteria shown by inspect.'),
+    reason: shortText, goalAssessment: shortText.optional().describe('Combined assessment of the Goal when all its deliverables and current obligations are accounted for.') }).strict(),
+  z.object({ action: z.literal('goal'), goalId: id, assessment: shortText.optional().describe('Provide only after comparing combined deliverables to the original purpose.') }).strict(),
+  z.object({ action: z.literal('reconcile'), inputId: id, position: z.number().int().nonnegative() }).strict(),
+])
+export type AssistantCoordinate = z.infer<typeof AssistantCoordinateSchema>
+export interface CommissionDisposition {
+  inputId: string
+  position: number
+  goalId: string
+  taskId?: string
+  kind: CommissionItem['kind']
+  purpose: string
+  state: 'pending' | 'awaiting_answer' | 'running' | 'recorded' | 'done' | 'unknown' | 'blocked'
+  evidence?: string
+}
+
 /** How long a requirement statement keeps applying. */
 export const REQUIREMENT_SCOPES = ['invocation', 'task', 'goal', 'standing'] as const
 export type RequirementScope = (typeof REQUIREMENT_SCOPES)[number]
@@ -251,6 +303,7 @@ export interface TaskProjectionView {
 }
 
 export interface TaskPageView {
+  goals?: Array<{ id: string; title: string; outstanding: CommissionDisposition[]; assessment?: string; ready: boolean }>
   observedAt: number
   items: TaskProjectionView[]
   counts: Partial<Record<TaskStage, number>>

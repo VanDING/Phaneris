@@ -5,7 +5,9 @@ const revision = z.string().regex(/^[a-f0-9]{64}$/)
 export const TaskOutputSchema = z.object({
   key: id, role: z.enum(['final', 'supporting', 'intermediate']), title: z.string().trim().min(1).max(200).optional(), parentKey: id.optional(),
   path: z.string().trim().min(1).max(4096).optional(), artifactId: id.optional(), expectedRevision: revision.optional(),
-}).strict().refine(output => !!output.path !== !!output.artifactId, 'Select exactly one file path or Artifact id')
+  document: z.object({ filename:z.string().min(4).max(120).regex(/^[^<>:"/\\|?*\x00-\x1F]+\.(md|txt)$/i), content:z.string().min(1).max(64000) }).strict().optional()
+    .describe('Return a new Markdown or plain-text document directly as an immutable attachment to this assignment. The Host creates the file and revision.'),
+}).strict().refine(output => [output.path,output.artifactId,output.document].filter(Boolean).length === 1, 'Select exactly one document, file path or Artifact id')
 
 export const ReportTaskResultSchema = z.object({
   requestId: id, expectedRevision: z.number().int().positive().optional(), summary: z.string().trim().min(1).max(4000), outputs: z.array(TaskOutputSchema).max(32),

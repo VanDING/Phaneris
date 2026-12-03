@@ -5,9 +5,22 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { verificationWorkflow } from './verification-artifacts'
 
-await verificationWorkflow('assistant-product-native', async run => {
+const requestedScenes = process.env.PHANERIS_VERIFICATION_SCENES?.split(',').filter(Boolean) ?? []
+if (requestedScenes.length > 1 && requestedScenes.every(id => id.startsWith('commission-'))) {
+  // A pending decision or failed conversation in one business scenario must
+  // not supply the context, permissions or input dialog for the next scenario.
+  const failures: string[] = []
+  for (const id of requestedScenes) {
+    const child = Bun.spawn([process.execPath, 'run', import.meta.path], {
+      env:{...process.env, PHANERIS_VERIFICATION_SCENES:id},stdout:'inherit',stderr:'inherit',
+    })
+    if (await child.exited !== 0) failures.push(id)
+  }
+  assert.deepEqual(failures, [], 'Independent desktop scenarios')
+} else await verificationWorkflow('assistant-product-native', async run => {
   const executable = process.env.PHANERIS_VERIFICATION_EXECUTABLE
-  assert(executable && existsSync(executable), 'Point PHANERIS_VERIFICATION_EXECUTABLE to the newly packaged Phaneris.exe')
+  const sourceApp = process.env.PHANERIS_VERIFICATION_APP === 'source'
+  assert(sourceApp || executable && existsSync(executable), 'Choose PHANERIS_VERIFICATION_APP=source or a packaged PHANERIS_VERIFICATION_EXECUTABLE')
   const appConfig = join(homedir(), '.phaneris')
   const settings = JSON.parse(readFileSync(join(appConfig, 'config.json'), 'utf8'))
   const connectionSlug = process.env.PHANERIS_VERIFICATION_CONNECTION ?? settings.defaultLlmConnection
@@ -32,8 +45,18 @@ await verificationWorkflow('assistant-product-native', async run => {
       assistantMemory: { version: 1, learning: 'paused', use: false },
       defaults: { permissionMode: 'allow-all', defaultLlmConnection: connectionSlug, model, thinkingLevel: 'off', workingDirectory: 'none' },
     }))
+    const largeHistory = process.env.PHANERIS_VERIFICATION_HISTORY === 'large'
+    if (largeHistory) {
+      const {saveSession} = await import('@phaneris/shared/sessions')
+      for (let i=0;i<24;i++) await saveSession({ id:'unrelated-history-'+i, workspaceRootPath:rootPath, createdAt:1, lastUsedAt:100,
+        tokenUsage:{inputTokens:0,outputTokens:0,totalTokens:0,contextTokens:0,costUsd:0},
+        messages:Array.from({length:100},(_,n) => ({id:'record-'+n,type:'user',timestamp:n+1,content:'Unrelated history '+i+'/'+n+' '+ 'x'.repeat(800)})) })
+    }
     const automation = { id: 'decaf0', name: '夜间例行校验', cron: '0 23 * * *', timezone: 'Asia/Shanghai',
       enabled: false, actions: [{ type: 'prompt', prompt: '输出验收测试。' }] }
+    if (process.env.PHANERIS_VERIFICATION_SCENES?.split(',').includes('commission-mixed')) {
+      Object.assign(automation, { name: '交接晨报', cron: '40 8 * * *', actions: [{ type: 'prompt', prompt: '交接晨报。今日北站到货 12 箱，南站到货 8 箱。汇总两地合计，说明分别到货多少。' }] })
+    }
     writeFileSync(join(rootPath, 'automations.json'), JSON.stringify({ automations: { SchedulerTick: [automation] } }))
     mkdirSync(join(rootPath, 'labels'))
     writeFileSync(join(rootPath, 'labels', 'config.json'), JSON.stringify({
@@ -51,17 +74,17 @@ await verificationWorkflow('assistant-product-native', async run => {
       }
     }
     const fixture = join(config, 'fixture.json')
-    writeFileSync(fixture, JSON.stringify({ executable: resolve(executable), config, output: run.directory, workspaceId: workspace.id }))
+    writeFileSync(fixture, JSON.stringify({ executable: sourceApp ? undefined : resolve(executable!), sourceApp, config, output: run.directory, workspaceId: workspace.id }))
+    const main = sourceApp ? resolve('apps/electron/dist/main.cjs') : join(dirname(executable!), 'resources', 'app', 'dist', 'main.cjs')
+    const pi = sourceApp ? resolve('packages/pi-agent-server/dist/bundle.js') : join(dirname(executable!), 'resources', 'pi-agent-server', 'bundle.js')
+    run.json('build.json', { executable: sourceApp ? 'workspace Electron build' : executable, model, connectionSlug, seededOrdinaryMessages:largeHistory ? 2400 : 0,
+      mode:sourceApp ? process.env.PHANERIS_ASSISTANT_COORDINATION ?? 'default' : 'installed release',
+      files: [main, pi].map(file => ({file, sha256:createHash('sha256').update(readFileSync(file)).digest('hex')})) })
     const child = Bun.spawn(['node', 'scripts/verification/fixtures/assistant-product-native.mjs', fixture], {
       stdout: 'ignore', stderr: 'pipe',
     })
     const [err, code] = await Promise.all([new Response(child.stderr).text(), child.exited])
     if (!existsSync(join(run.directory, 'scenes.json'))) throw new Error(err.slice(-3500) || 'Native verification did not reach the workspace')
-    const main = join(dirname(executable), 'resources', 'app', 'dist', 'main.cjs')
-    const pi = join(dirname(executable), 'resources', 'pi-agent-server', 'bundle.js')
-    run.json('build.json', { executable, model, files: [main, pi].map(file => ({
-      file, sha256: createHash('sha256').update(readFileSync(file)).digest('hex'),
-    })) })
     const results = JSON.parse(readFileSync(join(run.directory, 'scenes.json'), 'utf8')) as { id: string; passed: boolean }[]
     const passed = results.filter(item => item.passed).map(item => item.id)
     if (passed.length) run.complete(passed, [

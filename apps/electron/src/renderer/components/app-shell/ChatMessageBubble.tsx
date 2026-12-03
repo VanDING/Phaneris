@@ -136,6 +136,11 @@ export function MessageBubble({
 
   // === INFO MESSAGE: Icon and color based on level ===
   if (message.role === 'info') {
+    if (message.id.startsWith('commission-delivery:')) {
+      return <div data-testid="commission-delivery" className="text-reading">
+        <Markdown mode={renderMode} onUrlClick={onOpenUrl} onFileClick={onOpenFile} id={message.id}>{message.content}</Markdown>
+      </div>
+    }
     // Compaction complete message - render as horizontal rule with centered label
     // This persists after reload to show where context was compacted
     if (message.statusType === 'compaction_complete') {

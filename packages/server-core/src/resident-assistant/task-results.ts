@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
-import { existsSync, realpathSync, statSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { atomicWriteFileSync } from '@phaneris/shared/utils/files'
+import { isPathWithinDirectoryForCreation } from '@phaneris/session-tools-core'
 import { getArtifact, listArtifacts, registerCurrentArtifact, type ResolvedArtifact } from '@phaneris/shared/artifacts'
 import { getSessionPath } from '@phaneris/shared/sessions'
 import { canonicalJson } from '@phaneris/shared/durable-runtime/identity'
@@ -15,7 +17,8 @@ export class TaskResultStore {
     db.exec(`CREATE TABLE IF NOT EXISTS task_results(delegation_id TEXT PRIMARY KEY,revision INTEGER NOT NULL,body TEXT NOT NULL,
       review_event_id TEXT,selected TEXT,reviewed_at INTEGER);
       CREATE TABLE IF NOT EXISTS task_result_revisions(delegation_id TEXT NOT NULL,revision INTEGER NOT NULL,request_id TEXT NOT NULL,fingerprint TEXT NOT NULL,body TEXT NOT NULL,
-      PRIMARY KEY(delegation_id,revision),UNIQUE(delegation_id,request_id));`)
+      PRIMARY KEY(delegation_id,revision),UNIQUE(delegation_id,request_id));
+      CREATE TABLE IF NOT EXISTS task_report_operations(operation_id TEXT PRIMARY KEY, session_id TEXT NOT NULL, delegation_id TEXT NOT NULL, revision INTEGER NOT NULL);`)
     db.exec(`CREATE TABLE IF NOT EXISTS task_output_visibility(delegation_id TEXT NOT NULL,output_key TEXT NOT NULL,artifact_revision TEXT NOT NULL,hidden INTEGER NOT NULL,updated_at INTEGER NOT NULL,
       PRIMARY KEY(delegation_id,output_key,artifact_revision));`)
   }
@@ -38,14 +41,37 @@ export class TaskResultStore {
       return this.get(command.delegationId)!
     })()
   }
+  reportedOperation(sessionId: string, operationId: string): TaskOutputManifest | undefined {
+    const row = this.db.prepare(`SELECT r.body FROM task_report_operations o JOIN task_result_revisions r
+      ON r.delegation_id=o.delegation_id AND r.revision=o.revision WHERE o.operation_id=? AND o.session_id=?`).get(operationId, sessionId) as {body:string} | undefined
+    return row && JSON.parse(row.body)
+  }
+
+  finalReportSource(sessionId: string, runId: string, operationId: string | undefined, messages: readonly import('@phaneris/core/types').Message[]) {
+    if (!operationId) return
+    const manifest = this.reportedOperation(sessionId,operationId)
+    if (manifest?.runOperationId !== runId || !manifest.outputs.some(output => output.role==='final')) return
+    const message = messages.findLast(m => m.role==='tool' && m.durableOperationId===operationId && !m.isError)
+    if (message) return {message, summary:manifest.summary}
+  }
+
   declare(receipt: AssistantDelegationReceipt, authority: {
-    inputMessageId: string; sessionId: string; runOperationId: string; workingDirectory: string; ownerSessionId: string; taskDefinitionVersion?: number
+    inputMessageId: string; sessionId: string; runOperationId: string; toolOperationId?: string; workingDirectory: string; ownerSessionId: string; taskDefinitionVersion?: number
   }, command: ReportTaskResult): TaskOutputManifest {
     if (!['submitting', 'submitted'].includes(receipt.state) || receipt.inputMessageId !== authority.inputMessageId || receipt.sessionId !== authority.ownerSessionId)
       throw new Error('Only the currently executing delegated input can declare task outputs')
     const fingerprint = createHash('sha256').update(canonicalJson(command)).digest('hex')
     const prior = this.db.prepare('SELECT fingerprint,body FROM task_result_revisions WHERE delegation_id=? AND request_id=?').get(receipt.id, command.requestId) as { fingerprint: string; body: string } | undefined
-    if (prior) { if (prior.fingerprint !== fingerprint) throw new Error('Task result request identity conflict'); return JSON.parse(prior.body) }
+    const recordOperation = (revision: number) => {
+      if (authority.toolOperationId) this.db.prepare('INSERT OR IGNORE INTO task_report_operations VALUES(?,?,?,?)')
+        .run(authority.toolOperationId, authority.sessionId, receipt.id, revision)
+    }
+    if (prior) {
+      if (prior.fingerprint !== fingerprint) throw new Error('Task result request identity conflict')
+      const manifest: TaskOutputManifest = JSON.parse(prior.body)
+      recordOperation(manifest.revision)
+      return manifest
+    }
     const existing = this.get(receipt.id)
     if (existing && command.expectedRevision !== existing.revision) throw new Error('Task result revision changed; inspect the latest manifest')
     const sessionRoot = getSessionPath(this.workspace.rootPath, authority.sessionId)
@@ -53,8 +79,22 @@ export class TaskResultStore {
     const privatePaths = new AssistantPrivatePaths(this.workspace.rootPath)
     const outputs = command.outputs.map(output => {
       let resolved
-      if (output.path) {
-        const path = resolve(contentRoot, output.path)
+      let sourcePath = output.path
+      if (output.document) {
+        const contentHash = createHash('sha256').update(output.document.content).digest('hex')
+        const targetRoot = join(sessionRoot, 'deliverables')
+        if (!isPathWithinDirectoryForCreation(targetRoot, sessionRoot)) throw new Error('Invalid assignment output directory')
+        mkdirSync(targetRoot, { recursive: true })
+        const directory = join(targetRoot, contentHash)
+        if (!isPathWithinDirectoryForCreation(directory, sessionRoot)) throw new Error('Invalid document revision directory')
+        mkdirSync(directory, { recursive: true })
+        sourcePath = join(directory, output.document.filename)
+        if (dirname(sourcePath) !== directory || !isPathWithinDirectoryForCreation(sourcePath, sessionRoot)) throw new Error('Invalid assignment document name')
+        if (!existsSync(sourcePath)) atomicWriteFileSync(sourcePath, output.document.content, {mode:0o600})
+        else if (readFileSync(sourcePath, 'utf8') !== output.document.content) throw new Error('Existing assignment document changed')
+      }
+      if (sourcePath) {
+        const path = resolve(contentRoot, sourcePath)
         if (!existsSync(path) || !statSync(path).isFile()) throw new Error('Declared output file is unavailable')
         const canonical = realpathSync(path)
         privatePaths.assertPublic(canonical)
@@ -79,6 +119,7 @@ export class TaskResultStore {
       const current = this.get(receipt.id)
       if (current?.revision !== existing?.revision) throw new Error('Concurrent task result revision changed')
       this.db.prepare('INSERT INTO task_result_revisions VALUES(?,?,?,?,?)').run(receipt.id, manifest.revision, command.requestId, fingerprint, JSON.stringify(manifest))
+      recordOperation(manifest.revision)
       this.db.prepare('INSERT INTO task_results VALUES(?,?,?,NULL,NULL,NULL) ON CONFLICT(delegation_id) DO UPDATE SET revision=excluded.revision,body=excluded.body,review_event_id=NULL,selected=NULL,reviewed_at=NULL')
         .run(receipt.id, manifest.revision, JSON.stringify(manifest))
     })()
