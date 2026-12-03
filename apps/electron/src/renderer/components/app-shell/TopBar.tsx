@@ -1,39 +1,30 @@
 /**
  * TopBar - Persistent top bar above all panels (Slack-style)
  *
- * Layout: [Sidebar] [Session list] [Menu] [Back] [Forward] [Workspace selector] ... [Browser strip] [+] [Help]
+ * Layout: [Menu] [Sidebar] [Session list] [Back] [Forward] [Workspace selector] ... [Browser windows] [Views]
  *
  * Fixed at top of window, 48px tall.
  * macOS: offset left to avoid stoplight controls.
  */
 
 import { useTranslation } from "react-i18next"
-import { CheckCircle2, ChevronLeft, ChevronRight, DatabaseZap, ExternalLink, HelpCircle, List, MessageSquare, Settings, Webhook, Zap } from 'lucide-react'
+import { ChevronLeft, ChevronRight, List } from 'lucide-react'
 import { Tooltip, TooltipTrigger, TooltipContent } from "@phaneris/ui"
 import { PanelLeftRounded } from "../icons/PanelLeftRounded"
 import { TopBarButton } from "../ui/TopBarButton"
 import { cn } from "@/lib/utils"
 import { isMac, isWebUI, isWindows } from "@/lib/platform"
 import { useActionLabel } from "@/actions"
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  StyledDropdownMenuContent,
-  StyledDropdownMenuItem,
-  StyledDropdownMenuSeparator,
-} from "@/components/ui/styled-dropdown"
 import type { SettingsMenuItem } from "../../../shared/menu-schema"
 
 import { useEffect, useRef, useState } from "react"
 import { BrowserTabStrip } from "../browser/BrowserTabStrip"
 import { CompactSurfaceLaunchers } from './CompactSurfaceLaunchers'
 import { SurfaceLauncherButtons } from "./SurfaceLauncherButtons"
-import type { SurfaceLauncherKind } from "@/lib/surface-launchers"
+import type { PrimarySurfaceLauncherKind } from "@/lib/surface-launchers"
 import type { Workspace } from "../../../shared/types"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 import { CompactWorkspaceSwitcher } from "./CompactWorkspaceSwitcher"
-import { getDocSlug } from "@phaneris/shared/docs/doc-links"
-import { openDocs } from "@/atoms/docs"
 import { AppMenu } from "../AppMenu"
 import { ResidentAssistantEntry } from '../resident-assistant/ResidentAssistantEntry'
 
@@ -61,13 +52,10 @@ interface TopBarProps {
   onToggleSidebar: () => void
   onToggleFocusMode: () => void
   onNewSessionFromToolbar: () => void
-  onAddBrowserPanel: () => void
   /** When true, hides controls that don't apply in compact/mobile layout */
   isCompact?: boolean
-  /** Navigate a Primary launcher or activate/create a Workbench item. */
-  onOpenLauncher?: (kind: SurfaceLauncherKind) => void
-  /** Focus an existing browser window or create a new one */
-  onOpenBrowser?: () => void
+  /** Navigate to a workspace view. */
+  onOpenLauncher?: (kind: PrimarySurfaceLauncherKind) => void
   /** Toggle the navigator (session list) column visibility — decision #7 */
   onToggleSessionList?: () => void
   isNavigatorVisible?: boolean
@@ -94,10 +82,8 @@ export function TopBar({
   onToggleSidebar,
   onToggleFocusMode,
   onNewSessionFromToolbar,
-  onAddBrowserPanel,
   isCompact,
   onOpenLauncher,
-  onOpenBrowser,
   onToggleSessionList,
   isNavigatorVisible,
 }: TopBarProps) {
@@ -291,67 +277,19 @@ export function TopBar({
 
       <ResidentAssistantEntry />
 
-      {/* === RIGHT: Browser strip + add + help === */}
-      {!isCompact && (
-      <div ref={rightSlotRef} className="flex min-w-0 shrink-0 items-center justify-end gap-1" style={{ paddingRight: 12, maxWidth: 'max(0px, calc(env(titlebar-area-width, 100vw) + env(titlebar-area-x, 0px) - 50vw - var(--resident-entry-width) / 2 - 12px))' }}>
-        {!denseToolbar && <div className="min-w-0">
+      <div
+        ref={rightSlotRef}
+        className={cn("min-w-0 shrink-0 items-center justify-end gap-1", isCompact ? "hidden" : "flex")}
+        style={{ paddingRight: 12, maxWidth: 'max(0px, calc(env(titlebar-area-width, 100vw) + env(titlebar-area-x, 0px) - 50vw - var(--resident-entry-width) / 2 - 12px))' }}
+      >
+        {/* The strip keeps browser state subscribed while its badges are hidden. */}
+        <div className={cn("min-w-0", denseToolbar && "hidden")}>
           <BrowserTabStrip activeSessionId={activeSessionId} maxVisibleBadges={maxVisibleBrowserBadges} />
-        </div>}
-        {onOpenLauncher && onOpenBrowser && (
-          denseToolbar ? <CompactSurfaceLaunchers onOpenLauncher={onOpenLauncher} onOpenBrowser={onOpenBrowser} onNewSession={onNewSessionFromToolbar} onNewBrowser={onAddBrowserPanel} /> : <SurfaceLauncherButtons
-            onOpenLauncher={onOpenLauncher}
-            onOpenBrowser={onOpenBrowser}
-            onNewSession={onNewSessionFromToolbar}
-            onNewBrowser={onAddBrowserPanel}
-          />
-        )}
-        {/* Help button */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <TopBarButton aria-label={t("menu.helpAndDocs")} className="h-control-sm w-[26px] rounded-lg">
-              <HelpCircle className="h-4 w-4 text-text-secondary" />
-            </TopBarButton>
-          </DropdownMenuTrigger>
-          <StyledDropdownMenuContent align="end" minWidth="min-w-48">
-            <StyledDropdownMenuItem onClick={() => openDocs(getDocSlug('sources'))}>
-              <DatabaseZap className="h-3.5 w-3.5" />
-              <span className="flex-1">{t("sidebar.sources")}</span>
-              <ExternalLink className="h-3 w-3 text-muted-foreground" />
-            </StyledDropdownMenuItem>
-            <StyledDropdownMenuItem onClick={() => openDocs(getDocSlug('skills'))}>
-              <Zap className="h-3.5 w-3.5" />
-              <span className="flex-1">{t("sidebar.skills")}</span>
-              <ExternalLink className="h-3 w-3 text-muted-foreground" />
-            </StyledDropdownMenuItem>
-            <StyledDropdownMenuItem onClick={() => openDocs(getDocSlug('statuses'))}>
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              <span className="flex-1">{t("sidebar.statuses")}</span>
-              <ExternalLink className="h-3 w-3 text-muted-foreground" />
-            </StyledDropdownMenuItem>
-            <StyledDropdownMenuItem onClick={() => openDocs(getDocSlug('permissions'))}>
-              <Settings className="h-3.5 w-3.5" />
-              <span className="flex-1">{t("settings.permissions.title")}</span>
-              <ExternalLink className="h-3 w-3 text-muted-foreground" />
-            </StyledDropdownMenuItem>
-            <StyledDropdownMenuItem onClick={() => openDocs(getDocSlug('automations'))}>
-              <Webhook className="h-3.5 w-3.5" />
-              <span className="flex-1">{t("sidebar.automations")}</span>
-              <ExternalLink className="h-3 w-3 text-muted-foreground" />
-            </StyledDropdownMenuItem>
-            <StyledDropdownMenuItem onClick={() => openDocs(getDocSlug('messaging'))}>
-              <MessageSquare className="h-3.5 w-3.5" />
-              <span className="flex-1">{t("settings.messaging.title")}</span>
-              <ExternalLink className="h-3 w-3 text-muted-foreground" />
-            </StyledDropdownMenuItem>
-            <StyledDropdownMenuSeparator />
-            <StyledDropdownMenuItem onClick={() => openDocs()}>
-              <ExternalLink className="h-3.5 w-3.5" />
-              <span className="flex-1">{t("menu.allDocumentation")}</span>
-            </StyledDropdownMenuItem>
-          </StyledDropdownMenuContent>
-        </DropdownMenu>
+        </div>
+        {onOpenLauncher && (denseToolbar
+          ? <CompactSurfaceLaunchers onOpenLauncher={onOpenLauncher} onNewSession={onNewSessionFromToolbar} />
+          : <SurfaceLauncherButtons onOpenLauncher={onOpenLauncher} onNewSession={onNewSessionFromToolbar} />)}
       </div>
-      )}
       </div>
     </div>
   )

@@ -31,6 +31,7 @@ import type { SessionStatus as SessionStatusConfig } from '@/config/session-stat
 import type { SessionOptions, SessionOptionUpdates } from '../hooks/useSessionOptions'
 import { defaultSessionOptions } from '../hooks/useSessionOptions'
 import { sessionAtomFamily } from '../atoms/sessions'
+import type { ContextWorkbenchLauncherKind } from '@/lib/surface-launchers'
 
 export interface AppShellContextType {
   // Data
@@ -39,6 +40,8 @@ export interface AppShellContextType {
   // from retaining the full messages array and causing memory leaks.
   workspaces: Workspace[]
   activeWorkspaceId: string | null
+  onOpenSessionTool?: (sessionId: string, kind: ContextWorkbenchLauncherKind) => void
+  onOpenSessionBrowser?: (newWindow: boolean) => void
   /** Workspace slug for SDK skill qualification (derived from workspace path) */
   activeWorkspaceSlug: string | null
   /** All LLM connections with authentication status */

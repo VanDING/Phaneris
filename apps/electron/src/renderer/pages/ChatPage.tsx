@@ -15,6 +15,8 @@ import { ResidentAssistantControls } from '@/components/resident-assistant/Resid
 import { useFocusContext } from '@/context/FocusContext'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { SessionMenu } from '@/components/app-shell/SessionMenu'
+import { SessionHeaderIconButton } from '@/components/app-shell/SessionHeaderIconButton'
+import { SessionToolButtons } from '@/components/app-shell/SessionToolButtons'
 import { CompactSessionMenu } from '@/components/app-shell/CompactSessionMenu'
 import { SessionInfoPopover } from '@/components/app-shell/SessionInfoPopover'
 import { InlineSessionTitle } from '@/components/chat/InlineSessionTitle'
@@ -759,15 +761,16 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
       if (renameName.trim() && renameName.trim() !== displayTitle) onRenameSession(sessionId, renameName.trim())
       setEditingTitle(false)
     }} />
-  const imageShareButton = canShareImages && <PreviewHeaderIconButton tooltip={t('chat.imageShare.share')} aria-label={t('chat.imageShare.share')} aria-pressed={!!shareSnapshot}
+  const ShareHeaderButton = resident ? PreviewHeaderIconButton : SessionHeaderIconButton
+  const imageShareButton = canShareImages && <ShareHeaderButton tooltip={t('chat.imageShare.share')} aria-label={t('chat.imageShare.share')} aria-pressed={!!shareSnapshot}
     disabled={!messageLoadState.messagesReady || !session?.messages.length} onClick={() => shareSnapshot ? closeImageShare() : openImageShare()}>
-    <Send className="w-4 h-4" />
-  </PreviewHeaderIconButton>
-  const headerActions = resident && activeWorkspaceId ? <div className="flex items-center gap-1.5"><ResidentAssistantControls workspaceId={activeWorkspaceId} />{imageShareButton || shareButton}</div> : isDesktopClient ? (
-    <div className="flex items-center gap-1.5">
+    <Send className="size-4" aria-hidden="true" />
+  </ShareHeaderButton>
+  const headerActions = resident && activeWorkspaceId ? <div className="flex items-center gap-1.5"><ResidentAssistantControls workspaceId={activeWorkspaceId} />{imageShareButton || shareButton}</div> : isDesktopClient && !resident ? (
+    <div className="flex items-center gap-1">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <PreviewHeaderIconButton tooltip={t('chat.imageShare.more')} aria-label={t('chat.imageShare.more')}><MoreHorizontal className="w-4 h-4" /></PreviewHeaderIconButton>
+          <SessionHeaderIconButton tooltip={t('chat.imageShare.more')}><MoreHorizontal aria-hidden="true" /></SessionHeaderIconButton>
         </DropdownMenuTrigger>
         <StyledDropdownMenuContent align="end" sideOffset={8} onCloseAutoFocus={event => { if (editingTitle) event.preventDefault() }}>
           {titleMenu}
@@ -775,12 +778,18 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
           {isCompactMode && compactInfoButton}
         </StyledDropdownMenuContent>
       </DropdownMenu>
+      <SessionToolButtons sessionId={sessionId} />
       {imageShareButton}
+    </div>
+  ) : !resident ? (
+    <div className="flex items-center gap-1">
+      <SessionToolButtons sessionId={sessionId} />
+      {legacyHeaderActions}
     </div>
   ) : legacyHeaderActions
   const pageChrome = residentAssistantPresentation
     ? <div className="resident-conversation-actions">{headerActions}{trailingAction}</div>
-    : <PanelHeader title={displayTitle} titleContent={inlineTitle} titleAlignment={isDesktopClient ? "start" : "center"} actionCount={isDesktopClient ? (canShareImages ? 2 : 1) : 1} titleMenu={isDesktopClient ? undefined : titleMenu} compactTitleMenu={isDesktopClient ? undefined : compactTitleMenu} leadingAction={leadingAction} actions={headerActions} trailingAction={trailingAction} isRegeneratingTitle={isAsyncOperationOngoing} />
+    : <PanelHeader title={displayTitle} titleContent={inlineTitle} titleAlignment={isDesktopClient || (isCompactMode && !resident) ? "start" : "center"} titleMenu={isDesktopClient ? undefined : titleMenu} compactTitleMenu={isDesktopClient ? undefined : compactTitleMenu} leadingAction={leadingAction} actions={headerActions} trailingAction={trailingAction} isRegeneratingTitle={isAsyncOperationOngoing} className={resident ? undefined : "gap-1"} />
 
   const sharedChatProps = {
     onOpenFile: handleOpenFile,

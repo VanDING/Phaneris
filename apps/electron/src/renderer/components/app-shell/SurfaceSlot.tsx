@@ -26,6 +26,7 @@ import {
   type SurfaceRenderEntry,
 } from '@/atoms/workbench'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { SessionHeaderIconButton } from './SessionHeaderIconButton'
 import { SurfacePresentationContext } from '@/context/SurfacePresentationContext'
 import { PanelHeaderCenterButton } from '@/components/ui/PanelHeaderCenterButton'
 import { PreviewHeaderIconButton } from '@phaneris/ui'
@@ -96,8 +97,9 @@ export function SurfaceSlot({
   const closeButton = useMemo(() => {
     const isArtifact = entry.surfaceRole === 'workbench' && entry.panelType === 'artifact'
     if (!isArtifact && (!entry.sessionId || (!isConversationGroup && window.electronAPI.getRuntimeEnvironment?.() !== 'electron'))) return undefined
+    const CloseButton = isArtifact ? PreviewHeaderIconButton : SessionHeaderIconButton
     return (
-      <PreviewHeaderIconButton
+      <CloseButton
         onClick={() => {
           if (isArtifact) {
             closeWorkbenchItem(entry.id)
@@ -108,7 +110,7 @@ export function SurfaceSlot({
         onPointerDown={(event) => event.stopPropagation()}
         tooltip={t("common.close")}
         aria-label={t("common.close")}
-      ><X className="h-4 w-4" /></PreviewHeaderIconButton>
+      ><X className="size-4" aria-hidden="true" /></CloseButton>
     )
   }, [closeWorkbenchItem, entry.id, entry.panelType, entry.sessionId, entry.route, entry.surfaceRole, isConversationGroup, removeForegroundSession, t])
 

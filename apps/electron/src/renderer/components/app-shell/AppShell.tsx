@@ -112,6 +112,7 @@ import {
   focusNextSurfaceAtom,
   focusPreviousSurfaceAtom,
   openWorkbenchItemAtom,
+  activateForegroundSessionAtom,
   primarySessionIdAtom,
   renderedSurfaceCountAtom,
   workbenchStateAtom,
@@ -124,6 +125,7 @@ import {
   SURFACE_LAUNCHER_ROUTES,
   isPrimarySurfaceKind,
   type SurfaceLauncherKind,
+  type ContextWorkbenchLauncherKind,
 } from "@/lib/surface-launchers"
 import { type SessionStatusId, type SessionStatus, statusConfigsToSessionStatuses } from "@/config/session-status-config"
 import { useStatuses } from "@/hooks/useStatuses"
@@ -1402,40 +1404,6 @@ function AppShellContent({
   const automationEmptyInMain = !isAutoCompact && automationsReady && automations.length === 0
     && isAutomationsNavigation(navState) && !navState.details && !automationFilter
 
-  // Extend context value with shell-local data and callbacks.
-  const appShellContextValue = React.useMemo<AppShellContextType>(() => ({
-    ...contextValue,
-    onDeleteSession: handleDeleteSession,
-    enabledSources: sources,
-    skills,
-    plugins,
-    onActivePluginChange: handleSessionActivePluginChange,
-    activeSessionWorkingDirectory,
-    labels: displayLabelConfigs,
-    onSessionLabelsChange: handleSessionLabelsChange,
-    enabledModes,
-    chatStarters,
-    sessionStatuses: effectiveSessionStatuses,
-    onSessionSourcesChange: handleSessionSourcesChange,
-    onJumpToTaskSessions: handleJumpToTaskSessions,
-    isCompactMode: isAutoCompact,
-    sourcesReady,
-    automationsReady,
-    onAddProject: openAddProject,
-    // Search state for ChatDisplay highlighting
-    sessionListSearchQuery: searchActive ? searchQuery : undefined,
-    isSearchModeActive: searchActive,
-    chatDisplayRef,
-    onChatMatchInfoChange: handleChatMatchInfoChange,
-    onTestAutomation: handleTestAutomation,
-    onToggleAutomation: handleToggleAutomation,
-    onDuplicateAutomation: handleDuplicateAutomation,
-    onDeleteAutomation: handleDeleteAutomation,
-    automationTestResults,
-    getAutomationHistory,
-    onReplayAutomation: handleReplayAutomation,
-  }), [contextValue, handleDeleteSession, sources, skills, plugins, handleSessionActivePluginChange, activeSessionWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, enabledModes, effectiveSessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation, chatStarters, sourcesReady, automationsReady, openAddProject])
-
   // Persist expanded folders to localStorage (workspace-scoped)
   React.useEffect(() => {
     if (!activeWorkspaceId) return
@@ -1759,7 +1727,6 @@ function AppShellContent({
   }, [t])
 
   // Focus an existing browser window for the workspace, or create a new one.
-  // Mirrors BrowserTabStrip's focus-or-create behaviour for the top-bar Globe.
   const handleFocusOrCreateBrowser = useCallback(async () => {
     const pid = contextValue.activeWorkspaceId
     const activeWorkspace = workspaces.find((w) => w.id === pid)
@@ -1795,6 +1762,16 @@ function AppShellContent({
     store.set(openWorkbenchItemAtom, SURFACE_LAUNCHER_ROUTES[kind])
   }, [store])
 
+  const openSessionTool = useCallback((sessionId: string, kind: ContextWorkbenchLauncherKind) => {
+    store.set(activateForegroundSessionAtom, sessionId)
+    openSurfaceLauncher(kind)
+  }, [store, openSurfaceLauncher])
+
+  const openSessionBrowser = useCallback((newWindow: boolean) => {
+    void (newWindow ? handleNewBrowserWindow() : handleFocusOrCreateBrowser())
+  }, [handleNewBrowserWindow, handleFocusOrCreateBrowser])
+  const browserAvailable = !isWebUI || window.electronAPI.isChannelAvailable('browser-pane:create')
+
   // Toggle the current navigator without changing routes or other pages' preferences.
   const handleToggleSessionList = useCallback(() => {
     const next = isSidebarAndNavigatorHidden || !isCurrentNavigatorVisible
@@ -1829,8 +1806,6 @@ function AppShellContent({
     openSurfaceLauncher('files')
   })
   useAction('panel.toggle', toggleWorkbench)
-
-  // Browser launcher state is derived inside SurfaceLauncherButtons.
 
   const handleDeleteSource = useCallback(async (sourceSlug: string) => {
     const source = sources.find(item => item.config.slug === sourceSlug)
@@ -2125,6 +2100,42 @@ function AppShellContent({
     })
   }, [sessionFilter, labelCounts, activeWorkspace?.id, handleLabelClick, isExpanded, toggleExpanded, openConfigureLabels, handleAddLabel, handleDeleteLabel, t])
 
+  // Extend context value with shell-local data and callbacks.
+  const appShellContextValue = React.useMemo<AppShellContextType>(() => ({
+    ...contextValue,
+    onOpenSessionTool: openSessionTool,
+    onOpenSessionBrowser: browserAvailable ? openSessionBrowser : undefined,
+    onDeleteSession: handleDeleteSession,
+    enabledSources: sources,
+    skills,
+    plugins,
+    onActivePluginChange: handleSessionActivePluginChange,
+    activeSessionWorkingDirectory,
+    labels: displayLabelConfigs,
+    onSessionLabelsChange: handleSessionLabelsChange,
+    enabledModes,
+    chatStarters,
+    sessionStatuses: effectiveSessionStatuses,
+    onSessionSourcesChange: handleSessionSourcesChange,
+    onJumpToTaskSessions: handleJumpToTaskSessions,
+    isCompactMode: isAutoCompact,
+    sourcesReady,
+    automationsReady,
+    onAddProject: openAddProject,
+    // Search state for ChatDisplay highlighting
+    sessionListSearchQuery: searchActive ? searchQuery : undefined,
+    isSearchModeActive: searchActive,
+    chatDisplayRef,
+    onChatMatchInfoChange: handleChatMatchInfoChange,
+    onTestAutomation: handleTestAutomation,
+    onToggleAutomation: handleToggleAutomation,
+    onDuplicateAutomation: handleDuplicateAutomation,
+    onDeleteAutomation: handleDeleteAutomation,
+    automationTestResults,
+    getAutomationHistory,
+    onReplayAutomation: handleReplayAutomation,
+  }), [contextValue, openSessionTool, openSessionBrowser, browserAvailable, handleDeleteSession, sources, skills, plugins, handleSessionActivePluginChange, activeSessionWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, enabledModes, effectiveSessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation, chatStarters, sourcesReady, automationsReady, openAddProject])
+
   return (
     <AppShellProvider value={appShellContextValue}>
         {/* === TOP BAR === */}
@@ -2149,10 +2160,8 @@ function AppShellContent({
           onToggleSidebar={handleToggleSidebar}
           onToggleFocusMode={() => setIsSidebarAndNavigatorHidden(prev => !prev)}
           onNewSessionFromToolbar={() => handleNewChat(true)}
-          onAddBrowserPanel={() => { void handleNewBrowserWindow() }}
           isCompact={isAutoCompact}
           onOpenLauncher={openSurfaceLauncher}
-          onOpenBrowser={() => { void handleFocusOrCreateBrowser() }}
           onToggleSessionList={!isFullWidthView && !isPagesView && !isWorkbenchFullWidth ? handleToggleSessionList : undefined}
           isNavigatorVisible={isCurrentNavigatorVisible && !effectiveSidebarAndNavigatorHidden}
         />

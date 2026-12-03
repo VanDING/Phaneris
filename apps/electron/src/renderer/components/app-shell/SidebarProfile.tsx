@@ -1,7 +1,8 @@
 import { useEffect, type ComponentProps } from 'react'
 import { useAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
-import { ArrowUpRight, Clock3, MapPin, Settings, UserRound } from 'lucide-react'
+import { ArrowUpRight, BookOpen, Clock3, MapPin, Settings, UserRound } from 'lucide-react'
+import { openDocs } from '@/atoms/docs'
 import { personalProfileAtom } from '@/atoms/personal-profile'
 import { getInitials, parsePreferences } from '@/lib/personal-profile'
 import { CrossfadeAvatar } from '@/components/ui/avatar'
@@ -43,6 +44,7 @@ export function SidebarProfile({ isCollapsed = false, open, onOpenChange, onOpen
   const name = profile.name.trim()
   const displayName = name || t('sidebar.profile.setup')
   const location = [profile.city.trim(), profile.country.trim()].filter(Boolean).join(', ')
+  const actionClassName = 'craft-control flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-meta font-medium text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground'
   const avatar = (className: string) => (
     <CrossfadeAvatar
       src={profile.avatarDataUrl || undefined}
@@ -111,10 +113,18 @@ export function SidebarProfile({ isCollapsed = false, open, onOpenChange, onOpen
               <button
                 type="button"
                 onClick={() => { onOpenChange(false); onOpenProfile() }}
-                className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-meta font-medium text-muted-foreground outline-none transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+                className={actionClassName}
               >
                 {t('sidebar.profile.view')}
                 <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => { onOpenChange(false); openDocs() }}
+                className={actionClassName}
+              >
+                {t('menu.help')}
+                <BookOpen aria-hidden="true" className="h-3.5 w-3.5" />
               </button>
             </div>
           </PopoverContent>

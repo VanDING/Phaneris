@@ -253,14 +253,15 @@ export function PanelHeader({
   // title truncates before the right-side action cluster instead of overlapping it.
   const compactLeadingControlCount = leadingAction ? 1 : 0
   const compactTrailingControlCount = [centerButton, resolvedTrailingAction].filter(Boolean).length + (actions ? actionCount : 0)
-  const compactTitleInsetStyle = isCompactMode
+  const useCompactTitleOverlay = isCompactMode && titleAlignment === 'center'
+  const compactTitleInsetStyle = useCompactTitleOverlay
     ? {
         left: compactTitleInset(compactLeadingControlCount),
         right: compactTitleInset(compactTrailingControlCount),
       }
     : undefined
 
-  const content = isCompactMode ? (
+  const content = useCompactTitleOverlay ? (
     <>
       {leadingAction && (
         <div className="titlebar-no-drag shrink-0 z-component-overlay">
@@ -284,7 +285,7 @@ export function PanelHeader({
         </div>
       )}
       <div
-        className={cn("absolute inset-y-0 flex items-center pointer-events-none", titleAlignment === 'start' ? 'justify-start' : 'justify-center')}
+        className="absolute inset-y-0 flex items-center justify-center pointer-events-none"
         style={compactTitleInsetStyle}
       >
         <div className="max-w-full overflow-hidden pointer-events-auto">
@@ -292,7 +293,7 @@ export function PanelHeader({
         </div>
       </div>
     </>
-  ) : centerTitleInPanel ? (
+  ) : centerTitleInPanel && !isCompactMode ? (
     <>
       {leadingAction && <div className="titlebar-no-drag shrink-0 z-component-overlay">{leadingAction}</div>}
       <div className="flex-1" />

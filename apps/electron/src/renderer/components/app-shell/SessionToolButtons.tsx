@@ -1,0 +1,52 @@
+import { useAtomValue } from 'jotai'
+import { useTranslation } from 'react-i18next'
+import { Globe } from 'lucide-react'
+import { browserInstancesAtom, filterInstancesForWorkspace } from '@/atoms/browser-pane'
+import { workbenchStateAtom } from '@/atoms/workbench'
+import { useAppShellContext } from '@/context/AppShellContext'
+import { CONTEXT_WORKBENCH_LAUNCHER_KINDS, surfaceLauncherLabelKey } from '@/lib/surface-launchers'
+import { SessionHeaderIconButton } from './SessionHeaderIconButton'
+import { SURFACE_LAUNCHER_ICONS } from './SurfaceLauncherButtons'
+
+export function SessionToolButtons({ sessionId }: { sessionId: string }) {
+  const { t } = useTranslation()
+  const { activeWorkspaceId, workspaces, onOpenSessionTool, onOpenSessionBrowser } = useAppShellContext()
+  const workbench = useAtomValue(workbenchStateAtom)
+  const browsers = useAtomValue(browserInstancesAtom)
+  if (!onOpenSessionTool) return null
+
+  const workspace = workspaces.find(item => item.id === activeWorkspaceId)
+  const browserPresent = filterInstancesForWorkspace(
+    browsers, activeWorkspaceId, workspace?.remoteServer?.remoteWorkspaceId ?? null,
+  ).length > 0
+
+  return (
+    <>
+      {CONTEXT_WORKBENCH_LAUNCHER_KINDS.map(kind => {
+        const Icon = SURFACE_LAUNCHER_ICONS[kind]
+        const item = workbench.items.find(candidate => candidate.kind === kind)
+        const active = !!item && workbench.open && workbench.activeItemId === item.id
+        return (
+          <SessionHeaderIconButton
+            key={kind}
+            tooltip={t(surfaceLauncherLabelKey(kind))}
+            active={active}
+            aria-pressed={active}
+            onClick={() => onOpenSessionTool(sessionId, kind)}
+          >
+            <Icon aria-hidden="true" />
+          </SessionHeaderIconButton>
+        )
+      })}
+      {onOpenSessionBrowser && (
+        <SessionHeaderIconButton
+          tooltip={t('contentPanel.button.browser')}
+          active={browserPresent}
+          onClick={event => onOpenSessionBrowser(event.shiftKey || event.altKey)}
+        >
+          <Globe aria-hidden="true" />
+        </SessionHeaderIconButton>
+      )}
+    </>
+  )
+}
