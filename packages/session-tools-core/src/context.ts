@@ -662,7 +662,10 @@ export interface ArtifactToolResult {
   structuredContent: Record<string, unknown>;
 }
 
+export const OPENROUTER_IMAGE_RESOLUTIONS = ['512', '768', '1K', '1.5K', '2K', '4K'] as const;
+
 export interface ImageGenerateInput {
+  aspectRatio?: string;
   prompt: string;
   outputPath?: string;
   title?: string;
@@ -1000,6 +1003,8 @@ export interface BackgroundTaskInfo {
  * Config for stdio MCP connection validation
  */
 export interface StdioMcpConfig {
+  protocol?: McpSourceConfig['protocol'];
+  cwd?: string;
   command: string;
   args?: string[];
   env?: Record<string, string>;
@@ -1027,7 +1032,7 @@ export interface StdioMcpConfig {
  * `Authorization: Bearer …` header — matching the runtime path.
  */
 export type HttpMcpConfig = Required<Pick<McpSourceConfig, 'url'>>
-  & Pick<McpSourceConfig, 'authType' | 'headers' | 'headerNames' | 'transport'>
+  & Pick<McpSourceConfig, 'authType' | 'headers' | 'headerNames' | 'transport' | 'protocol'>
   & { accessToken?: string };
 
 /**

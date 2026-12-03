@@ -29,7 +29,7 @@ try {
   evidence.checkArguments()
 
   // --- scene 1: the frozen dependency graph ---------------------------------
-  const piVersion = '1.7.0'
+  const piVersion = '1.8.0'
   const piPackages = ['pi-agent-core', 'pi-ai', 'pi-codemode', 'pi-coding-agent', 'pi-mcp', 'pi-schema', 'pi-telemetry', 'pi-tui']
   const piVersions: Record<string, string> = {}
   for (const name of piPackages) {
@@ -62,7 +62,7 @@ try {
   assert.equal(JSON.parse(readFileSync(join(root, 'node_modules/http-cache-semantics/package.json'), 'utf8')).version, '4.3.0')
   const internalPins = { undici: directUndici, piUndici, zod: directAnthropic }
   evidence.json('sdk-graph.json', { piVersions, internalPins })
-  scenes.push('pi-170-uniform-sdk-graph')
+  scenes.push('pi-180-uniform-sdk-graph')
 
   // --- scene 2/3: tool schema as actually serialized -------------------------
   const requests: { url: string; body: Record<string, unknown> }[] = []

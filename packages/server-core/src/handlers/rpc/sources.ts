@@ -1,8 +1,8 @@
 import { RPC_CHANNELS } from '@phaneris/shared/protocol'
 import { getWorkspaceByNameOrId } from '@phaneris/shared/config/workspace-selection';
-import { createSource, loadWorkspaceSources } from '@phaneris/shared/sources'
+import { createSource, loadWorkspaceSources, getSourceServerBuilder, getSourceCredentialManager } from '@phaneris/shared/sources'
 import { safeJsonParse } from '@phaneris/shared/utils/files'
-import { getCredentialManager } from '@phaneris/shared/credentials'
+import { isLocalMcpEnabled } from '@phaneris/shared/workspaces/storage'
 import type { RpcServer } from '@phaneris/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 
@@ -175,44 +175,17 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
       }
 
       const { CraftMcpClient } = await import('@phaneris/shared/mcp')
-      let client: InstanceType<typeof CraftMcpClient>
-
-      if (source.config.mcp.transport === 'stdio') {
-        if (!source.config.mcp.command) {
-          return { success: false, error: 'Stdio MCP source is missing required "command" field' }
-        }
-        log.info(`Fetching MCP tools via stdio: ${source.config.mcp.command}`)
-        client = new CraftMcpClient({
-          transport: 'stdio',
-          command: source.config.mcp.command,
-          args: source.config.mcp.args,
-          env: source.config.mcp.env,
-        })
-      } else {
-        if (!source.config.mcp.url) {
-          return { success: false, error: 'MCP source URL is required for HTTP/SSE transport' }
-        }
-
-        let accessToken: string | undefined
-        if (source.config.mcp.authType === 'oauth' || source.config.mcp.authType === 'bearer') {
-          const credentialManager = getCredentialManager()
-          const credentialId = source.config.mcp.authType === 'oauth'
-            ? { type: 'source_oauth' as const, workspaceId: source.workspaceId, sourceId: sourceSlug }
-            : { type: 'source_bearer' as const, workspaceId: source.workspaceId, sourceId: sourceSlug }
-          const credential = await credentialManager.get(credentialId)
-          accessToken = credential?.value
-        }
-
-        log.info(`Fetching MCP tools from ${source.config.mcp.url}`)
-        client = new CraftMcpClient({
-          transport: 'http',
-          url: source.config.mcp.url,
-          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
-        })
+      if (source.config.mcp.transport === 'stdio' && !isLocalMcpEnabled(workspace.rootPath)) {
+        return { success: false, error: 'Local MCP is disabled for this workspace' }
       }
-
-      const tools = await client.listTools()
-      await client.close()
+      const credentials = getSourceCredentialManager()
+      const [token, credential] = source.config.mcp.transport === 'stdio' ? [null, null]
+        : await Promise.all([credentials.getToken(source), credentials.getApiCredential(source)])
+      const config = getSourceServerBuilder().buildMcpServer(source, token, credential)
+      if (!config) return { success: false, error: 'MCP source is missing connection settings or credentials' }
+      const client = new CraftMcpClient(config.type === 'stdio'
+        ? { ...config, transport: 'stdio' } : { ...config, transport: 'http', openGetStream: false })
+      const tools = await client.listTools().finally(() => client.close())
 
       const { loadSourcePermissionsConfig, permissionsConfigCache } = await import('@phaneris/shared/agent')
       const permissionsConfig = loadSourcePermissionsConfig(workspace.rootPath, sourceSlug)

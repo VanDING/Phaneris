@@ -1,4 +1,5 @@
 import OpenAI from 'openai';
+import { OPENROUTER_IMAGE_RESOLUTIONS, type ImageGenerateInput } from '@phaneris/session-tools-core';
 import type {
   ImageGenerateParamsNonStreaming,
   ImagesResponse,
@@ -14,14 +15,7 @@ export const MAX_GENERATED_IMAGE_BYTES = 50 * 1024 * 1024;
 
 export type GeneratedImageFormat = 'png' | 'jpeg' | 'webp';
 
-export interface GenerateImageRequest {
-  prompt: string;
-  model?: string;
-  size?: string;
-  quality?: 'auto' | 'low' | 'medium' | 'high';
-  background?: 'auto' | 'opaque' | 'transparent';
-  outputFormat?: GeneratedImageFormat;
-}
+export type GenerateImageRequest = Pick<ImageGenerateInput, 'prompt' | 'model' | 'size' | 'aspectRatio' | 'quality' | 'background' | 'outputFormat'>;
 
 export interface GeneratedImage {
   bytes: Buffer;
@@ -198,6 +192,9 @@ export async function generateImageWithOpenAI(
   if (!prompt) throw new Error('Image prompt must not be empty.');
   if (prompt.length > 32_000) throw new Error('Image prompt exceeds the 32,000 character limit.');
 
+  if ((request.aspectRatio && request.aspectRatio !== 'auto') || (request.size && request.size !== 'auto' && !/^\d{2,4}x\d{2,4}$/.test(request.size))) {
+    throw new Error('OpenAI image connections use pixel dimensions in size, e.g. 1536x1024. Aspect ratios and resolution tiers require OpenRouter.');
+  }
   const model = request.model?.trim() || DEFAULT_IMAGE_GENERATION_MODEL;
   if (model.startsWith('dall-e-')) {
     throw new Error('Legacy DALL-E models are not supported by the native Artifact workflow; use a GPT Image model.');
@@ -270,9 +267,16 @@ export async function generateImage(config: ImageProviderConfig, request: Genera
     if (!config.baseUrl?.trim()) throw new Error('An OpenAI-compatible Images API requires an endpoint URL.');
     return generateImageWithOpenAI({ ...config, compatible: true }, request);
   }
-  if ((request.size && request.size !== 'auto') || (request.quality && request.quality !== 'auto')
-    || (request.background && request.background !== 'auto') || request.outputFormat === 'webp') {
-    throw new Error('This Pi image adapter does not support explicit size, quality, background, or WebP conversion. Use an OpenAI image connection for those controls.');
+  const size = request.size === 'auto' ? undefined : request.size;
+  const aspectRatio = request.aspectRatio === 'auto' ? undefined : request.aspectRatio;
+  if (size !== undefined && !OPENROUTER_IMAGE_RESOLUTIONS.some(tier => tier === size)) {
+    throw new Error(`OpenRouter size must be auto or a resolution tier: ${OPENROUTER_IMAGE_RESOLUTIONS.join(', ')}.`);
+  }
+  if (aspectRatio !== undefined && !/^[1-9]\d{0,2}:[1-9]\d{0,2}$/.test(aspectRatio)) {
+    throw new Error('OpenRouter aspectRatio must be auto or a ratio such as 16:9.');
+  }
+  if ((request.quality && request.quality !== 'auto') || (request.background && request.background !== 'auto') || request.outputFormat === 'webp') {
+    throw new Error('This Pi image adapter does not support explicit quality, background, or WebP conversion. Use an OpenAI image connection for those controls.');
   }
   const prompt = request.prompt.trim();
   if (!prompt || prompt.length > 32_000) throw new Error('Image prompt must contain 1–32,000 characters.');
@@ -284,7 +288,7 @@ export async function generateImage(config: ImageProviderConfig, request: Genera
   const models = builtinModels({ credentials: new InMemoryCredentialStore() });
   const model = config.baseUrl ? { ...nativeModel, baseUrl: config.baseUrl } : nativeModel;
   const result = await models.generateImages(model, { input: [{ type: 'text', text: prompt }] }, {
-    apiKey: config.apiKey, signal: config.signal, timeoutMs: config.timeoutMs ?? 300_000,
+    apiKey: config.apiKey, signal: config.signal, timeoutMs: config.timeoutMs ?? 300_000, size, aspectRatio,
     // An image request is a paid effect. Retry belongs to the caller, never hidden replay.
     maxRetries: config.maxRetries ?? 0,
   });

@@ -74,7 +74,7 @@ SDK 提供 `createMcpExtension({ loadConfig, credentials, createTransport, updat
 
 现有 DeepSeek Flash 是聊天语义参考，不是 Jev / Clef 原生 classifier 的质量证明。Pi 1.0.0 下完整决策协议仅 3/15 合格，简化语义 14/15；这些为 agent 整理的合成标签，不能当作人工生产准确率。该付费记录本轮未重跑。
 
-声明证据：安装包 `pi-ai/dist/types.d.ts` 的 ClassifierContext / ClassifierScoreAnswer；项目 [types.ts](../../packages/shared/src/decisions/types.ts)、[client.ts](../../packages/shared/src/decisions/client.ts)、[comparison](../../packages/shared/src/decisions/pi-classifier-comparison.ts)、[accounting](../../packages/server-core/src/decisions/accounting.ts)。上游入口见 [classifier 文档](https://github.com/earendil-works/pi/blob/v1.0.2/packages/coding-agent/docs/models.md#use-classifier-models)。
+声明证据：安装包 `pi-ai/dist/types.d.ts` 的 ClassifierContext / ClassifierScoreAnswer；项目 [types.ts](../../packages/shared/src/decisions/types.ts)、[client.ts](../../packages/shared/src/decisions/client.ts)、[comparison](https://github.com/VanDING/Phaneris/blob/6659a00a22fa9ea34aefaf458e2cb09a08848b88/packages/shared/src/decisions/pi-classifier-comparison.ts)、[accounting](../../packages/server-core/src/decisions/accounting.ts)。上游入口见 [classifier 文档](https://github.com/earendil-works/pi/blob/v1.0.2/packages/coding-agent/docs/models.md#use-classifier-models)。
 
 **迁移入口**：先把等价 bool / choice 的底层请求切到 Pi Models，保持宿主 DecisionClient 契约、记账和失败策略；不同协议的 provider 仍保留适配。待三类差异解决且质量通过后再讨论默认与完整移除。成本 UI、Task 预算和用户开关继续由宿主管理；不开放 codemode 的 `models` global 绕过受管请求。
 

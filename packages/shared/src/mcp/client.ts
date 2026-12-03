@@ -1,15 +1,13 @@
-/**
- * MCP client using official @modelcontextprotocol/sdk
- * Supports both HTTP and stdio transports for remote and local MCP servers
- */
-
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { setTimeout as delay } from 'node:timers/promises';
+import {
+  McpAuthRequiredError, McpHttpError, McpClient, McpInitializeRejectedError, McpTimeoutError, STATELESS_PROTOCOL_VERSION,
+  StdioTransport, StreamableHttpTransport, isJsonRpcRequest,
+  type McpProtocolMode, type McpTransport, type ServerCapabilities, type Tool,
+  type ListResourcesResult, type ListResourceTemplatesResult, type ReadResourceResult,
+} from '@earendil-works/pi-mcp';
+import { GetPromptResultSchema, ListPromptsResultSchema, type GetPromptResult, type ListPromptsResult } from '@modelcontextprotocol/sdk/types.js';
 import { PRODUCT_SLUG } from '../identity.generated.ts';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import type { Tool } from '@modelcontextprotocol/sdk/types.js';
-import type { GetPromptResult, ListPromptsResult, ListResourcesResult, ListResourceTemplatesResult, ReadResourceResult, ServerCapabilities } from '@modelcontextprotocol/sdk/types.js';
 import type { DurableToolExecutionIdentity } from '../durable-runtime/types.ts';
 import { durableToolMeta } from './durable-tool-meta.ts';
 
@@ -18,7 +16,10 @@ import { durableToolMeta } from './durable-tool-meta.ts';
  */
 export interface HttpMcpClientConfig {
   transport: 'http';
+  protocol?: McpProtocolMode;
   url: string;
+  /** One-shot connection tests do not need a server-to-client event stream. */
+  openGetStream?: boolean;
   headers?: Record<string, string>;
 }
 
@@ -27,6 +28,7 @@ export interface HttpMcpClientConfig {
  */
 export interface StdioMcpClientConfig {
   transport: 'stdio';
+  protocol?: McpProtocolMode;
   command: string;
   args?: string[];
   env?: Record<string, string>;
@@ -92,6 +94,7 @@ export interface PoolCallToolOptions {
  */
 export interface PoolClient {
   listTools(): Promise<Tool[]>;
+  onToolListChanged?: () => void;
   callTool(name: string, args: Record<string, unknown>, options?: PoolCallToolOptions): Promise<unknown>;
   close(): Promise<void>;
   getServerCapabilities?(): ServerCapabilities | undefined;
@@ -104,162 +107,166 @@ export interface PoolClient {
 }
 
 export type PoolRequestOptions = Pick<PoolCallToolOptions, 'signal' | 'timeoutMs'>;
-const requestOptions = (options?: PoolRequestOptions) => ({ signal: options?.signal, ...(options?.timeoutMs !== undefined ? { timeout: options.timeoutMs } : {}) });
 
-export class CraftMcpClient {
-  private client: Client;
-  private transport: Transport;
-  private connected = false;
-  private connecting?: Promise<void>;
-  private closing?: Promise<void>;
-  private generation = 0;
-  private initialTools?: Tool[];
-
-  constructor(config: McpClientConfig) {
-    this.client = new Client({
-      // The client name is sent to remote MCP servers on initialize, so it
-      // identifies THIS product; the upstream brand is never claimed.
-      name: PRODUCT_SLUG,
-      version: '1.0.0',
-    });
-
-    // Create transport based on config type
-    if (config.transport === 'stdio') {
-      // Stdio transport for local MCP servers - merge with process env,
-      // but filter out sensitive credentials to prevent leaking secrets to subprocesses
-      const processEnv: Record<string, string> = {};
-      for (const [key, value] of Object.entries(process.env)) {
-        if (value !== undefined && !BLOCKED_ENV_VARS.includes(key)) {
-          processEnv[key] = value;
-        }
+// Pi's high-level callTool owns validation, header binding and protocol retries. Attach
+// our journal identity only to its outgoing tools/call, including concurrent calls.
+const toolIdentity = new AsyncLocalStorage<DurableToolExecutionIdentity | undefined>();
+function withToolMetadata(transport: McpTransport): McpTransport {
+  return {
+    start: () => transport.start(), close: () => transport.close(),
+    onMessage: listener => transport.onMessage(listener), onError: listener => transport.onError(listener),
+    onClose: listener => transport.onClose(listener), sendsHeaders: transport.sendsHeaders,
+    setProtocolVersion: version => transport.setProtocolVersion?.(version),
+    async send(message, options) {
+      const identity = toolIdentity.getStore();
+      if (identity && isJsonRpcRequest(message) && message.method === 'tools/call') {
+        const params = message.params as { _meta?: Record<string, unknown> };
+        message = { ...message, params: { ...params, _meta: { ...params._meta, ...durableToolMeta(identity) } } };
       }
-      this.transport = new StdioClientTransport({
-        command: config.command,
-        args: config.args,
-        env: { ...processEnv, ...config.env },
-        // Omitted when undefined, which leaves the SDK's default (process cwd).
-        cwd: config.cwd,
-      });
-    } else {
-      // HTTP transport for remote MCP servers
-      this.transport = new StreamableHTTPClientTransport(
-        new URL(config.url),
-        {
-          requestInit: {
-            headers: config.headers,
-          },
+      try {
+        await transport.send(message, options);
+      } catch (error) {
+        // Source callers also consume the HTTP status as code and the server's auth diagnostic.
+        if (error instanceof McpHttpError) {
+          Object.assign(error, { code: error.status });
+          if (error instanceof McpAuthRequiredError && error.body) error.message += `: ${error.body}`;
         }
-      );
+        throw error;
+      }
+    },
+  };
+}
+
+export class CraftMcpClient implements PoolClient {
+  private client?: McpClient;
+  private opening?: Promise<McpClient>;
+  private closing?: Promise<void>;
+  private toolsReady?: Promise<void>;
+  private initialTools?: Tool[];
+  private readonly shutdown = new AbortController();
+  onToolListChanged?: () => void;
+
+  constructor(private readonly config: McpClientConfig, private readonly onStderr?: (chunk: string) => void) {}
+
+  private transport(): McpTransport {
+    const config = this.config;
+    if (config.transport === 'http') return new StreamableHttpTransport({ url: config.url, headers: config.headers, openGetStream: config.openGetStream });
+    const env: Record<string, string> = {};
+    for (const [key, value] of Object.entries(process.env)) {
+      if (value !== undefined && !BLOCKED_ENV_VARS.includes(key.toUpperCase())) env[key] = value;
+    }
+    return new StdioTransport({ command: config.command, args: config.args, cwd: config.cwd,
+      inheritEnv: false, env: { ...env, ...config.env }, onStderr: this.onStderr });
+  }
+
+  /** Separate handshake and listing so the stdio diagnostics can time each phase. */
+  async openTransport(): Promise<McpClient> {
+    this.shutdown.signal.throwIfAborted();
+    if (this.opening) return this.opening;
+    if (this.client?.connectionState === 'connected') return this.client;
+    this.opening = this.open(this.config.protocol ?? 'auto').finally(() => { this.opening = undefined; });
+    return this.opening;
+  }
+
+  private async open(protocol: McpProtocolMode): Promise<McpClient> {
+    const client = new McpClient({ name: PRODUCT_SLUG, version: '1.0.0', protocol, requestTimeoutMs: 60_000 });
+    this.client = client;
+    this.toolsReady = undefined;
+    this.initialTools = undefined;
+    client.onNotification('notifications/tools/list_changed', () => {
+      if (this.client !== client || this.shutdown.signal.aborted) return;
+      this.initialTools = undefined;
+      this.onToolListChanged?.();
+    });
+    try {
+      await client.connect(withToolMetadata(this.transport()));
+    } catch (error) {
+      // Some stateless-only stdio servers exit immediately after rejecting initialize.
+      if (!this.shutdown.signal.aborted && this.config.transport === 'stdio' && protocol === 'auto'
+          && error instanceof McpInitializeRejectedError && !(error.discoverError instanceof McpTimeoutError)) {
+        return this.open(STATELESS_PROTOCOL_VERSION);
+      }
+      throw error;
+    }
+    this.shutdown.signal.throwIfAborted();
+    if (this.onToolListChanged && client.protocolVersion === STATELESS_PROTOCOL_VERSION && client.serverCapabilities?.tools?.listChanged) {
+      void this.watchTools(client);
+    }
+    return client;
+  }
+
+  private async watchTools(client: McpClient): Promise<void> {
+    const signal = this.shutdown.signal;
+    const current = () => !signal.aborted && this.client === client && client.connectionState === 'connected';
+    let retryMs = 250;
+    while (current()) {
+      try {
+        const sub = await client.listen({ toolsListChanged: true }, { signal });
+        if (!sub.notifications.toolsListChanged) { sub.close(); return; }
+        // Refresh once on acknowledgement, including after a gap in the subscription.
+        if (current()) this.onToolListChanged?.();
+        await sub.closed;
+      } catch { /* The server can close a subscription independently of the connection. */ }
+      if (!current()) return;
+      await delay(retryMs, undefined, { signal, ref: false }).catch(() => {});
+      retryMs = Math.min(retryMs * 2, 30_000);
     }
   }
 
-  async connect(): Promise<void> {
-    if (this.closing) await this.closing;
-    if (this.connected) return;
-    if (this.connecting) return this.connecting;
-    const generation = this.generation;
-    const connecting = (async () => {
+  // Listing initializes Pi's per-tool MCP header bindings, including after a reconnect.
+  private prepareTools(client: McpClient, options?: PoolRequestOptions): Promise<void> {
+    return this.toolsReady ??= (async () => {
       try {
-        await this.client.connect(this.transport);
-        try {
-          if (this.client.getServerCapabilities()?.tools) this.initialTools = (await this.client.listTools()).tools;
-        } catch (error) {
-          // Keep the transport's HTTP status on the wrapped error: a 401 during
-          // the health check must still classify as "needs auth" even when the
-          // response body carries no recognizable text.
-          const status = (error as { code?: unknown } | null)?.code;
-          const wrapped = new Error(`MCP connection failed health check: ${error instanceof Error ? error.message : String(error)}`);
-          if (typeof status === 'number') (wrapped as { code?: number }).code = status;
-          throw wrapped;
-        }
-        if (generation !== this.generation) throw new Error('MCP connection cancelled');
-        this.connected = true;
+        const tools = client.serverCapabilities?.tools ? await client.listTools(options) : [];
+        if (this.client === client) this.initialTools = tools;
       } catch (error) {
-        await this.client.close().catch(() => {});
+        await client.close().catch(() => {});
         throw error;
       }
     })();
-    this.connecting = connecting;
-    try { await connecting }
-    finally { if (this.connecting === connecting) this.connecting = undefined }
   }
 
-  async listTools(): Promise<Tool[]> {
-    if (!this.connected) {
-      await this.connect();
-      const tools = this.initialTools;
-      this.initialTools = undefined;
-      if (tools) return tools;
-    }
+  async connect(): Promise<void> {
+    await this.prepareTools(await this.openTransport());
+  }
+
+  async listTools(options?: PoolRequestOptions): Promise<Tool[]> {
+    const client = await this.openTransport();
+    await this.prepareTools(client, options);
+    const initial = this.initialTools;
     this.initialTools = undefined;
-    if (!this.client.getServerCapabilities()?.tools) return [];
-    const result = await this.client.listTools();
-    return result.tools;
+    return initial ?? (client.serverCapabilities?.tools ? client.listTools(options) : []);
   }
 
-  /**
-   * Returns server name/version reported during the MCP handshake.
-   * Available after `connect()` resolves; undefined otherwise.
-   */
-  getServerCapabilities(): ServerCapabilities | undefined { return this.client.getServerCapabilities(); }
-  getInstructions(): string | undefined { return this.client.getInstructions(); }
-  async listResources(cursor?: string, options?: PoolRequestOptions): Promise<ListResourcesResult> {
-    if (!this.connected) await this.connect();
-    return this.client.listResources(cursor ? { cursor } : undefined, requestOptions(options));
+  getServerCapabilities() { return this.client?.serverCapabilities; }
+  getInstructions() { return this.client?.instructions; }
+  getServerInfo() { return this.client?.serverInfo; }
+  async listResources(cursor?: string, options?: PoolRequestOptions) {
+    return (await this.openTransport()).listResourcesPage(cursor, options);
   }
-  async listResourceTemplates(cursor?: string, options?: PoolRequestOptions): Promise<ListResourceTemplatesResult> {
-    if (!this.connected) await this.connect();
-    return this.client.listResourceTemplates(cursor ? { cursor } : undefined, requestOptions(options));
+  async listResourceTemplates(cursor?: string, options?: PoolRequestOptions) {
+    return (await this.openTransport()).listResourceTemplatesPage(cursor, options);
   }
-  async readResource(uri: string, options?: PoolRequestOptions): Promise<ReadResourceResult> {
-    if (!this.connected) await this.connect();
-    return this.client.readResource({ uri }, requestOptions(options));
+  async readResource(uri: string, options?: PoolRequestOptions) {
+    return (await this.openTransport()).readResource(uri, options);
   }
-  async listPrompts(cursor?: string, options?: PoolRequestOptions): Promise<ListPromptsResult> {
-    if (!this.connected) await this.connect();
-    return this.client.listPrompts(cursor ? { cursor } : undefined, requestOptions(options));
+  async listPrompts(cursor?: string, options?: PoolRequestOptions) {
+    const client = await this.openTransport();
+    return ListPromptsResultSchema.parse(await client.request('prompts/list', cursor === undefined ? undefined : { cursor }, options));
   }
-  async getPrompt(name: string, args?: Record<string, string>, options?: PoolRequestOptions): Promise<GetPromptResult> {
-    if (!this.connected) await this.connect();
-    return this.client.getPrompt({ name, arguments: args }, requestOptions(options));
+  async getPrompt(name: string, args?: Record<string, string>, options?: PoolRequestOptions) {
+    const client = await this.openTransport();
+    return GetPromptResultSchema.parse(await client.request('prompts/get', { name, arguments: args }, options));
   }
-
-  getServerInfo(): { name: string; version: string } | undefined {
-    const info = this.client.getServerVersion();
-    if (!info) return undefined;
-    return { name: info.name, version: info.version };
+  async callTool(name: string, args: Record<string, unknown>, options?: PoolCallToolOptions) {
+    const client = await this.openTransport();
+    await this.prepareTools(client);
+    options?.signal?.throwIfAborted();
+    return toolIdentity.run(options?.durableTool, () => client.callTool(name, args, options));
   }
 
-  async callTool(name: string, args: Record<string, unknown>, options?: PoolCallToolOptions): Promise<unknown> {
-    if (!this.connected) {
-      await this.connect();
-    }
-
-    const result = await this.client.callTool({
-      name,
-      arguments: args,
-      ...(options?.durableTool ? {
-        _meta: durableToolMeta(options.durableTool),
-      } : {}),
-    }, undefined, {
-      ...(options?.signal ? { signal: options.signal } : {}),
-      ...(options?.timeoutMs !== undefined ? { timeout: options.timeoutMs } : {}),
-    });
-    return result;
-  }
-
-  async close(): Promise<void> {
-    if (this.closing) return this.closing;
-    this.generation++;
-    this.connected = false;
-    this.initialTools = undefined;
-    const connecting = this.connecting;
-    const closing = (async () => {
-      await this.client.close();
-      await connecting?.catch(() => {});
-    })();
-    this.closing = closing;
-    try { await closing }
-    finally { if (this.closing === closing) this.closing = undefined }
+  close(): Promise<void> {
+    this.shutdown.abort(new Error('MCP connection cancelled'));
+    return this.closing ??= Promise.all([this.client?.close(), this.opening?.catch(() => {})]).then(() => {});
   }
 }

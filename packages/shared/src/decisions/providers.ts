@@ -80,6 +80,22 @@ export const DECISION_PROVIDER_PRESETS: Record<DecisionProviderId, DecisionProvi
     requiresKey: true,
     reusableConnectionProviders: ['vercel-ai-gateway'],
   },
+  'opencode-go': {
+    id: 'opencode-go', label: 'OpenCode Go', baseUrl: 'https://opencode.ai/inference/go/systemone',
+    defaultModel: 'jev-1.14', keyPlaceholder: 'OpenCode Go API key',
+    requiresKey: true, reusableConnectionProviders: ['opencode-go'],
+  },
+  opencode: {
+    id: 'opencode', label: 'OpenCode Zen', baseUrl: 'https://opencode.ai/inference/systemone',
+    defaultModel: 'jev-1.14', keyPlaceholder: 'OpenCode Zen API key',
+    requiresKey: true, reusableConnectionProviders: ['opencode'],
+  },
+  baseten: {
+    id: 'baseten', label: 'Baseten', baseUrl: 'https://inference.baseten.co',
+    // The Pi catalog exposes only floating aliases. Let the user select one explicitly.
+    defaultModel: '', keyPlaceholder: 'Baseten API key',
+    requiresKey: true, reusableConnectionProviders: ['baseten'],
+  },
   laya: {
     id: 'laya',
     label: 'Laya (local, open source)',
@@ -110,6 +126,10 @@ export const DECISION_PROVIDER_PRESETS: Record<DecisionProviderId, DecisionProvi
     healthPath: '/health',
   },
 };
+
+export function isPiDecisionProvider(provider: DecisionProviderId): provider is 'opencode-go' | 'opencode' | 'baseten' {
+  return provider === 'opencode-go' || provider === 'opencode' || provider === 'baseten';
+}
 
 export function getDecisionProviderPreset(id: DecisionProviderId): DecisionProviderPreset {
   return DECISION_PROVIDER_PRESETS[id];

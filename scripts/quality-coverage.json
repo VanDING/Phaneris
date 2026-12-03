@@ -116,11 +116,6 @@
         "file": "scripts/verification/upstream-0140-b4b5-workflows.ts",
         "reason": "Frozen upstream 0.14.0 experiment referencing removed createSession options; revalidate before running.",
         "sha256": "d5db7deceb0bdcc80ab78bd11d37e9e3e65554b466e91f741fb7b3656ce8e806"
-      },
-      {
-        "file": "scripts/verification/classifier-comparison-workflow.ts",
-        "reason": "Frozen classifier comparison targets removed SystemOne options; no production or CI entry calls it.",
-        "sha256": "158c8e3bc7d4a2bc0296a20da671055ceec414a316968acea44a43da4adf5e55"
       }
     ],
     "typecheckContext": "strict Node/Bun + DOM/Vite declarations; follows server/Electron noUncheckedIndexedAccess policy. Individual package projects keep their existing stricter settings."

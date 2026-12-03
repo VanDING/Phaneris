@@ -7,6 +7,8 @@
  * @packageDocumentation
  */
 
+export { OPENROUTER_IMAGE_RESOLUTIONS } from './context.ts';
+
 // Types
 export type {
   // Credential types

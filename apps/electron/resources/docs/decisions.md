@@ -2,6 +2,8 @@
 
 `decide` asks the configured decision provider typed questions about text or JSON and returns probabilities rather than prose. Configure Jev, a local Laya server, or a compatible custom endpoint in **Settings > AI > Advanced > Decision assistance**. The tool requires both the master switch and its feature switch; tool availability is applied when a session agent is created.
 
+OpenCode Go, OpenCode Zen, and Baseten use the Pi classifier catalog. Baseten exposes five floating aliases in Pi 1.8.0. Select one in the model menu to enable Baseten calls.
+
 ## Automatic features and permissions
 
 Advanced settings retains 13 feature fields for compatibility. Automatic result filtering and message reclassification are retired; their two legacy controls are disabled without rewriting stored preferences. The master switch is off by default. Existing defaults for `decideTool`, `taskVerdicts`, and `semanticLabels` remain enabled behind it; other features default to off. Active features also need a usable provider configuration and any required credential. Remote workspace settings and credentials belong to the target server.
@@ -140,4 +142,4 @@ Items that fail carry an `error` string instead of `answers`; the rest are still
 
 ## Privacy
 
-The `state`/`items` you pass are sent to the provider the user configured (TypeSafe AI, OpenRouter, Vercel AI Gateway, a local Laya server, or their own Jev-compatible server). With Laya the model runs on the user's machine and nothing leaves it; the English checkpoint reads about 512 tokens of state, so keep local states short. Do not include secrets, credentials, or file contents that were not meant to leave the machine. Every call is recorded in `~/.phaneris/logs/decisions.jsonl` with the questions, probabilities and a hash of the state — never the state text itself.
+The `state`/`items` you pass are sent to the provider the user configured (TypeSafe AI, OpenRouter, Vercel AI Gateway, OpenCode Go, OpenCode Zen, Baseten, a local Laya server, or their own Jev-compatible server). With Laya the model runs on the user's machine and nothing leaves it; the English checkpoint reads about 512 tokens of state, so keep local states short. Do not include secrets, credentials, or file contents that were not meant to leave the machine. Every call is recorded in `~/.phaneris/logs/decisions.jsonl` with the questions, probabilities and a hash of the state — never the state text itself.

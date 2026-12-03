@@ -4,7 +4,7 @@
 
 ## 当前基线
 
-- 内核：`@earendil-works/pi-ai`、`pi-agent-core`、`pi-coding-agent` 及其 Pi 家族依赖（含 `pi-schema`）统一固定 **1.7.0**。
+- 内核：`@earendil-works/pi-ai`、`pi-agent-core`、`pi-coding-agent` 及其 Pi 家族依赖（含 `pi-schema`）统一固定 **1.8.0**。
 - 包管理器与打包运行时：Bun **1.4.4**。版本由 `package.json`、CI 和打包脚本共同固定。
 - 后台：只有 `PiAgent`。仓库不直接依赖 Claude Agent SDK，也不打包 Claude 原生二进制。
 - Anthropic/Claude 模型、OAuth 连接名以及 `CLAUDE.md` 项目上下文属于提供商或文件格式兼容，不代表存在第二套 agent 后台。
@@ -18,13 +18,28 @@ packages/server-core (SessionManager)
           │ AgentBackend + JSONL
 packages/shared (PiAgent + event adapter + permissions)
           │ stdio
-packages/pi-agent-server (Pi 1.7.0)
+packages/pi-agent-server (Pi 1.8.0)
           │ provider API / local tools / proxied session tools
 ```
 
 Pi SDK 被隔离在子进程中。主进程负责会话持久化、权限、sources、浏览器与 UI 事件；子进程负责 Pi 会话、模型运行时、内置工具和 provider 请求。
 
-资源加载器禁用自动发现扩展，主会话显式注册受管 `tool_search` / `codemode`，辅助查询不注册编排工具。`codemode` 的 `models` 全局关闭。Source 连接仍由宿主连接池与工具代理唯一持有。版本变更见 [Pi SDK 1.7.0 发布说明](https://github.com/earendil-works/pi/releases/tag/v1.7.0)。历史接入与验证见 [Pi SDK 1.5.0 升级与验证](../verification/pi-sdk-1.5.0-upgrade.md)及 [Pi 1.1.0 / Craft 0.14.1 实施记录](../archive/pi-sdk-1.1.0-upstream-0.14.1-implementation.md)。
+资源加载器禁用自动发现扩展，主会话显式注册受管 `tool_search` / `codemode`，辅助查询不注册编排工具。`codemode` 的 `models` 全局关闭。
+
+## Pi 1.8.0 能力覆盖
+
+| 能力 | Phaneris 中的状态与接入价值 |
+|---|---|
+| 会话与提供商修复 | 使用 Pi 会话或对应提供商时，自动获得同一时刻提交提示的排队修复、OpenAI Codex WebSocket 历史复用、OpenRouter 思考签名及 Google 异常停止处理。 |
+| Windows 本地 MCP | 宿主和 Pi 的启动依赖统一为 `cross-spawn 7.1.2`。Source 测试连接与运行时共用 Pi 的 stdio 传输，支持本地 `.cmd` 启动器。 |
+| MCP Source | Pi 负责 stdio 和 HTTP 协议协商、取消、分页及订阅。工具增删会更新当前会话。Phaneris 负责 Source 配置、凭证、权限以及调用与持久化操作的关联。 |
+| MCP 工具结果 | 子进程调用 `createMcpResultSchema()`，根据服务声明生成结果结构，随 SDK 获取协议更新。 |
+| OpenCode Go、OpenCode Zen、Baseten 分类器 | 设置直接读取 Pi 的分类模型目录。对象状态下的布尔题和字符串选项题使用原生分类器；评分分布、结构化判据及文本或数组状态使用原有 System One 接口。调用前选择路径，失败不会触发第二次计费请求。Baseten 的目录仅提供浮动别名，需选定一个模型。 |
+| OpenRouter 出图 | Pi 按模型选择专用 Images 或聊天接口。`image_generate` 将 `aspectRatio` 和 `size` 传入原生适配器，宿主负责作品审阅和费用记录。可用档位由模型决定。 |
+
+Pi 的 `appendUsage()` 写入其会话统计。Phaneris 已按操作记录子任务和辅助调用的用量，只有需要把这些数据展示在 Pi 自带的统计界面时才值得接入。`mcp.json` 编辑器 schema 与 TUI 的 `/model` 本地模型发现面向 Pi 自己的配置文件和选择器；Phaneris 当前使用 Source 配置与桌面连接设置。
+
+官方依据见 [Pi 1.8.0 变更日志](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/CHANGELOG.md#180---2026-12-03) 和 [OpenRouter 出图参数](https://openrouter.ai/docs/guides/overview/multimodal/image-generation#resolution-and-aspect-ratio)。历史接入与验证见 [Pi SDK 1.5.0 升级与验证](../verification/pi-sdk-1.5.0-upgrade.md)及 [Pi 1.1.0 / Craft 0.14.1 实施记录](../archive/pi-sdk-1.1.0-upstream-0.14.1-implementation.md)。
 
 ## 生命周期约束
 

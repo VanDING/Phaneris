@@ -311,6 +311,8 @@ export type ApiAuthType = 'bearer' | 'header' | 'query' | 'basic' | 'oauth' | 'n
  * MCP source configuration block
  */
 export interface McpSourceConfig {
+  cwd?: string;
+  protocol?: 'auto' | '2026-07-28';
   transport?: McpTransport;
   url?: string;
   authType?: McpAuthType;

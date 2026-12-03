@@ -18,8 +18,8 @@ import { CraftMcpClient, type McpClientConfig, type PoolCallToolOptions, type Po
 import { ApiSourcePoolClient } from './api-source-pool-client.ts';
 import { proxyToolName } from './proxy-tool-name.ts';
 import type { AgentMcpServerConfig } from '../agent/backend/types.ts';
-import type { Tool } from '@modelcontextprotocol/sdk/types.js';
-import type { Resource, ResourceTemplate, Prompt, ContentBlock } from '@modelcontextprotocol/sdk/types.js';
+import type { Tool, Resource, ResourceTemplate } from '@earendil-works/pi-mcp';
+import type { Prompt, ContentBlock } from '@modelcontextprotocol/sdk/types.js';
 import type { PoolRequestOptions } from './client.ts';
 import type { PiProxyToolDefinition, PiProxyToolResult } from '../agent/backend/pi/protocol.ts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -53,6 +53,7 @@ function agentMcpConfigToClientConfig(config: AgentMcpServerConfig): McpClientCo
   if (config.type === 'http' || config.type === 'sse') {
     return {
       transport: 'http',
+      protocol: config.protocol,
       url: config.url,
       headers: config.headers,
     };
@@ -60,6 +61,7 @@ function agentMcpConfigToClientConfig(config: AgentMcpServerConfig): McpClientCo
   if (config.type === 'stdio') {
     return {
       transport: 'stdio',
+      protocol: config.protocol,
       command: config.command,
       args: config.args,
       env: config.env,
@@ -79,12 +81,12 @@ function mcpConfigChanged(oldConfig: AgentMcpServerConfig, newConfig: AgentMcpSe
 
 function connectionSignature(config: AgentMcpServerConfig): string {
   if (config.type === 'stdio') {
-    return JSON.stringify({ type: config.type, command: config.command, args: config.args ?? [],
+    return JSON.stringify({ type: config.type, protocol: config.protocol ?? 'auto', command: config.command, args: config.args ?? [],
       env: Object.entries(config.env ?? {}).sort(([a], [b]) => a.localeCompare(b)), cwd: config.cwd });
   }
   // HTTP header names are case-insensitive; record insertion order is irrelevant.
   const headers = [...new Headers(config.headers).entries()];
-  return JSON.stringify({ type: config.type, url: config.url, headers });
+  return JSON.stringify({ type: config.type, protocol: config.protocol ?? 'auto', url: config.url, headers });
 }
 
 function snapshotMcpConfig(config: AgentMcpServerConfig): AgentMcpServerConfig {
@@ -129,6 +131,12 @@ export class McpClientPool {
 
   /** Called after sync() connects/disconnects sources, so clients can be notified */
   onToolsChanged?: () => void;
+  private readonly toolListListeners = new Set<() => void>();
+
+  subscribeToolListChanges(listener: () => void): () => void {
+    this.toolListListeners.add(listener);
+    return () => { this.toolListListeners.delete(listener); };
+  }
 
   constructor(options?: { debug?: (msg: string) => void; workspaceRootPath?: string; sessionPath?: string }) {
     this.debugFn = options?.debug;
@@ -161,10 +169,44 @@ export class McpClientPool {
    * Shared logic for both remote MCP and in-process API sources.
    */
   protected async registerClient(slug: string, client: PoolClient, isCurrent: () => boolean = () => true): Promise<void> {
-    // listTools() triggers connect() internally for both CraftMcpClient and ApiSourcePoolClient
+    let dirty = false;
+    let refreshing = false;
+    const refresh = async () => {
+      if (refreshing || this.clients.get(slug) !== client) return;
+      refreshing = true;
+      try {
+        while (dirty && this.clients.get(slug) === client) {
+          dirty = false;
+          const updated = await client.listTools();
+          if (this.clients.get(slug) !== client) return;
+          this.replaceTools(slug, updated);
+          this.onToolsChanged?.();
+          for (const listener of this.toolListListeners) listener();
+        }
+      } catch (error) {
+        this.debug(`Could not refresh tools for ${slug}: ${errorMessage(error)}`);
+      } finally {
+        refreshing = false;
+        if (dirty && this.clients.get(slug) === client) void refresh();
+      }
+    };
+    client.onToolListChanged = () => { dirty = true; void refresh(); };
     const tools = await client.listTools();
     if (!isCurrent()) throw new Error(`MCP connection cancelled: ${slug}`);
     this.clients.set(slug, client);
+    this.replaceTools(slug, tools);
+    if (dirty) void refresh();
+    this.debug(`Connected source ${slug}: ${tools.length} tools`);
+    const probe = this.probeFeatures(slug, client).then(features => {
+      if (this.clients.get(slug) === client && features) this.features.set(slug, features);
+    }).catch(error => this.debug(`Feature probe failed for ${slug}: ${String(error)}`));
+    this.featureProbes.set(slug, probe);
+  }
+
+  private replaceTools(slug: string, tools: Tool[]): void {
+    for (const [name, entry] of this.proxyTools) {
+      if (entry.slug === slug) this.proxyTools.delete(name);
+    }
     this.toolCache.set(slug, tools);
 
     for (const tool of tools) {
@@ -183,12 +225,6 @@ export class McpClientPool {
       }
       this.proxyTools.set(proxyName, { slug, originalName: tool.name });
     }
-
-    this.debug(`Connected source ${slug}: ${tools.length} tools`);
-    const probe = this.probeFeatures(slug, client).then(features => {
-      if (this.clients.get(slug) === client && features) this.features.set(slug, features);
-    }).catch(error => this.debug(`Feature probe failed for ${slug}: ${String(error)}`));
-    this.featureProbes.set(slug, probe);
   }
 
   /**

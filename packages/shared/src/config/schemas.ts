@@ -124,6 +124,7 @@ export const SourceTypeSchema = z.enum(['mcp', 'api', 'local']);
 // - HTTP/SSE: requires url and authType
 // - Stdio: requires command (and optional args, env)
 export const McpSourceConfigSchema = z.object({
+  protocol: z.enum(['auto', '2026-07-28']).optional(),
   transport: z.enum(['http', 'sse', 'stdio']).optional(),
   // HTTP/SSE fields
   url: z.string().url().optional(),

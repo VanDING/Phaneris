@@ -12,7 +12,7 @@ import { normalizeMcpUrl } from '../sources/server-builder.ts';
 import type { McpTransport } from '../sources/types.ts';
 import { existsSync } from 'fs';
 import { join, delimiter } from 'path';
-import { PRODUCT_SLUG } from '../identity.generated.ts';
+import { McpTimeoutError, type McpProtocolMode, type Tool } from '@earendil-works/pi-mcp';
 
 export interface InvalidProperty {
   toolName: string;
@@ -117,6 +117,7 @@ export interface McpValidationConfig {
   mcpUrl: string;
   /** Transport type ('http' or 'sse'). Defaults to 'http'. */
   mcpTransport?: McpTransport;
+  protocol?: McpProtocolMode;
   /** Custom headers for MCP requests (merged before auth headers) */
   mcpHeaders?: Record<string, string>;
   /** Access token for MCP server (OAuth or bearer) */
@@ -167,7 +168,7 @@ function classifyConnectionError(err: unknown): McpValidationResult {
 
 /**
  * Validates an HTTP/SSE MCP connection by connecting via CraftMcpClient and
- * listing tools. The internal `connect()` call performs a `listTools()` health
+ * listing tools. The native `listTools()` call performs a connection health
  * check, so a successful connect proves the server is reachable and responsive.
  */
 export async function validateMcpConnection(
@@ -188,53 +189,14 @@ export async function validateMcpConnection(
   const mcpClient = new CraftMcpClient({
     transport: 'http',
     url: mcpUrl,
+    openGetStream: false,
+    protocol: config.protocol,
     headers: Object.keys(headers).length > 0 ? headers : undefined,
   });
 
   try {
-    await mcpClient.connect();
-    const serverInfo = mcpClient.getServerInfo();
-
     const tools = await mcpClient.listTools();
-    const toolNames = tools.map((t) => t.name);
-
-    debug(`Validating schemas for ${tools.length} tools`);
-
-    const allInvalidProperties: InvalidProperty[] = [];
-    for (const tool of tools) {
-      if (tool.inputSchema && typeof tool.inputSchema === 'object') {
-        const invalidProps = findInvalidProperties(
-          tool.inputSchema as Record<string, unknown>
-        );
-        for (const prop of invalidProps) {
-          allInvalidProperties.push({
-            toolName: tool.name,
-            propertyPath: prop.path,
-            propertyKey: prop.key,
-          });
-        }
-      }
-    }
-
-    if (allInvalidProperties.length > 0) {
-      const toolsWithIssues = [
-        ...new Set(allInvalidProperties.map((p) => p.toolName)),
-      ];
-      return {
-        success: false,
-        error: `Server has ${allInvalidProperties.length} invalid property name(s) in ${toolsWithIssues.length} tool(s): ${toolsWithIssues.join(', ')}. Property names must match ^[a-zA-Z0-9_.-]{1,64}$`,
-        errorType: 'invalid-schema',
-        serverInfo,
-        invalidProperties: allInvalidProperties,
-        tools: toolNames,
-      };
-    }
-
-    return {
-      success: true,
-      serverInfo,
-      tools: toolNames,
-    };
+    return validateToolList(tools, mcpClient.getServerInfo());
   } catch (err) {
     debug('[mcp-validation] error:', err instanceof Error ? err.message : err);
     return classifyConnectionError(err);
@@ -243,7 +205,19 @@ export async function validateMcpConnection(
   }
 }
 
+function validateToolList(tools: Tool[], serverInfo: McpValidationResult['serverInfo']): McpValidationResult {
+  const names = tools.map(tool => tool.name);
+  const invalidProperties = tools.flatMap(tool => findInvalidProperties(tool.inputSchema)
+    .map(({ path, key }) => ({ toolName: tool.name, propertyPath: path, propertyKey: key })));
+  if (!invalidProperties.length) return { success: true, serverInfo, tools: names };
+  const invalidTools = [...new Set(invalidProperties.map(p => p.toolName))];
+  return { success: false, errorType: 'invalid-schema', serverInfo, tools: names, invalidProperties,
+    error: `Server has ${invalidProperties.length} invalid property name(s) in ${invalidTools.length} tool(s): ${invalidTools.join(', ')}. Property names must match ^[a-zA-Z0-9_.-]{1,64}$` };
+}
+
 export interface StdioValidationConfig {
+  protocol?: McpProtocolMode;
+  cwd?: string;
   /** Command to spawn (e.g., 'npx', 'node') */
   command: string;
   /** Arguments to pass to the command */
@@ -332,7 +306,7 @@ function createConnectWatchdog(
  * Pre-flight availability check for stdio commands.
  *
  * On Windows, spawning a nonexistent command does not surface ENOENT through
- * the MCP SDK: StdioClientTransport "starts", the child closes immediately,
+ * the MCP SDK: Pi stdio transport "starts", the child closes immediately,
  * and the failure manifests as a confusing "Connection closed" with mojibake
  * stderr. Checking availability up front yields clean diagnostics.
  * Mirrors Node child_process spawn semantics: paths containing a separator
@@ -366,10 +340,8 @@ function isCommandAvailable(command: string): boolean {
  * Unlike HTTP validation, this actually spawns the MCP server process,
  * connects via stdio transport, and validates the available tools.
  *
- * Process lifecycle is owned exclusively by `StdioClientTransport` — we do
- * NOT spawn a second copy of the server. Earlier versions did, which caused
- * "Server startup timeout" symptoms because the unused first child held pipes
- * with no consumer (see #787).
+ * The same Pi transport and environment policy as the Source pool own the child
+ * process. The watchdog uses stderr activity to distinguish cold starts from hangs.
  */
 export async function validateStdioMcpConnection(
   config: StdioValidationConfig
@@ -390,61 +362,8 @@ export async function validateStdioMcpConnection(
 
   debug(`[stdio-validation] Spawning: ${command} ${args.join(' ')}`);
 
-  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
-  const { StdioClientTransport } = await import(
-    '@modelcontextprotocol/sdk/client/stdio.js'
-  );
-
-  let client: InstanceType<typeof Client> | null = null;
-  let transport: InstanceType<typeof StdioClientTransport> | null = null;
   let stderrOutput = '';
-  // Track which phase failed for richer diagnostics.
-  let phase: 'connect' | 'list-tools' | 'unknown' = 'unknown';
-
-  const cleanup = async () => {
-    if (client) {
-      try {
-        await client.close();
-      } catch {
-        // Ignore close errors — best-effort.
-      }
-      client = null;
-    }
-    if (transport) {
-      try {
-        await transport.close();
-      } catch {
-        // Ignore close errors — SDK kills the subprocess internally.
-      }
-      transport = null;
-    }
-  };
-
-  // Filter out undefined entries from process.env before merging.
-  const processEnv: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined) {
-      processEnv[key] = value;
-    }
-  }
-
-  const withTimeout = <T>(p: Promise<T>, ms: number, label: string): Promise<T> => {
-    return new Promise<T>((resolve, reject) => {
-      const id = setTimeout(() => {
-        reject(new Error(`Timeout: ${label} did not complete within ${ms}ms`));
-      }, ms);
-      p.then(
-        (v) => {
-          clearTimeout(id);
-          resolve(v);
-        },
-        (e) => {
-          clearTimeout(id);
-          reject(e);
-        },
-      );
-    });
-  };
+  let phase: 'connect' | 'list-tools' = 'connect';
 
   // Pre-flight command check: on win32 a missing command never surfaces
   // ENOENT through the stdio transport (the child closes immediately, the
@@ -457,37 +376,15 @@ export async function validateStdioMcpConnection(
     };
   }
 
+  const watchdog = createConnectWatchdog(connectIdleMs, connectCeilingMs);
+  const client = new CraftMcpClient({ transport: 'stdio', command, args, env, cwd: config.cwd, protocol: config.protocol }, chunk => {
+    stderrOutput = (stderrOutput + chunk).slice(-10000);
+    watchdog.kick();
+  });
   try {
-    transport = new StdioClientTransport({
-      command,
-      args,
-      env: { ...processEnv, ...env },
-      stderr: 'pipe',
-    });
-
-    const watchdog = createConnectWatchdog(connectIdleMs, connectCeilingMs);
-
-    // The SDK exposes a PassThrough _before_ `start()` is called, so this
-    // listener catches early startup output too. Every stderr event resets
-    // the idle watchdog — keeps cold-cache installs (`uv`/`uvx`/`npx`) from
-    // timing out while they emit reassuring progress noise.
-    transport.stderr?.on('data', (data: Buffer | string) => {
-      stderrOutput += typeof data === 'string' ? data : data.toString();
-      if (stderrOutput.length > 10000) {
-        stderrOutput = stderrOutput.slice(-10000);
-      }
-      watchdog.kick();
-    });
-
-    client = new Client(
-      { name: `${PRODUCT_SLUG}-validator`, version: '1.0.0' },
-      { capabilities: {} }
-    );
-
-    phase = 'connect';
     const connectStart = Date.now();
     try {
-      await Promise.race([client.connect(transport), watchdog.promise]);
+      await Promise.race([client.openTransport(), watchdog.promise]);
     } finally {
       watchdog.stop();
     }
@@ -495,54 +392,8 @@ export async function validateStdioMcpConnection(
     listToolsTimeoutResolved = Math.max(listToolsFloor, timeout - elapsedConnect);
 
     phase = 'list-tools';
-    const toolsResult = await withTimeout(
-      client.listTools(),
-      listToolsTimeoutResolved,
-      'tools/list',
-    );
-    const tools = toolsResult.tools || [];
-    const toolNames = tools.map((t: { name: string }) => t.name);
-
-    debug(`[stdio-validation] Found ${tools.length} tools`);
-
-    // Validate tool schemas for property naming
-    const allInvalidProperties: InvalidProperty[] = [];
-    for (const tool of tools) {
-      if (tool.inputSchema && typeof tool.inputSchema === 'object') {
-        const invalidProps = findInvalidProperties(
-          tool.inputSchema as Record<string, unknown>
-        );
-        for (const prop of invalidProps) {
-          allInvalidProperties.push({
-            toolName: tool.name,
-            propertyPath: prop.path,
-            propertyKey: prop.key,
-          });
-        }
-      }
-    }
-
-    if (allInvalidProperties.length > 0) {
-      const toolsWithIssues = [
-        ...new Set(allInvalidProperties.map((p) => p.toolName)),
-      ];
-      return {
-        success: false,
-        error: `Server has ${allInvalidProperties.length} invalid property name(s) in ${toolsWithIssues.length} tool(s): ${toolsWithIssues.join(', ')}. Property names must match ^[a-zA-Z0-9_.-]{1,64}$`,
-        errorType: 'invalid-schema' as const,
-        invalidProperties: allInvalidProperties,
-        tools: toolNames,
-      };
-    }
-
-    return {
-      success: true,
-      tools: toolNames,
-      serverInfo: {
-        name: command,
-        version: args.join(' '),
-      },
-    };
+    const tools = await client.listTools({ timeoutMs: listToolsTimeoutResolved });
+    return validateToolList(tools, client.getServerInfo());
   } catch (err) {
     const error = err as Error;
     debug(`[stdio-validation] Error in phase=${phase}: ${error.message}`);
@@ -564,7 +415,7 @@ export async function validateStdioMcpConnection(
       errorMessage = `Command not found: "${command}". Install the required dependency and try again.`;
     } else if (error.message.includes('EACCES') || error.message.includes('permission denied')) {
       errorMessage = `Permission denied running "${command}". Check file permissions.`;
-    } else if (error.message.includes('Timeout')) {
+    } else if (error instanceof McpTimeoutError || error.message.includes('Timeout')) {
       // Phase split: connect timeouts are diagnostic, list-tools timeouts are not.
       if (phase === 'connect') {
         // Connect-phase timeouts come from the two-watchdog setup:
@@ -614,7 +465,7 @@ export async function validateStdioMcpConnection(
       errorType,
     };
   } finally {
-    await cleanup();
+    await client.close().catch(() => {});
   }
 }
 

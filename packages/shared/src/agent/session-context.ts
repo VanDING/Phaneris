@@ -201,7 +201,7 @@ export function createSessionContext(options: SessionContextOptions): SessionToo
           { command: config.command, args: config.args, env: config.env },
           { pluginRoot: config.pluginRoot },
         );
-        resolved = { command: fields.command, args: fields.args, env: fields.env };
+        resolved = { ...config, cwd: config.pluginRoot, command: fields.command, args: fields.args, env: fields.env };
       }
 
       const result = await validateStdioMcpConnectionImpl(resolved);
@@ -223,6 +223,7 @@ export function createSessionContext(options: SessionContextOptions): SessionToo
       const result = await validateMcpConnectionImpl({
         mcpUrl: config.url,
         mcpTransport: config.transport,
+        protocol: config.protocol,
         mcpHeaders: config.headers,
         mcpAccessToken: config.accessToken,
       });

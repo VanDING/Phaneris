@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { createMcpExtension } from '@earendil-works/pi-coding-agent'
+import { verifyStatelessSource } from './fixtures/stateless-mcp-source'
 import { McpClientPool } from '../../packages/shared/src/mcp/mcp-pool'
 import { McpPoolServer } from '../../packages/shared/src/mcp/pool-server'
 const root = resolve(import.meta.dir, '../..'), output = resolve(root, '.cache/capability-integration')
@@ -34,6 +35,7 @@ const ctx = { cwd: fixture, hasUI: false, signal: new AbortController().signal, 
 async function check(id: string, action: () => Promise<any>) { try { records.push({ id, pass: true, observation: await action() }) } catch (error) { records.push({ id, pass: false, error: String(error) }) } }
 const timings: any = {}
 try {
+  await check('Shipping Source pool negotiates stateless HTTP and stdio, tracks live tools, and preserves operation identity', () => verifyStatelessSource(fixture))
   let started = performance.now(); await pool.connectInProcess('fixture', source); timings.hostConnectMs = performance.now() - started
   const url = await bridge.start()
   createMcpExtension({ credentials: new McpOAuthCredentialStore(new InMemoryAuthStorageBackend()), logPath: join(fixture, 'native.log'),

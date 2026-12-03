@@ -9,8 +9,7 @@ import { SystemOneClient } from '../../packages/shared/src/decisions/client'
 import { DecisionRecorder } from '../../packages/shared/src/decisions/records'
 import { summarizeDecisionUsage } from '../../packages/shared/src/decisions/usage'
 import { normalizeDecisionLayerSettings } from '../../packages/shared/src/decisions/settings'
-import { compareWithPiClassifier } from '../../packages/shared/src/decisions/pi-classifier-comparison'
-import { getBuiltinClassifierModels } from '@earendil-works/pi-ai/providers/all'
+import { piClassifierContext } from '../../packages/shared/src/decisions/pi-classifier'
 import { isSmallTalk, titleNoLongerFits } from '../../packages/server-core/src/decisions/smart-titles'
 import { pickSuggestion, suggestionFollowUp } from '../../packages/server-core/src/decisions/suggestions'
 import { assessPermissionRisks } from '../../packages/server-core/src/decisions/permission-risks'
@@ -99,13 +98,13 @@ try {
     }
   }
   phase = 'positive'
-  const model = { ...getBuiltinClassifierModels('typesafe')[0]!, baseUrl: api.url.href }
+  const piClient = new SystemOneClient({ provider: 'opencode-go', baseUrl: api.url.href, model: 'jev-1.14', apiKey: 'fixture' })
   for (const entry of corpus) {
     current = cases.find(c => c.id === entry.id); const before = httpCalls
-    const result = await compareWithPiClassifier(model, entry.request, { apiKey: 'fixture' })
-    if (result.supported) { assert.deepEqual(result.answers, entry.answers); assert.equal(httpCalls - before, 1) }
-    else assert.equal(httpCalls, before)
-    native.push({ id: entry.id, supported: result.supported, reason: result.supported ? undefined : result.reason, pass: true })
+    const result = await piClient.decide(entry.request)
+    for (const [key, expected] of Object.entries(entry.answers)) assert.deepEqual(result.answers[key], expected)
+    assert.equal(httpCalls - before, 1)
+    native.push({ id: entry.id, supported: !!piClassifierContext(entry.request.state, entry.request.questions), pass: true })
   }
   await recorder.flush()
   const logged = readFileSync(recorder.path, 'utf8').trim().split('\n').map(line => JSON.parse(line))
@@ -147,7 +146,7 @@ try {
 } catch (error) { records.push({ id: 'Feature acceptance', pass: false, error: String(error) }) }
 finally {
   api.stop(true); writeFileSync(join(output, 'decision-features.json'), JSON.stringify({ fixture, records, native,
-    defaultAdapter: 'Keep direct System One: actual verdict structured instructions, score distributions and free-text decide state cannot all pass the Pi 1.0 classifier contract.',
+    defaultAdapter: 'OpenCode Go, Zen and Baseten use Pi 1.8 for supported questions. Structured instructions, full score distributions and non-object state use the direct System One contract.',
   }, null, 2)); console.log(JSON.stringify({ passed: records.filter(r => r.pass).length, total: records.length, native }))
 }
 process.exit(records.every(r => r.pass) ? 0 : 1)

@@ -147,8 +147,8 @@ export async function resolveDecisionClient(options: ResolveDecisionClientOption
       return fail({ kind: 'unconfigured', message: `Decision model: LLM connection '${settings.connectionSlug}' no longer exists` });
     }
     const derived = decisionProviderForConnection(connection.piAuthProvider);
-    if (!derived) {
-      return fail({ kind: 'unconfigured', message: `Decision model: connection '${connection.name}' is not an OpenRouter or Vercel AI Gateway connection` });
+    if (!derived || connection.authType !== 'api_key') {
+      return fail({ kind: 'unconfigured', message: `Decision model: connection '${connection.name}' cannot supply credentials for a decision provider` });
     }
     provider = derived;
     const key = await credentialManager.getLlmApiKey(connection.slug);

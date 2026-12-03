@@ -40,9 +40,9 @@ await check('Provider-owned offline refresh is scoped; conditional migrations re
   assert(mcpContract.includes('mcp.json')); assert(mcpContract.includes('mcp-auth.json'))
   return { dynamicProviders: dynamic, offlineModels: before.length,
     mcpContractSha256: createHash('sha256').update(mcpContract).digest('hex'),
-    decisions: { nativeMcp: 'deferred: current source/vault/host ownership retained',
+    decisions: { nativeMcp: 'host Source pool uses Pi transports and the host vault',
       radiusRouting: 'deferred: independently account and approve route selection before enabling',
-      classifierDefault: 'retained: score distributions and structured state are not equivalent',
+      classifierDefault: 'Pi handles supported OpenCode Go, Zen and Baseten questions; full-fidelity System One handles other shapes',
       extraTaskNodes: 'deferred: control semantics remain explicitly unsupported' } }
 })
 const output = resolve(root, '.cache/capability-integration/adoption-audit.json')

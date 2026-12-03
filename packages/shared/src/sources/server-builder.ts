@@ -34,21 +34,7 @@ export const SERVER_BUILD_ERRORS = {
  * MCP server configuration (Craft's own shape)
  * Supports HTTP/SSE (remote) and stdio (local subprocess) transports.
  */
-export type McpServerConfig =
-  | { type: 'http' | 'sse'; url: string; headers?: Record<string, string> }
-  | {
-      type: 'stdio';
-      command: string;
-      args?: string[];
-      env?: Record<string, string>;
-      /**
-       * Working directory for the spawned process.
-       *
-       * Set for plugin-provided servers so they run from their plugin root, which
-       * keeps their relative-path view inside the package (design §5.4.1).
-       */
-      cwd?: string;
-    };
+export type McpServerConfig = import('../agent/backend/types.ts').AgentMcpServerConfig;
 
 /**
  * Resolve the absolute plugin root for a plugin-provided source, if any.
@@ -150,6 +136,7 @@ export class SourceServerBuilder {
           }
           return {
             type: 'stdio',
+            ...(mcp.protocol && { protocol: mcp.protocol }),
             command: resolved.command,
             args: resolved.args.length > 0 ? resolved.args : undefined,
             env: Object.keys(resolved.env).length > 0 ? resolved.env : undefined,
@@ -166,6 +153,7 @@ export class SourceServerBuilder {
 
       return {
         type: 'stdio',
+        ...(mcp.protocol && { protocol: mcp.protocol }),
         command: mcp.command,
         args: mcp.args,
         env: mcp.env,
@@ -183,6 +171,7 @@ export class SourceServerBuilder {
 
     const config: McpServerConfig = {
       type: mcp.transport === 'sse' ? 'sse' : 'http',
+      ...(mcp.protocol && { protocol: mcp.protocol }),
       url,
     };
 

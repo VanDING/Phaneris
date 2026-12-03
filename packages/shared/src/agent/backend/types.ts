@@ -347,7 +347,7 @@ export interface ChatOptions {
  * MCP server configuration for agent backends.
  * Supports HTTP/SSE (remote) and stdio (local subprocess) transports.
  */
-export type AgentMcpServerConfig =
+export type AgentMcpServerConfig = { protocol?: import('@earendil-works/pi-mcp').McpProtocolMode } & (
   | {
       type: 'http' | 'sse';
       url: string;
@@ -365,7 +365,7 @@ export type AgentMcpServerConfig =
       envVars?: string[];
       /** Working directory for the server process. */
       cwd?: string;
-    };
+    });
 
 /**
  * Core backend interface - all AI providers must implement this.

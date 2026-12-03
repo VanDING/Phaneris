@@ -236,7 +236,7 @@ import { readContextUsage, deferContextUsage } from './context-usage.ts';
 import { waitForCompaction, MANUAL_COMPACT_WAIT_MS, PROMPT_COMPACT_WAIT_MS, type CompactionWaitResult } from './compaction-wait.ts';
 import { createLargeResultFilterClient } from './large-result-filter.ts';
 import type { PiCompactResult, PiContextUsagePayload, PiLargeResultFilterRequest, PiLargeResultFilterResponse, PiLargeResultFilterCancel, PiInputReception, PiProxyToolDefinition, PiProxyToolResult } from '@phaneris/shared/agent/backend/pi/protocol';
-import { createProxyMcpResultSchema } from './proxy-mcp-result-schema.ts';
+import { createMcpResultSchema } from '@earendil-works/pi-mcp';
 import { guardCallbackToken } from './callback-auth.ts';
 import { proxyToolDefinitionsChanged } from './proxy-tool-sync.ts';
 import type { DurableCanonicalModelContext, DurableToolExecutionIdentity, ToolRecoveryMode } from '@phaneris/shared/durable-runtime/types';
@@ -874,7 +874,7 @@ async function createSession(): Promise<AgentSession> {
       // forkFrom writes immediately. Reject an invalid anchor before creating a
       // child journal that a restart could mistake for an initialized branch.
       const anchorId = initConfig.branchFromSdkTurnId;
-      if (anchorId && !PiSessionManager.open(parentPiSessionFile).getEntry(anchorId)) {
+      if (anchorId && !PiSessionManager.open(parentPiSessionFile, parentPiSessionDir).getEntry(anchorId)) {
         throw new Error(`Pi branch preflight failed: branch anchor not found: ${anchorId}`);
       }
 
@@ -1439,7 +1439,7 @@ function buildProxyTools(): ToolDefinition<any, any>[] {
     exposure: def.exposure,
     namespace: def.namespace,
     annotations: def.annotations,
-    ...(def.namespace ? { outputSchema: createProxyMcpResultSchema(def.outputSchema) } : def.outputSchema ? { outputSchema: def.outputSchema } : {}),
+    ...(def.namespace ? { outputSchema: createMcpResultSchema(def.outputSchema) } : def.outputSchema ? { outputSchema: def.outputSchema } : {}),
     execute: async (
       toolCallId: string,
       params: any,

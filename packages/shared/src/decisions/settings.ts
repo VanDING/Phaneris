@@ -79,8 +79,7 @@ export interface DecisionLayerSettings {
   enabled: boolean;
   provider: DecisionProviderId;
   /**
-   * Reuse the API key of an existing LLM connection (OpenRouter or Vercel AI
-   * Gateway). When set, the provider is derived from that connection.
+   * Reuse the API key of a compatible LLM connection. When set, the provider is derived from that connection.
    */
   connectionSlug?: string;
   /** Required for `custom`; optional override for the presets. */
@@ -229,6 +228,8 @@ export function resolveDecisionEndpoint(settings: DecisionLayerSettings, provide
   if (!baseUrl) {
     throw new DecisionError('unconfigured', 'Decision model: a base URL is required for the custom provider');
   }
+  const model = settings.model ?? preset.defaultModel;
+  if (!model) throw new DecisionError('unconfigured', `Choose a decision model for ${preset.label} in Settings > AI`);
   let endpoint: string;
   try {
     endpoint = buildSystemOneEndpoint(baseUrl);
@@ -242,7 +243,7 @@ export function resolveDecisionEndpoint(settings: DecisionLayerSettings, provide
     preset,
     baseUrl,
     endpoint,
-    model: settings.model ?? preset.defaultModel,
+    model,
     extraHeaders: { ...(preset.extraHeaders ?? {}) },
   };
 }

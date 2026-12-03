@@ -7151,6 +7151,7 @@ initialSources: {
             prompt: input.prompt,
             model: selected.model,
             size: input.size,
+            aspectRatio: input.aspectRatio,
             quality: input.quality,
             background: input.background,
             outputFormat,
@@ -7190,6 +7191,7 @@ initialSources: {
               prompt: input.prompt.trim(),
               parameters: {
                 size: input.size ?? 'auto',
+                ...(input.aspectRatio ? { aspectRatio: input.aspectRatio } : {}),
                 quality: input.quality ?? 'auto',
                 background: input.background ?? 'auto',
                 outputFormat: generated.format,

@@ -1,5 +1,5 @@
 /** Repeatable local capability workflows; each stage leaves its own inspectable artifact. */
-import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 const root = resolve(import.meta.dir, '../..'), output = resolve(root, '.cache/capability-integration')
@@ -31,7 +31,10 @@ const commit = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: root }).stdout
 const diff = Bun.spawnSync(['git', 'diff', 'HEAD'], { cwd: root }).stdout
 const sourceHash = createHash('sha256')
 const files = Bun.spawnSync(['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: root }).stdout.toString().split('\0').filter(Boolean).sort()
-for (const file of files) { sourceHash.update(file); sourceHash.update(readFileSync(resolve(root, file))) }
+for (const file of files) {
+  if (!existsSync(resolve(root, file))) continue
+  sourceHash.update(file); sourceHash.update(readFileSync(resolve(root, file)))
+}
 writeFileSync(resolve(output, 'summary.json'), JSON.stringify({ createdAt: new Date().toISOString(), commit,
   trackedDiffSha256: createHash('sha256').update(diff).digest('hex'),
   workingTreeSha256: sourceHash.digest('hex'),

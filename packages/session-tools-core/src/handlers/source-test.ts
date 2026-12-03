@@ -765,6 +765,8 @@ async function testMcpConnection(
           command: source.mcp.command,
           args: source.mcp.args || [],
           env: source.mcp.env,
+          ...(source.mcp.protocol && { protocol: source.mcp.protocol }),
+          ...(source.mcp.cwd && { cwd: source.mcp.cwd }),
           pluginRoot: source.pluginRoot,
         });
         if (result.success) {
@@ -853,6 +855,7 @@ async function testMcpConnection(
         const result = await ctx.validateMcpConnection({
           url: source.mcp.url,
           transport: source.mcp.transport,
+          ...(source.mcp.protocol && { protocol: source.mcp.protocol }),
           authType: source.mcp.authType,
           headers,
           accessToken,

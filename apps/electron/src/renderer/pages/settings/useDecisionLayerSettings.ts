@@ -130,10 +130,9 @@ export function useDecisionLayerSettings(refreshToken: unknown): DecisionLayerSe
       window.dispatchEvent(new Event(DECISION_SETTINGS_CHANGED_EVENT))
       // A provider/connection switch drops the model + base URL overrides server-side
       // (they belonged to the previous provider) — mirror that in the inputs.
-      if ('provider' in patch || 'connectionSlug' in patch) {
-        setDecisionModelDraft(next.model ?? '')
-        setDecisionBaseUrlDraft(next.baseUrl ?? '')
-      }
+      const providerChanged = 'provider' in patch || 'connectionSlug' in patch
+      if (providerChanged || 'model' in patch) setDecisionModelDraft(next.model ?? '')
+      if (providerChanged) setDecisionBaseUrlDraft(next.baseUrl ?? '')
     } catch (error) {
       console.error('Failed to update decision model settings:', error)
       toast.error(t('settings.ai.decisions.saveFailed'))

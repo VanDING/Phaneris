@@ -346,6 +346,8 @@ After creating, use `source_credential_prompt` with mode "bearer".
 }
 ```
 
+Phaneris negotiates the MCP protocol automatically. Set `mcp.protocol` to `"2026-07-28"` to use stateless requests with a server that supports both revisions. Servers advertising tool list changes refresh the session tool catalog automatically.
+
 **Stdio transport (local command):**
 
 For MCP servers that run locally via command line (npx, node, python), use the stdio transport.
@@ -853,11 +855,11 @@ Base URL: `https://api.exa.ai`, header auth with `x-api-key`.
 
 ### Brave Search
 Provider: `brave`, Type: `mcp`
-Transport: `stdio`, Command: `npx -y @modelcontextprotocol/server-brave-search`, requires `BRAVE_API_KEY` env.
+Transport: `stdio`, Command: `npx`, Args: `["-y", "@modelcontextprotocol/server-brave-search"]`, requires `BRAVE_API_KEY` env.
 
 ### Memory
 Provider: `memory`, Type: `mcp`
-Transport: `stdio`, Command: `npx -y @modelcontextprotocol/server-memory`, no auth.
+Transport: `stdio`, Command: `npx`, Args: `["-y", "@modelcontextprotocol/server-memory"]`, no auth.
 
 ## Workflow
 

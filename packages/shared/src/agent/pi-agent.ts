@@ -305,6 +305,7 @@ export class PiAgent extends BaseAgent {
   // Full proxy-tool synchronization state. Keeping a signature here prevents
   // identical per-message source refreshes from forcing a Pi session rebuild.
   private sessionProxyToolDefs: SessionToolProxyDef[] = [];
+  private readonly unsubscribeToolChanges?: () => void;
   private syncedProxyToolsSignature: string | null = null;
   private projectMemorySnapshot?: ProjectMemorySnapshot;
   private projectConfigSnapshot?: { id: string; value: string };
@@ -537,6 +538,9 @@ export class PiAgent extends BaseAgent {
     const modelDef = getModelById(resolvedModel);
     super(config, resolvedModel, modelDef?.contextWindow);
 
+    this.unsubscribeToolChanges = config.mcpPool?.subscribeToolListChanges?.(() => {
+      if (this.syncedProxyToolsSignature !== null) this.syncProxyToolsWithSubprocess();
+    });
     this._supportsBranching = true;
 
     this.piSessionId = config.session?.sdkSessionId || null;
@@ -3354,6 +3358,7 @@ export class PiAgent extends BaseAgent {
   }
 
   destroy(): void {
+    this.unsubscribeToolChanges?.();
     this.destroyed = true;
     this.stopConfigWatcher();
 
@@ -3393,6 +3398,7 @@ export class PiAgent extends BaseAgent {
   }
 
   async disposeForRestart(): Promise<void> {
+    this.unsubscribeToolChanges?.();
     this.guardedCheckAbort?.abort();
     this.permissionEpoch = (this.permissionEpoch ?? 0) + 1;
     this.stopConfigWatcher();

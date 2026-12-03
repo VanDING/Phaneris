@@ -17,8 +17,9 @@
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { PRODUCT_FULL_NAME } from '../identity.generated.ts';
-import { buildSystemOneEndpoint } from './providers.ts';
+import { buildSystemOneEndpoint, isPiDecisionProvider } from './providers.ts';
 import type { DecisionAccounting } from './accounting.ts';
+import { decisionObservation } from './observation.ts';
 import {
   DecisionError,
   DECISION_CHOICE_MAX_OPTIONS,
@@ -243,7 +244,8 @@ const EnvelopeSchema = z.object({
 });
 
 function readCost(usage: Record<string, unknown> | undefined, provider: DecisionProviderId) {
-  const field = provider === 'openrouter' && usage && 'cost' in usage ? 'cost' : 'cost_usd';
+  const useCost = usage && 'cost' in usage && (provider === 'openrouter' || (isPiDecisionProvider(provider) && !('cost_usd' in usage)));
+  const field = useCost ? 'cost' : 'cost_usd';
   const value = usage?.[field];
   if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
     return { costUsd: value, costSource: 'provider_reported' as const,
@@ -284,7 +286,7 @@ export function parseSystemOneResponse(
       case 'choice': {
         const parsed = ChoiceAnswerSchema.safeParse(raw);
         if (!parsed.success) throw malformed(`malformed choice answer for '${key}'`, state);
-        if (!(parsed.data.choice in question.criteria)) {
+        if (!Object.hasOwn(question.criteria, parsed.data.choice)) {
           throw malformed(`answer for '${key}' picked an option that was not offered`, state, parsed.data.choice);
         }
         const answer: ChoiceAnswer = { type: 'choice', ...parsed.data };
@@ -360,42 +362,44 @@ export class SystemOneClient {
   }
 
   private async decideUnaccounted(request: DecisionRequest, signal?: AbortSignal): Promise<DecisionResult> {
-    validateDecisionRequest(request);
     const prepared = prepareDecisionState(request.state, this.maxStateBytes);
     const model = request.model?.trim() || this.model;
     const deadlineMs = clampDecisionDeadline(request.deadlineMs ?? this.defaultDeadlineMs);
 
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      ...this.extraHeaders,
-    };
-    if (this.apiKey) headers.Authorization = `Bearer ${this.apiKey}`;
-
-    const body = JSON.stringify({ model, state: prepared.state, questions: request.questions });
     const timeoutSignal = AbortSignal.timeout(deadlineMs);
     const combinedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
 
     const startedAt = performance.now();
     let responseId: string | undefined;
     try {
-      if (request.observation) {
-        const { decisionObservation } = await import('./observation.ts');
-        decisionObservation(request.observation, { kind: 'sent' });
-      }
-      const response = await this.fetchImpl(this.endpoint, { method: 'POST', headers, body, signal: combinedSignal });
-      responseId = responseIdentifier(response.headers.get('x-request-id'));
-      combinedSignal.throwIfAborted();
-      if (!response.ok) {
-        const failure = await this.httpError(response, prepared.digest);
+      const classify = isPiDecisionProvider(this.provider)
+        ? (await import('./pi-classifier.ts')).selectPiClassifier(this.provider, model, prepared.state, request.questions, this.apiKey)
+        : undefined;
+      const send = async (url: string | URL | Request, init?: RequestInit) => {
         combinedSignal.throwIfAborted();
-        throw failure;
-      }
+        if (request.observation) decisionObservation(request.observation, { kind: 'sent' });
+        const response = await this.fetchImpl(url, init);
+        responseId = responseIdentifier(response.headers.get('x-request-id'));
+        combinedSignal.throwIfAborted();
+        if (!response.ok) throw await this.httpError(response, prepared.digest);
+        return response;
+      };
+
       let json: unknown;
-      try { json = await response.json(); }
-      catch (error) {
-        if (combinedSignal.aborted) throw this.networkError(error, deadlineMs, signal, prepared.digest);
-        throw new DecisionError('unavailable', 'Decision model returned a non-JSON body', { cause: error, state: prepared.digest });
+      if (classify) {
+        json = await classify({ endpoint: this.endpoint, headers: this.extraHeaders,
+          signal: combinedSignal, fetch: Object.assign(send, this.fetchImpl) });
+      } else {
+        const response = await send(this.endpoint, { method: 'POST', signal: combinedSignal,
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...this.extraHeaders,
+            ...(this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {}) },
+          body: JSON.stringify({ model, state: prepared.state, questions: request.questions }),
+        });
+        try { json = await response.json(); }
+        catch (error) {
+          combinedSignal.throwIfAborted();
+          throw new DecisionError('unavailable', 'Decision model returned a non-JSON body', { cause: error, state: prepared.digest });
+        }
       }
       combinedSignal.throwIfAborted();
       const parsed = parseSystemOneResponse(json, request.questions, prepared.digest, this.provider);
@@ -411,7 +415,8 @@ export class SystemOneClient {
       const failure = isDecisionError(error) ? error : this.networkError(error, deadlineMs, signal, prepared.digest);
       failure.latencyMs = Math.max(0, Math.round(performance.now() - startedAt));
       failure.deadlineMs = deadlineMs;
-      failure.responseId = responseId;
+      failure.responseId = responseIdentifier(failure.responseId) ?? responseId;
+      failure.state ??= prepared.digest;
       throw failure;
     }
   }

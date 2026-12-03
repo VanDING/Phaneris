@@ -248,6 +248,7 @@ export type McpTransport = 'http' | 'sse' | 'stdio';
  * Supports both HTTP-based and local stdio-based MCP servers.
  */
 export interface McpSourceConfig {
+  protocol?: import('@earendil-works/pi-mcp').McpProtocolMode;
   /**
    * Transport type. Defaults to 'http' if not specified.
    */

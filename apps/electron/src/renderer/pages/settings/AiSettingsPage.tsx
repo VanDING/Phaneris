@@ -65,6 +65,7 @@ import { usePerformanceSettings } from './usePerformanceSettings'
 import { useImageSettings } from './useImageSettings'
 import { useConnectionRename } from './useConnectionRename'
 import { UtilityModelSettings } from './UtilityModelSettings'
+import { DecisionModelSetting } from './DecisionModelSetting'
 import { ImageGenerationModelSetting } from './ImageGenerationModelSetting'
 import { OnboardingWizard, type ApiSetupMethod } from '@/components/onboarding'
 import { RenameDialog } from '@/components/ui/rename-dialog'
@@ -832,6 +833,7 @@ export default function AiSettingsPage() {
   const decisionSummary = decisionLoadError ? t("settings.ai.statusUnavailable") : !decisionStatus ? t("common.loading")
     : !decisionStatus.settings.enabled ? `${t("settings.ai.decisions.advancedSummaryOff")}${decisionStatus.settings.features.guardedMode ? ` · ${t("settings.ai.guarded.notReadySummary")}` : ''}`
     : decisionStatus.settings.features.guardedMode && !decisionStatus.guardedMode?.available ? t("settings.ai.guarded.notReadySummary")
+    : !decisionStatus.settings.model && !decisionPreset?.defaultModel ? t("settings.ai.decisions.chooseModel")
     : t("settings.ai.decisionConfigured", { provider: decisionPreset?.label, model: decisionStatus.settings.model || decisionPreset?.defaultModel })
   const performanceSummary = [extendedPromptCache && t("settings.ai.extendedPromptCache"), promptCacheWarming && t("settings.ai.promptCacheWarming"), rtkEnabled && rtkStatus?.installed && !rtkStatus.outdated && 'RTK'].filter(Boolean).join(' · ') || t("settings.ai.usingDefaults")
 
@@ -1076,15 +1078,13 @@ export default function AiSettingsPage() {
                         />
                       )
                     )}
-                    <SettingsInput
-                      inCard
-                      label={t("settings.ai.decisions.model")}
-                      description={t("settings.ai.decisions.modelDesc")}
-                      value={decisionModelDraft}
-                      disabled={savingDecisions}
+                    <DecisionModelSetting
+                      preset={decisionPreset}
+                      savedModel={decisionStatus.settings.model}
+                      draft={decisionModelDraft}
                       onChange={setDecisionModelDraft}
-                      onBlur={() => commitDecisionField('model', decisionModelDraft)}
-                      placeholder={decisionPreset?.defaultModel}
+                      onCommit={value => commitDecisionField('model', value)}
+                      disabled={savingDecisions}
                     />
                     <SettingsRow
                       label={t("settings.ai.decisions.test")}

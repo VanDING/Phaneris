@@ -4,7 +4,7 @@
 
 import { getLlmConnections } from '../config/connections.ts';
 import { DECISION_PROVIDER_IDS, toDecisionFailure, type DecisionFailure, type DecisionProviderId, type DecisionRequest } from './types.ts';
-import { DECISION_PROVIDER_PRESETS, decisionProviderForConnection } from './providers.ts';
+import { DECISION_PROVIDER_PRESETS, decisionProviderForConnection, isPiDecisionProvider } from './providers.ts';
 import { getDecisionRecorder } from './records.ts';
 import { getDecisionCredentialSource, readDecisionLayerSettings, resolveDecisionClient, type DecisionCredentialSource } from './resolve.ts';
 import { normalizeDecisionLayerSettings, type DecisionLayerSettings, type DecisionLayerSettingsPatch } from './settings.ts';
@@ -14,6 +14,8 @@ export interface DecisionProviderPresetSummary {
   label: string;
   baseUrl: string;
   defaultModel: string;
+  /** Catalog for the selected provider's model picker. */
+  models?: Array<{ id: string; name: string }>;
   keyPlaceholder: string;
   dashboardUrl?: string;
   docsUrl?: string;
@@ -33,7 +35,7 @@ export interface DecisionLayerStatus {
   settings: DecisionLayerSettings;
   /** Providers with a stored `decision_api_key`. */
   providersWithKey: DecisionProviderId[];
-  /** LLM connections whose key can be reused (OpenRouter, Vercel AI Gateway). */
+  /** LLM connections whose provider and credentials match a decision preset. */
   reusableConnections: DecisionReusableConnection[];
   presets: DecisionProviderPresetSummary[];
   /** Configuration readiness, including actual credentials. Connectivity is tested separately. */
@@ -53,6 +55,10 @@ export async function getDecisionLayerStatus(credentialManager: DecisionCredenti
   }
 
   const settings = readDecisionLayerSettings();
+  // Startup also checks guarded-mode readiness. Load a catalog only for its actual picker.
+  const models = isPiDecisionProvider(settings.provider)
+    ? (await import('./pi-classifier.ts')).getPiClassifierModels(settings.provider).map(({ id, name }) => ({ id, name }))
+    : undefined;
   let guardedMode: DecisionLayerStatus['guardedMode'];
   if (!settings.enabled) guardedMode = { available: false, reason: 'disabled' };
   else if (!settings.features.guardedMode) guardedMode = { available: false, reason: 'feature_disabled' };
@@ -80,6 +86,7 @@ export async function getDecisionLayerStatus(credentialManager: DecisionCredenti
         requiresKey: preset.requiresKey,
       };
       if (preset.dashboardUrl) summary.dashboardUrl = preset.dashboardUrl;
+      if (models && id === settings.provider) summary.models = models;
       if (preset.docsUrl) summary.docsUrl = preset.docsUrl;
       if (preset.local) summary.local = true;
       if (preset.installHint) summary.installHint = preset.installHint;
@@ -103,7 +110,7 @@ export interface DecisionTestOptions {
 
 /** One canned noul question; the answer is expected to lean "yes". */
 export const DECISION_TEST_REQUEST: DecisionRequest = {
-  state: 'Deployment finished. All 42 checks passed and the service is serving traffic.',
+  state: { deployment: 'All 42 checks passed and the service is serving traffic.' },
   questions: {
     succeeded: {
       type: 'noul',

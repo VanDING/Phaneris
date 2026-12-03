@@ -15,6 +15,8 @@ Artifacts keep a proposed file revision separate from the final destination unti
 
 Previewing a file is not equivalent to submitting a deliverable. After an Artifact is submitted, its native card already provides preview/review controls; do not emit a second Preview block for the same revision.
 
+For an OpenRouter image connection, pass `aspectRatio` (for example `"16:9"`) and a resolution tier in `size` (for example `"2K"`). Available sizes depend on the model. OpenAI image connections accept pixel dimensions such as `"1536x1024"` in `size`.
+
 ## Paths and revisions
 
 - `sourcePath`: intended final destination. Creating or submitting a draft does **not** write this path. Relative target paths resolve from the session working directory; use an absolute path to avoid ambiguity.

@@ -1,3 +1,4 @@
+import { OPENROUTER_IMAGE_RESOLUTIONS } from './context.ts';
 import { successResponse, errorResponse } from './response.ts';
 /**
  * Session Tool Definitions — Single Source of Truth
@@ -387,9 +388,11 @@ export const ImageGenerateSchema = z.object({
   prompt: z.string().min(1).max(32_000).describe('Detailed description of the image to generate'),
   outputPath: z.string().optional().describe('Final deliverable path. Defaults to generated-images/<timestamp>.<format>.'),
   title: z.string().optional().describe('Human-readable Artifact Card title'),
-  connectionSlug: z.string().optional().describe('OpenAI API-key connection slug. Omit to resolve from the session/config.'),
-  model: z.string().optional().describe('Image model override. Defaults to gpt-image-2.'),
-  size: z.string().regex(/^(auto|\d{2,4}x\d{2,4})$/).optional().describe('Image size such as 1024x1024, 1536x1024, or auto'),
+  connectionSlug: z.string().optional().describe('Image-generation connection slug. Omit to use the configured connection.'),
+  model: z.string().optional().describe('Image model override for the selected connection.'),
+  size: z.union([z.enum(OPENROUTER_IMAGE_RESOLUTIONS), z.string().regex(/^(auto|\d{2,4}x\d{2,4})$/)]).optional()
+    .describe('OpenRouter resolution tier (e.g. 1K, 2K, 4K), OpenAI pixel dimensions (e.g. 1536x1024), or auto. Supported tiers depend on the model.'),
+  aspectRatio: z.string().regex(/^(auto|[1-9]\d{0,2}:[1-9]\d{0,2})$/).optional().describe('OpenRouter aspect ratio, e.g. 1:1, 16:9, 9:16, or auto.'),
   quality: z.enum(['auto', 'low', 'medium', 'high']).optional(),
   background: z.enum(['auto', 'opaque', 'transparent']).optional(),
   outputFormat: z.enum(['png', 'jpeg', 'webp']).optional(),
@@ -796,9 +799,9 @@ For managed binary checkouts, this also snapshots external tool edits and refres
 
 This does not write the final sourcePath. Only the user-facing Artifact Card/Workbench can accept or discard the ready revision.`,
 
-  image_generate: `Generate one image with a configured OpenAI API-key connection and return it as a ready-for-review Artifact Card.
+  image_generate: `Generate one image with a configured image-generation connection and return it as a ready-for-review Artifact Card.
 
-The generated binary is validated and kept in managed Artifact storage; the final outputPath is not written until the user accepts it. Use a descriptive prompt. Optional model, size, quality, background and outputFormat settings are passed to the image provider. Transparent output requires png or webp. This is a cost-incurring operation and is unavailable in Explore/Safe mode.`,
+The generated binary is validated and kept in managed Artifact storage; the final outputPath is not written until the user accepts it. Use a descriptive prompt. OpenRouter accepts aspectRatio and a resolution tier in size. OpenAI accepts pixel dimensions in size, quality and background. Transparent output requires png or webp. This is a cost-incurring operation and is unavailable in Explore/Safe mode.`,
 
   list_pages: `List the workspace's Pages — persistent, agent-authored HTML mini dashboards/documents rendered in the app's Pages section (sidebar) and optionally shared via password-protected public links.
 

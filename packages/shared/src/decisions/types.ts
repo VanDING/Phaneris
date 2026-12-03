@@ -31,12 +31,15 @@
  * `laya` is the open-source (Apache 2.0) Jev-compatible model served locally by
  * `laya-serve`; `custom` is any other Jev-compatible endpoint.
  */
-export type DecisionProviderId = 'typesafe' | 'openrouter' | 'vercel-ai-gateway' | 'laya' | 'custom';
+export type DecisionProviderId = 'typesafe' | 'openrouter' | 'vercel-ai-gateway' | 'opencode-go' | 'opencode' | 'baseten' | 'laya' | 'custom';
 
 export const DECISION_PROVIDER_IDS: readonly DecisionProviderId[] = [
   'typesafe',
   'openrouter',
   'vercel-ai-gateway',
+  'opencode-go',
+  'opencode',
+  'baseten',
   'laya',
   'custom',
 ] as const;

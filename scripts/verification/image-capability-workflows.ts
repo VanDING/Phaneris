@@ -12,10 +12,23 @@ process.env.PHANERIS_CONFIG_DIR = configRoot; process.env.NODE_ENV = 'test'
 const workspace = { id: 'fixture', name: 'Fixture', rootPath: workspaceRoot, createdAt: Date.now() }
 writeFileSync(join(configRoot, 'config.json'), JSON.stringify({ workspaces: [workspace], activeWorkspaceId: workspace.id }))
 const image = await sharp({ create: { width: 320, height: 240, channels: 3, background: '#3485a8' } }).png().toBuffer()
+const imagesEndpointModel = 'black-forest-labs/flux.2-pro'
 let requests = 0, corrupt = false, delayed = false
 let reportedCost: number | undefined
+const wireBodies: Record<string, any>[] = []
 const api = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
   requests++; const body = await req.json() as any
+  wireBodies.push(body)
+  const path = new URL(req.url).pathname
+  assert.equal(req.method, 'POST')
+  if (path === '/images') {
+    assert.equal(body.model, imagesEndpointModel)
+    assert.equal(body.prompt, 'Fixture image')
+    assert.equal(body.response_format, 'b64_json')
+    return Response.json({ data: [{ b64_json: image.toString('base64'), media_type: 'image/png' }], usage: { cost: 0.04 } })
+  }
+  assert.equal(path, '/chat/completions')
+  assert.equal(body.model, 'google/gemini-2.5-flash-image')
   assert(body.modalities.includes('image')); assert.equal(body.messages[0].content[0].text, 'Fixture image')
   if (delayed) await Bun.sleep(2000)
   const usage = { prompt_tokens: reportedCost === 0 ? 0 : 10, completion_tokens: reportedCost === 0 ? 0 : 20,
@@ -44,6 +57,41 @@ try {
       assert.equal(result.usage?.costUsd, 0)
       return { costStatus: result.costStatus, costUsd: result.usage.costUsd }
     } finally { reportedCost = undefined }
+  })
+  await check('OpenRouter image-only models use POST /images and retain the reported cost', async () => {
+    const before = requests
+    const result = await generation.generateImage({ provider: 'openrouter', apiKey: 'fixture', baseUrl: api.url.href },
+      { model: imagesEndpointModel, prompt: 'Fixture image' })
+    assert.equal(requests - before, 1)
+    assert.equal(result.model, imagesEndpointModel)
+    assert(result.bytes.equals(image))
+    assert.equal(result.costStatus, 'reported')
+    assert.equal(result.usage?.costUsd, 0.04)
+    return { model: result.model, format: result.format, costUsd: result.usage.costUsd }
+  })
+  await check('Image tool forwards ratio and resolution on both native OpenRouter endpoints and rejects incompatible controls before dispatch', async () => {
+    const { ImageGenerateSchema, handleImageGenerate } = await import('../../packages/session-tools-core/src/index.ts')
+    const { createSessionContext } = await import('../../packages/shared/src/agent/session-context.ts')
+    const context = createSessionContext({ sessionId: 'image-options', workspacePath: workspaceRoot, workspaceId: workspace.id,
+      onPlanSubmitted() {}, onAuthRequest() {} })
+    for (const [model, size, ratio] of [['google/gemini-2.5-flash-image', '1K', '9:16'], [imagesEndpointModel, '2K', '16:9']] as const) {
+      const input = ImageGenerateSchema.parse({ model, size, aspectRatio: ratio, prompt: 'Fixture image' })
+      const result = await handleImageGenerate({ ...context, imageGenerate: async request => {
+        const image = await generation.generateImage({ provider: 'openrouter', apiKey: 'fixture', baseUrl: api.url.href }, request)
+        return { text: image.format, structuredContent: { format: image.format } }
+      } }, input)
+      assert(!result.isError)
+      const body = wireBodies.at(-1)!
+      if (model === imagesEndpointModel) { assert.equal(body.resolution, size); assert.equal(body.aspect_ratio, ratio); assert.equal(body.image_config, undefined) }
+      else assert.deepEqual(body.image_config, { image_size: size, aspect_ratio: ratio })
+    }
+    const before = requests
+    assert(!ImageGenerateSchema.safeParse({ prompt: 'x', aspectRatio: '0:1' }).success)
+    for (const [provider, size] of [['openai', '2K'], ['openai-compatible', '4K'], ['openrouter', '1024x1024']] as const) {
+      await assert.rejects(generation.generateImage({ provider, apiKey: 'fixture', baseUrl: api.url.href }, { prompt: 'x', size }), /resolution tier/)
+    }
+    assert.equal(requests, before)
+    return { chat: '1K at 9:16', dedicated: '2K at 16:9', rejectedBeforeDispatch: 3 }
   })
   await check('Model projection resizes copies and enforces image counts without altering original bytes', async () => {
     const { setImageProcessor } = await import('../../packages/server-core/src/services/image-utils.ts')
