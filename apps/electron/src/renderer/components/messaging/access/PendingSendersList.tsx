@@ -12,6 +12,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { Check, Clock, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { PendingSender } from './types'
@@ -104,7 +105,7 @@ function PendingRow({
 
 function formatRelativeTime(
   epochMs: number,
-  t: (key: string, opts?: Record<string, unknown>) => string,
+  t: TFunction,
 ): string {
   const diff = Date.now() - epochMs
   if (diff < 60_000) return t('settings.messaging.telegram.access.pending.justNow')

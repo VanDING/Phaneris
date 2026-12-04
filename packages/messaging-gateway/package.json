@@ -17,9 +17,9 @@
     "@phaneris/messaging-whatsapp-worker": "workspace:*",
     "@phaneris/server-core": "workspace:*",
     "@phaneris/shared": "workspace:*",
-    "@larksuiteoapi/node-sdk": "^1.76.0",
+    "@larksuiteoapi/node-sdk": "^1.77.0",
     "@wecom/aibot-node-sdk": "^1.0.7",
-    "grammy": "1.46.0"
+    "grammy": "1.48.0"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",

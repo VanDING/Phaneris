@@ -10,11 +10,10 @@ import * as React from 'react'
 import { Globe2, ShieldAlert, TerminalSquare, type LucideIcon } from 'lucide-react'
 import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import type { PageActionDescriptor, PageActionGrant } from '@phaneris/shared/pages/types'
 import { isPageGrantUsable } from '@phaneris/shared/pages/types'
 import { relativeTime } from './page-visuals'
-
-type Translate = (key: string, opts?: Record<string, unknown>) => string
 
 export function grantKindIcon(kind: PageActionDescriptor['kind']): LucideIcon {
   if (kind === 'script') return ShieldAlert
@@ -23,7 +22,7 @@ export function grantKindIcon(kind: PageActionDescriptor['kind']): LucideIcon {
 }
 
 /** One phrasing for "what this approval allows", shared by every grant surface. */
-export function describeGrantAction(action: PageActionDescriptor, t: Translate): string {
+export function describeGrantAction(action: PageActionDescriptor, t: TFunction): string {
   if (action.kind === 'mcp') {
     return t('pages.grants.mcpAction', { tool: action.toolName, source: action.sourceSlug })
   }
@@ -41,7 +40,7 @@ export function describeGrantAction(action: PageActionDescriptor, t: Translate):
 export function describeGrantStatus(
   grant: Pick<PageActionGrant, 'contentDigest' | 'expiresAt'>,
   contentDigest: string | undefined,
-  t: Translate,
+  t: TFunction,
 ): { label: string; usable: boolean } {
   const now = Date.now()
   if (isPageGrantUsable(grant, contentDigest, now)) {

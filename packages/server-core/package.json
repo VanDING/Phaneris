@@ -35,9 +35,9 @@
     "@phaneris/session-tools-core": "workspace:*",
     "@phaneris/shared": "workspace:*",
     "heic-convert": "2.1.0",
-    "jose": "^6.2.15",
+    "jose": "^6.2.19",
     "markitdown-js": "^0.0.14",
-    "openai": "^7.53.0",
+    "openai": "^7.69.0",
     "sharp": "0.35.6",
     "ws": "^8.23.1",
     "zod": "^4.6.7"

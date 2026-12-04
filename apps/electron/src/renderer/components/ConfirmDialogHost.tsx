@@ -168,19 +168,20 @@ export function ConfirmDialogHost() {
 
     const confirmIndex = buttons.length - 1
     const extraIndex = buttons.length === 3 ? 1 : -1
+    const values = i18n?.values ?? {}
     const detail = i18n?.detailKey
-      ? `${t(i18n.messageKey, i18n.values)}\n\n${t(i18n.detailKey, i18n.values)}`
+      ? `${t(i18n.messageKey, values)}\n\n${t(i18n.detailKey, values)}`
       : i18n
-        ? t(i18n.messageKey, i18n.values)
+        ? t(i18n.messageKey, values)
         : [spec.spec.message, spec.spec.detail].filter(Boolean).join('\n\n')
 
     return {
-      title: i18n ? t(i18n.titleKey, i18n.values) : spec.spec.title,
+      title: i18n ? t(i18n.titleKey, values) : spec.spec.title,
       // `whitespace-pre-line` because both the spec's message/detail pair and
       // the localized message/detail pair are multi-paragraph by construction.
       description: <span className="whitespace-pre-line">{detail}</span>,
-      confirmLabel: i18n?.confirmKey ? t(i18n.confirmKey, i18n.values) : (buttons[confirmIndex] ?? ''),
-      cancelLabel: i18n?.cancelKey ? t(i18n.cancelKey, i18n.values) : (buttons[0] ?? ''),
+      confirmLabel: i18n?.confirmKey ? t(i18n.confirmKey, values) : (buttons[confirmIndex] ?? ''),
+      cancelLabel: i18n?.cancelKey ? t(i18n.cancelKey, values) : (buttons[0] ?? ''),
       extraLabel: extraIndex >= 0 ? buttons[extraIndex] : undefined,
       // `warning` is what a server sends for "this cannot be undone", so it
       // maps to the destructive treatment; everything else stays neutral.

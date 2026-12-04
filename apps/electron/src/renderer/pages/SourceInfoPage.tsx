@@ -8,6 +8,7 @@
 import { deleteSourceWithConfirmation } from '@/components/app-shell/delete-source'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { useEffect, useState, useMemo, useCallback } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { EditPopover, EditButton, getEditConfig } from '@/components/ui/EditPopover'
@@ -40,7 +41,7 @@ interface SourceInfoPageProps {
 /**
  * Format timestamp to relative time
  */
-function formatRelativeTime(timestamp: number | undefined, t: (key: string, options?: Record<string, unknown>) => string): string {
+function formatRelativeTime(timestamp: number | undefined, t: TFunction): string {
   if (!timestamp) return t('common.never')
 
   const now = Date.now()

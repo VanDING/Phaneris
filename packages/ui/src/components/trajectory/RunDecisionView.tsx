@@ -14,6 +14,7 @@
 import { useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { AlertTriangle, ChevronRight, RefreshCw, ArrowRight } from 'lucide-react'
 import {
   decisionOutcome,
@@ -62,13 +63,13 @@ function featureLabelKey(feature: DecisionLayerFeature): string {
   return `settings.ai.decisions.${FEATURE_LABEL_KEYS[feature]}`
 }
 
-function actionText(action: string | undefined, translate: (key: string, options?: Record<string, unknown>) => string): string {
+function actionText(action: string | undefined, translate: TFunction): string {
   const value = action ?? 'none'
   const [head, tail] = [value.split(':')[0] ?? value, value.split(':').slice(1).join(':')]
   return translate(`trajectory.decisions.action.${head}`, { defaultValue: value, value: tail })
 }
 
-function reasonText(reason: string | undefined, translate: (key: string, options?: Record<string, unknown>) => string): string | null {
+function reasonText(reason: string | undefined, translate: TFunction): string | null {
   if (!reason) return null
   return translate(`trajectory.decisions.reason.${reason}`, { defaultValue: reason })
 }

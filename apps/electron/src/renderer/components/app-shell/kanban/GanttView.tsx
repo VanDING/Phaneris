@@ -1,6 +1,6 @@
 import * as React from 'react'
-import { Locale } from '@svar-ui/react-core'
-import { Gantt, Material, type IApi, type ILink, type ITask, type IZoomConfig } from '@svar-ui/react-gantt'
+import { Locale, Material } from '@svar-ui/react-core'
+import { Gantt, type IApi, type ICellProps, type IHeaderCellProps, type ILink, type ITask, type IZoomConfig } from '@svar-ui/react-gantt'
 import {
   isoWeekNumber,
   timelineDayCount,
@@ -9,7 +9,6 @@ import {
   planDayKeyFromDate,
   type TimelineRange,
 } from '@phaneris/shared/work-items/browser'
-import type { ICellProps, IHeaderCellProps } from '@svar-ui/react-grid'
 import '@svar-ui/react-gantt/style.css'
 import './gantt-overrides.css'
 import { CalendarDays, CalendarOff, ChevronRight, Diamond, MoreHorizontal, Plus } from 'lucide-react'
@@ -56,17 +55,6 @@ import { projectToolbarGridProps } from '../project-toolbar'
 function barAccent(statusId: string | undefined, statusColorById: Map<string, string>): string {
   return (statusId ? statusColorById.get(statusId) : undefined) ?? 'var(--accent)'
 }
-
-/**
- * `Material` takes a render prop and *calls* it (`children()`), but its published
- * `.d.ts` declares `children?: ReactNode` — so passing an element type-checks and
- * then throws `TypeError: e is not a function` at runtime. This alias states the
- * real contract so the compiler enforces it here.
- */
-const ThemeProvider = Material as unknown as React.FC<{
-  fonts?: boolean
-  children: () => React.ReactNode
-}>
 
 /**
  * Scale presets. The user picks a *view period*; the library's scale tiers are
@@ -1117,40 +1105,38 @@ export function GanttView() {
             re-skins the chart in the app's own tokens; see gantt-overrides.css.
           */
           <div ref={ganttHostRef} className="phaneris-gantt relative h-full overflow-hidden rounded-xl border border-border bg-background" onPointerCancel={cancelGesture} onTouchCancel={cancelGesture}>
-            <ThemeProvider fonts={false}>
-              {() => (
-                <GanttTaskCellContext.Provider value={taskCellContext}>
-                  <div className="h-full min-h-0 overflow-hidden">
-                    <Locale words={ISO_CALENDAR}>
-                      <Gantt
-                        key={ganttEpoch}
-                        init={initGantt}
-                        ref={ganttRef as never}
-                        tasks={gesture?.tasks ?? tasks}
-                        links={gesture?.links ?? links}
-                        cellBorders="column"
-                        cellHeight={CELL_HEIGHT}
-                        lengthUnit="day"
-                        durationUnit="day"
-                        gridWidth={effectiveGridWidth}
-                        start={gesture?.start ?? windowStart}
-                        end={gesture?.end ?? windowEnd}
-                        zoom={{ level: ZOOM_LEVEL_FOR[scale], levels: zoomLevels }}
-                        taskTemplate={TimelineBar}
-                        columns={[
-                          {
-                            id: 'text',
-                            header: { text: t('kanban.workItemTitle'), cell: GanttTaskHeaderCell },
-                            flexgrow: 1,
-                            cell: GanttTaskTitleCell,
-                          },
-                        ]}
-                      />
-                    </Locale>
-                  </div>
-                </GanttTaskCellContext.Provider>
-              )}
-            </ThemeProvider>
+            <Material fonts={false}>
+              <GanttTaskCellContext.Provider value={taskCellContext}>
+                <div className="h-full min-h-0 overflow-hidden">
+                  <Locale words={ISO_CALENDAR}>
+                    <Gantt
+                      key={ganttEpoch}
+                      init={initGantt}
+                      ref={ganttRef as never}
+                      tasks={gesture?.tasks ?? tasks}
+                      links={gesture?.links ?? links}
+                      cellBorders="column"
+                      cellHeight={CELL_HEIGHT}
+                      lengthUnit="day"
+                      durationUnit="day"
+                      gridWidth={effectiveGridWidth}
+                      start={gesture?.start ?? windowStart}
+                      end={gesture?.end ?? windowEnd}
+                      zoom={{ level: ZOOM_LEVEL_FOR[scale], levels: zoomLevels }}
+                      taskTemplate={TimelineBar}
+                      columns={[
+                        {
+                          id: 'text',
+                          header: { text: t('kanban.workItemTitle'), cell: GanttTaskHeaderCell },
+                          flexgrow: 1,
+                          cell: GanttTaskTitleCell,
+                        },
+                      ]}
+                    />
+                  </Locale>
+                </div>
+              </GanttTaskCellContext.Provider>
+            </Material>
           </div>
         )}
       </div>

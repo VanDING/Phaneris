@@ -19,6 +19,7 @@ import * as React from 'react'
 import { InlineExpand } from '@phaneris/ui'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { toast } from '@phaneris/ui/ui/toast'
 import {
   ArrowUpRight,
@@ -868,7 +869,7 @@ function RowActions({ onOpen, onUnbind }: { onOpen: () => void; onUnbind: () => 
 function buildDescription(
   platform: Platform,
   runtime: MessagingPlatformRuntimeInfo,
-  t: (key: string, opts?: Record<string, unknown>) => string,
+  t: TFunction,
 ): string {
   if (runtime.connected) {
     if (platform === 'whatsapp' && runtime.identity) {

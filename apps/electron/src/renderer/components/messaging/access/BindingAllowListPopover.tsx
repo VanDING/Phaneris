@@ -13,6 +13,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { Check, ChevronDown, Lock, Globe, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -174,7 +175,7 @@ function ModeRow({
 function buildTriggerLabel(
   access: BindingAccess,
   workspaceOwnersCount: number,
-  t: (key: string, opts?: Record<string, unknown>) => string,
+  t: TFunction,
 ): string {
   if (access.mode === 'inherit') {
     return workspaceOwnersCount === 0
