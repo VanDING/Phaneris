@@ -1,0 +1,1064 @@
+{
+  "baseCommit": "3869f465cd13a9b81bdb2adef17304532fd11120",
+  "implementationCommit": "523d21b65a0ba4753f1ab49288454858cd73c6db",
+  "lockSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0",
+  "registry": "https://registry.npmjs.org",
+  "targetResolution": [
+    {
+      "name": "@babel/core",
+      "planned": "8.1.5",
+      "locked": "@babel/core@8.1.5"
+    },
+    {
+      "name": "@babel/eslint-parser",
+      "planned": "8.1.5",
+      "locked": "@babel/eslint-parser@8.1.5"
+    },
+    {
+      "name": "@babel/preset-react",
+      "planned": "8.1.5",
+      "locked": "@babel/preset-react@8.1.5"
+    },
+    {
+      "name": "@babel/preset-typescript",
+      "planned": "8.1.5",
+      "locked": "@babel/preset-typescript@8.1.5"
+    },
+    {
+      "name": "@fullcalendar/react",
+      "planned": "7.1.5",
+      "locked": "@fullcalendar/react@7.1.5"
+    },
+    {
+      "name": "@img/sharp-darwin-arm64",
+      "planned": "0.35.6",
+      "locked": "@img/sharp-darwin-arm64@0.35.6"
+    },
+    {
+      "name": "@img/sharp-darwin-x64",
+      "planned": "0.35.6",
+      "locked": "@img/sharp-darwin-x64@0.35.6"
+    },
+    {
+      "name": "@img/sharp-libvips-darwin-arm64",
+      "planned": "1.3.5",
+      "locked": "@img/sharp-libvips-darwin-arm64@1.3.5"
+    },
+    {
+      "name": "@img/sharp-libvips-darwin-x64",
+      "planned": "1.3.5",
+      "locked": "@img/sharp-libvips-darwin-x64@1.3.5"
+    },
+    {
+      "name": "@img/sharp-libvips-linux-arm64",
+      "planned": "1.3.5",
+      "locked": "@img/sharp-libvips-linux-arm64@1.3.5"
+    },
+    {
+      "name": "@img/sharp-libvips-linux-x64",
+      "planned": "1.3.5",
+      "locked": "@img/sharp-libvips-linux-x64@1.3.5"
+    },
+    {
+      "name": "@img/sharp-linux-arm64",
+      "planned": "0.35.6",
+      "locked": "@img/sharp-linux-arm64@0.35.6"
+    },
+    {
+      "name": "@img/sharp-linux-x64",
+      "planned": "0.35.6",
+      "locked": "@img/sharp-linux-x64@0.35.6"
+    },
+    {
+      "name": "@larksuiteoapi/node-sdk",
+      "planned": "1.77.0",
+      "locked": "@larksuiteoapi/node-sdk@1.77.0"
+    },
+    {
+      "name": "@open-file-viewer/core",
+      "planned": "1.0.0",
+      "locked": "@open-file-viewer/core@1.0.0"
+    },
+    {
+      "name": "@paper-design/shaders-react",
+      "planned": "0.0.84",
+      "locked": "@paper-design/shaders-react@0.0.84"
+    },
+    {
+      "name": "@pierre/diffs",
+      "planned": "1.7.2",
+      "locked": "@pierre/diffs@1.7.2"
+    },
+    {
+      "name": "@radix-ui/react-slot",
+      "planned": "1.5.0",
+      "locked": "@radix-ui/react-slot@1.5.0"
+    },
+    {
+      "name": "@rolldown/plugin-babel",
+      "planned": "0.3.2",
+      "locked": "@rolldown/plugin-babel@0.3.2"
+    },
+    {
+      "name": "@sentry/electron",
+      "planned": "8.5.0",
+      "locked": "@sentry/electron@8.5.0"
+    },
+    {
+      "name": "@sentry/react",
+      "planned": "11.16.0",
+      "locked": "@sentry/react@11.16.0"
+    },
+    {
+      "name": "@sentry/vite-plugin",
+      "planned": "11.23.0",
+      "locked": "@sentry/vite-plugin@11.23.0"
+    },
+    {
+      "name": "@svar-ui/react-core",
+      "planned": "2.6.2",
+      "locked": "@svar-ui/react-core@2.6.2"
+    },
+    {
+      "name": "@svar-ui/react-gantt",
+      "planned": "2.8.4",
+      "locked": "@svar-ui/react-gantt@2.8.4"
+    },
+    {
+      "name": "@svar-ui/react-grid",
+      "planned": "2.7.8",
+      "locked": "@svar-ui/react-grid@2.7.8"
+    },
+    {
+      "name": "@tiptap/core",
+      "planned": "3.35.1",
+      "locked": "@tiptap/core@3.35.1"
+    },
+    {
+      "name": "@tiptap/extension-file-handler",
+      "planned": "3.35.1",
+      "locked": "@tiptap/extension-file-handler@3.35.1"
+    },
+    {
+      "name": "@tiptap/extension-image",
+      "planned": "3.35.1",
+      "locked": "@tiptap/extension-image@3.35.1"
+    },
+    {
+      "name": "@tiptap/extension-mathematics",
+      "planned": "3.35.1",
+      "locked": "@tiptap/extension-mathematics@3.35.1"
+    },
+    {
+      "name": "@tiptap/extension-placeholder",
+      "planned": "3.35.1",
+      "locked": "@tiptap/extension-placeholder@3.35.1"
+    },
+    {
+      "name": "@tiptap/extension-task-item",
+      "planned": "3.35.1",
+      "locked": "@tiptap/extension-task-item@3.35.1"
+    },
+    {
+      "name": "@tiptap/extension-task-list",
+      "planned": "3.35.1",
+      "locked": "@tiptap/extension-task-list@3.35.1"
+    },
+    {
+      "name": "@tiptap/extension-text-style",
+      "planned": "3.35.1",
+      "locked": "@tiptap/extension-text-style@3.35.1"
+    },
+    {
+      "name": "@tiptap/markdown",
+      "planned": "3.35.1",
+      "locked": "@tiptap/markdown@3.35.1"
+    },
+    {
+      "name": "@tiptap/pm",
+      "planned": "3.35.1",
+      "locked": "@tiptap/pm@3.35.1"
+    },
+    {
+      "name": "@tiptap/react",
+      "planned": "3.35.1",
+      "locked": "@tiptap/react@3.35.1"
+    },
+    {
+      "name": "@tiptap/starter-kit",
+      "planned": "3.35.1",
+      "locked": "@tiptap/starter-kit@3.35.1"
+    },
+    {
+      "name": "@tiptap/suggestion",
+      "planned": "3.35.1",
+      "locked": "@tiptap/suggestion@3.35.1"
+    },
+    {
+      "name": "@types/bun",
+      "planned": "1.4.5",
+      "locked": "@types/bun@1.4.5"
+    },
+    {
+      "name": "@types/node",
+      "planned": "24.19.4",
+      "locked": "@types/node@24.19.4"
+    },
+    {
+      "name": "@types/react",
+      "planned": "19.3.3",
+      "locked": "@types/react@19.3.3"
+    },
+    {
+      "name": "@uiw/react-json-view",
+      "planned": "2.0.0-alpha.46",
+      "locked": "@uiw/react-json-view@2.0.0-alpha.46"
+    },
+    {
+      "name": "@vitejs/plugin-react",
+      "planned": "6.3.1",
+      "locked": "@vitejs/plugin-react@6.3.1"
+    },
+    {
+      "name": "@whiskeysockets/baileys",
+      "planned": "7.0.1",
+      "locked": "@whiskeysockets/baileys@7.0.1"
+    },
+    {
+      "name": "ag-psd",
+      "planned": "31.0.3",
+      "locked": "ag-psd@31.0.3"
+    },
+    {
+      "name": "axe-core",
+      "planned": "4.14.1",
+      "locked": "axe-core@4.14.1"
+    },
+    {
+      "name": "croner",
+      "planned": "11.0.1",
+      "locked": "croner@11.0.1"
+    },
+    {
+      "name": "electron",
+      "planned": "45.6.1",
+      "locked": "electron@45.6.1"
+    },
+    {
+      "name": "eslint",
+      "planned": "10.16.0",
+      "locked": "eslint@10.16.0"
+    },
+    {
+      "name": "exiftool-vendored",
+      "planned": "39.4.0",
+      "locked": "exiftool-vendored@39.4.0"
+    },
+    {
+      "name": "follow-redirects",
+      "planned": "1.16.3",
+      "locked": "follow-redirects@1.16.3"
+    },
+    {
+      "name": "glob",
+      "planned": "15.0.0",
+      "locked": "glob@15.0.0"
+    },
+    {
+      "name": "grammy",
+      "planned": "1.48.0",
+      "locked": "grammy@1.48.0"
+    },
+    {
+      "name": "i18next",
+      "planned": "27.2.10",
+      "locked": "i18next@27.2.10"
+    },
+    {
+      "name": "i18next-browser-languagedetector",
+      "planned": "8.3.1",
+      "locked": "i18next-browser-languagedetector@8.3.1"
+    },
+    {
+      "name": "jose",
+      "planned": "6.2.19",
+      "locked": "jose@6.2.19"
+    },
+    {
+      "name": "jotai",
+      "planned": "3.1.0",
+      "locked": "jotai@3.1.0"
+    },
+    {
+      "name": "lucide-react",
+      "planned": "1.87.0",
+      "locked": "lucide-react@1.87.0"
+    },
+    {
+      "name": "marked",
+      "planned": "18.4.0",
+      "locked": "marked@18.4.0"
+    },
+    {
+      "name": "motion",
+      "planned": "14.14.0",
+      "locked": "motion@14.14.0"
+    },
+    {
+      "name": "node-html-parser",
+      "planned": "9.0.10",
+      "locked": "node-html-parser@9.0.10"
+    },
+    {
+      "name": "openai",
+      "planned": "7.69.0",
+      "locked": "openai@7.69.0"
+    },
+    {
+      "name": "pdfjs-dist",
+      "planned": "6.5.438",
+      "locked": "pdfjs-dist@6.5.438"
+    },
+    {
+      "name": "playwright",
+      "planned": "1.65.2",
+      "locked": "playwright@1.65.2"
+    },
+    {
+      "name": "postcss-selector-parser",
+      "planned": "6.1.6",
+      "locked": "postcss-selector-parser@6.1.6"
+    },
+    {
+      "name": "prosemirror-model",
+      "planned": "1.25.13",
+      "locked": "prosemirror-model@1.25.13"
+    },
+    {
+      "name": "prosemirror-transform",
+      "planned": "1.12.8",
+      "locked": "prosemirror-transform@1.12.8"
+    },
+    {
+      "name": "prosemirror-view",
+      "planned": "1.44.1",
+      "locked": "prosemirror-view@1.44.1"
+    },
+    {
+      "name": "react-colorful",
+      "planned": "5.9.0",
+      "locked": "react-colorful@5.9.0"
+    },
+    {
+      "name": "react-i18next",
+      "planned": "18.0.3",
+      "locked": "react-i18next@18.0.3"
+    },
+    {
+      "name": "react-pdf",
+      "planned": "11.1.0",
+      "locked": "react-pdf@11.1.0"
+    },
+    {
+      "name": "sharp",
+      "planned": "0.35.6",
+      "locked": "sharp@0.35.6"
+    },
+    {
+      "name": "tailwind-merge",
+      "planned": "3.7.3",
+      "locked": "tailwind-merge@3.7.3"
+    },
+    {
+      "name": "tar",
+      "planned": "8.1.2",
+      "locked": "tar@8.1.2"
+    },
+    {
+      "name": "temporal-polyfill",
+      "planned": "1.0.9",
+      "locked": "temporal-polyfill@1.0.9"
+    },
+    {
+      "name": "undici",
+      "planned": "8.14.0",
+      "locked": "undici@8.14.0"
+    },
+    {
+      "name": "uuid",
+      "planned": "14.0.3",
+      "locked": "uuid@14.0.3"
+    },
+    {
+      "name": "vite",
+      "planned": "8.4.1",
+      "locked": "vite@8.4.1"
+    },
+    {
+      "name": "ws",
+      "planned": "8.23.1",
+      "locked": "ws@8.23.1"
+    }
+  ],
+  "advisories": [
+    {
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-238p-pmpm-9mq7"
+    },
+    {
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-g3hv-75wg-m249"
+    },
+    {
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-c859-jr93-m5j4"
+    },
+    {
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-8j44-735h-w4w2"
+    }
+  ],
+  "auditGate": {
+    "passed": true,
+    "file": ".cache/upgrade-20261204/final-audit-gate.log",
+    "sha256": "4187c9ba2887582d04f8b9f78726cdd55353e3516854f7680652030d9ed2ba66"
+  },
+  "versions": {
+    "bun": "1.4.5",
+    "electron": "45.6.1",
+    "node": "24.23.0",
+    "chromium": "156.0.8078.129",
+    "uv": "0.13.12",
+    "cpython": "3.13.18",
+    "version": "0.6.15"
+  },
+  "offlineWheelCount": 42,
+  "windowsPackage": {
+    "artifact": ".cache/upgrade-20261204/win-package-final/win-unpacked/Phaneris.exe",
+    "sha256": "f48186daaaf1d2119ad1578f36821c8ccee0ca2f749f0ff93a624357a8bf3d22",
+    "mainBundleSha256": "209a6a81f5e1c856b23dd16f9ae37af328f00574d30a7841bbeecbd273c8716f",
+    "passed": 15,
+    "total": 15,
+    "checksLog": ".cache/upgrade-20261204/windows-pack-final-audit.log",
+    "native": [
+      {
+        "file": ".cache/upgrade-20261204/final-win-native-client/manifest.json",
+        "sha256": "01324fbbd54571ba28c6c6e22e8cc4bba5c577ca97cb55c25a62ad755ca6b0ad",
+        "workflow": "native-client",
+        "passed": 35,
+        "exitCode": 0,
+        "source": {
+          "headSha": "6b60c05ef36350fb955d7293d96266a218d576c7",
+          "lockfileSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0"
+        },
+        "untested": [
+          "signed installers and other operating systems",
+          "live external provider/OAuth",
+          "physical mobile touch"
+        ]
+      },
+      {
+        "file": ".cache/upgrade-20261204/final-win-native-attachments-retry/manifest.json",
+        "sha256": "5a1e27083b5c8833419d51bb5b8e754e393cf81a06318faf79d4470c6561eb98",
+        "workflow": "upgrade-0153-native-attachments",
+        "passed": 7,
+        "exitCode": 0,
+        "source": {
+          "headSha": "6b60c05ef36350fb955d7293d96266a218d576c7",
+          "lockfileSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0"
+        },
+        "untested": [
+          "unsigned Windows unpacked only",
+          "macOS/Linux",
+          "physical OS clipboard and Explorer drag gesture (real DOM File/clipboard events exercised)"
+        ]
+      },
+      {
+        "file": ".cache/upgrade-20261204/final-win-reopen/manifest.json",
+        "sha256": "7ef90635641eaccb0067312dec162c3acbfb1f53f3fc6591902750cb337c3273",
+        "workflow": "windows-reopen",
+        "passed": 6,
+        "exitCode": 0,
+        "source": {
+          "headSha": "6b60c05ef36350fb955d7293d96266a218d576c7",
+          "lockfileSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0"
+        },
+        "untested": [
+          "Other operating systems",
+          "Physical interaction with the installed user profile",
+          "Signed installer"
+        ]
+      }
+    ],
+    "installer": {
+      "artifact": ".cache/upgrade-20261204/win-installer-final/Phaneris-0.6.15-win-x64.exe",
+      "sha256": "a8559b64b532e66cc256d19468f3ef8741dd7de8e67e096937783ebec6066628",
+      "bytes": 206033228,
+      "unsigned": true,
+      "identicalPayload": [
+        {
+          "path": "Phaneris.exe",
+          "sha256": "f48186daaaf1d2119ad1578f36821c8ccee0ca2f749f0ff93a624357a8bf3d22"
+        },
+        {
+          "path": "resources\\app\\dist\\main.cjs",
+          "sha256": "209a6a81f5e1c856b23dd16f9ae37af328f00574d30a7841bbeecbd273c8716f"
+        },
+        {
+          "path": "resources\\app\\dist\\bootstrap-preload.cjs",
+          "sha256": "7f73ca389c93ab81d1b27ce6755b7a2eee5770a937c1da6fc67446463376b0dc"
+        },
+        {
+          "path": "resources\\app\\vendor\\bun\\bun.exe",
+          "sha256": "e06ad0864463c68892ae71a2a64af7eae1585cac5dd9b80bc042f45605587cb1"
+        },
+        {
+          "path": "resources\\app\\resources\\bin\\win32-x64\\uv.exe",
+          "sha256": "e7dda63e9ff3a853ccc9fab500cd76ee5d1d9b33565ffc51f0d29561c23e3be3"
+        },
+        {
+          "path": "resources\\pi-agent-server\\bundle.js",
+          "sha256": "f1dcc653681a464179e375bf25e1840c19bd38cf158f5a7839bccdb454190068"
+        },
+        {
+          "path": "resources\\messaging-whatsapp-worker\\worker.cjs",
+          "sha256": "e61ca41e2bb0b5de4eb7c177fe73e134db2779deb84ca2737e1b542ca1d124f4"
+        },
+        {
+          "path": "resources\\app\\node_modules\\node-pty\\prebuilds\\win32-x64\\conpty.node",
+          "sha256": "ee8f4e6f4dad71939eecfda11de249400e34bfefe4c8b48af13f3b5476f4035b"
+        }
+      ],
+      "proof": ".cache/upgrade-20261204/windows-installer-payload.json"
+    }
+  },
+  "worktreeChecks": [
+    {
+      "file": ".cache/upgrade-20261204/a-plugin-installed/manifest.json",
+      "sha256": "4072dd209ccaa6a846927edf9b92879c78551dbab6116afa0193cca16cbce863",
+      "workflow": "plugin-consistency",
+      "passed": 18,
+      "exitCode": 0,
+      "source": {
+        "headSha": "3869f465cd13a9b81bdb2adef17304532fd11120",
+        "lockfileSha256": "23e7ad9b1f2493fe61f73bc517106cb27ca0777c06bacb1c0e01afed989568ae"
+      },
+      "untested": [
+        "No real provider or credentials; live connection/authentication remains session-owned. Existing transaction/crash workflows cover rollback separately."
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/b-document-final/manifest.json",
+      "sha256": "2784b11f6d965127746257aa2440a8e1782c0b8adca5d8b4247b572d544d4c3a",
+      "workflow": "upgrade-0153-document-tools",
+      "passed": 8,
+      "exitCode": 0,
+      "source": {
+        "headSha": "c81a3bb3e00481c2079ccfdd2c099c99bb429194",
+        "lockfileSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0"
+      },
+      "untested": [
+        "Other operating systems",
+        "Office application visual rendering; this workflow checks CLI outputs and semantics"
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/cde-upgrade-0153-undici-run2/manifest.json",
+      "sha256": "1f0443e44307fed5cb1d28cc8f081156ea4f9c91c31ad692dd512e4a3f459526",
+      "workflow": "upgrade-0153-undici",
+      "passed": 3,
+      "exitCode": 0,
+      "source": {
+        "headSha": "7c7785d2ddcd5d8389fe406082b9c61f5c4f1e7e",
+        "lockfileSha256": "77f23b269f61dbdc504ee1940d9fbcec2050666efe33fdeb6c6371b42fb421a5"
+      },
+      "untested": [
+        "external TLS proxies and proxy credentials",
+        "macOS/Linux execution"
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/cde-gantt-reschedule-run2/manifest.json",
+      "sha256": "2e25a3307d57336f64087298152e6935f049ce43281b0a5ed77886c5a24fb023",
+      "workflow": "gantt-reschedule",
+      "passed": 14,
+      "exitCode": 0,
+      "source": {
+        "headSha": "7c7785d2ddcd5d8389fe406082b9c61f5c4f1e7e",
+        "lockfileSha256": "77f23b269f61dbdc504ee1940d9fbcec2050666efe33fdeb6c6371b42fb421a5"
+      },
+      "untested": [
+        "Browser over real Gantt and real WorkItem handler/SessionManager; loopback bridge replaces transport only. Physical touch and signed builds are separate."
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/cde-upgrade-0153-editor-run2/manifest.json",
+      "sha256": "c289a667b10380f456904f2746ab8ebc49406ee8237a17d21994dc5f996852a7",
+      "workflow": "upgrade-0153-editor",
+      "passed": 4,
+      "exitCode": 0,
+      "source": {
+        "headSha": "c24d91ebd0338a5aa52d404f954cd491a032873c",
+        "lockfileSha256": "77f23b269f61dbdc504ee1940d9fbcec2050666efe33fdeb6c6371b42fb421a5"
+      },
+      "untested": [
+        "Physical keyboards and OS IME engines (headless Chromium composition injection only); macOS/Linux input methods and native Electron windows",
+        "Raw HTML blocks inside the visual editor: the artifact editor routes documents that do not round-trip to source mode, covered by markdown-artifact-workflow.ts",
+        "Undo in the raw visual pane: the fixture re-applies its controlled value on every update, so a synthetic Ctrl+Z never reaches that editor history; the artifact editor keeps the Ctrl+Z assertion it already has in markdown-artifact-workflow.ts",
+        "Live provider turns, packaging and signed installers"
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/f-mcp-final-upgrade-0153-mcp/manifest.json",
+      "sha256": "30b124ed7b863bfce5240667f486926beaf0bda6dec65702a1084d0f071e247a",
+      "workflow": "upgrade-0153-mcp",
+      "passed": 3,
+      "exitCode": 0,
+      "source": {
+        "headSha": "c24d91ebd0338a5aa52d404f954cd491a032873c",
+        "lockfileSha256": "27bce9084ff92e9deb159aa6f9fd7186d97b89c17f05d5d88361539e3ee9905a"
+      },
+      "untested": [
+        "live third-party MCP servers, accounts and provider APIs — every server here is a loopback fixture this workflow starts itself",
+        "interactive OAuth consent, callback handling and token exchange — the flow store is driven through the production starter with an injected prepare, so no authorization server is contacted",
+        "MCP prompts/resources surfaces (already covered by the registered upstream-015-core workflow, scenes U15-10..U15-13)",
+        "macOS/Linux execution, non-loopback transports and the SSE transport",
+        "the committed stdio fixture was not modified: its tool list is fixed at `echo`, so the tool name containing a dot is served by a workflow-owned stdio child recorded in mcp-stdio.json"
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/f-mcp-final-source-access/manifest.json",
+      "sha256": "d6e1482d706ba576277f2193e52f3cfa46ed41eeea8934d735fe196886b56376",
+      "workflow": "source-access",
+      "passed": 23,
+      "exitCode": 0,
+      "source": {
+        "headSha": "c24d91ebd0338a5aa52d404f954cd491a032873c",
+        "lockfileSha256": "27bce9084ff92e9deb159aa6f9fd7186d97b89c17f05d5d88361539e3ee9905a"
+      },
+      "untested": [
+        "Real external providers and secrets; refresh transport/cooldown separately covered by source regression tests"
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/f-mcp-final-project-governance-round2-services/manifest.json",
+      "sha256": "d028974043b1569018d5f3b0d5fadde5d378d975946702854cc6ee9ec113e7c3",
+      "workflow": "project-governance-round2-services",
+      "passed": 12,
+      "exitCode": 0,
+      "source": {
+        "headSha": "c24d91ebd0338a5aa52d404f954cd491a032873c",
+        "lockfileSha256": "27bce9084ff92e9deb159aa6f9fd7186d97b89c17f05d5d88361539e3ee9905a"
+      },
+      "untested": [
+        "Other operating systems",
+        "External accounts",
+        "Production module-loader failures (initialization failure uses the injected platform logger)"
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/f-mcp-final-upgrade-0153-b1/manifest.json",
+      "sha256": "32f75c426c02e2e5deb400da6b6d39d6ef8ab0b70edf719d3461e4ef0ec78232",
+      "workflow": "upgrade-0153-b1",
+      "passed": 5,
+      "exitCode": 0,
+      "source": {
+        "headSha": "c81a3bb3e00481c2079ccfdd2c099c99bb429194",
+        "lockfileSha256": "27bce9084ff92e9deb159aa6f9fd7186d97b89c17f05d5d88361539e3ee9905a"
+      },
+      "untested": [
+        "live provider APIs",
+        "live OAuth network refresh",
+        "macOS/Linux execution",
+        "signed installers/release",
+        "Kimi/OpenCode accounts (no live credentials used; loopback only)"
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/f-calendar-adapted/manifest.json",
+      "sha256": "824867ec7fbbe9fa1b45e79cc305b7f8d7488ca0e132e080afe5bb9dd463d4ad",
+      "workflow": "upgrade-0153-calendar-drag",
+      "passed": 5,
+      "exitCode": 0,
+      "source": {
+        "headSha": "c81a3bb3e00481c2079ccfdd2c099c99bb429194",
+        "lockfileSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0"
+      },
+      "untested": [
+        "drag across a month boundary / auto-scroll at the grid edge during a drag",
+        "the untimed rail drop path (covered by planning workflows) and multi-day all-day resizes",
+        "a rejected write reverting the bar (covered by planning-performance-workflow.ts:134-142)",
+        "macOS/Linux execution and native Electron packaging"
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/f-office-final/manifest.json",
+      "sha256": "d65149f2f75233634b7042d5bb060077d560ba458bf44b464d667d28d91f32de",
+      "workflow": "office-preview",
+      "passed": 4,
+      "exitCode": 0,
+      "source": {
+        "headSha": "c81a3bb3e00481c2079ccfdd2c099c99bb429194",
+        "lockfileSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0"
+      },
+      "untested": [
+        "Native clipboard, Office editing and CAD viewing"
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/f-preview-copy/manifest.json",
+      "sha256": "7426bbb4da0e09f7f7c69f9224b13aab579db4ef0591acef50db158240f63474",
+      "workflow": "preview-copy",
+      "passed": 5,
+      "exitCode": 0,
+      "source": {
+        "headSha": "c81a3bb3e00481c2079ccfdd2c099c99bb429194",
+        "lockfileSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0"
+      },
+      "untested": [
+        "Clipboard API is recorded in browser memory to preserve the user clipboard; native OS clipboard integration is not claimed.",
+        "PDF rendering uses the real pdf.js worker and a synthetic one-page PDF."
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/f-scheduling/manifest.json",
+      "sha256": "9fe999359846e53fd8f7bb1e210657284aab0d1b49e9723cdca5410abb27ada8",
+      "workflow": "resident-assistant-scheduling",
+      "passed": 12,
+      "exitCode": 0,
+      "source": {
+        "headSha": "c81a3bb3e00481c2079ccfdd2c099c99bb429194",
+        "lockfileSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0"
+      },
+      "untested": [
+        "Paid model management quality (separate live workflow)",
+        "Operating-system sandboxing; file scopes are scheduling contracts"
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/f-clean-install/manifest.json",
+      "sha256": "27c7060506ed70c329dbcac60b38b3105cbcb0ecca31fa9330e23278102eb3f5",
+      "workflow": "clean-install",
+      "passed": 6,
+      "exitCode": 0,
+      "source": {
+        "headSha": "c81a3bb3e00481c2079ccfdd2c099c99bb429194",
+        "lockfileSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0"
+      },
+      "untested": [
+        "container Linux runtime",
+        "signed native installers"
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/final-plugin-compat-committed/manifest.json",
+      "sha256": "76337526a788244046a0b1b1e8e05fd1cba4f67fddb13238f1364c38528a9d08",
+      "workflow": "plugin-consistency",
+      "passed": 18,
+      "exitCode": 0,
+      "source": {
+        "headSha": "523d21b65a0ba4753f1ab49288454858cd73c6db",
+        "lockfileSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0"
+      },
+      "untested": [
+        "No real provider or credentials; live connection/authentication remains session-owned. Existing transaction/crash workflows cover rollback separately."
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/final-auth-lifecycle/manifest.json",
+      "sha256": "9837db9a96f05c5d6a0b6c01de191eafea9dee567eb0bb29b57dce3be59c298f",
+      "workflow": "webui-auth-lifecycle",
+      "passed": 14,
+      "exitCode": 0,
+      "source": {
+        "headSha": "6b60c05ef36350fb955d7293d96266a218d576c7",
+        "lockfileSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0"
+      },
+      "untested": [
+        "native Windows/Linux",
+        "real remote TLS proxy",
+        "signed installer",
+        "native browser cookie/SameSite policy"
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/final-process-lifecycle/manifest.json",
+      "sha256": "f8e8a7ce69c075b94d3e16675709081cdfc20b7146c21aa7a2d79a210d7fc0a7",
+      "workflow": "process-lifecycle",
+      "passed": 12,
+      "exitCode": 0,
+      "source": {
+        "headSha": "6b60c05ef36350fb955d7293d96266a218d576c7",
+        "lockfileSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0"
+      },
+      "untested": [
+        "native Electron UI/exit integration",
+        "Windows/Linux native execution",
+        "live provider APIs"
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/final-a11y/manifest.json",
+      "sha256": "0f489bef9f5314062d4ffba8c8fedc6c1bcba636471bcce972cb6873843299de",
+      "workflow": "a11y-audit",
+      "passed": 6,
+      "exitCode": 0,
+      "source": {
+        "headSha": "6b60c05ef36350fb955d7293d96266a218d576c7",
+        "lockfileSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0"
+      },
+      "untested": [
+        "Full app shell, settings, kanban and file-tree surfaces (each needs real workspace data and is tracked in the visual-debt ledger instead)",
+        "Screen-reader announcement order (axe checks markup, not speech)",
+        "Native OS accessibility bridges",
+        "Scenic and alternative palettes"
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/final-sharp-images/manifest.json",
+      "sha256": "9a46fecfd4bb96888b98b44d7db9c0881f3d8b99969316f9718b977f31c71bd9",
+      "workflow": "dependency-upgrade-20261107-images",
+      "passed": 5,
+      "exitCode": 0,
+      "source": {
+        "headSha": "6b60c05ef36350fb955d7293d96266a218d576c7",
+        "lockfileSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0"
+      },
+      "untested": [
+        "Live provider accounts",
+        "New GIF/SVG generation capability is outside this migration"
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/final-win-native-client/manifest.json",
+      "sha256": "01324fbbd54571ba28c6c6e22e8cc4bba5c577ca97cb55c25a62ad755ca6b0ad",
+      "workflow": "native-client",
+      "passed": 35,
+      "exitCode": 0,
+      "source": {
+        "headSha": "6b60c05ef36350fb955d7293d96266a218d576c7",
+        "lockfileSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0"
+      },
+      "untested": [
+        "signed installers and other operating systems",
+        "live external provider/OAuth",
+        "physical mobile touch"
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/final-win-native-attachments-retry/manifest.json",
+      "sha256": "5a1e27083b5c8833419d51bb5b8e754e393cf81a06318faf79d4470c6561eb98",
+      "workflow": "upgrade-0153-native-attachments",
+      "passed": 7,
+      "exitCode": 0,
+      "source": {
+        "headSha": "6b60c05ef36350fb955d7293d96266a218d576c7",
+        "lockfileSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0"
+      },
+      "untested": [
+        "unsigned Windows unpacked only",
+        "macOS/Linux",
+        "physical OS clipboard and Explorer drag gesture (real DOM File/clipboard events exercised)"
+      ]
+    },
+    {
+      "file": ".cache/upgrade-20261204/final-win-reopen/manifest.json",
+      "sha256": "7ef90635641eaccb0067312dec162c3acbfb1f53f3fc6591902750cb337c3273",
+      "workflow": "windows-reopen",
+      "passed": 6,
+      "exitCode": 0,
+      "source": {
+        "headSha": "6b60c05ef36350fb955d7293d96266a218d576c7",
+        "lockfileSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0"
+      },
+      "untested": [
+        "Other operating systems",
+        "Physical interaction with the installed user profile",
+        "Signed installer"
+      ]
+    }
+  ],
+  "buildSmoke": {
+    "products": [
+      "Electron main",
+      "Electron preload",
+      "Electron renderer",
+      "Web UI",
+      "Viewer"
+    ],
+    "serverAssembly": "Unsupported platform: win32. Use darwin or linux.",
+    "file": ".cache/upgrade-20261204/f-build-smoke.log",
+    "sha256": "f396e6ad6d863e9bb376724a6a683f8353b2a8c9961bb58e259737ceea842298"
+  },
+  "earlierFailures": {
+    "packagedClient": {
+      "reason": "A plugin YAML parser pulled the Pi SDK into Electron CommonJS and the SDK read an empty import.meta.url at startup.",
+      "proof": {
+        "file": ".cache/upgrade-20261204/f-win-native-client/manifest.json",
+        "sha256": "e6f821b10d707fd618e60278001581b54be8deae2a9d0cced133daf3b018c62a",
+        "workflow": "native-client",
+        "passed": 0,
+        "exitCode": 1,
+        "source": {
+          "headSha": "c81a3bb3e00481c2079ccfdd2c099c99bb429194",
+          "lockfileSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0"
+        },
+        "untested": [
+          "Windows/Linux native execution",
+          "live provider APIs",
+          "signed installer/release"
+        ]
+      },
+      "fixedBy": "6b60c05ef"
+    },
+    "nativeAttachments": {
+      "reason": "The fixture waited for a hidden session entry on the home screen. The final fixture restores the target session on launch.",
+      "proof": {
+        "file": ".cache/upgrade-20261204/final-win-native-attachments/manifest.json",
+        "sha256": "003c9139086cf4304b31ea8f58ad2b629b53116898f50bb428c49a9a199ac8bd",
+        "workflow": "upgrade-0153-native-attachments",
+        "passed": 0,
+        "exitCode": 1,
+        "source": {
+          "headSha": "6b60c05ef36350fb955d7293d96266a218d576c7",
+          "lockfileSha256": "ad7bb191ef6b3aa2ce8d07d521e9d783e88ff8872f4b348ba2a337ae1f7dafc0"
+        },
+        "untested": [
+          "Windows/Linux native execution",
+          "live provider APIs",
+          "signed installer/release"
+        ]
+      },
+      "fixedBy": "523d21b65a0ba4753f1ab49288454858cd73c6db"
+    },
+    "standaloneAuth": {
+      "reason": "Earlier versions hit the startup deadline. The final auth and process lifecycle workflows completed.",
+      "proof": {
+        "file": ".cache/upgrade-20261204/original-auth-baseline/manifest.json",
+        "sha256": "06db7066185caba824b1921f975b5629238b50287256adf41dd8103b03d55174",
+        "workflow": "webui-auth-lifecycle",
+        "passed": 0,
+        "exitCode": 1,
+        "source": {
+          "headSha": "3869f465cd13a9b81bdb2adef17304532fd11120",
+          "lockfileSha256": "7cebbde53c5e7963f50f13cdbea7c1e8de0b2e1d8086ab5c934df7ab6d97bdc9"
+        },
+        "untested": [
+          "Windows/Linux native execution",
+          "live provider APIs",
+          "signed installer/release"
+        ]
+      }
+    }
+  },
+  "cacheAndOcr": {
+    "checks": 25,
+    "failed": 0,
+    "proof": ".cache/upgrade-20261204/final-cache-ocr/security-e2e.json"
+  },
+  "imageNativeVersions": {
+    "aom": "3.15.3",
+    "archive": "3.8.11",
+    "cairo": "1.18.6",
+    "cgif": "0.5.4",
+    "exif": "0.6.26",
+    "expat": "2.11.0",
+    "ffi": "3.8.2",
+    "fontconfig": "2.18.4",
+    "freetype": "2.15.0",
+    "fribidi": "1.0.18",
+    "glib": "2.91.0",
+    "harfbuzz": "15.2.0",
+    "heif": "1.23.7",
+    "highway": "1.4.0",
+    "imagequant": "2.4.1",
+    "lcms": "2.20",
+    "mozjpeg": "0826579",
+    "pango": "1.58.2",
+    "pixman": "0.46.4",
+    "png": "1.6.59",
+    "proxy-libintl": "0.5",
+    "rsvg": "2.63.4",
+    "tiff": "4.7.2",
+    "uhdr": "2.0.2",
+    "vips": "8.18.8",
+    "webp": "1.6.0",
+    "xml2": "2.15.4",
+    "zlib-ng": "2.3.3",
+    "sharp": "0.35.6"
+  },
+  "sentryLoopback": {
+    "transport": "loopback",
+    "versions": {
+      "electron": "45.6.1",
+      "node": "24.23.0"
+    },
+    "events": [
+      {
+        "message": "verification-main-exception",
+        "tag": "main",
+        "release": "phaneris-dependency-upgrade-loopback",
+        "sdk": "sentry.javascript.electron",
+        "eventId": "39ae77854fe64190a7812fd769641dc9",
+        "route": "/api/42/envelope/"
+      },
+      {
+        "message": "verification-renderer-exception",
+        "tag": "renderer",
+        "release": "phaneris-dependency-upgrade-loopback",
+        "sdk": "sentry.javascript.electron",
+        "eventId": "f61c7182accd44bf9655f5c8b42ba887",
+        "route": "/api/42/envelope/"
+      }
+    ],
+    "file": ".cache/upgrade-20261204/final-sentry/proof.json",
+    "sha256": "c8fec1b5b6204d8549c318e8ac9346bc5a5ab168a3e6c721a005300032d7de05"
+  },
+  "calendar": {
+    "version": "7.1.5",
+    "realPointer": true
+  },
+  "office": {
+    "observations": {
+      "report.docx": {
+        "markerFound": true,
+        "canvasPainted": false
+      },
+      "scores.xlsx": {
+        "markerFound": true,
+        "canvasPainted": false
+      },
+      "slides.pptx": {
+        "markerFound": true,
+        "canvasPainted": false
+      }
+    },
+    "deniedOrigins": [],
+    "errors": []
+  },
+  "whatsapp": {
+    "legacyCredentialsReopened": true,
+    "lidStatePreserved": true,
+    "electron": "45.6.1",
+    "node": "24.23.0",
+    "events": [
+      {
+        "type": "unavailable",
+        "reason": "auth_state_error"
+      }
+    ],
+    "sha256": "ba4f0b1b8c251d25a736c078188d6236bea288de4828d5cca3316f9db7fc1f98"
+  },
+  "externalVerification": [
+    "Docker runtime",
+    "macOS/Linux native runtime and server assembly",
+    "live WhatsApp pairing",
+    "real telemetry delivery",
+    "installer execution and signing"
+  ],
+  "validateCI": {
+    "file": ".cache/upgrade-20261204/final-validate-ci.log",
+    "status": "passed",
+    "sha256": "9365eba26e1112d1d118894dde731e77e048f16eba014744a8d714930871cdeb"
+  }
+}

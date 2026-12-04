@@ -86,3 +86,5 @@ Electron 45.6.1 带 Chromium 156.0.8078.129 和 Node 24.23.0。项目 `.node-ver
 - **合并与回退。** 每批提交保持 manifest、锁文件、pin 和必要适配一致。在独立 checkout 保存旧锁与产物。每批跑对应 E2E，合并前跑 `bun install --frozen-lockfile`、`bun run audit:dependencies`、`bun run validate:ci`、`bun run build:smoke`、`bun run test:clean-install`。桌面批次另跑 `electron-pin:check`、`runtime:check` 和原生打包，涉及凭据格式时用副本验证恢复。报告中的实测范围为元数据、隔离锁解析、审计、Python 跨目标解析和 WhatsApp 离线加载。完整 E2E、三平台二进制及真实账号仍属于实施验收。
 
 [实施失败场景](upgrade-plan-2026-12-04/failure-matrix.md)
+
+[实施与验收记录](dependency-upgrade-2026-12-04.md)
