@@ -738,6 +738,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
     ownerClientId: string
     createdAt: number
   }
+  const chatGptDeviceFlows = new Map<string, AbortController>()
   const pendingChatGptFlows = new Map<string, PendingChatGptFlow>()
   const CHATGPT_FLOW_TTL_MS = 5 * 60 * 1000
 
@@ -821,6 +822,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
 
   // Cancel ongoing ChatGPT OAuth flow
   server.handle(RPC_CHANNELS.chatgpt.CANCEL_OAUTH, async (ctx, args?: { state?: string }): Promise<{ success: boolean }> => {
+    if (!args?.state) chatGptDeviceFlows.get(ctx.clientId)?.abort()
     if (args?.state) {
       const flow = pendingChatGptFlows.get(args.state)
       if (flow && flow.ownerClientId === ctx.clientId) {
@@ -988,7 +990,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
   // ============================================================
   // Pi SDK Unified OAuth
   // ============================================================
-  server.handle(RPC_CHANNELS.pi.START_OAUTH, async (ctx, connectionSlug: string): Promise<{
+  server.handle(RPC_CHANNELS.pi.START_OAUTH, async (ctx, connectionSlug: string, method?: 'chatgpt_device'): Promise<{
     success: boolean
     error?: string
     deviceCode?: { userCode: string; verificationUri: string }
@@ -997,6 +999,37 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
     const credentialManager = getCredentialManager()
 
     try {
+      if (method === 'chatgpt_device') {
+        const existing = getLlmConnection(connectionSlug)
+        if (!connectionSlug || (existing && (existing.authType !== 'oauth' || existing.piAuthProvider !== 'openai-codex'))) {
+          return { success: false, error: 'Select a ChatGPT OAuth connection' }
+        }
+        const { openaiCodexProvider } = await import('@earendil-works/pi-ai/providers/openai-codex')
+        const controller = new AbortController()
+        chatGptDeviceFlows.get(ctx.clientId)?.abort()
+        chatGptDeviceFlows.set(ctx.clientId, controller)
+        try {
+          const credential = await openaiCodexProvider().auth.oauth!.login({
+            signal: controller.signal,
+            prompt: async prompt => {
+              if (prompt.type === 'select') return 'device_code'
+              throw new Error('Unsupported ChatGPT device login prompt')
+            },
+            notify: event => {
+              if (event.type === 'device_code') pushTyped(server, RPC_CHANNELS.copilot.DEVICE_CODE, { to: 'client', clientId: ctx.clientId }, {
+                userCode: event.userCode, verificationUri: event.verificationUri,
+              })
+            },
+          })
+          controller.signal.throwIfAborted()
+          await credentialManager.setLlmOAuth(connectionSlug, {
+            accessToken: credential.access, refreshToken: credential.refresh, expiresAt: credential.expires,
+          })
+          return { success: true }
+        } finally {
+          if (chatGptDeviceFlows.get(ctx.clientId) === controller) chatGptDeviceFlows.delete(ctx.clientId)
+        }
+      }
       switch (connectionSlug) {
 
         // ── xAI / Grok (SDK device-code flow) ────────────────────

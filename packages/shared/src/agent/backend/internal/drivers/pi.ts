@@ -4,201 +4,28 @@ import { getAllPiModels, getPiModelsForAuthProvider } from '../../../../config/m
 import { getPiProviderBaseUrl } from '../../../../config/models-pi.ts';
 import { discoverCustomEndpointModels, parseDiscoveredModels } from './custom-model-discovery.ts';
 
-// ── Copilot model types ────────────────────────────────────────────────
-type RawCopilotModel = {
-  id: string;
-  name: string;
-  supportedReasoningEfforts?: string[];
-  policy?: { state: string };
-  modelPickerEnabled?: boolean;
-  contextWindow?: number;
-};
-
-// ── Direct HTTP approach ─────────────────────────────────────────────
-
-/** Headers that identify us as a VS Code Copilot client (same as Pi SDK). */
-const COPILOT_HEADERS = {
-  'User-Agent': 'GitHubCopilotChat/0.35.0',
-  'Editor-Version': 'vscode/1.107.0',
-  'Editor-Plugin-Version': 'copilot-chat/0.35.0',
-  'Copilot-Integration-Id': 'vscode-chat',
-} as const;
-
-/** Extract API base URL from a Copilot API token's proxy-ep field. */
-function getBaseUrlFromToken(token: string): string | null {
-  const match = token.match(/proxy-ep=([^;]+)/);
-  if (!match?.[1]) return null;
-  const apiHost = match[1].replace(/^proxy\./, 'api.');
-  return `https://${apiHost}`;
-}
-
-/**
- * Fetch models directly from the Copilot API via HTTP.
- *
- * 1. Exchange GitHub OAuth token → Copilot API token (via Pi SDK)
- * 2. Extract base URL from token's proxy-ep field
- * 3. GET /models to list available models with policy state
- *
- * No CLI subprocess, no PATH issues, no env contamination.
- */
-async function listModelsViaHttp(
-  githubToken: string,
-  timeoutMs: number,
-): Promise<RawCopilotModel[]> {
-  const { githubCopilotProvider } = await import('@earendil-works/pi-ai/providers/github-copilot');
-  const refresh = githubCopilotProvider().auth.oauth?.refresh;
-  if (!refresh) throw new Error('GitHub Copilot OAuth flow unavailable');
-
-  // Step 1: Exchange GitHub OAuth token → Copilot API token (via Pi SDK)
-  const creds = await refresh(
-    { type: 'oauth', access: '', refresh: githubToken, expires: Date.now() },
-    new AbortController().signal,
-  );
-  const copilotToken = creds.access;
-
-  // Step 2: Extract base URL from token
-  const baseUrl = getBaseUrlFromToken(copilotToken);
-  if (!baseUrl) {
-    throw new Error('Could not extract API base URL from Copilot token (missing proxy-ep)');
+/** Pi owns the account entitlement list. Only live-only IDs need another request for display metadata. */
+async function fetchCopilotModels(slug: string, githubToken: string, timeoutMs: number): Promise<ModelDefinition[]> {
+  const { getCopilotAccount, copilotAccountAuth } = await import('../../../../auth/copilot-account.ts');
+  const catalog = getPiModelsForAuthProvider('github-copilot');
+  const byId = new Map(catalog.map(model => [model.id.replace(/^pi\//, ''), model]));
+  const signal = AbortSignal.timeout(timeoutMs);
+  const credential = await getCopilotAccount(slug, githubToken, timeoutMs, true)
+    .catch(() => { console.warn('[Copilot] Account catalog unavailable'); return undefined; });
+  if (!credential) return catalog;
+  const available = credential.availableModelIds;
+  if (!Array.isArray(available) || !available.every((id): id is string => typeof id === 'string')) return catalog;
+  const classifiers = new Set(Array.isArray(credential.availableClassifierModelIds) ? credential.availableClassifierModelIds : []);
+  const ids = available.filter(id => !classifiers.has(id) && !/^gpt-(?:4|3\.5)/.test(id));
+  const missing = ids.filter(id => !byId.has(id));
+  if (missing.length) {
+    const auth = await copilotAccountAuth(credential);
+    const live = await fetch(`${auth.baseUrl}/models`, { headers: { ...auth.headers, Authorization: `Bearer ${auth.apiKey}`, Accept: 'application/json' }, signal })
+      .then(async response => response.ok ? await response.json() : undefined).catch(() => undefined);
+    const rows = parseDiscoveredModels(live ?? { data: [] });
+    for (const model of rows) if (missing.includes(model.id)) byId.set(model.id, model);
   }
-
-  console.warn(`[listModelsViaHttp] token exchange OK, baseUrl=${baseUrl}`);
-
-  // Step 3: GET /models
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    const res = await fetch(`${baseUrl}/models`, {
-      method: 'GET',
-      signal: controller.signal,
-      headers: {
-        'Authorization': `Bearer ${copilotToken}`,
-        ...COPILOT_HEADERS,
-      },
-    });
-
-    if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new Error(`Copilot API ${res.status}: ${text.slice(0, 300)}`);
-    }
-
-    const data = await res.json() as Record<string, unknown>;
-    // Handle both { models: [...] } and { data: [...] } response formats
-    const models = (data.models || data.data || []) as Record<string, unknown>[];
-
-    console.warn(`[listModelsViaHttp] GET /models returned ${models.length} models`);
-
-    return models.map(m => ({
-      id: m.id as string,
-      name: (m.name || m.id) as string,
-      supportedReasoningEfforts: (m.supportedReasoningEfforts || m.supported_reasoning_efforts) as string[] | undefined,
-      policy: m.policy as { state: string } | undefined,
-      modelPickerEnabled: m.model_picker_enabled === true,
-      contextWindow: ((m.capabilities as Record<string, unknown>)?.limits as Record<string, unknown>)?.max_context_window_tokens as number | undefined,
-    }));
-  } catch (err) {
-    if ((err as Error).name === 'AbortError') {
-      throw new Error('Copilot models API timed out');
-    }
-    throw err;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/** Model ID prefixes to exclude — legacy models that clutter the selector. */
-const EXCLUDED_MODEL_PREFIXES = ['gpt-4', 'gpt-3.5'];
-
-/** Filter raw models to picker-marked (or policy-enabled) models, excluding legacy models. */
-export function filterEnabledModels(models: RawCopilotModel[]): RawCopilotModel[] {
-  const notExcluded = (m: RawCopilotModel) =>
-    !EXCLUDED_MODEL_PREFIXES.some(prefix => m.id.startsWith(prefix))
-
-  // Prefer the models GitHub flags for the picker (model_picker_enabled).
-  // The /models API also returns internal routing variants (e.g.
-  // mai-code-1-flash-4th / -picker / -secondary / -tertiary) that must not
-  // be surfaced as separate models — same semantics as the Pi SDK's
-  // parseAvailableCopilotModelIds.
-  const picker = models.filter(m =>
-    notExcluded(m)
-    && m.modelPickerEnabled === true
-    && m.policy?.state !== 'disabled',
-  )
-  if (picker.length > 0) return picker
-
-  // Fallback: policy-enabled models (some Individual accounts report false
-  // for every picker flag despite explicit enabled policies).
-  return models.filter(m => notExcluded(m) && m.policy?.state === 'enabled')
-}
-
-/** Convert raw Copilot models to our ModelDefinition format. */
-function toModelDefinitions(models: RawCopilotModel[]): ModelDefinition[] {
-  return models.map(m => ({
-    id: m.id,
-    name: m.name,
-    shortName: m.name,
-    description: '',
-    provider: 'pi' as const,
-    contextWindow: m.contextWindow || 200_000,
-    supportsThinking: !!(m.supportedReasoningEfforts && m.supportedReasoningEfforts.length > 0),
-  }));
-}
-
-/** Log a breakdown of models by policy state. */
-function logModelBreakdown(tag: string, models: RawCopilotModel[]): void {
-  const byState = new Map<string, string[]>();
-  for (const m of models) {
-    const state = m.policy?.state ?? 'no-policy';
-    const list = byState.get(state) ?? [];
-    list.push(m.id);
-    byState.set(state, list);
-  }
-  const breakdown = [...byState.entries()].map(([s, ids]) => `${s}=${ids.length}(${ids.join(',')})`).join('; ');
-  console.warn(`[fetchCopilotModels] ${tag}: total=${models.length} enabled=${filterEnabledModels(models).length} | ${breakdown}`);
-}
-
-/**
- * Fetch Copilot models with a 2-tier fallback chain:
- *
- * 1. **Direct HTTP API** – exchange the Pi SDK's GitHub OAuth token for
- *    a Copilot API token, then GET /models. Returns the live model list
- *    with policy state, so we show only enabled models. No CLI subprocess,
- *    no PATH issues, no env contamination.
- * 2. **Pi SDK static catalog** – hardcoded model registry shipped with
- *    the Pi SDK. Not filtered by the user's policy but always available
- *    as a last resort.
- */
-async function fetchCopilotModels(
-  piSdkGitHubToken: string,
-  timeoutMs: number,
-): Promise<ModelDefinition[]> {
-
-  // ── Tier 1: Direct HTTP API ──────────────────────────────────────
-  try {
-    const raw = await listModelsViaHttp(piSdkGitHubToken, timeoutMs);
-    if (raw.length > 0) {
-      logModelBreakdown('tier1-httpApi', raw);
-      const enabled = filterEnabledModels(raw);
-      if (enabled.length > 0) {
-        return toModelDefinitions(enabled);
-      }
-      // All models disabled by policy — unusual but possible.
-      // Log it clearly and fall through to static catalog.
-      console.warn(`[fetchCopilotModels] tier1-httpApi: ${raw.length} models returned but 0 enabled by policy`);
-    }
-  } catch (err) {
-    console.warn(`[fetchCopilotModels] tier1-httpApi failed: ${(err as Error).message}`);
-  }
-
-  // ── Tier 2: Pi SDK static catalog (last resort) ──────────────────
-  const staticModels = getPiModelsForAuthProvider('github-copilot');
-  if (staticModels.length > 0) {
-    console.warn(`[fetchCopilotModels] tier2-staticCatalog: falling back to ${staticModels.length} Pi SDK models`);
-    return staticModels;
-  }
-
-  throw new Error('No Copilot models available from any source.');
+  return ids.map(id => ({ ...(byId.get(id) ?? { name: id, shortName: id, description: '', provider: 'pi' as const, contextWindow: 200_000 }), id }));
 }
 
 /**
@@ -346,7 +173,7 @@ export const piDriver: ProviderDriver = {
     // Copilot API token, then queries GET /models for the live model list.
     const copilotGitHubToken = credentials.oauthRefreshToken || credentials.oauthAccessToken;
     if (connection.piAuthProvider === 'github-copilot' && copilotGitHubToken) {
-      const models = await fetchCopilotModels(copilotGitHubToken, timeoutMs);
+      const models = await fetchCopilotModels(connection.slug, copilotGitHubToken, timeoutMs);
       return { models };
     }
 

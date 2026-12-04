@@ -95,6 +95,7 @@ export interface PluginManifest {
 
 /** A skill contributed by a plugin, before materialization. */
 export interface PluginSkillEntry {
+  disableModelInvocation?: boolean;
   /** Directory name under `skills/`; must equal the SKILL.md `name` (P2-3). */
   slug: string;
   /** Display name from SKILL.md frontmatter. */

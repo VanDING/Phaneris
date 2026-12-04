@@ -357,13 +357,7 @@ export function createWebApi(options: WebApiOptions): {
       }
     },
 
-    // ChatGPT OAuth — requires localhost callback server, not possible in browser
-    startChatGptOAuth: async () => {
-      return {
-        success: false,
-        error: i18n.t('errors.chatGptOAuthNotAvailable'),
-      }
-    },
+    startChatGptOAuth: (connectionSlug: string) => client.invoke('pi:startOAuth', connectionSlug, 'chatgpt_device'),
   }
 
   const api = { ...baseApi, ...webOverrides, ...oauthOverrides } as ElectronAPI

@@ -51,14 +51,23 @@ export async function getDecisionLayerStatus(credentialManager: DecisionCredenti
   const reusableConnections: DecisionReusableConnection[] = [];
   for (const connection of getLlmConnections()) {
     const provider = decisionProviderForConnection(connection.piAuthProvider);
-    if (provider && connection.authType === 'api_key' && await credentialManager.getLlmApiKey(connection.slug)) reusableConnections.push({ slug: connection.slug, name: connection.name, provider });
+    if (!provider) continue;
+    const available = provider === 'github-copilot' ? connection.authType === 'oauth' && (await credentialManager.getLlmOAuth?.(connection.slug))?.refreshToken
+      : connection.authType === 'api_key' && await credentialManager.getLlmApiKey(connection.slug);
+    if (available) reusableConnections.push({ slug: connection.slug, name: connection.name, provider });
   }
 
   const settings = readDecisionLayerSettings();
   // Startup also checks guarded-mode readiness. Load a catalog only for its actual picker.
-  const models = isPiDecisionProvider(settings.provider)
+  let models = isPiDecisionProvider(settings.provider) && settings.provider !== 'github-copilot'
     ? (await import('./pi-classifier.ts')).getPiClassifierModels(settings.provider).map(({ id, name }) => ({ id, name }))
     : undefined;
+  if (settings.provider === 'github-copilot') {
+    const slug = reusableConnections.find(connection => connection.slug === settings.connectionSlug && connection.provider === 'github-copilot')?.slug;
+    const token = slug && (await credentialManager.getLlmOAuth?.(slug))?.refreshToken;
+    models = slug && token ? await (await import('../auth/copilot-account.ts')).copilotClassifiers(slug, token)
+      .then(account => account.models.map(({ id, name }) => ({ id, name })), () => []) : [];
+  }
   let guardedMode: DecisionLayerStatus['guardedMode'];
   if (!settings.enabled) guardedMode = { available: false, reason: 'disabled' };
   else if (!settings.features.guardedMode) guardedMode = { available: false, reason: 'feature_disabled' };

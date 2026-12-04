@@ -1,5 +1,5 @@
 /**
- * Decision layer — System One HTTP client.
+ * Decision layer — native Pi classifier and System One HTTP client.
  *
  * One method: `decide(request)` → typed answers or a thrown `DecisionError`.
  * The client validates the request before sending, bounds the state size,
@@ -15,9 +15,11 @@
  */
 
 import { z } from 'zod';
+import type { Usage } from '@earendil-works/pi-ai';
+import { applyOpenRouterReportedCost, type OpenRouterUsageAccounting } from '@earendil-works/pi-ai/utils/openrouter-cost';
 import { createHash } from 'node:crypto';
 import { PRODUCT_FULL_NAME } from '../identity.generated.ts';
-import { buildSystemOneEndpoint, isPiDecisionProvider } from './providers.ts';
+import { classifierEndpoint, isPiDecisionProvider } from './providers.ts';
 import type { DecisionAccounting } from './accounting.ts';
 import { decisionObservation } from './observation.ts';
 import {
@@ -47,8 +49,9 @@ import {
 
 export interface SystemOneClientOptions {
   accounting?: DecisionAccounting;
+  allowedModels?: readonly string[];
   provider?: DecisionProviderId;
-  /** Provider base URL; `/v1/systemone` is appended. */
+  /** Provider service root, including any account-specific path. */
   baseUrl: string;
   /** Bearer token. Optional only for self-hosted servers without auth. */
   apiKey?: string;
@@ -239,6 +242,8 @@ const EnvelopeSchema = z.object({
       // Optional extension for gateways that report an actual charge; never estimate it here.
       cost_usd: z.unknown().optional(),
       cost: z.unknown().optional(),
+      is_byok: z.boolean().optional(),
+      cost_details: z.unknown().optional(),
     })
     .optional(),
 });
@@ -246,7 +251,14 @@ const EnvelopeSchema = z.object({
 function readCost(usage: Record<string, unknown> | undefined, provider: DecisionProviderId) {
   const useCost = usage && 'cost' in usage && (provider === 'openrouter' || (isPiDecisionProvider(provider) && !('cost_usd' in usage)));
   const field = useCost ? 'cost' : 'cost_usd';
-  const value = usage?.[field];
+  let value = usage?.[field];
+  if (provider === 'openrouter' && usage?.is_byok === true) {
+    const measured: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+    // The SDK validates both the gateway fee and the BYOK upstream breakdown.
+    applyOpenRouterReportedCost(measured, usage as unknown as OpenRouterUsageAccounting);
+    value = measured.cost.totalFromProvider ? measured.cost.total : undefined;
+  }
   if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
     return { costUsd: value, costSource: 'provider_reported' as const,
       costField: `usage.${field}` as 'usage.cost' | 'usage.cost_usd' };
@@ -329,6 +341,7 @@ export function parseSystemOneResponse(
 
 export class SystemOneClient {
   private readonly accounting?: DecisionAccounting;
+  private readonly allowedModels?: readonly string[];
   private readonly provider: DecisionProviderId;
   readonly endpoint: string;
   readonly model: string;
@@ -341,7 +354,8 @@ export class SystemOneClient {
   constructor(options: SystemOneClientOptions) {
     this.accounting = options.accounting;
     this.provider = options.provider ?? 'custom';
-    this.endpoint = buildSystemOneEndpoint(options.baseUrl);
+    this.endpoint = classifierEndpoint(this.provider, options.baseUrl, options.model);
+    this.allowedModels = options.allowedModels;
     this.model = options.model;
     this.apiKey = options.apiKey?.trim() || undefined;
     this.defaultDeadlineMs = clampDecisionDeadline(options.defaultDeadlineMs);
@@ -364,6 +378,7 @@ export class SystemOneClient {
   private async decideUnaccounted(request: DecisionRequest, signal?: AbortSignal): Promise<DecisionResult> {
     const prepared = prepareDecisionState(request.state, this.maxStateBytes);
     const model = request.model?.trim() || this.model;
+    if (this.allowedModels && !this.allowedModels.includes(model)) throw new DecisionError('unconfigured', 'The selected classifier is unavailable for this account.');
     const deadlineMs = clampDecisionDeadline(request.deadlineMs ?? this.defaultDeadlineMs);
 
     const timeoutSignal = AbortSignal.timeout(deadlineMs);
@@ -373,7 +388,7 @@ export class SystemOneClient {
     let responseId: string | undefined;
     try {
       const classify = isPiDecisionProvider(this.provider)
-        ? (await import('./pi-classifier.ts')).selectPiClassifier(this.provider, model, prepared.state, request.questions, this.apiKey)
+        ? (await import('./pi-classifier.ts')).selectPiClassifier(this.provider, model, prepared.state, request.questions, this.apiKey, request.images?.map(image => image.content))
         : undefined;
       const send = async (url: string | URL | Request, init?: RequestInit) => {
         combinedSignal.throwIfAborted();
@@ -390,6 +405,7 @@ export class SystemOneClient {
         json = await classify({ endpoint: this.endpoint, headers: this.extraHeaders,
           signal: combinedSignal, fetch: Object.assign(send, this.fetchImpl) });
       } else {
+        if (request.images?.length) throw new DecisionError('invalid_request', 'Select a native image-capable classifier for this request.');
         const response = await send(this.endpoint, { method: 'POST', signal: combinedSignal,
           headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...this.extraHeaders,
             ...(this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {}) },

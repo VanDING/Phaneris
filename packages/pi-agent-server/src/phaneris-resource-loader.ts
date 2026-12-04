@@ -52,11 +52,12 @@ export async function createPhanerisResourceLoader(options: {
   /** Prompt source for this loader; defaults to the module-level current Phaneris prompt. */
   getPrompt?: () => string;
   observeLifecycle?: ObserveLifecycle;
+  installSourceTools?: (pi: ExtensionAPI) => void;
   installCompaction?: (pi: ExtensionAPI) => void;
   /** Main sessions only. Ephemeral utility queries never get orchestration tools. */
   wrapOrchestrationTool?: (tool: ToolDefinition<any, any>) => ToolDefinition<any, any>;
   gateToolCall?: (toolName: string, input: Record<string, unknown>, toolCallId: string) => Promise<void>;
-  productTools?: () => readonly { name: string; availability?: { status: string; reason?: string }; namespace?: { name: string; instructions?: string } }[];
+  productTools?: () => readonly { name: string; sourceSlug?: string; availability?: { status: string; reason?: string }; namespace?: { name: string; instructions?: string } }[];
   workingContext?: (messages: import('@earendil-works/pi-agent-core').AgentMessage[]) => import('@earendil-works/pi-agent-core').AgentMessage[];
 }): Promise<DefaultResourceLoader> {
   mkdirSync(options.agentDir, { recursive: true });
@@ -95,6 +96,7 @@ export async function createPhanerisResourceLoader(options: {
       {
         name: 'phaneris-system-prompt',
         factory: (pi) => {
+          options.installSourceTools?.(pi);
           options.installCompaction?.(pi);
           if (options.observeLifecycle) registerNativeLifecycle(pi, options.observeLifecycle);
           pi.on('context_with_system', event => {
@@ -102,7 +104,7 @@ export async function createPhanerisResourceLoader(options: {
             const sections: Record<string, string | null> = {};
             // Only host-owned definitions contribute privileged product guidance.
             for (const tool of options.productTools?.() ?? []) {
-              if (!tool.name.startsWith('mcp__session__') || !tool.namespace?.instructions) continue;
+              if (tool.sourceSlug || !tool.name.startsWith('mcp__session__') || !tool.namespace?.instructions) continue;
               const key = `phaneris-capability:${tool.namespace.name}`;
               sections[key] ??= null;
               if (declared.has(tool.name)) sections[key] = tool.namespace.instructions;

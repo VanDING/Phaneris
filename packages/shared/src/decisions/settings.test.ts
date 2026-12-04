@@ -125,7 +125,8 @@ describe('providers', () => {
   it('maps LLM connections to the decision provider that can reuse their key', () => {
     expect(decisionProviderForConnection('openrouter')).toBe('openrouter');
     expect(decisionProviderForConnection('vercel-ai-gateway')).toBe('vercel-ai-gateway');
-    expect(decisionProviderForConnection('openai')).toBeNull();
+    expect(decisionProviderForConnection('openai')).toBe('openai');
+    expect(decisionProviderForConnection('openai-codex')).toBeNull();
     expect(decisionProviderForConnection(undefined)).toBeNull();
   });
 

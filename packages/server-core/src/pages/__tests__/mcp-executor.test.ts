@@ -6,6 +6,7 @@
  */
 
 import { describe, test, expect } from 'bun:test'
+import { proxyToolName } from '@phaneris/shared/mcp'
 import { createPagesMcpExecutor, MCP_ACTION_BODY_MAX_CHARS } from '../mcp-executor'
 import type { McpClientPool, McpToolResult } from '@phaneris/shared/mcp'
 import type { LoadedSource } from '@phaneris/shared/sources'
@@ -34,6 +35,7 @@ interface FakePoolOpts {
 function makePool(opts: FakePoolOpts = {}): { pool: McpClientPool; ensured: string[] } {
   const ensured: string[] = []
   const pool = {
+    getSourceToolName: proxyToolName,
     ensureConnected: async (slug: string) => { ensured.push(slug) },
     callTool: async (proxyName: string, args: Record<string, unknown>): Promise<McpToolResult> => {
       opts.onCall?.(proxyName, args)

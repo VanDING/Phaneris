@@ -36,12 +36,12 @@ export function readWorkerOptions(workspaceRoot: string, query: WorkerOptionsQue
     case 'skills': {
       const project = query.projectId ? loadProjectById(workspaceRoot, query.projectId) : null
       if (query.projectId && !project) throw new Error('Project not found in this workspace')
-      items = loadAllSkills(workspaceRoot, project?.config.workingDirectory).map(skill => ({ slug: skill.slug, name: skill.metadata.name, description: skill.metadata.description, requiredSources: skill.metadata.requiredSources }))
+      items = loadAllSkills(workspaceRoot, project?.config.workingDirectory).filter(skill => !skill.metadata.disableModelInvocation).map(skill => ({ slug: skill.slug, name: skill.metadata.name, description: skill.metadata.description, requiredSources: skill.metadata.requiredSources }))
       break
     }
     case 'plugins': items = loadAllPlugins(workspaceRoot).plugins.map(plugin => ({ name: plugin.name,
       sources: [...plugin.resources.mcpServers, ...plugin.resources.extensionSources].map(source => source.slug),
-      skills: plugin.resources.skills.map(skill => skill.slug), warnings: plugin.warnings.map(warning => warning.message) })); break
+      skills: plugin.resources.skills.filter(skill => !skill.disableModelInvocation).map(skill => skill.slug), warnings: plugin.warnings.map(warning => warning.message) })); break
     case 'projects': items = loadWorkspaceProjects(workspaceRoot).filter(project => !project.config.archivedAt).map(project => ({ id: project.config.id, name: project.config.name, workingDirectory: project.config.workingDirectory })); break
   }
   const offset = query.offset ?? 0, limit = query.limit ?? 20

@@ -129,7 +129,7 @@ export class McpPoolServer {
       const proxyDefs = this.pool.getProxyToolDefs();
       return {
         tools: proxyDefs.map(def => ({
-          name: def.name.replace(/^mcp__/, ''),
+          name: (def.modelName ?? def.name).replace(/^mcp__/, ''),
           description: def.description,
           ...(def.outputSchema ? { outputSchema: def.outputSchema } : {}),
           ...(def.annotations ? { annotations: def.annotations } : {}),
@@ -144,7 +144,8 @@ export class McpPoolServer {
     // Call tool — add `mcp__` prefix back before routing through pool
     server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const { name, arguments: args } = request.params;
-      const internalName = `mcp__${name}`;
+      const requested = `mcp__${name}`;
+      const internalName = this.pool.getProxyToolDefs().find(def => def.modelName === requested)?.name ?? requested;
       this.debug(`Tool call: ${name} → ${internalName}`);
 
       const result = await this.pool.callTool(internalName, args || {});

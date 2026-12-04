@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { piDriver, filterEnabledModels } from './pi.ts';
+import { piDriver } from './pi.ts';
 
 describe('piDriver.buildRuntime custom endpoint models', () => {
   it('preserves explicit per-model supportsImages values', () => {
@@ -43,57 +43,28 @@ describe('piDriver.buildRuntime custom endpoint models', () => {
   });
 });
 
-describe('filterEnabledModels (GitHub Copilot)', () => {
-  // Fixture mirrors a real Individual-account /models response: the API
-  // returns internal routing variants (mai-code-1-flash-4th / -picker /
-  // -secondary / -tertiary) alongside the picker-marked entries.
-  const raw = [
-    { id: 'gpt-5.4-mini-free-auto', name: 'GPT-5.4 mini', policy: { state: 'enabled' }, modelPickerEnabled: true },
-    { id: 'mai-code-1.1-flash', name: 'MAI-Code-1.1-Flash', policy: { state: 'enabled' }, modelPickerEnabled: true },
-    { id: 'mai-code-1-flash-4th', name: 'MAI-Code-1.1-Flash', policy: { state: 'enabled' }, modelPickerEnabled: false },
-    { id: 'mai-code-1-flash-picker', name: 'MAI-Code-1-Flash', policy: { state: 'enabled' }, modelPickerEnabled: false },
-    { id: 'mai-code-1-flash-secondary', name: 'MAI-Code-1.1-Flash', policy: { state: 'enabled' }, modelPickerEnabled: false },
-    { id: 'mai-code-1-flash-tertiary', name: 'MAI-Code-1.1-Flash', policy: { state: 'enabled' }, modelPickerEnabled: false },
-    { id: 'mai-code-1-flash', name: 'MAI-Code-1-Flash', policy: { state: 'enabled' }, modelPickerEnabled: true },
-    { id: 'gpt-5-mini', name: 'GPT-5 mini', policy: { state: 'enabled' }, modelPickerEnabled: true },
-    { id: 'claude-haiku-4.5', name: 'Claude Haiku 4.5', policy: { state: 'enabled' }, modelPickerEnabled: true },
-    { id: 'oswe-vscode-prime', name: 'Raptor mini', policy: { state: 'enabled' }, modelPickerEnabled: true },
-  ];
-
-  it('excludes internal routing variants, keeping only picker-marked models', () => {
-    const ids = filterEnabledModels(raw).map(m => m.id);
-    expect(ids).toEqual([
-      'gpt-5.4-mini-free-auto',
-      'mai-code-1.1-flash',
-      'mai-code-1-flash',
-      'gpt-5-mini',
-      'claude-haiku-4.5',
-      'oswe-vscode-prime',
-    ]);
-  });
-
-  it('falls back to policy-enabled models when no picker flag is set', () => {
-    const noPicker = raw.map(m => ({ ...m, modelPickerEnabled: false }));
-    const ids = filterEnabledModels(noPicker).map(m => m.id);
-    expect(ids).toContain('mai-code-1-flash-4th');
-    expect(ids).toContain('claude-haiku-4.5');
-    expect(ids).not.toContain('gpt-4.5'); // legacy prefix excluded
-  });
-
-  it('excludes legacy gpt-4/gpt-3.5 prefixes', () => {
-    const legacy = [
-      { id: 'gpt-4.5', name: 'GPT-4.5', policy: { state: 'enabled' }, modelPickerEnabled: true },
-      { id: 'gpt-3.5-turbo', name: 'GPT-3.5', policy: { state: 'enabled' }, modelPickerEnabled: true },
-      { id: 'gpt-5.4', name: 'GPT-5.4', policy: { state: 'enabled' }, modelPickerEnabled: true },
+describe('Copilot account model discovery', () => {
+  it('applies picker policy and legacy exclusions and keeps newly available models', async () => {
+    const oldFetch = globalThis.fetch;
+    const catalog = [
+      { id: 'fixture-new', name: 'Live model', model_picker_enabled: true },
+      { id: 'fixture-disabled', model_picker_enabled: true, policy: { state: 'disabled' } },
+      { id: 'fixture-internal', model_picker_enabled: false, policy: { state: 'enabled' } },
+      { id: 'gpt-4.5', model_picker_enabled: true },
     ];
-    expect(filterEnabledModels(legacy).map(m => m.id)).toEqual(['gpt-5.4']);
-  });
-
-  it('excludes picker-marked models whose policy is disabled', () => {
-    const disabled = [
-      { id: 'mai-code-1.1-flash', name: 'MAI', policy: { state: 'disabled' }, modelPickerEnabled: true },
-      { id: 'gpt-5.4', name: 'GPT-5.4', policy: { state: 'enabled' }, modelPickerEnabled: true },
-    ];
-    expect(filterEnabledModels(disabled).map(m => m.id)).toEqual(['gpt-5.4']);
+    globalThis.fetch = Object.assign(async (url: Parameters<typeof fetch>[0]) => {
+      if (String(url).endsWith('/token')) return Response.json({ token: 'fixture;proxy-ep=proxy.individual.githubcopilot.com;', expires_at: Date.now() / 1000 + 3600 });
+      expect(String(url)).toBe('https://api.individual.githubcopilot.com/models');
+      return Response.json({ data: catalog });
+    }, oldFetch);
+    try {
+      const result = await piDriver.fetchModels!({ connection: { piAuthProvider: 'github-copilot' },
+        credentials: { oauthRefreshToken: 'fixture' }, timeoutMs: 5000 } as Parameters<NonNullable<typeof piDriver.fetchModels>>[0]);
+      expect(result.models.map(model => typeof model === 'string' ? model : model.id)).toEqual(['fixture-new']);
+      for (const model of catalog) model.model_picker_enabled = false;
+      const fallback = await piDriver.fetchModels!({ connection: { piAuthProvider: 'github-copilot' },
+        credentials: { oauthRefreshToken: 'fixture' }, timeoutMs: 5000 } as Parameters<NonNullable<typeof piDriver.fetchModels>>[0]);
+      expect(fallback.models.map(model => typeof model === 'string' ? model : model.id)).toEqual(['fixture-internal']);
+    } finally { globalThis.fetch = oldFetch; }
   });
 });

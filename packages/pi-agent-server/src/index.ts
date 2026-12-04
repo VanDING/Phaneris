@@ -236,9 +236,10 @@ import { readContextUsage, deferContextUsage } from './context-usage.ts';
 import { waitForCompaction, MANUAL_COMPACT_WAIT_MS, PROMPT_COMPACT_WAIT_MS, type CompactionWaitResult } from './compaction-wait.ts';
 import { createLargeResultFilterClient } from './large-result-filter.ts';
 import type { PiCompactResult, PiContextUsagePayload, PiLargeResultFilterRequest, PiLargeResultFilterResponse, PiLargeResultFilterCancel, PiInputReception, PiProxyToolDefinition, PiProxyToolResult } from '@phaneris/shared/agent/backend/pi/protocol';
-import { createMcpResultSchema } from '@earendil-works/pi-mcp';
+import { createMcpResultSchema, mcpNamespace } from '@earendil-works/pi-mcp';
 import { guardCallbackToken } from './callback-auth.ts';
-import { proxyToolDefinitionsChanged } from './proxy-tool-sync.ts';
+import { createStructuredQueryOutput } from './structured-query-output.ts';
+import { liveSourceTools, proxyToolDefinitionsChanged } from './proxy-tool-sync.ts';
 import type { DurableCanonicalModelContext, DurableToolExecutionIdentity, ToolRecoveryMode } from '@phaneris/shared/durable-runtime/types';
 import { attachDurableToolContext, durableToolFromContext } from './durable-tool-context.ts';
 import { canonicalContextToPiMessages, convergeCanonicalContext, recordCanonicalCompaction, residentTurnTail } from './canonical-model-context.ts';
@@ -450,6 +451,7 @@ function isPrefetchableTool(toolName: string): boolean {
 
 // Flag: proxy tools changed since last session creation — session needs recreation
 let toolsChanged = false;
+const sourceRegistries = new WeakMap<AgentSession, (defs: PiProxyToolDefinition[]) => void>();
 
 // Callback server for call_llm
 let callbackServer: http.Server | null = null;
@@ -799,7 +801,8 @@ async function createSession(): Promise<AgentSession> {
     createFindToolDefinition(cwd),
     createLsToolDefinition(cwd, { operations: privateSafeLsOperations(initConfig.workspaceRootPath, filePrincipal) }),
   ], initConfig.workspaceRootPath, cwd, filePrincipal);
-  const proxyTools = buildProxyTools();
+  const staticDefinitions = proxyToolDefs.filter(tool => !tool.sourceSlug);
+  const proxyTools = buildProxyTools(staticDefinitions);
   // report_progress is local, read-only and intentionally bypasses the
   // permission handshake: it is a presentation channel, not an external action.
   const wrappedAll = [
@@ -818,14 +821,19 @@ async function createSession(): Promise<AgentSession> {
   const mutableSettings = createMutablePhanerisSettingsManager('main');
   const mainSettings = mutableSettings.settings;
   let ownedSession: AgentSession | undefined;
+  let syncSources: ReturnType<typeof liveSourceTools> | undefined;
   const compactionController = new CompactionThresholdController(mainSettings, mutableSettings.writeCompactionReserve);
   const sessionOptions: CreateAgentSessionOptions = {
     cwd,
     modelRuntime,
     customTools: [...catalog.customTools],
-    tools: [...catalog.allowlist],
+    tools: [...catalog.allowlist, 'mcp__*'],
     excludeTools: initConfig.browserToolEnabled === false ? ['mcp__session__browser_tool'] : undefined,
     resourceLoader: await createPhanerisResourceLoader({ cwd, agentDir: resolveIsolatedAgentDir(), settingsManager: mainSettings, observeLifecycle: observeSdkLifecycle,
+      installSourceTools: pi => {
+        syncSources = liveSourceTools(pi, def => wrapSingleTool(buildProxyTools([def])[0]!));
+        syncSources(proxyToolDefs);
+      },
       installCompaction: pi => {
         pi.on('session_compact', event => {
           nativeCompactedSelection = refreshedWorkingContext;
@@ -844,8 +852,8 @@ async function createSession(): Promise<AgentSession> {
         return [...messages.filter(m => m.role === 'system'), ...canonicalContextToPiMessages(refreshedWorkingContext, ownedSession!.agent.state.model), ...suffix];
       },
       gateToolCall: async (toolName, input, toolCallId) => {
-        if (proxyTools.some(tool => tool.name === toolName)) assertProxyToolAvailable(toolName);
-        await requestPreToolUseApproval(PI_TOOL_NAME_MAP[toolName] || toolName, input, toolCallId, true);
+        if (toolName.startsWith('mcp__')) assertProxyToolAvailable(toolName);
+        await requestPreToolUseApproval(proxyToolDefs.find(def => def.name === toolName)?.hostName ?? (PI_TOOL_NAME_MAP[toolName] || toolName), input, toolCallId, true);
       } }),
     settingsManager: mainSettings,
   };
@@ -920,6 +928,7 @@ async function createSession(): Promise<AgentSession> {
   // Create the session — tools flow through customTools + allowlist (see comment above).
   const { session } = await createAgentSession(sessionOptions);
   ownedSession = session;
+  if (syncSources) { sourceRegistries.set(session, syncSources); syncSources(proxyToolDefs); }
   compactionControllers.set(session, compactionController);
   await compactionController.update(initConfig.compactionThresholdTokens ?? null, session.model);
   if (sessionOptions.model && (session.agent.state.model.provider !== sessionOptions.model.provider || session.agent.state.model.id !== sessionOptions.model.id)) {
@@ -927,7 +936,12 @@ async function createSession(): Promise<AgentSession> {
     throw new Error('Pi resumed a different model or provider than the configured connection; reselect the model before continuing.');
   }
   const availableNames = new Set([...catalog.customTools.filter(tool => tool.exposure !== 'hidden').map(tool => tool.name), ...catalog.activeNames]);
-  const restoredToolNames = getCurrentTools(session.sessionManager.buildSessionContext().messages).map(tool => tool.name).filter(name => availableNames.has(name));
+  const sources = proxyToolDefs.filter(tool => tool.sourceSlug && tool.exposure !== 'hidden');
+  for (const def of sources) availableNames.add(def.name);
+  const historical = new Map(sources.map(tool => [tool.hostName, tool.name]));
+  const restoredToolNames = getCurrentTools(session.sessionManager.buildSessionContext().messages)
+    .map(tool => availableNames.has(tool.name) ? tool.name : historical.get(tool.name))
+    .filter((name): name is string => !!name && availableNames.has(name));
   session.setActiveToolsByName([...new Set([...catalog.activeNames, ...restoredToolNames])]
     .filter(name => residentToolAllowed(name)));
   // Ordinary requests keep their existing boundary. SDK background refreshes
@@ -948,7 +962,8 @@ async function createSession(): Promise<AgentSession> {
   );
   session.setCacheWarmingMode(initConfig?.promptCacheWarming === true ? 'streaming' : 'off');
 
-  toolsChanged = false;
+  syncSources?.(proxyToolDefs);
+  toolsChanged = proxyToolDefinitionsChanged(staticDefinitions, proxyToolDefs.filter(tool => !tool.sourceSlug));
   debugLog(`Created Pi session: ${session.sessionId} (${wrappedAll.length} tools)`);
 
 
@@ -1244,9 +1259,13 @@ function assertProxyToolAvailable(toolName: string): void {
 function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any> {
   const originalExecute = tool.execute;
   const parameters = tool.parameters;
-  const proxyTool = proxyToolDefs.some(def => def.name === tool.name);
+  const proxyTool = proxyToolDefs.find(def => def.name === tool.name);
   const assertToolAvailable = () => {
-    if (proxyTool) assertProxyToolAvailable(tool.name);
+    if (!proxyTool) return;
+    const current = proxyToolDefs.find(def => def.name === tool.name);
+    if (!current || (proxyTool.sourceSlug && current !== proxyTool && proxyToolDefinitionsChanged([current], [proxyTool]))) {
+      throw new Error(`Tool ${tool.name} is no longer available with this definition.`);
+    }
   };
 
   const wrappedExecute: ToolDefinition<any, any>['execute'] = async (
@@ -1256,7 +1275,7 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
     onUpdate,
     ctx,
   ) => {
-    const sdkToolName = PI_TOOL_NAME_MAP[tool.name] || tool.name;
+    const sdkToolName = proxyToolDefs.find(def => def.name === tool.name)?.hostName ?? (PI_TOOL_NAME_MAP[tool.name] || tool.name);
     let inputObj: Record<string, unknown> = { ...(params as Record<string, unknown>) };
     const resources = toolExecutionResources(tool.name, params as Record<string, unknown>,
       resolvedCwd(),
@@ -1420,10 +1439,8 @@ function residentToolAllowed(name: string): boolean {
   return isResidentAssistantToolAllowed(initConfig?.sessionKind, name, proxyToolDefs.find(tool => tool.name === name)?.readOnly === true);
 }
 
-function buildProxyTools(): ToolDefinition<any, any>[] {
-  debugLog(`Building proxy tools from ${proxyToolDefs.length} definitions: ${proxyToolDefs.map(t => t.name).join(', ')}`);
-
-  return proxyToolDefs.map<ToolDefinition<any, any>>(def => ({
+function buildProxyTools(definitions: PiProxyToolDefinition[]): ToolDefinition<any, any>[] {
+  return definitions.map<ToolDefinition<any, any>>(def => ({
     name: def.name,
     label: def.name
       .replace(/^mcp__.*?__/, '')
@@ -1472,7 +1489,7 @@ function buildProxyTools(): ToolDefinition<any, any>[] {
         type: 'tool_execute_request',
         requestId,
         toolCallId,
-        toolName: def.name,
+        toolName: def.hostName ?? def.name,
         args: approvedInput,
         durableTool: durableToolFromContext(ctx),
       });
@@ -1505,8 +1522,8 @@ function proxyResultToSdk(def: ProxyToolDef, result: PiProxyToolResult): AgentTo
     ...(result.structuredContent !== undefined ? { structuredContent: result.structuredContent } : {}),
   } : result.structuredContent;
   return {
-    content: result.contentBlocks?.length ? result.contentBlocks.map(block => block.type === 'text' || block.type === 'image'
-      ? block as unknown as PiTextContent | PiImageContent : { type: 'text' as const, text: JSON.stringify(block) }) : [{ type: 'text', text: result.content }],
+    content: result.modelContent ?? (result.contentBlocks?.length ? result.contentBlocks.map(block => block.type === 'text' || block.type === 'image'
+      ? block as unknown as PiTextContent | PiImageContent : { type: 'text' as const, text: JSON.stringify(block) }) : [{ type: 'text', text: result.content }]),
     details: result.continuation ? { continuation: result.continuation } : undefined,
     // The JSONL transport has already validated JSON serializability.
     ...(structured !== undefined ? { structuredContent: structured as AgentToolResult<any>['structuredContent'] } : {}),
@@ -1527,6 +1544,7 @@ function createReportProgressTool(): ToolDefinition<any, any> {
     label: 'Report progress',
     description: 'Show a brief progress update to the user without ending the current task. Call this only when work remains, then continue immediately with the next tool or action.',
     promptSnippet: 'Report visible progress without ending the active task.',
+    constrainedSampling: { type: 'json_schema', strict: 'prefer' },
     parameters: Type.Object({
       message: Type.String({ description: 'A concise, user-facing progress update.' }),
     }),
@@ -1608,13 +1626,15 @@ async function queryLlm(
     const promptForSession =
       request.systemPrompt ?? 'Reply with ONLY the requested text. No explanation.';
 
+    const structured = request.outputSchema ? createStructuredQueryOutput(request.outputSchema) : undefined;
     // Create minimal ephemeral session
     const ephemeralSettings = createPhanerisSettingsManager('ephemeral');
     const ephemeralOptions: CreateAgentSessionOptions = {
       cwd: resolvedCwd(),
       agentDir: resolveIsolatedAgentDir(),
       modelRuntime,
-      tools: [],
+      tools: structured ? [structured.tool.name] : [],
+      customTools: structured ? [structured.tool] : undefined,
       sessionManager: PiSessionManager.inMemory(),
       settingsManager: ephemeralSettings,
       model: piModel,
@@ -1622,13 +1642,19 @@ async function queryLlm(
         cwd: resolvedCwd(),
         agentDir: resolveIsolatedAgentDir(),
         settingsManager: ephemeralSettings,
-        getPrompt: () => promptForSession,
+        getPrompt: () => structured ? `${promptForSession}\nReturn the final result with submit_result. If tool calls are unavailable, return matching JSON.` : promptForSession,
         observeLifecycle: observeSdkLifecycle,
       }),
     };
 
     const { session: ephemeralSession } = await createAgentSession(ephemeralOptions);
-    ephemeralSession.agent.streamFunction = withDurableAccounting(ephemeralSession.agent.streamFunction, () => ephemeralSession.isCompacting ? 'compaction' : undefined);
+    const metered = withDurableAccounting(ephemeralSession.agent.streamFunction, () => ephemeralSession.isCompacting ? 'compaction' : undefined);
+    let submitted = false;
+    ephemeralSession.agent.streamFunction = structured ? (...args) => {
+      if (submitted) throw new Error('Structured query ended without a valid result');
+      submitted = true;
+      return metered(...args);
+    } : metered;
     const resource: EphemeralQueryResource = {
       abort: () => ephemeralSession.abort(),
       dispose: () => ephemeralSession.dispose(),
@@ -1644,13 +1670,6 @@ async function queryLlm(
       lifecycle.throwIfCancelled();
 
       debugLog(`[queryLlm] Created ephemeral session: ${ephemeralSession.sessionId}`);
-
-      // The session prompt comes from the loader's `getPrompt` and the inline
-      // `before_agent_start` hook (see phaneris-resource-loader.ts): Pi 0.86.0
-      // keeps the prompt in the transcript's system messages and projects a
-      // handler-returned prompt as the leading system message.
-      const promptForSession =
-        request.systemPrompt ?? 'Reply with ONLY the requested text. No explanation.';
 
       // Collect response text and errors from events. `prompt()` resolves only
       // after SDK retries/continuations settle, so the request-level coordinator
@@ -1697,7 +1716,7 @@ async function queryLlm(
         throw new Error(lastError);
       }
 
-      return result.trim();
+      return structured ? structured.finish(result) : result.trim();
     } finally {
       unsub?.();
       lifecycle.clearResource(resource);
@@ -1916,9 +1935,9 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
     const selectedSources = new Set(msg.taskPreparation?.sourceSlugs ?? []);
     const prepared = proxyToolDefs.filter(tool => {
       if (tool.exposure === 'hidden' || tool.availability?.status === 'unsupported') return false;
-      if (tool.name.startsWith('mcp__session__')) return selectedFamilies.has(tool.namespace?.name.replace('phaneris:', '') ?? '');
-      const slug = tool.name.split('__')[1];
-      return selectedSources.has(slug ?? '') && proxyToolDefs.filter(candidate => candidate.name.startsWith(`mcp__${slug}__`)).length <= 24;
+      if (!tool.sourceSlug && tool.name.startsWith('mcp__session__')) return selectedFamilies.has(tool.namespace?.name.replace('phaneris:', '') ?? '');
+      const slug = tool.sourceSlug ?? tool.name.split('__')[1];
+      return !!slug && selectedSources.has(slug) && proxyToolDefs.filter(candidate => (candidate.sourceSlug ?? candidate.name.split('__')[1]) === slug).length <= 24;
     });
     if (prepared.length) session.setActiveToolsByName([...new Set([...session.getActiveToolNames(), ...prepared.map(tool => tool.name)])]);
 
@@ -1980,7 +1999,9 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
 }
 
 function handleSyncTools(msg: Extract<InboundMessage, { type: 'sync_tools' }>): void {
-  const permitted = msg.tools.filter(tool => isResidentAssistantToolAllowed(initConfig?.sessionKind, tool.name, tool.readOnly === true));
+  const permitted = msg.tools.filter(tool => isResidentAssistantToolAllowed(initConfig?.sessionKind, tool.name, tool.readOnly === true))
+    .map(tool => tool.modelName && tool.sourceSlug ? { ...tool, name: tool.modelName, hostName: tool.name,
+      namespace: { ...tool.namespace, name: mcpNamespace(tool.sourceSlug), aliases: [tool.sourceSlug] } } : tool);
   if (!proxyToolDefinitionsChanged(proxyToolDefs, permitted)) {
     debugLog(`Proxy tool sync unchanged (${msg.tools.length} tools)`);
     return;
@@ -1988,14 +2009,16 @@ function handleSyncTools(msg: Extract<InboundMessage, { type: 'sync_tools' }>): 
 
   // Replace the full proxy set so removed/disabled source tools cannot remain
   // visible in a resumed Pi session.
+  const staticChanged = proxyToolDefinitionsChanged(proxyToolDefs.filter(def => !def.sourceSlug), permitted.filter(def => !def.sourceSlug));
   proxyToolDefs = permitted;
   debugLog(`Synced ${proxyToolDefs.length} proxy tools: ${proxyToolDefs.map(t => t.name).join(', ')}`);
 
-  // Pi registers custom tool definitions at construction time. Recreate only
-  // after a real definition change, never for an identical per-turn sync.
-  if (sessionLifecycle.current) {
-    toolsChanged = true;
-    debugLog('Proxy tool definitions changed — session will be recreated on next prompt');
+  const session = sessionLifecycle.current;
+  if (session) {
+    const active = session.getActiveToolNames();
+    sourceRegistries.get(session)?.(permitted);
+    session.setActiveToolsByName(active.filter(name => residentToolAllowed(name)));
+    if (staticChanged) toolsChanged = true;
   }
 }
 

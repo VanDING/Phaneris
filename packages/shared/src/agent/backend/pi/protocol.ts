@@ -17,6 +17,10 @@ export interface PiInputReception {
 export interface PiProxyToolDefinition {
   /** Original operation identity pinned by the Host pool before proxy-name sanitization. */
   sourceToolName?: string;
+  sourceSlug?: string;
+  /** Pi-facing identifier and stable host authorization/dispatch key. */
+  modelName?: string;
+  hostName?: string;
   /** Canonical host-owned session metadata, never derived from server annotations. */
   readOnly?: boolean;
   name: string;
@@ -33,6 +37,8 @@ export interface PiProxyToolResult {
   continuation?: 'continue' | 'await_user' | 'complete_assignment';
   content: string;
   isError: boolean;
+  /** Native model view of Source results. Original blocks remain available to codemode. */
+  modelContent?: import('@earendil-works/pi-mcp').LlmContent[];
   /** The unabridged MCP blocks; preview text is independently bounded. */
   contentBlocks?: Array<Record<string, unknown>>;
   structuredContent?: unknown;

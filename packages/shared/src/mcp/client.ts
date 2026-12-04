@@ -20,6 +20,7 @@ export interface HttpMcpClientConfig {
   url: string;
   /** One-shot connection tests do not need a server-to-client event stream. */
   openGetStream?: boolean;
+  authProvider?: import('@earendil-works/pi-mcp').AuthProvider;
   headers?: Record<string, string>;
 }
 
@@ -150,7 +151,7 @@ export class CraftMcpClient implements PoolClient {
 
   private transport(): McpTransport {
     const config = this.config;
-    if (config.transport === 'http') return new StreamableHttpTransport({ url: config.url, headers: config.headers, openGetStream: config.openGetStream });
+    if (config.transport === 'http') return new StreamableHttpTransport({ url: config.url, headers: config.headers, authProvider: config.authProvider, openGetStream: config.openGetStream });
     const env: Record<string, string> = {};
     for (const [key, value] of Object.entries(process.env)) {
       if (value !== undefined && !BLOCKED_ENV_VARS.includes(key.toUpperCase())) env[key] = value;

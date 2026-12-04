@@ -36,6 +36,7 @@ export interface RpcMethodArguments {
   [c.sessions.RESPOND_TO_ASK_USER]: [sessionId: string, requestId: string, response: import('@phaneris/core').AskUserResponse]
   [c.sessions.COMMAND]: [sessionId: string, command: SessionCommand]
   [c.sessions.IMPORT_REMOTE_TRANSFER]: [workspaceId: string, payload: RemoteSessionTransferPayload]
+  [c.pi.START_OAUTH]: [connectionSlug: string, method?: 'chatgpt_device']
   [c.llmConnections.SAVE]: [connection: LlmConnection]
 
   [c.workItems.LIST]: [workspaceId: string]
@@ -69,6 +70,7 @@ export type RpcArguments<Channel extends string> = Channel extends keyof RpcMeth
   ? RpcMethodArguments[Channel] : Channel extends keyof typeof RPC_INPUT_CONTRACTS ? RpcSchemaArguments<Channel> : unknown[]
 
 export interface RpcMethodResults {
+  [c.pi.START_OAUTH]: { success: boolean; error?: string; deviceCode?: { userCode: string; verificationUri: string }; authUrl?: string }
   [c.projects.DELETE]: void
   [c.tasks.CREATE]: import('./dto').TaskCreateResult
   [c.pages.GET]: LoadedPage[]

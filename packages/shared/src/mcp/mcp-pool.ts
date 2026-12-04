@@ -1,4 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { z } from 'zod';
+import { atomicWriteFileSync, readJsonFileSync } from '../utils/files.ts';
 /**
  * Centralized MCP Client Pool
  *
@@ -18,7 +22,7 @@ import { CraftMcpClient, type McpClientConfig, type PoolCallToolOptions, type Po
 import { ApiSourcePoolClient } from './api-source-pool-client.ts';
 import { proxyToolName } from './proxy-tool-name.ts';
 import type { AgentMcpServerConfig } from '../agent/backend/types.ts';
-import type { Tool, Resource, ResourceTemplate } from '@earendil-works/pi-mcp';
+import { createMcpToolName, normalizeMcpInputSchema, toMcpModelContent, type CallToolResult, type Tool, type Resource, type ResourceTemplate } from '@earendil-works/pi-mcp';
 import type { Prompt, ContentBlock } from '@modelcontextprotocol/sdk/types.js';
 import type { PoolRequestOptions } from './client.ts';
 import type { PiProxyToolDefinition, PiProxyToolResult } from '../agent/backend/pi/protocol.ts';
@@ -56,6 +60,7 @@ function agentMcpConfigToClientConfig(config: AgentMcpServerConfig): McpClientCo
       protocol: config.protocol,
       url: config.url,
       headers: config.headers,
+      authProvider: config.authProvider,
     };
   }
   if (config.type === 'stdio') {
@@ -86,7 +91,7 @@ function connectionSignature(config: AgentMcpServerConfig): string {
   }
   // HTTP header names are case-insensitive; record insertion order is irrelevant.
   const headers = [...new Headers(config.headers).entries()];
-  return JSON.stringify({ type: config.type, protocol: config.protocol ?? 'auto', url: config.url, headers });
+  return JSON.stringify({ type: config.type, protocol: config.protocol ?? 'auto', url: config.url, headers, oauth: !!config.authProvider });
 }
 
 function snapshotMcpConfig(config: AgentMcpServerConfig): AgentMcpServerConfig {
@@ -96,6 +101,10 @@ function snapshotMcpConfig(config: AgentMcpServerConfig): AgentMcpServerConfig {
   }
   return { ...config, headers: config.headers ? { ...config.headers } : undefined };
 }
+
+const nameOwnersSchema = z.object({
+  model: z.array(z.tuple([z.string(), z.string()])), host: z.array(z.tuple([z.string(), z.string()])),
+});
 
 export class McpClientPool {
   /** Active MCP clients keyed by source slug */
@@ -115,7 +124,12 @@ export class McpClientPool {
   private featureProbes = new Map<string, Promise<void>>();
 
   /** Proxy tool name → { slug, originalName } (e.g., "mcp__linear__createIssue" → { slug: "linear", originalName: "createIssue" }) */
-  private proxyTools = new Map<string, { slug: string; originalName: string }>();
+  private proxyTools = new Map<string, { slug: string; originalName: string; modelName: string; tool: Tool }>();
+  // Reserve names across reconnects and changes in server list order. A withdrawn name
+  // must never start dispatching another operation from the same session history.
+  private modelNameOwners = new Map<string, string>();
+  private hostNameOwners = new Map<string, string>();
+  private readonly namesPath?: string;
 
   /** Optional debug logger */
   private debugFn: ((msg: string) => void) | undefined;
@@ -142,6 +156,14 @@ export class McpClientPool {
     this.debugFn = options?.debug;
     this.workspaceRootPath = options?.workspaceRootPath;
     this.sessionPath = options?.sessionPath;
+    if (this.sessionPath) {
+      this.namesPath = join(this.sessionPath, '.pi-sessions', 'mcp-tool-names.json');
+      if (existsSync(this.namesPath)) {
+        const names = nameOwnersSchema.parse(readJsonFileSync(this.namesPath));
+        this.modelNameOwners = new Map(names.model);
+        this.hostNameOwners = new Map(names.host);
+      }
+    }
   }
 
   /**
@@ -193,8 +215,8 @@ export class McpClientPool {
     client.onToolListChanged = () => { dirty = true; void refresh(); };
     const tools = await client.listTools();
     if (!isCurrent()) throw new Error(`MCP connection cancelled: ${slug}`);
-    this.clients.set(slug, client);
     this.replaceTools(slug, tools);
+    this.clients.set(slug, client);
     if (dirty) void refresh();
     this.debug(`Connected source ${slug}: ${tools.length} tools`);
     const probe = this.probeFeatures(slug, client).then(features => {
@@ -204,27 +226,40 @@ export class McpClientPool {
   }
 
   private replaceTools(slug: string, tools: Tool[]): void {
-    for (const [name, entry] of this.proxyTools) {
-      if (entry.slug === slug) this.proxyTools.delete(name);
-    }
-    this.toolCache.set(slug, tools);
+    const modelNames = new Map(this.modelNameOwners);
+    const hostNames = new Map(this.hostNameOwners);
+    const next = new Map(this.proxyTools);
+    for (const [name, entry] of next) if (entry.slug === slug) next.delete(name);
 
     for (const tool of tools) {
-      const proxyName = proxyToolName(slug, tool.name);
-      const existing = this.proxyTools.get(proxyName);
-      if (existing && existing.originalName !== tool.name) {
-        // Two distinct MCP tool names sanitized to the same proxy name (e.g.
-        // `pat.batch` and `pat_batch`). Keep the first; a silent overwrite would
-        // route later calls to the wrong original tool (#864). Known limitation:
-        // the skipped tool is not callable this session — deterministic
-        // disambiguation (suffixing) is a possible follow-up if this ever hits
-        // a real server. Warn loudly so a "missing" tool is diagnosable.
-        console.warn(`[McpClientPool] Proxy name collision on ${proxyName} (source ${slug}): keeping ${existing.originalName}, skipping ${tool.name} — the skipped tool will not be callable`);
-        this.debug(`Proxy name collision on ${proxyName}: keeping ${existing.originalName}, skipping ${tool.name}`);
-        continue;
+      const owner = JSON.stringify([slug, tool.name]);
+      const taken = (names: Map<string, string>, name: string) => names.has(name) && names.get(name) !== owner;
+      const modelName = createMcpToolName(slug, tool.name, name => slug === 'session' || taken(modelNames, name));
+      const legacy = proxyToolName(slug, tool.name);
+      const hostName = slug === 'session' || taken(hostNames, legacy) ? proxyToolName(slug, tool.name, true) : legacy;
+      if (taken(modelNames, modelName) || taken(hostNames, hostName)) {
+        throw new Error(`Cannot allocate a distinct MCP name for ${slug}/${tool.name}`);
       }
-      this.proxyTools.set(proxyName, { slug, originalName: tool.name });
+      modelNames.set(modelName, owner);
+      hostNames.set(hostName, owner);
+      next.set(hostName, { slug, originalName: tool.name, modelName, tool });
     }
+    if (this.namesPath && (hostNames.size !== this.hostNameOwners.size || modelNames.size !== this.modelNameOwners.size)) {
+      mkdirSync(dirname(this.namesPath), { recursive: true });
+      atomicWriteFileSync(this.namesPath, JSON.stringify({ host: [...hostNames], model: [...modelNames] }));
+    }
+    this.hostNameOwners = hostNames;
+    this.modelNameOwners = modelNames;
+    this.proxyTools = next;
+    this.toolCache.set(slug, tools);
+  }
+
+  /** Resolve grants by the exact server operation, including names that sanitize identically. */
+  getSourceToolName(slug: string, originalName: string): string | undefined {
+    for (const [name, tool] of this.proxyTools) {
+      if (tool.slug === slug && tool.originalName === originalName) return name;
+    }
+    return undefined;
   }
 
   /**
@@ -454,35 +489,20 @@ export class McpClientPool {
    * These are passed to backends for tool registration.
    */
   getProxyToolDefs(slugs?: string[]): ProxyToolDef[] {
-    const targetSlugs = slugs || Array.from(this.toolCache.keys());
     const defs: ProxyToolDef[] = [];
-    const seen = new Set<string>();
-
-    for (const slug of targetSlugs) {
-      const tools = this.toolCache.get(slug) || [];
-      for (const tool of tools) {
-        const name = proxyToolName(slug, tool.name);
-        // Skip a name that collided after sanitization — keep the first, matching
-        // registerClient so the emitted defs and the dispatch map stay in sync (#864).
-        if (seen.has(name)) continue;
-        seen.add(name);
-        // Strip $schema — AJV (Pi agent) fails on unregistered meta-schema URIs.
-        // Same pattern as getToolDefsAsJsonSchema() in tool-defs.ts.
-        const { $schema, ...cleanSchema } = (tool.inputSchema as Record<string, unknown>) || {};
-        defs.push({
-          name,
-          sourceToolName: tool.name,
-          description: tool.description || `Tool from ${slug}`,
-          inputSchema: Object.keys(cleanSchema).length > 0 ? cleanSchema : { type: 'object', properties: {} },
-          ...(tool.outputSchema ? { outputSchema: tool.outputSchema as Record<string, unknown> } : {}),
-          ...(tool.annotations ? { annotations: tool.annotations } : {}),
-          namespace: { name: `mcp__${slug}`, description: `Connected source: ${slug}` },
-          // Discovery replaces the growing per-request schema dump.
-          exposure: 'deferred',
-        });
-      }
+    for (const [name, { slug, originalName, modelName, tool }] of this.proxyTools) {
+      if (slugs && !slugs.includes(slug)) continue;
+      const { $schema, ...schema } = tool.inputSchema ?? {};
+      defs.push({
+        name, modelName, sourceSlug: slug, sourceToolName: originalName,
+        description: tool.description || `Tool from ${slug}`,
+        inputSchema: normalizeMcpInputSchema(schema),
+        ...(tool.outputSchema ? { outputSchema: tool.outputSchema as Record<string, unknown> } : {}),
+        ...(tool.annotations ? { annotations: tool.annotations } : {}),
+        namespace: { name: `mcp__${slug}`, description: `Connected source: ${slug}` },
+        exposure: 'deferred',
+      });
     }
-
     return defs;
   }
 
@@ -515,51 +535,38 @@ export class McpClientPool {
     }
 
     try {
-      const result = await client.callTool(originalName, args, options) as {
-        content?: Array<{ type: string; text?: unknown; data?: string; mimeType?: string }>;
-        isError?: boolean;
-        structuredContent?: unknown;
-      };
-
-      const contentBlocks = result.content || [];
-      const fullResult = {
-        contentBlocks: contentBlocks as Array<Record<string, unknown>>,
-        ...(result.structuredContent !== undefined ? { structuredContent: result.structuredContent } : {}),
-      };
-      const parts: string[] = [];
-
-      // 1. Process each content block — handle text, image, audio
-      for (const block of contentBlocks) {
-        if (block.type === 'text') {
-          // Handle non-string text fields (e.g., objects from non-conforming servers)
-          if (typeof block.text === 'string') {
-            parts.push(block.text);
-          } else if (block.text !== undefined && block.text !== null) {
-            parts.push(JSON.stringify(block.text, null, 2));
-          }
-        } else if ((block.type === 'image' || block.type === 'audio') && block.data && this.sessionPath) {
-          // Decode base64 binary content and save to downloads/
-          try {
-            const buffer = Buffer.from(block.data, 'base64');
-            const ext = detectExtensionFromMagic(buffer) || '.bin';
-            const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-            const safeName = sanitizeFilename(proxyName);
-            const filename = `${safeName}_${timestamp}${ext}`;
-            const saved = saveBinaryResponse(this.sessionPath, filename, buffer, block.mimeType ?? null);
-            if (saved.type === 'file_download') {
-              parts.push(`[${block.type.charAt(0).toUpperCase() + block.type.slice(1)} saved: ${saved.path} (${saved.sizeHuman})]`);
-            }
-          } catch {
-            // Base64 decode failed — skip this block
-          }
-        } else if (block.type === 'resource_link' || block.type === 'resource') {
-          // Retain links and embedded resources both in the preview and structured output.
-          parts.push(JSON.stringify(block));
+      const result = await client.callTool(originalName, args, options) as CallToolResult;
+      const contentBlocks = Array.isArray(result.content) ? result.content : [];
+      const savedMedia: string[] = [];
+      const blocks = contentBlocks.map(block => {
+        if (block.type === 'text' && typeof block.text !== 'string') {
+          return { type: 'text' as const, text: JSON.stringify(block.text) ?? '' };
         }
+        if (block.type === 'image' || block.type === 'audio') {
+          const saved = this.saveBase64(proxyName, block.type, block.data, block.mimeType);
+          if (saved) {
+            if (block.type === 'audio') return { type: 'text' as const, text: saved };
+            savedMedia.push(saved);
+          }
+        }
+        return block;
+      });
+      const sessionPath = this.sessionPath;
+      const modelContent = await toMcpModelContent(slug, { ...result, content: blocks }, {
+        readResourceTool: 'mcp__session__source_read_resource',
+        saveOutput: sessionPath ? async (data, extension) => {
+          const saved = saveBinaryResponse(sessionPath, `${sanitizeFilename(proxyName)}_${randomUUID()}${extension}`, Buffer.from(data), null);
+          if (saved.type !== 'file_download') throw new Error('Could not persist the Source resource');
+          return saved.path;
+        } : undefined,
+      });
+      for (const text of savedMedia) modelContent.push({ type: 'text', text });
+      if (!modelContent.length && !contentBlocks.length && result.structuredContent === undefined) {
+        modelContent.push({ type: 'text', text: JSON.stringify(result) });
       }
-
-      // 2. Combine parts (fallback to JSON.stringify if no content extracted)
-      const text = parts.join('\n') || JSON.stringify(result);
+      const text = modelContent.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n');
+      const fullResult = { contentBlocks: contentBlocks as unknown as Array<Record<string, unknown>>, modelContent,
+        ...(result.structuredContent !== undefined ? { structuredContent: result.structuredContent } : {}) };
 
       // 3. Centralized binary + large response handling
       if (!result.isError && this.sessionPath) {
@@ -573,7 +580,7 @@ export class McpClientPool {
           deferTextProjection: true,
         });
         if (guarded) {
-          return { content: guarded, isError: false, ...fullResult };
+          return { content: guarded, isError: false, ...fullResult, modelContent: [{ type: 'text', text: guarded }, ...modelContent.filter(block => block.type !== 'text')] };
         }
       }
 

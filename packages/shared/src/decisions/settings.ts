@@ -17,7 +17,7 @@ import {
   isDecisionProviderId,
   type DecisionProviderId,
 } from './types.ts';
-import { DECISION_PROVIDER_PRESETS, buildSystemOneEndpoint, type DecisionProviderPreset } from './providers.ts';
+import { DECISION_PROVIDER_PRESETS, classifierEndpoint, type DecisionProviderPreset } from './providers.ts';
 
 /**
  * Which product surfaces may call the decision model. All zero-authority: an
@@ -232,7 +232,7 @@ export function resolveDecisionEndpoint(settings: DecisionLayerSettings, provide
   if (!model) throw new DecisionError('unconfigured', `Choose a decision model for ${preset.label} in Settings > AI`);
   let endpoint: string;
   try {
-    endpoint = buildSystemOneEndpoint(baseUrl);
+    endpoint = classifierEndpoint(provider, baseUrl, model);
     // eslint-disable-next-line no-new
     new URL(endpoint);
   } catch {

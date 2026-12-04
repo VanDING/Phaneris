@@ -41,6 +41,20 @@ Pi 的 `appendUsage()` 写入其会话统计。Phaneris 已按操作记录子任
 
 官方依据见 [Pi 1.8.0 变更日志](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/CHANGELOG.md#180---2026-12-03) 和 [OpenRouter 出图参数](https://openrouter.ai/docs/guides/overview/multimodal/image-generation#resolution-and-aspect-ratio)。历史接入与验证见 [Pi SDK 1.5.0 升级与验证](../verification/pi-sdk-1.5.0-upgrade.md)及 [Pi 1.1.0 / Craft 0.14.1 实施记录](../archive/pi-sdk-1.1.0-upstream-0.14.1-implementation.md)。
 
+## 跨版本原生能力接入
+
+| 使用场景 | Phaneris 中的行为 |
+| --- | --- |
+| MCP 工具和资源 | Pi 生成模型使用的工具名、输入 schema 和资源内容。原始操作名用于 Source 调用，已有授权继续使用宿主标识。同一会话保存名称映射，重连和恢复后可以区分清洗后重名的操作。codemode 可读取原始结构化结果。 |
+| 远程 MCP OAuth | 每次请求由宿主提供当前令牌。Pi 收到 401 或带 `insufficient_scope` 的 403 后，可用新令牌重试一次。凭证仍在工作区的凭证库中。 |
+| 分类服务 | OpenRouter、Vercel、OpenAI Decisions、GitHub Copilot 和 Cloudflare Workers AI 接入 Pi 原生适配器。Copilot 使用已登录账号发现的分类器，Workers AI 需要账号端点或 `CLOUDFLARE_ACCOUNT_ID`。OpenRouter 的 BYOK 费用计入网关和上游两部分。 |
+| 图片输入 | `image_generate.referenceArtifactId` 可以把本会话图片交给支持图片输入的 OpenRouter 模型，生成独立的待审作品。`decide.imageArtifactId` 可对一份对象状态和图片共同分类。两者均可指定具体修订。 |
+| WebUI 登录 | ChatGPT 连接显示 Pi 提供的验证网址与设备码，用户可以在另一台设备上完成授权。桌面端继续使用浏览器回调。 |
+| 结构化输出 | `call_llm.outputSchema` 通过终止型结果工具请求 JSON。支持约束采样的模型优先在生成时约束参数，宿主使用 Pi 的 schema 验证工具或文本结果。 |
+| 手动技能 | 设置 `disable-model-invocation: true` 后，自动推荐、工作代理目录和插件提示会跳过该技能。用户可以通过技能选择器显式调用。 |
+
+本地验收入口为 `bun run scripts/verification/pi-native-adoption-workflow.ts` 和 `bun run scripts/verification/image-capability-workflows.ts`。两者使用本地响应验证协议和费用字段。
+
 ## 生命周期约束
 
 `agent_end` 只表示一次 agent loop 结束，之后仍可能发生自动重试、上下文压缩或排队续跑，因此不是 Craft 会话的终点。只有 Pi 的 `agent_settled`（0.85.1 起）会关闭本轮事件队列。
@@ -58,7 +72,7 @@ Pi 的 `appendUsage()` 写入其会话统计。Phaneris 已按操作记录子任
 - 首轮请求等待同一个完整初始化 promise，完成策略、压缩设置和工具同步后才进入；退出、销毁及超时会结束等待。
 - 工具时长优先保留 SDK 的有效 `durationMs`，旧记录兼容墙钟差值；它可能包含审批和宿主往返，不作为纯命令执行耗时。
 - 结果区分原始工具返回、源材料范围、模型视图和程序值。未受控长文本使用可恢复的确定性预览；Read 保留精确范围与版本，避免自动语义摘要。非文本块与结构化值保留；T2 提交实际交付视图及来源元数据。
-- 相同定义不会重复同步；新增、删除或 schema 变化才会让 Pi 会话在下一轮重建。
+- Source 的工具列表变化直接更新当前 Pi 会话的扩展工具注册表。撤回后，已发现的工具也会从 codemode 可调用列表移除。宿主内置工具集合或浏览器开关变化时，子进程在下一轮重建会话。
 - source runtime 在 `SessionManager` 中缓存，并只对同一个 agent 实例应用一次。
 - 浏览器工具开关会推送给所有存活的 Pi 子进程；忙碌会话在下一轮安全刷新，不中断当前工作。
 - Windows 使用 Pi 0.85.0 的原生 PowerShell 工具，仍经过 Craft 的终端权限与审计管线。

@@ -1,4 +1,8 @@
 import OpenAI from 'openai';
+import { open } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { getArtifact, type ArtifactStorageScope } from '@phaneris/shared/artifacts';
+import type { ImageContent } from '@earendil-works/pi-ai';
 import { OPENROUTER_IMAGE_RESOLUTIONS, type ImageGenerateInput } from '@phaneris/session-tools-core';
 import type {
   ImageGenerateParamsNonStreaming,
@@ -15,7 +19,7 @@ export const MAX_GENERATED_IMAGE_BYTES = 50 * 1024 * 1024;
 
 export type GeneratedImageFormat = 'png' | 'jpeg' | 'webp';
 
-export type GenerateImageRequest = Pick<ImageGenerateInput, 'prompt' | 'model' | 'size' | 'aspectRatio' | 'quality' | 'background' | 'outputFormat'>;
+export type GenerateImageRequest = Pick<ImageGenerateInput, 'prompt' | 'model' | 'size' | 'aspectRatio' | 'quality' | 'background' | 'outputFormat'> & { referenceImage?: ImageContent };
 
 export interface GeneratedImage {
   bytes: Buffer;
@@ -179,6 +183,26 @@ function assertImageSignature(bytes: Buffer, format: GeneratedImageFormat): void
   if (!valid) throw new Error(`The image provider payload does not match the declared ${format.toUpperCase()} format.`);
 }
 
+/** Read the managed revision by identity. A mutable checkout or destination path cannot be used as input. */
+export async function readArtifactImage(scope: Pick<ArtifactStorageScope, 'workspaceRootPath'>, sessionId: string, id: string, requestedRevision?: string) {
+  const { artifact, activePath, viewedRevision } = getArtifact(scope, id, requestedRevision, sessionId);
+  const revision = viewedRevision ?? (artifact.status === 'accepted' ? artifact.currentRevision : artifact.draftRevision ?? artifact.currentRevision);
+  if (artifact.sessionId !== sessionId || artifact.kind !== 'image' || !activePath || !revision || artifact.status === 'discarded') {
+    throw new Error('Select an available image Artifact from this session.');
+  }
+  const format = artifact.mimeType === 'image/png' ? 'png' : artifact.mimeType === 'image/jpeg' ? 'jpeg' : artifact.mimeType === 'image/webp' ? 'webp' : undefined;
+  if (!format) throw new Error('Reference image must be PNG, JPEG, or WebP.');
+  const file = await open(activePath, 'r');
+  try {
+    const { size } = await file.stat();
+    if (size < 1 || size > MAX_GENERATED_IMAGE_BYTES) throw new Error('Reference image exceeds the image input size limit.');
+    const bytes = await file.readFile();
+    if (bytes.length !== size || createHash('sha256').update(bytes).digest('hex') !== revision) throw new Error('Reference image no longer matches its revision.');
+    assertImageSignature(bytes, format);
+    return { revision, content: { type: 'image', mimeType: artifact.mimeType, data: bytes.toString('base64') } satisfies ImageContent };
+  } finally { await file.close(); }
+}
+
 /**
  * Official OpenAI Images API adapter. It deliberately requests exactly one
  * image so one paid operation maps to one managed Artifact review decision.
@@ -262,6 +286,7 @@ export async function generateImageWithOpenAI(
 
 /** Native Pi image models remain separate from the chat catalog. Auth is explicit. */
 export async function generateImage(config: ImageProviderConfig, request: GenerateImageRequest): Promise<GeneratedImage> {
+  if (request.referenceImage && config.provider !== 'openrouter') throw new Error('Reference image editing requires an OpenRouter connection.');
   if (config.provider === 'openai') return generateImageWithOpenAI(config, request);
   if (config.provider === 'openai-compatible') {
     if (!config.baseUrl?.trim()) throw new Error('An OpenAI-compatible Images API requires an endpoint URL.');
@@ -284,10 +309,11 @@ export async function generateImage(config: ImageProviderConfig, request: Genera
   const modelId = request.model?.trim() || 'google/gemini-2.5-flash-image';
   const nativeModel = getBuiltinImageModels('openrouter').find(model => model.id === modelId);
   if (!nativeModel) throw new Error(`No Pi image model "${modelId}" exists for OpenRouter. Chat models cannot be used for image generation.`);
+  if (request.referenceImage && !nativeModel.input.includes('image')) throw new Error(`Image model ${modelId} does not accept reference images.`);
   const { InMemoryCredentialStore } = await import('@earendil-works/pi-ai');
   const models = builtinModels({ credentials: new InMemoryCredentialStore() });
   const model = config.baseUrl ? { ...nativeModel, baseUrl: config.baseUrl } : nativeModel;
-  const result = await models.generateImages(model, { input: [{ type: 'text', text: prompt }] }, {
+  const result = await models.generateImages(model, { input: [{ type: 'text', text: prompt }, ...(request.referenceImage ? [request.referenceImage] : [])] }, {
     apiKey: config.apiKey, signal: config.signal, timeoutMs: config.timeoutMs ?? 300_000, size, aspectRatio,
     // An image request is a paid effect. Retry belongs to the caller, never hidden replay.
     maxRetries: config.maxRetries ?? 0,

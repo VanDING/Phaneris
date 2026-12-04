@@ -1,3 +1,6 @@
+import type { ExtensionAPI, ToolDefinition } from '@earendil-works/pi-coding-agent';
+import type { PiProxyToolDefinition } from '@phaneris/shared/agent/backend/pi/protocol';
+
 export interface ProxyToolDefinitionLike {
   name: string;
   description: string;
@@ -14,4 +17,21 @@ export function proxyToolDefinitionsChanged(
   next: readonly ProxyToolDefinitionLike[],
 ): boolean {
   return JSON.stringify(current) !== JSON.stringify(next);
+}
+
+/** Pi refreshes the live session registry on registerTool. Hidden entries are also
+ * unavailable to codemode, including calls from a previous tool_search result. */
+export function liveSourceTools(pi: Pick<ExtensionAPI, 'registerTool'>, build: (def: PiProxyToolDefinition) => ToolDefinition<any, any>) {
+  let installed = new Map<string, PiProxyToolDefinition>();
+  return (definitions: PiProxyToolDefinition[]) => {
+    const next = new Map(definitions.filter(def => def.sourceSlug).map(def => [def.name, def]));
+    for (const [name, def] of installed) {
+      if (!next.has(name)) pi.registerTool({ ...build(def), exposure: 'hidden', execute: async () => { throw new Error(`Source tool ${name} was withdrawn`); } });
+    }
+    for (const [name, def] of next) {
+      const previous = installed.get(name);
+      if (!previous || proxyToolDefinitionsChanged([previous], [def])) pi.registerTool(build(def));
+    }
+    installed = next;
+  };
 }

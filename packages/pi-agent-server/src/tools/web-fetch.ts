@@ -337,6 +337,7 @@ export function createWebFetchTool(
 
   return {
     name: 'web_fetch',
+    constrainedSampling: { type: 'json_schema', strict: 'prefer' },
     label: 'Web Fetch',
     description:
       'Fetch a URL and extract its content. Handles HTML (→ markdown), PDF (→ extracted text), images (→ saved to disk), JSON (→ pretty-printed), and plain text.',

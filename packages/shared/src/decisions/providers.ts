@@ -1,8 +1,7 @@
 /**
  * Decision layer — provider presets.
  *
- * All providers speak the same System One wire format; they differ only in
- * base URL, model id and how the key is issued and billed.
+ * Defines the native Pi classifier providers and compatible System One endpoints.
  */
 
 import { PRODUCT_FULL_NAME } from '../identity.generated.ts';
@@ -11,7 +10,7 @@ import type { DecisionProviderId } from './types.ts';
 export interface DecisionProviderPreset {
   id: DecisionProviderId;
   label: string;
-  /** Base URL; the client appends `/v1/systemone`. Empty for `custom` (user supplies it). */
+  /** Service root. Account-specific and custom endpoints come from the connection settings. */
   baseUrl: string;
   /**
    * Pinned model id where the provider offers one. Never `jev-latest`: a silent
@@ -96,6 +95,18 @@ export const DECISION_PROVIDER_PRESETS: Record<DecisionProviderId, DecisionProvi
     defaultModel: '', keyPlaceholder: 'Baseten API key',
     requiresKey: true, reusableConnectionProviders: ['baseten'],
   },
+  openai: {
+    id: 'openai', label: 'OpenAI Decisions', baseUrl: 'https://api.openai.com/v1', defaultModel: 'gpt-6-luna',
+    keyPlaceholder: 'OpenAI API key', requiresKey: true, reusableConnectionProviders: ['openai'],
+  },
+  'github-copilot': {
+    id: 'github-copilot', label: 'GitHub Copilot', baseUrl: 'https://api.individual.githubcopilot.com', defaultModel: '',
+    keyPlaceholder: '', requiresKey: true, reusableConnectionProviders: ['github-copilot'],
+  },
+  'cloudflare-workers-ai': {
+    id: 'cloudflare-workers-ai', label: 'Cloudflare Workers AI', baseUrl: 'https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai',
+    defaultModel: 'typesafe/jev-1.14.0', keyPlaceholder: 'Cloudflare API token', requiresKey: true, reusableConnectionProviders: ['cloudflare-workers-ai'],
+  },
   laya: {
     id: 'laya',
     label: 'Laya (local, open source)',
@@ -127,8 +138,9 @@ export const DECISION_PROVIDER_PRESETS: Record<DecisionProviderId, DecisionProvi
   },
 };
 
-export function isPiDecisionProvider(provider: DecisionProviderId): provider is 'opencode-go' | 'opencode' | 'baseten' {
-  return provider === 'opencode-go' || provider === 'opencode' || provider === 'baseten';
+export type PiDecisionProvider = Exclude<DecisionProviderId, 'typesafe' | 'laya' | 'custom'>;
+export function isPiDecisionProvider(provider: DecisionProviderId): provider is PiDecisionProvider {
+  return provider !== 'typesafe' && provider !== 'laya' && provider !== 'custom';
 }
 
 export function getDecisionProviderPreset(id: DecisionProviderId): DecisionProviderPreset {
@@ -145,6 +157,14 @@ export function decisionProviderForConnection(piAuthProvider: string | undefined
 }
 
 /** `{base}/v1/systemone` with duplicate slashes and a trailing `/v1/systemone` tolerated. */
+export function classifierEndpoint(provider: DecisionProviderId, baseUrl: string, model: string): string {
+  const base = baseUrl.replace(/\/+$/, '');
+  if (provider === 'openai') return base + '/decisions';
+  if (provider === 'github-copilot') return base + (model === 'gpt-6-luna-decisions' ? '/v1/decisions' : '/v1/systemone');
+  if (provider === 'cloudflare-workers-ai') return base + '/run';
+  return buildSystemOneEndpoint(base);
+}
+
 export function buildSystemOneEndpoint(baseUrl: string): string {
   const trimmed = baseUrl.trim().replace(/\/+$/, '');
   if (!trimmed) throw new Error('Decision provider base URL is empty');

@@ -21,7 +21,7 @@ import {
   TokenRefreshManager,
   type LoadedSource,
 } from '@phaneris/shared/sources'
-import { McpClientPool, proxyToolName } from '@phaneris/shared/mcp'
+import { McpClientPool } from '@phaneris/shared/mcp'
 import type { Logger } from '@phaneris/server-core/runtime'
 import { buildServersFromSources } from '../sources/build-servers'
 import { assertPageSourceUsable } from './source-gate'
@@ -95,7 +95,9 @@ export function createPagesMcpExecutor(deps: PagesMcpExecutorDeps) {
 
     await deps.pool.ensureConnected(sourceSlug, config)
 
-    const result = await deps.pool.callTool(proxyToolName(sourceSlug, toolName), args, {
+    const proxyName = deps.pool.getSourceToolName(sourceSlug, toolName)
+    if (!proxyName) throw new Error(`Tool ${toolName} is unavailable on ${sourceSlug}`)
+    const result = await deps.pool.callTool(proxyName, args, {
       signal: options.signal,
     })
     if (result.isError) {

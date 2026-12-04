@@ -8,7 +8,7 @@ export function createDecisionAccounting(runtime: DurableRuntime, workspaceRoot:
   return (request, invoke) => runtime.effects.trackAuxiliary(async () => {
     const requestId = `decision:${request.observation?.attemptId ?? randomUUID()}`, operationId = `utility:${sessionId}:${requestId}`
     const digest = prepareDecisionState(request.state).digest
-    const canonicalRequestHash = createHash('sha256').update(JSON.stringify({ digest, questions: request.questions, model: request.model ?? scope.model })).digest('hex')
+    const canonicalRequestHash = createHash('sha256').update(JSON.stringify({ digest, images: request.images?.map(({ artifactId, revision }) => ({ artifactId, revision })), questions: request.questions, model: request.model ?? scope.model })).digest('hex')
     runtime.commands.acceptRun({ workspaceRootPath: workspaceRoot, sessionId, turnId: operationId, operationId,
       userMessageId: `${operationId}:input`, userMessage: `Decision request: ${scope.feature ?? 'utility'}`, kind: 'system', modelVisible: false })
     const identity = { purpose: 'decision' as const, sessionId, turnId: operationId, runOperationId: operationId,

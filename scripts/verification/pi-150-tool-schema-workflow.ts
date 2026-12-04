@@ -23,11 +23,12 @@ await verificationWorkflow('pi-150-tool-schema', async run => {
   const requests: { scene: string; toolNames: string[]; toolResults: unknown[] }[] = []
   const wire: any[] = [], executions: any[] = []
   let scene = 0
+  let utility: { id: string; args: { structuredContent: unknown } } | undefined
   const api = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
     const body = await request.json() as any
     const lastUser = body.messages.findLastIndex((message: any) => message.role === 'user')
     const results = body.messages.slice(lastUser + 1).filter((message: any) => message.role === 'tool')
-    const call = calls[scene]!
+    const call = utility ?? calls[scene]!
     requests.push({ scene: call.id, toolNames: body.tools.map((tool: any) => tool.function.name), toolResults: results })
     const event = (delta: unknown, finish_reason: string | null = null) => `data: ${JSON.stringify({
       id: call.id, object: 'chat.completion.chunk', created: 1, model: 'fixture',
@@ -36,7 +37,7 @@ await verificationWorkflow('pi-150-tool-schema', async run => {
     const chunks = [event({ role: 'assistant' })]
     if (results.length) chunks.push(event({ content: `SCHEMA_${call.id}_COMPLETE` }), event({}, 'stop'))
     else {
-      chunks.push(event({ tool_calls: [{ index: 0, id: call.id, type: 'function', function: { name: 'fixture_schema', arguments: '' } }] }))
+      chunks.push(event({ tool_calls: [{ index: 0, id: call.id, type: 'function', function: { name: utility ? 'submit_result' : 'fixture_schema', arguments: '' } }] }))
       const args = JSON.stringify(call.args)
       for (let offset = 0; offset < args.length; offset += 113) {
         chunks.push(event({ tool_calls: [{ index: 0, function: { arguments: args.slice(offset, offset + 113) } }] }))
@@ -82,12 +83,12 @@ await verificationWorkflow('pi-150-tool-schema', async run => {
         result: { content: `PAYLOAD_SHA256:${digest(message.args.payload)}`, isError: false } })
     }
   })
-  async function until(predicate: () => boolean) {
+  async function until(predicate: () => boolean, expectedQueryError?: string) {
     const deadline = Date.now() + 35_000
     while (!predicate()) {
       assert.equal(child.exitCode, null, stderr.slice(-2000))
       assert(Date.now() < deadline, `Pi schema workflow timeout: ${stderr.slice(-1000)}`)
-      const errors = wire.filter(message => message.type === 'error')
+      const errors = wire.filter(message => message.type === 'error' && (!expectedQueryError || message.id !== expectedQueryError))
       assert.equal(errors.length, 0, JSON.stringify(errors))
       await Bun.sleep(10)
     }
@@ -133,6 +134,20 @@ await verificationWorkflow('pi-150-tool-schema', async run => {
       }
     }
     scenes.push('web-tools-register-without-removed-pi-ai-typebox-export', 'parser-state-excluded-from-final-messages')
+    for (const [id, value] of [['structured-valid', [2, 4]], ['structured-invalid', [2, '4']]] as const) {
+      utility = { id, args: { structuredContent: value } }
+      send({ type: 'llm_query', id, durableRunOperationId: id, request: {
+        prompt: 'Return integers.', model: 'pi/fixture', outputSchema: { type: 'array', items: { type: 'integer' } },
+      } })
+      await until(() => wire.some(message => message.type === 'llm_query_result' && message.id === id), id === 'structured-invalid' ? id : undefined)
+      const response = wire.find(message => message.type === 'llm_query_result' && message.id === id)
+      const sent = requests.filter(item => item.scene === id)
+      assert.equal(sent.length, 1, 'A structured utility query can dispatch only once')
+      assert.deepEqual(sent[0]!.toolNames, ['submit_result'])
+      if (id === 'structured-valid') assert.deepEqual(JSON.parse(response.result.text), value)
+      else { assert.equal(response.result, null); assert.equal(response.errorCode, 'llm_query_error') }
+      scenes.push(id)
+    }
     run.json('schema.json', { scenes, requests, payloadBytes: Buffer.byteLength(payload), payloadSha256: digest(payload),
       executions: executions.map(message => ({ toolName: message.toolName, args: { ...message.args, payload: { sha256: digest(message.args.payload) } } })),
       artifacts: Object.fromEntries(['index.js', 'bundle.js', 'worker.js', 'node_modules/quickjs-wasi/quickjs.wasm']

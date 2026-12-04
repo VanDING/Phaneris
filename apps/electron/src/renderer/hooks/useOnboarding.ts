@@ -10,6 +10,7 @@
  * 5. Complete
  */
 import { useState, useCallback, useEffect } from 'react'
+import { isWebUI } from '@/lib/platform'
 import { useTranslation } from 'react-i18next'
 import type {
   OnboardingState,
@@ -567,6 +568,11 @@ export function useOnboarding({
   } | undefined>()
   // Connection slug of the in-flight Pi OAuth flow (for headless code submit)
   const [piOAuthSlug, setPiOAuthSlug] = useState<string | undefined>()
+  useEffect(() => {
+    if (isWebUI && piOAuthSlug && state.apiSetupMethod === 'pi_chatgpt_oauth') {
+      return () => { void window.electronAPI.cancelChatGptOAuth().catch(() => {}) }
+    }
+  }, [piOAuthSlug, state.apiSetupMethod])
 
   // Start OAuth flow (Claude or ChatGPT depending on selected method)
   const handleStartOAuth = useCallback(async (methodOverride?: ApiSetupMethod, connectionSlugOverride?: string) => {
@@ -595,7 +601,7 @@ export function useOnboarding({
 
     try {
       // ChatGPT OAuth (single-step flow - opens browser, captures tokens automatically)
-      if (effectiveMethod === 'pi_chatgpt_oauth') {
+      if (effectiveMethod === 'pi_chatgpt_oauth' && !isWebUI) {
         const effectiveEditingSlug = connectionSlugOverride ?? editingSlug
         const isReauth = !!effectiveEditingSlug
         const connectionSlug = apiSetupMethodToConnectionSetup(effectiveMethod, {}, effectiveEditingSlug, existingSlugs).slug
@@ -645,7 +651,7 @@ export function useOnboarding({
 
       // Pi SDK Unified OAuth (xAI, OpenRouter, Kimi, Radius)
       const piOAuthMethods = ['pi_xai_oauth', 'pi_openrouter_oauth', 'pi_kimi_oauth', 'pi_radius_oauth']
-      if (piOAuthMethods.includes(effectiveMethod)) {
+      if (piOAuthMethods.includes(effectiveMethod) || effectiveMethod === 'pi_chatgpt_oauth') {
         const effectiveEditingSlug = connectionSlugOverride ?? editingSlug
         const isReauth = !!effectiveEditingSlug
         const connectionSlug = apiSetupMethodToConnectionSetup(effectiveMethod, {}, effectiveEditingSlug, existingSlugs).slug
@@ -658,7 +664,9 @@ export function useOnboarding({
         })
 
         try {
-          const result = await window.electronAPI.startPiOAuth(connectionSlug)
+          const result = effectiveMethod === 'pi_chatgpt_oauth'
+            ? await window.electronAPI.startChatGptOAuth(connectionSlug)
+            : await window.electronAPI.startPiOAuth(connectionSlug)
 
           if (result.success) {
             await saveAndValidateConnection(connectionSlug, effectiveMethod, undefined, isReauth)

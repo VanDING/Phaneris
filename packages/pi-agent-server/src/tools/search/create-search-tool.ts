@@ -104,6 +104,7 @@ export function createSearchTool(
 ): ToolDefinition<typeof schema> {
   return {
     name: 'web_search',
+    constrainedSampling: { type: 'json_schema', strict: 'prefer' },
     label: 'Web Search',
     description:
       'Search the web for current information. Returns titles, URLs, and snippets. Use for current information, documentation lookups, or fact-checking.',

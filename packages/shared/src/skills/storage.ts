@@ -82,6 +82,7 @@ function parseSkillFile(content: string): { metadata: SkillMetadata; body: strin
       metadata: {
         name: parsed.data.name as string,
         description: parsed.data.description as string,
+        ...(parsed.data['disable-model-invocation'] === true ? { disableModelInvocation: true } : {}),
         globs: parsed.data.globs as string[] | undefined,
         alwaysAllow: parsed.data.alwaysAllow as string[] | undefined,
         icon,

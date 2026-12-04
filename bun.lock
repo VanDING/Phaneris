@@ -301,6 +301,7 @@
         "@earendil-works/pi-codemode": "1.8.0",
         "@earendil-works/pi-coding-agent": "1.8.0",
         "@earendil-works/pi-mcp": "1.8.0",
+        "@earendil-works/pi-schema": "1.8.0",
         "@phaneris/shared": "workspace:*",
         "@sinclair/typebox": "^0.34.52",
         "node-html-parser": "9.0.7",

@@ -352,6 +352,8 @@ export type AgentMcpServerConfig = { protocol?: import('@earendil-works/pi-mcp')
       type: 'http' | 'sse';
       url: string;
       headers?: Record<string, string>;
+      /** Host-owned credential source for a live HTTP transport. */
+      authProvider?: import('@earendil-works/pi-mcp').AuthProvider;
       /** Environment variable name containing a bearer token. */
       bearerTokenEnvVar?: string;
     }

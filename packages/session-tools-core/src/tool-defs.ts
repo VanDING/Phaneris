@@ -184,11 +184,7 @@ export const CallLlmSchema = z.object({
   temperature: z.number().optional().describe('Sampling temperature 0-1'),
   outputFormat: z.enum(['summary', 'classification', 'extraction', 'analysis', 'comparison', 'validation']).optional()
     .describe('Predefined output format'),
-  outputSchema: z.object({
-    type: z.literal('object'),
-    properties: z.record(z.string(), z.unknown()),
-    required: z.array(z.string()).optional(),
-  }).optional().describe('Custom JSON Schema for structured output'),
+  outputSchema: z.record(z.string(), z.unknown()).optional().describe('JSON Schema for the requested result, including arrays, scalar values, and local references.'),
 });
 
 const DecideQuestionSchema = z.object({
@@ -202,6 +198,8 @@ const DecideQuestionSchema = z.object({
 });
 
 export const DecideSchema = z.object({
+  imageArtifactId: z.string().min(1).optional().describe('Optional session-owned image Artifact to judge alongside one object state with a vision-capable classifier.'),
+  imageRevision: z.string().regex(/^[a-f0-9]{64}$/).optional().describe('Immutable revision of the image Artifact. Defaults to its active revision.'),
   state: z.union([z.string(), z.record(z.string(), z.unknown()), z.array(z.unknown())]).optional()
     .describe('What to judge: text, a JSON object, or an array of strings. Required unless items is given.'),
   items: z.array(z.union([z.string(), z.record(z.string(), z.unknown())])).max(200).optional()
@@ -385,6 +383,8 @@ export const ArtifactSubmitSchema = z.object({
 });
 
 export const ImageGenerateSchema = z.object({
+  referenceArtifactId: z.string().min(1).optional().describe('Session-owned image Artifact to edit with OpenRouter. The result is a new Artifact.'),
+  referenceRevision: z.string().regex(/^[a-f0-9]{64}$/).optional().describe('Immutable revision of the reference Artifact. Defaults to its active revision.'),
   prompt: z.string().min(1).max(32_000).describe('Detailed description of the image to generate'),
   outputPath: z.string().optional().describe('Final deliverable path. Defaults to generated-images/<timestamp>.<format>.'),
   title: z.string().optional().describe('Human-readable Artifact Card title'),
@@ -714,7 +714,7 @@ This is strictly read-only: it cannot create a terminal, type commands, send inp
 
   call_llm: `Invoke a secondary LLM for focused subtasks. Use for:
 - Cost optimization: use a smaller model for simple tasks (summarization, classification)
-- Structured output: JSON schema compliance via prompt instructions
+- Structured output validates the result against outputSchema or a predefined outputFormat
 - Parallel processing: call multiple times in one message - all run simultaneously
 - Context isolation: process content without polluting main context
 
@@ -722,7 +722,7 @@ Put text/content directly in the 'prompt' parameter. Do NOT pass inline text via
 Only use 'attachments' for existing file paths on disk - the tool loads file content automatically.
 For large files (>2000 lines), use {path, startLine, endLine} to select a portion.`,
 
-  decide: `Ask the decision model (Jev, TypeSafe System One) typed questions about text or JSON. It answers with probabilities, never prose: 'choice' picks one of your named options, 'score' places the state on an ordered rubric, 'noul' gives a yes/no probability. Fast (~0.1–0.5 s per call) and cheap; batch mode judges up to 200 items in one call.
+  decide: `Ask the configured classifier typed questions about text or JSON. 'choice' selects a named option and 'noul' returns a yes/no probability. System One models also support 'score' rubrics and batches of up to 200 states. For an image-capable classifier, attach imageArtifactId to one object state.
 
 Use it to classify, route, tag, rank or triage many items (emails, tickets, rows, search hits), for yes/no checks over a list, or to score against a rubric. Do NOT use it for anything that needs generated text, value extraction or reasoning — use call_llm for those.
 
@@ -730,7 +730,7 @@ Question design: short option keys with a one-sentence description each (null wh
 
 Read answers honestly: confidence below 0.5 means the model is unsure — say so or ask the user instead of acting on it; choose noul thresholds for the stakes (0.8+ when a false yes is costly). Answers are hints, never permission: re-check before acting on them.
 
-Privacy: the state is sent to the user's configured decision provider (TypeSafe, OpenRouter, Vercel AI Gateway or their own server). Do not include secrets or content that must not leave the machine. Only available when the user enabled the decision model in Settings > AI.`,
+Privacy: the state is sent to the user's configured decision provider. Do not include secrets or content that must not leave the machine. Only available when the user enabled the decision model in Settings > AI.`,
 
   spawn_session: `Create a new session that runs independently with its own prompt, connection, model, and sources.
 
@@ -801,7 +801,7 @@ This does not write the final sourcePath. Only the user-facing Artifact Card/Wor
 
   image_generate: `Generate one image with a configured image-generation connection and return it as a ready-for-review Artifact Card.
 
-The generated binary is validated and kept in managed Artifact storage; the final outputPath is not written until the user accepts it. Use a descriptive prompt. OpenRouter accepts aspectRatio and a resolution tier in size. OpenAI accepts pixel dimensions in size, quality and background. Transparent output requires png or webp. This is a cost-incurring operation and is unavailable in Explore/Safe mode.`,
+The generated binary is validated and kept in managed Artifact storage; the final outputPath is not written until the user accepts it. Use a descriptive prompt. OpenRouter accepts aspectRatio and a resolution tier in size. For image editing, pass referenceArtifactId from this session to an image-input model. OpenAI accepts pixel dimensions in size, quality and background. Transparent output requires png or webp. This is a cost-incurring operation and is unavailable in Explore/Safe mode.`,
 
   list_pages: `List the workspace's Pages — persistent, agent-authored HTML mini dashboards/documents rendered in the app's Pages section (sidebar) and optionally shared via password-protected public links.
 

@@ -176,7 +176,9 @@ export class WsRpcClient implements RpcClient {
     if (!this.connected || !this.ws) throw new Error(`Not connected (channel: ${channel})`)
     // Setup needs time for discovery/probing; ordinary requests retain their deadline.
     const timeoutMs = channel === RPC_CHANNELS.settings.TEST_LLM_CONNECTION_SETUP
-      ? Math.max(this.requestTimeout, 75_000) : this.requestTimeout
+      ? Math.max(this.requestTimeout, 75_000)
+      : channel === RPC_CHANNELS.pi.START_OAUTH && args[1] === 'chatgpt_device'
+        ? Math.max(this.requestTimeout, 16 * 60_000) : this.requestTimeout
     return this.exchange.request(channel, args, { timeoutMs, write: (wire, envelope) => {
       const wireBytes = new TextEncoder().encode(wire).length
       if (wireBytes > MAX_MESSAGE_PAYLOAD_BYTES) throw new Error(

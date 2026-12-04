@@ -15,7 +15,7 @@
 
 import { existsSync, readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
-import matter from 'gray-matter';
+import { parseFrontmatter } from '@earendil-works/pi-coding-agent';
 import { isPluginResourceSlug, pluginResourcePath } from './paths.ts';
 import { getWorkspacePluginsPath } from '../workspaces/storage.ts';
 import { isPathWithin } from '../utils/paths.ts';
@@ -100,18 +100,17 @@ function readManifest(
  */
 function parseSkillFrontmatter(
   skillDir: string,
-): { name: string; description: string } | null {
+): { name: string; description: string; disableModelInvocation?: boolean } | null {
   const skillFile = join(skillDir, 'SKILL.md');
   if (!existsSync(skillFile)) return null;
 
   try {
-    const parsed = matter(readFileSync(skillFile, 'utf-8'));
-    const name = parsed.data.name;
-    const description = parsed.data.description;
+    const { frontmatter } = parseFrontmatter(readFileSync(skillFile, 'utf-8'));
+    const { name, description } = frontmatter;
     if (typeof name !== 'string' || !name || typeof description !== 'string' || !description) {
       return null;
     }
-    return { name, description };
+    return { name, description, ...(frontmatter['disable-model-invocation'] === true ? { disableModelInvocation: true } : {}) };
   } catch {
     return null;
   }
@@ -183,8 +182,7 @@ export function readPluginSkills(
 
     skills.push({
       slug: entry.name,
-      name: frontmatter.name,
-      description: frontmatter.description,
+      ...frontmatter,
       path: entryPath,
     });
   }

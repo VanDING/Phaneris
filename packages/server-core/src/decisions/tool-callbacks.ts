@@ -42,6 +42,7 @@ export interface DecisionToolCallbacksDeps {
   recorder?: DecisionRecorder
   /** How long one resolution (settings + key) is reused across calls. */
   resolutionTtlMs?: number
+  readImage?: (id: string, revision?: string) => Promise<NonNullable<DecisionRequest['images']>[number]>
   /** Injectable clock for tests. */
   now?: () => number
 }
@@ -105,6 +106,10 @@ export function buildDecisionToolCallbacks(deps: DecisionToolCallbacksDeps): Dec
       }
       const startedAt = performance.now()
       try {
+        if (request.imageArtifactId) {
+          if (!deps.readImage) throw new Error('Session image Artifacts are unavailable in this context')
+          decisionRequest.images = [await deps.readImage(request.imageArtifactId, request.imageRevision)]
+        }
         const response = await client.decide(decisionRequest)
         const result = { ...response, decisionPointId: trace.decisionPointId, attemptId }
         const record = buildDecisionRecord({

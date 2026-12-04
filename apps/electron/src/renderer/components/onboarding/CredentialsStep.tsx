@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useState } from "react"
+import { isWebUI } from '@/lib/platform'
 import { useTranslation } from "react-i18next"
 import { Check, ExternalLink } from "lucide-react"
 import type { ApiSetupMethod } from "./APISetupStep"
@@ -107,7 +108,7 @@ export function CredentialsStep({
   }
 
   // --- ChatGPT OAuth flow (native browser OAuth) ---
-  if (isChatGptOAuth) {
+  if (isChatGptOAuth && !isWebUI) {
     return (
       <StepFormLayout
         title={t("onboarding.credentials.connectChatGPT")}
@@ -147,10 +148,10 @@ export function CredentialsStep({
   }
 
   // --- Generic Pi OAuth flow (xAI, OpenRouter, Kimi, Radius) ---
-  if (isSimpleOAuth) {
+  if (isSimpleOAuth || isChatGptOAuth) {
     return (
       <StepFormLayout
-        title={t("onboarding.credentials.connectOAuth")}
+        title={isChatGptOAuth ? t("onboarding.credentials.connectChatGPT") : t("onboarding.credentials.connectOAuth")}
         description={t("onboarding.credentials.connectOAuthDesc")}
         actions={
           <>
@@ -169,10 +170,12 @@ export function CredentialsStep({
       >
         <div className="space-y-4">
           <div className="rounded-xl bg-foreground-2 p-4 text-body text-muted-foreground">
-            <p>{t("onboarding.credentials.connectOAuthInstructions")}</p>
+            <p>{isChatGptOAuth ? t("onboarding.credentials.deviceCodeInstructions") : t("onboarding.credentials.connectOAuthInstructions")}</p>
             {copilotDeviceCode?.userCode && (
               <div className="mt-3 p-3 bg-background rounded-lg border border-border text-center">
-                <p className="text-meta text-muted-foreground mb-2">{t("onboarding.credentials.enterCodeOnGitHub")}</p>
+                <a href={copilotDeviceCode.verificationUri} target="_blank" rel="noreferrer" className="block text-body text-primary underline mb-2">
+                  {copilotDeviceCode.verificationUri}
+                </a>
                 <code className="text-title font-mono font-bold tracking-widest">{copilotDeviceCode.userCode}</code>
               </div>
             )}

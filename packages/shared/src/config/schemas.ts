@@ -241,6 +241,7 @@ export const FolderSourceConfigSchema = z.object({
  * Schema for skill metadata (SKILL.md frontmatter)
  */
 export const SkillMetadataSchema = z.object({
+  'disable-model-invocation': z.boolean().optional(),
   name: z.string().min(1, "Add a 'name' field with a human-readable title (e.g., 'Git Commit Helper')"),
   description: z.string().min(1, "Add a 'description' field explaining what this skill does and when to use it (1-2 sentences)"),
   globs: z.array(z.string()).optional(),

@@ -8,7 +8,7 @@ import { proxyToolName } from '../mcp/proxy-tool-name.ts';
 function sourcePolicy(root: string, tool: PiProxyToolDefinition) {
   const namespace = tool.namespace?.name;
   if (!namespace?.startsWith('mcp__')) return { readOnly: false, httpGet: false };
-  const slug = namespace.slice('mcp__'.length);
+  const slug = tool.sourceSlug ?? namespace.slice('mcp__'.length);
   const source = loadSource(root, slug);
   if (!source || !isSourceUsable(source)) return { readOnly: false, httpGet: false };
   if (source.config.type === 'api') {
@@ -19,7 +19,8 @@ function sourcePolicy(root: string, tool: PiProxyToolDefinition) {
   }
   const policy = loadSourcePermissionsConfig(root, slug);
   const originalName = tool.sourceToolName;
-  return { httpGet: false, readOnly: !!originalName && tool.name === proxyToolName(slug, originalName)
+  return { httpGet: false, readOnly: !!originalName && (tool.name === proxyToolName(slug, originalName)
+    || (tool.sourceSlug === slug && tool.name === proxyToolName(slug, originalName, true)))
     && !!policy?.allowedMcpPatterns.some(pattern => validateRegex(pattern)?.test(originalName)) };
 }
 

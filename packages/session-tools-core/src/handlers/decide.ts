@@ -42,6 +42,8 @@ const PREVIEW_CHARS = 80;
 export type DecideItem = string | Record<string, unknown>;
 
 export interface DecideArgs {
+  imageArtifactId?: string;
+  imageRevision?: string;
   state?: DecisionToolState;
   items?: DecideItem[];
   questions: Record<string, DecisionToolQuestion>;
@@ -161,6 +163,10 @@ export async function handleDecide(ctx: SessionToolContext, args: DecideArgs): P
   if (hasState && hasItems) return errorResponse('Provide either state (one item) or items (batch), not both.');
   if (!hasState && !hasItems) return errorResponse('Provide state (one item) or items (batch).');
 
+  if (args.imageRevision && !args.imageArtifactId) return errorResponse('imageRevision requires an imageArtifactId.');
+  if (args.imageArtifactId && (hasItems || typeof args.state !== 'object' || Array.isArray(args.state))) {
+    return errorResponse('Image classification requires a single object state.');
+  }
   const deadlineMs = typeof args.deadlineMs === 'number' && Number.isFinite(args.deadlineMs) ? args.deadlineMs : DECIDE_DEFAULT_DEADLINE_MS;
   const decide = ctx.decide;
 
@@ -232,7 +238,8 @@ export async function handleDecide(ctx: SessionToolContext, args: DecideArgs): P
 
   let result: DecisionToolResult;
   try {
-    result = await decide.decide({ state: args.state as DecisionToolState, questions: args.questions, deadlineMs });
+    result = await decide.decide({ state: args.state as DecisionToolState, questions: args.questions, deadlineMs,
+      ...(args.imageArtifactId ? { imageArtifactId: args.imageArtifactId, imageRevision: args.imageRevision } : {}) });
   } catch (error) {
     return errorResponse(formatDecisionError({ kind: 'unavailable', message: error instanceof Error ? error.message : String(error) }));
   }

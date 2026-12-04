@@ -205,6 +205,7 @@ import { tryRenderOfficeArtifactPreview, sessionArtifactContext } from '../servi
 import {
   generateImage,
   resolveConfiguredImageGeneration,
+  readArtifactImage,
   type GeneratedImageFormat,
 } from '../services/image-generation'
 
@@ -7146,6 +7147,10 @@ initialSources: {
           if (input.outputFormat && extensionFormat && input.outputFormat !== extensionFormat) {
             throw new Error(`outputFormat ${input.outputFormat} does not match outputPath extension ${requestedPathExtension}.`)
           }
+          if (input.referenceRevision && !input.referenceArtifactId) throw new Error('referenceRevision requires a referenceArtifactId.')
+          const reference = input.referenceArtifactId
+            ? await readArtifactImage(sessionArtifactScope(), managed.id, input.referenceArtifactId, input.referenceRevision) : undefined
+          const referenceIdentity: Record<string, string> = reference ? { referenceArtifactId: input.referenceArtifactId!, referenceRevision: reference.revision } : {}
           const outputFormat = input.outputFormat ?? extensionFormat ?? 'png'
           const request = {
             prompt: input.prompt,
@@ -7159,8 +7164,8 @@ initialSources: {
           const provider = selected.connection.providerType === 'pi_compat' ? 'openai-compatible' as const : selected.connection.piAuthProvider as 'openai' | 'openrouter'
           const generated = await auxiliaryModelEffect(this.durableRuntime, {
             workspaceRoot: managed.workspace.rootPath, sessionId: managed.id, purpose: 'image_generation', provider,
-            model: selected.model, request, signal: controller.signal,
-          }, () => generateImage({ provider, apiKey: selected.apiKey, baseUrl: selected.connection.baseUrl, maxRetries: 0, signal: controller.signal }, request), () => {
+            model: selected.model, request: { ...request, ...referenceIdentity }, signal: controller.signal,
+          }, () => generateImage({ provider, apiKey: selected.apiKey, baseUrl: selected.connection.baseUrl, maxRetries: 0, signal: controller.signal }, { ...request, referenceImage: reference?.content }), () => {
             if (this.sessions.get(managed.id) !== managed || this.shuttingDown) return
             this.applyDurableUsageProjection(managed); this.persistSession(managed)
             if (managed.tokenUsage) this.sendEvent({ type: 'usage_update', sessionId: managed.id, tokenUsage: managed.tokenUsage }, managed.workspace.id)
@@ -7190,6 +7195,7 @@ initialSources: {
               model: generated.model,
               prompt: input.prompt.trim(),
               parameters: {
+                ...referenceIdentity,
                 size: input.size ?? 'auto',
                 ...(input.aspectRatio ? { aspectRatio: input.aspectRatio } : {}),
                 quality: input.quality ?? 'auto',
@@ -7303,6 +7309,7 @@ initialSources: {
         // a clear "not enabled" answer instead of a stale client.
         decide: buildDecisionToolCallbacks({
           sessionId: managed.id,
+          readImage: async (artifactId, revision) => ({ artifactId, ...await readArtifactImage(sessionArtifactScope(), managed.id, artifactId, revision) }),
           source: () => ({ runOperationId: managed.runtime.activeDurableRunOperationId }),
           log: (message: string) => sessionLog.info(message),
         }),

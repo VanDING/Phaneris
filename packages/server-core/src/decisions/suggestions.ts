@@ -77,7 +77,7 @@ export function collectSuggestionCandidates(input: {
       description: source.config.tagline || extractTagline(source.guide) || source.config.provider,
       path: source.folderPath,
     }))
-  const skills = input.skills.map((skill): SuggestionCandidate => ({
+  const skills = input.skills.filter(skill => !skill.metadata.disableModelInvocation).map((skill): SuggestionCandidate => ({
     kind: 'skill',
     slug: skill.slug,
     name: skill.metadata.name,

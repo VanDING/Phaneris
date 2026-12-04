@@ -1,10 +1,9 @@
 /**
  * Decision layer — types.
  *
- * A "decision" is one call to a System One decision model (Jev by TypeSafe AI,
- * or any server speaking the same wire format: TypeSafe, OpenRouter, Vercel AI
- * Gateway, self-hosted clones). The model reads a `state` and answers typed
- * `questions` with probabilities. It never produces text.
+ * A decision asks a classifier typed questions about a state and returns probabilities.
+ * Pi supplies the native provider transports. Compatible System One endpoints can also
+ * serve richer Jev question shapes such as scoring and batch classification.
  *
  * Invariants (also summarised in packages/shared/CLAUDE.md → "Decision layer"):
  * 1. A decision never grants authority. No code path may turn a permission
@@ -16,7 +15,7 @@
  *    recorded on every call.
  * 5. Every call writes a decision record (see records.ts).
  *
- * Wire format (verified against docs.typesafe.ai on 2026-09-25):
+ * Compatible System One wire format (verified against docs.typesafe.ai on 2026-09-25):
  *   POST {baseUrl}/v1/systemone
  *   { model, state, questions: { key: { type, instructions, criteria? } } }
  *   → { model, answers: { key: {...} }, usage: { input_tokens, output_tokens } }
@@ -27,11 +26,11 @@
 // ============================================================
 
 /**
- * Where the decision model is hosted. The wire format is identical everywhere.
+ * Provider of the selected classifier.
  * `laya` is the open-source (Apache 2.0) Jev-compatible model served locally by
  * `laya-serve`; `custom` is any other Jev-compatible endpoint.
  */
-export type DecisionProviderId = 'typesafe' | 'openrouter' | 'vercel-ai-gateway' | 'opencode-go' | 'opencode' | 'baseten' | 'laya' | 'custom';
+export type DecisionProviderId = 'typesafe' | 'openrouter' | 'vercel-ai-gateway' | 'opencode-go' | 'opencode' | 'baseten' | 'openai' | 'github-copilot' | 'cloudflare-workers-ai' | 'laya' | 'custom';
 
 export const DECISION_PROVIDER_IDS: readonly DecisionProviderId[] = [
   'typesafe',
@@ -40,6 +39,9 @@ export const DECISION_PROVIDER_IDS: readonly DecisionProviderId[] = [
   'opencode-go',
   'opencode',
   'baseten',
+  'openai',
+  'github-copilot',
+  'cloudflare-workers-ai',
   'laya',
   'custom',
 ] as const;
@@ -82,10 +84,12 @@ export interface NoulQuestion {
 export type DecisionQuestion = ChoiceQuestion | ScoreQuestion | NoulQuestion;
 export type DecisionQuestionType = DecisionQuestion['type'];
 
-/** Text, a JSON object, or an array of text values. Images/audio are not supported. */
+/** Text, a JSON object, or batch input. Image-capable classifiers accept a separate pinned image. */
 export type DecisionState = string | Record<string, unknown> | unknown[];
 
 export interface DecisionRequest {
+  /** Session-resolved immutable inputs. Only identities are included in the durable request fingerprint. */
+  images?: Array<{ artifactId: string; revision: string; content: import('@earendil-works/pi-ai').ImageContent }>;
   /** Internal observation identity; never sent in the provider body. */
   observation?: import('./session.ts').DecisionObservationIdentity;
   state: DecisionState;

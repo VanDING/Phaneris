@@ -202,19 +202,18 @@ try {
       assert.equal(sanitizedEcho.content, 'fixture result')
 
       // A dotted TOOL name: `foo.bar` → `foo_bar`, dispatched to the untouched original.
-      const warnings: string[] = []
-      const warn = console.warn
-      console.warn = (...args: unknown[]) => { warnings.push(args.map(String).join(' ')); warn(...args) }
-      try { await pool.ensureConnected('dotted', dotted()) } finally { console.warn = warn }
+      await pool.ensureConnected('dotted', dotted())
       assert.deepEqual(pool.getTools('dotted').map(tool => tool.name), ['foo.bar', 'foo_bar'])
       const dottedServedNames = pool.getTools('dotted').map(tool => tool.name)
       const dottedProxy = proxyToolName('dotted', 'foo.bar')
       assert.equal(dottedProxy, 'mcp__dotted__foo_bar', 'a dot in a tool name must become _')
       const dottedDefs = pool.getProxyToolDefs(['dotted'])
-      assert.deepEqual(dottedDefs.map(candidate => candidate.name), [dottedProxy], 'the colliding twin must not emit a second def')
+      assert.equal(dottedDefs.length, 2, 'both original operations must be callable')
+      assert.equal(new Set(dottedDefs.map(def => def.modelName)).size, 2, 'distinct model identities')
+      const twin = dottedDefs.find(def => def.sourceToolName === 'foo_bar')!
+      assert.deepEqual(JSON.parse((await pool.callTool(twin.name, {})).content), { invoked: 'foo_bar', arguments: {} })
       assert.equal(dottedDefs[0]!.description, 'Echo the arguments for a dotted tool name', 'description passthrough')
       assert.deepEqual(dottedDefs[0]!.inputSchema, { type: 'object', properties: { message: { type: 'string', description: 'Text to echo' } }, required: ['message'] }, '$schema is stripped, the rest passes through')
-      assert(warnings.some(line => line.includes('Proxy name collision on mcp__dotted__foo_bar')), `a skipped duplicate must warn: ${JSON.stringify(warnings)}`)
       const dottedEcho = await pool.callTool(dottedProxy, { message: 'dotted-round-trip' })
       assert.equal(dottedEcho.isError, false)
       assert.deepEqual(JSON.parse(dottedEcho.content), { invoked: 'foo.bar', arguments: { message: 'dotted-round-trip' } }, 'dispatch must reach the untouched original name')
@@ -247,7 +246,7 @@ try {
         proxyToolDefs: { committed: def, dotted: dottedDefs[0] },
         modelSurface,
         echoPayloads: { committed: echo, sanitizedSlug: sanitizedEcho, dotted: JSON.parse(dottedEcho.content) },
-        collisionWarning: warnings.filter(line => line.includes('Proxy name collision')),
+        collisionNames: dottedDefs.map(def => ({ original: def.sourceToolName, host: def.name, model: def.modelName })),
         pidExitStatus: exits,
         disconnectedProxyToolError: orphaned.content,
       })

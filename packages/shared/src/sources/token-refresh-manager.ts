@@ -112,7 +112,7 @@ export class TokenRefreshManager {
    * @param source - The source to refresh
    * @returns Result with success status, token, or error reason
    */
-  async ensureFreshToken(source: LoadedSource): Promise<TokenRefreshResult> {
+  async ensureFreshToken(source: LoadedSource, rejectedToken?: string): Promise<TokenRefreshResult> {
     const slug = source.config.slug;
 
     // Check rate limiting
@@ -128,6 +128,13 @@ export class TokenRefreshManager {
     // Load credential and check if refresh needed
     const cred = await this.credManager.load(source);
 
+    // A parallel request may already have replaced the rejected credential.
+    const rejected = rejectedToken !== undefined && cred?.value === rejectedToken;
+    if (rejected && !cred?.refreshToken && !hasRenewEndpoint(source)) {
+      this.credManager.markSourceNeedsReauth(source, 'Access token rejected');
+      return { success: false, reason: 'Access token rejected; reconnect this source' };
+    }
+
     // Non-refreshable tokens (e.g. Slack) — return as-is.
     // Renew-endpoint sources are refreshable even without a separate refreshToken.
     if (cred && !cred.refreshToken && !hasRenewEndpoint(source)) {
@@ -137,7 +144,7 @@ export class TokenRefreshManager {
     // If credential exists, has a known expiry, and isn't near expiry, return it as-is.
     // Missing expiresAt means we can't determine lifetime — fall through to refresh
     // so the new credential gets a proper expiresAt (matching needsRefresh() logic).
-    if (cred && cred.expiresAt && !this.credManager.isExpired(cred) && !this.credManager.needsRefresh(cred)) {
+    if (!rejected && cred && cred.expiresAt && !this.credManager.isExpired(cred) && !this.credManager.needsRefresh(cred)) {
       return {
         success: true,
         token: cred.value,

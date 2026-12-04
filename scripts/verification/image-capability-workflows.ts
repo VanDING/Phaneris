@@ -49,6 +49,22 @@ try {
     corrupt = true; await assert.rejects(generation.generateImage(config, { prompt: 'Fixture image' }), /format|payload/); corrupt = false
     return { provider: result.provider, model: result.model, requests, costStatus: result.costStatus }
   })
+  await check('A reference image uses the owned immutable revision and a single native request', async () => {
+    const { createArtifactDraft } = await import('../../packages/shared/src/artifacts')
+    const scope = { workspaceRootPath: workspaceRoot, workspaceId: workspace.id, contentRootPath: workspaceRoot, allowedRoots: [workspaceRoot] }
+    const draft = createArtifactDraft(scope, { sessionId: 'reference', kind: 'image', sourcePath: 'original.png', initialBase64: image.toString('base64') })
+    const id = draft.artifact.id
+    const ref = await generation.readArtifactImage(scope, 'reference', id, draft.artifact.draftRevision!)
+    const before = requests
+    await assert.rejects(generation.readArtifactImage(scope, 'other-session', id))
+    await assert.rejects(generation.generateImage({ provider: 'openai', apiKey: 'fixture', baseUrl: api.url.href }, { prompt: 'Fixture image', referenceImage: ref.content }), /OpenRouter/)
+    assert.equal(requests, before)
+    await generation.generateImage({ provider: 'openrouter', apiKey: 'fixture', baseUrl: api.url.href }, { prompt: 'Fixture image', referenceImage: ref.content })
+    assert.equal(requests, before + 1)
+    assert.equal(wireBodies.at(-1)!.messages[0].content[1].image_url.url, 'data:image/png;base64,' + image.toString('base64'))
+    assert(readFileSync(draft.activePath!).equals(image))
+    return { revision: ref.revision, requests: requests - before }
+  })
   await check('OpenRouter explicitly billed zero is recorded even without token counts', async () => {
     reportedCost = 0
     try {

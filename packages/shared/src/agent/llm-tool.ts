@@ -14,6 +14,7 @@
  * All calls are delegated to the agent backend's queryLlm() implementation.
  */
 
+import { CallLlmSchema } from '@phaneris/session-tools-core';
 import { defineTool } from './tool-definition.ts';
 import { z } from 'zod';
 
@@ -237,7 +238,7 @@ export async function buildCallLlmRequest(
 
   if (schema) {
     const schemaJson = JSON.stringify(schema, null, 2);
-    systemPrompt += `${systemPrompt ? '\n\n' : ''}You MUST respond with valid JSON matching this schema:\n${schemaJson}\n\nRespond with ONLY the JSON object, no other text or markdown formatting.`;
+    systemPrompt += `${systemPrompt ? '\n\n' : ''}You MUST respond with valid JSON matching this schema:\n${schemaJson}\n\nReturn only the JSON value with no surrounding text or Markdown formatting.`;
   }
 
   return {
@@ -534,12 +535,6 @@ const AttachmentSchema = z.union([
   }).describe('File path with optional line range for large files'),
 ]);
 
-const OutputSchemaParam = z.object({
-  type: z.literal('object'),
-  properties: z.record(z.string(), z.unknown()),
-  required: z.array(z.string()).optional(),
-}).describe('JSON Schema for structured output');
-
 // ============================================================================
 // MAIN TOOL FACTORY
 // ============================================================================
@@ -593,8 +588,7 @@ For large files (>2000 lines), use {path, startLine, endLine} to select a portio
       outputFormat: z.enum(['summary', 'classification', 'extraction', 'analysis', 'comparison', 'validation']).optional()
         .describe('Predefined output format'),
 
-      outputSchema: OutputSchemaParam.optional()
-        .describe('Requested JSON Schema; validate the response because enforcement depends on the backend.'),
+      outputSchema: CallLlmSchema.shape.outputSchema,
     },
     async (args: Record<string, unknown>) => {
       // ========================================

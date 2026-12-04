@@ -9,6 +9,8 @@
  * Skill metadata from SKILL.md YAML frontmatter
  */
 export interface SkillMetadata {
+  /** Pi Skills frontmatter: expose this skill only on explicit user selection. */
+  disableModelInvocation?: boolean;
   /** Display name for the skill */
   name: string;
   /** Brief description shown in skill list */

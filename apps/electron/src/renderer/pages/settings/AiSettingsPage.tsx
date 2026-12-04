@@ -768,7 +768,7 @@ export default function AiSettingsPage() {
   const decisionKeySourceOptions = useMemo(() => {
     if (!decisionStatus) return []
     return [
-      ...decisionStatus.presets.map(p => ({
+      ...decisionStatus.presets.filter(p => p.id !== 'github-copilot').map(p => ({
         value: `provider:${p.id}`,
         label: p.label,
         description: p.local
@@ -997,12 +997,12 @@ export default function AiSettingsPage() {
                       options={decisionKeySourceOptions}
                       menuWidth={340}
                     />
-                    {decisionUsesLocalProvider && (
+                    {(decisionUsesLocalProvider || decisionPreset?.id === 'cloudflare-workers-ai') && (
                       <SettingsInput
                         inCard
                         type="url"
                         label={t("settings.ai.decisions.baseUrl")}
-                        description={decisionUsesCustomProvider ? t("settings.ai.decisions.baseUrlDesc") : t("settings.ai.decisions.baseUrlLocalDesc")}
+                        description={decisionPreset?.id === 'cloudflare-workers-ai' ? decisionPreset.baseUrl : decisionUsesCustomProvider ? t("settings.ai.decisions.baseUrlDesc") : t("settings.ai.decisions.baseUrlLocalDesc")}
                         value={decisionBaseUrlDraft}
                         disabled={savingDecisions}
                         onChange={setDecisionBaseUrlDraft}

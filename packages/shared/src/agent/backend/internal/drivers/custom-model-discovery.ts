@@ -149,10 +149,13 @@ export function parseDiscoveredModels(
 
     const known = findKnownModel(id, knownModels);
     const topProvider = asObject(row.top_provider);
+    const capabilities = asObject(row.capabilities);
+    const limits = asObject(capabilities?.limits);
+    const supports = asObject(capabilities?.supports);
     const nameValue = row.display_name ?? row.displayName ?? row.name;
     const name = typeof nameValue === 'string' && nameValue.trim() ? nameValue.trim() : known?.name ?? id;
     const reportedLevels = extractThinkingLevels(row);
-    const reportedReasoning = rowSupportsReasoning(row);
+    const reportedReasoning = rowSupportsReasoning(row) ?? (typeof supports?.reasoning === 'boolean' ? supports.reasoning : undefined);
     const supportsThinking = reportedReasoning ?? known?.supportsThinking ?? false;
     const supportedThinkingLevels = reportedLevels
       ?? known?.supportedThinkingLevels
@@ -170,10 +173,13 @@ export function parseDiscoveredModels(
         row.contextWindow,
         row.context_length,
         topProvider?.context_length,
+        limits?.max_context_window_tokens,
+        limits?.max_prompt_tokens,
         known?.contextWindow,
       ) ?? 131_072,
       maxTokens: positiveNumber(
         row.max_output_tokens,
+        limits?.max_output_tokens,
         row.maxOutputTokens,
         row.max_completion_tokens,
         row.max_tokens,
@@ -183,7 +189,7 @@ export function parseDiscoveredModels(
       supportsThinking,
       supportedThinkingLevels,
       ...(known?.thinkingLevelMap ? { thinkingLevelMap: known.thinkingLevelMap } : {}),
-      supportsImages: rowSupportsImages(row) ?? known?.supportsImages ?? false,
+      supportsImages: rowSupportsImages(row) ?? (typeof supports?.vision === 'boolean' ? supports.vision : known?.supportsImages) ?? false,
     });
   }
   return models;

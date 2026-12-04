@@ -665,6 +665,8 @@ export interface ArtifactToolResult {
 export const OPENROUTER_IMAGE_RESOLUTIONS = ['512', '768', '1K', '1.5K', '2K', '4K'] as const;
 
 export interface ImageGenerateInput {
+  referenceArtifactId?: string;
+  referenceRevision?: string;
   aspectRatio?: string;
   prompt: string;
   outputPath?: string;
@@ -857,6 +859,8 @@ export interface DecisionToolQuestion {
 export type DecisionToolState = string | Record<string, unknown> | unknown[];
 
 export interface DecisionToolRequest {
+  imageArtifactId?: string;
+  imageRevision?: string;
   state: DecisionToolState;
   questions: Record<string, DecisionToolQuestion>;
   /** Wall-clock budget for the call, in ms. */

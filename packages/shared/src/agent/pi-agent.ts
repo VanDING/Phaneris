@@ -2024,7 +2024,7 @@ export class PiAgent extends BaseAgent {
 
     // MCP source tools — route through centralized pool
     if (this.mcpPool?.isProxyTool(toolName)) {
-      const slug = this.mcpPool.getProxyToolDefs().find(tool => tool.name === toolName)?.namespace?.name.replace(/^mcp__/, '');
+      const slug = this.mcpPool.getProxyToolDefs().find(tool => tool.name === toolName)?.sourceSlug;
       const version = slug && residentSourceToolAllowed(this.config.workspace.rootPath, this.mcpPool.getProxyToolDefs(), toolName, args)
         ? knowledgeSourceVersion(this.config.workspace.rootPath, slug) : undefined;
       const result = await this.mcpPool.callTool(toolName, args, { durableTool, intent, signal });
@@ -2032,7 +2032,8 @@ export class PiAgent extends BaseAgent {
       if (knowledgeSourceVersion(this.config.workspace.rootPath, slug) !== version || !this.residentToolAllowed(toolName, args)) throw new Error('Knowledge source access changed during this read; refresh the original source');
       const content = JSON.stringify({ reference: knowledgeReadReference({ sourceSlug: slug, sourceVersion: version,
         content: result.content, title: toolName }), content: result.content });
-      return { ...result, content, contentBlocks: [{ type: 'text', text: content }, ...result.contentBlocks?.filter(block => block.type !== 'text') ?? []] };
+      return { ...result, content, modelContent: [{ type: 'text', text: content }, ...result.modelContent?.filter(block => block.type !== 'text') ?? []],
+        contentBlocks: [{ type: 'text', text: content }, ...result.contentBlocks?.filter(block => block.type !== 'text') ?? []] };
     }
 
     // Unknown tool
