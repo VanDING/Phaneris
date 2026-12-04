@@ -82,7 +82,7 @@
     "react-i18next": "17.1.13",
     "react-pdf": "^11.0.0",
     "remark": "^15.0.1",
-    "sharp": "0.35.5",
+    "sharp": "0.35.6",
     "shiki": "^4.6.0",
     "strip-markdown": "^6.0.0",
     "tailwind-merge": "^3.7.0",
@@ -97,6 +97,6 @@
     "@types/ws": "^8.18.2",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "jotai-babel": "^0.3.0",
-    "electron": "^45.2.3"
+    "electron": "^45.6.1"
   }
 }

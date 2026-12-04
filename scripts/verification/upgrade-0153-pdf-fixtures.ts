@@ -7,7 +7,7 @@
  *   bun run scripts/verification/upgrade-0153-pdf-fixtures.ts [--out=<dir>]
  *
  * Everything is produced by one PEP 723 script executed through the isolated
- * uv (`uv run --offline --python 3.12.16 --quiet -`), so the fixtures are
+ * uv (`uv run --offline --python 3.13.18 --quiet -`), so the fixtures are
  * byte-reproducible and need no network:
  *
  *   normal.pdf     3 pages of selectable Helvetica text, one unique marker per
@@ -55,7 +55,7 @@ function resolveUv(): string {
 const builder = String.raw`
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["pypdf==6.21.4"]
+# dependencies = ["pypdf==7.2.0"]
 # ///
 """Build the upgrade-0153 PDF acceptance fixtures (see the .ts header)."""
 
@@ -271,7 +271,7 @@ print(json.dumps(report, sort_keys=True))
 `
 
 const uv = resolveUv()
-const uvArgs = ['run', '--offline', '--python', '3.12.16', '--quiet', '-']
+const uvArgs = ['run', '--offline', '--python', '3.13.18', '--quiet', '-']
 const stdout = execFileSync(uv, uvArgs, {
   input: builder,
   encoding: 'utf8',
@@ -298,7 +298,7 @@ const manifest = {
   generatorCommand: `bun run scripts/verification/upgrade-0153-pdf-fixtures.ts --out=${out}`,
   fixturesDir: out,
   python: {
-    runtime: `uv run --offline --python 3.12.16 --quiet -`,
+    runtime: `uv run --offline --python 3.13.18 --quiet -`,
     uv,
     pypdf: builderReport.pypdf,
     python: builderReport.python,

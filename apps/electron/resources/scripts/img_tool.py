@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["Pillow==13.0.0", "pillow-heif==1.8.1", "click==8.5.1"]
+# dependencies = ["Pillow==13.0.0", "pillow-heif==1.9.0", "click==8.5.1"]
 # ///
 """Image processing tool.
 
