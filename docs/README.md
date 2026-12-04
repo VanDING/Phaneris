@@ -69,6 +69,7 @@ Historical upstream integration (October 2026): [0.15.0 / 0.15.1 non-UI implemen
 | --- | --- | --- |
 | [Dependency relationship analysis](dependencies/dependency-graph-2026-10-06.md) | Historical measurements; cleanup continued through governance | Workspace/subpath declarations, borrowed dependencies and lock ownership have been adjudicated. Current results are in the [governance ledger](process/governance-completion-2026-10-11.md). |
 | [Full dependency audit](dependencies/dependency-audit-2026-10-03.md) | Dated audit (2026-10-03) | Per-item version and security assessment across 186 direct controls, with evidence CSVs. |
+| [全项目依赖升级计划](dependencies/upgrade-plan-2026-12-04.md) | 2026-12-04 评估 | 最新稳定目标、兼容例外及分批验收。 |
 | [September 2026 dependency upgrade](dependencies/dependency-upgrade-2026-09.md) | Point-in-time record | Direct-package versions, Python pins, and the exceptions kept. |
 | [October 2026 dependency upgrade](dependencies/dependency-upgrade-2026-10-03.md) | Implemented (batches A–F), point-in-time record | Upgrade execution and artifact limits. Historical pending dependency/renderer suggestions do not override current source, budgets or ownership decisions. |
 

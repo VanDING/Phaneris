@@ -89,7 +89,7 @@
     "temporal-polyfill": "^1.0.8",
     "undici": "^8.12.4",
     "unist-util-visit": "^5.2.0",
-    "ws": "^8.22.1",
+    "ws": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

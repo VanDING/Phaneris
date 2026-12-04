@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { verificationWorkflow } from './verification-artifacts'
-import { analyzePluginInstall, installPlugin, loadPlugin, buildPluginRoster, formatPluginContextBlock, summarizePluginForRenderer, expandPluginPlaceholders, PLUGIN_MANIFEST_SCHEMA, PLUGIN_EXTENSION_SOURCES_FILE } from '../../packages/shared/src/plugins'
+import { extractPluginArchive, analyzePluginInstall, installPlugin, loadPlugin, buildPluginRoster, formatPluginContextBlock, summarizePluginForRenderer, expandPluginPlaceholders, PLUGIN_MANIFEST_SCHEMA, PLUGIN_EXTENSION_SOURCES_FILE } from '../../packages/shared/src/plugins'
 import { loadSkill } from '../../packages/shared/src/skills/storage'
 
 await verificationWorkflow('plugin-consistency', async run => {
@@ -19,6 +20,34 @@ await verificationWorkflow('plugin-consistency', async run => {
   async function scene(id: string, fn: () => unknown | Promise<unknown>) {
     try { await fn(); results.push({ id, pass: true }) } catch (error) { results.push({ id, pass: false, error: String(error) }) }
   }
+
+  await scene('real-plugin-archives-install-and-clean-up', async () => {
+    const { ws, pkg } = fixture('archives')
+    const makeArchive = (name: string, from: string, entries: string[]) => {
+      const archive = join(run.directory, name)
+      const mode = name.endsWith('.gz') ? '-czf' : '-cf'
+      execFileSync('tar', [mode, archive, '-C', from, ...entries], { stdio: 'pipe' })
+      return archive
+    }
+    const archive = makeArchive('plugin.tar.gz', dirname(pkg), [basename(pkg)])
+    const extracted = await extractPluginArchive(archive, 'local archive')
+    try {
+      assert.equal(extracted.origin, 'local archive')
+      assert.deepEqual(JSON.parse(readFileSync(join(extracted.root, 'plugin.json'), 'utf8')), {
+        $schema: PLUGIN_MANIFEST_SCHEMA, name: 'demo',
+      })
+      assert.equal(readFileSync(join(extracted.root, 'skills/example/SKILL.md'), 'utf8'), body('Native'))
+      installPlugin(ws, analyzePluginInstall(ws, extracted.root))
+      assert(loadPlugin(ws, 'demo').ok)
+      assert.equal(loadSkill(ws, 'example')?.metadata.name, 'example')
+    } finally {
+      extracted.cleanup()
+    }
+    assert(!existsSync(extracted.tempDir))
+    const missingManifest = makeArchive('missing-manifest.tar', pkg, ['skills'])
+    await assert.rejects(extractPluginArchive(missingManifest, 'incomplete archive'), /does not contain a plugin\.json/)
+  })
+
   await scene('native-roster-same-bytes', () => {
     const { ws, pkg } = fixture('roster'); installPlugin(ws, analyzePluginInstall(ws, pkg))
     write(join(ws, 'plugins/demo/skills/example/SKILL.md'), body('Package changed'))
