@@ -11,7 +11,7 @@ import { McpClientPool } from '../src/mcp/mcp-pool.ts';
 import { createInProcessMcpServer } from '../src/mcp/sdk-mcp-server-factory.ts';
 import type { AgentMcpServerConfig } from '../src/agent/backend/types.ts';
 import type { McpClientConfig, PoolClient } from '../src/mcp/client.ts';
-import type { Tool } from '@modelcontextprotocol/sdk/types.js';
+import type { Tool } from '@modelcontextprotocol/client';
 
 // ============================================================
 // Helpers

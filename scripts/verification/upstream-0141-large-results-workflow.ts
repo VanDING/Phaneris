@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { McpServer } from '@modelcontextprotocol/server'
 const root = resolve(import.meta.dir, '../..'), fixture = mkdtempSync(join(tmpdir(), 'phaneris-0141-large-'))
 process.env.PHANERIS_CONFIG_DIR = fixture; process.env.NODE_ENV = 'test'
 const checks: any[] = [], requests: any[] = []
@@ -79,7 +79,7 @@ try {
   })
   await check('embedded API only receives declared intent; durable identity and cancellation survive', async () => {
     const source = new McpServer({ name: 'intent-contract', version: '1' }), observed: any[] = []
-    source.registerTool('accept', { inputSchema: { _intent: z.string().optional() } }, async (args, extra) => { observed.push({ args, meta: extra._meta }); return { content: [{ type: 'text', text: 'ok' }] } })
+    source.registerTool('accept', { inputSchema: { _intent: z.string().optional() } }, async (args, extra) => { observed.push({ args, meta: extra.mcpReq._meta }); return { content: [{ type: 'text', text: 'ok' }] } })
     source.registerTool('plain', { inputSchema: {} }, async args => { observed.push({ args }); return { content: [{ type: 'text', text: 'ok' }] } })
     const client = new ApiSourcePoolClient(source)
     const identity = { operationId: 'durable-fixture', idempotencyKey: 'idempotent', canonicalArgsHash: 'hash' }

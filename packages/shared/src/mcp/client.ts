@@ -6,7 +6,8 @@ import {
   type McpProtocolMode, type McpTransport, type ServerCapabilities, type Tool,
   type ListResourcesResult, type ListResourceTemplatesResult, type ReadResourceResult,
 } from '@earendil-works/pi-mcp';
-import { GetPromptResultSchema, ListPromptsResultSchema, type GetPromptResult, type ListPromptsResult } from '@modelcontextprotocol/sdk/types.js';
+import { GetPromptResultSchema, ListPromptsResultSchema } from '@modelcontextprotocol/core';
+import type { GetPromptResult, ListPromptsResult } from '@modelcontextprotocol/client';
 import { PRODUCT_SLUG } from '../identity.generated.ts';
 import type { DurableToolExecutionIdentity } from '../durable-runtime/types.ts';
 import { durableToolMeta } from './durable-tool-meta.ts';

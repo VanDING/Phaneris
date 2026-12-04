@@ -21,19 +21,15 @@
  */
 
 import { createServer, type Server as HttpServer } from 'node:http';
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-  type CallToolResult,
-} from '@modelcontextprotocol/sdk/types.js';
+import { Server, type CallToolResult } from '@modelcontextprotocol/server';
+import { ToolSchema } from '@modelcontextprotocol/core';
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import type { McpClientPool } from './mcp-pool.ts';
 
 export class McpPoolServer {
   private pool: McpClientPool;
   private httpServer: HttpServer | null = null;
-  private requests = new Set<{ server: Server; transport: StreamableHTTPServerTransport }>();
+  private requests = new Set<{ server: Server; transport: NodeStreamableHTTPServerTransport }>();
   private debugFn: ((msg: string) => void) | undefined;
   private _port = 0;
 
@@ -71,9 +67,9 @@ export class McpPoolServer {
         return;
       }
 
-      // SDK 1.32 forbids reusing stateless transports across requests. The
+      // Stateless MCP requests use separate transports. The
       // protocol instance is short-lived; the Source pool remains host-owned.
-      const request = { server: this.createMcpServer(), transport: new StreamableHTTPServerTransport({
+      const request = { server: this.createMcpServer(), transport: new NodeStreamableHTTPServerTransport({
         sessionIdGenerator: undefined, enableJsonResponse: true,
       }) };
       this.requests.add(request);
@@ -125,24 +121,21 @@ export class McpPoolServer {
     );
 
     // List tools — proxy from pool, strip `mcp__` prefix
-    server.setRequestHandler(ListToolsRequestSchema, async () => {
+    server.setRequestHandler('tools/list', async () => {
       const proxyDefs = this.pool.getProxyToolDefs();
       return {
-        tools: proxyDefs.map(def => ({
+        tools: proxyDefs.map(def => ToolSchema.parse({
           name: (def.modelName ?? def.name).replace(/^mcp__/, ''),
           description: def.description,
           ...(def.outputSchema ? { outputSchema: def.outputSchema } : {}),
           ...(def.annotations ? { annotations: def.annotations } : {}),
-          inputSchema: def.inputSchema as {
-            type: 'object';
-            properties?: Record<string, unknown>;
-          },
+          inputSchema: def.inputSchema,
         })),
       };
     });
 
     // Call tool — add `mcp__` prefix back before routing through pool
-    server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    server.setRequestHandler('tools/call', async (request) => {
       const { name, arguments: args } = request.params;
       const requested = `mcp__${name}`;
       const internalName = this.pool.getProxyToolDefs().find(def => def.modelName === requested)?.name ?? requested;

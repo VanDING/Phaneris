@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { resolve, dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { z } from 'zod'
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { McpServer } from '@modelcontextprotocol/server'
 import { createMcpExtension } from '@earendil-works/pi-coding-agent'
 import { verifyStatelessSource } from './fixtures/stateless-mcp-source'
 import { McpClientPool } from '../../packages/shared/src/mcp/mcp-pool'
@@ -17,7 +17,7 @@ let executed = 0
 const source = new McpServer({ name: 'source-fixture', version: '1' })
 source.registerTool('read', { description: 'Read the fixture report', inputSchema: {}, outputSchema: { value: z.number(), citation: z.string() },
   annotations: { readOnlyHint: true, destructiveHint: false } }, async () => {
-  executed++; return { content: [{ type: 'text', text: 'full fixture text' }, { type: 'resource_link', uri: 'https://example.invalid/report', name: 'Report' }],
+  executed++; return { content: [{ type: 'text' as const, text: 'full fixture text' }, { type: 'resource_link' as const, uri: 'https://example.invalid/report', name: 'Report' }],
     structuredContent: { value: 42, citation: 'https://example.invalid/report' } }
 })
 const pool = new McpClientPool(), bridge = new McpPoolServer(pool)

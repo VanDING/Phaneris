@@ -11,8 +11,5 @@
     "./types": "./src/types/index.ts",
     "./utils": "./src/utils/index.ts"
   },
-  "peerDependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2"
-  },
   "devDependencies": {}
 }

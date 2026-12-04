@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { McpServer } from '@modelcontextprotocol/server'
 import { verificationWorkflow } from './verification-artifacts'
 import type { AgentMcpServerConfig } from '../../packages/shared/src/agent/backend/types'
 import type { PageActionRequest, PageActionResult, PageRenderLease } from '@phaneris/core'

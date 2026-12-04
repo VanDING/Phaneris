@@ -139,7 +139,7 @@ import { getPermissionModeDiagnostics, cleanupModeState } from './mode-manager.t
 
 // McpClientPool for source tool proxying (centralized pool from main process)
 import type { McpClientPool, ProxyToolDef } from '../mcp/mcp-pool.ts';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
 
 // Path utilities
 import { join, resolve } from 'path';

@@ -23,10 +23,10 @@ import { ApiSourcePoolClient } from './api-source-pool-client.ts';
 import { proxyToolName } from './proxy-tool-name.ts';
 import type { AgentMcpServerConfig } from '../agent/backend/types.ts';
 import { createMcpToolName, normalizeMcpInputSchema, toMcpModelContent, type CallToolResult, type Tool, type Resource, type ResourceTemplate } from '@earendil-works/pi-mcp';
-import type { Prompt, ContentBlock } from '@modelcontextprotocol/sdk/types.js';
+import type { Prompt, ContentBlock } from '@modelcontextprotocol/client';
 import type { PoolRequestOptions } from './client.ts';
 import type { PiProxyToolDefinition, PiProxyToolResult } from '../agent/backend/pi/protocol.ts';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
 import { isLocalMcpEnabled } from '../workspaces/storage.ts';
 import { guardLargeResult } from '../utils/large-response.ts';
 import {

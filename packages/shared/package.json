@@ -183,7 +183,10 @@
     "electron-log": "^5.4.4"
   },
   "peerDependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/core": "2.4.0",
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
     "zod": "^4.6.7",
     "electron": "^45.2.3"
   },

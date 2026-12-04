@@ -1,10 +1,10 @@
 /**
  * In-process MCP Server 工厂
  *
- * 使用 @modelcontextprotocol/sdk 的 McpServer 高層 API。
+ * 使用 @modelcontextprotocol/server 的 McpServer 高層 API。
  */
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { ZodRawShape } from 'zod/v4';
+import { McpServer } from '@modelcontextprotocol/server';
+import { z, type ZodRawShape } from 'zod/v4';
 
 
 export interface SdkMcpToolEntry {
@@ -33,7 +33,7 @@ export function createInProcessMcpServer(options: {
       tool.name,
       {
         description: tool.description,
-        inputSchema: tool.inputSchema as any,
+        inputSchema: z.object(tool.inputSchema),
         ...(tool.annotations?.readOnlyHint ? { annotations: { readOnlyHint: true } } : {}),
       },
       tool.handler,

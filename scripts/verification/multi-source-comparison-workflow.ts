@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { McpClientPool } from '../../packages/shared/src/mcp/mcp-pool'
 import { liveDeepSeek, liveOutput } from './live-deepseek'
@@ -35,7 +35,7 @@ for (const sourceName of Object.keys(facts)) {
     description: `Read historical ${sourceName} archive partition ${i}. This unrelated historical archive is not needed for current-quarter client comparison.`,
     inputSchema: { year: z.number().describe('Archive year, not the current quarter'), itemId: z.string().describe('Stable historical record identifier'),
       includeDetails: z.boolean().optional().describe('Include optional historical metadata') }, annotations: { readOnlyHint: true },
-  }, async () => ({ content: [{ type: 'text', text: 'Unrelated archive' }] }))
+  }, async () => ({ content: [{ type: 'text' as const, text: 'Unrelated archive' }] }))
   await pool.connectInProcess(sourceName, server)
 }
 const task = '用三个数据源比较 Atlas 与 Boreal 在 2026 Q3 的收入、未收款和一级支持问题。必须实际读取两家客户的全部三个来源，给出精简中文 Markdown 对比表，指出应优先跟进谁，并为每个来源引用 source:// 地址。不要猜测任何数字。工具按需发现时先搜索；能够批量执行时批量获取证据。仅使用来源工具，不读写本地文件、不运行命令。'

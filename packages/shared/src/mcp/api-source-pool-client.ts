@@ -6,10 +6,8 @@
  * that CraftMcpClient uses for remote MCP sources.
  */
 
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { Tool } from '@modelcontextprotocol/sdk/types.js';
+import { Client, InMemoryTransport, type Tool } from '@modelcontextprotocol/client';
+import type { McpServer } from '@modelcontextprotocol/server';
 import type { PoolCallToolOptions, PoolClient } from './client.ts';
 import { durableToolMeta } from './durable-tool-meta.ts';
 
@@ -51,7 +49,7 @@ export class ApiSourcePoolClient implements PoolClient {
       name,
       arguments: options?.intent && this.intentTools.has(name) ? { ...args, _intent: options.intent } : args,
       ...(options?.durableTool ? { _meta: durableToolMeta(options.durableTool) } : {}),
-    }, undefined, {
+    }, {
       ...(options?.signal ? { signal: options.signal } : {}),
       ...(options?.timeoutMs !== undefined ? { timeout: options.timeoutMs } : {}),
     });

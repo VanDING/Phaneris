@@ -9,8 +9,8 @@ import { validateStdioMcpConnection } from '../../../packages/shared/src/mcp/val
 
 export async function verifyStatelessSource(fixture: string) {
   const fromPi = createRequire(import.meta.resolve('@earendil-works/pi-mcp'))
-  const fromLegacy = createRequire(import.meta.resolve('@modelcontextprotocol/sdk/client/stdio.js'))
-  for (const parent of [fromPi, fromLegacy]) assert.equal(parent('cross-spawn/package.json').version, '7.1.2')
+  const fromMcpClient = createRequire(import.meta.resolve('@modelcontextprotocol/client/stdio'))
+  for (const parent of [fromPi, fromMcpClient]) assert.equal(parent('cross-spawn/package.json').version, '7.1.2')
 
   const pool = new McpClientPool()
   const seen: string[] = []

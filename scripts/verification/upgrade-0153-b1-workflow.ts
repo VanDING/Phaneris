@@ -49,7 +49,7 @@ try {
     assert(aiEntry!.includes(pin), `pi-ai's own ${pin} pin must survive`)
   }
   const directUndici = JSON.parse(readFileSync(join(root, 'node_modules/undici/package.json'), 'utf8')).version
-  assert.equal(directUndici, '8.12.4')
+  assert.equal(directUndici, '8.14.0')
   const fromPi = createRequire(join(root, 'node_modules/@earendil-works/pi-coding-agent/package.json'))
   const piUndici = JSON.parse(readFileSync(fromPi.resolve('undici/package.json'), 'utf8')).version
   assert.equal(piUndici, '8.12.4')
@@ -58,7 +58,9 @@ try {
   assert.equal(overrides.undici, undefined, 'do not force Undici 6/7 parents onto 8')
   const directAnthropic = JSON.parse(readFileSync(join(root, 'node_modules/zod/package.json'), 'utf8')).version
   assert.equal(directAnthropic, '4.6.7')
-  assert.equal(JSON.parse(readFileSync(join(root, 'node_modules/@modelcontextprotocol/sdk/package.json'), 'utf8')).version, '1.32.2')
+  for (const [name, version] of Object.entries({ client: '2.4.0', core: '2.4.0', node: '2.1.2', server: '2.4.0' })) {
+    assert.equal(JSON.parse(readFileSync(join(root, 'node_modules/@modelcontextprotocol', name, 'package.json'), 'utf8')).version, version)
+  }
   assert.equal(JSON.parse(readFileSync(join(root, 'node_modules/http-cache-semantics/package.json'), 'utf8')).version, '4.3.0')
   const internalPins = { undici: directUndici, piUndici, zod: directAnthropic }
   evidence.json('sdk-graph.json', { piVersions, internalPins })

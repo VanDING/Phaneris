@@ -86,8 +86,7 @@ await verificationWorkflow('source-access', async run => {
       assert.equal((await call(source('bearer'), 'session')).authorization, null)
     })
     // Published builder callers must get the same explicit-public guarantee.
-    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
-    const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js')
+    const { Client, InMemoryTransport } = await import('@modelcontextprotocol/client')
     for (const provider of ['google', 'slack', 'custom']) {
       await scene(`legacy-builder-${provider}-explicit-none`, async () => {
         let tokenReads = 0
