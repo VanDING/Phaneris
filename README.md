@@ -10,9 +10,9 @@
 
 Run capable AI agents across your files, tools, services, and documents — with a desktop workspace that makes every important action reviewable.
 
-[![Version](https://img.shields.io/badge/version-0.5.5-6d5bd0?style=flat-square)](apps/electron/resources/release-notes/0.5.5.md)
+[![Version](https://img.shields.io/badge/version-0.6.16-6d5bd0?style=flat-square)](apps/electron/resources/release-notes/0.6.16.md)
 [![Pi SDK](https://img.shields.io/badge/Pi%20SDK-1.8.0-5b7cfa?style=flat-square)](docs/guides/pi-kernel.md)
-[![Bun](https://img.shields.io/badge/Bun-1.4.4-f9f1e1?style=flat-square&logo=bun&logoColor=000)](https://bun.sh/)
+[![Bun](https://img.shields.io/badge/Bun-1.4.5-f9f1e1?style=flat-square&logo=bun&logoColor=000)](https://bun.sh/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-2f80ed?style=flat-square)](LICENSE)
 [![中文](https://img.shields.io/badge/README-中文-2f855a?style=flat-square)](README.zh-CN.md)
 
@@ -21,6 +21,8 @@ Run capable AI agents across your files, tools, services, and documents — with
 Phaneris is an open-source desktop and server workspace for serious agent work. It combines persistent sessions, a multi-panel workbench, connected tools, automation, file artifacts, and a single Pi-powered agent runtime.
 
 The defining difference is trust: a run is not just a stream of prose. Phaneris records execution boundaries, tool outcomes, context growth, token usage, cost, and recovery state so you can understand what happened and decide what should happen next.
+
+In 0.6.16, desktop tools are available from the session header, MCP Sources refresh their tools during an open conversation, and structured `call_llm` results are validated against the requested schema. The release also updates the desktop and document runtimes and fixes a startup failure in packaged Windows clients. [Release notes](apps/electron/resources/release-notes/0.6.16.md)
 
 ## A workspace, not a chat window
 
@@ -33,7 +35,7 @@ The desktop app is organized around durable work rather than disposable conversa
 | **Persistent multi-session workspace** | Sessions, projects, labels, statuses, calendar, board, and background work remain available across restarts. |
 | **Content Workbench** | Open chat, review, files, previews, artifacts, context, Run views, and browser surfaces side by side. |
 | **Sources and skills** | Connect MCP servers, REST APIs, local folders, and reusable `SKILL.md` instructions without hard-coding services into the agent. |
-| **Permissions and recovery** | Explore, Ask to Edit, Auto, and Admin modes combine with durable execution evidence and explicit recovery decisions. |
+| **Permissions and recovery** | Explore, Ask to Edit, Execute, and optional Guarded mode combine with durable execution evidence and explicit recovery decisions. |
 | **Automations and messaging** | Schedule work, react to events, and reach agents through supported messaging gateways. |
 | **Headless and CLI operation** | Keep long-running sessions on a remote server while using the desktop app, Web UI, or `phaneris` as clients. |
 
@@ -78,7 +80,7 @@ Markdown drafts support visual editing when serialization preserves the source, 
 
 Connected MCP tools retain output schemas and structured results. `tool_search` discovers deferred tools, and sandboxed `codemode` calls each tool through the host permission and durable execution boundary. Its model access is disabled. See the [capability adoption guide](docs/architecture/capability-adoption-2026-10.md) for configuration, accounting, and migration decisions, and the [completion record](docs/archive/capability-completion-2026-10-04.md) for measured benefits and verification scope.
 
-Pi SDK 1.8.0 is pinned across the runtime. The historical [1.1.0 upgrade implementation record](docs/archive/pi-sdk-1.1.0-upstream-0.14.1-implementation.md) records verification, selected Craft 0.14.1 changes, and the remaining requirements for native MCP, classifiers, and model routing.
+Pi SDK 1.8.0 provides native Source tools, additional decision classifiers, and OpenRouter image generation and reference-image editing. [Pi kernel maintenance baseline](docs/guides/pi-kernel.md)
 
 ## Personal by design
 
@@ -108,9 +110,10 @@ The connection layer supports major hosted providers, OAuth-backed products, clo
 | Layer | Baseline |
 | --- | --- |
 | Agent kernel | Pi SDK `1.8.0` |
-| Desktop | Electron `44.9.0`, React `19.3` |
-| Runtime and tooling | Bun `1.4.4`, TypeScript `7`, Vite `8.3` |
-| Integrations | MCP SDK `1.32`, native REST/local/browser tools |
+| Desktop | Electron `45.6.1`, embedded Node.js `24.23.0`, React `19.3.1` |
+| Runtime and tooling | Bun `1.4.5`, TypeScript `7.0.2`, Vite `8.4.1` |
+| Document tools | uv `0.13.12` and CPython `3.13.18` |
+| Integrations | Modular MCP SDK `2.4.0`, native REST/local/browser tools |
 | Storage | Local session data plus workspace-local SQLite/WAL durable runtime |
 
 ## Quick start
@@ -129,7 +132,7 @@ bun install --frozen-lockfile
 bun run electron:start
 ```
 
-On first launch, add an AI connection, create a workspace, and optionally connect sources or local folders. Use **Shift+Tab** to cycle through the permission modes configured for the workspace. Explore, Ask to Edit, Auto, and Admin are available; the bundled defaults cycle through Explore and Auto.
+On first launch, add an AI connection, create a workspace, and optionally connect sources or local folders. Use **Shift+Tab** to cycle through the modes configured for the workspace. The bundled defaults cycle through Explore and Execute. You can also choose Ask to Edit, and Guarded is available when enabled in the decision layer.
 
 ### Headless server and CLI
 
@@ -150,10 +153,10 @@ bun run validate:ci        # CI validation plus i18n parity and coverage
 ```
 
 Use Bun for this repository's dependency installation and local tools (`bun run eslint`,
-`bun run vite`, `bun run electron-builder`). Commit `bun.lock` with dependency changes;
-do not generate a second lockfile with npm, Yarn, or pnpm. The npm registry remains the
-package source. Node.js is still used by Electron tooling and the WhatsApp worker.
-See [the September dependency upgrade](docs/dependencies/dependency-upgrade-2026-09.md) for migration details and exceptions.
+`bun run vite`, `bun run electron-builder`). Commit `bun.lock` with dependency changes
+and keep it as the repository's only lockfile. The npm registry supplies packages.
+Electron tooling and the WhatsApp worker use Node.js.
+See the [December dependency upgrade record](docs/dependencies/dependency-upgrade-2026-12-04.md) for version choices, compatibility exceptions, and verification results.
 
 Start with the [documentation index](docs/README.md), [contribution guide](CONTRIBUTING.md), and [Pi kernel maintenance baseline](docs/guides/pi-kernel.md).
 

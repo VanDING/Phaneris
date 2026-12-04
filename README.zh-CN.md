@@ -10,9 +10,9 @@
 
 让 AI Agent 在文件、工具、服务和文档之间完成真正的工作，并让每个关键动作都可以检查、理解和确认。
 
-[![版本](https://img.shields.io/badge/版本-0.5.5-6d5bd0?style=flat-square)](apps/electron/resources/release-notes/0.5.5.md)
+[![版本](https://img.shields.io/badge/版本-0.6.16-6d5bd0?style=flat-square)](apps/electron/resources/release-notes/0.6.16.md)
 [![Pi SDK](https://img.shields.io/badge/Pi%20SDK-1.8.0-5b7cfa?style=flat-square)](docs/guides/pi-kernel.md)
-[![Bun](https://img.shields.io/badge/Bun-1.4.4-f9f1e1?style=flat-square&logo=bun&logoColor=000)](https://bun.sh/)
+[![Bun](https://img.shields.io/badge/Bun-1.4.5-f9f1e1?style=flat-square&logo=bun&logoColor=000)](https://bun.sh/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-2f80ed?style=flat-square)](LICENSE)
 [![English](https://img.shields.io/badge/README-English-2f855a?style=flat-square)](README.md)
 
@@ -21,6 +21,8 @@
 Phaneris 是一个面向严肃 Agent 工作的开源桌面与服务端工作空间。它把持久会话、多面板工作台、工具连接、自动化、文件 Artifact 和统一的 Pi Agent Runtime 组合在同一个产品里。
 
 它最重要的差异是可信度：一次运行不只是一段逐字出现的回答。Phaneris 会记录执行边界、工具结果、上下文增长、Token、成本和恢复状态，让你知道发生了什么，也能决定接下来应该发生什么。
+
+0.6.16 将桌面工具移到会话标题栏。MCP Source 可在会话进行中刷新工具列表，`call_llm` 会按请求的 Schema 校验结构化结果。本版还更新了桌面和文档运行时，并修复了 Windows 客户端打包后的启动错误。[版本说明](apps/electron/resources/release-notes/0.6.16.md)
 
 ## 它是工作空间，不是聊天窗口
 
@@ -33,7 +35,7 @@ Phaneris 是一个面向严肃 Agent 工作的开源桌面与服务端工作空�
 | **持久多会话工作空间** | 会话、项目、标签、状态、日历、看板和后台工作跨重启保留。 |
 | **Content Workbench** | 对话、Review、文件、预览、Artifact、上下文、Run 和浏览器可以并排打开。 |
 | **Sources 与 Skills** | 连接 MCP、REST API、本地目录和可复用的 `SKILL.md`，无需把每个服务硬编码进内核。 |
-| **权限与恢复** | Explore、Ask to Edit、Auto、Admin 与持久执行证据、显式恢复决策共同控制副作用。 |
+| **权限与恢复** | Explore、Ask to Edit、Execute 和可选的 Guarded 模式，与持久执行证据和显式恢复决策共同控制副作用。 |
 | **自动化与消息入口** | 定时执行、事件触发，并通过支持的消息网关触达 Agent。 |
 | **Headless 与 CLI** | 长任务可以运行在远程服务端，桌面端、Web UI 和 `phaneris` 都可以作为客户端。 |
 
@@ -78,7 +80,7 @@ Markdown 草稿在能够无损往返时提供可视化编辑，复杂语法保�
 
 MCP 工具保留输出 Schema 和结构化结果；`tool_search` 按需发现工具，沙箱 `codemode` 的每次嵌套调用都经过宿主权限与持久执行边界，模型访问关闭。配置、记账及条件式迁移结论见[能力采用指南](docs/architecture/capability-adoption-2026-10.md)，实测收益与验收范围见[闭合记录](docs/archive/capability-completion-2026-10-04.md)。
 
-Pi SDK 运行时已统一固定为 1.8.0。1.1.0 阶段的升级验证、Craft 0.14.1 选择性吸收与迁移边界保留在[历史实施记录](docs/archive/pi-sdk-1.1.0-upstream-0.14.1-implementation.md)。
+Pi SDK 1.8.0 提供原生 Source 工具、更多决策分类器，以及 OpenRouter 生图和参考图编辑。[Pi 内核维护基线](docs/guides/pi-kernel.md)
 
 ## 真正属于个人的工作空间
 
@@ -108,9 +110,10 @@ Electron Desktop  ·  Web UI  ·  phaneris CLI
 | 层级 | 基线 |
 | --- | --- |
 | Agent 内核 | Pi SDK `1.8.0` |
-| 桌面端 | Electron `44.9.0`、React `19.3` |
-| 运行时与工具链 | Bun `1.4.4`、TypeScript `7`、Vite `8.3` |
-| 集成协议 | MCP SDK `1.32`、原生 REST/本地文件/浏览器工具 |
+| 桌面端 | Electron `45.6.1`、内嵌 Node.js `24.23.0`、React `19.3.1` |
+| 运行时与工具链 | Bun `1.4.5`、TypeScript `7.0.2`、Vite `8.4.1` |
+| 文档工具 | uv `0.13.12`、CPython `3.13.18` |
+| 集成协议 | 模块化 MCP SDK `2.4.0`、原生 REST/本地文件/浏览器工具 |
 | 存储 | 本地会话数据 + 工作空间级 SQLite/WAL Durable Runtime |
 
 ## 快速开始
@@ -129,7 +132,7 @@ bun install --frozen-lockfile
 bun run electron:start
 ```
 
-首次启动后，添加 AI 连接、创建工作空间，并按需连接 Source 或本地目录。在会话中按 **Shift+Tab** 可以循环切换工作空间配置的权限模式。随包默认循环为 Explore 与 Execute；还可以选择 Ask to Edit，启用决策层的 Guarded 功能后可以选择 Guarded。
+首次启动后，添加 AI 连接、创建工作空间，并按需连接 Source 或本地目录。在会话中按 **Shift+Tab** 可以循环切换工作空间配置的权限模式。随包默认循环为 Explore 与 Execute。还可以选择 Ask to Edit，启用决策层的 Guarded 功能后也可以选择 Guarded。
 
 ### Headless Server 与 CLI
 
@@ -149,7 +152,7 @@ bun run validate:dev       # 类型检查与运行时/文档聚焦测试
 bun run validate:ci        # CI 验证与 i18n 一致性、覆盖检查
 ```
 
-本仓库的依赖安装与本地工具统一使用 Bun（`bun run eslint`、`bun run vite`、`bun run electron-builder`）。依赖变更请一并提交 `bun.lock`，不要用 npm、Yarn 或 pnpm 生成第二个 lockfile；包来源仍为 npm registry。Electron 工具链与 WhatsApp worker 仍使用 Node.js。迁移细节与例外见 [2026 年 9 月依赖升级说明](docs/dependencies/dependency-upgrade-2026-09.md)。
+本仓库的依赖安装与本地工具统一使用 Bun（`bun run eslint`、`bun run vite`、`bun run electron-builder`）。依赖变更请一并提交 `bun.lock`，它是本仓库唯一的锁文件。依赖通过 npm registry 获取，Electron 工具链与 WhatsApp worker 使用 Node.js。版本选择、兼容例外和验证结果见 [2026 年 12 月依赖升级记录](docs/dependencies/dependency-upgrade-2026-12-04.md)。
 
 建议从[文档索引](docs/README.md)、[贡献指南](CONTRIBUTING.md)和 [Pi 内核维护基线](docs/guides/pi-kernel.md)开始。
 
