@@ -1,8 +1,9 @@
 import { PiRuntimeDriver } from '../runtime-adapters/pi-driver'
 import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { getSessionPath } from '@phaneris/shared/sessions'
 import { createManagedSession, SessionManager } from './SessionManager'
 
 test('idle eviction flushes pending changes and reloads the complete transcript', async () => {
@@ -79,19 +80,47 @@ test('a session accessed during flush is not evicted', async () => {
   expect(session.messages).toHaveLength(1)
 })
 
-test('failed persistence prevents idle eviction', async () => {
-  const runtime = new SessionManager() as any
+test('a failed idle write retains its transcript while other sessions can be evicted', async () => {
+  const runtime = new SessionManager()
   const now = Date.now()
-  const session = createManagedSession({ id: 'unsaved' }, { id: 'ws', rootPath: '/tmp/unused-idle-test' } as any, {
+  const rootPath = mkdtempSync(join(tmpdir(), 'phaneris-idle-write-'))
+  const workspace = { id: 'ws', name: 'Workspace', slug: 'ws', rootPath, createdAt: now }
+  const idle = (id: string) => createManagedSession({ id }, workspace, {
     messagesLoaded: true, lastAccessAt: now - 20 * 60_000,
-    messages: [{ id: 'a', role: 'assistant', content: 'unsaved', timestamp: 1 }],
+    messages: [{ id: 'a', role: 'assistant', content: id, timestamp: 1 }],
   })
-  ;(runtime as any).registerManagedSession(session)
-  runtime.flushSession = async () => { throw new Error('disk full') }
-  await expect(runtime.releaseIdleSessions(now)).rejects.toThrow('disk full')
-  expect(session.messagesLoaded).toBe(true)
-  expect(session.messages).toHaveLength(1)
-  expect(runtime.idleSweepRunning).toBe(false)
+  const blocked = idle('idle-blocked')
+  const healthy = idle('idle-healthy')
+  try {
+    const sessionDir = getSessionPath(rootPath, blocked.id)
+    mkdirSync(sessionDir, { recursive: true })
+    const obstruction = join(sessionDir, 'tmp')
+    // A file in place of the writer's temporary directory fails on Windows and POSIX.
+    writeFileSync(obstruction, 'blocked', { flag: 'wx' })
+    try {
+      for (const session of [blocked, healthy]) {
+        runtime['registerManagedSession'](session)
+        runtime['enqueuePersist'](session)
+      }
+      await runtime['releaseIdleSessions'](now)
+      await expect(runtime.flushSession(blocked.id)).rejects.toThrow()
+      expect(blocked.messagesLoaded).toBe(true)
+      expect(blocked.messages.map(message => message.content)).toEqual([blocked.id])
+      expect(healthy.messagesLoaded).toBe(false)
+    } finally {
+      unlinkSync(obstruction)
+      runtime['enqueuePersist'](blocked)
+    }
+    await runtime['releaseIdleSessions'](now)
+    expect(blocked.messagesLoaded).toBe(false)
+    for (const session of [blocked, healthy]) {
+      await runtime['ensureMessagesLoaded'](session)
+      expect(session.messages.map(message => message.content)).toEqual([session.id])
+    }
+  } finally {
+    await runtime.cleanup()
+    rmSync(rootPath, { recursive: true, force: true })
+  }
 })
 
 test('a new turn during runtime retirement retains its history', async () => {

@@ -773,51 +773,63 @@ describe('BrowserPaneManager', () => {
     expect(warnEntries[0].message).toBe('warn message')
   })
 
-  it('applies observer theme signal and skips regular console logging for it', () => {
-    manager.createInstance('theme-signal')
-    const instance = (manager as any).instances.get('theme-signal')
-    instance.themeObserverToken = 'tok-1'
+  async function observePageTheme(id: string, url: string | null = 'https://example.test/') {
+    manager.createInstance(id)
+    const instance = (manager as any).instances.get(id)
+    const page = instance.pageView.webContents
+    if (url) {
+      await manager.navigate(id, url)
+      page._emit('did-navigate', url)
+    }
+    page._emit('dom-ready')
+    const token = instance.themeObserverToken
+    expect(token).toEqual(expect.any(String))
+    return {
+      emitColor: (value: string, observerToken: string = token) =>
+        page._emit('console-message', 1, `__phaneris_theme_color__:${observerToken}:${value}`),
+      toolbarSend: instance.toolbarView.webContents.send,
+    }
+  }
 
-    instance.pageView.webContents._emit('console-message', 1, '__phaneris_theme_color__:tok-1:#123456')
+  it('applies observer theme signal and skips regular console logging for it', async () => {
+    const { emitColor } = await observePageTheme('theme-signal')
+    emitColor('#123456')
 
     expect(manager.listInstances().find(i => i.id === 'theme-signal')?.themeColor).toBe('#123456')
     expect(manager.getConsoleLogs('theme-signal', { level: 'all', limit: 10 })).toHaveLength(0)
   })
 
-  it('dedupes repeated observer theme signals', () => {
-    manager.createInstance('theme-dedupe')
-    const instance = (manager as any).instances.get('theme-dedupe')
-    instance.themeObserverToken = 'tok-2'
+  it('keeps the built-in New Tab on the app theme when its observer emits a color', async () => {
+    const { emitColor, toolbarSend } = await observePageTheme('theme-new-tab', null)
+    emitColor('#123456')
 
-    instance.pageView.webContents._emit('console-message', 1, '__phaneris_theme_color__:tok-2:#445566')
-    const sendCallsAfterFirst = instance.window.webContents.send.mock.calls.length
-
-    instance.pageView.webContents._emit('console-message', 1, '__phaneris_theme_color__:tok-2:#445566')
-    const sendCallsAfterSecond = instance.window.webContents.send.mock.calls.length
-
-    expect(sendCallsAfterSecond).toBe(sendCallsAfterFirst)
+    expect(manager.listInstances().find(i => i.id === 'theme-new-tab')?.themeColor).toBeNull()
+    expect(toolbarSend).not.toHaveBeenCalledWith('browser-toolbar:theme-color', '#123456')
   })
 
-  it('ignores observer theme signals from stale token', () => {
-    manager.createInstance('theme-stale-token')
-    const instance = (manager as any).instances.get('theme-stale-token')
-    instance.themeObserverToken = 'tok-current'
-    instance.themeColor = '#aaaaaa'
+  it('dedupes repeated observer theme signals', async () => {
+    const { emitColor, toolbarSend } = await observePageTheme('theme-dedupe')
+    emitColor('#445566')
+    expect(toolbarSend).toHaveBeenCalledWith('browser-toolbar:theme-color', '#445566')
+    const sends = toolbarSend.mock.calls.length
+    emitColor('#445566')
+    expect(toolbarSend.mock.calls.length).toBe(sends)
+  })
 
-    instance.pageView.webContents._emit('console-message', 1, '__phaneris_theme_color__:tok-old:#bbccdd')
+  it('ignores observer theme signals from stale token', async () => {
+    const { emitColor } = await observePageTheme('theme-stale-token')
+    emitColor('#aaaaaa')
+    emitColor('#bbccdd', 'previous-document')
 
     expect(manager.listInstances().find(i => i.id === 'theme-stale-token')?.themeColor).toBe('#aaaaaa')
   })
 
-  it('clears theme on explicit null sentinel signal', () => {
-    manager.createInstance('theme-null')
-    const instance = (manager as any).instances.get('theme-null')
-    instance.themeObserverToken = 'tok-null'
-
-    instance.pageView.webContents._emit('console-message', 1, '__phaneris_theme_color__:tok-null:#223344')
+  it('clears theme on explicit null sentinel signal', async () => {
+    const { emitColor } = await observePageTheme('theme-null')
+    emitColor('#223344')
     expect(manager.listInstances().find(i => i.id === 'theme-null')?.themeColor).toBe('#223344')
 
-    instance.pageView.webContents._emit('console-message', 1, '__phaneris_theme_color__:tok-null:__NULL__')
+    emitColor('__NULL__')
     expect(manager.listInstances().find(i => i.id === 'theme-null')?.themeColor).toBeNull()
   })
 

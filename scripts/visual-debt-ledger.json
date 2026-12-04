@@ -3484,16 +3484,6 @@
       "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
     },
     {
-      "file": "apps/electron/src/renderer/components/app-shell/SidebarProfile.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "2b7a91024505ffe632bbe7af7855939d4b2083b97e0a0c68f5eea6ac98256560",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
       "file": "apps/electron/src/renderer/components/app-shell/TaskActionMenu.tsx",
       "rule": "theme-contracts/roles",
       "message": "control",
