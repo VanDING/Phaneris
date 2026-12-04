@@ -169,7 +169,7 @@
     "@earendil-works/pi-coding-agent": "1.8.0",
     "@leeoniya/ufuzzy": "^1.0.19",
     "bash-parser": "^0.5.0",
-    "croner": "^10.0.1",
+    "croner": "^11.0.1",
     "date-fns": "^4.4.0",
     "filtrex": "^3.1.0",
     "glob": "^15.0.0",

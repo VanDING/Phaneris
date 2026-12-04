@@ -633,7 +633,7 @@ await check(
         await page.waitForTimeout(1800)
         return page.evaluate(() => {
           const calendar = document.querySelector('.phaneris-calendar')
-          const cells = [...calendar.querySelectorAll('[role="gridcell"][data-date]')]
+          const cells = [...calendar.querySelectorAll('[role="date cell"][data-date]')]
           const tall = cells.filter((cell) => cell.getBoundingClientRect().height > 200)
           const short = cells.filter((cell) => cell.getBoundingClientRect().height <= 200)
           return {
@@ -856,7 +856,7 @@ const routeDraft = (page) => {
 const slotPoint = (page, time, offsetY = 2) => page.evaluate(({ wanted, dy }) => {
   const lane = [...document.querySelectorAll('[data-time]')]
     .find((node) => node.getBoundingClientRect().width > 200 && node.getAttribute('data-time')?.startsWith(wanted))
-  const column = [...document.querySelectorAll(".phaneris-calendar [role='gridcell'][data-date]")]
+  const column = [...document.querySelectorAll(".phaneris-calendar .pg-calendar-date[data-date]")]
     .filter((node) => node.getBoundingClientRect().height > 100)[5]
   if (!lane || !column) return null
   const laneRect = lane.getBoundingClientRect()
@@ -924,7 +924,7 @@ await check(
           const text = document.body.innerText
           if (text.includes('Select a component from the sidebar')) return false
           return document.querySelectorAll('.phaneris-calendar, .phaneris-gantt, [data-task-editor-overlay]').length > 0
-            || document.querySelectorAll('button, [role="gridcell"], [role="row"]').length > 10
+            || document.querySelectorAll('button, [role="date cell"], [role="row"]').length > 10
         })
         if (!mounted || pageErrors.length > 0) missing.push(`${view} (${id})${pageErrors.length ? `: ${pageErrors[0]}` : ''}`)
       } finally {
@@ -985,7 +985,7 @@ const calendarGeometry = (page) => page.evaluate(() => {
     allDayLabels: [...document.querySelectorAll('.phaneris-calendar *')]
       .filter((node) => node.children.length === 0 && node.textContent?.trim() === 'All-day').length,
     gridEntries: [...document.querySelectorAll('[data-calendar-entry]')].map((node) => node.getAttribute('data-calendar-entry')),
-    visibleDates: [...document.querySelectorAll(".phaneris-calendar [role='gridcell'][data-date]")]
+    visibleDates: [...document.querySelectorAll(".phaneris-calendar .pg-calendar-date[data-date]")]
       .filter((node) => node.getBoundingClientRect().height > 100)
       .map((node) => node.getAttribute('data-date')),
   }
@@ -1093,7 +1093,7 @@ await check(
       assert.ok(before && before.max > 200, `no scrollable time body: ${JSON.stringify(before)}`)
       const chip = await page.locator('.pg-rail__chip').first().boundingBox()
       const dropX = await page.evaluate(() => {
-        const column = [...document.querySelectorAll(".phaneris-calendar [role='gridcell'][data-date]")]
+        const column = [...document.querySelectorAll(".phaneris-calendar .pg-calendar-date[data-date]")]
           .filter((node) => node.getBoundingClientRect().height > 100)[2]
         const rect = column.getBoundingClientRect()
         return rect.x + rect.width / 2
@@ -1191,7 +1191,7 @@ await check(
       const drop = await page.evaluate(() => {
         const lane = [...document.querySelectorAll('[data-time]')]
           .find((node) => node.getBoundingClientRect().width > 200 && node.getAttribute('data-time')?.startsWith('15:00'))
-        const column = [...document.querySelectorAll(".phaneris-calendar [role='gridcell'][data-date]")]
+        const column = [...document.querySelectorAll(".phaneris-calendar .pg-calendar-date[data-date]")]
           .filter((node) => node.getBoundingClientRect().height > 100)[5]
         if (!lane || !column) return null
         const laneRect = lane.getBoundingClientRect()

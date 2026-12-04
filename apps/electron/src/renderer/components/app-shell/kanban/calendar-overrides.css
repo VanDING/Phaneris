@@ -1,30 +1,7 @@
 /**
- * FullCalendar theme bridge — the app's design tokens AND its structural
- * language, expressed on the library's stable surface.
- *
- * The first version of this file only mapped `--fc-classic-*` colours and left
- * the library's default chrome in place, which is why the calendar read as a
- * foreign widget: saturated event blocks, 16px text, unpadded 0-radius cells, an
- * unstyled "+N more", and colliding week numbers.
- *
- * v7 ships **only hashed class names** (`fc-0Bj`, `fc-classic-1sP`), so there is
- * no `.fc-event` / `.fc-daygrid-day` / `.fc-scrollgrid` to target — but the
- * library does expose three genuinely stable hooks, and everything below uses
- * only those:
- *
- *   1. the `--fc-classic-*` palette variables;
- *   2. ARIA roles (`grid`, `row`, `columnheader`, `gridcell`) and the
- *      `aria-current="date"` today marker — part of its accessibility contract,
- *      not an implementation detail;
- *   3. `data-date` plus attributes this app sets from the documented render
- *      hooks (`data-calendar-entry`, `data-other-month`, `data-past`).
- *
- * No selector here depends on a hashed name, so a library patch release cannot
- * silently un-style the calendar.
- *
- * Note: `dayCellContent`, `eventClassNames` and `dayCellClassNames` do NOT exist
- * in v7 (they were removed with the CSS-modules rewrite), which is why day cells
- * are marked from `dayCellDidMount` instead of being rendered by us.
+ * FullCalendar styling uses the palette variables, the ARIA table structure,
+ * and classes assigned by the documented day cell, day lane, and event hooks.
+ * The day-cell mount hook marks dates in the past and outside the shown month.
  */
 .phaneris-calendar {
   /* --- palette: same values the app uses for its own translucent blocks --- */
@@ -90,7 +67,7 @@
 /* ---------------------------------------------------------------- the grid --- */
 
 /* One hairline-bordered card, matching the board and list surfaces. */
-.phaneris-calendar [role='grid'] {
+.phaneris-calendar [role='table'] {
   border: 1px solid var(--border);
   border-radius: 0.75rem;
   overflow: hidden;
@@ -110,7 +87,7 @@
  * the library's spacing — overriding it would mean fighting `!important` on a
  * hashed name, which is precisely the patchwork this migration set out to remove.
  */
-.phaneris-calendar [role='grid'] [role='columnheader'] {
+.phaneris-calendar [role='table'] [role='columnheader'] {
   font-size: var(--type-meta-size);
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -125,36 +102,36 @@
 
 /* --------------------------------------------------------------- day cells --- */
 
-.phaneris-calendar [role='grid'] [role='gridcell'] {
+.phaneris-calendar [role='table'] .pg-calendar-date {
   vertical-align: top;
   background: var(--card);
   border-color: var(--pg-rule);
 }
 
 /* Adjacent-month days recede, exactly as the previous grid rendered them. */
-.phaneris-calendar [role='grid'] [role='gridcell'][data-other-month] {
+.phaneris-calendar [role='table'] .pg-calendar-date[data-other-month] {
   background: color-mix(in oklab, var(--card) 60%, var(--background));
 }
 
-.phaneris-calendar [role='grid'] [role='gridcell']:hover {
+.phaneris-calendar [role='table'] .pg-calendar-date:hover {
   background: color-mix(in oklab, var(--foreground) 2%, var(--card));
 }
 
 /* The day number: the first aria-hidden node inside the cell's header block. */
-.phaneris-calendar [role='grid'] [role='gridcell'] [aria-hidden='true']:not([data-calendar-entry] *) {
+.phaneris-calendar [role='table'] .pg-calendar-date [aria-hidden='true']:not([data-calendar-entry] *) {
   font-size: var(--type-label-size);
   font-weight: 600;
   color: color-mix(in oklab, var(--foreground) 85%, transparent);
 }
 
-.phaneris-calendar [role='grid'] [role='gridcell'][data-other-month] [aria-hidden='true'] {
+.phaneris-calendar [role='table'] .pg-calendar-date[data-other-month] [aria-hidden='true'] {
   /* Receding is a tint, not a legibility exemption: 30% measured 1.85:1, and a
      day number is still text a user reads to locate the month boundary. */
   color: var(--text-secondary);
 }
 
 /* Today's number becomes the app's filled accent badge. */
-.phaneris-calendar [role='grid'] [role='gridcell'][aria-current='date'] > div:first-child > [aria-hidden='true'] {
+.phaneris-calendar [role='table'] .pg-calendar-date[aria-current='date'] > div:first-child > [aria-hidden='true'] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -259,8 +236,8 @@
  * too, so keying on that attribute alone drew hour rules inside the 126px month
  * cells — three stray lines per cell, measured. The month grid keeps flat cells.
  */
-.phaneris-calendar[data-calendar-view='week'] [role='grid'] [role='gridcell'][data-date],
-.phaneris-calendar[data-calendar-view='day'] [role='grid'] [role='gridcell'][data-date] {
+.phaneris-calendar[data-calendar-view='week'] [role='table'] .pg-calendar-date[data-date],
+.phaneris-calendar[data-calendar-view='day'] [role='table'] .pg-calendar-date[data-date] {
   background-image:
     repeating-linear-gradient(
       to bottom,
@@ -277,7 +254,7 @@
 }
 
 /* The all-day row and the month grid keep their flat cells. */
-.phaneris-calendar [role='grid'] [role='gridcell'][data-date] > * {
+.phaneris-calendar [role='table'] .pg-calendar-date[data-date] > * {
   position: relative;
 }
 
@@ -307,7 +284,7 @@
   --pg-head-h: 52px;
 }
 
-.phaneris-calendar [role='grid'] [role='columnheader'] {
+.phaneris-calendar [role='table'] [role='columnheader'] {
   height: var(--pg-head-h);
   font-size: var(--type-label-size);
   font-weight: 650;

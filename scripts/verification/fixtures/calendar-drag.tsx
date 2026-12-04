@@ -230,7 +230,7 @@ function Fixture() {
     const deadline = Date.now() + 60_000
     const timer = setInterval(() => {
       const entries = document.querySelectorAll('[data-calendar-entry]').length
-      const cells = document.querySelectorAll(".phaneris-calendar [role='gridcell'][data-date]").length
+      const cells = document.querySelectorAll(".phaneris-calendar .pg-calendar-date[data-date]").length
       if ((entries > 0 && cells > 0) || Date.now() > deadline) {
         clearInterval(timer)
         setReady(true)

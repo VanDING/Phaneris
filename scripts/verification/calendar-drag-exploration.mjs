@@ -57,10 +57,10 @@ const boxOf = (id) => page.evaluate((entryId) => {
 }, id)
 
 const dayColumnWidth = () => page.evaluate(() => {
-  const cells = [...document.querySelectorAll(".phaneris-calendar [role='gridcell'][data-date]")]
+  const cells = [...document.querySelectorAll(".phaneris-calendar .pg-calendar-date[data-date]")]
     .filter((c) => c.getBoundingClientRect().height > 100)
   if (cells.length > 1) return cells[1].getBoundingClientRect().width
-  const monthCells = [...document.querySelectorAll(".phaneris-calendar [role='gridcell'][data-date]")]
+  const monthCells = [...document.querySelectorAll(".phaneris-calendar .pg-calendar-date[data-date]")]
   return monthCells[0]?.getBoundingClientRect().width ?? 120
 })
 

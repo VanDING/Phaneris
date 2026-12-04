@@ -2,7 +2,7 @@
 /**
  * Calendar drag / resize / live-language acceptance (CAL-01..04).
  *
- * The existing suites drag onto a slot or onto a `[role=gridcell][data-date]`
+ * The existing suites drag onto a slot or onto a `.pg-calendar-date[data-date]`
  * under an injected write FAILURE (`planning-performance-workflow.ts:134-142`),
  * and `calendar-gantt-verification.mjs:1436-1444` deliberately skips the library's
  * pointer drag with a claim that headless Chromium cannot start its interaction
@@ -15,9 +15,9 @@
  *           write carries the target date and keeps its 10:00 start.
  *   CAL-02  real pointer resize of that event's bottom edge: the recorded end
  *           moves, the start does not.
- *   CAL-03  the `[role=gridcell][data-date]` DOM contract resolves in both the
+ *   CAL-03  the `.pg-calendar-date[data-date]` DOM contract resolves in both the
  *           time grid and the month grid, and `@fullcalendar/react` resolves to
- *           exactly 7.1.0 in this workspace.
+ *           exactly 7.1.5 in this workspace.
  *   CAL-04  `changeLanguage('zh-Hans')` while mounted: translated title/labels,
  *           events kept, nothing thrown.
  *
@@ -36,7 +36,7 @@ import { buildFixturePage } from './fixture-bundle'
 import { launchWorkflowBrowser } from './workflow-browser'
 
 const ENTRY = 'ev-1'
-const GRID_CELL = "[role='gridcell'][data-date]"
+const GRID_CELL = ".pg-calendar-date[data-date]"
 
 interface Point { x: number; y: number }
 interface DragAttempt {
@@ -99,7 +99,7 @@ await verificationWorkflow('upgrade-0153-calendar-drag', async run => {
   assert(booted, `fixture page never became ready (${JSON.stringify({ errors, consoleErrors, failedRequests })})`)
   // The error bound must be real, not a race with the calendar's own first paint.
   await page.waitForSelector(`[data-calendar-entry="${ENTRY}"]`, { timeout: 30_000 })
-  await page.waitForFunction(() => document.querySelectorAll(".phaneris-calendar [role='gridcell'][data-date]").length > 0, undefined, { timeout: 30_000 })
+  await page.waitForFunction(() => document.querySelectorAll(".phaneris-calendar .pg-calendar-date[data-date]").length > 0, undefined, { timeout: 30_000 })
   await page.evaluate(() => document.fonts.ready)
   await page.waitForTimeout(500)
 
@@ -110,7 +110,7 @@ await verificationWorkflow('upgrade-0153-calendar-drag', async run => {
     title: window.calendarFixture.title(),
     eventIds: window.calendarFixture.eventIds,
     renderedEntries: [...document.querySelectorAll('[data-calendar-entry]')].map(node => node.getAttribute('data-calendar-entry')),
-    gridCells: document.querySelectorAll(".phaneris-calendar [role='gridcell'][data-date]").length,
+    gridCells: document.querySelectorAll(".phaneris-calendar .pg-calendar-date[data-date]").length,
     items: window.calendarFixture.items(),
   }))
   const fullCalendarVersion = JSON.parse(readFileSync(resolve(import.meta.dir, '../../node_modules/@fullcalendar/react/package.json'), 'utf8')).version as string
@@ -268,9 +268,9 @@ await verificationWorkflow('upgrade-0153-calendar-drag', async run => {
     })
 
     // ---------------------------------------------------------------- CAL-03 ---
-    await check('CAL-03-gridcell-contract-and-pinned-version', async () => {
-      assert.equal(fullCalendarVersion, '7.1.0',
-        `@fullcalendar/react must resolve to exactly 7.1.0, found ${fullCalendarVersion}`)
+    await check('CAL-03-date-cell-contract-and-pinned-version', async () => {
+      assert.equal(fullCalendarVersion, '7.1.5',
+        `@fullcalendar/react must resolve to exactly 7.1.5, found ${fullCalendarVersion}`)
       const week = await page.evaluate(selector => ({
         all: document.querySelectorAll(`.phaneris-calendar ${selector}`).length,
         columns: [...document.querySelectorAll<HTMLElement>(`.phaneris-calendar ${selector}`)].filter(node => node.getBoundingClientRect().height > 100).length,
@@ -289,7 +289,7 @@ await verificationWorkflow('upgrade-0153-calendar-drag', async run => {
         dates: [...document.querySelectorAll<HTMLElement>(`.phaneris-calendar ${selector}`)].map(node => node.getAttribute('data-date')).filter(Boolean),
       }), GRID_CELL)
       assert(month.all > 0, `the month grid must expose ${GRID_CELL} cells (${JSON.stringify(month)})`)
-      assert(month.dates.length === month.all, 'every month gridcell must carry data-date')
+      assert(month.dates.length === month.all, 'every month date cell must carry data-date')
       // Back to the week view for the language scene.
       await page.evaluate(() => {
         const radio = [...document.querySelectorAll('[role="radio"]')].find(node => node.textContent?.trim() === 'Week')
@@ -321,7 +321,7 @@ await verificationWorkflow('upgrade-0153-calendar-drag', async run => {
         radios: [...document.querySelectorAll('[role="radio"]')].map(node => node.textContent?.trim() ?? ''),
         weekdays: [...document.querySelectorAll('.pg-cal-head__weekday')].map(node => node.textContent?.trim() ?? ''),
         entries: [...document.querySelectorAll('[data-calendar-entry]')].map(node => node.getAttribute('data-calendar-entry')),
-        gridCells: document.querySelectorAll(".phaneris-calendar [role='gridcell'][data-date]").length,
+        gridCells: document.querySelectorAll(".phaneris-calendar .pg-calendar-date[data-date]").length,
         htmlLang: document.documentElement.lang,
       }))
       const before = await snapshot()

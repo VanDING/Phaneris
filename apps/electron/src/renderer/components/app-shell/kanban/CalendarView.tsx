@@ -245,14 +245,14 @@ export function CalendarView() {
    * The slot under a pointer, plus where to draw the preview.
    *
    * The library exposes no drop API for an outside draggable, so the target is
-   * read from the grid's own DOM: day columns carry `data-date` and the slot lanes
-   * carry `data-time`. Both are structural (roles and data attributes), not the
-   * hashed class names the migration set out to stop depending on.
+   * read from FullCalendar's rendered dates and slots. Its day cell and lane
+   * hooks supply the app class on elements with a date. Slot lanes expose their
+   * time through data-time.
    */
   const locateDrop = React.useCallback((clientX: number, clientY: number) => {
     const root = calendarHostRef.current
     if (!root) return null
-    const column = [...root.querySelectorAll<HTMLElement>("[role='gridcell'][data-date]")]
+    const column = [...root.querySelectorAll<HTMLElement>(".pg-calendar-date[data-date]")]
       .find((node) => {
         const rect = node.getBoundingClientRect()
         return rect.height > 100 && clientX >= rect.left && clientX <= rect.right
@@ -780,6 +780,8 @@ export function CalendarView() {
           eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
           dayMaxEvents
           nowIndicator
+          dayCellClass="pg-calendar-date"
+          dayLaneClass="pg-calendar-date"
           /*
             v7 removed `dayCellContent` / `dayCellClassNames`, so out-of-month
             cells cannot be styled from a class hook. `dayCellDidMount` is the
