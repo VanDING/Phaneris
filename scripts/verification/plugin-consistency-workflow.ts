@@ -23,6 +23,8 @@ await verificationWorkflow('plugin-consistency', async run => {
 
   await scene('real-plugin-archives-install-and-clean-up', async () => {
     const { ws, pkg } = fixture('archives')
+    const skill = '\uFEFF---\r\nname: example\r\ndescription: >-\r\n  Native plugin\r\n  description\r\ndisable-model-invocation: true\r\n---\r\nNative body\r\n'
+    write(join(pkg, 'skills/example/SKILL.md'), skill)
     const makeArchive = (name: string, from: string, entries: string[]) => {
       const archive = join(run.directory, name)
       const mode = name.endsWith('.gz') ? '-czf' : '-cf'
@@ -36,9 +38,12 @@ await verificationWorkflow('plugin-consistency', async run => {
       assert.deepEqual(JSON.parse(readFileSync(join(extracted.root, 'plugin.json'), 'utf8')), {
         $schema: PLUGIN_MANIFEST_SCHEMA, name: 'demo',
       })
-      assert.equal(readFileSync(join(extracted.root, 'skills/example/SKILL.md'), 'utf8'), body('Native'))
+      assert.equal(readFileSync(join(extracted.root, 'skills/example/SKILL.md'), 'utf8'), skill)
       installPlugin(ws, analyzePluginInstall(ws, extracted.root))
-      assert(loadPlugin(ws, 'demo').ok)
+      const loaded = loadPlugin(ws, 'demo')
+      assert(loaded.ok)
+      assert.equal(loaded.plugin.resources.skills[0]?.description, 'Native plugin description')
+      assert.equal(loaded.plugin.resources.skills[0]?.disableModelInvocation, true)
       assert.equal(loadSkill(ws, 'example')?.metadata.name, 'example')
     } finally {
       extracted.cleanup()

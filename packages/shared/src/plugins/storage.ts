@@ -15,11 +15,12 @@
 
 import { existsSync, readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
-import { parseFrontmatter } from '@earendil-works/pi-coding-agent';
+import { parse as parseYaml } from 'yaml';
 import { isPluginResourceSlug, pluginResourcePath } from './paths.ts';
 import { getWorkspacePluginsPath } from '../workspaces/storage.ts';
 import { isPathWithin } from '../utils/paths.ts';
 import { debug } from '../utils/debug.ts';
+import { stripBom } from '../utils/json.ts';
 import { validatePluginManifest } from './validation.ts';
 import {
   PLUGIN_DATA_DIR_NAME,
@@ -105,7 +106,11 @@ function parseSkillFrontmatter(
   if (!existsSync(skillFile)) return null;
 
   try {
-    const { frontmatter } = parseFrontmatter(readFileSync(skillFile, 'utf-8'));
+    const content = stripBom(readFileSync(skillFile, 'utf-8')).replace(/\r\n?/g, '\n');
+    if (!content.startsWith('---')) return null;
+    const frontmatterEnd = content.indexOf('\n---', 3);
+    if (frontmatterEnd < 0) return null;
+    const frontmatter = parseYaml(content.slice(4, frontmatterEnd)) ?? {};
     const { name, description } = frontmatter;
     if (typeof name !== 'string' || !name || typeof description !== 'string' || !description) {
       return null;
