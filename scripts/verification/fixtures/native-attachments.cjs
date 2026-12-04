@@ -18,10 +18,8 @@ const { _electron } = require('playwright')
     page = await firstBusinessWindow(app)
     page.on('pageerror', error => errors.push(error.message))
     await page.context().tracing.start({ screenshots: true, snapshots: true })
-    await page.getByText('Attachment session', { exact: true }).first().waitFor({ timeout: 60000 })
-    await page.getByText('Attachment session', { exact: true }).first().click()
     const input = page.locator('[contenteditable=true]').first()
-    await input.waitFor()
+    await input.waitFor({ timeout: 60000 })
     // contextBridge freezes the API. Observe the actual preload WebSocket via
     // CDP instead of replacing RPC methods or introducing a fixture API.
     const cdp = await page.context().newCDPSession(page)

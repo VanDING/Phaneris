@@ -31,6 +31,12 @@ await verificationWorkflow('upgrade-0153-native-attachments', async run => {
   await getCredentialManager().setLlmApiKey('fixture', 'native-loopback-only')
   const { createSession } = await import('../../packages/shared/src/sessions/storage')
   const session = await createSession(workspace, { name: 'Attachment session', model: 'pi/fixture', llmConnection: 'fixture' })
+  const launchUrl = new URL('file:///index.html')
+  launchUrl.searchParams.set('workspaceId', 'attachments')
+  launchUrl.searchParams.set('route', `allSessions/session/${session.id}`)
+  writeFileSync(join(profile, 'window-state.json'), JSON.stringify({ lastFocusedWorkspaceId: 'attachments', windows: [
+    { type: 'main', workspaceId: 'attachments', url: launchUrl.href, bounds: { x: 0, y: 0, width: 1280, height: 900 } },
+  ] }))
   const fixture = join(run.directory, 'fixture.json')
   writeFileSync(fixture, JSON.stringify({ root, executable, cwd: executable ? profile : root, config: profile, output: run.directory,
     session: session.id, workspace, heic: join(root, '.cache/upgrade-20261018/fixtures/small.heic'), photo: join(root, '.cache/upgrade-20261018/fixtures/photo.heic'), broken: join(root, '.cache/upgrade-20261018/fixtures/truncated.heic') }))
