@@ -2,9 +2,7 @@
 /**
  * sort-locales.ts — Sort top-level keys alphabetically in every locale JSON.
  *
- * Convention enforced by `packages/shared/CLAUDE.md` § i18n Rules #7 and the
- * `locale-parity.test.ts` test. New keys appended to a file in any order get
- * normalized in-place. Run via `bun run sort-locales` (or `--check` in CI).
+ * CI runs this sorter with `--check`. An ordinary run sorts locale files in place.
  *
  * Format: 2-space indent, trailing newline, no other transformations.
  */

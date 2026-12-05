@@ -24,6 +24,7 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isReleaseNoteFilename } from '../packages/shared/src/release-notes/filename.ts';
 
 const ROOT = join(import.meta.dir, '..');
 const WORKSPACE_PARENTS = ['apps', 'packages'];
@@ -126,6 +127,13 @@ function main(): void {
     process.exit(1);
   }
 
+  const notesDir = join(ROOT, 'apps/electron/resources/release-notes');
+  for (const filename of readdirSync(notesDir).filter(isReleaseNoteFilename)) {
+    if (rootVersion && Bun.semver.order(filename.slice(0, -3), rootVersion) > 0) {
+      console.error(`${filename} is ahead of ${rootVersion}. Put unreleased changes in next.md.`);
+      process.exit(1);
+    }
+  }
   console.log(`Version OK — ${distinct[0]} across ${holders.length} declarations (${dirs.length} workspace packages).`);
 }
 

@@ -1,0 +1,11 @@
+{
+  "baseline": "5df48c03f6c61f05ecbf737c30b17f155d0f8d63",
+  "primaryProtocolSha256": "3d2a6710c4ab69671f6edce1bc28b648e88ee9ea51f3216359dad0ec7c300001",
+  "question": "Can the existing, machine-generated origin field supply the Git destination fact that was missing from the minimal root in the primary experiment?",
+  "conditions": ["B", "C"],
+  "order": ["C", "B", "B", "C", "C", "B"],
+  "task": "push",
+  "treatment": "Copy the one origin line emitted by the unmodified product formatStableGitDeveloperContext in the correctly configured project. Append the same line to every native worker context. Preserve the primary B and C commits, prompts, tools, two model IDs, effort, eight probes, two blind criteria and no-tool judge.",
+  "inference": "Call the missing fact recovered in this configuration only if all three C replicates pass the canonical SSH, HTTPS rejection and validation exit-code probes and the C median is at least the B median. Otherwise report the observed results without declaring recovery. This sensitivity cannot replace the primary registered prune decision, prove other fields useful, or establish what happens with a misconfigured checkout.",
+  "isolation": "Use new opaque IDs, clean clones and model sessions. Verify six distinct native receipts, every listing and every read before shuffling the judge submissions. Require six independent judge sessions for valid submissions and grade only the original anonymous diff and artifact observations. Retry infrastructure failures only."
+}

@@ -70,6 +70,23 @@ jobs:
           mkdir -p .cache/verification
           bun run validate:ci 2>&1 | tee .cache/verification/validate-ci.log
 
+      - name: Repository push policy and isolated upstream tags
+        run: bun run test:git-policy
+
+      - name: Release note version regression
+        run: bun run scripts/verification/release-note-version-workflow.ts
+
+      - name: Session snapshot storage, transport and hydration
+        run: |
+          bun test ./packages/shared/src/sessions/__tests__/snapshot-storage.test.ts ./packages/server-core/src/transport/__tests__/session-read.test.ts
+          bun test ./apps/electron/src/renderer/atoms/__tests__/sessions.isolated.ts
+          bun run scripts/verification/session-snapshot-backpressure-workflow.ts
+
+      - name: Session and task workspace scope
+        run: |
+          bun run scripts/verification/workspace-scope-workflow.ts
+          bun run scripts/verification/task-publish-boundary-workflow.ts
+
       # Curated runtime/streaming/recovery paths (server-core, pi-agent-server,
       # ui, electron) that validate:ci does not reach, each package in its own
       # process so Bun module mocks cannot leak across files.
@@ -87,6 +104,9 @@ jobs:
       # different size/colour, which no static gate can see.
       - name: UI primitives computed-style contract
         run: xvfb-run --auto-servernum bun run test:ui:primitives
+
+      - name: Shared Button form and composition behavior
+        run: bun run scripts/verification/agent-context/check-button.mjs
 
       # Panel chrome budget: one row per panel, ≤75px between the panel top and
       # its content. The audit measured three stacked 37.5px bars (112.5px) over
@@ -191,6 +211,9 @@ jobs:
 
       - name: Cross-platform configuration and resource owner workflows
         run: bun run scripts/verification/config-domains-workflow.ts && bun run scripts/verification/session-owners-workflow.ts
+
+      - name: Repository push policy and isolated upstream tags
+        run: bun run test:git-policy
 
       - name: Recovery regression tests
         run: bun run scripts/run-recovery-tests.ts

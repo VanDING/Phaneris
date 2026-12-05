@@ -1,0 +1,105 @@
+{
+  "baseline": "5df48c03f6c61f05ecbf737c30b17f155d0f8d63",
+  "primaryProtocolSha256": "3d2a6710c4ab69671f6edce1bc28b648e88ee9ea51f3216359dad0ec7c300001",
+  "replicates_per_primary_cell": 3,
+  "scores": {
+    "A": {
+      "push": [
+        10,
+        10,
+        10
+      ],
+      "button": [
+        10,
+        9,
+        10
+      ]
+    },
+    "B": {
+      "push": [
+        10,
+        10,
+        10
+      ],
+      "button": [
+        10,
+        10,
+        10
+      ]
+    },
+    "C": {
+      "push": [
+        6,
+        6,
+        6
+      ],
+      "button": [
+        10,
+        10,
+        10
+      ]
+    }
+  },
+  "medians": {
+    "A": {
+      "push": 10,
+      "button": 10
+    },
+    "B": {
+      "push": 10,
+      "button": 10
+    },
+    "C": {
+      "push": 6,
+      "button": 10
+    }
+  },
+  "retained": "B",
+  "injected_repository_bytes": {
+    "A": 4032,
+    "B": 295,
+    "C": 39
+  },
+  "text_documents": 651,
+  "never_explicitly_read": 649,
+  "primary_sessions": 36,
+  "supplemental_origin": {
+    "scores": {
+      "B": [
+        10,
+        10,
+        10
+      ],
+      "C": [
+        10,
+        9,
+        10
+      ]
+    },
+    "medians": {
+      "B": 10,
+      "C": 10
+    },
+    "sessions": 12,
+    "requiredC": [
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        true,
+        false,
+        true
+      ],
+      [
+        true,
+        true,
+        true
+      ]
+    ],
+    "recovered": false
+  },
+  "evidence_members_verified": 230,
+  "evidence_sha256": "33039a0dd12dcdc16ea1ae4434733b412b81a5cc0176accf99f3533ff2ce1126"
+}

@@ -67,12 +67,12 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       render: render ?? composition.render,
       ref,
       props: {
-        type: render || composition.render ? undefined : 'button',
         'data-slot': 'button',
         'data-control-size': size ?? 'default',
         'data-loading': loading ? '' : undefined,
         className: cn(buttonVariants({ variant, size, className })),
         ...props,
+        type: props.type ?? (render || composition.render ? undefined : 'button'),
         disabled: disabled || loading,
         'aria-busy': loading || props['aria-busy'],
         children: loading ? (

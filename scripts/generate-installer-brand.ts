@@ -2,8 +2,7 @@
 /**
  * Generate the Windows installer's brand assets from the vector artwork.
  *
- * Source of truth is `apps/electron/resources/icon.svg` — the mark, and per that
- * folder's AGENTS.md the artwork everything else is derived from. Rendering the
+ * Installer artwork derives from `apps/electron/resources/icon.svg`. Rendering the
  * mark from vector rather than compositing the 512px app-icon raster is the
  * whole point: the installer draws the lockup at up to 300 device pixels tall on
  * a 200% display, where a raster source is visibly soft.

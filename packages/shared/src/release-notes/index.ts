@@ -12,20 +12,10 @@ import { existsSync, mkdirSync, writeFileSync, readdirSync, readFileSync } from 
 import { RELEASE_NOTES_DIR } from '../config/paths.ts';
 import { getBundledAssetsDir } from '../utils/paths.ts';
 import { debug } from '../utils/debug.ts';
+import { isReleaseNoteFilename } from './filename.ts';
+export { isReleaseNoteFilename } from './filename.ts';
 
 let releaseNotesInitialized = false;
-
-/**
- * Only versioned files (`X.Y.Z.md`) are release notes. The resources folder also
- * ships `next.md`, the pending-notes template that accumulates bullets between
- * releases; without this filter it loaded as version "next", was synced to
- * `<config-dir>/release-notes/`, and hit the semver sort as NaN.
- */
-const RELEASE_NOTE_FILENAME = /^\d+\.\d+\.\d+\.md$/;
-
-export function isReleaseNoteFilename(filename: string): boolean {
-  return RELEASE_NOTE_FILENAME.test(filename);
-}
 
 function getAssetsDir(): string {
   return getBundledAssetsDir('release-notes')

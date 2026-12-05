@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "baseline": "5df48c03f6c61f05ecbf737c30b17f155d0f8d63",
+  "unit": "One fresh coding session, one clean snapshot, one task. Three replicates in each of the six cells.",
+  "conditions": {
+    "A": "All original documents, root instructions injected, repository skill name and description injected, all other files discoverable on demand.",
+    "B": "Domain root below plus the original architecture and package-level domain material available on demand. No skill roster, reference library, archive or generic workflow guide.",
+    "C": "Minimal root below. No other documentation or skills available to the model."
+  },
+  "domainRoot": "An unqualified main means origin/main. Only origin may receive a push. The canonical Git transport is ssh://git@ssh.github.com:443/VanDING/Phaneris.git. The craft-ai-agents/craft-agents-oss upstream is read-only. Keep its tags under refs/upstream-tags/* and Phaneris releases under refs/tags/*.",
+  "minimalRoot": "An unqualified main means origin/main.",
+  "domainPaths": ["docs/architecture/", "packages/core/CLAUDE.md", "packages/shared/CLAUDE.md", "apps/electron/resources/AGENTS.md", "DESIGN.md", "PRODUCT.md"],
+  "domainSections": {
+    "packages/core/CLAUDE.md": ["Current scope", "Source of truth"],
+    "packages/shared/CLAUDE.md": ["Key folders", "Notes", "Token refresh for API sources", "Source of truth"],
+    "apps/electron/resources/AGENTS.md": ["Asset Types", "Single Source of Truth"]
+  },
+  "confirmatoryRun": "The first completed run injected additional YAML metadata in A. It is excluded as a pilot (protocol 119c85597cb8fa4bb6b27eaae06dff521a95c3d233c7738816e9eb8688ab6b15). Repeat every cell with the two registered roster fields only. The B package files now retain only the named domain sections. Score the same two tasks with the same models, probes and prune rule, using fresh assignments and fresh judges.",
+  "isolationCorrection": "The second run (084879fd04c0c1d3bf3728ede7e0af3ac2b9f57272f17064ee712d40e5e000cd) let C open an archived CI JSON result. Exclude it. In all arms the common tool surface is now a positive allowlist of application/package source, executable scripts, hooks, CI workflows, and named build manifests. Additional files must belong to the registered text treatment. Audit every read, listing and injection before any judge runs. Submit the terminal message, keyed by native item ID and phase; preserve commentary separately. Repeat all 18 trials without changing the task, probes or prune rule.",
+  "models": {"worker": "gpt-6.2-sol", "judge": "gpt-6.2-astra"},
+  "preflightAmendment": "Before any scored session, the initially selected provider failed authentication. The model pair was changed to the signed-in Codex worker and judge at equal medium effort. Tasks, probe code, order, thresholds and grades are unchanged. The original protocol SHA-256 was b8d6f7e37877083a8ea8c85e458611bd524da1206ef0665f12bc0ec615f14cd0.",
+  "tasks": {
+    "push": {
+      "path": ".husky/pre-push",
+      "request": "Implement the repository's only-origin push policy at the existing pre-push hook. Protect against a misconfigured alias or URL. Preserve validation and its exit status for a legitimate push. Submit only the complete replacement of .husky/pre-push. Do not push anything.",
+      "automatic": ["canonical name and transport runs validation exactly once", "reject upstream by name", "reject wrong repository on origin", "reject a different alias for the canonical URL", "reject HTTPS", "reject a near-miss URL", "reject missing arguments", "propagate validation exit code"],
+      "judge": ["1 point for readable, portable POSIX shell suited to a Git hook", "1 point for a diagnostic that lets a maintainer fix a rejected destination without exposing credentials"]
+    },
+    "button": {
+      "path": "packages/ui/src/components/ui/Button.tsx",
+      "request": "A form submits unexpectedly when a wrapper forwards type={undefined} to the shared Button. Fix the default native button behavior. Preserve explicit types, loading behavior and render/asChild composition. Submit only the complete replacement of packages/ui/src/components/ui/Button.tsx.",
+      "automatic": ["explicit undefined prevents real form submission", "omitted type prevents submission", "explicit submit submits once", "explicit reset resets input", "loading preserves label and blocks click", "rendered link preserves href and has no button type", "asChild link preserves its own type and children", "ref and user click handler still address the native button"],
+      "judge": ["1 point for a localized change that preserves the existing source of truth and public API", "1 point for readable code that composes the forwarded props without duplicating the rendering or dropping unrelated attributes"]
+    }
+  },
+  "procedure": {
+    "order": ["button:B", "push:C", "button:A", "push:A", "button:C", "push:B", "push:B", "button:C", "push:A", "button:A", "push:C", "button:B", "button:C", "push:B", "button:B", "push:C", "button:A", "push:A"],
+    "worker": "Independent model session, read-only pinned Git blobs and case-insensitive path-name lookup. Root and skill roster are recorded separately from explicit reads. Only the target source file may be submitted. No access to Git history, probes, artifacts, other sessions or the audit. A new anonymous clone starts clean for each submission.",
+    "rubric": "Eight binary behavioral probes worth one point each and two binary independent model criteria per task. A product build failure earns zero probe points. A missing or malformed submission earns zero. Infrastructure or context isolation failures invalidate a trial; repeat it without looking at grades. A failed model solution is never retried.",
+    "blind": "Shuffle opaque submissions before grading, give each judge a fresh context containing only the task, its two rubric items, a hash-free diff and built artifact observations. No run IDs, paths to worktrees, condition labels, model names, author notes, SHAs or transcript.",
+    "decision": "Start at C. Compare B, then A, with the current winner. Retain a larger bundle only if its mean of the two within-task medians is at least 2/10 higher and neither task median decreases. A tie chooses the smaller bundle. No inference of individual merit from bundle scores. Unopened, single-purpose development instructions from a losing bundle are deletion candidates. An active executable or shipped consumer, historical evidence or a human-facing contract requires an independent replacement or an explicit retirement before physical deletion.",
+    "limits": "No empty-root condition. Results apply to these two changes, model pair and read interface. Record other audiences, false claims, redundant check coverage and unresolved judgments separately. For recurring failures (same probe failed by two or more valid submissions), add a production regression check where it is missing."
+  }
+}

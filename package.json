@@ -59,6 +59,8 @@
     "typecheck:shared": "cd packages/shared && bun run tsc --noEmit",
     "identity:generate": "bun run scripts/generate-identity.ts",
     "identity:check": "bun run scripts/check-identity.ts --strict",
+    "git:sync": "bun run scripts/sync-repository.ts",
+    "test:git-policy": "bun run scripts/verification/repository-git-workflow.ts",
     "identity:check:strict": "bun run scripts/check-identity.ts --strict",
     "version:check": "bun run scripts/check-versions.ts",
     "runtime:check": "bun run scripts/check-python-runtime-pin.ts",

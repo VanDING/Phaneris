@@ -33,7 +33,7 @@ Do not introduce a second provider-specific session lifecycle or treat compatibi
 
 ## Make a change
 
-1. Create a focused `codex/` branch from `origin/main`. This is a standalone repository: push only to `origin`; `upstream` is read-only provenance. See [AGENTS.md](AGENTS.md) for namespaced upstream tags and the pre-push gate.
+1. Create a focused `codex/` branch from `origin/main`. This is a standalone repository: push only to `origin`; `upstream` is read-only provenance. Run `bun run git:sync` to refresh both remotes with isolated upstream tags.
 2. Follow the patterns and terminology already used in the affected package.
 3. Write failure scenarios and observable acceptance checks before implementation. Prefer E2E with a repeatable artifact; never add unit tests after writing code. Keep existing regression suites working.
 4. Update documentation when a public contract, setup step, or architecture boundary changes.
