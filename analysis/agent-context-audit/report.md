@@ -1,6 +1,6 @@
 # 哪些仓库说明值得进上下文
 
-2026-12-05，在提交 `5df48c03f6c61f05ecbf737c30b17f155d0f8d63` 上完成两道真实修复的盲测。**按预注册规则保留 B 的领域说明。** 给出 Git 发布地址，把推送任务的中位数从 6/10 提到 10/10。完整技能库没有再提高任何一道题的中位数。这个决定适用于本次模型、任务和读取接口。[预注册协议](protocol.json) · [完整实验与清单](evidence.zip)
+2026-12-05，在提交 `5df48c03f6c61f05ecbf737c30b17f155d0f8d63` 上完成两道真实修复的盲测。**按预注册规则保留 B 的领域说明。** B 的推送任务中位数从最小根说明的 6/10 提到 10/10，分差集中在发布地址与传输协议。完整技能库没有再提高任何一道题的中位数。这个决定适用于本次模型、任务和读取接口。[预注册协议](protocol.json) · [完整实验与清单](evidence.zip)
 
 ## 正式计分
 
@@ -66,6 +66,8 @@ C 的三次实现都恢复了合法 SSH 推送和验证退出码传递，其中�
 
 TypeScript 按桌面端的真实路径别名和安装依赖核对了 54 个技能文件的 311 项导入或 Button 尺寸声明。87 项通过，224 项产生诊断。其中 179 项引用了仓库尚未安装的模块，42 项引用了现有模块没有导出的名字，3 个尺寸不属于本地 Button 类型。带安装步骤的供应商示例可能在安装后成立。这里检查的是它们在锁定基线能否直接使用。[编译器探针](../../scripts/verification/agent-context/skill-imports.mjs)
 
+基线的 `packages/shared/CLAUDE.md` 还写着提交前会用 `lint:i18n:staged` 运行三项国际化检查。清单里没有这个脚本。实际钩子只运行键一致性和排序，覆盖率检查在完整 CI 中运行。B 的局部说明已经去掉这条失实指引。[提交钩子](../../.husky/pre-commit) · [命令清单](../../package.json)
+
 另在 43 个源码或结构化文件中定位了 506 段可能面向模型的文字，补列具体字段、范围、原文或大小与用途。工具参数说明、渲染数据、运行时角色提示和诊断输出有不同消费者。该扫描依赖具名字段和专用模块，未对任意动态字符串的数据流做穷尽证明。编码助手的两道题也不能决定终端用户的产品提示应当退役。
 
 ## 落地与验证
@@ -79,7 +81,7 @@ TypeScript 按桌面端的真实路径别名和安装依赖核对了 54 个技�
 
 B 的仓库裁剪补丁包含 71 个文件。根说明从 3,563 压至 295 字节，三个局部说明保留受测的领域章节，资源目录说明结尾整理了一个空行。补丁移除仓库内 63 个 COSS 技能文件，并修复 4 处关联引用。合计净减 194,196 字节。另一个补丁压缩两份架构契约，保留迁移、兼容和部署信任的决策，净减 3,919 字节。两份补丁已在独立检出落地。维护者和用户仍有用途的材料单列在 `file-disposition.csv`，不会仅因某次没被读取而消失。
 
-Windows 独立检出安装锁文件依赖后，完整 `bun run validate:ci` 退出为 0。额外运行的快照传输与存储测试有 8 项和 25 个断言，渲染器 store 有 13 项和 54 个断言，背压、工作区和任务发布工作流分别通过 6、7、9 个场景。Git 诊断另测了一个合成凭据，确认拒绝推送时能指出正确的远程和端口，同时不回显传入的凭据。本机运行 Bun 1.4.3，CI 配置锁定 1.4.5。此次交付没有远程 Linux CI 的运行回执。[得分与归档校验值](scorecard.json)
+Windows 独立检出安装锁文件依赖后，本机 Bun 1.4.3 和项目锁定的 Bun 1.4.5 都通过完整 `bun run validate:ci`。在干净的交付提交上，用 1.4.5 另跑了 Git、版本和浏览器回归。快照传输与存储测试有 8 项和 25 个断言，渲染器 store 有 13 项和 54 个断言，背压、工作区和任务发布工作流分别通过 6、7、9 个场景。Git 诊断另测了一个合成凭据，确认拒绝推送时能指出正确的远程和端口，同时不回显传入的凭据。此次交付没有远程 Linux CI 的运行回执。[得分与归档校验值](scorecard.json)
 
 ## 复核材料
 
@@ -95,4 +97,10 @@ Windows 独立检出安装锁文件依赖后，完整 `bun run validate:ci` 退�
 | `prune-agent.patch`、`prune-architecture.patch`、`candidate-validation.json` | 可审阅的裁剪和验证结果 |
 | `SHA256SUMS` | 归档中每个数据文件的 SHA-256 |
 
-从新检出复跑时，将依赖按 `bun.lock` 安装，安装项目所用 Chromium，并为实现和评审使用已授权的模型会话。先在锁定的干净基线上运行 `skill-imports.mjs`，再运行 `inventory.py` 和 `mixed-text.mjs`。从项目根目录按 `experiment.py workers --jobs 3`、`experiment.py judge --jobs 3`、`experiment.py report` 的顺序运行主实验，用 `origin_sensitivity.py` 运行补充实验，最后运行 `evidence.py`。Python 脚本位于 `scripts/verification/agent-context/`。已有结果会被保留。新检出可生成一套独立样本。无需再次调用模型即可从证据包复算本次得分并核对校验和。
+从仓库根目录可以离线复核本次结果。校验器只用 Python 标准库，逐个核对归档摘要、匿名评审输入、评审原始投票与自动探针，再复算两次实验的中位数和预注册决定。
+
+```sh
+python scripts/verification/agent-context/verify_archive.py
+```
+
+从新检出复跑时，将依赖按 `bun.lock` 安装，安装项目所用 Chromium，并为实现和评审使用已授权的模型会话。先在锁定的干净基线上运行 `skill-imports.mjs`，再运行 `inventory.py` 和 `mixed-text.mjs`。从项目根目录按 `experiment.py workers --jobs 3`、`experiment.py judge --jobs 3`、`experiment.py report` 的顺序运行主实验，用 `origin_sensitivity.py` 运行补充实验，最后运行 `evidence.py`。Python 脚本位于 `scripts/verification/agent-context/`。已有结果会被保留。新检出可生成一套独立样本。

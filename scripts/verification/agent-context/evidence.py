@@ -199,7 +199,7 @@ def main():
     for name in ['prune-agent.patch', 'prune-architecture.patch', 'prepare-prune.py', 'candidate-validation.json']:
         if (OUT / name).is_file():
             members[name] = OUT / name
-    for name in ["experiment.py", "model_session.py", "probes.mjs", "inventory.py", "mixed-text.mjs", "skill-imports.mjs", "evidence.py"]:
+    for name in ["experiment.py", "model_session.py", "probes.mjs", "inventory.py", "mixed-text.mjs", "skill-imports.mjs", "evidence.py", "verify_archive.py"]:
         members["harness/" + name] = HERE / name
     archive = OUT / "evidence.zip"
     with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=7) as bundle:
