@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { Message, RequestContextSnapshot } from '@phaneris/core/types'
 import type { DurableCanonicalModelContext, DurableModelPrepareRequest, DurableModelOutcomeRequest, DurableToolPrepareRequest } from '@phaneris/shared/durable-runtime/types'
 import { durableToolOperationId } from '@phaneris/shared/durable-runtime/identity'
-import type { ResidentDependencies, ResidentSegment, ResidentInboxEvent, ResidentContextCommand } from '@phaneris/session-tools-core/resident-context-contracts'
+import type { ResidentDependencies, ResidentSegment, ResidentInboxEvent, ResidentContextCommand, ResidentSource } from '@phaneris/session-tools-core/resident-context-contracts'
 import type { MemoryMaintenanceJob } from '../resident-assistant/memory-maintenance-queue'
 import { materialReferences } from './metadata-store'
 import { WorkPreparationStore } from './work-preparation'
@@ -58,18 +58,18 @@ export class SessionContext extends WorkPreparationStore {
       branchRevisions, configRevision, snapshot: snapshotMetadata(request.contextSnapshot), disposition: 'entered' })
     this.db.transaction(() => { this.saveSegment(view); this.savePointer({ ...this.pointer(), activeSegmentId: view.id }) })()
   }
-  prepare(canonical: DurableCanonicalModelContext, messages: readonly Message[], runOperationId: string, inputMessageId: string, events: ResidentInboxEvent[] = []): DurableCanonicalModelContext {
+  prepare(canonical: DurableCanonicalModelContext, messages: readonly Message[], runOperationId: string, inputMessageId: string, events: ResidentInboxEvent[] = [], referenceOnly?: (source: ResidentSource) => boolean): DurableCanonicalModelContext {
     const preparation = this.preparationForInput(inputMessageId)
     const foreground = !['resident_event', 'memory_maintenance'].includes(messages.find(message => message.id === inputMessageId)?.inputSource?.kind ?? '')
     if (preparation?.state === 'blocked') return this.prepareDiagnostic(canonical, runOperationId, inputMessageId, preparation.error ?? 'Work preparation is blocked', foreground)
-    try { return this.memory.withSourceSnapshot(() => this.prepareSelected(canonical, messages, runOperationId, inputMessageId, events)) }
+    try { return this.memory.withSourceSnapshot(() => this.prepareSelected(canonical, messages, runOperationId, inputMessageId, events, referenceOnly)) }
     catch (error) {
       if (!preparation || preparation.state === 'superseded') throw error
       this.failPreparation(preparation, error)
       return this.prepareDiagnostic(canonical, runOperationId, inputMessageId, error instanceof Error ? error.message : String(error), foreground)
     }
   }
-  private prepareSelected(canonical: DurableCanonicalModelContext, messages: readonly Message[], runOperationId: string, inputMessageId: string, events: ResidentInboxEvent[]): DurableCanonicalModelContext {
+  private prepareSelected(canonical: DurableCanonicalModelContext, messages: readonly Message[], runOperationId: string, inputMessageId: string, events: ResidentInboxEvent[], referenceOnly?: (source: ResidentSource) => boolean): DurableCanonicalModelContext {
     const pointer = this.pointer(), input = messages.find(m => m.id === inputMessageId)
     const projectId = input?.projectScope ? input.projectScope.projectId ?? undefined : pointer.focus.projectId
     const sameInput = pointer.selectedForInput === inputMessageId || pointer.selectedForInput === '*'
@@ -104,7 +104,7 @@ export class SessionContext extends WorkPreparationStore {
     const items: DurableCanonicalModelContext['items'] = [], checkpoints = [], evidenceLinks = []
     if (!branchIds.length) {
       const mainline = this.checkpoint('__main__', projectId)
-      if (mainline) {
+      if (mainline && !mainline.coverage.some(ref => referenceOnly?.(ref))) {
         if (mainline.dependencies && !this.memory.dependenciesValid(mainline.dependencies)) throw new Error('context_checkpoint_source_unavailable: Mainline checkpoint dependencies changed or were withdrawn')
         dependencies.memories.push(...mainline.dependencies?.memories ?? [])
         dependencies.scenarios = [...dependencies.scenarios ?? [], ...mainline.dependencies?.scenarios ?? []]
@@ -123,8 +123,9 @@ export class SessionContext extends WorkPreparationStore {
         try { source = this.memory.readSource(ref) }
         catch (error) { evidenceLinks.push({ ...ref, unavailable: error instanceof Error ? error.message : 'Source unavailable' }); continue }
         if (source.projectId !== undefined && source.projectId !== projectId) continue
-        dependencies.sources.push({ sessionId: ref.sessionId, messageId: ref.messageId, contentHash: source.contentHash, materialMode: source.content.length <= 4000 ? 'content' : 'reference' })
-        if (source.content.length <= 4000) items.push({ kind: source.role === 'user' ? 'user' : 'assistant', eventId: `mainline:${ref.messageId}`, seq: source.timestamp ?? 0, operationId: `mainline:${ref.messageId}`, content: source.content })
+        const inline = source.content.length <= 4000 && !referenceOnly?.(ref)
+        dependencies.sources.push({ sessionId: ref.sessionId, messageId: ref.messageId, contentHash: source.contentHash, materialMode: inline ? 'content' : 'reference' })
+        if (inline) items.push({ kind: source.role === 'user' ? 'user' : 'assistant', eventId: `mainline:${ref.messageId}`, seq: source.timestamp ?? 0, operationId: `mainline:${ref.messageId}`, content: source.content })
         else evidenceLinks.push(ref)
       }
     }
@@ -183,9 +184,11 @@ export class SessionContext extends WorkPreparationStore {
           if (reference) {
             const source = this.memory.readSource({ ...reference, expectedContentHash: reference.contentHash })
             const range = reference.range ?? { offset: 0, end: source.content.length }, end = Math.min(range.end, range.offset + 1200)
+            const deferred = referenceOnly?.(reference)
             foregroundReference = { branchId: branch.id, source: { ...reference, range: { offset: range.offset, end } },
-              content: source.content.slice(range.offset, end), meaning: 'Original work-scope evidence for deciding the relation of the new input; not current execution permission', truncated: end < range.end }
-            dependencies.sources.push({ sessionId: reference.sessionId, messageId: reference.messageId, contentHash: source.contentHash, ranges: [{ offset: range.offset, end }], materialMode: 'content' })
+              ...(!deferred && {content:source.content.slice(range.offset,end), truncated:end<range.end}),
+              meaning: 'Read original work evidence when the user refers to it. The current input determines execution permission.' }
+            dependencies.sources.push({ sessionId: reference.sessionId, messageId: reference.messageId, contentHash: source.contentHash, ranges: [{ offset: range.offset, end }], materialMode: deferred ? 'reference' : 'content' })
           }
         }
       } catch (error) { foregroundReference = { unavailable: error instanceof Error ? error.message : String(error) } }

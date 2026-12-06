@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash, randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { residentCoordinationMode } from '@phaneris/shared/agent/resident-role'
+import { assertAutomationRunIntent } from './product-automations'
+import { signedFindingGap, substantiveFindings, synthesisReviewEvidence } from '../assistant-tasks/synthesis'
 import { storedToMessage, type Message } from '@phaneris/core/types'
 import { getSessionPath, loadSession } from '@phaneris/shared/sessions'
 import { getArtifact } from '@phaneris/shared/artifacts'
@@ -14,6 +15,7 @@ import type { PermissionMode } from '@phaneris/shared/agent/mode-types'
 import { clampPermissionMode } from '@phaneris/shared/agent/mode-types'
 import type { SessionScopedToolCallbacks } from '@phaneris/shared/agent'
 import type { AssistantDispatch, AssistantWork } from '@phaneris/session-tools-core/delegation-contracts'
+import { transcriptionGap, userSpecifiedWording } from '../assistant-tasks/transcription'
 import type { AssignmentView, CommissionDisposition, CommissionItem, DelegationTaskControl, DelegationTaskQuery, TaskControlReceipt } from '@phaneris/session-tools-core/task-delegation-contracts'
 import type { ModelContextPolicy } from '../runtime-adapters/pi-driver'
 import { AssistantContextStore } from './context-store'
@@ -28,7 +30,7 @@ import { readWorkerOptions } from './worker-options'
 import { annotateToolSources, indexSessionMessages } from '../runtime-adapters/session-projection'
 import { registerDelegatedDeliverables } from './deliverables'
 import type { SessionCompletionEvent } from '../domain/session-completion'
-import type { ResidentDependencies } from '@phaneris/session-tools-core/resident-context-contracts'
+import type { ResidentDependencies, ResidentSource } from '@phaneris/session-tools-core/resident-context-contracts'
 import { acquireAssistantWriter } from './storage-lease'
 import { migrateAssistantStorage } from './storage-migration'
 import { initializeAssistantMemoryPolicy, readAssistantMemoryPolicy } from '@phaneris/shared/workspaces'
@@ -38,6 +40,7 @@ import type { MemoryMaintenanceJob } from './memory-maintenance-queue'
 import { knowledgeSourceVersion, knowledgeFromToolOutcome } from '@phaneris/shared/agent/knowledge-materials'
 import type { DurableRuntime } from '../durable-runtime'
 import { contextReconciliationAdapter } from '../context/runtime-reconciliation'
+import { decisionBeforeWork, requestedFirstDialog } from './clarification'
 import { WorkerControlSchema } from '@phaneris/session-tools-core/worker-control-contracts'
 import { durableToolOperationId } from '@phaneris/shared/durable-runtime/identity'
 
@@ -247,10 +250,50 @@ export class ResidentAssistantService {
     return { id, branchIds: Object.keys(input.contextBinding?.branchRevisions ?? {}),
       requirements: preparation?.requirements.filter(requirement => requirement.scope === 'input') ?? [] }
   }
-  async deliverInbox(messages: readonly Message[], admit: (id: string, text: string, eventIds: string[], taskResultsOnly: boolean) => Promise<void>): Promise<void> {
-    const work = this.delegation, pending = work?.pendingEvents(true) ?? []
-    const events = pending.filter(event => event.projectId === pending[0]?.projectId)
-    if (!work || !events.length || this.stopping) return
+  async deliverInbox(messages: readonly Message[], admit: (id: string, text: string, eventIds: string[], taskResultsOnly: boolean) => Promise<void>,
+    publishStatus: (id:string,originId:string,text:string) => Promise<{sessionId:string;messageId:string}|undefined>): Promise<void> {
+    const work = this.delegation
+    if (!work || this.stopping) return
+    const store = this.taskStore?.store
+    const owners = new Map<string,string>()
+    const pending = work.pendingEvents(true).filter(event => {
+      const assignment = store?.assignmentForDelegation(event.delegationId)
+      const goal = assignment && store?.commissionSteps({taskId:assignment.taskId})[0]?.goalId
+      if (!store || !assignment || !goal) return true
+      owners.set(event.eventId,goal)
+      if (event.kind !== 'result_ready' || !event.result) return true
+      const task = store.projection(assignment.taskId)
+      if (!task) return true
+      const latest = task.assignments.at(-1)
+      const reported = work.assignmentReceipt(assignment)?.result
+      const sameSource = (source?: {sessionId:string;messageId:string}) =>
+        !!source && source.sessionId === event.result!.sessionId && source.messageId === event.result!.messageId
+      const superseded = latest && latest.id !== assignment.id || assignment.result && sameSource(assignment.result.source)
+        && assignment.result.definitionVersion < task.definitionVersion
+      const replacedSource = reported && !sameSource(reported)
+      const reviewed = sameSource(task.verification?.result?.source)
+      if (!superseded && !replacedSource && !reviewed && task.control?.action !== 'terminate') return true
+      // The historical outcome remains queryable. A stale notification cannot sign a newer assignment.
+      work.consumeRecordedEvent(event.eventId,event.kind)
+      return false
+    })
+    if (!pending.length) return
+    const reviewOwner = (event: typeof pending[number]) => owners.get(event.eventId)
+    const first = pending.find(event => event.kind === 'result_ready' && event.result && reviewOwner(event)) ?? pending[0]!
+    const owner = reviewOwner(first)
+    if (owner && first.kind !== 'result_ready') {
+      // A status has no file to judge. Its owner can record the wait without giving a model another tool turn.
+      const current = (await work.query({id:first.delegationId})).items[0]
+      const assignment = this.taskStore!.store.assignmentForDelegation(first.delegationId)
+      const task = assignment && this.taskStore!.store.projection(assignment.taskId)
+      const stillCurrent = current && task && task.assignments.at(-1)?.delegationId === first.delegationId &&
+        (first.kind === 'decision_requested' ? !['result_ready','cancelled','failed'].includes(current.state) : current.state === first.kind)
+      const reason = first.kind === 'decision_requested' ? '正在等待原会话中的人工决定。' : first.kind === 'failed' ? '执行失败。' : '执行结果需要核对。'
+      const delivery = stillCurrent ? await publishStatus('commission-status:'+first.eventId,first.originMessageId,task.task.title+' · '+reason+(current.error ? '\\n'+current.error : '')) : undefined
+      work.consumeRecordedEvent(first.eventId,first.kind,delivery)
+      return
+    }
+    const events = pending.filter(event => event.projectId === first.projectId && reviewOwner(event) === owner && (!owner || event.kind === 'result_ready'))
     const inputId = work.deliveryInputId(events), ids = events.map(event => event.eventId)
     work.claimEvents(ids, inputId)
     if (messages.some(message => message.id === inputId)) { work.finishEvents(inputId); return }
@@ -259,7 +302,7 @@ export class ResidentAssistantService {
       return taskId && this.taskStore?.store.commissionSteps({taskId}).length ? [{ taskId, result: event.result }] : []
     })
     const taskResultsOnly = reviewTasks.length === events.length && events.every(event => event.kind==='result_ready')
-    const instructions = 'Inspect the indicated Tasks with assistant_coordinate, compare each pinned output with its criteria, then review each result. Omit taskId for a single result. The Host acknowledges reviewed events, dispatches ready dependents and returns signed files to the original conversation. Finish after this batch.'
+    const instructions = !reviewTasks.length ? 'Read the original work event and its status. A result review requires a recorded result. A decision belongs to the original user.' : 'Inspect the indicated Tasks with assistant_coordinate, compare each pinned output with its criteria, then review each result. Omit taskId for a single result. The Host acknowledges reviewed events, dispatches ready dependents and returns signed files to the original conversation. Finish after this batch.'
     const text = `<task_results_to_review>${JSON.stringify(reviewTasks)}</task_results_to_review>\n${instructions}${taskResultsOnly ? '' : ' For legacy results use assistant_delivery_ack after reading their source.'} These notifications carry no new user authority.\n<resident_inbox>\n${JSON.stringify(events)}\n</resident_inbox>`
     await admit(inputId, text, ids, taskResultsOnly).catch(error => { work.finishEvents(inputId); throw error })
   }
@@ -306,21 +349,27 @@ export class ResidentAssistantService {
       this.memory.registerDerivedSources(ownSources, { ...dependencies, sources: dependencies.sources.filter(source => source.sessionId !== input.sessionId || !ownIds.has(source.messageId)) })
     }
     await input.persist()
-    if (input.resident && input.completion.reason === 'complete' && input.completion.finalMessageId) {
-      const final = turn.findLast(m => m.role === 'assistant' && !m.isIntermediate && (m.id === input.completion.finalMessageId || m.backendMessageId === input.completion.finalMessageId))
+    if (input.resident && input.completion.reason === 'complete') {
+      const final = input.completion.finalMessageId ? turn.findLast(m => m.role === 'assistant' && !m.hidden && !m.isIntermediate && (m.id === input.completion.finalMessageId || m.backendMessageId === input.completion.finalMessageId)) : undefined
       const store = this.taskStore?.store
+      const foreground = !input.handoffContinuing && input.messages.some(m => input.inputIds?.includes(m.id) && (hasDirectUserAuthority(m.inputSource)
+        || m.inputSource?.kind==='runtime_continuation' && ['decision','context_handoff','source_activation','commission_check'].includes(m.inputSource.reason)))
+      if (store && (foreground || final?.content)) for (const id of attributedRuntimeInputIds(input.messages,input.inputIds))
+        store.finishReplies(id,input.completion.finalMessageId,final?.content,foreground)
       if (store && final?.content) {
-        for (const id of attributedRuntimeInputIds(input.messages,input.inputIds)) store.finishReplies(id, input.completion.finalMessageId, final.content)
         const direct = input.messages.findLast(m => input.inputIds?.includes(m.id) && m.role==='user' && !m.hidden && hasDirectUserAuthority(m.inputSource))
         // A promise only schedules a second reading of the original instruction.
         // It never grants business authority or identifies a particular task.
-        if (direct && residentCoordinationMode()==='active' && !store.commissionSteps({inputId:direct.id}).length
+        if (direct && !store.commissionSteps({inputId:direct.id}).length
           && /(?:我(?:们)?(?:这就|这便|马上|现在就|会(?:帮|替|去|把|为|安排)|将(?:为|安排|着手))|(?:已经|已)(?:安排|派出|派给)|\b(?:I|we)(?:['’]ll| will)\s+(?:make|create|prepare|send|schedule|assign|start|dispatch|deliver)\b)/iu.test(final.content)) {
           store.queueCommissionFollowup(direct.id)
         }
       }
     }
-    if (input.resident && segment && !input.messages.some(m => input.inputIds?.includes(m.id) && m.inputSource?.kind === 'memory_maintenance')) this.context(input.sessionId).recordTurn(input.messages, input.inputIds ?? [], segment)
+    if (input.resident && segment && !input.messages.some(m => input.inputIds?.includes(m.id) && m.inputSource?.kind === 'memory_maintenance')) {
+      const separateGoal = this.taskStore?.store.hasCommissionWork(segment.inputMessageId)
+      this.context(input.sessionId).recordTurn(input.messages,input.inputIds ?? [],segment,!separateGoal)
+    }
     if (input.resident) for (const message of input.messages) if (input.inputIds?.includes(message.id) && message.inputSource?.kind === 'runtime_continuation' && message.inputSource.reason === 'memory_refresh') {
       this.context(input.sessionId).finishRefresh(message.id, input.completion.reason === 'complete')
     }
@@ -350,6 +399,25 @@ export class ResidentAssistantService {
     }
     input.wake()
   }
+  /** Completed commissions have their own Goal history. On a fresh direct turn
+   * expose their source references for lookup, while ordinary conversation stays
+   * inline. Runtime ownership also resolves records saved before this policy. */
+  private priorCommissionSources(session: ResidentSessionPort, messages: readonly Message[], inputId: string) {
+    let byId: Map<string,Message> | undefined
+    const context = this.context(session.id), store = this.tasks(this.taskHost(session)).store
+    return (ref: ResidentSource) => {
+      if (ref.sessionId !== session.id || ref.messageId === inputId) return false
+      byId ??= new Map(messages.map(message => [message.id,message]))
+      const message = byId.get(ref.messageId)
+      const origin = message?.role === 'user' ? message.id : message?.durableOperationId && context.segmentForRun(message.durableOperationId)?.inputMessageId
+      if (!origin || origin === inputId) return false
+      const source = byId.get(origin)?.inputSource
+      if (source?.kind === 'resident_event' || source?.kind === 'runtime_continuation' && source.reason === 'commission_review') return true
+      if (source?.kind !== 'runtime_continuation') return store.hasCommissionWork(origin)
+      return attributedRuntimeInputIds(messages,[origin]).some(id => id !== inputId && store.hasCommissionWork(id))
+    }
+  }
+
   modelContext(session: ResidentSessionPort): ModelContextPolicy {
     const context = this.context(session.id)
     const job = () => this.maintenanceJob(session)
@@ -369,8 +437,13 @@ export class ResidentAssistantService {
         else {
           const input = session.input()
           const events = input?.inputSource?.kind === 'resident_event' ? this.delegation?.deliveryEvents(input.inputSource.eventIds)
-            : residentCoordinationMode() === 'active' ? [] : this.delegation?.pendingEvents()
-          try { selection = context.prepare(session.canonical(operationId), session.messages(), operationId!, input?.id ?? '', events ?? []) }
+            : []
+          try {
+            const messages = session.messages()
+            const referenceOnly = input && hasDirectUserAuthority(input.inputSource)
+              ? this.priorCommissionSources(session,messages,input.id) : undefined
+            selection = context.prepare(session.canonical(operationId),messages,operationId!,input?.id ?? '',events ?? [],referenceOnly)
+          }
           catch (error) { selection = context.prepareDiagnostic(session.canonical(operationId), operationId!, session.input()?.id ?? '', error instanceof Error ? error.message : String(error),
             !['resident_event', 'memory_maintenance'].includes(session.input()?.inputSource?.kind ?? '')) }
         }
@@ -389,16 +462,22 @@ export class ResidentAssistantService {
             const tasks = this.tasks(this.taskHost(session))
             const current = session.input()
             const projectId = current?.projectScope ? current.projectScope.projectId ?? undefined : session.projectId()
-            const dispositions = tasks.store.recentCommissions(projectId)
-            if (current && hasDirectUserAuthority(current.inputSource) && residentCoordinationMode() === 'active') {
+            const directTurn = current && hasDirectUserAuthority(current.inputSource)
+            if (directTurn) {
               const methods = this.memory.methods.search(current.content.slice(0, 500), projectId)
               if (methods.items.length) selection.resident!.contextText += '\n<available_methods>' + JSON.stringify(methods.items.map(m => ({id:m.id, revision:m.revision, name:m.name, applies:m.applies, excludes:m.excludes, skillSlug:m.slug}))) + '</available_methods>'
             }
-            if (residentCoordinationMode() !== 'legacy') selection.resident!.contextText += '\n<coordination>Current commission tool: mcp__session__assistant_coordinate. Arguments: {"command":{"action":"intake","goal":"intended user outcome","items":[{"kind":"work","title":"deliverable","instructions":"materials and requirements","acceptance":["checkable condition"]}]}}. Capture each independently promised deliverable including the combined final deliverable. Set its after to the prerequisite titles. A reply is an answer in conversation. Use change, keep or control with an existing taskId. The Host dispatches ready work. Inspect and review results. Plain conversation needs no tool.</coordination>'
-            if (residentCoordinationMode() !== 'active') selection.resident!.contextText += '\nNew commission admissions are in ' + residentCoordinationMode() + ' mode. Use the compatible task_create, task_amend, assistant_delegate and assistant_configure routes for actual changes. Shadow intake is read-only.'
-            if (dispositions.length) selection.resident!.contextText += '\n<recent_commissions>' + JSON.stringify(dispositions) + '</recent_commissions>'
+            selection.resident!.contextText += '\n<coordination>Current commission tool: mcp__session__assistant_coordinate. Arguments: {"command":{"action":"intake","goal":"intended user outcome","items":[{"kind":"work","title":"deliverable","instructions":"materials and requirements","acceptance":["checkable condition"]}]}}. Capture each independently promised deliverable including the combined final deliverable. Set its after to the prerequisite titles. A reply is an answer in conversation. Use change, keep or control with an existing taskId. The Host dispatches ready work. Inspect and review results. Plain conversation needs no tool.</coordination>'
+            const visible = directTurn ? tasks.store.commissionSteps({inputId:current.id}).map(({item:_item,...step}) => step)
+              : tasks.store.recentCommissions(projectId)
+            if (visible.length) selection.resident!.contextText += '\n<recent_commissions>' + JSON.stringify(visible) + '</recent_commissions>'
             const answers = session.input() && tasks.store.clarifications(session.input()!.id)
             if (answers?.length) selection.resident!.contextText += '\n<user_clarifications>' + JSON.stringify(answers) + '</user_clarifications>'
+            if (directTurn) {
+              selection.resident!.contextText += '\n<resident_capabilities>'+JSON.stringify(session.capabilities())+'</resident_capabilities>'
+              selection.resident!.contextText += '\nAnswer this user input on its own terms. When the user refers to earlier work, call assistant_coordinate with {command:{action:"goal"}} to find its Goal and Task IDs in this project. Read the relevant Goal or task_query before making changes. Retrieve older messages by their evidence links when their wording matters. The Host delivers background results in their own messages. Finish an independent question as soon as you have answered it.'
+              return selection
+            }
             const overview = this.delegation?.overview() ?? { observedAt: Date.now(), items: [], total: 0, omitted: 0 }
             const taskIds = [...new Set([
               ...tasks.store.recentlyUserControlledTaskIds(12),
@@ -462,12 +541,15 @@ export class ResidentAssistantService {
             && !(tool === 'assistant_coordinate' && (request.args.command as {action?: string} | undefined)?.action === 'goal')) {
             throw new Error('This delivery review may read or assess its original Goal. It cannot start business effects.')
           }
-          if (tool === 'ask_user' && residentCoordinationMode() === 'active') {
+          if (tool === 'ask_user') {
             const origin = foregroundInstruction(session)
             if (!origin || session.messages().some(m => m.isQueued && hasDirectUserAuthority(m.inputSource))) throw new Error('A business question requires the current direct user instruction')
             const store = this.tasks(this.taskHost(session)).store
             const steps = store.commissionSteps({ inputId:origin.id })
             const unanswered = steps.some(step => step.kind === 'clarify' && step.state === 'pending')
+            const quote = request.args.requestedByUser
+            const expresslyRequested = requestedFirstDialog(origin.content,quote) || (quote===undefined && !!decisionBeforeWork(origin.content))
+            if (!unanswered && !expresslyRequested) throw new Error('Before interrupting, record the material decision and the work that depends on it. The quoted words must direct you to ask the user. A request to report back or mark unknowns supplies no such direction. Use the provided facts and fallback, keep independent work moving, and make reversible execution choices yourself.')
             const singleWork = steps.filter(s => s.kind==='work').length===1 && steps.every(s => s.kind==='work' || s.kind==='reply')
             // The native question handler records a first decision and binds its
             // answer to this direct input before the model can continue.
@@ -523,7 +605,8 @@ export class ResidentAssistantService {
       committed: (request, valid) => context.committed(request, valid),
     }
   }
-  tools(session: ResidentSessionPort, reconcileNative?: (inputId: string, capability: string, value: unknown) => Promise<unknown>): SessionScopedToolCallbacks {
+  tools(session: ResidentSessionPort, reconcileNative?: (inputId: string, capability: string, value: unknown) => Promise<unknown>,
+    validateNative?: (id:string, value:unknown) => void): SessionScopedToolCallbacks {
     const context = this.context(session.id)
     const callbacks: SessionScopedToolCallbacks = {
       assistantCoordinateFn: async (command, operation) => {
@@ -545,15 +628,29 @@ export class ResidentAssistantService {
         }
         const inboxTargets = source?.kind === 'resident_event' ? (await session.work()).deliveryEvents(source.eventIds).filter(e => e.result)
           .map(e => store.assignmentForDelegation(e.delegationId)?.taskId).filter((id): id is string => !!id) : undefined
+        if (command.action === 'cancel_watch') {
+          if (!foregroundInstruction(session) || !ownsOrigin(command.inputId) || session.messages().some(message => message.isQueued && hasDirectUserAuthority(message.inputSource))) throw new Error('Cancel from a direct user turn in the original project.')
+          const result = store.endWatch(command.inputId,command.position,'revoked')
+          session.taskChanged()
+          return {revoked:result}
+        }
         if (command.action === 'resolve') {
           const direct = foregroundInstruction(session)
           if (!direct || !ownsOrigin(command.inputId) || session.messages().some(m => m.isQueued && hasDirectUserAuthority(m.inputSource))) throw new Error('A current direct instruction in the original project is required')
           const original = session.messages().find(m => m.id===command.inputId)!
           const evidence = command.source==='original' ? original : direct
-          if (!evidence.content.includes(command.quote) || this.memory.isSourceSuppressed({sessionId:session.id,messageId:evidence.id})) throw new Error('The resolution must come from the selected user instruction')
-          const waiting = store.commissionSteps({inputId:command.inputId}).find(s => s.kind==='clarify')
-          if (!waiting) throw new Error('This input has no outstanding decision')
-          if (waiting.state==='pending') store.recordClarification(command.inputId,'resolution:'+command.inputId+':'+direct.id,command.quote,evidence.id)
+          if (this.memory.isSourceSuppressed({sessionId:session.id,messageId:evidence.id})
+            || this.memory.isSourceSuppressed({sessionId:session.id,messageId:original.id})) throw new Error('The source for this decision is unavailable')
+          const steps = store.commissionSteps({inputId:command.inputId})
+          const decisions = steps.filter(step => step.kind==='clarify')
+          const waiting = decisions.find(step => step.state==='pending')
+          if (!waiting) {
+            const recorded = decisions.at(-1)?.evidence?.replace(/^applied:/u, '')
+            if (recorded && store.clarifications(command.inputId).some(answer => answer.request_id===recorded && answer.body.includes(command.quote))) return steps
+            throw new Error('This input has no outstanding decision')
+          }
+          if (!evidence.content.includes(command.quote)) throw new Error('The resolution must come from the selected user instruction')
+          store.recordClarification(command.inputId,'resolution:'+command.inputId+':'+direct.id,command.quote,evidence.id)
           const work = await session.work()
           for (const step of store.commissionSteps({inputId:command.inputId})) if (step.state==='pending' && step.taskId)
             await this.dispatchCommissionStep(session,tasks,work,step)
@@ -565,10 +662,17 @@ export class ResidentAssistantService {
           const step = store.commissionSteps({ inputId:command.inputId })[command.position]
           if (!step || step.item.kind !== 'native' || !['unknown','blocked'].includes(step.state)) throw new Error('No uncertain product action at that position')
           const observed = await reconcileNative?.(step.inputId, step.item.capability, step.item.value)
-          if (observed) store.moveCommissionStep(step, 'done', JSON.stringify(observed))
+          if (observed) {
+            store.settleNative(step,'done',JSON.stringify(observed))
+          }
           return { verified:!!observed, state:observed ? 'done' : step.state, readback:observed }
         }
         if (command.action === 'goal') {
+          if (!command.goalId) {
+            if (command.assessment || inboxTargets || !current || !hasDirectUserAuthority(current.inputSource))
+              throw new Error('A specific Goal ID is required for assessment or background review.')
+            return {recent:store.recentCommissionReferences(projectId)}
+          }
           store.assertGoalScope(command.goalId, projectId, ownsOrigin)
           if (inboxTargets && !inboxTargets.some(id => store.projection(id)?.goal.id === command.goalId)) throw new Error('Goal is outside this delivery')
           const followup = source?.kind === 'runtime_continuation' && source.reason === 'commission_review'
@@ -579,22 +683,37 @@ export class ResidentAssistantService {
             await session.publishGoal(command.goalId)
             return goal
           }
-          return {...store.commissionGoal(command.goalId), repliesToAssess:displayedReplies(command.goalId),
+          const origins = new Set(store.commissionSteps({goalId:command.goalId}).map(step => step.inputId))
+          const sourceMessages = session.messages().filter(message => origins.has(message.id) && message.role === 'user' && !message.hidden &&
+            hasDirectUserAuthority(message.inputSource) && !this.memory.isSourceSuppressed({sessionId:session.id,messageId:message.id}))
+          const selected = sourceMessages.length > 8 ? [sourceMessages[0]!, ...sourceMessages.slice(-7)] : sourceMessages
+          const originalInstructions = selected.map(message => ({id:message.id, text:message.content.slice(0,2400)}))
+          return {...store.commissionGoal(command.goalId), originalInstructions, originalInstructionCount:sourceMessages.length, repliesToAssess:displayedReplies(command.goalId),
             ...(followup ? { next: 'Read the actual reply and execution receipts above. If the outcome is satisfied, call assistant_coordinate now with command.action="goal", the same goalId and command.assessment containing your judgment. Otherwise leave it open.' } : {}) }
         }
         if (command.action === 'intake') {
           const origin = this.definitionInput(session, operation, true)
           if (session.messages().some(m => m.isQueued && hasDirectUserAuthority(m.inputSource))) throw new Error('A newer user instruction is pending')
-          const mode = residentCoordinationMode()
-          if (mode !== 'active') {
-            const existing = store.commissionSteps({inputId:origin.id})
-            if (existing.length) return existing.map(({item: _item,...receipt}) => receipt)
-            if (mode === 'shadow') return { mode, inputId:origin.id, proposed:command, applied:false }
-            throw new Error('New coordinated admissions are disabled')
-          }
           if (!store.commissionSteps({inputId:origin.id}).length && store.createdTaskIds(origin.id).length)
             throw new Error('This input already owns Tasks through the legacy entry. Continue those Task identities.')
-          const steps = store.acceptCommission(origin.id, projectId, command, ownsOrigin, origin.timestamp)
+          const recorded = store.commissionSteps({inputId:origin.id})
+          const items = command.items.map(item => {
+            if ('taskId' in item && !recorded.some(step => isDeepStrictEqual(step.item,item)) && !store.projection(item.taskId))
+              throw new Error('Unknown assistant Task '+item.taskId+'. Read goal or task_query for Task IDs. A product resource ID belongs in the value of its native capability. Resubmit the complete instruction, including any requested reply.')
+            if (item.kind==='native' && !recorded.some(step => isDeepStrictEqual(step.item,item))) {
+              if (!validateNative) throw new Error('No native capability writer is connected to this Host')
+              validateNative(item.capability,item.value)
+            }
+            if (item.kind === 'watch' && (!projectId || !origin.content.includes(item.authorizationQuote))) throw new Error('A watch needs a current project and the exact direct user instruction authorizing it.')
+            if ((item.kind !== 'work' && item.kind !== 'change') || !item.transcription?.length) return item
+            const previous = item.kind === 'change' ? store.transcription(item.taskId) ?? [] : []
+            const sources = [origin.content, ...store.clarifications(origin.id).map(answer => answer.body)]
+            if (item.transcription.some(quote => !previous.includes(quote) && !sources.some(text => text.includes(quote)))) throw new Error('Transcription excerpts must be exact text from the direct instruction or its recorded clarification.')
+            if (item.transcription.every(quote => previous.includes(quote) || sources.some(text => userSpecifiedWording(text,quote)))) return item
+            const {transcription: _unrequestedCopy, ...ordinaryRequirements} = item
+            return ordinaryRequirements
+          })
+          const steps = store.acceptCommission(origin.id, projectId, {...command,items}, ownsOrigin, origin.timestamp, origin.content)
           const work = await session.work()
           for (const step of steps) {
             if (step.state !== 'pending') continue
@@ -630,19 +749,42 @@ export class ResidentAssistantService {
         if (!definition || !assignment?.delegationId || !result || result.definitionVersion !== definition.definitionVersion) throw new Error('No current result is available for this Task')
         const [receipt] = (await work.query({ id: assignment.delegationId })).items
         if (!receipt?.result || !receipt.outputManifest || !session.runId()) throw new Error('No current result manifest')
+        if (inboxTargets && source?.kind === 'resident_event' && !work.deliveryEvents(source.eventIds).some(event =>
+          event.delegationId === assignment.delegationId && event.result?.sessionId === result.source.sessionId && event.result.messageId === result.source.messageId))
+          throw new Error('This notification belongs to an earlier result. Finish this turn so the Host can review the new result under its own receipt.')
+        const amendments = new Set(store.commissionSteps({taskId:reviewedTaskId}).filter(step => step.kind === 'change').map(step => step.inputId))
+        const final = result.outputs.filter(output => output.role === 'final' && !output.hidden)
+        const amendedText = final.some(file => /^(text\/|application\/(json|xml))/.test(file.mimeType)) ?
+          definition.activeRequirements.filter(req => req.inputMessageId && amendments.has(req.inputMessageId)).map(req => req.statement) : []
+        const requiredFindings = store.combinesFindings(reviewedTaskId) ? definition.task.dependsOn.flatMap(id => {
+          const prerequisite = store.projection(id)
+          const signed = prerequisite?.verification
+          if (prerequisite?.stage !== 'accepted' || !signed?.result || this.memory.isSourceSuppressed(signed.result.source))
+            throw new Error('The current prerequisite is unavailable for this synthesis. Wait for its signed revision.')
+          const findings = signed.findings ?? []
+          if (!findings.some(text => text.includes('|'))) return findings
+          return substantiveFindings(findings,this.readCommissionOutputs(signed.result.outputs.filter(output => output.role==='final'),Number.MAX_SAFE_INTEGER))
+        }) : []
         const key = session.runId() + '/' + reviewedTaskId
-        const pin = { taskId: reviewedTaskId, version: definition.definitionVersion, assignmentId: assignment.id, manifest: result.manifestRevision }
+        const pin = { taskId: reviewedTaskId, version: definition.definitionVersion, assignmentId: assignment.id, manifest: result.manifestRevision, source:result.source,
+          prerequisites:store.prerequisiteReviews(reviewedTaskId) }
         if (command.action === 'inspect') {
           const source = this.memory.readSource(result.source)
           context.track({ sources: [{ ...result.source, contentHash: source.contentHash }] }, session.runId())
           this.inspecting.set(key, pin)
           const outputs = this.readCommissionOutputs(result.outputs,16000)
-          const origins = new Set(definition.changes.map(change => change.inputMessageId))
+          const origins = new Set([...definition.changes.flatMap(change => change.inputMessageId ? [change.inputMessageId] : []), ...store.commissionSteps({taskId:reviewedTaskId}).map(step => step.inputId)])
           const userInstructions = session.messages().filter(message => origins.has(message.id) && message.role === 'user'
             && !message.hidden && hasDirectUserAuthority(message.inputSource)
             && !this.memory.isSourceSuppressed({sessionId:session.id,messageId:message.id})).slice(-8).map(message => message.content.slice(0,2400))
           const related = store.commissionGoal(definition.goal.id)
-          return { goal: definition.goal, userInstructions, repliesToAssess:displayedReplies(definition.goal.id), otherTasks:related.tasks.filter(t => t.id !== reviewedTaskId),
+          const transcription = store.transcription(reviewedTaskId)
+          const fidelityGap = transcription && this.checkTranscription(definition.task.title,transcription,result.outputs)
+          const verifiedFindings = new Set(requiredFindings.length ? store.synthesisCoverage(reviewedTaskId,pin).map(entry => entry.finding) : [])
+          return { goal: definition.goal, userInstructions,
+            ...(amendedText.length ? {amendedText, findingsInstruction:'On acceptance include findings: one short verbatim passage from this final file for each current amendment. Select the smallest set of passages that preserves the amended outcomes, calculated values and qualifications. Include secondary detail in criterion evidence, not findings. Omit list numbering and unrelated questions.'} : {}),
+            ...(requiredFindings.length ? {requiredFindings:synthesisReviewEvidence(requiredFindings,this.readCommissionOutputs(final,Number.MAX_SAFE_INTEGER)).map(finding => verifiedFindings.has(finding.finding) ? {finding:finding.finding,text:finding.text,verified:true} : finding),coverageInstruction:'For each paraphrased finding select the actual destination passage IDs supporting its facts, values, units and qualifications and send coverage:[{finding,passages:[...]}]. Candidate passages are suggestions; an exact quote is also accepted. Verbatim and previously verified findings need no selection. If the content is missing or contradicts the signed source, request a specific correction.'} : {}),
+            clarificationAnswers:[...origins].flatMap(id => store.clarifications(id).filter(() => !this.memory.isSourceSuppressed({sessionId:session.id,messageId:id})).map(answer => answer.body)), transcription, fidelityGap, repliesToAssess:displayedReplies(definition.goal.id), otherTasks:related.tasks.filter(t => t.id !== reviewedTaskId),
             otherObligations:related.outstanding.filter(step => step.taskId !== reviewedTaskId).map(step => ({kind:step.kind,purpose:step.purpose,state:step.state})),
             task: definition.task.title, requirements: definition.activeRequirements.map(r => r.statement),
             criteria: definition.task.acceptance.map((a,i) => ({ number:i+1, statement:a.statement })), personalReview: receipt.completionPolicy === 'user_review',
@@ -650,39 +792,61 @@ export class ResidentAssistantService {
             instruction: 'Use userInstructions as the authority for acceptance. Each openable=true is a verified main-assistant deliverable. The managed Worker directory is its normal location. Unless the user named a separate destination, this satisfies the file/location criterion. Link its sourcePath. Never require relocating the file into assistant private state.' }
         }
         if (JSON.stringify(this.inspecting.get(key)) !== JSON.stringify(pin)) throw new Error('Inspect the current Task result in this turn before reviewing it')
-        if (command.evidence.length !== definition.task.acceptance.length) throw new Error('This Task has ' + definition.task.acceptance.length
-          + ' criteria, but received ' + command.evidence.length + ' evidence entries. In order: ' + definition.task.acceptance.map((c,i) => (i+1) + '. ' + c.statement).join(' / '))
-         const selection = { delegationId:receipt.id, expectedRevision:pin.manifest,
-           keys:command.verdict === 'accepted' ? result.outputs.filter(file => file.role !== 'intermediate').map(file => file.key) : [] }
-         work.results.validateSelection(selection)
-        const decision = command.verdict === 'needs_user' ? 'needs_user_review' : command.verdict
-        if (receipt.review?.outcome !== decision || receipt.review.result.messageId !== receipt.result.messageId) {
-          await work.review({ delegationId: receipt.id, expectedSeq: receipt.seq, result: receipt.result, outcome: decision, reason: command.reason },
-            () => store.projection(reviewedTaskId)?.definitionVersion === pin.version)
+        let reviewCommand = command
+        let failedCheck: 'transcription' | 'synthesis' | undefined
+        if (reviewCommand.verdict === 'accepted') {
+          const excerpts = store.transcription(reviewedTaskId)
+          const files = amendedText.length || requiredFindings.length || reviewCommand.findings?.length ? this.readCommissionOutputs(final,Number.MAX_SAFE_INTEGER) : []
+          const transcriptionIssue = excerpts && this.checkTranscription(definition.task.title,excerpts,result.outputs)
+          const synthesisIssue = requiredFindings.length ? store.checkSynthesis(reviewedTaskId,pin,requiredFindings,files,reviewCommand.coverage) : undefined
+          if (!transcriptionIssue && synthesisIssue?.kind === 'review') throw new Error(synthesisIssue.message)
+          const gap = transcriptionIssue || synthesisIssue?.message
+          if (gap) {
+            failedCheck = transcriptionIssue ? 'transcription' : 'synthesis'
+            reviewCommand = {...reviewCommand,verdict:'rework',reason:gap.slice(0,2000),
+              evidence:definition.task.acceptance.map(() => gap.slice(0,2000)),goalAssessment:undefined}
+          } else {
+            const userAmendments = session.messages().filter(message => amendments.has(message.id) &&
+              message.role === 'user' && !message.hidden && hasDirectUserAuthority(message.inputSource) &&
+              !this.memory.isSourceSuppressed({sessionId:session.id,messageId:message.id})).map(message => message.content)
+            const missing = signedFindingGap(amendedText,reviewCommand.findings ?? [],files,userAmendments)
+            if (missing) throw new Error(missing)
+          }
         }
+        if (reviewCommand.evidence.length !== definition.task.acceptance.length) throw new Error('This Task has ' + definition.task.acceptance.length
+          + ' criteria, but received ' + reviewCommand.evidence.length + ' evidence entries. In order: ' + definition.task.acceptance.map((c,i) => (i+1) + '. ' + c.statement).join(' / '))
+         const selection = { delegationId:receipt.id, expectedRevision:pin.manifest,
+           keys:reviewCommand.verdict === 'accepted' ? result.outputs.filter(file => file.role !== 'intermediate').map(file => file.key) : [] }
          work.results.validateSelection(selection)
-         const review = tasks.verify({ requestId: 'review:' + assignment.id + ':' + result.manifestRevision + ':' + command.verdict,
+        const decision = reviewCommand.verdict === 'needs_user' ? 'needs_user_review' : reviewCommand.verdict
+        if (receipt.review?.outcome !== decision || receipt.review.result.messageId !== receipt.result.messageId) {
+          await work.review({ delegationId: receipt.id, expectedSeq: receipt.seq, result: receipt.result, outcome: decision, reason: reviewCommand.reason },
+            () => store.projection(reviewedTaskId)?.definitionVersion === pin.version && isDeepStrictEqual(store.prerequisiteReviews(reviewedTaskId),pin.prerequisites))
+        }
+        work.results.validateSelection(selection)
+        if (!isDeepStrictEqual(store.prerequisiteReviews(reviewedTaskId),pin.prerequisites)) throw new Error('A prerequisite changed during review. Inspect the current revisions.')
+        const review = tasks.verify({ requestId: 'review:' + assignment.id + ':' + result.manifestRevision + ':' + reviewCommand.verdict,
           taskId: reviewedTaskId, expectedDefinitionVersion: pin.version, expectedResult: { assignmentId: assignment.id, manifestRevision: pin.manifest },
-          verdict: command.verdict, reason: command.reason, results: definition.task.acceptance.map((criterion,index) => ({
-            criterionId: criterion.id, outcome: command.verdict === 'accepted' ? 'met' : command.verdict === 'rework' ? 'gap' : 'undecided', evidence: command.evidence[index] })) })
+          verdict: reviewCommand.verdict, reason: reviewCommand.reason, ...(reviewCommand.verdict === 'accepted' ? {findings:reviewCommand.findings} : {}), results: definition.task.acceptance.map((criterion,index) => ({
+            criterionId: criterion.id, outcome: reviewCommand.verdict === 'accepted' ? 'met' : reviewCommand.verdict === 'rework' ? 'gap' : 'undecided', evidence: reviewCommand.evidence[index] })) }, undefined, failedCheck)
         const segment = context.segmentForRun(session.runId()!)
-        const event = work.pendingEvents().find(e => e.delegationId === receipt.id && e.result?.messageId === receipt.result!.messageId && segment?.eventIds.includes(e.eventId))
-        if (command.verdict === 'rework') {
+        const event = work.deliveryEvents(segment?.eventIds ?? []).find(e => e.phase !== 'delivered' && e.delegationId === receipt.id && e.result?.messageId === receipt.result!.messageId)
+        if (reviewCommand.verdict === 'rework') {
           const step = store.commissionSteps({ taskId: reviewedTaskId }).find(s => s.inputId === receipt.originMessageId && (s.kind === 'work' || s.kind === 'change') && s.state === 'recorded')
-          if (step && review.verification) store.moveCommissionStep(step,'pending',review.verification.id)
+          if (step && review.verification) store.finishRework(step,review.verification)
         }
         let goal = store.commissionGoal(definition.goal.id)
         const canAssess = goal.ready || goal.tasks.every(t => t.stage==='accepted') && goal.outstanding.every(step => step.kind==='reply' && step.state==='recorded')
-        if (canAssess && command.verdict === 'accepted' && command.goalAssessment) {
-          goal = store.assessCommissionGoal(definition.goal.id,command.goalAssessment,this.inspectedReplies.get(session.runId()+'/'+definition.goal.id) ?? [])
+        if (canAssess && reviewCommand.verdict === 'accepted' && reviewCommand.goalAssessment) {
+          goal = store.assessCommissionGoal(definition.goal.id,reviewCommand.goalAssessment,this.inspectedReplies.get(session.runId()+'/'+definition.goal.id) ?? [])
         } else if (goal.ready && goal.tasks.length === 1 && goal.steps.every(s => ['work','change','clarify','keep','control'].includes(s.kind))
-          && command.verdict === 'accepted') {
-          goal = store.commissionGoal(definition.goal.id, command.reason)
-        } else if (canAssess && !goal.assessment && command.verdict==='accepted') {
+          && reviewCommand.verdict === 'accepted') {
+          goal = store.commissionGoal(definition.goal.id, reviewCommand.reason)
+        } else if (canAssess && !goal.assessment && reviewCommand.verdict==='accepted') {
           store.queueCommissionFollowup(goal.steps[0]!.inputId,{id:definition.goal.id,signature:goal.signature})
         }
         if (event && segment) work.handledEvents([event.eventId], segment.runOperationId, [{ eventId: event.eventId, ...selection }])
-        if (goal.assessment) await session.publishGoal(definition.goal.id)
+        if (goal.assessment || goal.waitingReview) await session.publishGoal(definition.goal.id)
         return { stage: review.stage, goal, next: source?.kind === 'resident_event' && source.taskResultsOnly
           ? 'Review any remaining result in this notification. Once its results are reviewed, end this turn. The Host schedules dependents and any overall assessment.'
           : canAssess && !goal.assessment ? 'Read action=goal, including repliesToAssess. Compare actual published answers and deliverables to the original purpose, then submit the combined assessment if satisfied.' : undefined }
@@ -732,7 +896,7 @@ export class ResidentAssistantService {
       assistantDeliveryAckFn: async ({ eventIds, deliverables = [], reviews = [] }) => {
         const work = await session.work(), segment = session.runId() ? context.segmentForRun(session.runId()!) : undefined
         if (!segment || !context.valid(segment)) throw new Error('Delivery context is stale')
-        const pending = work.pendingEvents()
+        const pending = work.deliveryEvents(segment.eventIds).filter(event => event.phase !== 'delivered')
         for (const id of eventIds) {
           const event = pending.find(event => event.eventId === id)
           if (!event || !segment.eventIds.includes(id)) throw new Error('Event was not selected for this turn')
@@ -849,17 +1013,15 @@ export class ResidentAssistantService {
         const sourceIds = sourceContinuation && input.inputSource?.kind === 'runtime_continuation' ? input.inputSource.inputMessageIds
           : direct.id === input.id ? [input.id] : [input.id, direct.id]
         const target = request.taskId ?? priorTaskId
-        if ((target && tasks.store.commissionSteps({taskId:target}).length)
-          || (!request.continuationOf && (sourceIds.some(id => tasks.store.commissionSteps({inputId:id}).length)
-            || !target && residentCoordinationMode()==='active'))) {
+        if (!target && !priorWork || target && tasks.store.commissionSteps({taskId:target}).length
+          || !request.continuationOf && sourceIds.some(id => tasks.store.commissionSteps({inputId:id}).length)) {
           throw new Error('The Host dispatches admitted commissions. Submit new work with assistant_coordinate intake, or read the existing receipt.')
         }
-        const recorded = [...new Set(sourceIds.flatMap(id => tasks.store.createdTaskIds(id)))]
-        if (!request.taskId && !priorTaskId && recorded.length > 1) throw new Error('This input created multiple Tasks; provide the Task ID for this assignment')
-        const taskId = request.taskId ?? priorTaskId ?? recorded[0]
-        if (!taskId) return session.dispatch(admitted, direct.id === input.id ? undefined : direct.id)
-        if (request.continuationOf && taskId !== priorTaskId)
+        if (request.continuationOf && request.taskId && request.taskId !== priorTaskId)
           throw new Error('A continuation cannot change the original assignment’s Task')
+        // Pre-Task assignments can continue only from their existing work receipt.
+        if (!target) return session.dispatch(admitted, direct.id === input.id ? undefined : direct.id)
+        const taskId = target
         // Resolve a follow-up against this Task's recorded instructions. Historical material
         // can support requirements, but cannot independently grant new execution authority.
         if (!request.continuationOf && hasDirectUserAuthority(input.inputSource)) {
@@ -892,18 +1054,7 @@ export class ResidentAssistantService {
         const evidence = command.action === 'message' && toolExecutionId ? context.preparedTaskMaterials(toolExecutionId) : undefined
         return (await session.work()).controls.control(command, 'assistant', evidence)
       },
-      // Delegation definition. The Host binds the trusted input id and decides
-      // authority; the model only states what the user wants or what changed.
-      // The trusted input text goes with it, so the task service can check that
-      // every quote is the user's own words.
-      delegationCreateFn: async (input, toolExecutionId) => {
-        const origin = this.definitionInput(session, toolExecutionId, true)
-        const tasks = this.tasks(this.taskHost(session))
-        if (residentCoordinationMode() === 'active' || tasks.store.commissionSteps({inputId:origin.id}).length)
-          throw new Error('New work requires assistant_coordinate intake with every requested outcome.')
-        const created = tasks.create(input, origin.id, this.definitionAuthority(session, origin, input.requirements))
-        return created.task.acceptance.length && created.activeRequirements.length ? created : (await tasks.refreshReady(created.task.id))!
-      },
+      // Reconcile an existing pre-coordination Task through its original owner.
       delegationAmendFn: async (input, toolExecutionId) => {
         if (this.tasks(this.taskHost(session)).store.commissionSteps({taskId:input.taskId}).length)
           throw new Error('Amend the coordinated Task through an intake change item.')
@@ -979,6 +1130,11 @@ export class ResidentAssistantService {
     return tasks.store.projection(current.task.id)!
   }
 
+  private checkTranscription(title: string, excerpts: string[], outputs: readonly import('@phaneris/session-tools-core/task-result-contracts').TaskOutputReference[]) {
+    // The reviewer sees a bounded preview. Verify the complete final text independently of that display budget.
+    return transcriptionGap(title,excerpts,this.readCommissionOutputs(outputs.filter(output => output.role === 'final'),Number.MAX_SAFE_INTEGER))
+  }
+
   private readCommissionOutputs(outputs: readonly import('@phaneris/session-tools-core/task-result-contracts').TaskOutputReference[], availableChars: number) {
     return outputs.filter(output => !output.hidden && output.role !== 'intermediate').map(output => {
       const file = getArtifact({workspaceRootPath:this.workspace.rootPath},output.artifactId,output.revision)
@@ -1004,32 +1160,35 @@ export class ResidentAssistantService {
       const source = this.memory.readSource(result.source)
       sources.push({...result.source,contentHash:source.contentHash})
       materials.push({ title:task.task.title, assessment:task.verification?.reason, evidence:task.verification?.results,
+        findings:task.verification?.findings,
         outputs:this.readCommissionOutputs(result.outputs,Math.floor(16000 / taskIds.length)) })
     }
     return {sources,materials}
   }
 
   /** Product writes retain their normal tool admission, permission dialog and effect owner. */
-  async applyNative(session: ResidentSessionPort, id: string, value: unknown, apply: () => Promise<unknown>) {
-    const direct = foregroundInstruction(session)
-    if (!direct) throw new Error('Product changes require a current user instruction')
+  async applyNative(session: ResidentSessionPort, id: string, value: unknown, apply: () => Promise<unknown>, validate?: () => void) {
+    const foreground = foregroundInstruction(session)
+    if (!foreground) throw new Error('Product changes require a current user instruction')
+    const direct = instructionBeforeNudge(session.messages(),foreground)
     const store = this.tasks(this.taskHost(session)).store
     const step = store.commissionSteps({ inputId: direct.id }).find(s => s.item.kind === 'native' && s.item.capability === id
       && isDeepStrictEqual(s.item.value, value))
+    if (step?.state==='done') return JSON.parse(step.evidence!)
+    validate?.()
     if (!step) {
-      if (residentCoordinationMode() === 'active' || store.commissionSteps({ inputId: direct.id }).some(s => s.kind === 'native')) {
-        throw new Error('Before applying a product change, record the entire current request with assistant_coordinate intake, including a native item with this exact capability and value and any promised reply or preview.')
-      }
-      return apply()
+      throw new Error('Before applying a product change, record the exact native capability and value with assistant_coordinate intake. If this input already has receipts, append only this omitted item with remainingQuote copied verbatim from the direct user request. Keep the previous receipts.')
     }
-    if (step.state === 'done') return JSON.parse(step.evidence!)
-    if (store.unresolvedNative(id).some(other => other.inputId !== step.inputId && other.item.kind === 'native' && isDeepStrictEqual(other.item.value, value)))
+    const unresolved = store.unresolvedNative(id).flatMap(other => other.inputId !== step.inputId && other.item.kind === 'native' ? [other.item.value] : [])
+    if (id === 'automations.run') assertAutomationRunIntent(value, unresolved, direct.content)
+    else if (unresolved.some(prior => isDeepStrictEqual(prior, value)))
       throw new Error('The same action has an unsettled earlier receipt. Reconcile the original occurrence before another execution.')
     if (step.state !== 'pending' || !store.moveCommissionStep(step,'running')) throw new Error('An existing product action needs reconciliation before another attempt')
     try {
       const receipt = await apply()
-      const needsReview = receipt && typeof receipt === 'object' && 'status' in receipt && ['review_required','failed','skipped'].includes(String(receipt.status))
-      store.moveCommissionStep({ ...step,state:'running' }, needsReview ? 'blocked' : 'done', JSON.stringify(receipt ?? null))
+      const status = receipt && typeof receipt === 'object' && 'status' in receipt ? String(receipt.status) : undefined
+      const outcome = status === 'review_required' ? 'unknown' : status === 'failed' || status === 'skipped' ? 'blocked' : 'done'
+      store.settleNative({ ...step,state:'running' }, outcome, JSON.stringify(receipt ?? null))
       return receipt
     } catch (error) {
       store.moveCommissionStep({ ...step,state:'running' },'unknown',String(error).slice(0,2000))
@@ -1091,8 +1250,8 @@ export class ResidentAssistantService {
       const receipt = await this.dispatchRecordedTask({ ...session, input: () => origin, dispatch: command => session.dispatch(command, origin.id) }, tasks, work, step.taskId,
         { requestId: key, commissionInputId: origin.id, title: task.task.title, ...(sources.length ? {context:{branchIds:[],sources}} : {}),
           ...(prior?.delegationId ? {targetSessionId:prior.sessionId,continuationOf:prior.delegationId} : item.kind === 'change' && previous?.sessionId ? {targetSessionId:previous.sessionId} : {}),
-          instructions: [item.instructions, ...(revision ? ['Correction required by the review: ' + revision.reason, ...revision.results.map(r => r.evidence)] : []),
-          ...(materials.length ? ['Accepted prerequisites: ' + JSON.stringify(materials)] : [])].join('\n'),
+          instructions: [item.instructions, ...(tasks.store.transcription(step.taskId) ? ['Transcribe only these source excerpts as the factual body. Use the recorded task title for an optional heading: ' + JSON.stringify(tasks.store.transcription(step.taskId))] : []), ...(revision ? ['Correction required by the review: ' + revision.reason, ...revision.results.map(r => r.evidence)] : []),
+          ...(materials.length ? [tasks.store.combinesFindings(step.taskId) ? 'This is a synthesis. Integrate the signed findings under their corresponding conclusions in the final document. When the requested format permits, quote the short source passages verbatim alongside your explanation and identify their source. If paraphrasing, make the units, time basis, values and qualifications explicit. Check the final file against each signed finding before submitting it.' : 'Use the permitted prerequisite materials for this work.', 'Accepted prerequisites: ' + JSON.stringify(materials)] : [])].join('\n'),
           attachmentIds: original?.attachmentIds ?? (tasks.store.commissionSteps({ inputId: origin.id }).filter(s => s.kind === 'work').length > 1 ? [] : undefined),
           config: { projectId: origin.projectScope?.projectId ?? undefined, skillSlugs: original?.skillSlugs, learnedMethods: original?.learnedMethods, enabledSourceSlugs: original?.sources },
           completionPolicy: original?.personalReview ? 'user_review' : 'assistant_review' })
@@ -1134,7 +1293,7 @@ export class ResidentAssistantService {
     await tasks.refreshReady(taskId)
     this.refreshTaskAssignments(tasks, { taskId })
     const definition = tasks.store.projection(taskId)
-    if (!definition) throw new Error(`Unknown Task ${taskId}; use the Task ID from task_create or task_query`)
+    if (!definition) throw new Error(`Unknown Task ${taskId}; use the Task ID from assistant_coordinate or task_query`)
     const existing = definition.assignments.find(assignment => assignment.id === assignmentId)
     if (existing?.delegationId) return (await work.query({ id: existing.delegationId })).items[0]!
     const { ready, definitionVersion } = definition
@@ -1203,6 +1362,7 @@ export class ResidentAssistantService {
 
   private async applyTaskControl(tasks: AssistantTaskService, work: AssistantDelegation, requestId: string, control: TaskControlReceipt): Promise<void> {
     const { taskId, action } = control
+    if (action === 'resume' && tasks.store.projection(taskId)?.control?.requestId === requestId) tasks.store.resumeReviewWait(taskId)
     const assignments = tasks.store.projection(taskId)?.assignments ?? []
     const errors = new Map<string, string>()
     for (const assignment of assignments) {
@@ -1293,6 +1453,11 @@ export class ResidentAssistantService {
     if (!job || job.id !== input.inputSource.jobId) throw new Error('Maintenance input has no active Host grant')
     return job
   }
+  materialChanged(projectId?: string) {
+    if (projectId) this.taskStore?.store.wakeWatches(projectId)
+    this.taskStore?.store.wakeStalledDeliveries(projectId)
+  }
+
   private maintenanceWakeAt(): number | undefined {
     if (readAssistantMemoryPolicy(this.workspace).learning !== 'automatic') return
     const deadlines = [this.taskStore?.store.nextLearningEventAt(), this.memory.maintenance.nextAt()].filter((n): n is number => n !== undefined)
@@ -1303,7 +1468,7 @@ export class ResidentAssistantService {
     if (this.stopping) return
     const maintenanceAt = this.maintenanceWakeAt()
     const refreshAt = [...this.contexts.values()].map(context => context.pendingRefresh()?.nextAt).filter((value): value is number => value !== undefined)
-    const retryAt = [this.delegation?.nextDeliveryWakeAt(), maintenanceAt, ...refreshAt].filter((value): value is number => value !== undefined).sort((a, b) => a - b)[0]
+    const retryAt = [this.delegation?.nextDeliveryWakeAt(), this.taskStore?.store.nextWatchAt(), maintenanceAt, ...refreshAt].filter((value): value is number => value !== undefined).sort((a, b) => a - b)[0]
     const hasWork = this.delegation?.pendingEvents(true).length || this.taskStore?.store.nextCommissionFollowup() || this.taskStore?.store.commissionSteps({pending:true}).length
     if (!hasWork && retryAt === undefined) return
     const delay = hasWork ? 100 : Math.max(100, (retryAt ?? Date.now()) - Date.now())
@@ -1317,7 +1482,7 @@ export class ResidentAssistantService {
       void deliver().catch(reportError).finally(() => {
         // An active assistant is woken by its settlement. Only a future retry
         // deadline needs a timer; this is not a foreground/model polling loop.
-        const nextAt = !this.stopping ? [this.delegation?.nextDeliveryWakeAt(), this.maintenanceWakeAt(),
+        const nextAt = !this.stopping ? [this.delegation?.nextDeliveryWakeAt(), this.taskStore?.store.nextWatchAt(), this.maintenanceWakeAt(),
           ...[...this.contexts.values()].map(context => context.pendingRefresh()?.nextAt)]
           .filter((value): value is number => value !== undefined).sort((a, b) => a - b)[0] : undefined
         if (nextAt !== undefined && nextAt > Date.now()) this.schedule(deliver, reportError)

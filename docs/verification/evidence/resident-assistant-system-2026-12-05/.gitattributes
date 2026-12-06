@@ -1,0 +1,4 @@
+# These files are hash-addressed originals. Preserve their exact Markdown bytes.
+originals/*.md -text -whitespace
+comparisons/*.md -text -whitespace
+learning/*.md -text -whitespace

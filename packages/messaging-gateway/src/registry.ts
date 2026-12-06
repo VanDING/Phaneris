@@ -32,6 +32,7 @@ import { WhatsAppAdapter, type WhatsAppEvent } from './adapters/whatsapp/index'
 import { LarkAdapter, parseLarkCredentials, type LarkCredentials } from './adapters/lark/index'
 import {
   WeComAdapter,
+  MAX_MARKDOWN_BYTES,
   parseWeComCredentials,
   type WeComConnectionState,
   type WeComCredentials,
@@ -125,6 +126,22 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
     // executePromptAutomation can route topic-bound sessions without the
     // SessionManager needing to import this package (avoids a package-level
     // circular dependency).
+    opts.sessionManager.setAutomationDelivery?.(async (workspaceId,action,effectId,reconcile,attachment) => {
+      // A WebSocket request acknowledgment is not a searchable channel message.
+      if (reconcile) return {type:'message',deliveryId:effectId,outcome:'unknown',error:'The platform cannot look up this acknowledgment'}
+      const state = this.workspaces.get(workspaceId)
+      if (!state || !state.gateway.hasConnectedAdapter(action.platform)) return {type:'message',outcome:'not_dispatched',error:'Messaging account is offline'}
+      const binding = state.gateway.getBindingStore().findByChannel(action.platform,action.channelId)
+      if (binding?.id !== action.bindingId || state.runtime[action.platform].identity !== action.accountId) return {type:'message',skipped:'The approved account or recipient binding changed'}
+      const adapter = state.gateway.getAdapter(action.platform)!
+      if (action.text && Buffer.byteLength(action.text,'utf8') > MAX_MARKDOWN_BYTES) return {type:'message',skipped:'Text exceeds the single WeCom message limit'}
+      let sent
+      if (action.text) sent = await adapter.sendText(action.channelId,action.text,{deliveryId:effectId})
+      else if (action.file && attachment && adapter.sendFile) sent = await adapter.sendFile(action.channelId,attachment,action.file.filename,undefined,{deliveryId:effectId})
+      else return {type:'message',skipped:'Pinned file delivery is unavailable'}
+      if (sent.messageId !== effectId || sent.channelId !== action.channelId) return {type:'message',outcome:'unknown',deliveryId:effectId}
+      return {type:'message',success:true,outcome:'platform_accepted',platformReceipt:sent.messageId,deliveryId:effectId}
+    })
     opts.sessionManager.setAutomationBinder?.(async (input) => {
       const result = await this.bindAutomationSession(input)
       if (!result.ok) {

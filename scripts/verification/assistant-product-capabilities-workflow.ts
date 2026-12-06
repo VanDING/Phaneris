@@ -34,7 +34,14 @@ await verificationWorkflow('assistant-product-capabilities', async run => {
     return Response.json({ jsonrpc: '2.0', id: rpc.id, result })
   } })
   const evidence: unknown[] = []
+  const nativeIntake = (message: string, capability: string, value: unknown) => ({
+    name:'mcp__session__assistant_coordinate',args:{command:{action:'intake',goal:message,items:[{kind:'native',capability,value,purpose:message}]}},
+  })
   const invoke = async (message: string, name: string, args: unknown, expectError = false) => {
+    if (name==='assistant_configure' && !expectError) {
+      const change=args as {id:string;value:unknown}
+      calls.push(nativeIntake(message,change.id,change.value))
+    }
     calls.push({ name: 'mcp__session__' + name, args })
     await fixture.sendMain(message)
     assert.equal(calls.length, 0)
@@ -93,7 +100,8 @@ await verificationWorkflow('assistant-product-capabilities', async run => {
       ...connection, name: 'Second Bulletins', url: new URL('second', mcp.url).href,
     } })
     const mixed = '在本次会话连接公告服务和辅助公告服务，把主服务设为工作区新会话默认数据源，并读取今天的公告。'
-    calls.push({ name: 'mcp__session__source_activate', args: { sourceSlug: created.saved.slug } },
+    calls.push(nativeIntake(mixed,'workspace.enabledSourceSlugs',[created.saved.slug]),
+      { name: 'mcp__session__source_activate', args: { sourceSlug: created.saved.slug } },
       { name: 'mcp__session__source_activate', args: { sourceSlug: created.saved.slug } },
       { name: 'mcp__session__source_activate', args: { sourceSlug: secondary.saved.slug } },
       { name: 'mcp__session__assistant_configure', args: { id: 'workspace.enabledSourceSlugs', value: [created.saved.slug] } },
@@ -122,8 +130,9 @@ await verificationWorkflow('assistant-product-capabilities', async run => {
       assert.equal(ordinaryCalls.length, 0)
       return ordinaryToolsets.map(toolset => [...toolset])
     }
-    const firstTool = `mcp__${created.saved.slug}__check_bulletin`
-    const secondTool = `mcp__${secondary.saved.slug}__check_bulletin`
+    const {createMcpToolName} = await import('@earendil-works/pi-mcp')
+    const firstTool = createMcpToolName(created.saved.slug,'check_bulletin')
+    const secondTool = createMcpToolName(secondary.saved.slug,'check_bulletin')
     await setSources(created.saved.slug)
     const initialCatalogs = await runSourceTurn('before', { name: 'tool_search', args: { query: firstTool } }, { name: firstTool, args: {} })
     assert(initialCatalogs.some(tools => tools.includes(firstTool)))

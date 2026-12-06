@@ -135,6 +135,7 @@ export function useAutomations(
         [automationId]: {
           state,
           stderr: stderr || undefined,
+          preview: actions.filter(a => a.type === 'message' && a.preview).map(a => a.type === 'message' ? a.channelId : '').join(', ') || undefined,
           duration: duration || undefined,
         },
       }))

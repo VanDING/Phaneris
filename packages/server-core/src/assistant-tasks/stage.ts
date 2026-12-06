@@ -10,6 +10,7 @@ import type { AssignmentView, GoalView, ReadyView, RequirementView, TaskControlA
  */
 export function deriveStage(input: {
   assignments: readonly AssignmentView[]
+  definitionVersion?: number
   control?: { action: TaskControlAction }
   verification?: VerificationView
   ready?: ReadyView
@@ -30,10 +31,18 @@ export function deriveStage(input: {
   if (active.some(assignment => assignment.state === 'running')) return 'running'
   if (active.length) return 'queued'
 
-  const finished = assignments.filter(assignment => assignment.state === 'completed' || assignment.state === 'failed')
+  const finished = assignments.filter(assignment => {
+    if (assignment.state !== 'completed' && assignment.state !== 'failed') return false
+    const version = assignment.result?.definitionVersion ?? appliedVersion(assignment)
+    return input.definitionVersion === undefined || version === input.definitionVersion
+  })
   if (finished.some(assignment => assignment.state === 'completed')) return 'candidate_result'
   if (finished.some(assignment => assignment.state === 'failed')) return 'failed'
   return input.ready?.ready ? 'ready' : 'intake'
+}
+
+function appliedVersion(assignment: AssignmentView): number {
+  return assignment.definitionDelivery?.phase === 'consumed' ? assignment.definitionDelivery.version : assignment.definitionVersion
 }
 
 type ProjectionFacts = Omit<TaskProjectionView, 'stage' | 'executedVersion' | 'definitionAheadOfExecution'>
@@ -42,9 +51,9 @@ type ProjectionFacts = Omit<TaskProjectionView, 'stage' | 'executedVersion' | 'd
 export function projectTask(facts: ProjectionFacts): TaskProjectionView {
   const verification = facts.verification?.definitionVersion === facts.definitionVersion ? facts.verification : undefined
   const ready = facts.ready?.definitionVersion === facts.definitionVersion ? facts.ready : undefined
-  const stage = deriveStage({ assignments: facts.assignments, control: facts.control, verification, ready })
+  const stage = deriveStage({ assignments: facts.assignments, definitionVersion: facts.definitionVersion, control: facts.control, verification, ready })
   const executedVersion = facts.assignments.reduce<number | undefined>((highest, assignment) => {
-    const version = assignment.definitionDelivery?.phase === 'consumed' ? assignment.definitionDelivery.version : assignment.definitionVersion
+    const version = appliedVersion(assignment)
     return highest === undefined || version > highest ? version : highest
   }, undefined)
   return { ...facts, ready, verification, stage, executedVersion,

@@ -22,12 +22,14 @@ import { compactAutomationHistorySync, appendAutomationHistoryEntry } from './hi
 import { createLogger } from '../utils/debug.ts';
 import { WorkspaceEventBus, type EventPayloadMap } from './event-bus.ts';
 import { PromptHandler, EventLogHandler, WebhookHandler, ScriptHandler, type AutomationsConfigProvider } from './handlers/index.ts';
+import type { ScheduleOccurrences, ScheduledEffect, OccurrenceActionReceipt, MessageAction } from './types.ts';
+import { lookupWebhookDelivery } from './history-store.ts';
 import { type AutomationsConfig, type AutomationEvent, type AutomationMatcher, type PendingPrompt, type WebhookActionResult, type ScriptActionResult, type AppEvent, type AgentEvent, type AgentAutomationInput } from './types.ts';
 import { buildPageRefreshMatchers } from '../pages/refresh.ts';
 import { loadAutomationsConfigLenient } from './validation.ts';
 import { evaluateConditions } from './conditions.ts';
 import { matcherMatchesAgentInput } from './utils.ts';
-import { SchedulerService, type SchedulerTickPayload } from '../scheduler/scheduler-service.ts';
+import { SchedulerService } from '../scheduler/scheduler-service.ts';
 
 const log = createLogger('automation-system');
 
@@ -50,6 +52,9 @@ export interface AutomationSystemOptions {
   activeSourceSlugs?: string[];
   /** Whether to start the scheduler service (default: false) */
   enableScheduler?: boolean;
+  occurrences?: ScheduleOccurrences;
+  startScheduledPrompts?: (prompts: PendingPrompt[]) => Promise<OccurrenceActionReceipt[]>;
+  deliverMessage?: (action: MessageAction, deliveryId: string, reconcile: boolean) => Promise<OccurrenceActionReceipt>;
   /** Called when prompts are ready to be executed */
   onPromptsReady?: (prompts: PendingPrompt[]) => void;
   /** Called when webhook results are available */
@@ -201,6 +206,7 @@ export class AutomationSystem implements AutomationsConfigProvider {
 
       if (changed) {
         writeFileSync(configPath, JSON.stringify(raw, null, 2) + '\n', 'utf-8');
+        this.config = loadAutomationsConfigLenient(raw).config ?? this.config;
         log.debug('[AutomationSystem] Backfilled missing matcher IDs');
       }
     } catch {
@@ -278,6 +284,12 @@ export class AutomationSystem implements AutomationsConfigProvider {
    * Create and register all handlers.
    */
   private createHandlers(): void {
+    // Durable clock occurrences own configured schedules; observers and synthetic page rules retain their event path.
+    const provider: AutomationsConfigProvider = {
+      getConfig: () => this.getConfig(),
+      getMatchersForEvent: event => event === 'SchedulerTick' && this.options.occurrences
+        ? [...(this.config?.automations.SchedulerTick ?? []).filter(rule => !rule.id || !rule.cron), ...this.pageRefreshMatchers] : this.getMatchersForEvent(event),
+    };
     // Prompt handler
     this.promptHandler = new PromptHandler(
       {
@@ -286,7 +298,7 @@ export class AutomationSystem implements AutomationsConfigProvider {
         onPromptsReady: this.options.onPromptsReady,
         onError: this.options.onError,
       },
-      this
+      provider
     );
     this.promptHandler.subscribe(this.eventBus);
 
@@ -296,9 +308,10 @@ export class AutomationSystem implements AutomationsConfigProvider {
         workspaceId: this.options.workspaceId,
         workspaceRootPath: this.options.workspaceRootPath,
         onWebhookResults: this.options.onWebhookResults,
+        permitsScheduledRetry: id => this.options.occurrences?.permitsRetry(id) === true,
         onError: this.options.onError,
       },
-      this
+      provider
     );
     this.webhookHandler.subscribe(this.eventBus);
 
@@ -310,7 +323,7 @@ export class AutomationSystem implements AutomationsConfigProvider {
         onScriptResults: this.options.onScriptResults,
         onError: this.options.onError,
       },
-      this
+      provider
     );
     this.scriptHandler.subscribe(this.eventBus);
 
@@ -333,6 +346,7 @@ export class AutomationSystem implements AutomationsConfigProvider {
    * Start the scheduler service.
    */
   private syncScheduler(): void {
+    this.options.occurrences?.synchronize(this.config?.automations.SchedulerTick ?? [], Date.now());
     const scheduled = this.getMatchersForEvent('SchedulerTick')
       .some(matcher => matcher.enabled !== false && !!matcher.cron && matcher.actions.length > 0);
     if (this.options.enableScheduler && scheduled) this.startScheduler();
@@ -348,6 +362,7 @@ export class AutomationSystem implements AutomationsConfigProvider {
     const payload = { workspaceId: this.options.workspaceId, timestamp: now.getTime(), trigger: 'manual',
       ...(event === 'SchedulerTick' ? { localTime: now.toTimeString().slice(0, 5), utcTime: now.toISOString() } : {}) };
     if (matcher.enabled === false) throw new Error('Automation is disabled');
+    if (matcher.actions.some(action => action.type === 'message')) throw new Error('Managed messages require a scheduled occurrence');
     if (matcher.conditions?.length && !evaluateConditions(matcher.conditions, { payload, matcherTimezone: matcher.timezone })) throw new Error('Automation conditions are not satisfied');
     const selected = [matcher];
     const [prompts, scripts, webhooks] = await Promise.allSettled([
@@ -365,19 +380,68 @@ export class AutomationSystem implements AutomationsConfigProvider {
     ];
   }
 
+  private readonly performScheduled: ScheduledEffect = async (rule, due, position, effectId, reconcile) => {
+    const action = rule.actions[position]!;
+    const at = new Date(due);
+    const payload = { workspaceId: this.options.workspaceId, timestamp: due, trigger: 'schedule',
+      localTime: at.toTimeString().slice(0,5), utcTime: at.toISOString() };
+    if (reconcile) {
+      if (action.type === 'message' && this.options.deliverMessage) return this.options.deliverMessage(action,effectId,true);
+      if (action.type === 'webhook') {
+        const receipt = lookupWebhookDelivery(this.options.workspaceRootPath, effectId);
+        if (receipt) return receipt;
+      }
+      return { type: action.type, outcome: 'unknown', error: 'No verified receipt for this scheduled action.' };
+    }
+    if (this.disposed) return { type:action.type, outcome:'not_dispatched', error:'Automation host is stopping' };
+    if (rule.enabled === false) return { type:action.type, skipped:'Schedule is inactive' };
+    if (rule.conditions?.length && !evaluateConditions(rule.conditions,{payload,matcherTimezone:rule.timezone,now:at})) return {type:action.type,skipped:'Conditions not satisfied'};
+    const selected = [{...rule,actions:[action]}];
+    switch (action.type) {
+      case 'message':
+        return this.options.deliverMessage?.(action,effectId,false) ?? { type:'message', outcome:'not_dispatched', error:'Messaging host is unavailable' };
+      case 'webhook': {
+        const result = (await this.webhookHandler!.executeMatches('SchedulerTick',payload,selected,effectId))[0]!;
+        return { type:action.type, success:result.success, statusCode:result.statusCode, outcome:result.outcome, error:result.error };
+      }
+      case 'script': {
+        const result = (await this.scriptHandler!.executeMatches('SchedulerTick',payload,selected))[0]!;
+        return { type:action.type,success:result.success,error:result.success ? undefined : result.stderr.slice(0,500) };
+      }
+      case 'prompt': {
+        const rows = this.promptHandler!.collectMatches('SchedulerTick',payload,selected);
+        if (!this.options.startScheduledPrompts) return {type:action.type,outcome:'not_dispatched',error:'Prompt host is unavailable'};
+        return (await this.options.startScheduledPrompts(rows))[0] ?? {type:action.type,outcome:'unknown'};
+      }
+    }
+  };
+
+  inspectOccurrences(id: string) { return this.options.occurrences?.inspect(id) ?? []; }
+
+  runOccurrence(rule: AutomationMatcher, due: number) {
+    if (!this.options.occurrences) throw new Error('The durable scheduler is unavailable');
+    return this.options.occurrences.run(rule, due, this.performScheduled, Date.now());
+  }
+
+  runAdditional(rule: AutomationMatcher, inputKey: string) {
+    if (!this.options.occurrences) throw new Error('The durable scheduler is unavailable');
+    return this.options.occurrences.runAdditional(rule,inputKey,this.performScheduled,Date.now());
+  }
+
+  private async clockTick(now: number): Promise<void> {
+    await this.options.occurrences?.tick(this.config?.automations.SchedulerTick ?? [], now, this.performScheduled);
+    const date = new Date(now);
+    await this.eventBus.emit('SchedulerTick',{workspaceId:this.options.workspaceId,timestamp:now,localTime:date.toTimeString().slice(0,5),utcTime:date.toISOString()});
+  }
+
   isSchedulerRunning(): boolean { return this.scheduler !== null; }
 
   private startScheduler(): void {
     if (this.scheduler) return;
 
-    this.scheduler = new SchedulerService(async (payload: SchedulerTickPayload) => {
-      await this.eventBus.emit('SchedulerTick', {
-        workspaceId: this.options.workspaceId,
-        timestamp: Date.now(),
-        localTime: payload.localTime,
-        utcTime: payload.timestamp,
-      });
-    });
+    this.scheduler = new SchedulerService(payload => this.clockTick(Date.parse(payload.timestamp)));
+    if (this.options.occurrences) void this.options.occurrences.tick(this.config?.automations.SchedulerTick ?? [],Date.now(),this.performScheduled)
+      .catch(error => this.options.onError?.('SchedulerTick',error));
 
     this.scheduler.start();
     log.debug(`[AutomationSystem] Scheduler started`);
@@ -548,6 +612,7 @@ export class AutomationSystem implements AutomationsConfigProvider {
    * Emit an event directly (for edge cases).
    */
   async emit<T extends AutomationEvent>(event: T, payload: EventPayloadMap[T]): Promise<void> {
+    if (event === 'SchedulerTick' && this.options.occurrences) return this.clockTick(payload.timestamp);
     await this.eventBus.emit(event, payload);
   }
 
@@ -613,7 +678,10 @@ export class AutomationSystem implements AutomationsConfigProvider {
     log.debug(`[AutomationSystem] Disposing for workspace: ${this.options.workspaceId}`);
 
     // Stop scheduler
+    this.disposed = true;
     this.stopScheduler();
+    await this.options.occurrences?.drain();
+    this.options.occurrences?.close();
 
     // Dispose handlers
     this.promptHandler?.dispose();

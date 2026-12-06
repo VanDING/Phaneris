@@ -204,6 +204,8 @@ export interface AskUserResponse {
   answers: AskUserAnswerItem[];
   /** True when the user dismissed the question instead of answering it. */
   cancelled?: boolean;
+  /** Internal Host settlement for a delegated turn whose newer Task input is queued. */
+  supersededByTaskRevision?: boolean;
 }
 
 // ============================================================

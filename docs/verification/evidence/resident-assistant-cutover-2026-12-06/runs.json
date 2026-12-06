@@ -1,0 +1,1705 @@
+{
+  "date": "2026-12-06",
+  "decision": "direct cutover by user instruction; no further real model calls",
+  "entry": {
+    "writer": "assistant_coordinate",
+    "oldWriterAdvertised": false,
+    "initialTask": "task-222e20fe-2182-426a-bdee-1c88ea676a14",
+    "currentTask": "task-a4a5d9c9-629a-45d1-8f3a-3d7888106b2a",
+    "originalInput": "msg-1796524597806-cdc225c4460b",
+    "restoredVersion": 1,
+    "amendedVersion": 2
+  },
+  "ordinaryBuild": {
+    "command": "bun run electron:build",
+    "mainSha256": "eb554924266f8239cff7b3ad7df37660f33a04f8a1fd61ee8b53b4871414497d",
+    "piSha256": "d23b56ab9f619200ff22efb79cbf62b518cccd94a38d191cb4b49690b2937194",
+    "runtimeFileCount": 578,
+    "runtimeFileSetSha256": "c6ba0122e598aba05c14177325a86e41a9b17240d8a430be6fa99efe10ec1b6d",
+    "assetChecks": 14
+  },
+  "focusedTests": {
+    "pass": 308,
+    "skip": 1,
+    "fail": 0
+  },
+  "typecheck": "bun run typecheck:all passed",
+  "workflows": {
+    "assistant-task-switchover": [
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524313232-assistant-task-switchover-assistant-task-switchover",
+        "exitCode": 1,
+        "checks": [],
+        "manifestSha256": "4772c899ef7946d357a900728a22bab15bff09e3ae07d4965417448be905efbc",
+        "error": "Credential key provider unavailable; original file preserved"
+      },
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524589575-assistant-task-switchover-assistant-task-switchover",
+        "exitCode": 0,
+        "checks": [
+          "default-catalog-has-one-task-admission",
+          "obsolete-legacy-setting-cannot-open-a-second-writer",
+          "same-input-replay-creates-one-task",
+          "obsolete-shadow-setting-cannot-disable-admission-after-restart",
+          "existing-task-amended-in-place-with-original-authority"
+        ],
+        "manifestSha256": "50e494fce8582b1085e0fe43aa743060266ba915409af32d9916b9d39fff6cd1"
+      }
+    ],
+    "assistant-task-desktop-entry": [
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524313232-assistant-task-desktop-entry-assistant-task-desktop-entry",
+        "exitCode": 1,
+        "checks": [],
+        "manifestSha256": "1612cad0f9cbd81adf77a79277159a7e24a2356e719324081427387c8bbdeabd",
+        "error": "Expected values to be strictly equal:"
+      },
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524589575-assistant-lifecycle-control-assistant-task-desktop-entry",
+        "exitCode": 1,
+        "checks": [],
+        "manifestSha256": "986106064241f09756573d5be71d19cce3210b1931d96507f5834acf5cd2988c",
+        "error": "Expected values to be strictly equal:"
+      },
+      {
+        "run": "rc-1796524770200-entry",
+        "exitCode": 0,
+        "checks": [
+          "D01-greeting-creates-no-task",
+          "D02-existing-versioned-task-and-user-authority-are-readable",
+          "D03-restored-request-is-idempotent",
+          "D04-correction-appends-version",
+          "D05-readiness-binds-version-and-authority",
+          "D06-control-receipts-and-final-termination",
+          "D07-unknown-task-is-refused",
+          "D10-revised-file-is-recovered-and-reviewed-by-exact-version",
+          "D11-task-controls-stop-and-resume-the-assigned-runtime",
+          "D12-exhausted-notification-is-visible-and-can-be-retried-once-without-dispatch",
+          "D09-existing-task-completes-without-another-preparation-pass",
+          "D08-definition-execution-and-acceptance-stay-separate"
+        ],
+        "manifestSha256": "d27846bcb882c5b245050a98eef4a8ec84e87334cb2cedb126b71152ebeb8567"
+      }
+    ],
+    "assistant-lifecycle-control": [
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524313232-assistant-lifecycle-control-assistant-lifecycle-control",
+        "exitCode": 1,
+        "checks": [],
+        "manifestSha256": "69201bbb90c389d53dde1b0d8b234e2226eddfb829818462351848f16abc9ff1",
+        "error": "Expected values to be strictly equal:"
+      },
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524589575-assistant-lifecycle-control-assistant-lifecycle-control",
+        "exitCode": 0,
+        "checks": [
+          "historical-admission-fenced",
+          "assistant-cancel-survives-interrupted-delivery",
+          "receipts-identify-historical-worker",
+          "command-replay-preserves-new-work",
+          "snapshot-exceeds-64-named-targets",
+          "active-human-followup-visible-in-list",
+          "empty-stop-needs-attention",
+          "permission-survives-cache-eviction-and-honors-tightening"
+        ],
+        "manifestSha256": "cc3973f278d1747ae99ae5b4d3fc6171b67fcfcc2ed57b2be81b6683dba2fb1d"
+      }
+    ],
+    "assistant-task-board": [
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524313232-assistant-lifecycle-control-assistant-task-board",
+        "exitCode": 0,
+        "checks": [
+          "F01-opens-on-the-task-that-needs-the-user",
+          "F02-terminated-work-offers-no-action",
+          "F03-actions-follow-the-recorded-stage",
+          "F04-pause-and-resume-are-one-state",
+          "F05-strip-carries-live-work-only",
+          "F06-reasons-come-from-recorded-facts"
+        ],
+        "manifestSha256": "817f1443934f21cb37077a9be654b186b36f0b39528e381d84238143d7dd762b"
+      }
+    ],
+    "assistant-task-collaboration": [
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524313232-assistant-lifecycle-control-assistant-task-collaboration",
+        "exitCode": 0,
+        "checks": [
+          "L01-read-authority-recorded-with-its-source",
+          "L02-briefing-is-one-task-with-separate-acceptable-parts",
+          "L03-approval-binds-recipient-channel-and-attachment-version",
+          "L04-attachment-or-recipient-change-invalidates-approval",
+          "L05-newer-decision-retires-the-earlier-approval",
+          "L06-revocation-is-scoped-and-immediate",
+          "L07-expiry-ends-force-without-a-revocation-record",
+          "L08-repeated-grant-is-idempotent",
+          "L09-rejected-effect-cannot-be-reused",
+          "L10-authority-and-approvals-survive-a-reopen"
+        ],
+        "manifestSha256": "76186f4cb22ce485f1dd9061a26aa5cd405501328b0ea868d5fad392c14eb59e"
+      }
+    ],
+    "assistant-task-delegation": [
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524313232-assistant-lifecycle-control-assistant-task-delegation",
+        "exitCode": 0,
+        "checks": [
+          "A01-one-request-becomes-goal-task-requirement-and-change",
+          "A02-replayed-request-creates-nothing-new",
+          "A02b-retry-with-a-fresh-request-id-does-not-duplicate-work",
+          "A03-correction-appends-version-and-keeps-prior-statement",
+          "A04-withdrawn-requirement-stays-readable",
+          "A05-explicit-keep-is-recorded-not-inferred",
+          "A06-ready-binds-version-and-authority",
+          "A07-unknown-task-is-refused",
+          "A08-internal-input-cannot-define-work",
+          "A09-termination-closes-further-definition-and-resume",
+          "A10-verification-binds-the-reviewed-version",
+          "A11-panel-is-notified-of-committed-changes",
+          "A12-definition-and-history-survive-a-reopen",
+          "A14-one-goal-has-distinct-idempotent-tasks-and-summary-dependencies",
+          "A15-two-amendments-in-one-user-input-reach-their-own-tasks"
+        ],
+        "manifestSha256": "59990a5a06a36a2b07f3c7710fd5474508dee4f762e97ba4838771b8b275c9ef"
+      }
+    ],
+    "assistant-task-delivery": [
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524313232-assistant-lifecycle-control-assistant-task-delivery",
+        "exitCode": 0,
+        "checks": [
+          "B01-definition-exists-before-any-session",
+          "B02-dispatch-binds-assignment-to-a-real-session",
+          "B03-runtime-receipt-settles-the-assignment",
+          "B08-worker-write-is-recovered-as-a-versioned-artifact",
+          "B09-opening-the-artifact-revision-reads-the-real-file",
+          "B04-acceptance-binds-version-and-evidence",
+          "B05-rework-preserves-task-identity-across-sessions",
+          "B06-restart-preserves-identity-versions-and-assignments",
+          "B07-termination-refuses-further-dispatch"
+        ],
+        "manifestSha256": "935fa6af133c657fc58d546e0cdfe72354afd6bf38a82c5590d4fa8af2da0c6c"
+      }
+    ],
+    "assistant-task-goal-control": [
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524313232-assistant-lifecycle-control-assistant-task-goal-control",
+        "exitCode": 0,
+        "checks": [
+          "C01-goal-and-plan-exist-before-any-session",
+          "C02-four-independent-tasks-and-a-dependent-summary-share-one-goal",
+          "C03-purpose-and-delivery-form-become-versioned-requirements",
+          "C04-keep-unblock-and-supplement-each-get-a-receipt",
+          "C08-supplements-extend-the-original-summary-dependencies-without-cycles",
+          "C05-pause-then-terminate-with-per-item-receipts",
+          "C06-goal-is-not-complete-while-parts-remain-open",
+          "C07-panel-notified-of-every-committed-movement"
+        ],
+        "manifestSha256": "65d97c7178a54b7125e9ad894a849fdbb2a224f6ea3fee010e75a9bfa716f194"
+      }
+    ],
+    "assistant-task-recovery": [
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524313232-assistant-task-desktop-entry-assistant-task-recovery",
+        "exitCode": 1,
+        "checks": [],
+        "manifestSha256": "f7be56e96e82ba9427cf2732f60f5ca91dcab5c8fedda50f95ff17735cfdfde9",
+        "changedAfterManifest": [
+          "config/alpha/runtime/runtime.db-shm"
+        ],
+        "error": "Timed out waiting for the Assistant dispatch refusal"
+      },
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524589575-assistant-lifecycle-control-assistant-task-recovery",
+        "exitCode": 0,
+        "checks": [
+          "R01-hard-interruption-preserves-the-versioned-assignment-and-parks-an-unconfirmed-write",
+          "R02-new-request-ids-cannot-bypass-recovery-in-the-ui-or-natural-language-entry"
+        ],
+        "manifestSha256": "6aabafddf728c32e17c0a1e165843606d54db327fc8f958c2cec3a70fc81f3ed"
+      }
+    ],
+    "assistant-task-panel": [
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524313232-assistant-lifecycle-control-assistant-task-panel",
+        "exitCode": 1,
+        "checks": [],
+        "manifestSha256": "aa09435429ead034cbd48d7fd4dcb2dda58c886a801f3eb2c372b8afb7544fd3",
+        "error": "AssertionError [ERR_ASSERTION]: Did not observe Assistant context for running"
+      },
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524589575-assistant-day81-dispatch-assistant-task-panel",
+        "exitCode": 1,
+        "checks": [],
+        "manifestSha256": "604aa315c80347d5881ab25e2440d4ce4d1c9ed44f6bb39ff7a10ac28d5d7a9f",
+        "error": "AssertionError [ERR_ASSERTION]: Did not observe Assistant context for running"
+      },
+      {
+        "run": "rc-1796524877242-panel",
+        "exitCode": 0,
+        "checks": [
+          "FB01-the-blocked-card-expands-in-place-and-names-the-holding-task",
+          "FB02-native-client-matches-the-demo-data-sections-and-fixed-dimensions",
+          "FB03-global-file-list-opens-the-delivered-revision",
+          "FB04-start-uses-the-recorded-source-and-is-visible-to-the-assistant",
+          "FB05-pause-and-resume-are-visible-to-the-assistant-and-keep-the-worker",
+          "FB06-termination-is-confirmed-in-place-and-reaches-the-assistant",
+          "FB07-narrow-overlay-fills-the-workspace-and-returns-to-chat",
+          "FB08-titlebar-task-opens-in-the-board-and-focus-returns-to-the-conversation-header"
+        ],
+        "manifestSha256": "2a58a88021d08b99e51d7b8c1fccc8ba6472b3987fbb65803b477b4653cf0e65"
+      }
+    ],
+    "assistant-task-performance": [
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524313232-assistant-lifecycle-control-assistant-task-performance",
+        "exitCode": 0,
+        "checks": [
+          "P03-ten-times-history-keeps-single-task-reads-bounded",
+          "P01-single-task-query-p95-under-200ms",
+          "P02-pause-control-p95-under-200ms"
+        ],
+        "manifestSha256": "b0f28e8492ae7c4a95502fdd866f40a3c411129b9a7152a26ab6525efc2a758f"
+      }
+    ],
+    "assistant-product-capabilities": [
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524313232-assistant-task-desktop-entry-assistant-product-capabilities",
+        "exitCode": 0,
+        "checks": [
+          "host-capability-directory",
+          "desktop-settings-navigation-parity",
+          "desktop-edit-registry-parity",
+          "installed-edit-target",
+          "decision-feature-roundtrip",
+          "workspace-default-roundtrip",
+          "typed-input-setting",
+          "idempotent-schedule-create",
+          "invalid-schedule-preserves-state",
+          "schedule-amend-pause-restart",
+          "schedule-history-separate-from-save",
+          "source-create-replay-activate-read",
+          "mixed-request-continues-after-activation",
+          "no-worker-for-direct-management",
+          "switched-source-retires-discovered-tools"
+        ],
+        "manifestSha256": "3259bd7ecf1125342067355baf20c3e60ce3a262de31471e47e360ce605690ed"
+      }
+    ],
+    "assistant-commission-recovery": [
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524313232-assistant-task-switchover-assistant-commission-recovery",
+        "exitCode": 0,
+        "checks": [
+          "atomic-rollback",
+          "multi-deliverable-input-needs-an-explicit-dependency-decision-before-dispatch",
+          "unconfigured-intake-records-once",
+          "restart-preserves-the-original-task-with-a-single-writer",
+          "direct-reply-semantic-review-wakes-without-any-worker",
+          "foreground-answers-in-its-own-run-while-private-review-is-held-and-original-review-resumes",
+          "new-foreground-retains-conversation-and-reads-prior-commission-content-only-on-request",
+          "private-result-provider-receives-only-inspect-and-review",
+          "worker-final-report-terminates-with-its-signed-source",
+          "committed-artifact-submit-can-finish-without-replay-and-missing-receipt-stays-uncertain",
+          "settled-local-edit-error-can-only-report-and-unsettled-edit-cannot-replay",
+          "signed-review-publishes-openable-revision-without-a-model-link",
+          "recovery-republishes-receipt-at-most-once",
+          "duplicate-and-superseded-result-consumed-without-a-new-review-or-signature",
+          "in-flight-revision-includes-verified-prerequisite-file-and-source",
+          "late-worker-question-yields-to-already-admitted-revision",
+          "earlier-worker-question-yields-to-consumed-definition-without-a-user-answer",
+          "input-replay",
+          "native-receipt-replay",
+          "reply-attribution",
+          "invalid-native-value-corrected-on-original-input-before-effects",
+          "partial-intake-appends-only-a-grounded-missing-clause-and-replay-preserves-original-effects",
+          "concurrent-client-delivery-admitted-once",
+          "partial-clarification",
+          "a-private-audience-does-not-create-a-personal-signoff-task",
+          "quoted-source-and-missing-data-policy-cannot-authorize-an-unsolicited-dialog",
+          "first-dialog-registers-the-real-decision-and-its-answer-before-work",
+          "completed-dialog-cannot-reopen-by-rephrasing-it",
+          "future-answer-only-attaches-after-the-user-responds",
+          "explicit-first-decision-cannot-race-a-worker-dispatch",
+          "dialog-receipt-replay-resumes-one-existing-task-despite-a-new-title",
+          "all-work-hold-needs-a-business-reason",
+          "later-chat-answer-releases-only-its-own-work",
+          "overlapping-deliverable-rolls-back-whole-amendment",
+          "empty-acknowledgement-does-not-deliver-known-facts",
+          "lost-native-receipt",
+          "restart-preserves-decision",
+          "duplicate-uncertain-action-held",
+          "cross-project-reconciliation-denied",
+          "owner-readback-without-reexecution",
+          "same-uncertain-occurrence-reaches-owner-with-no-second-post",
+          "additional-effect-needs-current-separate-authority",
+          "bare-resume-keeps-worker-owner",
+          "unrelated-followup-cannot-replace-task-result",
+          "disposed-worker-mode-restored-from-host-on-reuse",
+          "real-worker-mode-tightening-survives-driver-disposal",
+          "private-review-stops-before-fourth-provider-dispatch-across-canonical-context-refresh",
+          "unrecorded-promise-reenters-original-user-authority-once",
+          "material-watch-restart-project-and-current-revisions",
+          "material-watch-one-original-conversation-receipt",
+          "material-watch-revocation-before-publication",
+          "material-created-earlier-becomes-eligible-on-publication",
+          "expired-watch-stays-silent-after-host-wakes",
+          "next-calendar-day-retains-original-authority"
+        ],
+        "manifestSha256": "12d38e607d172d3f8207d068a84061aa33919882a06a59ec6bd24df6e4430bde"
+      }
+    ],
+    "assistant-cross-run-learning": [
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524313232-assistant-task-switchover-assistant-cross-run-learning",
+        "exitCode": 1,
+        "checks": [],
+        "manifestSha256": "8b4d7951ed6dd69a6f5341a6a76f75389f94ec8cbca0e0b1acf9564e53dbf9a2",
+        "error": "assistant_delegate failed: Tool mcp__session__assistant_delegate not found"
+      },
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524589575-assistant-task-switchover-assistant-cross-run-learning",
+        "exitCode": 0,
+        "checks": [
+          "A-background-extraction",
+          "A-correction-and-revision",
+          "scoped-method-published-and-recovered",
+          "B-selected-and-delivered",
+          "pinned-later-report-applies-tax-comparability-and-disabled-report-follows-its-own-scope",
+          "ordinary-explicit-selection",
+          "C-disabled-after-restart",
+          "durable-outcome-lineage",
+          "ordinary-selection-cleared",
+          "policy-and-publication-authority",
+          "project-isolation",
+          "concurrent-revision-and-file-conflict",
+          "publish-interruption-both-sides-of-link",
+          "partial-model-delivery",
+          "scoped-standing-grant-and-revocation",
+          "source-withdrawn-after-restart",
+          "coordinated-B-method-delivery-and-C-withdrawal"
+        ],
+        "manifestSha256": "1bfec7c262df83123febb42563d01fa9ab12fa48102fe646fd50286b786d51c9"
+      }
+    ],
+    "resident-assistant-context": [
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524313232-assistant-lifecycle-control-resident-assistant-context",
+        "exitCode": 1,
+        "checks": [],
+        "manifestSha256": "3bac9063de301f22cb6ef32b72e0f87f9afb52bbe3fc1eab7572e4d19588c339",
+        "error": "26-12-06T02:33:50.720Z WARN  [session] Browser-pane teardown failed for 261206-safe-otter (continuing to completion): {\"code\":\"BROWSER_NO_CAPABLE_CLIENT\",\"name\":\"CodedError\"}"
+      },
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524589575-assistant-task-switchover-resident-assistant-context",
+        "exitCode": 0,
+        "checks": [
+          "C03-same-turn-provider-A-B-A-isolation",
+          "C06-inflight-history-tool-is-not-its-own-committed-source",
+          "C04-multiple-associations-and-bounded-directory",
+          "C09-provider-reference-does-not-prove-checkpoint-source-read",
+          "C09-C10-checkpoint-sleep-restart-no-inference-replay",
+          "C01-normal-linear-no-assistant-directory",
+          "C01-real-Pi-native-compact-preserves-original-history",
+          "C07-real-worker-ordinary-session-task-material-isolation",
+          "C12-late-result-original-branch-preserves-B-focus",
+          "C03-native-compaction-and-branch-retirement-do-not-repeat-Worker-tool",
+          "C08-related-requirement-revision-fences-actual-inflight-Worker-before-tool",
+          "C11-required-overflow-blocks-provider-and-explicit-rescope-recovers",
+          "C11-model-switch-recalculates-effective-window",
+          "C12-late-event-applies-original-project-without-changing-foreground-project",
+          "C06-exact-read-one-record-after-index-scan",
+          "C02-three-session-kinds-share-originals-without-duplicate-state",
+          "C13-isolated-one-time-migration-readonly-legacy-no-fake-checkpoint",
+          "C05-partial-requirement-replacement-preserves-other-original-ranges",
+          "C05-overlapping-reference-cannot-resurrect-superseded-clause",
+          "C10-preparation-failure-preserves-last-committed-pointer",
+          "C10-uncommitted-pointer-crash-rolls-back-without-replay",
+          "C10-idempotent-create-and-request-content-conflict",
+          "C08-forgotten-source-cannot-reenter-through-checkpoint",
+          "C06-writer-index-survives-atomic-session-rewrite-without-rescan",
+          "C13-backup-includes-context-metadata-and-memory-suppression"
+        ],
+        "manifestSha256": "b961fda7b1ab293ca856d1d704dcfa65d4ae4aaf686159a8c2b4608344436356"
+      }
+    ],
+    "resident-assistant-memory": [
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524313232-assistant-lifecycle-control-resident-assistant-memory",
+        "exitCode": 0,
+        "checks": [
+          "RM01-workspace-boundary",
+          "RM02-input-before-effect",
+          "RM03-source-ownership",
+          "RM04-provenance",
+          "RM05-idempotency",
+          "RM07-scope-keys",
+          "RM06-revision-conflict",
+          "RM12-concurrent-revision",
+          "RM08-retirement",
+          "RM13-literal-chinese",
+          "RM14-versioned-pagination",
+          "RM09-forgetting-and-replay",
+          "RM10-raw-source-suppression",
+          "RM15-redacted-events-and-views",
+          "RM11-reopen-durability",
+          "RM16-history-unchanged"
+        ],
+        "manifestSha256": "76fbdc8522ab92561c401865fab9440979ebf37763c5b12bb3de997ac6e4ce23"
+      }
+    ],
+    "assistant-day81-dispatch": [
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524313232-assistant-task-desktop-entry-assistant-day81-dispatch",
+        "exitCode": 1,
+        "checks": [],
+        "manifestSha256": "ce1a9e213b456a3e2e3f28d0e699ffbf3a5c596b34a339679827ad80594fa68f",
+        "error": "Task management condition did not settle"
+      },
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524589575-assistant-day81-dispatch-assistant-day81-dispatch",
+        "exitCode": 0,
+        "checks": [
+          "saved-schedule-launched-once",
+          "restart-replays-original-session",
+          "local-script-and-webhook",
+          "paused-rule-rejected",
+          "refusal-visible-with-zero-workers",
+          "original-task-revised-and-worker-started"
+        ],
+        "manifestSha256": "833d32c2e2280bbc9932301dd16330cf967f4060c92403464715f74d682afa8a"
+      }
+    ],
+    "assistant-task-goal-execution": [
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524313232-assistant-task-desktop-entry-assistant-task-goal-execution",
+        "exitCode": 1,
+        "checks": [],
+        "manifestSha256": "736c290b0e1f72236a5166ba3d1b9142dcdd1ea82c9ffa61b72221eee6aaa551",
+        "error": "Task management condition did not settle"
+      },
+      {
+        "run": "resident-cutover-1796524158712-daily-control-1796524589575-assistant-day81-dispatch-assistant-task-goal-execution",
+        "exitCode": 1,
+        "checks": [],
+        "manifestSha256": "150c874b92510457c8bc36f413716a18d0c69091a5f6e2d2aba870d75a6829cc",
+        "error": "goto: net::ERR_FILE_NOT_FOUND at file:///E:/Phaneris/.cache/verification/resident-cutover-1796524158712-daily-control-1796524589575-assistant-day81-dispatch-assistant-task-goal-execution/config/alpha/sessions/261206-wild"
+      },
+      {
+        "run": "rc-1796524770202-execution",
+        "exitCode": 0,
+        "checks": [
+          "G01-supplements-extend-the-summary-while-A-keeps-its-worker",
+          "G02-eight-real-worker-artifacts-open-and-pass-exact-review",
+          "G03-the-summary-opens-with-eight-verified-revisions-and-the-cost-gap"
+        ],
+        "manifestSha256": "736bb9de5fd30a86c963b50a528089677f4699a2099f710ea9125d6417e5da09"
+      }
+    ]
+  },
+  "failureReplays": {
+    "keep": {
+      "run": "assistant-product-native-c8XZ16",
+      "instruction": "A 照原计划。B 补一个入住 10 天的案例。最后按 30 天换算来比较，押金未知也写明。",
+      "observedReply": "已按你的三点要求登记到原来的调研任务中（也就是你已有的那份“养老机构小调研”目标），没有新建重复目标：\n\n- **A 照原计划**：澄园简报保持原定内容不变。\n- **B 补一个入住 10 天的案例**：竹溪简报里新增“入住 10 天”一节 —— 180 元/天 × 10 天 = 1800 元；并附 30 天/月的对照值 180 × 30 = 5400 元/月。\n- **A 也配套同一案例**：4800 ÷ 30 = 160 元/天，160 × 10 = 1600 元（10 天）。\n- **汇总统一按 30 天/月换算比较**：日费差 20 元/天、月费差 600 元/月，10 天案例差额 200 元；并注明这是“按 30 天/月”的条件性假设，真实月份 28/30/31 天会不同，A 原表述仍为每月 4800 元、B 仍为每天 180 元。\n- **押金未知都写明**：A、B 两处均标“押金：缺数据（用户未提供）”，全文不出现任何押金金额，并说明 1600/1800 元仅为房费/月费对应部分。\n\nA、B 两份简报的补充已开始执行；汇总报告要等这两份简报的补充完成后，再基于它们生成。完成时我会把文件链接发给你。",
+      "originalProtectedTask": "task-b3519af3-ed89-476e-a5de-c5d8ed7f7bc0",
+      "priorPlanRejected": "Error: The user kept \"A 机构简报（澄园，月费 4800 元）\" (task-1d35a974-58d4-4d20-8c26-b0828e4d8304) in its original definition: \"A 照原计划。\". Use {\"kind\":\"keep\",\"taskId\":\"task-1d35a974-58d4-4d20-8c26-b0828e4d8304\"} or omit it. Apply the other changes to their own Tasks. Only a later explicit exception for this very file in the same input can be supplied as changeQuote. No part of the plan was applied.",
+      "atomicRollback": true,
+      "versions": [
+        {
+          "title": "汇总 Markdown 报告",
+          "original": 1,
+          "failed": 2,
+          "corrected": 2
+        },
+        {
+          "title": "B 机构简报（竹溪，每日 180 元）",
+          "original": 1,
+          "failed": 2,
+          "corrected": 2
+        },
+        {
+          "title": "A 机构简报（澄园，月费 4800 元）",
+          "original": 1,
+          "failed": 2,
+          "corrected": 1
+        }
+      ]
+    },
+    "omitted": {
+      "run": "assistant-product-native-Kf4RTX",
+      "instruction": "A 照原计划。B 补一个入住 10 天的案例。最后按 30 天换算来比较，押金未知也写明。",
+      "observedReply": "已按您的要求登记，三份内容的分工如下：\n\n**A（澄园简报）——照原计划不变**\n原本的 A 机构简报（澄园）任务保持原样继续，内容仍是基于「每月 4800 元」和缺失项标注。\n\n**B（竹溪简报）——照原计划不变**\nB 机构简报（竹溪）任务也保持原样，内容仍以「每天 180 元」为核心。\n\n**汇总（Markdown 文件）——叠加了本次新要求**\n1. **新增「入住 10 天」案例**：B 竹溪按 180 元/天 × 10 天 = 1800 元计算；A 澄园在 10 天下没有按日折算规则，因此写明「资料缺失、不作估算」；案例中其余细节若无资料，一律标注为缺失，不虚构情节。\n2. **统一按 30 天换算来比较**：\n   - A：4800 元/月（月费口径的原始值）\n   - B：180 元/天 × 30 天 = 5400 元/月（明确标注为按 30 天假设折算的估算值，实际月天数与计费规则未知）\n   - 差额约 600 元/月，并注明该差额完全取决于 30 天这一假设。\n3. **押金分别写清**：A、B 的押金金额与收取、退还规则都写为「资料缺失/未知」，既不用数字代替，也不省略这一行；对比表和结论里都会出现。\n4. **不使用外部新来源**：10 天案例和 30 天换算只使用 A 4800 元/月、B 180 元/天两项已知数据，并展示算式。\n\n原有汇总结构（概述、A/B 要点、对照表、待核实问题、结论）以及「月口径与日口径不可直接等同」的限定全部保留。等两份简报完成后，我会先核对再把汇总文件交回给您。",
+      "originalEditTarget": "task-bc07f2d7-42f4-43bd-84f2-d08d9c1c136b",
+      "priorPlanRejected": "Error: The user assigned this change to \"B机构简报（竹溪）\" (task-c5317243-6d07-4d88-8739-9a4bc6a2055d): \"B 补一个入住 10 天的案例。\". Include {\"kind\":\"change\",\"taskId\":\"task-c5317243-6d07-4d88-8739-9a4bc6a2055d\",\"instructions\":\"B 补一个入住 10 天的案例。\"} on the original Task. A keep, a new file or a change to a dependent summary does not fulfil that source edit. Resubmit the complete plan. No part of this proposal was written.",
+      "atomicRollback": true,
+      "versions": [
+        {
+          "title": "A/B 养老机构调研 Markdown 汇总",
+          "original": 1,
+          "failed": 2,
+          "corrected": 2
+        },
+        {
+          "title": "B机构简报（竹溪）",
+          "original": 1,
+          "failed": 1,
+          "corrected": 2
+        },
+        {
+          "title": "A机构简报（澄园）",
+          "original": 1,
+          "failed": 1,
+          "corrected": 1
+        }
+      ]
+    },
+    "notificationOrder": {
+      "sourceRun": "resident-qualification-1796522664394-host",
+      "newEvent": "b906fbc4-c47a-435a-9afc-d3ef9381b311:result_ready:msg-1796522842788-d0eb1fb8c0a8",
+      "newResultAttemptsBeforeFix": 0,
+      "interveningReviews": 11,
+      "oldFirst": "927888f3-2a1e-4315-8200-5b3ee3f0cd89:result_ready:model:modelop_6bcb681384cb9b50139b5f90dff37f7a",
+      "revisedFirst": "b906fbc4-c47a-435a-9afc-d3ef9381b311:result_ready:msg-1796522842788-d0eb1fb8c0a8",
+      "allEligibleEventsRetained": true
+    }
+  },
+  "historicalDesktopBatches": [
+    {
+      "batch": "resident-qualification-1796509939320",
+      "build": {
+        "pi": "e8257c9d16ca25ec06f2aeb317847bcf6590226a6418ce4b2c86d13a869cd791",
+        "main": "e55f4da848f72ebf3f67ddcf09c04b6da9a84b466ea165cb489b72579cc1744a"
+      },
+      "rounds": [
+        {
+          "passed": 7,
+          "finished": 9,
+          "scheduled": 9,
+          "scenes": [
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-2XZVQj",
+              "passed": true,
+              "manifestSha256": "0f0dafb8a1c1dced370230cf00231320a6cc74382bd568ca01ab778be5ac64af"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-6AmWpI",
+              "passed": true,
+              "manifestSha256": "9e0f1873018ce51b2767cf0792c9838c8d628b45281b746668f6a3190b621c3d"
+            },
+            {
+              "scene": "commission-training",
+              "run": "assistant-product-native-V5NIYg",
+              "passed": false,
+              "manifestSha256": "65cb84b389d56c752c7de9fd2dc870ba1a0f95d7e9d31cd91393e337265f42e6"
+            },
+            {
+              "scene": "commission-handover",
+              "run": "assistant-product-native-WsP54b",
+              "passed": true,
+              "manifestSha256": "7215d3e1529e3fd443358294500265b7af432f8bc9c2977d3fe40b00d72ab592"
+            },
+            {
+              "scene": "commission-exhibition",
+              "run": "assistant-product-native-jHgDmn",
+              "passed": true,
+              "manifestSha256": "1941f4765c3cf04807c2f89c173e2c17a426cd7270e8b1e30846b771ddbeec69"
+            },
+            {
+              "scene": "commission-holdout",
+              "run": "assistant-product-native-3weiup",
+              "passed": true,
+              "manifestSha256": "13e311c1566e9d266b2448560fef978e69299a396d60da02716f421c5dfacfd5"
+            },
+            {
+              "scene": "commission-plain",
+              "run": "assistant-product-native-DV1Nkr",
+              "passed": true,
+              "manifestSha256": "90adaca0722f2223cb91077c3fa135ddff437e92087953debb482638b547370e"
+            },
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-4d8g0x",
+              "passed": true,
+              "manifestSha256": "2a49079112b3b5e2346deee96ddd1414b922a98d71bc0b91322b5eeada9b883c"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-UvEX1u",
+              "passed": false,
+              "manifestSha256": "2ace51b3c0226ed51d11a0e54bd6673a6336a33644f64380c7ae0b8542298ddd"
+            }
+          ]
+        },
+        {
+          "passed": 7,
+          "finished": 9,
+          "scheduled": 9,
+          "scenes": [
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-yKwtUs",
+              "passed": true,
+              "manifestSha256": "fce3cb4474bbbdc42c6bac3e81aa8e757664e2a4e2fadd82b0ea378b8ca5deea"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-LuKzkc",
+              "passed": false,
+              "manifestSha256": "a07988bd2e3433c0e23c75903b195731e319edf2529b21cc7970fae8e745efdb"
+            },
+            {
+              "scene": "commission-training",
+              "run": "assistant-product-native-YjJSUD",
+              "passed": false,
+              "manifestSha256": "cdaad24c0cf45e0fedc081df46ab464cd7a3e86a3d9d042398632de3903d101c"
+            },
+            {
+              "scene": "commission-handover",
+              "run": "assistant-product-native-dJkFOk",
+              "passed": true,
+              "manifestSha256": "e707076fcf56eacc6ca0d2af9c5320bcda73a58610d88b812c5c82219b8cda21"
+            },
+            {
+              "scene": "commission-exhibition",
+              "run": "assistant-product-native-1UZEjM",
+              "passed": true,
+              "manifestSha256": "65e395dc4bbde9419b138bb3773cbf6254bea0cc0ddfc35324e93a68a0b96d1a"
+            },
+            {
+              "scene": "commission-holdout",
+              "run": "assistant-product-native-zZ58pD",
+              "passed": true,
+              "manifestSha256": "d4d9880c8b368381264e2138a821c5daf65cf2028f8aea16a788873c6b431581"
+            },
+            {
+              "scene": "commission-plain",
+              "run": "assistant-product-native-M0DVxL",
+              "passed": true,
+              "manifestSha256": "7e2945b23ef635c27d1b3fb11db271cf8d916e5ca97fcf0df8f2bafd03701ffc"
+            },
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-xBZNSS",
+              "passed": true,
+              "manifestSha256": "acf3a65dd0bc2bfbffd57f1e85701744f947cc4f978745be37fb5bb2fd4cba44"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-EdcU0f",
+              "passed": true,
+              "manifestSha256": "6794e5ab00837d3a7cc815ff3547cc8ff4d3e77bca0c9a926ee5c44980292db9"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "batch": "resident-qualification-1796511745904",
+      "build": {
+        "main": "d136be530b29f36c4fc7eefd61e0ecee9f2d862c451096366760738184bbc4d4",
+        "pi": "303ff9dcba5323f7b2f1ad6d3fac65a47cd16f73cdc5da2acdb681fb2279bf56"
+      },
+      "rounds": [
+        {
+          "passed": 8,
+          "finished": 9,
+          "scheduled": 9,
+          "scenes": [
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-tOFyP4",
+              "passed": true,
+              "manifestSha256": "37fc99ba4a0bf18d829c888393dcd08ff4282f38bf30670ce662dc8f4a18a18d"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-Ci9RK8",
+              "passed": true,
+              "manifestSha256": "53e0927509643e53a37367beb119ec4b03a3b13ef04bf23acee6cd030c4920eb"
+            },
+            {
+              "scene": "commission-training",
+              "run": "assistant-product-native-bMelN0",
+              "passed": true,
+              "manifestSha256": "92d5e17fb8a37f2826d05dc4f179f2f63afd57407ffa23f253d979c114736089"
+            },
+            {
+              "scene": "commission-handover",
+              "run": "assistant-product-native-FPkJ9o",
+              "passed": true,
+              "manifestSha256": "b720320a4762324857d29480af732bef0a784ebf2d69f0842e0f34752e75a4bc"
+            },
+            {
+              "scene": "commission-exhibition",
+              "run": "assistant-product-native-GryduE",
+              "passed": true,
+              "manifestSha256": "d8f46cee164fde66c2a0126a1d79604c3dec89d83d013d0741ff8f614463649b"
+            },
+            {
+              "scene": "commission-holdout",
+              "run": "assistant-product-native-EYW6z5",
+              "passed": true,
+              "manifestSha256": "ad23a3a69dd2d3b8c1811b76e145706d0754f31e9879fa92914304bd8d5e24c0"
+            },
+            {
+              "scene": "commission-plain",
+              "run": "assistant-product-native-AWW6IA",
+              "passed": true,
+              "manifestSha256": "60097a61ee94f1950d8516d50b5d5fb72a9cf23f3ffc8f54d1d55a7fbdd17093"
+            },
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-d1PJcb",
+              "passed": true,
+              "manifestSha256": "5484930c1d2bcc2c1a86b869702d6674e42ff178c9fe62818caa073ce42dbdce"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-Zldw9g",
+              "passed": false,
+              "manifestSha256": "c102429d976e5369c467eb553b8bef9c62296738188b75a1f57d3060e79cff28"
+            }
+          ]
+        },
+        {
+          "passed": 8,
+          "finished": 9,
+          "scheduled": 9,
+          "scenes": [
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-E3joiN",
+              "passed": false,
+              "manifestSha256": "d29e5eaabff418ed21b94715d93521ea2cfd63e8eebbd7dc90396aeb729da273"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-s830mh",
+              "passed": true,
+              "manifestSha256": "f6a22137ca0dc3342651e4bca34b2ef0e38810760983b2d2cc80e4c09645b78a"
+            },
+            {
+              "scene": "commission-training",
+              "run": "assistant-product-native-EWwvHN",
+              "passed": true,
+              "manifestSha256": "0949552e883316be068726f7e3fcacf26e1fc06f7f8c9d755f65021c7cfd579f"
+            },
+            {
+              "scene": "commission-handover",
+              "run": "assistant-product-native-j8mLrR",
+              "passed": true,
+              "manifestSha256": "66c0a2ffcb3cb1a82d5f67f83005fa399db72f1b184c1a4f42b6e24780009479"
+            },
+            {
+              "scene": "commission-exhibition",
+              "run": "assistant-product-native-6HAdcz",
+              "passed": true,
+              "manifestSha256": "04f2634eaee98cb87b5c6f96fcf39e1e41b39ecf6356c621a852647ca303f5fe"
+            },
+            {
+              "scene": "commission-holdout",
+              "run": "assistant-product-native-BRY2hc",
+              "passed": true,
+              "manifestSha256": "42432758c5921f65074f7fda2c54987b6e07da83e3458c5a7e6297bf43ef0147"
+            },
+            {
+              "scene": "commission-plain",
+              "run": "assistant-product-native-g9FKXy",
+              "passed": true,
+              "manifestSha256": "ce24234ececc430f2cc6bc27e8bd8c13b66ec15b75ce9f7dc896e70b9ee8a678"
+            },
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-zuD7P6",
+              "passed": true,
+              "manifestSha256": "8fa6d2ece814e9bef4374133b4e5dda272c410c491a32023ddb5851f35183117"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-K1CB62",
+              "passed": true,
+              "manifestSha256": "eb13ad48e8dc2617df98d20c2c75d059a2607f776bc92216852733ac2e401bc1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "batch": "resident-qualification-1796513041529",
+      "build": {
+        "pi": "ea3e9c11830ac40ddb60e5611317087ffb537c04379c510a4b8dbd5244d6b0e0",
+        "main": "c448a0ffd5f2e8fb9e994cd982a18941c9cc873900261296d3863338642a77a5"
+      },
+      "rounds": [
+        {
+          "passed": 8,
+          "finished": 9,
+          "scheduled": 9,
+          "scenes": [
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-tcNM6y",
+              "passed": true,
+              "manifestSha256": "19801a1f2a5299615a3cd0406eddb6a0209b07ff227991b1ea7fd42bc726da0b"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-lI71RR",
+              "passed": false,
+              "manifestSha256": "290929d9d687405f21942d36cf5e55f01b19862fbfcbc0823a59f335e00c82e0"
+            },
+            {
+              "scene": "commission-training",
+              "run": "assistant-product-native-VLgqPY",
+              "passed": true,
+              "manifestSha256": "315bc3c8cc022e0c7d2556ff0dbcb456d86e744788cf2b3c3e68293fe1eeeeba"
+            },
+            {
+              "scene": "commission-handover",
+              "run": "assistant-product-native-XPPBJO",
+              "passed": true,
+              "manifestSha256": "b14a003fba55499e38c05247431f120ad570692105945b0dca9911ecd1e3c4cf"
+            },
+            {
+              "scene": "commission-exhibition",
+              "run": "assistant-product-native-Z1Aydq",
+              "passed": true,
+              "manifestSha256": "2dc3b1cddd21bd66d0bb68ab26ec156219550d704f5b50051f73c32b16f1a83b"
+            },
+            {
+              "scene": "commission-holdout",
+              "run": "assistant-product-native-AVH0rJ",
+              "passed": true,
+              "manifestSha256": "466bbd0d78ba73442a5bec251d6cade705d24d3ee8c5800e804112150ff1d542"
+            },
+            {
+              "scene": "commission-plain",
+              "run": "assistant-product-native-RYvzpz",
+              "passed": true,
+              "manifestSha256": "5dfb1a40426334c18ab317392b54b74c61e9f498542c1f9ee7ac8ce2654663e3"
+            },
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-OF5hDm",
+              "passed": true,
+              "manifestSha256": "320bbf3a89104272375183ec1b67bf409a8a9730d8d229b9fa81fa6bdbd1cd27"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-EfDfTO",
+              "passed": true,
+              "manifestSha256": "696f26fd86a9bb4e0843b0645fccc71b2cb8a30ddc421c113bc7b1ca270e1017"
+            }
+          ]
+        },
+        {
+          "passed": 8,
+          "finished": 9,
+          "scheduled": 9,
+          "scenes": [
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-LDmnSD",
+              "passed": true,
+              "manifestSha256": "22a55e9275316211b46e9147f15ef080eab4c8cf9c791bae53d17594dbfea38a"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-FEmTdm",
+              "passed": true,
+              "manifestSha256": "61c42fdde2df8bec96fae42fd473a49ae6c0085050be552957fe09df35e27661"
+            },
+            {
+              "scene": "commission-training",
+              "run": "assistant-product-native-5XfpQZ",
+              "passed": true,
+              "manifestSha256": "954d2f665e0c344c1d16cefaecd6ed0b2fcf9824ed02031577a3b52bd7127660"
+            },
+            {
+              "scene": "commission-handover",
+              "run": "assistant-product-native-IgKCJZ",
+              "passed": true,
+              "manifestSha256": "3815aa6df669452b55e056d5825b5f8b6920a91675a17f5ec7327352837e3c57"
+            },
+            {
+              "scene": "commission-exhibition",
+              "run": "assistant-product-native-9byCaV",
+              "passed": true,
+              "manifestSha256": "903b7e170cc373ebd260cbcb5f2b8b8d0ec1d553857b00ae71370c89d2788311"
+            },
+            {
+              "scene": "commission-holdout",
+              "run": "assistant-product-native-uPFPJB",
+              "passed": true,
+              "manifestSha256": "aec4a8f80ed19fa8b81137dfc0b5ea65c34de1ec53fbd541623399c325374b60"
+            },
+            {
+              "scene": "commission-plain",
+              "run": "assistant-product-native-G9ucwT",
+              "passed": true,
+              "manifestSha256": "d9c28fde9582b1e80d549d0d27514c589e12e0f24d1ea0e5f19e133781bb6b12"
+            },
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-Y5g4lu",
+              "passed": true,
+              "manifestSha256": "cf8343a26c4fe3495062d90a91b48562e2d833db6a79becb763de191e1da088d"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-6QFQtI",
+              "passed": false,
+              "manifestSha256": "1f6cdcdae8315d7b2f418950883a72b1ee3e7c59342c52a836858a33fe4bc6f0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "batch": "resident-qualification-1796514566286",
+      "build": {
+        "main": "15b63af12b0542c0cca1a5e10fe7cbb058884ed4f3b25c4601690c03f3228c03",
+        "pi": "0f92a4e4a2589087fcfb859680f7fcdaa4deaee8c039f9a29f6c3cdb860bd25e"
+      },
+      "rounds": [
+        {
+          "passed": 8,
+          "finished": 9,
+          "scheduled": 9,
+          "scenes": [
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-QaaCub",
+              "passed": true,
+              "manifestSha256": "87f42ff63d126c49d208f4d0ee78e0be7c4cd14ed391c6f65b5f79300d7aeb92"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-JsW2rQ",
+              "passed": false,
+              "manifestSha256": "f7833f34438160c808ab04dfdcc021786fc268e70e921e56a05e83fcc82e2ebb"
+            },
+            {
+              "scene": "commission-training",
+              "run": "assistant-product-native-bFrLiA",
+              "passed": true,
+              "manifestSha256": "ed2cd0ca0d0844488c127a8dc091cfa790effff3e763487f9b87fced0fab53a2"
+            },
+            {
+              "scene": "commission-handover",
+              "run": "assistant-product-native-sG45Gx",
+              "passed": true,
+              "manifestSha256": "28f364fc433e3aef153ecf67b2993d563ed5533140d38cbd46a59807865347b2"
+            },
+            {
+              "scene": "commission-exhibition",
+              "run": "assistant-product-native-OiQe7O",
+              "passed": true,
+              "manifestSha256": "0a043bfd0351a8da1be25ed3e8e820838bc44f45e03c9d76af205af29b20af21"
+            },
+            {
+              "scene": "commission-holdout",
+              "run": "assistant-product-native-jwFI1V",
+              "passed": true,
+              "manifestSha256": "4ff14d9a0d331126260f730851fe824d37a7ae1f01f8768b18cbfb5b7b4a8cd4"
+            },
+            {
+              "scene": "commission-plain",
+              "run": "assistant-product-native-TbL5Q4",
+              "passed": true,
+              "manifestSha256": "13387e40ee9136daff30ec8fe379b7700ff66ab7c69742e4b87e08a22184e043"
+            },
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-z74P8v",
+              "passed": true,
+              "manifestSha256": "b6ca23358d84f13b426b63ba73e9a95e52a8b38db4fe09f18b3bce2e0e946067"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-JxWF75",
+              "passed": true,
+              "manifestSha256": "1965d2efd7c10f97c2e36cbaf6b82507a4c14f96f21291cda6cf37b8e13b7fda"
+            }
+          ]
+        },
+        {
+          "passed": 5,
+          "finished": 9,
+          "scheduled": 9,
+          "scenes": [
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-voMc09",
+              "passed": false,
+              "manifestSha256": "231f33d628b1aa1f0fbb026b66af4d50521924d2b55fed26f3de48da7c8d8589"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-kfKJWg",
+              "passed": false,
+              "manifestSha256": "88adf0e0bb3dbe68a45f060108743b0961e7dcd1afd3850720a4a043fbcfe3fe"
+            },
+            {
+              "scene": "commission-training",
+              "run": "assistant-product-native-v7oTk1",
+              "passed": true,
+              "manifestSha256": "6388cf63eea8e8eb25338210a01e34fe78bdacb1715d00cba641ee97d507fa60"
+            },
+            {
+              "scene": "commission-handover",
+              "run": "assistant-product-native-5v0t0T",
+              "passed": true,
+              "manifestSha256": "435207e1408ad5377a687e9ab7ba835ac456d9596e611411f71bcab7aa48d7a4"
+            },
+            {
+              "scene": "commission-exhibition",
+              "run": "assistant-product-native-3czHgr",
+              "passed": true,
+              "manifestSha256": "954034521b17b91e700e636d9b2831adbb0075bc13a2a65c34088667b6cc0b75"
+            },
+            {
+              "scene": "commission-holdout",
+              "run": "assistant-product-native-koqjnH",
+              "passed": true,
+              "manifestSha256": "7cabba66a5d7a74f260c0aef67238a9163fdfa2373a8d07ca7e6ab907e87f754"
+            },
+            {
+              "scene": "commission-plain",
+              "run": "assistant-product-native-bS9px5",
+              "passed": true,
+              "manifestSha256": "1d4daef5421f0978cf17bf85938433b48d2416482ede6cb1027293c74b46dc28"
+            },
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-yHdofA",
+              "passed": false,
+              "manifestSha256": "c2afea06dcf347df93ed3cd4722727ded8ff82e3e926b6232bfb083431dd9b68"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-uXZJeG",
+              "passed": false,
+              "manifestSha256": "244c090739c6ba87bea8ef6830c93aeb41ca8b0436f8c0f72ae80c13c2ff5422"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "batch": "resident-qualification-1796515906761",
+      "build": {
+        "main": "e0dcb4b4b1833c52b057384546afb8f068e77b73dee70cd4ba25df879d3242a2",
+        "pi": "1a401f82d8b02fbc8e2c041f7783717115b84900ddbd8ac80f054ab7326bc186"
+      },
+      "rounds": [
+        {
+          "passed": 8,
+          "finished": 9,
+          "scheduled": 9,
+          "scenes": [
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-S2Z853",
+              "passed": true,
+              "manifestSha256": "cf58335c9dd29758f53fa5b4cbf45a85cf44ffde42c2b2d3d84c02c6a2affc2a"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-unvKrN",
+              "passed": true,
+              "manifestSha256": "cfe111e943583defbf87f79d46a3c550ce78a0e7d73d7dd2a94ea75d1e59c161"
+            },
+            {
+              "scene": "commission-training",
+              "run": "assistant-product-native-a7qkTz",
+              "passed": true,
+              "manifestSha256": "3db8c14bfa721867ca56c65508092e11c62901a171ef505ed762984f5680f8fa"
+            },
+            {
+              "scene": "commission-handover",
+              "run": "assistant-product-native-FId2r7",
+              "passed": true,
+              "manifestSha256": "452069f114dac036410c49c4bce474187c1bb49e70d4e50ea63af8d605892fa4"
+            },
+            {
+              "scene": "commission-exhibition",
+              "run": "assistant-product-native-pCdvRZ",
+              "passed": true,
+              "manifestSha256": "993eb3edfec26072046b79a33ac93d7eedc0fc00c3951495e99adc3e5c51baa8"
+            },
+            {
+              "scene": "commission-holdout",
+              "run": "assistant-product-native-OOEgDP",
+              "passed": true,
+              "manifestSha256": "85ea3b9f6dd78cfe057a9cd387996a3f6616588080750824a37f6f3fc667fe26"
+            },
+            {
+              "scene": "commission-plain",
+              "run": "assistant-product-native-ww1yXW",
+              "passed": false,
+              "manifestSha256": "dbb66a31c0a18b34f9900f755575ad7f198f05d9dfb8f2b9e917023491236835"
+            },
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-Xq6Na6",
+              "passed": true,
+              "manifestSha256": "55efb966a3a0c59742f8b790cf85d04e67fcbdabd22b4d83c647bfaed1657385"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-qkYD1w",
+              "passed": true,
+              "manifestSha256": "b3be33fbc2c11e2a279155159826041454e085c50da681c204b6fc3b21c71d35"
+            }
+          ]
+        },
+        {
+          "passed": 8,
+          "finished": 9,
+          "scheduled": 9,
+          "scenes": [
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-otBGOv",
+              "passed": true,
+              "manifestSha256": "0b03c9598260fe92533aaa9c67ee56853a1d17dcbb25c730ac2ed5bcbb65a2d5"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-6l4xdB",
+              "passed": true,
+              "manifestSha256": "9cd76fe1fd68e0afd918bbf953cd66a864a9de33f9770ca533561d446b75f084"
+            },
+            {
+              "scene": "commission-training",
+              "run": "assistant-product-native-KnMKOB",
+              "passed": true,
+              "manifestSha256": "7d17ad0f555fd6e596ba01433805b86222cd583c01d050fbf3de476a3b1c7842"
+            },
+            {
+              "scene": "commission-handover",
+              "run": "assistant-product-native-ovAQ3S",
+              "passed": true,
+              "manifestSha256": "d3cb0ea6984ea443ee6cb9b545420302f2dc30eb3f3cb2e4feecd8c68f8357cb"
+            },
+            {
+              "scene": "commission-exhibition",
+              "run": "assistant-product-native-RRpJ0t",
+              "passed": true,
+              "manifestSha256": "a12ba626d62781d5b157398c59ebdb47db6d1b8d2a06e7e0992315569f19060c"
+            },
+            {
+              "scene": "commission-holdout",
+              "run": "assistant-product-native-kKWj5q",
+              "passed": true,
+              "manifestSha256": "b74a5534bb1766be3ef76ff5137e6886e8be22fc3a7b70d901712743fed1d31b"
+            },
+            {
+              "scene": "commission-plain",
+              "run": "assistant-product-native-Xh29dq",
+              "passed": true,
+              "manifestSha256": "b45f2c77f03da483aa83a0669b83a01ad544fe4a1572cc3f610add3574611a62"
+            },
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-baaFgV",
+              "passed": true,
+              "manifestSha256": "bf08562e3e547280cac456135beef884b81452c6cab1b0f8ef8ded08a58213ac"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-OWlpMc",
+              "passed": false,
+              "manifestSha256": "fb0b7a476e02a357da10c62c51415efdf8b8a41de4aef5dfeba7b250ba82f690"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "batch": "resident-qualification-1796517716099",
+      "build": {
+        "main": "7f338ccbe10f867f7b792e3fcff48829c85e49b6bf7f7c1d5fd14c5be102f676",
+        "pi": "e032ca08ff7267ae034da59e5915647994bb555774588a1c32e23b4eb02fd1d4"
+      },
+      "rounds": [
+        {
+          "passed": 8,
+          "finished": 9,
+          "scheduled": 9,
+          "scenes": [
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-D0Hdx7",
+              "passed": true,
+              "manifestSha256": "9d774948dcf0d9cdacb8ae8144a2b60a610d71c94328a7b59afc9c651437978a"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-prOEZ3",
+              "passed": false,
+              "manifestSha256": "e4327b81448b7277a501d62f8bf1d1043b44363bbe508031403a3811762a7138"
+            },
+            {
+              "scene": "commission-training",
+              "run": "assistant-product-native-4z3907",
+              "passed": true,
+              "manifestSha256": "3c8bf842ecdc3fc1cf10f76b11f5ee1732b4e9178f2e2ca61e7d3072121321ae"
+            },
+            {
+              "scene": "commission-handover",
+              "run": "assistant-product-native-MrdJpK",
+              "passed": true,
+              "manifestSha256": "279995be3b42592a252b97063c10bdde8b713388fde1ec032f39f58e4fbb50b8"
+            },
+            {
+              "scene": "commission-exhibition",
+              "run": "assistant-product-native-Lor7et",
+              "passed": true,
+              "manifestSha256": "e9038cfa2afbbc5191f47ef1e6d31d8739dce67bc197b7a340f15aaf8f9fb5f7"
+            },
+            {
+              "scene": "commission-holdout",
+              "run": "assistant-product-native-kKBnFU",
+              "passed": true,
+              "manifestSha256": "14f9ae964610ea008d09280e87762d18ccdb9c8428ce827f6648525979ccd031"
+            },
+            {
+              "scene": "commission-plain",
+              "run": "assistant-product-native-1xb1iE",
+              "passed": true,
+              "manifestSha256": "2acf07ae63146d757ac49454f3a4bdc95ec5d9e190b549f1a6cc4c9348213a53"
+            },
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-y9hH3W",
+              "passed": true,
+              "manifestSha256": "dcd93fb8e73510b74c52c33d61d5f4a20a60d595b623addc6bdc1a54bffc4929"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-t9r98U",
+              "passed": true,
+              "manifestSha256": "712b85aed2fd2a78239b10c0762bfda59c4e58b804e445e59ae9bb98ca2270bc"
+            }
+          ]
+        },
+        {
+          "passed": 9,
+          "finished": 9,
+          "scheduled": 9,
+          "scenes": [
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-c3BMWp",
+              "passed": true,
+              "manifestSha256": "4032857170bfa26761fc64019719f99bba6eec0167aed49e270cc825aa77dc4e"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-y9uYyh",
+              "passed": true,
+              "manifestSha256": "7f14388d1a9562e65b09d64acbd61ef95131329945380bee33e6407ed5007851"
+            },
+            {
+              "scene": "commission-training",
+              "run": "assistant-product-native-yLXI0z",
+              "passed": true,
+              "manifestSha256": "53c34ecb4e1eba0a04614d036416385941c5a91ed71cb9535abbcc3cf5305a07"
+            },
+            {
+              "scene": "commission-handover",
+              "run": "assistant-product-native-HpuiWo",
+              "passed": true,
+              "manifestSha256": "553767e553dea72bb2106fdda76d0bc012710f6b4c26a4478a0a587da90afec3"
+            },
+            {
+              "scene": "commission-exhibition",
+              "run": "assistant-product-native-2UR9FP",
+              "passed": true,
+              "manifestSha256": "5e0434eb4fcfe0163408b158c751b58d952ff916b6bd7662e4fa73023a872c08"
+            },
+            {
+              "scene": "commission-holdout",
+              "run": "assistant-product-native-E7wguK",
+              "passed": true,
+              "manifestSha256": "0a332bfcbd766033f4a3e2ff621e689cc88cb643f88267cab4b1bbe61c7d6850"
+            },
+            {
+              "scene": "commission-plain",
+              "run": "assistant-product-native-Sj9dnT",
+              "passed": true,
+              "manifestSha256": "f929e92a36e7e87062845875d077a61ad95e3fa531b5d11344712c04532f4b84"
+            },
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-dzd3dw",
+              "passed": true,
+              "manifestSha256": "c7dd56c90683028e7c7a150ca5e31fe97a5e2f0cd9148503fa45ae8622425361"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-j9YnAM",
+              "passed": true,
+              "manifestSha256": "441ef49d281ba92ba39e9ba1da0275166ff84a4bf47c4ddab916444cfc353c70"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "batch": "resident-qualification-1796519348375",
+      "build": {
+        "pi": "f219619829093c06c98d8430610ef8fa97348eaa5d0358d57d30d3af25f55e2b",
+        "main": "41346f8ba789b41e99c258566dc65ca622331cef71fbf03a44ae03c761486539"
+      },
+      "rounds": [
+        {
+          "passed": 9,
+          "finished": 9,
+          "scheduled": 9,
+          "scenes": [
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-T7kyqB",
+              "passed": true,
+              "manifestSha256": "31855262343954ef1403996ee8b757a23be1272e7d628024e6c661c915886435"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-qZhO7z",
+              "passed": true,
+              "manifestSha256": "3b67eca2f284ecfae83dad7b36ca96fa98bb9e9c3d05414d28304f0606988f35"
+            },
+            {
+              "scene": "commission-training",
+              "run": "assistant-product-native-1c3Nh2",
+              "passed": true,
+              "manifestSha256": "9590050d54cb3797767e07cf672c3ba34608262b1b91709adf9f938b6554ae63"
+            },
+            {
+              "scene": "commission-handover",
+              "run": "assistant-product-native-Z5jsCl",
+              "passed": true,
+              "manifestSha256": "30b4c2259cd96418b53eec98766301b46dd92bb65d933c9122ad5873ced219cc"
+            },
+            {
+              "scene": "commission-exhibition",
+              "run": "assistant-product-native-bwPlpx",
+              "passed": true,
+              "manifestSha256": "aabbaf941b91a3e49a0776e4efab8a6da15259d5f05025335b645236243add03"
+            },
+            {
+              "scene": "commission-holdout",
+              "run": "assistant-product-native-F7GKCs",
+              "passed": true,
+              "manifestSha256": "7d100057550ea5c99e6d9786a9e2b90618bdf69bca2cfece6f852d833dc1e860"
+            },
+            {
+              "scene": "commission-plain",
+              "run": "assistant-product-native-vbY5cS",
+              "passed": true,
+              "manifestSha256": "19138627ee0d013ffc1961d38aaf5e6a626daef6a59a71037f8fd80c4fef1cb2"
+            },
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-nT8omk",
+              "passed": true,
+              "manifestSha256": "64b0bbdba47508ea3199185f5ec3033ecf921f7a7558f5c01707e5cb3341f2fb"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-QaId5t",
+              "passed": true,
+              "manifestSha256": "b92c2a0ed3562f15381167c3d5f5ffc7bf253919033cad64808fed316abf2481"
+            }
+          ]
+        },
+        {
+          "passed": 8,
+          "finished": 9,
+          "scheduled": 9,
+          "scenes": [
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-j7Kjwp",
+              "passed": true,
+              "manifestSha256": "14ae47f53f0a98e2eef4c90e22fcf6a0fbb95a5648357195d5005a5f4a905afb"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-qAQszH",
+              "passed": true,
+              "manifestSha256": "d6b02485b01cb7429385cf0f0ffc6f96eb1c6f65b4ea79c6ed94d64e497ba884"
+            },
+            {
+              "scene": "commission-training",
+              "run": "assistant-product-native-HKSdXv",
+              "passed": false,
+              "manifestSha256": "3d5d9b9ca9fa59bf0a04ce11799fbb88c25e9349951cc71f5c9059ccb82abd64"
+            },
+            {
+              "scene": "commission-handover",
+              "run": "assistant-product-native-UBulxY",
+              "passed": true,
+              "manifestSha256": "95fa7215d8c4bec46518e12f6afc07226c478197cf4880a5d528bbf2257eb47b"
+            },
+            {
+              "scene": "commission-exhibition",
+              "run": "assistant-product-native-Hmxyi8",
+              "passed": true,
+              "manifestSha256": "3247c427af4956cefc4c0cf4d4b624a217180592b0861e4ffa82a8792805cbeb"
+            },
+            {
+              "scene": "commission-holdout",
+              "run": "assistant-product-native-PBqWuL",
+              "passed": true,
+              "manifestSha256": "1186f4f2afc546cda695ecbb63e17c0c800d4244ece425731f4eb7c5681268a2"
+            },
+            {
+              "scene": "commission-plain",
+              "run": "assistant-product-native-wNWejs",
+              "passed": true,
+              "manifestSha256": "8cfe034b3296ee70dc933e2cfe3abd4b47829df48e2d436da631e15821f68603"
+            },
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-LeVkI0",
+              "passed": true,
+              "manifestSha256": "a846e97de9cc04e9c152046d8007d692f5ccce34147823b7916d2007e9c20a19"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-svHC7D",
+              "passed": true,
+              "manifestSha256": "f0732594dcea05fed2f12cbd26c04f305406edc8851a31ff2923e9292afcb08c"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "batch": "resident-qualification-1796521010866",
+      "build": {
+        "pi": "2094be2b396b6fa38068e0ae466c4a985b56018bab7a10052043f73fb205e0c7",
+        "main": "680a67d04cb14c4fda45f45b777ff52e16acf93d30e998dfab39a3efb4c60a0b"
+      },
+      "rounds": [
+        {
+          "passed": 9,
+          "finished": 9,
+          "scheduled": 9,
+          "scenes": [
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-uKOAMm",
+              "passed": true,
+              "manifestSha256": "9f7b11c106d3843fb0c73b53122904d13ff7d524065e9005f4c3f33ac9295e41"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-bgzRsv",
+              "passed": true,
+              "manifestSha256": "17ab41c072cdabb5f3e7617d8e2b70de7dc8ab39d3a44af0fcf642757d805e90"
+            },
+            {
+              "scene": "commission-training",
+              "run": "assistant-product-native-xIAoUH",
+              "passed": true,
+              "manifestSha256": "c93fceb587512d0c33a3237b04c7867bee8e6c67f9feb0c47c5e25c61fe49cbf"
+            },
+            {
+              "scene": "commission-handover",
+              "run": "assistant-product-native-ACT9jq",
+              "passed": true,
+              "manifestSha256": "ce310c4f849ba3d6318f5f57c3d6235c5c4d2b6b501b5f26d0204d12312e24e9"
+            },
+            {
+              "scene": "commission-exhibition",
+              "run": "assistant-product-native-Bes3I4",
+              "passed": true,
+              "manifestSha256": "9287f77ea0bfb3d9da2134e661a03e29ada16d7970a3325c5e186254565fb857"
+            },
+            {
+              "scene": "commission-holdout",
+              "run": "assistant-product-native-d2lDdH",
+              "passed": true,
+              "manifestSha256": "215abd35f9582b8e7d1748b7a5061b461c55879d50dddf4c09150385ac53f3b1"
+            },
+            {
+              "scene": "commission-plain",
+              "run": "assistant-product-native-CEaoky",
+              "passed": true,
+              "manifestSha256": "588eedf0c2ee27e2463a02dab003212a60848e9208ca31c9c5412abeddb5044c"
+            },
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-BCka3K",
+              "passed": true,
+              "manifestSha256": "ec6e884ebf03ed777186847a77d28f39a6b5f66a2b64c6f028b6673ce6230501"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-Pvgh0q",
+              "passed": true,
+              "manifestSha256": "03e25caa3aa930a0fbb9108867267feeda6f51d338f4bd46ed1f0b5751804de4"
+            }
+          ]
+        },
+        {
+          "passed": 7,
+          "finished": 9,
+          "scheduled": 9,
+          "scenes": [
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-fuwGPJ",
+              "passed": true,
+              "manifestSha256": "be4883440ec2d28f1673e68935e9b9ad19241cd29ac15cbf7082b28cbe399dcf"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-c8XZ16",
+              "passed": false,
+              "manifestSha256": "c596d22a0659839d2b26d4d98bd177325eaf5c695ceba3f6e7dd48f1eea626c9"
+            },
+            {
+              "scene": "commission-training",
+              "run": "assistant-product-native-dqZpv8",
+              "passed": true,
+              "manifestSha256": "6ab7f1b8665f0b95b189273829c70b75b9dc82f076a23b5444d8f387ce5be949"
+            },
+            {
+              "scene": "commission-handover",
+              "run": "assistant-product-native-ajCcvT",
+              "passed": true,
+              "manifestSha256": "b8e4187784874361c9a5f55d1261d0eb59fe2300747aa6fd697f58c4aba24ffe"
+            },
+            {
+              "scene": "commission-exhibition",
+              "run": "assistant-product-native-6t4P5g",
+              "passed": true,
+              "manifestSha256": "ccf575e21d06c2ddc5ebff4e68875b892ca1d768f13130554c27d4b4bc75fdf3"
+            },
+            {
+              "scene": "commission-holdout",
+              "run": "assistant-product-native-bBtqi4",
+              "passed": true,
+              "manifestSha256": "4733634b246a81d3a53a54723267d0cb1925cf18fc0c9c5fa4435c6519353076"
+            },
+            {
+              "scene": "commission-plain",
+              "run": "assistant-product-native-5l4bxp",
+              "passed": true,
+              "manifestSha256": "f0de0144fbeb4a0a31895763e3abd4dbdb254fe665fd526021844ff7b5d3c0cb"
+            },
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-FAHt5c",
+              "passed": true,
+              "manifestSha256": "474dbc5a59d97f6b84e5b127c82d97fd37bbeae0c92f052baa5a0a8ffb42f68a"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-Kf4RTX",
+              "passed": false,
+              "manifestSha256": "2d76283b9572b539fc8f51d242ad0b416495eed3226f06bec26c39ac35727c96"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "batch": "resident-qualification-1796522664394",
+      "build": {
+        "pi": "b08077b5f96fb334ca8fe1710ebcf7b7cfa3437b0d11a0ccb78c11d97b0b11ab",
+        "main": "7690c4b7f2de382ac04bb513261d90b2f2ae35af45bbfdd2c8a74a107cff3bc5"
+      },
+      "rounds": [
+        {
+          "passed": 9,
+          "finished": 9,
+          "scheduled": 9,
+          "scenes": [
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-tzBfOU",
+              "passed": true,
+              "manifestSha256": "14e5157d7441055bcfebfd8777540c78d11a415b9cb350d048f149daf9dae0aa"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-2g3GwW",
+              "passed": true,
+              "manifestSha256": "740c8606abc00cb493a451626d38215982d05fd2291342f06e03cd43627c0743"
+            },
+            {
+              "scene": "commission-training",
+              "run": "assistant-product-native-s6jAEA",
+              "passed": true,
+              "manifestSha256": "2be16ebdf0d093e47e7bcb6084c1b15a19ae04e91a60918e17a8d6f2f332b807"
+            },
+            {
+              "scene": "commission-handover",
+              "run": "assistant-product-native-kLm2nR",
+              "passed": true,
+              "manifestSha256": "3e342c333562450f75d47e723e8c68e41f9333234a6c8437e0dffbe1ef5896d8"
+            },
+            {
+              "scene": "commission-exhibition",
+              "run": "assistant-product-native-qEYwV7",
+              "passed": true,
+              "manifestSha256": "cf3c1dc270cdbe7e4d12a55c266cfac4e081e4e0d7a5b3f637a57fb82571b078"
+            },
+            {
+              "scene": "commission-holdout",
+              "run": "assistant-product-native-tEPy6G",
+              "passed": true,
+              "manifestSha256": "a797b11829e19803d7caa47c3e6f26764d578a4888ab8b0cc97853164b94bb44"
+            },
+            {
+              "scene": "commission-plain",
+              "run": "assistant-product-native-FI2nAY",
+              "passed": true,
+              "manifestSha256": "3ad88f87010dbcb6471bb62ce1f7d51082922fa633910fbaca2d10bbb112501c"
+            },
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-IexrzX",
+              "passed": true,
+              "manifestSha256": "2643247013e4747ececced9639f1d3da7d8253bbb1a2ba737c5aa69f9a7ef460"
+            },
+            {
+              "scene": "commission-research",
+              "run": "assistant-product-native-GQLN9V",
+              "passed": true,
+              "manifestSha256": "12ddc25564fadda6161ce2bfd97057e811a941d7a925b1ff159e13c0c10b8af1"
+            }
+          ]
+        },
+        {
+          "passed": 1,
+          "finished": 1,
+          "scheduled": 9,
+          "scenes": [
+            {
+              "scene": "commission-mixed",
+              "run": "assistant-product-native-9BhLwF",
+              "passed": true,
+              "manifestSha256": "94e2c23d1ea6277237425b178a193df0bb2f7a7e4be37d505b6723c19e5d8724"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "liveAcceptanceOfFinalBinary": {
+    "completedRounds": 0,
+    "realModelCalls": 0,
+    "twoRoundsOfNineVerified": false
+  }
+}

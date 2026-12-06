@@ -58,7 +58,7 @@ export const AssistantDispatchSchema = z.object({
   .refine(input => !input.attachmentIds || new Set(input.attachmentIds).size === input.attachmentIds.length, 'Duplicate input attachments')
   .refine(input => !input.requiredResources || new Set(input.requiredResources.map(item => JSON.stringify([item.sourceSlug, item.uri]))).size === input.requiredResources.length, 'Duplicate required resources')
 export const AssistantModelDispatchSchema = AssistantDispatchSchema.safeExtend({
-  taskId: id.optional().describe('Task ID from task_create or task_query. A Worker receipt or Session ID addresses other tools.'),
+  taskId: id.optional().describe('Task ID from assistant_coordinate or task_query. A Worker receipt or Session ID addresses other tools.'),
 })
 export const AssistantWorkQuerySchema = z.object({
   id: id.optional(), after: z.number().int().nonnegative().optional(), limit: z.number().int().min(1).max(20).optional(),

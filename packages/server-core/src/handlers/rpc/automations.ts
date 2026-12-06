@@ -99,6 +99,21 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
     for (const action of payload.actions) {
       const start = Date.now()
 
+      if (action.type === 'message') {
+        const { MessageActionSchema } = await import('@phaneris/shared/automations')
+        try {
+          const delivery = MessageActionSchema.parse(action)
+          if (delivery.file) {
+            const {getArtifact} = await import('@phaneris/shared/artifacts')
+            getArtifact({workspaceRootPath:workspace.rootPath},delivery.file.artifactId,delivery.file.revision)
+          }
+          results.push({type:'message',success:true,preview:true,channelId:delivery.channelId,duration:Date.now()-start})
+        } catch (error) {
+          results.push({type:'message',success:false,preview:true,channelId:action.channelId,error:String(error),duration:Date.now()-start})
+        }
+        continue
+      }
+
       if (action.type === 'webhook') {
         // Execute webhook action using shared utility (no env expansion for test — raw URLs)
         // Cast needed: protocol DTO uses loose `method?: string`, WebhookAction uses strict union

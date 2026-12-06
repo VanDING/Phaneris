@@ -118,6 +118,7 @@
   "automations.batchSelected_other": "{{count}} automations selected",
   "automations.clearSearch": "Clear search",
   "automations.copyPayload": "Copy payload",
+  "automations.deliveryPreview": "Validated message preview for {{channel}}.",
   "automations.deliveryRetryPending": "Retry scheduled",
   "automations.deliveryUnknown": "Delivery needs verification",
   "automations.editFile": "Edit File",

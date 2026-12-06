@@ -40,6 +40,7 @@ try {
   const send = async (text, { auth = false, clarification, questionMatches } = {}) => {
     await openAssistant()
     const submittedAt = Date.now()
+    let firstObservedTextMs
     await composer.fill(text)
     await composer.press('Enter')
     const deadline = Date.now() + 120_000
@@ -57,6 +58,7 @@ try {
           && source.inputMessageIds.some(id => owners.has(id))) owners.add(message.id)
       }
       const owned = messages.filter(m => [...owners].some(id => m.durableOperationId?.startsWith('run_'+id+'_')))
+      if (firstObservedTextMs === undefined && owned.some(m => m.role==='assistant' && m.content?.trim())) firstObservedTextMs=Date.now()-submittedAt
       const answer = owned.findLast(m => m.role==='assistant' && !m.isIntermediate)
       const authRequest = auth ? messages.findLast(m => m.role === 'auth-request' && m.authRequestId) : undefined
       const error = messages.find(m => m.role === 'error')
@@ -76,10 +78,11 @@ try {
       }
       if (authRequest || answer?.content?.trim() && !answer.isStreaming && (!session.isProcessing || answer.durableSeq != null)) {
         const metrics = answer?.assistantMetrics
+        const measuredModelResponses = new Set(owned.filter(m => m.role === 'assistant' && m.assistantMetrics && m.durableOperationId).map(m => m.durableOperationId)).size
         const turns=new Set(owned.flatMap(m => m.turnId ? [m.turnId.split('__')[0]] : []))
         const tools=messages.filter(m => m.role==='tool' && (m.turnId ? turns.has(m.turnId) : m.timestamp>=session.messages[index].timestamp && m.timestamp<=(answer?.timestamp ?? Date.now())))
-        const result = { text, inputId:session.messages[index]?.id, answer: answer?.content ?? '', answerOperationId:answer?.durableOperationId, answers, errors:[...errors], settledMs:Date.now()-submittedAt,
-          modelTiming:metrics && {firstTextLatencyMs:metrics.firstTextLatencyMs,requestDurationMs:metrics.requestDurationMs}, ...(authRequest ? { authRequest: {
+        const result = { text, submittedAt, inputId:session.messages[index]?.id, answer: answer?.content ?? '', answerOperationId:answer?.durableOperationId, answers, errors:[...errors], firstObservedTextMs, settledMs:Date.now()-submittedAt,
+          measuredModelResponses, modelTiming:metrics && {firstTextLatencyMs:metrics.firstTextLatencyMs,requestDurationMs:metrics.requestDurationMs}, ...(authRequest ? { authRequest: {
           sourceSlug: authRequest.authSourceSlug, authRequestId: authRequest.authRequestId,
         } } : {}), tools: tools.map(m => ({
           name: m.toolName, input: m.toolInput, result: m.toolResult, isError: m.isError,

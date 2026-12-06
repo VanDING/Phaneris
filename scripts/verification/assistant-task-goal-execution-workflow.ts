@@ -4,7 +4,7 @@ import { copyFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { TaskProjectionView } from '@phaneris/session-tools-core/task-delegation-contracts'
-import { createResidentTaskHost, taskModelResponse } from './fixtures/resident-task-host'
+import { nextFixtureTool, createResidentTaskHost, restorePreCoordinationTask, taskModelResponse } from './fixtures/resident-task-host'
 import { verificationWorkflow } from './verification-artifacts'
 
 const parts = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const
@@ -21,7 +21,7 @@ await verificationWorkflow('assistant-task-goal-execution', async run => {
     const context = JSON.stringify(body.messages)
     if (context.includes('resident_assistant_role')) {
       const direct = body.messages.some(message => typeof message.content === 'string' && /"currentInputId":"msg-/.test(message.content))
-      return taskModelResponse(body, 'CARE_PLAN_RECORDED', direct ? script.shift() : undefined)
+      return taskModelResponse(body, 'CARE_PLAN_RECORDED', direct ? nextFixtureTool(body,script) : undefined)
     }
     const part = context.match(/\bCARE_OUTPUT_(SUMMARY|[A-H])\b/)?.[1]
     if (!part) return taskModelResponse(body, 'CARE_INBOX_RECORDED')
@@ -57,10 +57,11 @@ await verificationWorkflow('assistant-task-goal-execution', async run => {
     return task
   }
   const titleOf = (part: string) => `养老分篇 ${part}`
-  const createPart = (part: string, goalId?: string) => script.push({ name: 'mcp__session__task_create', args: {
+  const lastDirect = async () => (await fixture.manager.getSession(fixture.assistant.id))!.messages.findLast(m=>m.role==='user' && !m.hidden)!.id
+  const createPart = async (part: string, goalId?: string) => restorePreCoordinationTask(fixture.workspace,await lastDirect(),{
     requestId: `care-create-${part}`, title: titleOf(part), ...(goalId ? { goalId } : { goalTitle: '养老调研交付', successCriteria: ['八篇可读，汇总引用逐篇已验收成果'] }),
     requirements: [{ statement: '只用虚构资料并保存自包含 HTML', scope: 'task' }], acceptance: ['分篇 HTML 可打开'],
-  } })
+  })
   const dispatch = (task: TaskProjectionView, part: string, extra = '') => script.push({ name: 'mcp__session__assistant_delegate', args: {
     requestId: `care-dispatch-${part}${extra ? '-complete' : ''}`, taskId: task.task.id, title: task.task.title,
     instructions: `CARE_OUTPUT_${part}\n${extra}`, config: { workingDirectory: 'none' },
@@ -84,21 +85,21 @@ await verificationWorkflow('assistant-task-goal-execution', async run => {
   }
   try {
     await fixture.client.invoke(channels.EXECUTION_MODE, workspaceId, 'allow-all')
-    createPart('A')
+    await createPart('A')
     await fixture.sendMain('登记养老调研 Goal，第一篇是 A。')
     const a = await byTitle(titleOf('A')), goalId = a.goal.id
     dispatch(a, 'A')
     await fixture.sendMain('按已登记要求先派工分篇 A。')
     await fixture.until(() => requests.has('A'))
     const original = (await byTitle(titleOf('A'))).assignments[0]!
-    for (const part of parts.slice(1, 4)) createPart(part, goalId)
+    for (const part of parts.slice(1, 4)) await createPart(part, goalId)
     await fixture.sendMain('把 B、C、D 登记在同一 Goal 下。')
     const initialParts = (await tasks()).map(item => item.task.id)
-    script.push({ name: 'mcp__session__task_create', args: { requestId: 'care-create-summary', goalId, title: '养老汇总', dependsOn: initialParts,
-      requirements: [{ statement: '引用已验收分篇，标记成本口径缺口', scope: 'task' }], acceptance: ['精确引用全部分篇并说明成本口径'] } })
+    await restorePreCoordinationTask(fixture.workspace,await lastDirect(),{ requestId: 'care-create-summary', goalId, title: '养老汇总', dependsOn: initialParts,
+      requirements: [{ statement: '引用已验收分篇，标记成本口径缺口', scope: 'task' }], acceptance: ['精确引用全部分篇并说明成本口径'] })
     await fixture.sendMain('登记汇总，等 A 到 D 全部验收后再做。')
     const previousSummary = await byTitle('养老汇总')
-    for (const part of parts.slice(4)) createPart(part, goalId)
+    for (const part of parts.slice(4)) await createPart(part, goalId)
     await fixture.sendMain('A 继续，给同一个 Goal 补发 E、F、G、H 四篇。')
     const reportTasks = (await tasks()).filter(item => item.task.id !== previousSummary.task.id)
     script.push({ name: 'mcp__session__task_amend', args: { requestId: 'care-extend-summary', taskId: previousSummary.task.id,

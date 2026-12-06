@@ -47,6 +47,19 @@ function withMutex<T>(key: string, fn: () => Promise<T>): Promise<T> {
  */
 const appendCounters = new Map<string, number>();
 
+/** Only the original operation identity is suitable for recovering an uncertain write. */
+export function lookupWebhookDelivery(root: string, effectId: string) {
+  const path = join(root, AUTOMATIONS_HISTORY_FILE);
+  if (!existsSync(path)) return;
+  for (const line of readFileSync(path, 'utf8').trimEnd().split('\n').reverse()) {
+    try {
+      const row = JSON.parse(line);
+      if (row.webhook?.deliveryId === effectId) return { type:'webhook', deliveryId:effectId,
+        success:row.ok === true, statusCode:row.webhook.statusCode, outcome:row.webhook.outcome, error:row.webhook.error };
+    } catch { /* An incomplete append is not evidence of delivery. */ }
+  }
+}
+
 /**
  * Append a history entry to the JSONL file.
  * Triggers compaction when appends since startup reach the global cap.

@@ -1,3 +1,4 @@
+import { fixtureToolDiscovery } from './resident-task-host'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -34,11 +35,14 @@ const provider = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: async req =>
   const inbox = inboxIndex < 0 ? undefined : strings[inboxIndex].match(/<resident_inbox>\n([\s\S]*?)\n<\/resident_inbox>/)
   if (resident && inbox && !tool) {
     const events = JSON.parse(inbox[1]), event = events.find((e: any) => e.result), tail = body.messages.slice(inboxIndex + 1)
-    const called = (name: string) => JSON.stringify(tail).includes(`mcp__session__${name}`)
+    const called = (name: string) => tail.some((m:any) => m.tool_calls?.some((t:any) => t.function?.name==='mcp__session__'+name))
     const call = !called('assistant_context') && event?.branchIds?.length ? { name: 'assistant_context', args: { command: { action: 'select', branchIds: event.branchIds, temporary: true } } }
       : event && !called('assistant_memory_read') ? { name: 'assistant_memory_read', args: event.result }
       : !called('assistant_delivery_ack') ? { name: 'assistant_delivery_ack', args: { eventIds: events.map((e: any) => e.eventId) } } : undefined
-    if (call) delta = { tool_calls: [{ index: 0, id: `inbox-${requests.length}`, type: 'function', function: { name: `mcp__session__${call.name}`, arguments: JSON.stringify(call.args) } }] }
+    if (call) {
+      const selected=fixtureToolDiscovery(body,'mcp__session__'+call.name) ?? {name:'mcp__session__'+call.name,args:call.args}
+      delta = { tool_calls: [{ index: 0, id: `inbox-${requests.length}`, type: 'function', function: { name:selected.name, arguments:JSON.stringify(selected.args) } }] }
+    }
   }
   const chunk = (delta: any, finish_reason: string | null = null) => `data: ${JSON.stringify({ id: '063', object: 'chat.completion.chunk', model: 'fixture', choices: [{ index: 0, delta, finish_reason }] })}\n\n`
   return new Response(chunk({ role: 'assistant' }) + chunk(delta, delta.tool_calls ? 'tool_calls' : 'stop') + 'data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } })

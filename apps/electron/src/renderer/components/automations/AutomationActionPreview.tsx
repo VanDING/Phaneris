@@ -9,7 +9,7 @@
  */
 
 import { cn } from '@/lib/utils'
-import type { AutomationAction } from './types'
+import { deliveryLabel, type AutomationAction } from './types'
 import { ActionTypeIcon } from './ActionTypeIcon'
 import { DEFAULT_WEBHOOK_METHOD } from './constants'
 
@@ -27,7 +27,7 @@ export function AutomationActionPreview({ actions, className }: AutomationAction
           <span className="text-text-secondary break-words line-clamp-2">
             {action.type === 'webhook'
               ? `${action.method ?? DEFAULT_WEBHOOK_METHOD} ${action.url}`
-              : action.prompt}
+              : action.type === 'message' ? deliveryLabel(action) : action.type === 'script' ? action.script : action.prompt}
           </span>
         </div>
       ))}

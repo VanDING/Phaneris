@@ -20,6 +20,7 @@ import { retainRuntimeReceipt, type PendingRuntimeReceipt } from '@phaneris/shar
 import { canonicalToolArgsHash, durableToolOperationId } from '@phaneris/shared/durable-runtime/identity';
 import { access as accessReadFile } from 'node:fs/promises';
 import { privateSafeLsOperations, protectPrivateFileTools } from './private-file-tools';
+import { PrivateReviewAttempts } from './private-review';
 /**
  * Pi Agent Server
  *
@@ -89,6 +90,7 @@ import { streamSimple } from '@earendil-works/pi-ai/compat';
 let piCacheRetention: CacheRetention = 'short';
 
 const boundedResidentRequests = new WeakSet<object>();
+const privateReviewAttempts = new PrivateReviewAttempts();
 
 function withDurableAccounting(stream: StreamFn, purposeInput?: 'cache_warm' | (() => 'compaction' | undefined)): StreamFn {
   const metered = wrapDurableModelStream(stream, async (model, context, requestObservation) => {
@@ -132,26 +134,30 @@ function withDurableAccounting(stream: StreamFn, purposeInput?: 'cache_warm' | (
   }, () => piCacheRetention, () => initConfig?.sessionKind === 'resident_assistant' || contextFenced);
   return withCustomEndpointOutputPolicy((model, context, options) => {
     const purpose = typeof purposeInput === 'function' ? purposeInput() : purposeInput;
+    const blocked = !purpose && privateReviewAttempts.blocker(currentDurableRunOperationId);
+    if (blocked) throw new Error('Private review stopped after repeated unsuccessful attempts. The original result remains available for review: ' + blocked);
     if (purpose || initConfig?.sessionKind !== 'resident_assistant' || !residentContext) return metered(model, context, options);
     if (residentContext.reviewScope) {
       // Restrict both the SDK tool list and its accumulated system tool changes.
       const name = 'mcp__session__assistant_coordinate';
       const goal = residentContext.reviewScope === 'goal';
-      const taskId = Type.Optional(Type.String({description:'Omit for the only result in this notification.'}));
-      const command = goal ? Type.Object({ action:Type.Literal('goal'), goalId:Type.String(), assessment:Type.Optional(Type.String({description:'Omit to read the evidence. Supply the combined judgment after reviewing it.'})) }, {additionalProperties:false})
-        : Type.Union([
-          Type.Object({action:Type.Literal('inspect'),taskId}, {additionalProperties:false}),
-          Type.Object({action:Type.Literal('review'),taskId,verdict:Type.Union([Type.Literal('accepted'),Type.Literal('rework'),Type.Literal('needs_user')]),
-            evidence:Type.Array(Type.String({description:'One assessment for each criterion, in order.'})),reason:Type.String(),goalAssessment:Type.Optional(Type.String())}, {additionalProperties:false}),
-        ]);
+      const actions = goal ? ['goal'] : ['inspect', 'review'];
       context = { ...context, messages: context.messages.map(message => message.role !== 'system' ? message : {
         ...message,
         toolsRemoved: message.toolsRemoved?.filter(removed => removed.name === name),
-        toolsAdded: message.toolsAdded?.filter(tool => tool.name === name).map(tool => ({
-          ...tool,
-          description: goal ? 'Read the original Goal evidence or sign its overall assessment.' : 'Inspect the pinned files and acceptance criteria for a result in this notification, then sign its review. The Host dispatches dependent work.',
-          parameters: Type.Object({command}, {additionalProperties:false}),
-        })),
+        toolsAdded: message.toolsAdded?.filter(tool => tool.name === name).map(tool => {
+          // Project allowed operations from the Host contract. Copying their fields here
+          // can hide evidence parameters from the reviewer while the Host requires them.
+          const schema = tool.parameters as { properties?: { command?: { oneOf?: { required?: string[]; properties?: { action?: { const?: string } } }[] } } };
+          const variants = schema.properties?.command?.oneOf?.filter(variant => actions.includes(variant.properties?.action?.const ?? ''));
+          if (!variants || variants.length !== actions.length) throw new Error('The Host review contract is missing a required operation.');
+          const command = goal ? { ...variants[0], required: [...new Set([...(variants[0]?.required ?? []),'goalId'])] } : { oneOf: variants };
+          return { ...tool,
+            description: goal ? 'Read the original Goal evidence or sign its overall assessment.' : 'Inspect the pinned files and acceptance criteria, then sign the review with the requested source findings or synthesis coverage.',
+            parameters: { ...schema, properties: { command },
+              required: ['command'], additionalProperties: false },
+          };
+        }),
       }) };
     }
     const usage = sessionLifecycle.current && readContextUsage(sessionLifecycle.current);
@@ -1480,6 +1486,7 @@ function buildProxyTools(definitions: PiProxyToolDefinition[]): ToolDefinition<a
 
       // wrapSingleTool already confirmed and transformed these exact arguments.
       const approvedInput = inputObj;
+      const reviewRun = residentContext?.reviewScope && def.name === 'mcp__session__assistant_coordinate' ? currentDurableRunOperationId : undefined;
 
       // Execute via main process
       const requestId = `proxy-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -1508,6 +1515,8 @@ function buildProxyTools(definitions: PiProxyToolDefinition[]): ToolDefinition<a
         });
       });
 
+      if (reviewRun && reviewRun === currentDurableRunOperationId)
+        privateReviewAttempts.record(reviewRun, params.command, result.isError ? result.content : undefined);
       if (result.isError) throw new Error(result.content);
 
       return proxyResultToSdk(def, result);

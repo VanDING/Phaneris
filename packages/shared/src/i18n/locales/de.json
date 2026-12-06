@@ -118,6 +118,7 @@
   "automations.batchSelected_other": "{{count}} Automatisierungen ausgewählt",
   "automations.clearSearch": "Suche zurücksetzen",
   "automations.copyPayload": "Payload kopieren",
+  "automations.deliveryPreview": "Die Nachrichtenvorschau für {{channel}} wurde geprüft.",
   "automations.deliveryRetryPending": "Wiederholung geplant",
   "automations.deliveryUnknown": "Zustellung prüfen",
   "automations.editFile": "Datei bearbeiten",

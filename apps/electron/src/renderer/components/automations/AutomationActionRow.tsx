@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { THINKING_LEVELS } from '@phaneris/shared/agent/thinking-levels'
-import type { AutomationAction, PromptAction } from './types'
+import { deliveryLabel, type AutomationAction, type PromptAction } from './types'
 import { ActionTypeIcon } from './ActionTypeIcon'
 import { DEFAULT_WEBHOOK_METHOD } from './constants'
 
@@ -121,6 +121,10 @@ export function AutomationActionRow({ action, index, className }: AutomationActi
       <div className="flex-1 min-w-0">
         {isWebhook ? (
           <WebhookText action={action} />
+        ) : action.type === 'message' ? (
+          <span>{deliveryLabel(action)}</span>
+        ) : action.type === 'script' ? (
+          <code>{action.script}</code>
         ) : (
           <>
             <PromptText text={action.prompt} t={t} />

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
+import { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { verificationWorkflow } from './verification-artifacts'
@@ -77,14 +79,37 @@ if (requestedScenes.length > 1 && requestedScenes.every(id => id.startsWith('com
     writeFileSync(fixture, JSON.stringify({ executable: sourceApp ? undefined : resolve(executable!), sourceApp, config, output: run.directory, workspaceId: workspace.id }))
     const main = sourceApp ? resolve('apps/electron/dist/main.cjs') : join(dirname(executable!), 'resources', 'app', 'dist', 'main.cjs')
     const pi = sourceApp ? resolve('packages/pi-agent-server/dist/bundle.js') : join(dirname(executable!), 'resources', 'pi-agent-server', 'bundle.js')
+    const fingerprint = (paths:string[]) => paths.map(file => ({file, sha256:createHash('sha256').update(readFileSync(file)).digest('hex')}))
+    const driverPaths = ['scripts/verification/assistant-product-native-workflow.ts','scripts/verification/fixtures/assistant-product-native.mjs',
+      'scripts/verification/fixtures/assistant-commission-scenes.mjs','scripts/verification/fixtures/count-answer.mjs']
+    const binaries = fingerprint([main,pi]), verificationFiles = fingerprint(driverPaths)
     run.json('build.json', { executable: sourceApp ? 'workspace Electron build' : executable, model, connectionSlug, seededOrdinaryMessages:largeHistory ? 2400 : 0,
-      mode:sourceApp ? process.env.PHANERIS_ASSISTANT_COORDINATION ?? 'default' : 'installed release',
-      files: [main, pi].map(file => ({file, sha256:createHash('sha256').update(readFileSync(file)).digest('hex')})) })
+      mode:sourceApp ? 'default' : 'installed release', files:binaries, verificationFiles })
     const child = Bun.spawn(['node', 'scripts/verification/fixtures/assistant-product-native.mjs', fixture], {
       stdout: 'ignore', stderr: 'pipe',
     })
     const [err, code] = await Promise.all([new Response(child.stderr).text(), child.exited])
+    const ledger = join(rootPath, 'runtime', 'runtime.db')
+    if (existsSync(ledger)) {
+      const db = new Database(ledger, {readonly:true})
+      try {
+        const counts = db.query(`SELECT session_id AS sessionId,event_type AS event,count(*) AS count FROM runtime_events
+          WHERE event_type IN ('model_dispatch_committed','model_outcome_committed','usage_committed','tool_dispatch_committed','tool_outcome_committed')
+          GROUP BY session_id,event_type ORDER BY session_id,event_type`).all()
+        const recent = db.query(`SELECT seq,session_id AS sessionId,turn_id AS turnId,operation_id AS operationId,event_type AS event,created_at AS at
+          FROM runtime_events WHERE event_type!='sdk_observation' ORDER BY seq DESC LIMIT 30`).all()
+        const modelOperations = db.query(`SELECT session_id AS sessionId, operation_id AS runOperationId,
+          json_extract(payload_json,'$.operationId') AS modelOperationId,
+          min(CASE WHEN event_type='model_dispatch_committed' THEN created_at END) AS dispatchedAt,
+          max(CASE WHEN event_type='model_outcome_committed' THEN created_at END) AS outcomeAt
+          FROM runtime_events WHERE event_type IN ('model_dispatch_committed','model_outcome_committed')
+          GROUP BY session_id,operation_id,json_extract(payload_json,'$.operationId') ORDER BY min(created_at)`).all()
+        run.json('runtime-accounting.json',{counts,recent,modelOperations})
+      } finally { db.close() }
+    }
     if (!existsSync(join(run.directory, 'scenes.json'))) throw new Error(err.slice(-3500) || 'Native verification did not reach the workspace')
+    assert.deepEqual(fingerprint([main,pi]), binaries, 'The Desktop or Pi bundle changed during this scene')
+    assert.deepEqual(fingerprint(driverPaths), verificationFiles, 'The verification driver changed during this scene')
     const results = JSON.parse(readFileSync(join(run.directory, 'scenes.json'), 'utf8')) as { id: string; passed: boolean }[]
     const passed = results.filter(item => item.passed).map(item => item.id)
     if (passed.length) run.complete(passed, [
@@ -94,8 +119,14 @@ if (requestedScenes.length > 1 && requestedScenes.every(id => id.startsWith('com
     console.log(JSON.stringify({ passed: passed.length, failed: results.filter(item => !item.passed).map(item => item.id), output: run.directory }))
     assert.equal(code, 0, err.slice(-3500))
   } finally {
-    // The copied OS credential vault stays outside the verification artifacts.
+    // Electron can briefly retain cache handles after exit. Remove fixture credentials
+    // independently so an unrelated locked cache cannot retain the copied vault.
     assert.equal(dirname(config), tempParent)
-    rmSync(config, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 })
+    const fixtureCredentials = ['credentials.enc', 'credentials.key', 'credentials.json', join('user-data', 'Local State')]
+    try {
+      await Promise.all(fixtureCredentials.map(name => rm(join(config, name), { force: true })))
+    } finally {
+      await rm(config, { recursive: true, force: true, maxRetries: 12, retryDelay: 250 })
+    }
   }
 })

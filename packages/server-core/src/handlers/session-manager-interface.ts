@@ -53,6 +53,7 @@ export interface ISessionManager {
   getResidentAssistantMetadata(workspaceId: string): Promise<import('@phaneris/shared/protocol').ResidentAssistantMetadata>
   changeResidentExecutionMode(workspaceId: string, mode: import('@phaneris/shared/agent/mode-types').PermissionMode): Promise<import('@phaneris/shared/protocol').ResidentAssistantMetadata>
   getAssistantMemoryStore(workspaceId: string): import('../resident-assistant/memory-store').AssistantMemoryStore
+  notifyAssistantMaterialChanged?(workspaceId: string, sessionId: string): void
   scheduleAssistantMemory?(workspaceId: string): void
   assistantContext(workspaceId: string, command: import('@phaneris/session-tools-core/resident-context-contracts').ResidentContextCommand): Promise<import('@phaneris/session-tools-core/resident-context-contracts').ResidentContextState>
   assistantEvents(workspaceId: string, query: { after?: number; limit?: number }): Promise<import('@phaneris/session-tools-core/resident-context-contracts').ResidentEventsPage>
@@ -371,6 +372,7 @@ export interface ISessionManager {
    *
    * The callback should be best-effort: failures must not block the session.
    */
+  setAutomationDelivery?(deliver: import('@phaneris/shared/automations').AutomationDelivery): void
   setAutomationBinder?(
     fn: (input: { workspaceId: string; sessionId: string; topicName: string }) => Promise<void>,
   ): void

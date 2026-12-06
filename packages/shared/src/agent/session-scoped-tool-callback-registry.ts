@@ -37,7 +37,6 @@ export interface SessionScopedToolCallbacks {
   assistantWorkFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantWork'];
   assistantCancelWorkFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantCancelWork'];
   assistantCoordinateFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantCoordinate'];
-  delegationCreateFn?: import('@phaneris/session-tools-core').SessionToolContext['delegationCreate'];
   delegationAmendFn?: import('@phaneris/session-tools-core').SessionToolContext['delegationAmend'];
   delegationQueryFn?: import('@phaneris/session-tools-core').SessionToolContext['delegationQuery'];
   delegationControlFn?: import('@phaneris/session-tools-core').SessionToolContext['delegationControl'];

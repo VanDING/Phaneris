@@ -1,7 +1,7 @@
 import { errorResponse, successResponse } from '../response.ts'
 import type { ToolResult } from '../types.ts'
 import type { SessionToolContext } from '../context.ts'
-import type { DelegationTaskAmend, DelegationTaskCreate, DelegationTaskControl, DelegationTaskQuery, DelegationTaskVerify } from '../task-delegation-contracts.ts'
+import type { DelegationTaskAmend, DelegationTaskControl, DelegationTaskQuery, DelegationTaskVerify } from '../task-delegation-contracts.ts'
 
 /**
  * The five delegation tools. Each states business meaning only; the Host binds
@@ -12,9 +12,6 @@ import type { DelegationTaskAmend, DelegationTaskCreate, DelegationTaskControl, 
  * A missing callback is an explicit "unavailable", never a silent success.
  */
 const unavailable = () => errorResponse('Task delegation is unavailable in this Session')
-export async function handleTaskCreate(ctx: SessionToolContext, input: DelegationTaskCreate): Promise<ToolResult> {
-  return ctx.delegationCreate ? successResponse(JSON.stringify(await ctx.delegationCreate(input, ctx.toolExecutionId))) : unavailable()
-}
 export async function handleTaskAmend(ctx: SessionToolContext, input: DelegationTaskAmend): Promise<ToolResult> {
   return ctx.delegationAmend ? successResponse(JSON.stringify(await ctx.delegationAmend(input, ctx.toolExecutionId))) : unavailable()
 }

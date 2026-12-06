@@ -373,14 +373,27 @@ export class AssistantDelegation {
     return { items, nextAfter: rows.length > limit ? items.at(-1)!.sequence : null }
   }
   pendingEvents(automatic = false): ResidentInboxEvent[] {
+    // A failed notification re-enters at its retry time. Ordering retries by their
+    // original sequence lets each eligible retry jump ahead of an unseen result.
+    const order = automatic
+      ? "COALESCE(NULLIF(r.next_at,0),json_extract(e.body,'$.createdAt'),0), e.sequence"
+      : 'e.sequence'
     const rows = this.db.prepare(`SELECT e.sequence,e.body,c.phase,c.run_id FROM inbox_events e LEFT JOIN inbox_consumption c ON c.event_id=e.event_id
       LEFT JOIN inbox_retry r ON r.event_id=e.event_id
       WHERE json_extract(e.body,'$.kind') IN ('result_ready','failed','needs_attention','decision_requested')
       AND (${automatic ? `(c.phase IS NULL OR c.phase IN ('pending','attention')) AND COALESCE(r.attempts,0)<${deliveryBudget} AND COALESCE(r.next_at,0)<=?` : "c.phase IS NULL OR c.phase!='delivered'"})
-      ORDER BY e.sequence LIMIT 20`).all(...(automatic ? [Date.now()] : [])) as
+      ORDER BY ${order} LIMIT 20`).all(...(automatic ? [Date.now()] : [])) as
       Array<{ sequence: number; body: string; phase: ResidentInboxEvent['phase'] | null; run_id: string | null }>
     return rows.map(row => ({ ...JSON.parse(row.body), sequence: row.sequence, phase: row.phase ?? 'pending', enteredRunId: row.run_id ?? undefined })) as ResidentInboxEvent[]
   }
+  consumeRecordedEvent(eventId: string, kind: ResidentInboxEvent['kind'], delivery?: {sessionId:string;messageId:string}) {
+    this.db.prepare(`INSERT INTO inbox_consumption(event_id,phase,run_id,delivery)
+      SELECT event_id,'delivered',event_id,? FROM inbox_events WHERE event_id=? AND json_extract(body,'$.kind')=?
+      ON CONFLICT(event_id) DO UPDATE SET phase='delivered',run_id=excluded.run_id,delivery=excluded.delivery
+      WHERE inbox_consumption.phase IN ('pending','attention')`).run(delivery ? JSON.stringify(delivery) : null,eventId,kind)
+    if (!this.closed && this.initialized) this.host.eventsAvailable?.()
+  }
+
   deliveryEvents(ids: readonly string[]): ResidentInboxEvent[] {
     if (!ids.length) return []
     const rows = this.db.prepare(`SELECT e.body,e.sequence,c.phase FROM inbox_events e

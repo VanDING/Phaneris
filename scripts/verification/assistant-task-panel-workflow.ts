@@ -14,7 +14,7 @@ await verificationWorkflow('assistant-task-panel', async run => {
 
   const provider = Bun.serve({ hostname: '127.0.0.1', port: 0, idleTimeout: 0, async fetch(request) {
     if (request.method === 'GET') return Response.json({ object: 'list', data: [{ id: 'fixture', object: 'model' }] })
-    const body = await request.json().catch(() => ({})) as { model?: string; messages?: Array<{ content?: string | Array<{ text?: string }> }> }
+    const body = await request.json().catch(() => ({})) as { model?: string; tools?: Array<{function:{name:string}}>; messages?: Array<{ role?: string; content?: string | Array<{ text?: string }> }> }
     const prompt = (body.messages ?? []).map(message => typeof message.content === 'string' ? message.content
       : message.content?.map(part => part.text).join('\n')).join('\n')
     const context = prompt.match(/<resident_tasks>\s*([\s\S]*?)\s*<\/resident_tasks>/)?.[1]
@@ -22,7 +22,22 @@ await verificationWorkflow('assistant-task-panel', async run => {
     const chunk = (delta: object, finish: string | null = null) => 'data: ' + JSON.stringify({ id: 'panel-fixture', object: 'chat.completion.chunk',
       model: body.model ?? 'fixture', choices: [{ index: 0, delta, finish_reason: finish }] }) + '\n\n'
     const headers = { 'Content-Type': 'text/event-stream' }
-    if (!context && prompt.includes('Task: 核对 11 月差旅报销明细')) {
+    const messages=body.messages ?? []
+    const audit=messages.findLastIndex(m=>m.role==='user' && JSON.stringify(m.content).includes('验收标记'))
+    if (audit>=0 && body.tools?.some(t=>t.function.name==='mcp__session__task_query')) {
+      const result=messages.slice(audit+1).findLast(m=>m.role==='tool')
+      if (!result) {
+        const call={index:0,id:'query-'+crypto.randomUUID(),type:'function',function:{name:'mcp__session__task_query',arguments:'{"limit":20}'}}
+        return new Response(chunk({role:'assistant'})+chunk({tool_calls:[call]},'tool_calls')+'data: [DONE]\n\n',{headers})
+      }
+      const raw=typeof result.content==='string'?result.content:result.content?.map(p=>p.text).join('\n')
+      const response=JSON.parse(raw ?? '{}')
+      const page=response.content?.[0]?.text ? JSON.parse(response.content[0].text) : response
+      if (Array.isArray(page.items)) appendFileSync(observations,JSON.stringify({definitions:page.items.map((item:any)=>({
+        id:item.task.id,stage:item.stage,control:item.control,
+      }))})+'\n')
+    }
+    if (!prompt.includes('resident_assistant_role') && prompt.includes('Task: 核对 11 月差旅报销明细')) {
       appendFileSync(workerRequests, JSON.stringify({ at: Date.now() }) + '\n')
       const response = new ReadableStream<Uint8Array>({
         start(controller) { controller.enqueue(new TextEncoder().encode(chunk({ role: 'assistant' }) + chunk({ content: '核对中' }))) },

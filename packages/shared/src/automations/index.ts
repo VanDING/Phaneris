@@ -26,6 +26,7 @@ export type {
   ScriptAction,
   ScriptActionRuntime,
   AutomationAction,
+  AutomationDelivery, MessageAction, MissedSchedule, OccurrenceActionReceipt, ScheduledEffect, ScheduleOccurrences,
   AutomationMatcher,
   AutomationsConfig,
   PromptReferences,
@@ -45,6 +46,7 @@ export type {
   AutomationCondition,
 } from './types.ts';
 
+export { scheduledMinutes } from './cron-matcher.ts';
 export { APP_EVENTS, AGENT_EVENTS } from './types.ts';
 export { UNEMITTED_AGENT_EVENTS, EMITTED_AGENT_EVENTS } from './emitted-events.ts';
 
@@ -72,7 +74,7 @@ export { parsePromptReferences, buildScriptEnv, buildBaseScriptEnv, type ScriptE
 export { AutomationEventLogger, type LoggedAutomationEvent, type LoggedAutomationEventInput } from './event-logger.ts';
 
 // Schemas
-export { AutomationsConfigSchema, AutomationConditionSchema, TimeConditionSchema, StateConditionSchema, ScriptActionSchema, zodErrorToIssues, VALID_EVENTS } from './schemas.ts';
+export { MissedScheduleSchema, MessageActionSchema, AutomationsConfigSchema, AutomationConditionSchema, TimeConditionSchema, StateConditionSchema, ScriptActionSchema, zodErrorToIssues, VALID_EVENTS } from './schemas.ts';
 
 // Condition evaluator
 export { evaluateConditions, type ConditionContext } from './conditions.ts';

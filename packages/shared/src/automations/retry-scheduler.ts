@@ -56,6 +56,7 @@ export interface RetryQueueEntry {
   createdAt: number;
   /** Last error message */
   lastError?: string;
+  scheduled?: boolean;
 }
 
 // ============================================================================
@@ -64,6 +65,7 @@ export interface RetryQueueEntry {
 
 export interface RetrySchedulerOptions {
   workspaceRootPath: string;
+  permitsScheduledRetry?: (id:string) => boolean;
 }
 
 export class RetryScheduler {
@@ -72,7 +74,7 @@ export class RetryScheduler {
   private processing = false;
   private fileOperations: Promise<unknown> = Promise.resolve();
 
-  constructor(options: RetrySchedulerOptions) {
+  constructor(private readonly options: RetrySchedulerOptions) {
     this.workspaceRootPath = options.workspaceRootPath;
   }
 
@@ -104,7 +106,8 @@ export class RetryScheduler {
     action: WebhookAction,
     expandedUrl: string,
     lastError?: string,
-    id = randomUUID(),
+    id: string = randomUUID(),
+    scheduled = false,
   ): Promise<void> {
     const entry: RetryQueueEntry = {
       id,
@@ -115,6 +118,7 @@ export class RetryScheduler {
       nextRetryAt: Date.now() + DEFERRED_DELAYS_MS[0]!,
       createdAt: Date.now(),
       lastError,
+      ...(scheduled ? {scheduled:true} : {}),
     };
 
     const queuePath = join(this.workspaceRootPath, AUTOMATIONS_RETRY_QUEUE_FILE);
@@ -155,7 +159,7 @@ export class RetryScheduler {
         if (!this.timer) break;
         if (settled.has(entry.id)) { changes.set(entry.id, null); continue; }
         // A pre-upgrade queue may contain a write whose receiver already acted.
-        const retryable = permitsWebhookRetry(entry.action);
+        const retryable = permitsWebhookRetry(entry.action) && (!entry.scheduled || this.options.permitsScheduledRetry?.(entry.id) === true);
         const result: WebhookActionResult = retryable
           ? await executeWebhookRequest(entry.action, { deliveryId: entry.id })
           : { type: 'webhook', url: entry.expandedUrl, success: false, statusCode: 0 };

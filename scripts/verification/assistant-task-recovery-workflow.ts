@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { deadline, testSecret } from './fixtures/governance-process-support'
-import { taskModelResponse, type TaskModelRequest } from './fixtures/resident-task-host'
+import { nextFixtureTool, taskModelResponse, type TaskModelRequest } from './fixtures/resident-task-host'
 import { verificationWorkflow } from './verification-artifacts'
 
 // M12 uses separate OS processes. The coordinator, SessionManager, Runtime and
@@ -24,8 +24,6 @@ if (childLog) {
   process.once('SIGTERM', () => { void host.stop().finally(() => process.exit()) })
   appendFileSync(childLog, `RPC ready ws://127.0.0.1:${host.port}\n`)
 } else await verificationWorkflow('assistant-task-recovery', async run => {
-  // This replay starts with an assignment created through the legacy contract.
-  process.env.PHANERIS_ASSISTANT_COORDINATION ??= 'legacy'
   const config = join(run.directory, 'config'), root = join(config, 'alpha')
   mkdirSync(root, { recursive: true })
   process.env.PHANERIS_CONFIG_DIR = config
@@ -48,7 +46,7 @@ if (childLog) {
     const context = JSON.stringify(body.messages)
     if (context.includes('resident_assistant_role')) {
       const direct = body.messages.some(message => typeof message.content === 'string' && /"currentInputId":"msg-/.test(message.content))
-      return taskModelResponse(body, residentReply, direct ? calls.shift() : undefined)
+      return taskModelResponse(body, residentReply, direct ? nextFixtureTool(body,calls) : undefined)
     }
     if (context.includes('RECOVERY_WORKER_SENTINEL')) {
       workerRequests++
@@ -108,9 +106,8 @@ if (childLog) {
     const { child: first, connection: original } = await launch()
     const assistant = await original.invoke(channels.GET, 'alpha')
     await original.invoke(channels.EXECUTION_MODE, 'alpha', 'allow-all')
-    calls.push({ name: 'mcp__session__task_create', args: { requestId: 'recovery-task', goalTitle: 'Recover accepted work', title: dispatch.title,
-      requirements: [{ statement: 'Make one local fixture write and report its acknowledgment', scope: 'task' }], acceptance: ['One confirmed write'] } },
-    { name: 'mcp__session__assistant_delegate', args: dispatch })
+    calls.push({name:'mcp__session__assistant_coordinate',args:{command:{action:'intake',goal:'Recover accepted work',
+      items:[{kind:'work',title:dispatch.title,instructions:dispatch.instructions,acceptance:['One confirmed write']}]}}})
     await original.invoke(RPC_CHANNELS.sessions.SEND_MESSAGE, assistant.id, '派一个可恢复测试任务，只向本机隔离测试端点提交一次模拟写入。')
     await deadline(workerEntered.promise, 45_000)
     const started = await waitFor('the bound Worker to be running', async () => {
@@ -121,9 +118,8 @@ if (childLog) {
     assert(assignment.delegationId && assignment.sessionId && assignment.inputMessageId)
     const taskId = started.task.id, delegationId = assignment.delegationId
     assert.equal(started.definitionVersion, 1)
-    calls.push({ name: 'mcp__session__task_amend', args: { requestId: 'recovery-correction', taskId, requirements: [
-      { statement: 'Return the text with the confirmed correction', scope: 'task', supersedes: started.activeRequirements[0]!.id },
-    ] } })
+    calls.push({name:'mcp__session__assistant_coordinate',args:{command:{action:'intake',goalId:started.goal.id,goal:'Recover accepted work',
+      items:[{kind:'change',taskId,instructions:'Return the text with the confirmed correction'}]}}})
     await original.invoke(RPC_CHANNELS.sessions.SEND_MESSAGE, assistant.id, '保留原任务，把要求改成带上已确认的更正。')
     const before = await waitFor('v2 and the pending Worker update to be durable', async () => {
       const task = (await original.invoke(channels.TASKS, 'alpha', { taskId })).items[0]
@@ -170,7 +166,7 @@ if (childLog) {
       const session = await recovered.invoke(RPC_CHANNELS.sessions.GET_MESSAGES, assistant.id)
       const index = session?.messages.findIndex(message => message.id === retryInput.messageId) ?? -1
       return index >= 0 ? session?.messages.slice(index + 1).find(message => message.role === 'tool' && message.isError
-        && /unsettled Worker execution/.test(message.toolResult ?? '')) : undefined
+        && /The Host dispatches admitted commissions/.test(message.toolResult ?? '')) : undefined
     })
     assert.equal((await recovered.invoke(channels.TASKS, 'alpha', { taskId })).items[0]?.assignments.length, 1)
     assert.equal(workerRequests, 1)

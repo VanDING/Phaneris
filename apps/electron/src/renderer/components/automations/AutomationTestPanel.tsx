@@ -42,6 +42,7 @@ export function AutomationTestPanel({ result, className }: AutomationTestPanelPr
             </span>
           )}
         </Info_Alert.Title>
+        {result.preview && <Info_Alert.Description>{t('automations.deliveryPreview', { channel: result.preview, defaultValue: 'Delivery preview · {{channel}}' })}</Info_Alert.Description>}
       </Info_Alert>
     )
   }

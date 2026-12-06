@@ -9,6 +9,9 @@ import type {
   DelegationTaskVerify, VerificationView, CommissionIntake, CommissionItem, CommissionDisposition,
 } from '@phaneris/session-tools-core/task-delegation-contracts'
 import { countStages, projectTask } from './stage'
+import { checkPreservedOutput, requiredSourceChanges, sourceForNewOutput } from './commission-revision'
+import { reviewSynthesis, type CheckedText, type SynthesisCoverage } from './synthesis'
+import { decisionBeforeWork, requiresEarlyDecision, reservesPersonalReview } from '../resident-assistant/clarification'
 import type { ApprovalInput, ApprovalRecord, MandateInput, MandateRecord } from './authority'
 import { openSqliteDatabase, type SqliteDatabase } from '../runtime/sqlite'
 
@@ -22,7 +25,8 @@ export interface TaskLearningEvent {
   definitionVersion: number
   kind: 'correction' | 'review'
 }
-const SCHEMA_VERSION = 7
+interface MaterialWatchRow { inputId: string; position: number; projectId: string; since: number; nextAt: number; item: Extract<CommissionItem,{kind:'watch'}> }
+const SCHEMA_VERSION = 9
 
 /**
  * The single writer of delegation definitions in a workspace.
@@ -117,6 +121,85 @@ export class AssistantTaskStore {
       CREATE INDEX commission_followups_pending ON commission_followups(pending) WHERE pending=1;
       PRAGMA user_version=7;
       COMMIT;`)
+    if (current < 8) this.db.exec(`BEGIN IMMEDIATE;
+      CREATE TABLE commission_watches(input_id TEXT NOT NULL, position INTEGER NOT NULL, project_id TEXT NOT NULL, since INTEGER NOT NULL, next_at INTEGER NOT NULL, state TEXT NOT NULL,
+        PRIMARY KEY(input_id,position));
+      CREATE INDEX due_material_watches ON commission_watches(next_at) WHERE state='active';
+      CREATE TABLE commission_stalls(id TEXT PRIMARY KEY, reason TEXT NOT NULL);
+      PRAGMA user_version=8;
+      COMMIT;`)
+    if (current < 9) this.db.exec(`BEGIN IMMEDIATE;
+      CREATE TABLE synthesis_coverage(task_id TEXT NOT NULL, signature TEXT NOT NULL, evidence TEXT NOT NULL,
+        PRIMARY KEY(task_id,signature));
+      PRAGMA user_version=9;
+      COMMIT;`)
+  }
+
+  synthesisCoverage(taskId: string, pin: object): SynthesisCoverage[] {
+    const row = this.db.prepare('SELECT evidence FROM synthesis_coverage WHERE task_id=? AND signature=?')
+      .get(taskId,canonicalJson(pin)) as {evidence:string} | undefined
+    return row ? JSON.parse(row.evidence) : []
+  }
+
+  checkSynthesis(taskId: string, pin: object, findings: string[], files: CheckedText[], submitted: SynthesisCoverage[] = []) {
+    return this.transaction(() => {
+      const saved = this.synthesisCoverage(taskId,pin)
+      const {confirmed,gap} = reviewSynthesis(findings,files,submitted,saved)
+      if (canonicalJson(confirmed)!==canonicalJson(saved)) this.db.prepare(`INSERT INTO synthesis_coverage VALUES(?,?,?)
+        ON CONFLICT(task_id,signature) DO UPDATE SET evidence=excluded.evidence`).run(taskId,canonicalJson(pin),JSON.stringify(confirmed))
+      return gap
+    })
+  }
+
+  pendingWatches(now = Date.now()): MaterialWatchRow[] {
+    const rows = this.db.prepare(`SELECT w.input_id AS inputId,w.position,w.since,w.project_id AS projectId,w.next_at AS nextAt,
+      json_extract(i.plan,'$.items['||w.position||']') AS spec FROM commission_watches w JOIN commission_inputs i ON i.input_id=w.input_id
+      WHERE w.state='active' AND w.next_at<=? ORDER BY w.next_at,w.rowid LIMIT 32`).all(now) as Array<Omit<MaterialWatchRow,'item'> & {spec:string}>
+    return rows.map(({spec,...row}) => ({...row,item:JSON.parse(spec)}))
+  }
+
+  nextWatchAt(): number | undefined {
+    return (this.db.prepare("SELECT MIN(next_at) AS due FROM commission_watches WHERE state='active'").get() as {due:number|null}).due ?? undefined
+  }
+
+  wakeWatches(projectId: string) {
+    this.db.prepare("UPDATE commission_watches SET next_at=0 WHERE project_id=? AND state='active' AND next_at>0").run(projectId)
+  }
+
+  wakeStalledDeliveries(projectId?: string) {
+    this.db.prepare(`UPDATE commission_followups SET pending=1 WHERE pending=0 AND id IN (
+      SELECT s.id FROM commission_stalls s JOIN commission_followups f ON f.id=s.id
+      JOIN commission_inputs i ON i.input_id=f.input_id WHERE s.id LIKE 'commission-delivery:%' AND i.project_id IS ?)`).run(projectId ?? null)
+  }
+
+  deferWatch(inputId: string, position: number, nextAt: number) {
+    this.db.prepare("UPDATE commission_watches SET next_at=? WHERE input_id=? AND position=? AND state='active'").run(nextAt,inputId,position)
+  }
+
+  watchActive(inputId: string, position: number, checkedAt?: number) {
+    const row = this.db.prepare("SELECT next_at FROM commission_watches WHERE input_id=? AND position=? AND state='active'").get(inputId,position) as {next_at:number}|undefined
+    return !!row && (checkedAt === undefined || row.next_at === checkedAt)
+  }
+
+  endWatch(inputId: string, position: number, state: 'delivered'|'revoked'|'expired', evidence?: string): boolean {
+    return this.transaction(() => {
+      if (!this.db.prepare("UPDATE commission_watches SET state=? WHERE input_id=? AND position=? AND state='active'").run(state,inputId,position).changes) return false
+      const step = this.commissionSteps({inputId}).find(item => item.position===position && item.kind==='watch')!
+      this.moveCommissionStep(step,state==='delivered' ? 'done' : 'blocked',evidence ?? state)
+      if (state==='delivered') {
+        const goal = this.commissionGoal(step.goalId)
+        if (goal.ready && goal.steps.every(part => part.kind === 'watch')) this.commissionGoal(step.goalId,'Requested material condition satisfied and delivered.')
+        else this.queueReadyGoal(step.goalId)
+      }
+      return true
+    })
+  }
+
+  stallFollowup(id: string, reason: string) {
+    this.transaction(() => {
+      this.db.prepare('INSERT OR REPLACE INTO commission_stalls VALUES(?,?)').run(id,reason)
+      this.finishCommissionFollowup(id)
+    })
   }
 
   queueCommissionFollowup(inputId: string, goal?: {id: string; signature: string}): void {
@@ -127,6 +210,13 @@ export class AssistantTaskStore {
   nextCommissionFollowup() {
     return this.db.prepare('SELECT id,input_id AS inputId,goal_id AS goalId,attempt FROM commission_followups WHERE pending=1 ORDER BY rowid LIMIT 1').get() as
       {id:string; inputId:string; goalId:string|null; attempt:number} | undefined
+  }
+
+  finishCommissionDelivery(id: string): void {
+    this.transaction(() => {
+      this.db.prepare('DELETE FROM commission_stalls WHERE id=?').run(id)
+      this.finishCommissionFollowup(id)
+    })
   }
 
   finishCommissionFollowup(id: string, retry = false): void {
@@ -195,6 +285,20 @@ export class AssistantTaskStore {
       ...step, purpose: step.purpose.slice(0,240), evidence: step.evidence?.slice(0,240) })))
   }
 
+  hasCommissionWork(inputId: string): boolean {
+    return !!this.db.prepare(`SELECT 1 FROM commission_inputs i,json_each(i.plan,'$.items') item
+      WHERE i.input_id=? AND json_extract(item.value,'$.kind')!='reply' LIMIT 1`).get(inputId)
+  }
+
+  recentCommissionReferences(projectId: string | undefined, limit = 24) {
+    return this.db.prepare(`SELECT s.goal_id AS goalId,substr(json_extract(g.body,'$.title'),1,200) AS goal,
+      t.id AS taskId,substr(json_extract(t.body,'$.title'),1,160) AS title
+      FROM commission_inputs i JOIN commission_steps s ON s.input_id=i.input_id JOIN goals g ON g.id=s.goal_id
+      LEFT JOIN tasks t ON t.id=s.task_id
+      WHERE i.project_id IS ? GROUP BY s.goal_id,s.task_id ORDER BY MAX(s.rowid) DESC LIMIT ?`)
+      .all(projectId ?? null,limit) as {goalId:string;goal:string;taskId:string|null;title:string|null}[]
+  }
+
   assertGoalScope(goalId: string, projectId: string | undefined, ownsLegacyInput: (id: string) => boolean): void {
     const bound = this.db.prepare(`SELECT i.project_id FROM commission_steps s JOIN commission_inputs i ON i.input_id=s.input_id
       WHERE s.goal_id=? LIMIT 1`).get(goalId) as { project_id: string | null } | undefined
@@ -208,27 +312,76 @@ export class AssistantTaskStore {
   }
 
   /** Freeze all semantic decisions and their dispatch intents in the same transaction. */
-  acceptCommission(inputId: string, projectId: string | undefined, plan: CommissionIntake, ownsLegacyInput: (id: string) => boolean = () => false, instructionAt?: number) {
+  acceptCommission(inputId: string, projectId: string | undefined, plan: CommissionIntake, ownsLegacyInput: (id: string) => boolean = () => false, instructionAt?: number, directText?: string) {
     return this.transaction(() => {
       const prior = this.db.prepare('SELECT plan, project_id FROM commission_inputs WHERE input_id=?').get(inputId) as { plan: string; project_id: string | null } | undefined
       const frozen = prior ? this.commissionSteps({ inputId }) : []
+      // A foreground native effect has two observable outcomes: the executor's receipt
+      // and whatever the Assistant actually returned to the user in this same turn.
+      const foregroundReplyPosition = !prior && directText && plan.items.every(item => item.kind==='native') ? plan.items.length : undefined
+      if (foregroundReplyPosition !== undefined) plan = {...plan,items:[...plan.items,
+        {kind:'reply',purpose:'Check the actual foreground response against the original instruction and the product receipts.'}]}
       let additions = plan.items
       if (prior) {
         if (prior.project_id !== (projectId ?? null)) throw new Error('Input belongs to another project')
         const admitted = new Set(frozen.map(step => canonicalJson(step.item)))
         additions = plan.items.filter(item => !admitted.has(canonicalJson(item)))
         if (!additions.length) return frozen
+        const saved = JSON.parse(prior.plan) as CommissionIntake & { supplements?: { quote: string; position: number; count?: number }[] }
         const lastAnswer = frozen.findLast(step => step.kind === 'clarify' && step.state === 'done')
-        if (!lastAnswer || !this.db.prepare('SELECT request_id FROM commission_answers WHERE request_id=? AND input_id=?').get(lastAnswer.evidence ?? '', inputId)
-          || frozen.some(step => step.kind === 'work' && additions.some(item => item.kind === 'work' && item.title === step.purpose))) {
-          throw new Error('The original disposition was recorded. Use its receipts. A later user instruction can change the work.')
+        const answered = lastAnswer && this.db.prepare('SELECT request_id FROM commission_answers WHERE request_id=? AND input_id=?').get(lastAnswer.evidence ?? '', inputId)
+        // A dialog may precede intake, or amend Tasks already admitted. Only the
+        // former needs new work after the answer. Consult durable amendment
+        // receipts so rewording the title or restarting cannot reopen admission.
+        if (lastAnswer?.evidence && additions.some(item => item.kind === 'work')) {
+          const answerId = lastAnswer.evidence.replace(/^applied:/u, '')
+          const bound = this.db.prepare(`SELECT DISTINCT s.task_id AS taskId FROM commission_steps s
+            JOIN changes c ON c.task_id=s.task_id AND c.request_id=('answer:' || ? || ':' || s.position)
+            WHERE s.input_id=?`).all(answerId,inputId) as {taskId:string}[]
+          if (bound.length && additions.some(item => item.kind === 'work' &&
+            (!plan.remainingQuote || !bound.some(task => item.additionalTo?.includes(task.taskId))))) {
+            throw new Error('The Host already applied the answer to these existing Tasks: '+bound.map(task => task.taskId).join(', ')+
+              '. They continue under their original IDs. For a separately requested deliverable, supply its remainingQuote and use additionalTo to identify the existing work.')
+          }
         }
-        const saved = JSON.parse(prior.plan) as CommissionIntake
-        if (saved.items.length + additions.length > 32) throw new Error('Too many items for this input')
+        if (frozen.some(step => step.kind === 'work' && additions.some(item => item.kind === 'work' && item.title === step.purpose)))
+          throw new Error('Existing work already has a receipt. Submit only the omitted item with remainingQuote or use a later direct request to change the work.')
+        if (plan.remainingQuote) {
+          const quote = plan.remainingQuote
+          const start = directText?.indexOf(quote) ?? -1
+          if (!directText || start < 0 || plan.goalId && !frozen.some(step => step.goalId === plan.goalId))
+            throw new Error('Supplement the original Goal with only missing items and their exact authorizing clause from this same direct input.')
+          if (saved.supplements?.some(item => {
+            const previous = directText.indexOf(item.quote)
+            return previous >= 0 && start < previous + item.quote.length && previous < start + quote.length
+          })) throw new Error('This clause already has a disposition. Read its original receipts.')
+          for (const item of additions) {
+            if ('taskId' in item && !frozen.some(step => step.goalId === this.assertProjection(item.taskId).goal.id))
+              throw new Error('The referenced Task is outside the original Goal.')
+            if (item.kind === 'clarify' || ('taskId' in item && frozen.some(step => step.taskId === item.taskId)))
+              throw new Error('A supplement cannot change an existing Task or reopen a user decision. Read the original receipt.')
+            if (item.kind === 'native' && frozen.some(step => {
+              if (step.item.kind !== 'native' || step.item.capability !== item.capability) return false
+              const previous = step.item.value as {id?:unknown} | null
+              const next = item.value as {id?:unknown} | null
+              return typeof previous?.id !== 'string' || typeof next?.id !== 'string' || previous.id === next.id
+            })) throw new Error('A native action for this target already has a disposition. Reconcile its original receipt before any later direct change.')
+          }
+          saved.supplements = [...(saved.supplements ?? []), {quote,position:frozen.length,count:additions.length}]
+        } else if (answered && lastAnswer) {
+          const recordedAnswers = this.clarifications(inputId)
+          if (additions.some(item => item.kind === 'clarify' && item.afterAnswer !== recordedAnswers.length))
+            throw new Error('The original dialog is already answered: ' + JSON.stringify(recordedAnswers.map((answer,i) => ({number:i+1,answer:answer.body}))) +
+              '. Omit the completed clarification and submit its work with the applicable answers. Only a genuinely different missing decision uses afterAnswer with the latest answer number.')
+          this.db.prepare("UPDATE commission_steps SET evidence=? WHERE input_id=? AND position=?").run('applied:' + lastAnswer.evidence, inputId, lastAnswer.position)
+        } else {
+          throw new Error('This input already has receipts. To complete an omitted obligation, submit intake again with only the missing item and remainingQuote copied exactly from the user. Preserve all earlier work.')
+        }
+        if (saved.items.length + additions.length > 32 + Number('foregroundReplyPosition' in saved)) throw new Error('Too many items for this input')
         this.db.prepare('UPDATE commission_inputs SET plan=? WHERE input_id=?').run(JSON.stringify({ ...saved, items: [...saved.items, ...additions] }), inputId)
-        this.db.prepare("UPDATE commission_steps SET evidence=? WHERE input_id=? AND position=?").run('applied:' + lastAnswer.evidence, inputId, lastAnswer.position)
       } else {
-        this.db.prepare('INSERT INTO commission_inputs VALUES(?,?,?)').run(inputId, projectId ?? null, JSON.stringify(plan))
+        if (plan.remainingQuote) throw new Error('A supplement needs an existing intake. Submit the full first disposition.')
+        this.db.prepare('INSERT INTO commission_inputs VALUES(?,?,?)').run(inputId, projectId ?? null, JSON.stringify({...plan,foregroundReplyPosition}))
       }
       const citedGoals = new Set(plan.items.flatMap(item => 'taskId' in item ? [this.assertProjection(item.taskId).goal.id] : []))
       if (plan.goalId) citedGoals.add(plan.goalId)
@@ -240,6 +393,15 @@ export class AssistantTaskStore {
         const goal: GoalView = { id: goalId, title: plan.goal, successCriteria: [plan.goal], createdAt: now, updatedAt: now }
         this.db.prepare('INSERT INTO goals VALUES(?,?)').run(goalId, JSON.stringify(goal))
       }
+      const existingGoals = new Set(citedGoals)
+      if (prior && goalId) existingGoals.add(goalId)
+      const tasksByGoal = new Map<string,TaskRecordView[]>()
+      for (const id of existingGoals) {
+        const rows = this.db.prepare('SELECT body FROM tasks WHERE goal_id=?').all(id) as {body:string}[]
+        tasksByGoal.set(id,rows.map(row => JSON.parse(row.body)))
+      }
+      const existingWork = tasksByGoal.get(goalId ?? '') ?? []
+      const keptIds = new Set([...frozen.map(step=>step.item),...additions].flatMap(item => item.kind==='keep' ? [item.taskId] : []))
       const titles = new Map(frozen.flatMap(step => step.item.kind === 'work' && step.taskId ? [[step.item.title, step.taskId] as const] : []))
       const answers = this.clarifications(inputId)
       const uniqueEffects = new Set<string>()
@@ -256,6 +418,35 @@ export class AssistantTaskStore {
       const clarify = clarifications[0]
       if (clarify?.forWork?.some(title => !additions.some(item => item.kind === 'work' && item.title === title))) throw new Error('Unknown work title for clarification')
       const workItems = additions.filter(item => item.kind === 'work')
+      if (workItems.length && !clarify && !answers.length && directText) {
+        const firstDecision = decisionBeforeWork(directText)
+        if (firstDecision) throw new Error('The user explicitly requires a decision before work: "'+firstDecision+'". Open ask_user now, or include clarify with forWork naming the affected deliverables in this same intake. Independent work may start. No work from this proposal was dispatched.')
+      }
+      if (workItems.length > 1 && workItems.some(item => item.after === undefined))
+        throw new Error('Declare after on every work item in a multi-deliverable request: [] for an independent file, or the exact earlier titles / Task IDs for the accepted results needed to make it. No workers were started.')
+      if (additions.some(item => (item.kind === 'work' || item.kind === 'change') && item.after?.length && item.synthesis === undefined))
+        throw new Error('For a deliverable with prerequisites specify synthesis:true when it combines their findings, or false when they are reference material only.')
+      const dependenciesFor = (keys?: string[]) => keys?.map(key => {
+        const local = titles.get(key)
+        if (local) return local
+        const named = existingWork.filter(task => task.title === key)
+        if (named.length === 1) return named[0]!.id
+        if (named.length) throw new Error('Several Tasks on this Goal share the prerequisite title "'+key+'". Use one of their IDs: '+named.map(task => task.id).join(', '))
+        const dependency = this.projection(key)
+        if (!dependency) throw new Error('Unknown prerequisite "'+key+'". Use an earlier work item title from this plan, a title from this Goal, or a scoped Task ID.')
+        this.assertGoalScope(dependency.goal.id,projectId,ownsLegacyInput)
+        return key
+      })
+      if (clarify) {
+        if (workItems.length && !clarify.forWork?.length && (workItems.length>1 || clarify.forWork !== undefined))
+          throw new Error('Name the deliverables that actually depend on this decision in forWork. Keep independent work moving.')
+        const affected = workItems.filter(item => clarify.forWork?.includes(item.title) ?? single)
+        const waitsForSources = affected.length > 0 && affected.every(item => item.after?.some(key =>
+          workItems.some(source => source.title===key) || this.projection(titles.get(key) ?? key)?.stage!=='accepted'))
+        if (waitsForSources && !requiresEarlyDecision(directText ?? '',clarify.requiredBeforeSources)) {
+          throw new Error('These deliverables already wait for prerequisite results. A proposed assumption is not a current blocker. Resubmit the work graph without this clarification. Instruct the dependent work to keep source units, apply the user’s stated fallback or mark unresolved facts, and surface any genuine remaining decision after it has read its signed sources. Only when the user explicitly requires an earlier decision, put their exact instruction in requiredBeforeSources. No part of this plan was applied.')
+        }
+      }
       if (clarify && !clarify.blockAllBecause && workItems.length > 1 && workItems.every(item => clarify.forWork?.includes(item.title)))
         throw new Error('This disposition would stop every independent deliverable. If the user supplied a fallback for missing information, proceed with eligible work. If every deliverable genuinely requires this decision, retain the clarification and explain why in blockAllBecause.')
       for (const [index, item] of additions.entries()) {
@@ -264,31 +455,38 @@ export class AssistantTaskStore {
         let taskId: string | undefined, owner = goalId
         if (item.kind === 'work') {
           if (titles.has(item.title)) throw new Error('Give independently deliverable work distinct titles')
-          const existing = this.db.prepare("SELECT id FROM tasks WHERE goal_id=? AND json_extract(body,'$.title')=? LIMIT 1")
-            .get(goalId ?? null,item.title) as {id:string}|undefined
+          const existing = existingWork.find(task => task.title === item.title)
           if (existing) throw new Error('This Goal already owns "' + item.title + '" as ' + existing.id
             + '. Resubmit the complete disposition with change for only the new requirements on that Task and keep for Tasks continuing as before. No part of this proposal was written.')
-          const dependencies = item.after?.map(key => {
-            const local = titles.get(key)
-            if (local) return local
-            const dependency = this.assertProjection(key)
-            this.assertGoalScope(dependency.goal.id, projectId, ownsLegacyInput)
-            return key
-          })
+          const dependencies = dependenciesFor(item.after)
+          if (item.additionalTo?.some(id => !existingWork.some(task => task.id === id)))
+            throw new Error('additionalTo must identify existing Tasks belonging to this Goal.')
+          const description = [item.title, item.instructions, ...item.acceptance].join('\n')
+          const unbound = existingWork.find(task => description.includes(task.id)
+            && !dependencies?.includes(task.id) && !item.additionalTo?.includes(task.id))
+          if (unbound) throw new Error('The proposed new work cites existing Task "' + unbound.title + '" (' + unbound.id +
+            ') in its text without a disposition. To revise that file, use change with its taskId. A separately requested output needs deliverableQuote and after for its source, or additionalTo for an independent companion. No work was created.')
+          if (existingWork.length && (!prior || plan.remainingQuote)) {
+            const quote = item.deliverableQuote ?? plan.remainingQuote
+            if (!quote || !directText?.includes(quote))
+              throw new Error('A new Task on this existing Goal needs deliverableQuote copied from the current user request for a distinct output. Adding a section, example or requirement to an existing deliverable uses change with its original taskId. Read the Goal for the IDs. No work was created.')
+            sourceForNewOutput(directText,quote,existingWork)
+          }
           if (dependencies?.length && goalId && citedGoals.has(goalId)) {
-            const siblings = this.db.prepare('SELECT id,body FROM tasks WHERE goal_id=?').all(goalId) as {id:string;body:string}[]
-            const overlap = siblings.find(sibling => {
-              const task:TaskRecordView = JSON.parse(sibling.body)
-              return task.dependsOn.length === dependencies.length && task.dependsOn.every(id => dependencies.includes(id))
-                && !item.additionalTo?.includes(sibling.id) && ![...titles.values()].includes(sibling.id)
-            })
-            if (overlap) throw new Error('Existing deliverable "' + (JSON.parse(overlap.body) as TaskRecordView).title + '" (' + overlap.id
+            const overlap = existingWork.find(task => task.dependsOn.length === dependencies.length && task.dependsOn.every(id => dependencies.includes(id))
+              && !item.additionalTo?.includes(task.id) && ![...titles.values()].includes(task.id))
+            if (overlap) throw new Error('Existing deliverable "' + overlap.title + '" (' + overlap.id
               + ') already uses these prerequisites. Apply its new requirements with change. For an explicitly additional output use additionalTo with its ID.')
           }
-          const selected = item.answers?.map(index => {
-            if (!answers[index - 1]) throw new Error('Unknown clarification number')
-            return answers[index - 1]!
+          const awaitingThisDialog = clarify && (clarify.forWork?.includes(item.title) ?? single)
+          const selected = item.answers?.flatMap(index => {
+            if (answers[index-1]) return [answers[index-1]!]
+            // The current dialog's future answer will be attached by recordClarification.
+            if (awaitingThisDialog && index === answers.length+1) return []
+            throw new Error('Unknown clarification number for this work')
           }) ?? (single ? answers : [])
+          if (item.personalReview && ![directText ?? '',...selected.map(answer => answer.body)].some(text => reservesPersonalReview(text,item.personalReviewQuote)))
+            throw new Error('A personal review gate needs the exact user instruction reserving approval in personalReviewQuote. A private preview can be completed in conversation with reply and the native preview capability. If the user entrusted you with checking the work, use assistant review. If their decision is unclear, register a scoped clarification. Resubmit the intake with its actual delivery and approval terms.')
           const definition = this.create({ goalId, title: item.title, requestId, acceptance: item.acceptance,
             requirements: [{ statement: item.instructions, scope: 'task' }, ...selected.map(a => ({
               statement: a.body, scope: 'task' as const, sourceMessageId: a.request_id, quote: a.body }))],
@@ -297,16 +495,44 @@ export class AssistantTaskStore {
           titles.set(item.title, taskId)
         } else if ('taskId' in item) {
           taskId = item.taskId
-          owner = this.assertProjection(taskId).goal.id
-          if (item.kind === 'change') this.amend({ requestId, taskId, requirements: [{ statement: item.instructions, scope: 'task', supersedes: item.supersedes }], acceptance: item.acceptance }, inputId)
+          const target = this.assertProjection(taskId)
+          owner = target.goal.id
+          if (item.kind === 'change') {
+            if (keptIds.has(taskId)) throw new Error('The same direct input cannot both keep and change the whole Task '+taskId+'. Submit keep for the original version, or only the authorized change for a partial revision.')
+            if (directText) checkPreservedOutput(directText,tasksByGoal.get(owner) ?? [target.task],target.task,item.changeQuote)
+            const added = dependenciesFor(item.after) ?? []
+            const removed = item.removeAfter?.taskIds ?? []
+            if (item.removeAfter && (!directText?.includes(item.removeAfter.quote) ||
+                removed.some(id => !target.task.dependsOn.includes(id) || added.includes(id))))
+              throw new Error('removeAfter needs current prerequisites, separate from the retained or added sources, and the exact user instruction authorizing their removal.')
+            const dependsOn = [...new Set([...target.task.dependsOn.filter(id => !removed.includes(id)), ...added])]
+            this.amend({ requestId, taskId, requirements: [{ statement: item.instructions, scope: 'task', supersedes: item.supersedes }], acceptance: item.acceptance, dependsOn }, inputId)
+          }
           if (item.kind === 'control') this.control({ requestId, taskIds:[taskId], action:item.action, reason:item.reason }, 'assistant', instructionAt)
         }
         if (!owner) throw new Error('Missing Goal for this item')
+        if (item.kind === 'watch') {
+          if (!projectId || item.expiresAt !== undefined && item.expiresAt <= Date.now()) throw new Error('Select an active project and a future expiry for this watch')
+          if (new Set(item.materials.map(selector => canonicalJson(selector))).size !== item.materials.length) throw new Error('Select distinct material conditions')
+          for (const selector of item.materials) if (selector.kind === 'task') this.assertGoalScope(this.assertProjection(selector.id).goal.id,projectId,ownsLegacyInput)
+          this.db.prepare("INSERT INTO commission_watches VALUES(?,?,?,?,0,'active')").run(inputId,position,projectId,instructionAt ?? Date.now())
+        }
         const waitsForAnswer = item.kind === 'work' && clarify && (clarify.forWork?.includes(item.title) ?? single)
         const state = item.kind === 'keep' ? 'done' : waitsForAnswer ? 'awaiting_answer' : 'pending'
         this.db.prepare('INSERT INTO commission_steps VALUES(?,?,?,?,?,NULL)').run(inputId, position, owner, taskId ?? null, state)
       }
-      return this.commissionSteps({ inputId })
+      const steps = this.commissionSteps({ inputId })
+      if (directText && additions.some(item => ['work','change','keep'].includes(item.kind))) {
+        for (const [goal,known] of tasksByGoal) {
+          const changed = new Set(steps.filter(step => step.goalId===goal && step.kind==='change').map(step => step.taskId))
+          for (const [required,clause] of requiredSourceChanges(directText,known)) {
+            if (!changed.has(required)) throw new Error('The user assigned this change to "'+known.find(task=>task.id===required)!.title+
+              '" ('+required+'): "'+clause+'". Include '+JSON.stringify({kind:'change',taskId:required,instructions:clause})+
+              ' on the original Task. A keep, a new file or a change to a dependent summary does not fulfil that source edit. Resubmit the complete plan. No part of this proposal was written.')
+          }
+        }
+      }
+      return steps
     })
   }
 
@@ -334,31 +560,73 @@ export class AssistantTaskStore {
       .run(state, evidence ?? null, step.inputId, step.position, step.state).changes === 1
   }
 
-  finishReplies(inputId: string, messageId: string, answer?: string): void {
-    const steps = this.commissionSteps({ inputId })
-    if (!answer?.trim()) return
-    const normalize = (text:string) => text.normalize('NFKC').toLocaleLowerCase().replace(/[\s,，]/gu,'')
-    const delivered = normalize(answer)
-    for (const step of steps) if (step.item.kind === 'reply' && (step.state === 'pending' || step.state === 'recorded')) {
-      const needsReview = step.item.evidenceTerms?.some(term => !delivered.includes(normalize(term)))
-      if (needsReview && step.state==='recorded') continue
-      this.moveCommissionStep(step,needsReview ? 'recorded' : 'done',messageId)
-    }
-    if (steps.some(step => step.taskId)) return
-    for (const id of new Set(steps.map(step => step.goalId))) {
-      const current = this.commissionGoal(id)
-      if (!current.tasks.length && current.ready && !current.assessment) this.commissionGoal(id, answer.slice(0,2000))
-      else if (!current.tasks.length && !current.assessment && current.outstanding.length
-        && current.outstanding.every(s => s.kind==='reply' && s.state==='recorded')) {
-        this.queueCommissionFollowup(inputId,{id,signature:current.signature})
+  finishReplies(inputId: string, messageId: string | undefined, answer?: string, settledForeground = true): void {
+    this.transaction(() => {
+      const steps = this.commissionSteps({inputId})
+      if (!steps.length) return
+      const tracked = this.db.prepare("SELECT json_extract(plan,'$.foregroundReplyPosition') AS position FROM commission_inputs WHERE input_id=?")
+        .get(inputId) as {position:number|null}
+      const observed = steps.find(step => step.position===tracked.position && step.kind==='reply')
+      if (!messageId || !answer?.trim()) {
+        // An action-only instruction may settle without a visible answer. The
+        // reviewer still sees this fact alongside the original request and effect.
+        if (settledForeground && observed?.state==='pending' && this.moveCommissionStep(observed,'done','No user-visible reply in the completed foreground turn'))
+          this.queueReadyGoal(observed.goalId)
+        return
       }
+      const normalize = (text:string) => text.normalize('NFKC').toLocaleLowerCase().replace(/[\s,，]/gu,'')
+      const delivered = normalize(answer)
+      for (const step of steps) if (step.item.kind === 'reply' && (step.state === 'pending' || step.state === 'recorded')) {
+        if (step===observed && !settledForeground) continue
+        const needsReview = step===observed || step.item.evidenceTerms?.some(term => !delivered.includes(normalize(term)))
+        if (needsReview && step.state==='recorded') continue
+        this.moveCommissionStep(step,needsReview ? 'recorded' : 'done',messageId)
+      }
+      for (const id of new Set(steps.map(step => step.goalId))) {
+        if (steps.some(step => step.taskId || step.kind === 'native')) { this.queueReadyGoal(id); continue }
+        const current = this.commissionGoal(id)
+        if (!current.tasks.length && current.ready && !current.assessment) this.commissionGoal(id, answer.slice(0,2000))
+        else if (!current.tasks.length && !current.assessment && current.outstanding.length
+          && current.outstanding.every(s => s.kind==='reply' && s.state==='recorded')) {
+          this.queueCommissionFollowup(inputId,{id,signature:current.signature})
+        }
+      }
+    })
+  }
+
+  combinesFindings(taskId: string): boolean {
+    const item = this.commissionSteps({taskId}).map(step => step.item).findLast(item =>
+      (item.kind === 'work' || item.kind === 'change') && item.synthesis !== undefined)
+    return (item?.kind === 'work' || item?.kind === 'change') && item.synthesis === true
+  }
+
+  transcription(taskId: string): string[] | undefined {
+    const item = this.commissionSteps({ taskId }).map(step => step.item).findLast(item =>
+      (item.kind === 'work' || item.kind === 'change') && item.transcription !== undefined)
+    return (item?.kind === 'work' || item?.kind === 'change') && item.transcription?.length ? item.transcription : undefined
+  }
+
+  queueReadyGoal(goalId: string): void {
+    const goal = this.commissionGoal(goalId)
+    if (goal.assessment || !goal.steps.length) return
+    if (goal.ready || (goal.tasks.every(task => task.stage === 'accepted') && goal.outstanding.length > 0 &&
+      goal.outstanding.every(step => step.kind === 'reply' && step.state === 'recorded'))) {
+      this.queueCommissionFollowup(goal.steps[0]!.inputId, { id: goalId, signature: goal.signature })
     }
+  }
+
+  settleNative(step: Pick<CommissionDisposition,'inputId'|'position'|'state'|'goalId'>, state: CommissionDisposition['state'], evidence: string) {
+    return this.transaction(() => {
+      if (!this.moveCommissionStep(step,state,evidence)) return false
+      if (state === 'done') this.queueReadyGoal(step.goalId)
+      return true
+    })
   }
 
   unresolvedNative(capability: string) {
     const inputs = this.db.prepare(`SELECT DISTINCT s.input_id AS id FROM commission_steps s JOIN commission_inputs i ON i.input_id=s.input_id
       WHERE s.state IN ('running','unknown') AND s.task_id IS NULL AND json_extract(i.plan,'$.items['||s.position||'].capability')=?`).all(capability) as {id:string}[]
-    return inputs.flatMap(row => this.commissionSteps({inputId:row.id})).filter(step => step.kind === 'native' && ['running','unknown'].includes(step.state))
+    return inputs.flatMap(row => this.commissionSteps({inputId:row.id})).filter(step => step.item.kind === 'native' && step.item.capability === capability && ['running','unknown'].includes(step.state))
   }
 
   commissionGoal(goalId: string, assessment?: string) {
@@ -377,14 +645,19 @@ export class AssistantTaskStore {
       if (!ready) throw new Error('Required obligations or current Task reviews are still outstanding')
       this.transaction(() => {
         this.db.prepare('INSERT OR REPLACE INTO commission_assessments VALUES(?,?,?)').run(goalId, signature, assessment)
-        if (steps.length && tasks.some(task => task.verification?.result?.outputs.some(output => output.role==='final' && !output.hidden))) {
+        if (steps.length && (steps.some(step => step.kind === 'native') || tasks.some(task => task.verification?.result?.outputs.some(output => output.role==='final' && !output.hidden)))) {
           this.db.prepare('INSERT OR IGNORE INTO commission_followups VALUES(?,?,?,1,0)')
             .run('commission-delivery:'+goalId+':'+signature,steps[0]!.inputId,goalId)
         }
       })
     }
     const review = this.db.prepare('SELECT assessment FROM commission_assessments WHERE goal_id=? AND signature=?').get(goalId,signature) as {assessment:string}|undefined
-    return { goal, signature, steps, tasks: tasks.map(t => ({id:t.task.id,title:t.task.title,stage:t.stage,verification:t.verification?.reason})), outstanding, ready, assessment: review?.assessment }
+    const waitId = (review ? 'commission-delivery:' : 'commission-review:')+goalId+':'+signature
+    const stalled = this.db.prepare('SELECT reason FROM commission_stalls WHERE id=?').get(waitId) as {reason:string}|undefined
+    const waitingTask = tasks.find(task => task.stage === 'rework' && task.verification && steps.some(step =>
+      step.taskId === task.task.id && step.state === 'recorded' && step.evidence === 'review-wait:'+task.verification!.id))
+    const waitingFor = stalled?.reason ?? (waitingTask ? waitingTask.task.title+' 多次返工后仍未通过验收。可补充材料、修订要求或明确继续。'+(waitingTask.verification?.reason ?? '') : undefined)
+    return { goal, signature, ...(waitingFor ? {waitingFor} : {}), ...(waitingTask ? {waitingReview:waitingTask.verification!.id} : {}), steps, tasks: tasks.map(t => ({id:t.task.id,title:t.task.title,stage:t.stage,verification:t.verification?.reason})), outstanding, ready, assessment: review?.assessment }
   }
 
   assessCommissionGoal(goalId:string, assessment:string, reviewedReplies:readonly string[]) {
@@ -732,15 +1005,74 @@ export class AssistantTaskStore {
     return rows.length ? JSON.parse(rows[0]!.body) as AssignmentView : undefined
   }
 
-  recordVerification(input: DelegationTaskVerify, definitionVersion: number, assignmentId?: string, result?: AssignmentResultView): TaskProjectionView {
+  prerequisiteReviews(taskId: string): Record<string,string> | undefined {
+    if (!this.combinesFindings(taskId)) return
+    const task = this.body<TaskRecordView>('tasks',taskId)
+    return Object.fromEntries((task?.dependsOn ?? []).map(id => [id,this.assertProjection(id).verification?.id ?? '']))
+  }
+
+  private reopenSupersededSyntheses(source: VerificationView) {
+    const consumers = this.db.prepare("SELECT t.id FROM tasks t JOIN json_each(t.body,'$.dependsOn') d ON d.value=?").all(source.taskId) as {id:string}[]
+    for (const {id} of consumers) {
+      const task = this.assertProjection(id), previous = task.verification
+      if (task.stage === 'rework' && previous?.prerequisiteReviews && previous.prerequisiteReviews[source.taskId] !== source.id) {
+        this.resumeReviewWait(id)
+        continue
+      }
+      if (task.stage !== 'accepted' || !previous?.result || !previous.assignmentId || !previous.prerequisiteReviews ||
+        previous.prerequisiteReviews[source.taskId] === source.id) continue
+      const step = this.commissionSteps({taskId:id}).findLast(row => ['work','change'].includes(row.kind) && row.state === 'recorded')
+      if (!step) continue
+      const reason = 'A signed prerequisite has a new revision. Use its current accepted findings and return the updated synthesis.'
+      const refresh = this.recordVerification({requestId:'synthesis-refresh:'+previous.id+':'+source.id,taskId:id,
+        verdict:'rework',reason,results:task.task.acceptance.map(criterion => ({criterionId:criterion.id,outcome:'gap',evidence:reason}))},
+        task.definitionVersion,previous.assignmentId,previous.result)
+      if (refresh.verification) this.moveCommissionStep(step,'pending',refresh.verification.id)
+    }
+  }
+
+  finishRework(step: CommissionDisposition, review: VerificationView): void {
+    this.transaction(() => {
+      const wait = this.repeatedRework(review)
+      if (!this.moveCommissionStep(step,wait ? 'recorded' : 'pending',(wait ? 'review-wait:' : '')+review.id)) return
+      if (wait) this.db.prepare('INSERT OR IGNORE INTO commission_followups VALUES(?,?,?,1,0)').run('commission-status:'+review.id,step.inputId,step.goalId)
+    })
+  }
+
+  private repeatedRework(review: VerificationView): boolean {
+    const rows = this.db.prepare("SELECT body FROM verifications WHERE task_id=? AND json_extract(body,'$.definitionVersion')=? ORDER BY rowid DESC LIMIT 6").all(review.taskId,review.definitionVersion) as {body:string}[]
+    const previous = rows.map(row => JSON.parse(row.body) as VerificationView)
+    if (previous[0]?.id !== review.id || previous.length < 2) return false
+    const revisions = (entry: VerificationView) => entry.result?.outputs.filter(file => file.role === 'final' && !file.hidden).map(file => file.revision).sort() ?? []
+    const sameInputs = (entry: VerificationView) => entry.verdict === 'rework' && canonicalJson(entry.prerequisiteReviews ?? {}) === canonicalJson(review.prerequisiteReviews ?? {})
+    const current = revisions(review)
+    if (current.length && sameInputs(previous[1]!) && canonicalJson(current) === canonicalJson(revisions(previous[1]!))) return true
+    if (previous.length >= 3 && review.failedCheck && previous.slice(0,3).every(entry =>
+      sameInputs(entry) && entry.failedCheck === review.failedCheck && entry.reason === review.reason)) return true
+    return previous.length === 6 && previous.every(sameInputs)
+  }
+
+  resumeReviewWait(taskId: string): void {
+    const task = this.assertProjection(taskId)
+    const review = task.verification
+    if (task.stage !== 'rework' || !review) return
+    for (const step of this.commissionSteps({taskId})) {
+      if (step.state === 'recorded' && step.evidence === 'review-wait:'+review.id) this.moveCommissionStep(step,'pending',review.id)
+    }
+  }
+
+  recordVerification(input: DelegationTaskVerify, definitionVersion: number, assignmentId?: string, result?: AssignmentResultView, failedCheck?: VerificationView['failedCheck']): TaskProjectionView {
     return this.replay(input.requestId, 'verify', undefined, () => this.transaction(() => {
       if (!this.body<TaskRecordView>('tasks', input.taskId)) throw new Error(`Unknown task ${input.taskId}`)
       const record: VerificationView = { id: `ver-${randomUUID()}`, taskId: input.taskId, definitionVersion, assignmentId, result,
-        verdict: input.verdict, results: input.results ?? [], reason: input.reason, createdAt: Date.now() }
+        verdict: input.verdict, results: input.results ?? [],
+        ...(input.verdict !== 'needs_user' ? {prerequisiteReviews:this.prerequisiteReviews(input.taskId)} : {}), ...(failedCheck ? {failedCheck} : {}), ...(input.findings?.length ? {findings:input.findings} : {}), reason: input.reason, createdAt: Date.now() }
       this.db.prepare('INSERT INTO verifications (id, task_id, body) VALUES (?, ?, ?)').run(record.id, record.taskId, JSON.stringify(record))
+      if (record.verdict === 'accepted') this.reopenSupersededSyntheses(record)
       if (result && record.results.some(item => item.evidence?.trim()))
         this.recordLearningEvent({ id: record.id, kind: 'review', taskId: input.taskId, definitionVersion, ...result.source })
       const projection = this.assertProjection(input.taskId)
+      if (record.verdict === 'accepted' && this.commissionSteps({taskId:input.taskId}).length) this.queueReadyGoal(projection.goal.id)
       this.db.prepare('INSERT INTO requests (request_id, kind, result, input_message_id) VALUES (?, ?, ?, NULL)').run(input.requestId, 'verify', JSON.stringify(projection))
       return projection
     }))

@@ -102,6 +102,8 @@ export interface ArtifactDescriptor {
   lease?: ArtifactLease;
   createdAt: number;
   updatedAt: number;
+  /** When the active content revision was made available to other work. */
+  publishedAt?: number;
   acceptedAt?: number;
   discardedAt?: number;
 }

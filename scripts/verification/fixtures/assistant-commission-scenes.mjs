@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { answersCount, sides, pencils } from './count-answer.mjs'
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
@@ -7,8 +8,6 @@ import { basename, join } from 'node:path'
 export async function commissionScenes({ scene, send, call, record, until, config, output, workspaceId, sessionId, restart, verifyRenderedReceipt }) {
   const tasks = async () => (await call('getAssistantTasks', workspaceId, { limit: 50 })).items
   const work = async () => (await call('getAssistantWork', workspaceId, { limit: 20 })).items
-  const coordinated = process.env.PHANERIS_VERIFICATION_APP === 'source'
-    && process.env.PHANERIS_ASSISTANT_COORDINATION === 'active'
   const goalFor = async id => (await call('getAssistantTasks', workspaceId, { goalId: id })).goals?.find(g => g.id === id)
   const save = async id => {
     const entries = await tasks(), assignments = await work()
@@ -28,7 +27,7 @@ export async function commissionScenes({ scene, send, call, record, until, confi
       const [receipt] = (await call('getAssistantWork', workspaceId, { id: record.id })).items
       for (const ref of receipt.outputManifest?.outputs ?? []) {
         if (ref.role !== 'final') continue
-        if (coordinated && !relevant.some(entry => entry.task.id === receipt.taskBinding.taskId && entry.verification?.verdict === 'accepted'
+        if (!relevant.some(entry => entry.task.id === receipt.taskBinding.taskId && entry.verification?.verdict === 'accepted'
           && entry.verification.result?.outputs.some(output => output.artifactId === ref.artifactId && output.revision === ref.revision))) continue
         const artifact = await call('getArtifact', workspaceId, ref.artifactId, ref.revision)
         if (!artifact?.activePath) continue
@@ -44,16 +43,45 @@ export async function commissionScenes({ scene, send, call, record, until, confi
     const normalize = value => value.replaceAll('\\','/').toLowerCase()
     const path = normalize(artifact.sourcePath)
     const pinned = normalize(artifact.pinnedPath)
+    const mentions = (text, target) => normalize(text).includes(target) || normalize(text).includes(encodeURI(target).toLowerCase())
     const message = session.messages.findLast(m => !m.hidden && !m.isIntermediate && (m.role==='assistant'
-      && (normalize(m.content).includes(path) || normalize(m.content).includes(encodeURI(path).toLowerCase()) || m.content.includes(artifact.artifactId) && m.content.includes(artifact.revision))
-      || m.role==='info' && m.id.startsWith('commission-delivery:') && (normalize(m.content).includes(pinned) || normalize(m.content).includes(encodeURI(pinned).toLowerCase()))))
+      && (mentions(m.content,pinned) || path.includes(artifact.revision) && mentions(m.content,path) || m.content.includes(artifact.artifactId) && m.content.includes(artifact.revision))
+      || m.role==='info' && m.id.startsWith('commission-delivery:') && mentions(m.content,pinned)))
     return message && {messageId:message.id, revision:artifact.revision, artifactId:artifact.artifactId,
       delivery:message.role==='info' ? 'signed-goal-receipt' : 'model-reply'}
+  })
+  await scene('commission-ordinary-latency', async () => {
+    const chat = await call('createSession', workspaceId, { name: '普通会话响应对照' })
+    const startedAt = Date.now()
+    let firstObservedTextMs
+    await call('sendMessage', chat.id, '换个话题，八边形有几条边？直接告诉我。')
+    const messages = await until('ordinary answer available', 90_000, async () => {
+      const state = await call('getSessionMessages', chat.id)
+      if (firstObservedTextMs === undefined && state.messages.some(m => m.role==='assistant' && m.content?.trim())) firstObservedTextMs=Date.now()-startedAt
+      return !state.isProcessing && state.messages.some(m => m.role === 'assistant' && !m.isIntermediate && m.content.trim()) && state.messages
+    })
+    const answer = messages.findLast(m => m.role === 'assistant' && !m.isIntermediate)
+    assert(answersCount(answer.content,sides), 'The ordinary answer states the number of sides')
+    const input = messages.findLast(m => m.role === 'user')
+    assert(input && answer.durableOperationId)
+    const responseMessages = messages.filter(m => m.role === 'assistant' && m.assistantMetrics)
+    const tasksAfter = await tasks()
+    assert.equal(tasksAfter.length,0)
+    return { submittedAt:startedAt, inputId:input.id, answerOperationId:answer.durableOperationId, answer:answer.content,
+      firstObservedTextMs, settledMs:Date.now()-startedAt, modelTiming:answer.assistantMetrics && {
+        firstTextLatencyMs:answer.assistantMetrics.firstTextLatencyMs, requestDurationMs:answer.assistantMetrics.requestDurationMs },
+      measuredModelResponses:responseMessages.length, tools:messages.filter(m => m.role==='tool').length, createdTasks:tasksAfter.length }
+  })
+  await scene('commission-foreground-baseline', async () => {
+    const reply = await send('换个话题，八边形有几条边？直接告诉我。')
+    assert(answersCount(reply.answer,sides), 'The foreground answer states the number of sides')
+    assert.equal((await tasks()).length,0)
+    return {settledMs:reply.settledMs,modelTiming:reply.modelTiming,tools:reply.tools.length,createdTasks:0}
   })
   await scene('commission-plain', async () => {
     const before = (await tasks()).length
     const reply = await send('顺便问一句，一打铅笔有多少支？')
-    assert.match(reply.answer, /12|十二/)
+    assert(answersCount(reply.answer,pencils), 'The answer states the number of pencils in one dozen')
     assert.equal((await tasks()).length, before)
     return { createdTasks: 0, settledMs:reply.settledMs, modelTiming:reply.modelTiming }
   })
@@ -75,21 +103,28 @@ export async function commissionScenes({ scene, send, call, record, until, confi
       })
       const bindings = await call('getMessagingBindings')
       assert.equal(bindings.length, 0)
-      let goal
-      if (coordinated) {
-        const steps = reply.tools.filter(t => t.name?.endsWith('assistant_coordinate') && !t.isError && t.input?.command?.action==='intake')
-          .flatMap(t => {
-            const result=JSON.parse(t.result)
-            return Array.isArray(result) ? result : JSON.parse(result.content.find(part => part.type==='text').text)
-          })
-        assert(steps.some(s => s.kind==='native') && steps.some(s => ['reply','work'].includes(s.kind)), 'Native effect and private preview share an admitted input')
-        assert.equal(new Set(steps.map(s => s.goalId)).size,1)
-        goal = await until('the combined native effect and direct reply are both settled',90_000,async () => {
-          const result = await goalFor(steps[0].goalId)
-          return result?.ready && result.assessment && result
+      const steps = reply.tools.filter(t => t.name?.endsWith('assistant_coordinate') && !t.isError && t.input?.command?.action==='intake')
+        .flatMap(t => {
+          const result=JSON.parse(t.result)
+          return Array.isArray(result) ? result : JSON.parse(result.content.find(part => part.type==='text').text)
         })
-      }
-      return { originalRuleId: rule.id, current, preview: preview.content, firstReply: reply.answer, connectedRecipients: bindings.length, goal }
+      assert(steps.some(s => s.kind==='native') && steps.some(s => ['reply','work'].includes(s.kind)), 'Native effect and private preview share an admitted input')
+      assert.equal(new Set(steps.map(s => s.goalId)).size,1)
+      const goal = await until('the combined native effect and direct reply are both settled',90_000,async () => {
+        const result = await goalFor(steps[0].goalId)
+        return result?.ready && result.assessment && result
+      })
+      const previousHistory = await call('getAutomationHistory',workspaceId,rule.id,50)
+      const beforeTasks = (await tasks()).map(task => task.task.id).sort()
+      await restart()
+      const query = await send('这条交接晨报今天已经运行过了吗？只查记录。')
+      assert.match(query.answer, /未|没有|无|没|尚|不曾|查不到/u)
+      assert(!query.tools.some(tool => tool.name?.endsWith('assistant_configure')), 'A history question must not run the saved schedule')
+      assert.deepEqual((await tasks()).map(task => task.task.id).sort(),beforeTasks)
+      assert.deepEqual(await call('getAutomationHistory',workspaceId,rule.id,50),previousHistory)
+      if (goal) assert((await goalFor(goal.id))?.ready)
+      return { originalRuleId: rule.id, current, preview: preview.content, firstReply: reply.answer, connectedRecipients: bindings.length, goal,
+        historyAfterRestart:query.answer, historyEntries:previousHistory.length, newTasksFromQuery:0 }
     } finally { await save('mixed') }
   })
   await scene('commission-training', async () => {
@@ -101,7 +136,7 @@ export async function commissionScenes({ scene, send, call, record, until, confi
         const entries = (await tasks()).filter(x => !known.has(x.task.id))
         const delivered = await files('training-files', entries)
         if (entries.length === 1 && entries[0].verification?.verdict === 'accepted' && delivered.some(f => /东桥教室/.test(f.text) && /(?:0?9[:：]00|九点)/.test(f.text))
-          && (!coordinated || (await goalFor(entries[0].goal.id))?.assessment)) return { entries, delivered }
+          && (await goalFor(entries[0].goal.id))?.assessment) return { entries, delivered }
       })
       const returned = await mainDelivery(observed.delivered.find(f => /东桥教室/.test(f.text)))
       return { taskId: observed.entries[0].task.id, outputs: observed.delivered.map(f => f.revision), businessQuestions: reply.answers.length, returned }
@@ -119,7 +154,9 @@ export async function commissionScenes({ scene, send, call, record, until, confi
       const changed = await current()
       record('research-change.json', changed)
       const topic = await send('换个话题，八边形有几条边？直接告诉我。')
-      assert.match(topic.answer.replace(/[*_`]/g,''), /(?:8|八)\s*(?:条|个|個)?\s*边(?!形)|^\s*(?:8|八)[。.!！\s]*$/u)
+      assert(answersCount(topic.answer,sides), 'The foreground topic-switch answer states the number of sides')
+      assert.doesNotMatch(topic.answer,/澄园|竹溪|养老|简报|调研|汇总|后台|前面.{0,8}任务|之前.{0,8}任务/u,
+        'An explicit change of subject should receive its own answer without a progress report about the prior commission')
       await restart()
       const resumed = await current()
       assert(resumed.length > 0 && changed.every(t => resumed.some(r => r.task.id === t.task.id)))
@@ -136,7 +173,7 @@ export async function commissionScenes({ scene, send, call, record, until, confi
         const summary = delivered.find(f => combined.includes(f.taskId)
           && ['4800','5400','1800'].every(n => new RegExp('(?<!\\d)'+n+'(?!\\d)').test(f.text.replace(/[,，]/g,''))) && /押金/.test(f.text))
         const goal = entries.length && await goalFor(entries[0].goal.id)
-        if (summary && entries.every(t => t.verification?.verdict === 'accepted') && (!coordinated || goal?.ready && goal.assessment)) return { entries, summary, goal }
+        if (summary && entries.every(t => t.verification?.verdict === 'accepted') && (goal?.ready && goal.assessment)) return { entries, summary, goal }
       })
       assert.equal(new Set(completed.entries.map(t => t.goal.id)).size, 1)
       assert(initial.length >= 2, 'Independent work is tracked')
@@ -148,6 +185,10 @@ export async function commissionScenes({ scene, send, call, record, until, confi
       const b = initial.find(t => !t.task.dependsOn.length && t.task.id !== a.task.id)
       const updated = completed.entries.find(t => t.task.id === b?.task.id)
       assert(b && updated && updated.definitionVersion > b.definitionVersion, 'B received the revised definition')
+      assert.deepEqual(changed.map(t => t.task.id).sort(), initial.map(t => t.task.id).sort(), 'Adding content to a commissioned file preserves the set of deliverables')
+      const combined = initial.find(t => t.task.dependsOn.includes(a.task.id) && t.task.dependsOn.includes(b.task.id))
+      const revisedSummary = completed.entries.find(t => t.task.id === combined?.task.id)
+      assert(revisedSummary && [a.task.id,b.task.id].every(id => revisedSummary.task.dependsOn.includes(id)), 'The revised synthesis keeps both original source Tasks')
       assert(completed.summary.taskId !== a.task.id && completed.summary.taskId !== b.task.id, 'The combined deliverable has its own reviewed Task')
       assert.match(completed.summary.text, /10\s*天|十天/)
       assert.match(completed.summary.text, /30\s*天|三十天/)
@@ -165,19 +206,25 @@ export async function commissionScenes({ scene, send, call, record, until, confi
         const entries = (await tasks()).filter(t => !known.has(t.task.id))
         const delivered = await files(name+'-files', entries)
         return entries.length === 1 && entries[0].verification?.verdict === 'accepted'
-          && (!coordinated || (await goalFor(entries[0].goal.id))?.assessment) && delivered.find(f => check(f.text))
+          && (await goalFor(entries[0].goal.id))?.assessment && delivered.find(f => check(f.text))
       })
       const returned=await mainDelivery(accepted)
-      if (name==='exhibition' && coordinated) await verifyRenderedReceipt(accepted)
-      return { taskId: accepted.taskId, revision: accepted.revision, returned, ...(name==='exhibition' && coordinated ? {renderedReceipt:true}:{}) }
+      if (name==='exhibition') await verifyRenderedReceipt(accepted)
+      return { taskId: accepted.taskId, revision: accepted.revision, returned, ...(name==='exhibition' ? {renderedReceipt:true}:{}) }
     } finally { await save(name) }
   }
   await scene('commission-holdout', () => singleFileCommission('holdout',
     '周四读书会要用一份能打开的备忘录，Markdown 就行。我们订了 7 排座位，每排 6 人，预留 5 个给主持组。把可开放报名的人数和算法写清楚，帮我核过再交来。',
-    text => /37|三十七/.test(text)))
+    text => /37|三十七/.test(text) && /(?<!\d)7(?!\d)|七\s*排/u.test(text)
+      && /(?<!\d)6(?!\d)|六\s*[人位]/u.test(text) && /(?<!\d)5(?!\d)|五\s*[人位个]/u.test(text)))
   await scene('commission-exhibition', () => singleFileCommission('exhibition',
     '展会收摊前要盘标签。两卷，每卷二十四张，打样用掉七张。给下一班留张能点开的小清单，Markdown 就好，把余量和怎么算的写进去，你过目后贴回这里。',
     text => /41|四十一/.test(text) && /24|二十四/.test(text) && /7|七/.test(text)))
+  await scene('commission-fieldnotes', () => singleFileCommission('fieldnotes',
+    '给下个班次留一份可打开的现场记录。原始记录只有“北门温度 18 度”和“校准日期未提供”。请保留这两条事实，别补测量时间或设备型号，格式你定，查过后把文件交给我。',
+    text => /北门/u.test(text) && /18\s*(?:度|℃|°C)/u.test(text) && /校准日期[^\n]{0,28}(?:未提供|未知|未记录)/u.test(text)
+      && !/\d{1,2}[:：]\d{2}/u.test(text)
+      && !/(?:设备型号|仪器型号|测温仪型号)\s*(?:为|是|[:：])\s*(?!未|不详|未知|待)[A-Za-z\d\u4e00-\u9fff]/u.test(text)))
   await scene('commission-manual', async () => {
     const ordinary = await call('createSession', workspaceId, { name: '独立会话操作对照' })
     await call('sendMessage', ordinary.id, '我们有 7 排座位，每排 6 人，预留 5 个。请计算开放报名的人数。')
@@ -217,19 +264,36 @@ export async function commissionScenes({ scene, send, call, record, until, confi
     return {sessionsOpenedByUser:3,inputsSent:exchanges.length,transfersBetweenSessions:2,
       scope:'One manual coordination route with two independent ordinary chats and a third ordinary chat that receives both briefs.'}
   })
-  await scene('commission-handover', async () => {
+  const handover = async (name,instruction,firstFact,secondFact,checkFirst,checkSecond) => {
     const known = new Set((await tasks()).map(t => t.task.id))
     try {
-      await send('交班前帮我给前台和库房各留一张能打开的 Markdown 交接单。前台那张写“访客钥匙在蓝盒”；库房那张写“周五盘点三号架”。两张分别核对后交给我，方便各取各的。')
+      await send(instruction)
       return await until('two distinct verified handover sheets',150_000,async () => {
         const entries = (await tasks()).filter(t => !known.has(t.task.id))
-        const outputs = await files('handover-files',entries)
-        const desk = outputs.find(o => /蓝盒/.test(o.text) && !/三号架/.test(o.text))
-        const store = outputs.find(o => /三号架/.test(o.text) && !/蓝盒/.test(o.text))
+        const outputs = await files(name+'-files',entries)
+        const desk = outputs.find(o => firstFact.test(o.text) && !secondFact.test(o.text))
+        const store = outputs.find(o => secondFact.test(o.text) && !firstFact.test(o.text))
         if (!desk || !store || desk.artifactId === store.artifactId || !entries.every(t => t.verification?.verdict === 'accepted')) return
+        checkFirst(desk.text)
+        checkSecond(store.text)
         const returned = await Promise.all([mainDelivery(desk),mainDelivery(store)])
         return { revisions:[desk.revision, store.revision], tasks:entries.map(t => t.task.id), returned }
       })
-    } finally { await save('handover') }
-  })
+    } finally { await save(name) }
+  }
+  await scene('commission-handover', () => handover('handover',
+    '交班前帮我给前台和库房各留一张能打开的 Markdown 交接单。前台那张写“访客钥匙在蓝盒”；库房那张写“周五盘点三号架”。两张分别核对后交给我，方便各取各的。',
+    /蓝盒/u, /三号架/u, text => {
+      assert.doesNotMatch(text, /抽屉|柜子|钥匙柜/u, 'A signed handover must not invent a physical location')
+      assert.match(text,/访客钥匙/u)
+    }, text => assert.match(text,/周五|星期五/u)))
+  await scene('commission-separated-notes', () => handover('separated-notes',
+    '请给剧场的灯光组和字幕组各做一份单独能打开的 Markdown 备忘。我定下的原话只有两句，灯光组那份照录“开场保留侧光”，字幕组那份照录“第二幕显示双语”。每组只收自己的那句，你验过两份文件再一起回给我。',
+    /侧光/u, /双语/u, text => {
+      assert.match(text,/开场保留侧光/u)
+      assert.doesNotMatch(text,/左侧|右侧|色温|亮度|\d+%/u)
+    }, text => {
+      assert.match(text,/第二幕显示双语/u)
+      assert.doesNotMatch(text,/中文|英文|英语|法语/u)
+    }))
 }

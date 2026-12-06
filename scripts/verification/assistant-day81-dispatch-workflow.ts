@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createResidentTaskHost, taskModelResponse } from './fixtures/resident-task-host'
+import { createResidentTaskHost, fixtureToolDiscovery, restorePreCoordinationTask, taskModelResponse } from './fixtures/resident-task-host'
 import { verificationWorkflow } from './verification-artifacts'
 
 // Failure cases: a schedule lookup or Task card passes for dispatch; retries start a second
@@ -16,11 +16,19 @@ await verificationWorkflow('assistant-day81-dispatch', async run => {
   const delivery = JSON.stringify({ day: 81, destination: 'local-fixture', messages: ['text', 'image'] })
   const script: Array<() => Promise<{ name: string; args: unknown }>> = []
   const call = (name: string, args: () => unknown) => script.push(async () => ({ name: 'mcp__session__' + name, args: await args() }))
+  const admitRun = (id:string) => call('assistant_coordinate',()=>({command:{action:'intake',goal:'Run the saved automation',
+    items:[{kind:'native',capability:'automations.run',value:{id},purpose:'Run this automation once'}]}}))
   const starts: Record<string, number> = {}
   let final = '已核对存档，当前最大编号为 Day 80。'
   const fixture = await createResidentTaskHost(run.directory, async body => {
     const content = JSON.stringify(body.messages)
-    if (content.includes('resident_assistant_role')) return taskModelResponse(body, final, await script.shift()?.())
+    if (content.includes('resident_assistant_role')) {
+      const direct=body.messages.some(m=>typeof m.content==='string' && /"currentInputId":"msg-/.test(m.content))
+      const requested=direct && script[0] ? await script[0]() : undefined
+      const search=fixtureToolDiscovery(body,requested?.name)
+      if (requested && !search) script.shift()
+      return taskModelResponse(body,final,search ?? requested)
+    }
     const kind = content.includes('DAY81_SCHEDULE') ? 'schedule' : content.includes('DAY81_WORKER') ? 'worker' : ''
     if (!kind) return taskModelResponse(body, 'OK')
     starts[kind] = (starts[kind] ?? 0) + 1
@@ -66,6 +74,7 @@ await verificationWorkflow('assistant-day81-dispatch', async run => {
     call('assistant_inspect', () => ({ id: 'automations.schedule' }))
     await fixture.sendMain(goal)
     await fixture.sendMain(correction)
+    admitRun(scheduleId)
     for (let i = 0; i < 2; i++) call('assistant_configure', () => ({ id: 'automations.run', value: { id: scheduleId } }))
     await fixture.sendMain('？')
     const manualCalls = (await transcript()).filter(m => m.toolName?.endsWith('assistant_configure'))
@@ -88,12 +97,14 @@ await verificationWorkflow('assistant-day81-dispatch', async run => {
     assert(replay?.toolResult?.includes(scheduled.id) && !replay.isError, 'A repeated nudge after restart must return the original receipt')
     assert.equal(readFileSync(historyPath, 'utf8').trim().split('\n').map(line => JSON.parse(line)).filter(row => row.id === scheduleId).length, 1)
 
+    admitRun('local-actions')
     call('assistant_configure', () => ({ id: 'automations.run', value: { id: 'local-actions' } }))
     await fixture.sendMain('手动运行本地测试规则。')
     const local = (await transcript()).findLast(m => m.toolName?.endsWith('assistant_configure'))
     assert(local && !local.isError, local?.toolResult)
     assert.equal(webhookCalls, 1)
     assert.equal(readFileSync(join(fixture.root, 'day81-script-result.txt'), 'utf8'), 'local only')
+    admitRun('paused')
     call('assistant_configure', () => ({ id: 'automations.run', value: { id: 'paused' } }))
     final = ''
     await fixture.sendMain('试运行已暂停的测试规则。')
@@ -101,13 +112,14 @@ await verificationWorkflow('assistant-day81-dispatch', async run => {
     assert(paused?.isError && paused.toolResult?.includes('disabled'))
     final = '已核对存档编号。'
 
-    // Reproduce the original ordering: the card is only created in response to “？”.
+    // Restore the pre-cutover card with its original grant and incomplete acceptance criteria.
     await fixture.sendMain(goal)
     const original = (await transcript()).findLast(m => m.role === 'user' && m.content === goal)!
     await fixture.sendMain(correction)
     let taskId = ''
-    call('task_create', () => ({ requestId: 'day81-create', goalTitle: goal, title: 'Day 81 双联知识推送', successCriteria: criteria,
-      requirements: [{ scope: 'goal', statement: goal, quote: goal, sourceMessageId: original.id }], deliverable: sink }))
+    const priorInput=(await transcript()).findLast(m=>m.role==='user' && m.content===correction)!
+    await restorePreCoordinationTask(fixture.workspace,priorInput.id,{ requestId: 'day81-create', goalTitle: goal, title: 'Day 81 双联知识推送', successCriteria: criteria,
+      requirements: [{ scope: 'goal', statement: goal, quote: goal, sourceMessageId: original.id }], deliverable: sink })
     const delegate = () => ({ taskId, requestId: 'day81-dispatch', title: 'Day 81', instructions: 'DAY81_WORKER：用本地测试收件箱交付。', goalQuote: correction,
       acceptanceCriteria: criteria, config: { permissionMode: 'allow-all' } })
     call('assistant_delegate', async () => {

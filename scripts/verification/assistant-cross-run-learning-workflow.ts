@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { createResidentTaskHost, taskModelResponse } from './fixtures/resident-task-host'
+import { nextFixtureTool, createResidentTaskHost, restorePreCoordinationTask, taskModelResponse } from './fixtures/resident-task-host'
 import { verificationWorkflow } from './verification-artifacts'
 import type { TaskProjectionView } from '@phaneris/session-tools-core/task-delegation-contracts'
 
@@ -35,7 +35,6 @@ await verificationWorkflow('assistant-cross-run-learning', async (run) => {
   type PlannedRun = {label: string; input: string; step: number; taskId?: string; choice?: {slug:string; id:string; revision:number}}
   const businessRuns: PlannedRun[] = ['B','C'].map(label => ({label,input:'请处理订单 '+label+'。'+goal,step:0}))
   const workerReports = new Set<string>()
-  const coordinated = process.env.PHANERIS_VERIFICATION_COORDINATED_LEARNING === '1'
   const marker = 'CALIBER_' + crypto.randomUUID()
   const fixture = await createResidentTaskHost(run.directory, async (body) => {
     const content = JSON.stringify(body.messages)
@@ -89,32 +88,20 @@ await verificationWorkflow('assistant-cross-run-learning', async (run) => {
         if (step===1) {
           assert(Array.isArray(value.items),'Planner did not receive the method directory')
           business.choice = value.items[0]
-          if (coordinated) {
-            const selected = business.choice
-            return invoke('assistant_coordinate',{command:{action:'intake', goal:'报价比较',items:[{
-              kind:'work', title:'报价清单 '+business.label, instructions:goal+' 完成 LEARNING_CASE_'+business.label,
-              acceptance:['交付报价清单'], ...(selected ? {skillSlugs:[selected.slug],learnedMethods:[{
-                id:selected.id,revision:selected.revision,reason:'比较报价时需要核对含税口径'}]} : {}) }]}})
-          }
-          return invoke('task_create',{requestId:'business-'+business.label,goalTitle:'报价比较',title:'报价工作 '+business.label,
-            requirements:[{statement:goal,scope:'task'}],acceptance:['交付报价清单']})
+          const selected = business.choice
+          return invoke('assistant_coordinate',{command:{action:'intake', goal:'报价比较',items:[{
+            kind:'work', title:'报价清单 '+business.label, instructions:goal+' 完成 LEARNING_CASE_'+business.label,
+            acceptance:['交付报价清单'], ...(selected ? {skillSlugs:[selected.slug],learnedMethods:[{
+              id:selected.id,revision:selected.revision,reason:'比较报价时需要核对含税口径'}]} : {}) }]}})
         }
-        if (coordinated) {
-          assert(value[0]?.taskId,'Coordinator did not return a Task receipt')
-          business.taskId = value[0].taskId
-          return taskModelResponse(body,'已登记委托')
-        }
-        assert(value.task?.id,'Planner did not receive the Task reference')
-        business.taskId = value.task.id
-        const selected = business.choice
-        return invoke('assistant_delegate',{requestId:'business-dispatch-'+business.label,taskId:business.taskId,title:'报价清单',
-          instructions:'完成 LEARNING_CASE_'+business.label,config:{workingDirectory:outputFolder,permissionMode:'allow-all',
-            ...(selected ? {skillSlugs:[selected.slug],learnedMethods:[{id:selected.id,revision:selected.revision,reason:'比较报价时需要核对含税口径'}]}:{})}})
+        assert(value[0]?.taskId,'Coordinator did not return a Task receipt')
+        business.taskId = value[0].taskId
+        return taskModelResponse(body,'已登记委托')
       }
       return taskModelResponse(body,'已登记任务')
     }
     if (content.includes('resident_assistant_role'))
-      return taskModelResponse(body, '管理操作已记录', script[0] && latest.includes(script[0].turn) ? script.shift() : undefined)
+      return taskModelResponse(body, '管理操作已记录', script[0] && latest.includes(script[0].turn) ? nextFixtureTool(body,script) : undefined)
     const caseId =
       [...latest.matchAll(/LEARNING_CASE_(A1|A2|B|CLEAR|C|NORMAL|EXPLICIT|PARTIAL)/g)].at(-1)?.[1] ??
       /LEARNING_CASE_(A1|A2|B|C|PARTIAL)/.exec(content)?.[1]
@@ -136,7 +123,7 @@ await verificationWorkflow('assistant-cross-run-learning', async (run) => {
       const report = caseId === 'A1' ? '按报价金额排序：甲 100 元、乙 105 元、丙 108 元。'
         : selected || caseId === 'A2' ? '甲 100 元未税（原文第 1 行）。乙 105 元含税（第 2 行），丙 108 元含税（第 3 行）。乙、丙可直接比较；甲缺税额，需补数后排名。'
         : '报价清单：甲 100 元、乙 105 元、丙 108 元。'
-      if (coordinated && ['B','C'].includes(caseId)) {
+      if (['B','C'].includes(caseId)) {
         workerReports.add(caseId)
         return taskModelResponse(body,'',{name:'mcp__session__report_task_result', args:{
           requestId:'result-'+caseId, summary,outputs:[{key:'quotes',role:'final',document:{filename:'quotes.md',content:report}}]}})
@@ -187,18 +174,13 @@ await verificationWorkflow('assistant-cross-run-learning', async (run) => {
       return JSON.parse(result)
     }
     const method = (command: object, text: string) => call('assistant_method', { command }, text)
-    const create = async (title: string) =>
-      call(
-        'task_create',
-        {
-          requestId: 'create-' + title,
-          goalTitle: title,
-          title,
-          requirements: [{ statement: goal, scope: 'task' }],
-          acceptance: ['交付报价清单'],
-        },
-        goal,
-      )
+    const create = async (title: string) => {
+      await fixture.sendMain(goal)
+      const message=(await fixture.manager.getSession(fixture.assistant.id))!.messages.findLast(item => item.role==='user' && item.content===goal)!
+      return restorePreCoordinationTask(fixture.workspace,message.id,{
+        requestId:'create-'+title,goalTitle:title,title,requirements:[{statement:goal,scope:'task'}],acceptance:['交付报价清单'],
+      })
+    }
     const task = async (id: string): Promise<TaskProjectionView> =>
       (await fixture.client.invoke(channels.TASKS, 'alpha', { taskId: id })).items[0]!
     const deliver = async (
@@ -325,16 +307,9 @@ await verificationWorkflow('assistant-cross-run-learning', async (run) => {
     assert.deepEqual((await method({ action: 'search', query: '比较报价' }, '为当前项目查找报价方法')).items, [])
     await fixture.manager.setSessionProjectId(fixture.assistant.id, project.id)
     const businessDelivery = async (plan: PlannedRun) => {
-      const previous = process.env.PHANERIS_ASSISTANT_COORDINATION
-      if (coordinated) process.env.PHANERIS_ASSISTANT_COORDINATION = 'active'
-      try {
-        await fixture.sendMain(plan.input)
-        await fixture.until(() => !!plan.taskId)
-        return await verifyDelivery(plan.taskId!,plan.label)
-      } finally {
-        if (previous === undefined) delete process.env.PHANERIS_ASSISTANT_COORDINATION
-        else process.env.PHANERIS_ASSISTANT_COORDINATION = previous
-      }
+      await fixture.sendMain(plan.input)
+      await fixture.until(() => !!plan.taskId)
+      return verifyDelivery(plan.taskId!,plan.label)
     }
     const applied = await businessDelivery(businessRuns[0]!)
     assert.equal(businessRuns[0]!.choice?.id,release.id)
@@ -381,6 +356,21 @@ await verificationWorkflow('assistant-cross-run-learning', async (run) => {
       applied.result?.outputs?.length && first.result?.outputs?.length && second.result?.outputs?.length && unbound.result?.outputs?.length,
     )
     assert(observations.some((row) => row.caseId === 'C') && observations.filter((row) => row.caseId === 'C').every((row) => !row.selected))
+    const { getArtifact } = await import('@phaneris/shared/artifacts')
+    const signedText = (assignment: typeof applied) => {
+      const file = assignment.result!.outputs.find(output => output.role === 'final' && !output.hidden)!
+      const pinned = getArtifact({workspaceRootPath:fixture.root},file.artifactId,file.revision)
+      const bytes = readFileSync(pinned.activePath!)
+      assert.equal(createHash('sha256').update(bytes).digest('hex'),file.revision)
+      return bytes.toString('utf8')
+    }
+    const later = signedText(applied), disabledResult = signedText(unbound)
+    assert.match(later,/甲\s*100\s*元未税/u)
+    assert.match(later,/乙\s*105\s*元含税/u)
+    assert.match(later,/丙\s*108\s*元含税/u)
+    assert.match(later,/甲缺税额/u)
+    assert.doesNotMatch(disabledResult,/缺税额|含税|未税/u)
+    run.json('signed-outcomes.json',{withPublishedMethod:later,afterDisable:disabledResult})
     const history = await method({ action: 'inspect', id: release.id }, '查看此方法的使用记录及来源')
     assert(history.uses.some((use: { assignmentId: string }) => use.assignmentId === applied.id))
     assert(
@@ -467,6 +457,7 @@ await verificationWorkflow('assistant-cross-run-learning', async (run) => {
         'A-correction-and-revision',
         'scoped-method-published-and-recovered',
         'B-selected-and-delivered',
+        'pinned-later-report-applies-tax-comparability-and-disabled-report-follows-its-own-scope',
         'ordinary-explicit-selection',
         'C-disabled-after-restart',
         'durable-outcome-lineage',
@@ -478,7 +469,7 @@ await verificationWorkflow('assistant-cross-run-learning', async (run) => {
         'partial-model-delivery',
         'scoped-standing-grant-and-revocation',
         'source-withdrawn-after-restart',
-        ...(coordinated ? ['coordinated-B-method-delivery-and-C-withdrawal'] : []),
+        'coordinated-B-method-delivery-and-C-withdrawal',
       ],
       ['Long-term effectiveness'],
     )

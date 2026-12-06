@@ -86,10 +86,22 @@ export const ScriptActionSchema = z.object({
  * (Replaced the legacy `.passthrough()` escape hatch: silently-ignored actions
  * hid typos and let unvalidated config reach handlers.)
  */
+export const MissedScheduleSchema = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('skip') }).strict(),
+  z.object({ mode: z.enum(['catch_up','ask']), windowMinutes: z.number().int().min(1).max(10080) }).strict(),
+]);
+
+export const MessageActionSchema = z.object({ type: z.literal('message'), platform: z.literal('wecom'),
+  bindingId: z.string().min(1), accountId: z.string().min(1), channelId: z.string().min(1),
+  text: z.string().trim().min(1).max(12000).optional(),
+  file: z.object({ artifactId: z.string().min(1), revision: z.string().regex(/^[0-9a-f]{64}$/), filename: z.string().min(1).max(200).refine(name => name !== '.' && name !== '..' && !Array.from(name).some(c => c.charCodeAt(0) < 32),'Invalid delivery filename').regex(/^[^/\\\\\r\n]+$/) }).strict().optional(),
+}).strict().refine(action => Boolean(action.text) !== Boolean(action.file), 'Choose one text or one pinned file per delivery');
+
 export const ActionDefinitionSchema = z.discriminatedUnion('type', [
   PromptActionSchema.strict(),
   WebhookActionSchema.strict(),
   ScriptActionSchema.strict(),
+  MessageActionSchema,
 ]);
 
 // ============================================================================
@@ -165,6 +177,7 @@ export const AutomationMatcherSchema = z.object({
   matcher: z.string().optional(),
   cron: z.string().optional(),
   timezone: z.string().optional(),
+  missedRuns: MissedScheduleSchema.optional(),
   permissionMode: z.enum(['safe', 'ask', 'guarded', 'allow-all']).optional(),
   labels: z.array(z.string()).optional(),
   enabled: z.boolean().optional(),

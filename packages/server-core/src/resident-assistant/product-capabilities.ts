@@ -1,3 +1,4 @@
+import type { MessagingConfigInfo, MessagingBindingInfo } from '../handlers/messaging-registry-interface'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { RPC_CHANNELS as c, validateRpcArguments } from '@phaneris/shared/protocol'
@@ -10,7 +11,7 @@ import { isRegexAutoLabelRule, findLabelById } from '@phaneris/shared/labels'
 import { loadLabelConfig, saveLabelConfig, listLabelsFlat } from '@phaneris/shared/labels/storage'
 import { evaluateAutoLabels, validateAutoLabelRule } from '@phaneris/shared/labels/auto'
 import type { PluginInstallConfirmation, PluginInstallResult, PluginSummaryDto } from '@phaneris/shared/plugins'
-import { inspectSchedules, inspectRunnableAutomations, changeSchedule, savedRunReceipt, ScheduleChange } from './product-automations'
+import { inspectSchedules, inspectRunnableAutomations, changeSchedule, savedRunReceipt, ScheduleChange, AutomationRunRequest } from './product-automations'
 import { discoverProductEdits } from './product-edit-workflows'
 import type { RpcServer } from '../transport/types'
 
@@ -117,8 +118,14 @@ const pageTerms: Partial<Record<SettingsSubpage, string>> = {
   labels: '标签', messaging: '消息渠道 配对', server: '服务器 远程访问', shortcuts: '快捷键', preferences: '个人偏好',
 }
 
+/** The generic tool can carry a double-quoted enum. Free text stays literal. */
+function productInput(schema: z.ZodType, value: unknown) {
+  const unquoted = typeof value === 'string' && /^"[^"]+"$/.test(value) ? value.slice(1,-1) : undefined
+  return unquoted && schema instanceof z.ZodEnum && schema.safeParse(unquoted).success ? unquoted : value
+}
+
 export function productCapabilities(server: RpcServer | null, ws: { id: string; rootPath: string }, sessionId: string,
-  projectId: () => string | undefined, connectedMcp: (slug: string) => boolean, runAutomation?: (id: string) => Promise<unknown>) {
+  projectId: () => string | undefined, connectedMcp: (slug: string) => boolean, runAutomation?: (id: string, scheduledAt?: number) => Promise<unknown>, occurrences?: (id:string) => unknown) {
   const handler = (channel: string) => server?.registeredHandler?.(channel)
   const invoke = async (channel: string, ...args: unknown[]) => {
     const method = handler(channel)
@@ -142,24 +149,41 @@ export function productCapabilities(server: RpcServer | null, ws: { id: string; 
     authType: config.mcp?.authType ?? config.api?.authType, authenticated: config.isAuthenticated,
     ...(config.type === 'mcp' ? { connectedInThisSession: connectedMcp(config.slug) } : {}) })
   const scopeOf = (id: string) => /^(workspace\.|automations\.|labels\.|plugins\.|sources$)/.test(id) || settings.find(s => s.id === id)?.workspaceScope ? ws.id : 'application'
+  const managedRecipients = async () => {
+    if (!handler(c.messaging.GET_CONFIG) || !handler(c.messaging.GET_BINDINGS)) return []
+    const config = await invoke(c.messaging.GET_CONFIG) as MessagingConfigInfo | null
+    const account = config?.runtime.wecom?.identity
+    if (!config?.enabled || !account) return []
+    const bindings = await invoke(c.messaging.GET_BINDINGS) as MessagingBindingInfo[]
+    return bindings.filter(b => b.enabled && b.platform === 'wecom' && b.workspaceId === ws.id)
+      .map(b => ({platform:'wecom',accountId:account,bindingId:b.id,channelId:b.channelId,name:b.channelName}))
+  }
   const readPlugins = async () => await invoke(c.plugins.LIST, ws.id) as { plugins: PluginSummaryDto[]; errors: unknown[] }
+  const entries = () => [
+    ...settings.map(item => ({ id: item.id, description: item.description, read: !!handler(item.get), write: !!handler(item.set), schema: item.schema })),
+    { id: 'automations.run', description: '立即运行、手动触发或补跑一个已有定时自动化 · list runnable schedules and app-event rules, or run one saved workspace automation once by exact ID. Returns action receipts; prompt sessions may still be executing.', read: true, write: !!runAutomation, schema: AutomationRunRequest },
+    { id: 'automations.schedule', description: 'Phaneris 工作区内置定时自动化、定时任务、每日/每周执行 · cron, scheduler, timer, recurring reminders. List, create, edit, pause or resume by ID. Runs create a new session in this workspace. External delivery is a separate integration.', read: true, write: true, schema: ScheduleChange },
+    { id: 'sources', description: '数据源连接 · register HTTP MCP; for OAuth use source_oauth_trigger with the saved slug, then source_activate after consent. Inspect, enable or disable existing sources.', read: true, write: true, schema: sourceChange },
+    { id: 'labels.autoRules', description: '自动标签规则 · inspect workspace labels and append a regex rule to an existing label. Use the label ID. For bulk, semantic or structural edits use edit.edit-auto-rules.', read: true, write: true, schema: appendLabelRule },
+    { id: 'plugins.install', description: '安装插件 · inspect installed local plugins; install an additive bundle with skills or prompts. Bundles that replace resources or connect sources require desktop review.', read: !!handler(c.plugins.LIST), write: !!handler(c.plugins.ANALYZE_INSTALL) && !!handler(c.plugins.INSTALL), schema: installPlugin },
+  ]
+  const validateProduct = (id:string, value:unknown): void => {
+    const entry = entries().find(capability => capability.id===id)
+    if (!entry?.write) throw new Error('This capability has no available writer: '+id)
+    const parsed = entry.schema.safeParse(productInput(entry.schema,value))
+    if (!parsed.success) throw new Error('Invalid value for '+id+' before execution. '+parsed.error.message+
+      '. Inspect assistant_capabilities with this ID for its writable fields. Correct the value and resubmit the intake.')
+  }
   return {
+    validateProduct,
     productCapabilities: async (query = '', target?: string) => {
-      const entries = [
-        ...settings.map(item => ({ id: item.id, description: item.description, read: !!handler(item.get), write: !!handler(item.set), schema: item.schema })),
-        { id: 'automations.run', description: '立即运行、手动触发或补跑一个已有定时自动化 · list runnable schedules and app-event rules, or run one saved workspace automation once by exact ID. Returns action receipts; prompt sessions may still be executing.', read: true, write: !!runAutomation, schema: z.object({ id: text }).strict() },
-        { id: 'automations.schedule', description: 'Phaneris 工作区内置定时自动化、定时任务、每日/每周执行 · cron, scheduler, timer, recurring reminders. List, create, edit, pause or resume by ID. Runs create a new session in this workspace. External delivery is a separate integration.', read: true, write: true, schema: ScheduleChange },
-        { id: 'sources', description: '数据源连接 · register HTTP MCP; for OAuth use source_oauth_trigger with the saved slug, then source_activate after consent. Inspect, enable or disable existing sources.', read: true, write: true, schema: sourceChange },
-        { id: 'labels.autoRules', description: '自动标签规则 · inspect workspace labels and append a regex rule to an existing label. Use the label ID. For bulk, semantic or structural edits use edit.edit-auto-rules.', read: true, write: true, schema: appendLabelRule },
-        { id: 'plugins.install', description: '安装插件 · inspect installed local plugins; install an additive bundle with skills or prompts. Bundles that replace resources or connect sources require desktop review.', read: !!handler(c.plugins.LIST), write: !!handler(c.plugins.ANALYZE_INSTALL) && !!handler(c.plugins.INSTALL), schema: installPlugin },
-      ]
       const term = query.trim().toLowerCase()
       const keywords = term.split(/[\s,，/]+/).filter(word => word.length >= 3)
       const matches = (id: string, description: string) => {
         const haystack = (id.replace(/([a-z])([A-Z])/g, '$1 $2') + ' ' + id + ' ' + description).toLowerCase()
         return haystack.includes(term) || keywords.length > 1 && keywords.filter(word => haystack.includes(word)).length >= Math.max(2, Math.ceil(keywords.length / 2))
       }
-      return { workspaceId: ws.id, capabilities: entries.filter(e => matches(e.id, e.description)).map(({ schema, ...e }) => ({
+      return { workspaceId: ws.id, capabilities: entries().filter(e => matches(e.id, e.description)).map(({ schema, ...e }) => ({
         ...e, scope: scopeOf(e.id), ...(query.trim() && e.write ? { valueSchema: schema.toJSONSchema() } : {}),
       })), workflows: routes.filter(([id, desc]) => matches(id, desc)).map(([id, route]) => ({ id, route })),
         settingsPages: SETTINGS_PAGES.filter(page => matches('settings/' + page.id, pageTerms[page.id] ?? '')).map(page => ({
@@ -174,28 +198,30 @@ export function productCapabilities(server: RpcServer | null, ws: { id: string; 
         return saved && {id, scope:ws.id, labelId:rule.labelId, saved}
       }
       if (id === 'automations.run') {
-        const receipt = savedRunReceipt(ws.rootPath, sessionId, inputId, z.object({ id:text }).parse(value).id)
+        const input = AutomationRunRequest.parse(value)
+        const receipt = savedRunReceipt(ws.rootPath,sessionId,inputId,input.id,input.scheduledAt ? Date.parse(input.scheduledAt) : undefined)
         return receipt && ['submitted','completed'].includes(receipt.status) ? receipt : undefined
       }
       if (id === 'automations.schedule') {
-        const { id: target, prompt, ...changes } = ScheduleChange.parse(value)
+        const { id: target, prompt, replaceDelivery, ...changes } = ScheduleChange.parse(value)
         const saved = target && inspectSchedules(ws.rootPath).find(row => row.id === target)
         if (saved && Object.entries(changes).every(([key,v]) => isDeepStrictEqual(saved[key as keyof typeof saved], v))
-          && (prompt === undefined || saved.actions.length === 1 && saved.actions[0]?.prompt === prompt)) return { id, saved }
+          && (!replaceDelivery || isDeepStrictEqual(saved.actions.slice(replaceDelivery.index,replaceDelivery.index+replaceDelivery.actions.length),replaceDelivery.actions))
+          && (prompt === undefined || saved.actions.length === 1 && 'prompt' in saved.actions[0]! && saved.actions[0].prompt === prompt)) return { id, saved }
         return
       }
       const setting = settings.find(s => s.id === id)
       if (setting && isDeepStrictEqual(await getSetting(setting), value)) return { id, value }
     },
     inspectProduct: async (id: string, target?: string) => {
-      if (id === 'automations.run') return { id, scope: ws.id, automations: inspectRunnableAutomations(ws.rootPath) }
+      if (id === 'automations.run') return { id, scope: ws.id, automations: inspectRunnableAutomations(ws.rootPath), ...(target ? {occurrences:occurrences?.(target)} : {}) }
       if (id === 'automations.schedule') {
         const schedules = inspectSchedules(ws.rootPath)
-        if (!target) return { id, scope: ws.id, schedules }
+        if (!target) return { id, scope: ws.id, schedules, managedRecipients:await managedRecipients() }
         const schedule = schedules.find(row => row.id === target)
         if (!schedule) throw new Error('Schedule not found. List schedules to select its current ID.')
         const history = await invoke(c.automations.GET_HISTORY, ws.id, target, 5) as { ts: number; ok: boolean; sessionId?: string; skipped?: string }[]
-        return { id, scope: ws.id, schedule, recentRuns: history.map(({ ts, ok, sessionId, skipped }) => ({ ts, ok, sessionId, skipped })) }
+        return { id, scope: ws.id, schedule, occurrences:occurrences?.(target), recentRuns: history.map(({ ts, ok, sessionId, skipped }) => ({ ts, ok, sessionId, skipped })) }
       }
       if (id === 'sources') return { id, scope: ws.id, sources: sources().map(sourceView) }
       if (id === 'plugins.install') return { id, scope: ws.id, ...await readPlugins() }
@@ -210,8 +236,8 @@ export function productCapabilities(server: RpcServer | null, ws: { id: string; 
     },
     configureProduct: async (id: string, value: unknown) => {
       if (id === 'automations.run' && runAutomation) {
-        const input = z.object({ id: text }).strict().parse(value)
-        return runAutomation(input.id)
+        const input = AutomationRunRequest.parse(value)
+        return runAutomation(input.id, input.scheduledAt ? Date.parse(input.scheduledAt) : undefined)
       }
       if (id === 'automations.schedule') return { id, scope: ws.id, saved: await changeSchedule(ws.rootPath, ScheduleChange.parse(value)) }
       if (id === 'plugins.install') {
@@ -288,10 +314,7 @@ export function productCapabilities(server: RpcServer | null, ws: { id: string; 
       }
       const item = settings.find(s => s.id === id)
       if (!item) throw new Error('Unknown writable capability. Discover the product workflow first.')
-      // Some providers quote a string a second time when emitting a value for
-      // the generic tool. Only unwrap a known enum member, never free text.
-      const unquoted = typeof value === 'string' && /^"[^"]+"$/.test(value) ? value.slice(1, -1) : undefined
-      const parsed = item.schema.parse(unquoted && item.schema instanceof z.ZodEnum && item.schema.safeParse(unquoted).success ? unquoted : value)
+      const parsed = item.schema.parse(productInput(item.schema,value))
       const before = await getSetting(item)
       const requested = item.merge ? { ...(before as object), ...(parsed as object) } : parsed
       if (item.field === 'enabledSourceSlugs') {

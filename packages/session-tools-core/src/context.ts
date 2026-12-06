@@ -186,7 +186,6 @@ export interface SessionToolContext {
   assistantCancelWork?: (id: string) => Promise<import('./delegation-contracts').AssistantWork>;
   /** Delegation definition: the Host owns identity, versions, authority and receipts. */
   assistantCoordinate?: (input: import('./task-delegation-contracts').AssistantCoordinate, toolExecutionId?: string) => Promise<unknown>;
-  delegationCreate?: (input: import('./task-delegation-contracts').DelegationTaskCreate, toolExecutionId?: string) => Promise<import('./task-delegation-contracts').TaskProjectionView>;
   delegationAmend?: (input: import('./task-delegation-contracts').DelegationTaskAmend, toolExecutionId?: string) => Promise<import('./task-delegation-contracts').TaskProjectionView>;
   delegationQuery?: (input: import('./task-delegation-contracts').DelegationTaskQuery) => Promise<import('./task-delegation-contracts').TaskPageView>;
   delegationControl?: (input: import('./task-delegation-contracts').DelegationTaskControl, toolExecutionId?: string) => Promise<import('./task-delegation-contracts').TaskControlResult>;

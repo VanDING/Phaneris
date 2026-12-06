@@ -3,7 +3,7 @@ import { checkReady, type ReadyFacts } from './ready'
 import { countStages } from './stage'
 import { AssistantTaskDispatcher, type TaskDispatchHost } from './dispatch'
 import type {
-  DelegationTaskAmend, DelegationTaskCreate, DelegationTaskControl, TaskControlResult, TaskPageView, TaskProjectionView, DelegationTaskQuery, DelegationTaskVerify,
+  DelegationTaskAmend, DelegationTaskCreate, DelegationTaskControl, TaskControlResult, TaskPageView, TaskProjectionView, DelegationTaskQuery, DelegationTaskVerify, VerificationView,
 } from '@phaneris/session-tools-core/task-delegation-contracts'
 
 interface DefinitionAuthority {
@@ -119,7 +119,7 @@ export class AssistantTaskService {
     return binding
   }
 
-  verify(input: DelegationTaskVerify, assignmentId?: string): TaskProjectionView {
+  verify(input: DelegationTaskVerify, assignmentId?: string, failedCheck?: VerificationView['failedCheck']): TaskProjectionView {
     const current = this.store.projection(input.taskId)
     if (!current) throw new Error(`Unknown task ${input.taskId}`)
     if (input.expectedDefinitionVersion !== undefined && input.expectedDefinitionVersion !== current.definitionVersion)
@@ -134,7 +134,7 @@ export class AssistantTaskService {
       !input.results?.some(item => item.criterionId === criterion.id && item.outcome === 'met')))
       throw new Error('Confirm each current acceptance criterion before accepting the task')
     const projection = this.store.recordVerification(input, current.definitionVersion, input.expectedResult?.assignmentId ?? assignmentId,
-      input.expectedResult ? result : undefined)
+      input.expectedResult ? result : undefined, failedCheck)
     this.host.changed(projection.task.id)
     return projection
   }

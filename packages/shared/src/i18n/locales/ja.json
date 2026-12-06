@@ -118,6 +118,7 @@
   "automations.batchSelected_other": "{{count}} 件のオートメーションを選択中",
   "automations.clearSearch": "検索をクリア",
   "automations.copyPayload": "ペイロードをコピー",
+  "automations.deliveryPreview": "{{channel}} 向けのメッセージプレビューを確認しました。",
   "automations.deliveryRetryPending": "再試行を予定",
   "automations.deliveryUnknown": "配信結果の確認が必要",
   "automations.editFile": "ファイルを編集",

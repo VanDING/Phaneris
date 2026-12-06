@@ -159,6 +159,8 @@ export interface ButtonPress {
  * uses `threadId` (forum topic posting); other adapters ignore extra fields.
  */
 export interface SendOptions {
+  /** Stable request correlation for a managed send. It does not promise provider-side deduplication. */
+  deliveryId?: string
   /** Telegram forum topic to post into. Undefined → DM or General topic. */
   threadId?: number
 }

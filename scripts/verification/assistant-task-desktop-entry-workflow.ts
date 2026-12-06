@@ -2,20 +2,11 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { verificationWorkflow } from './verification-artifacts'
+import { fixtureToolDiscovery, restorePreCoordinationTask } from './fixtures/resident-task-host'
 
-/**
- * Stage 1 through the real desktop entry.
- *
- * A loopback OpenAI-compatible provider plays the resident model: the user types
- * natural language into the resident assistant Session, and the model's only job
- * is to call `task_create` / `task_amend` / `task_query` / `task_control`.
- * Every identity, version, authority decision and receipt is produced by the real
- * Host. Failure conditions are M01-M09 in
- * docs/verification/assistant-refactor-2026-11-18-failure-matrix.md.
- */
+/** Exercise the single commission entry and persisted Tasks created before the cutover
+ * through real Host/RPC/Pi against a loopback provider. */
 await verificationWorkflow('assistant-task-desktop-entry', async run => {
-  // Exercise the compatibility entry for existing low-level tool callers.
-  process.env.PHANERIS_ASSISTANT_COORDINATION ??= 'legacy'
   mkdirSync(resolve('.cache/verification'), { recursive: true })
   const config = join(run.directory, 'config'), root = join(config, 'alpha')
   mkdirSync(root, { recursive: true })
@@ -41,7 +32,8 @@ await verificationWorkflow('assistant-task-desktop-entry', async run => {
     requests.push({ main: resident, toolNames: body.tools?.map(tool => tool.function.name) ?? [] })
     assert(requests.length < 60, 'Bounded inference budget')
     const chunk = (delta: object, finish: string | null = null) => `data: ${JSON.stringify({ id: 'entry-fixture', object: 'chat.completion.chunk', model: body.model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`
-    let next = direct ? script.shift() : undefined
+    const search=direct && script[0] ? fixtureToolDiscovery(body,'mcp__session__'+script[0].name) : undefined
+    let next = search ? {name:search.name,arguments:search.args} : direct ? script.shift() : undefined
     if (!resident && JSON.stringify(body.messages).includes('HOLD_FOR_TASK_CONTROL')) {
       controlAttempts++
       await Promise.race([releaseControlAttempts.promise, new Promise<void>(resolve => {
@@ -67,7 +59,7 @@ await verificationWorkflow('assistant-task-desktop-entry', async run => {
       }
     }
     const result = next
-      ? chunk({ tool_calls: [{ index: 0, id: `call-${assistantTurns++}`, type: 'function', function: { name: resident ? `mcp__session__${next.name}` : next.name, arguments: JSON.stringify(next.arguments) } }] }, 'tool_calls')
+      ? chunk({ tool_calls: [{ index: 0, id: `call-${assistantTurns++}`, type: 'function', function: { name: resident && next.name!=='tool_search' ? `mcp__session__${next.name}` : next.name, arguments: JSON.stringify(next.arguments) } }] }, 'tool_calls')
       : chunk({ content: resident ? 'DELEGATION_RECORDED' : 'WORKER_TEXT' }) + chunk({}, 'stop')
     return new Response(chunk({ role: 'assistant' }) + result + 'data: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
   } })
@@ -117,32 +109,30 @@ await verificationWorkflow('assistant-task-desktop-entry', async run => {
     await send('你好')
     assert.equal((await tasks()).total, 0, 'A greeting must not create a Task')
     const mainTools = requests.find(request => request.main)?.toolNames ?? []
-    for (const name of ['task_create', 'task_amend', 'task_query', 'task_control', 'task_verify'])
-      assert(mainTools.includes(`mcp__session__${name}`), `The resident catalog must expose ${name}`)
+    assert(mainTools.includes('mcp__session__assistant_coordinate'))
+    assert(!mainTools.includes('mcp__session__task_create'))
     scenes.push('D01-greeting-creates-no-task')
 
-    // M02 · One clear request becomes one Goal + Task + requirement version + Change.
-    script.push({ name: 'task_create', arguments: { requestId: 'entry-pelican', goalTitle: 'Deliver a pelican HTML',
-      title: 'Pelican on a bicycle HTML', scopeIn: ['one self-contained HTML file'], requirements: [
-        { statement: 'A pelican rides a bicycle', scope: 'task', quote: '做个鹈鹕骑自行车的HTML' },
-        { statement: 'One self-contained file', scope: 'task' }],
-      acceptance: ['The file opens in a browser', 'The pelican and bicycle are visible'], deliverable: 'self-contained HTML' } })
-    await send('做个鹈鹕骑自行车的HTML')
-    const created = await tasks()
-    assert.equal(created.total, 1)
-    const task = created.items[0]!
-    assert.equal(task.definitionVersion, 1)
-    assert.equal(task.activeRequirements.length, 2)
-    assert.equal(task.changes.length, 1)
-    assert.equal(task.changes[0]!.inputMessageId !== undefined, true, 'The Change must cite the trusted input')
-    evidence.push({ created: task.task.id, version: task.definitionVersion, stage: task.stage })
-    scenes.push('D02-clear-request-becomes-versioned-task')
-
-    // M06 · Replaying the same request id returns the original Task instead of a second one.
-    script.push({ name: 'task_create', arguments: { requestId: 'entry-pelican', goalTitle: 'other', title: 'other' } })
-    await send('再登记一次同样的委托')
-    assert.equal((await tasks()).total, 1, 'A replayed request must not create a second Task')
-    scenes.push('D03-replayed-request-is-idempotent')
+    const beforeCutover = '做个鹈鹕骑自行车的HTML'
+    await send(beforeCutover)
+    const originalInput=(await getSession()).messages.findLast(m=>m.role==='user' && m.content===beforeCutover)!
+    const definition={requestId:'entry-pelican',goalTitle:'Deliver a pelican HTML',title:'Pelican on a bicycle HTML',
+      scopeIn:['one self-contained HTML file'],requirements:[
+        {statement:'A pelican rides a bicycle',scope:'task' as const,quote:beforeCutover},
+        {statement:'One self-contained file',scope:'task' as const}],
+      acceptance:['The file opens in a browser','The pelican and bicycle are visible'],deliverable:'self-contained HTML'}
+    await restorePreCoordinationTask(workspace,originalInput.id,definition)
+    const created=await tasks()
+    assert.equal(created.total,1)
+    const task=created.items[0]!
+    assert.equal(task.definitionVersion,1)
+    assert.equal(task.activeRequirements.length,2)
+    assert.equal(task.changes[0]!.inputMessageId,originalInput.id)
+    evidence.push({restored:task.task.id,version:task.definitionVersion})
+    scenes.push('D02-existing-versioned-task-and-user-authority-are-readable')
+    await restorePreCoordinationTask(workspace,originalInput.id,definition)
+    assert.equal((await tasks()).total,1)
+    scenes.push('D03-restored-request-is-idempotent')
 
     // M04 · A correction appends a requirement version and keeps the old one readable.
     const first = task.activeRequirements[0]!.id
@@ -186,20 +176,17 @@ await verificationWorkflow('assistant-task-desktop-entry', async run => {
     evidence.push({ ghostError: ghost?.content?.slice(0, 200) })
     scenes.push('D07-unknown-task-is-refused')
 
-    // M33 · A business dispatch must not require a separate preparation pass.
-    //
-    // The model records the delegation and then dispatches in the very next
-    // inference. No `assistant_context prepare` runs in between: the trusted
-    // input on this turn plus the Task it established are the authority, so the
-    // old "Select alone is not preparation" gate must not appear at all.
+    // An existing pre-cutover Task can finish on its recorded definition and keep both artifact revisions.
     await client.invoke(RPC_CHANNELS.residentAssistant.EXECUTION_MODE, 'alpha', 'allow-all')
-    script.push({ name: 'task_create', arguments: { requestId: 'entry-direct', goalTitle: 'Direct dispatch goal',
-      title: 'Direct dispatch without preparation', scopeIn: ['one HTML file'],
-      requirements: [{ statement: 'Save pelican.html', scope: 'task' }],
-      acceptance: ['The requested HTML opens with the current colors'], deliverable: 'pelican.html' } },
-    { name: 'assistant_delegate', arguments: { requestId: 'entry-direct-dispatch', title: 'Direct dispatch without preparation',
-      instructions: 'Create pelican.html with DIRECT_DISPATCH_TEXT.', config: {} } })
-    await send('直接派工，不需要先准备。')
+    const granted='直接派工，不需要先准备。'
+    await send(granted)
+    const grant=(await getSession()).messages.findLast(m=>m.role==='user' && m.content===granted)!
+    const prior=await restorePreCoordinationTask(workspace,grant.id,{requestId:'entry-direct',goalTitle:'Direct dispatch goal',
+      title:'Direct dispatch without preparation',scopeIn:['one HTML file'],requirements:[{statement:'Save pelican.html',scope:'task'}],
+      acceptance:['The requested HTML opens with the current colors'],deliverable:'pelican.html'})
+    script.push({name:'assistant_delegate',arguments:{requestId:'entry-direct-dispatch',taskId:prior.task.id,
+      title:prior.task.title,goalQuote:'制作鹈鹕 HTML 并保留修订',instructions:'Create pelican.html with DIRECT_DISPATCH_TEXT.',config:{}}})
+    await send('继续原任务，制作鹈鹕 HTML 并保留修订。')
     const directTask = (await tasks()).items.find(item => item.task.id !== task.task.id)
     assert(directTask, 'The direct dispatch must have recorded its own Task')
     const directWork = await client.invoke(RPC_CHANNELS.residentAssistant.WORK, 'alpha', { view: 'current', limit: 20 })
@@ -252,10 +239,8 @@ await verificationWorkflow('assistant-task-desktop-entry', async run => {
     evidence.push({ original, candidate, verification: accepted.verification })
     scenes.push('D10-revised-file-is-recovered-and-reviewed-by-exact-version')
 
-    script.push({ name: 'task_create', arguments: { requestId: 'control-worker-task', goalTitle: 'Control a Worker', title: 'Control pause sentinel',
-      requirements: [{ statement: 'Run a control sentinel', scope: 'task' }], acceptance: ['One text result'] } },
-    { name: 'assistant_delegate', arguments: { requestId: 'control-worker-dispatch', title: 'Control pause sentinel',
-      instructions: 'Return HOLD_FOR_TASK_CONTROL as a text result.', config: {} } })
+    script.push({name:'assistant_coordinate',arguments:{command:{action:'intake',goal:'Control a Worker',
+      items:[{kind:'work',title:'Control pause sentinel',instructions:'Return HOLD_FOR_TASK_CONTROL as a text result.',acceptance:['One text result']}]}}})
     await send('派一个可以暂停和恢复的测试任务。')
     await until(() => controlAttempts >= 1)
     const sentinel = (await tasks()).items.find(item => item.task.title === 'Control pause sentinel')!
@@ -296,7 +281,7 @@ await verificationWorkflow('assistant-task-desktop-entry', async run => {
     scenes.push('D12-exhausted-notification-is-visible-and-can-be-retried-once-without-dispatch')
     evidence.push({ directTask: directTask.task.id, directDelegation: dispatched.id, directState: dispatched.state,
       revised: (await tasks({ taskId: directTask.task.id })).items[0] })
-    scenes.push('D09-business-dispatch-requires-no-preparation-pass')
+    scenes.push('D09-existing-task-completes-without-another-preparation-pass')
 
     // The board projection keeps definition, execution and acceptance as separate facts.
     const final = await tasks({ taskId: task.task.id })

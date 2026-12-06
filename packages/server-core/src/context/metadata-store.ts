@@ -316,14 +316,21 @@ export class ContextMetadataStore {
       this.savePointer(state)
     })()
   }
-  recordTurn(messages: readonly Message[], inputIds: readonly string[], segment = this.get().activeSegment) {
+  recordTurn(messages: readonly Message[], inputIds: readonly string[], segment = this.get().activeSegment, rememberMainline = true) {
     if (!segment || !inputIds.includes(segment.inputMessageId)) return
     const ids = segment.branchIds ?? [], start = messages.findIndex(m => m.id === segment.inputMessageId)
     if (start < 0) return
     this.db.transaction(() => {
-      if (!ids.length && isDirectUserSource(messages[start]?.inputSource)) {
+      if (rememberMainline && !ids.length && isDirectUserSource(messages[start]?.inputSource)) {
         const current = this.pointer()
-        this.savePointer({ ...current, recentMainline: [...current.recentMainline ?? [], ...messages.slice(start).filter(m => !m.hidden && (m.role === 'user' || m.role === 'assistant' && !m.isIntermediate)).map(m => ({ sessionId: this.sessionId, messageId: m.id }))].slice(-4) })
+        const tail = messages.slice(start+1)
+        const visibleReply = (m: Message) => m.role==='assistant' && !m.hidden && !m.isIntermediate
+        const nextInput = tail.findIndex(m => m.role==='user')
+        const reply = tail.findLast(m => visibleReply(m) && m.durableOperationId===segment.runOperationId)
+          ?? tail.slice(0,nextInput<0 ? tail.length : nextInput).findLast(m => visibleReply(m) && !m.durableOperationId)
+        const refs = [messages[start]!, ...(reply ? [reply] : [])].map(m => ({sessionId:this.sessionId,messageId:m.id}))
+        const recent = new Map([...current.recentMainline ?? [],...refs].map(ref => [ref.sessionId+'/'+ref.messageId,ref]))
+        this.savePointer({ ...current,recentMainline:[...recent.values()].slice(-4) })
       }
       for (const id of ids) for (const message of messages.slice(start + 1).filter(m => ['assistant', 'tool'].includes(m.role) && !m.hidden)) {
         this.link(id, { sessionId: this.sessionId, messageId: message.id }, ids.length > 1 ? 'shared' : 'evidence')

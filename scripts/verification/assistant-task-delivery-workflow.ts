@@ -16,8 +16,6 @@ import { verificationWorkflow } from './verification-artifacts'
  * docs/verification/assistant-refactor-2026-11-18-failure-matrix.md (M10/M15).
  */
 await verificationWorkflow('assistant-task-delivery', async run => {
-  // Keep the original result acknowledgement path under regression coverage.
-  process.env.PHANERIS_ASSISTANT_COORDINATION ??= 'legacy'
   mkdirSync(resolve('.cache/verification'), { recursive: true })
   const config = join(run.directory, 'config'), root = join(config, 'alpha')
   mkdirSync(root, { recursive: true })

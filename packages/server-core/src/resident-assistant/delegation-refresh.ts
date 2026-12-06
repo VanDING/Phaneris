@@ -4,6 +4,7 @@ import type { RuntimeEvent } from '@phaneris/shared/durable-runtime'
 import type { ToolDispatchIntent, ToolOutcome } from '@phaneris/shared/durable-runtime/types'
 import { isReadOnlyBashCommand } from '@phaneris/shared/agent'
 import { parseArtifactEvent } from '@phaneris/shared/artifacts'
+import { getSessionToolRegistry } from '@phaneris/session-tools-core'
 import { readFileRevision } from '@phaneris/shared/durable-runtime/file-change-evidence'
 import type { AssistantMemoryStore } from './memory-store'
 
@@ -25,7 +26,9 @@ export async function recoveredWorkerFiles(facts: readonly RuntimeEvent[], messa
     const name = intent.toolName.replace(/^mcp__session__/, '').toLowerCase()
     if (['read','find','ls','grep','get_session_info','tool_search','report_task_result'].includes(name)) continue
     if (['artifact_create','artifact_apply','artifact_inspect','artifact_render','artifact_status','artifact_submit'].includes(name)) {
-      if (outcome.isError) return
+      // A settled local artifact failure may leave a draft. Resume in report-only mode:
+      // the worker can deliver from evidence but cannot replay the edit or publish the draft.
+      if (outcome.isError) { deliverablesOnly = true; continue }
       if (name === 'artifact_submit') {
         const result = outcome.result as {content?: Array<{text?: string}>} | null
         const snapshot = parseArtifactEvent(result?.content?.[0]?.text)
@@ -42,6 +45,11 @@ export async function recoveredWorkerFiles(facts: readonly RuntimeEvent[], messa
       if (typeof args?.command === 'string' && isReadOnlyBashCommand(args.command)) continue
       // A terminal command may already have changed the outside world. Allow
       // finishing its document from evidence, with all further effects disabled.
+      deliverablesOnly = true
+      continue
+    }
+    if (intent.toolName.startsWith('mcp__session__') && getSessionToolRegistry().get(name)?.readOnly) {
+      // Only use the settled receipt. Read-only tools can still open a dialog or invoke a paid provider.
       deliverablesOnly = true
       continue
     }

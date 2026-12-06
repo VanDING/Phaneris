@@ -118,6 +118,7 @@
   "automations.batchSelected_other": "Zaznaczono {{count}} automatyzacji",
   "automations.clearSearch": "Wyczyść wyszukiwanie",
   "automations.copyPayload": "Kopiuj payload",
+  "automations.deliveryPreview": "Zweryfikowano podgląd wiadomości dla kanału {{channel}}.",
   "automations.deliveryRetryPending": "Zaplanowano ponowienie",
   "automations.deliveryUnknown": "Dostawa wymaga weryfikacji",
   "automations.editFile": "Edytuj plik",

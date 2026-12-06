@@ -10,7 +10,7 @@ import { unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { randomBytes } from 'node:crypto'
-import AiBot, { type WsFrame } from '@wecom/aibot-node-sdk'
+import AiBot, { WsCmd, type WsFrame } from '@wecom/aibot-node-sdk'
 import type {
   AdapterCapabilities,
   ButtonPress,
@@ -28,7 +28,7 @@ import { PRODUCT_SLUG } from '@phaneris/shared/identity.generated'
 const AUTH_TIMEOUT_MS = 15_000
 const MAX_SEEN_MESSAGES = 2_000
 const MAX_SENT_CARDS = 500
-const MAX_MARKDOWN_BYTES = 20_480
+export const MAX_MARKDOWN_BYTES = 20_480
 
 const NOOP_LOGGER: MessagingLogger = {
   info: () => {},
@@ -255,13 +255,13 @@ export class WeComAdapter implements PlatformAdapter {
     this.stateHandler = handler
   }
 
-  async sendText(channelId: string, text: string, _opts?: SendOptions): Promise<SentMessage> {
+  async sendText(channelId: string, text: string, opts?: SendOptions): Promise<SentMessage> {
     const client = this.requireClient()
     const content = truncateUtf8(text, MAX_MARKDOWN_BYTES)
-    const ack = await client.sendMessage(channelId, {
-      msgtype: 'markdown',
-      markdown: { content },
-    })
+    const body = { msgtype: 'markdown' as const, markdown: { content } }
+    const ack = opts?.deliveryId
+      ? await client.reply({headers:{req_id:opts.deliveryId}}, {chatid:channelId,...body}, WsCmd.SEND_MSG)
+      : await client.sendMessage(channelId, body)
     return { platform: 'wecom', channelId, messageId: ack.headers.req_id }
   }
 
@@ -297,11 +297,13 @@ export class WeComAdapter implements PlatformAdapter {
 
   async sendTyping(_channelId: string, _opts?: SendOptions): Promise<void> {}
 
-  async sendFile(channelId: string, file: Buffer, filename: string, caption?: string): Promise<SentMessage> {
+  async sendFile(channelId: string, file: Buffer, filename: string, caption?: string, opts?: SendOptions): Promise<SentMessage> {
     const client = this.requireClient()
     if (caption) await this.sendText(channelId, caption)
     const uploaded = await client.uploadMedia(file, { type: 'file', filename })
-    const ack = await client.sendMediaMessage(channelId, 'file', uploaded.media_id)
+    const ack = opts?.deliveryId
+      ? await client.reply({headers:{req_id:opts.deliveryId}}, {chatid:channelId,msgtype:'file',file:{media_id:uploaded.media_id}}, WsCmd.SEND_MSG)
+      : await client.sendMediaMessage(channelId, 'file', uploaded.media_id)
     return { platform: 'wecom', channelId, messageId: ack.headers.req_id }
   }
 

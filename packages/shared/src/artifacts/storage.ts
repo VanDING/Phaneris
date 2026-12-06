@@ -732,6 +732,7 @@ export function registerCurrentArtifact(
   artifact.kind = kind;
   artifact.mimeType = mimeType;
   artifact.baseRevision = revision.id;
+  if (artifact.currentRevision !== revision.id) artifact.publishedAt = now;
   artifact.currentRevision = revision.id;
   artifact.provenance ??= { origin: 'imported', createdAt: artifact.createdAt };
   artifact.capabilities = capabilitiesFor(kind, sourcePath, mimeType);
@@ -939,6 +940,7 @@ export function submitArtifact(
   artifact.status = 'ready';
   artifact.lease = undefined;
   artifact.updatedAt = Date.now();
+  artifact.publishedAt = artifact.updatedAt;
   saveStore(scope.workspaceRootPath, store, artifact.sessionId);
   return resolvedArtifact(scope, artifact);
 }
@@ -1012,6 +1014,7 @@ export function acceptArtifact(
   artifact.currentRevision = revision.id;
   artifact.baseRevision = revision.id;
   artifact.acceptedAt = acceptedAt;
+  artifact.publishedAt ??= acceptedAt;
   artifact.updatedAt = acceptedAt;
   artifact.lease = undefined;
   artifact.pendingAcceptance = undefined;

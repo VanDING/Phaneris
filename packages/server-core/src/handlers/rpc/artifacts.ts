@@ -71,11 +71,11 @@ function scopeForArtifact(deps: HandlerDeps, workspaceId: string, artifactId: st
   return scopeForSession(deps, workspaceId, existing.artifact.sessionId)
 }
 
-function broadcastChanged(server: RpcServer, workspaceId: string, artifact: ArtifactDescriptor): void {
-  pushTyped(server, RPC_CHANNELS.artifacts.CHANGED, { to: 'workspace', workspaceId }, workspaceId, artifact.sessionId, artifact.id)
-}
-
 export function registerArtifactHandlers(server: RpcServer, deps: HandlerDeps): void {
+  const broadcastChanged = (server: RpcServer, workspaceId: string, artifact: ArtifactDescriptor) => {
+    deps.sessionManager.notifyAssistantMaterialChanged?.(workspaceId,artifact.sessionId)
+    pushTyped(server,RPC_CHANNELS.artifacts.CHANGED,{to:'workspace',workspaceId},workspaceId,artifact.sessionId,artifact.id)
+  }
   server.handle(RPC_CHANNELS.artifacts.LIST, async (_ctx, workspaceId: string, filter?: ArtifactListFilter) => {
     await deps.sessionManager.waitForInit()
     // Some transports preserve an omitted optional positional argument as

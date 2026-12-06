@@ -79,7 +79,13 @@ export interface WebhookAction {
   auth?: { type: 'basic'; username: string; password: string } | { type: 'bearer'; token: string }
 }
 
-export type AutomationAction = PromptAction | WebhookAction
+type MessageAction = import('@phaneris/shared/automations').MessageAction
+type ScriptAction = import('@phaneris/shared/automations').ScriptAction
+export type AutomationAction = PromptAction | WebhookAction | MessageAction | ScriptAction
+
+export function deliveryLabel(action: MessageAction): string {
+  return `WeCom · ${action.accountId} → ${action.channelId} · ${action.file?.filename ?? action.text ?? ''}`
+}
 
 // ============================================================================
 // Conditions (mirrored from packages/shared/src/automations/types.ts)
@@ -297,6 +303,7 @@ export interface ExecutionEntry {
 export type TestState = 'idle' | 'running' | 'success' | 'error'
 
 export interface TestResult {
+  preview?: string
   state: TestState
   stderr?: string
   duration?: number
@@ -379,6 +386,7 @@ interface AutomationsConfigFile {
 }
 
 type RawAction =
+  | MessageAction | ScriptAction
   | { type: 'prompt'; prompt: string; llmConnection?: string; model?: string; thinkingLevel?: ThinkingLevel }
   | { type: 'webhook'; url: string; method?: string; headers?: Record<string, string>; bodyFormat?: 'json' | 'form' | 'raw'; body?: unknown; captureResponse?: boolean; auth?: WebhookAction['auth'] }
 
@@ -402,6 +410,8 @@ function deriveAutomationName(event: string, matcher: AutomationsConfigMatcher):
   const firstAction = allActions[0]
   if (!firstAction) return getEventDisplayName(event as AutomationTrigger)
 
+  if (firstAction.type === 'message') return deliveryLabel(firstAction)
+  if (firstAction.type === 'script') return firstAction.script
   if (firstAction.type === 'webhook') {
     const label = `Webhook ${firstAction.method ?? DEFAULT_WEBHOOK_METHOD} ${firstAction.url}`
     return label.length > 40 ? label.slice(0, 40) + '...' : label
@@ -465,7 +475,7 @@ export function parseAutomationsConfig(json: unknown): AutomationListItem[] {
       if (!rawActions || !Array.isArray(rawActions) || rawActions.length === 0) continue
 
       const actions: AutomationAction[] = rawActions
-        .filter((a): a is AutomationAction => a.type === 'prompt' || a.type === 'webhook')
+        .filter((a): a is AutomationAction => a.type === 'prompt' || a.type === 'webhook' || a.type === 'message' || a.type === 'script')
       if (actions.length === 0) continue
 
       const rawTopic = (matcher as { telegramTopic?: unknown }).telegramTopic

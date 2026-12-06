@@ -137,6 +137,7 @@ export async function handleAskUser(
       }),
     ]);
 
+    if (response.supersededByTaskRevision) return successResponse('The Host retired this question because a newer definition for this same Task is queued. End this outdated turn so the Worker can read the updated requirements. This supplies no user answer or approval.')
     if (response.cancelled) {
       return successResponse(
         'The user dismissed the question without answering. Treat this as "do not block on this": '

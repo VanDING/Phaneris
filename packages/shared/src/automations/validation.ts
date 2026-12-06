@@ -109,6 +109,9 @@ function runMatcherSemanticValidations(
         });
     for (let i = 0; i < matchers.length; i++) {
       const matcher = matchers[i]!;
+      if ((matcher.missedRuns || matcher.actions.some(action => action.type === 'message')) && (event !== 'SchedulerTick' || !matcher.cron || matcher.cron.trim().split(/\s+/).length !== 5)) {
+        errors.push({file, path:`automations.${event}[${i}]`, severity:'error', message:'Managed delivery and missed-run policies require a minute-precision scheduled rule.'});
+      }
       // Warn about allow-all permission mode
       if (matcher.permissionMode === 'allow-all') {
         warnings.push({

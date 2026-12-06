@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { mkdirSync, renameSync } from 'node:fs'
 import { Database } from 'bun:sqlite'
-import { createResidentTaskHost, taskModelResponse } from './fixtures/resident-task-host'
+import { nextFixtureTool, createResidentTaskHost, taskModelResponse } from './fixtures/resident-task-host'
 import { verificationWorkflow } from './verification-artifacts'
 
 await verificationWorkflow('assistant-lifecycle-control', async run => {
@@ -11,7 +11,7 @@ await verificationWorkflow('assistant-lifecycle-control', async run => {
   const commands: Array<{ name: string; args: unknown }> = []
   const fixture = await createResidentTaskHost(run.directory, async body => {
     const context = JSON.stringify(body.messages)
-    if (context.includes('resident_assistant_role')) return taskModelResponse(body, 'ack', commands.shift())
+    if (context.includes('resident_assistant_role')) return taskModelResponse(body, 'ack', body.messages.some(m=>typeof m.content==='string' && /"currentInputId":"msg-/.test(m.content)) ? nextFixtureTool(body,commands) : undefined)
     if (context.includes('LEGACY_WORK_SENTINEL')) oldStarts++
     if (context.includes('ACTIVE_FOLLOWUP_MARKER')) await releaseFollowUp.promise
     if (context.includes('EMPTY_RESULT_MARKER')) return taskModelResponse(body, '')

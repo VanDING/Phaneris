@@ -133,7 +133,41 @@ export interface ScriptAction {
   page?: string;
 }
 
-export type AutomationAction = PromptAction | WebhookAction | ScriptAction;
+export interface MessageAction {
+  type: 'message';
+  bindingId: string;
+  platform: 'wecom';
+  accountId: string;
+  channelId: string;
+  text?: string;
+  file?: { artifactId: string; revision: string; filename: string };
+}
+
+export type AutomationAction = PromptAction | WebhookAction | ScriptAction | MessageAction;
+export type MissedSchedule = { mode: 'skip' } | { mode: 'catch_up' | 'ask'; windowMinutes: number };
+export interface OccurrenceActionReceipt {
+  type: string;
+  success?: boolean;
+  sessionId?: string;
+  error?: string;
+  skipped?: string;
+  outcome?: string;
+  deliveryId?: string;
+  platformReceipt?: string;
+  statusCode?: number;
+}
+export type AutomationDelivery = (workspaceId: string, action: MessageAction, effectId: string, reconcile: boolean, attachment?: Buffer) => Promise<OccurrenceActionReceipt>;
+export type ScheduledEffect = (rule: AutomationMatcher, due: number, index: number, effectId: string, reconcile: boolean) => Promise<OccurrenceActionReceipt>;
+export interface ScheduleOccurrences {
+  synchronize(rules: AutomationMatcher[], now: number): void;
+  tick(rules: AutomationMatcher[], now: number, execute: ScheduledEffect): Promise<void>;
+  run(rule: AutomationMatcher, due: number, execute: ScheduledEffect, now: number): Promise<OccurrenceActionReceipt[]>;
+  runAdditional(rule: AutomationMatcher, inputKey: string, execute: ScheduledEffect, now: number): Promise<OccurrenceActionReceipt[]>;
+  permitsRetry(effectId: string): boolean;
+  inspect(ruleId: string): unknown;
+  drain(): Promise<void>;
+  close(): void;
+}
 
 // ============================================================================
 // Condition Types
@@ -203,6 +237,7 @@ export interface AutomationMatcher {
   matcher?: string;
   /** Cron expression for SchedulerTick events (5-field format) */
   cron?: string;
+  missedRuns?: MissedSchedule;
   /** IANA timezone for cron evaluation (e.g., "Europe/Budapest", "America/New_York") */
   timezone?: string;
   /** Permission mode for sessions created by prompt actions. */

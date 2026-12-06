@@ -118,6 +118,7 @@
   "automations.batchSelected_other": "{{count}} automatizálás kijelölve",
   "automations.clearSearch": "Keresés törlése",
   "automations.copyPayload": "Tartalom másolása",
+  "automations.deliveryPreview": "A(z) {{channel}} csatornára szánt üzenet előnézetének ellenőrzése sikerült.",
   "automations.deliveryRetryPending": "Újrapróbálkozás ütemezve",
   "automations.deliveryUnknown": "A kézbesítés ellenőrzendő",
   "automations.editFile": "Fájl szerkesztése",

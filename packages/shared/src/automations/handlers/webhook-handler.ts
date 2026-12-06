@@ -23,6 +23,7 @@ const log = createLogger('webhook-handler');
 // ============================================================================
 
 export interface WebhookHandlerOptions {
+  permitsScheduledRetry?: (id:string) => boolean;
   /** Workspace ID */
   workspaceId: string;
   /** Workspace root path */
@@ -116,7 +117,7 @@ export class WebhookHandler implements AutomationHandler {
   constructor(options: WebhookHandlerOptions, configProvider: AutomationsConfigProvider) {
     this.options = options;
     this.configProvider = configProvider;
-    this.retryScheduler = new RetryScheduler({ workspaceRootPath: options.workspaceRootPath });
+    this.retryScheduler = new RetryScheduler({ workspaceRootPath: options.workspaceRootPath, permitsScheduledRetry:options.permitsScheduledRetry });
   }
 
   /**
@@ -144,7 +145,7 @@ export class WebhookHandler implements AutomationHandler {
     if (results.length) this.options.onWebhookResults?.(results);
   }
 
-  async executeMatches(event: AutomationEvent, payload: BaseEventPayload, matchers: AutomationMatcher[]): Promise<WebhookActionResult[]> {
+  async executeMatches(event: AutomationEvent, payload: BaseEventPayload, matchers: AutomationMatcher[], effectId?: string): Promise<WebhookActionResult[]> {
 
     // Collect webhook actions from matching matchers, threading matcher IDs for history
     const webhookTasks: WebhookTask[] = [];
@@ -190,7 +191,7 @@ export class WebhookHandler implements AutomationHandler {
       }
     }
 
-    const outcomes = await Promise.allSettled(toExecute.map(({ task }) => this.deliver(task, env)));
+    const outcomes = await Promise.allSettled(toExecute.map(({ task }) => this.deliver(task, env, effectId)));
     for (const [slot, { index, task }] of toExecute.entries()) {
       const outcome = outcomes[slot]!;
       results[index] = outcome.status === 'fulfilled' ? outcome.value : {
@@ -211,24 +212,24 @@ export class WebhookHandler implements AutomationHandler {
     return results;
   }
 
-  private async deliver(task: WebhookTask, env: Record<string, string>): Promise<WebhookActionResult> {
-    const deliveryId = randomUUID();
+  private async deliver(task: WebhookTask, env: Record<string, string>, effectId?: string): Promise<WebhookActionResult> {
+    const deliveryId = effectId ?? randomUUID();
     const action = expandWebhookAction(task.action, env);
-    const retryable = permitsWebhookRetry(action);
+    const retryable = permitsWebhookRetry(action) && (!effectId || action.method === 'GET' || action.retryPolicy === 'idempotent');
     const root = this.options.workspaceRootPath;
     const baseline = { matcherId: task.matcherId, method: action.method, url: action.url, deliveryId };
     const staged = action.retryPolicy === 'idempotent';
     // The same key survives a stop between dispatch and receipt.
-    if (staged) await this.retryScheduler.enqueue(task.matcherId, action, action.url, undefined, deliveryId);
+    if (staged) await this.retryScheduler.enqueue(task.matcherId, action, action.url, undefined, deliveryId, !!effectId);
     await appendAutomationHistoryEntry(root, createWebhookHistoryEntry({
       ...baseline, ok: false, statusCode: 0, durationMs: 0, outcome: staged ? 'retry_pending' : 'unknown',
       error: staged ? 'Delivery is pending.' : 'Delivery outcome is unknown. Check the receiver before sending again.',
     }));
 
-    const result = await executeWithRetry(action, { deliveryId, retry: { maxAttempts: retryable ? 2 : 0 } });
+    const result = await executeWithRetry(action, { deliveryId, retry: { maxAttempts: retryable && !effectId ? 2 : 0 } });
     const transient = isTransientFailure(result);
     if (retryable && transient && !staged) {
-      await this.retryScheduler.enqueue(task.matcherId, action, action.url, result.error, deliveryId);
+      await this.retryScheduler.enqueue(task.matcherId, action, action.url, result.error, deliveryId, !!effectId);
     }
     const outcome = retryable && transient ? 'retry_pending' : transient && action.method !== 'GET' ? 'unknown' : undefined;
     const error = outcome === 'unknown'
