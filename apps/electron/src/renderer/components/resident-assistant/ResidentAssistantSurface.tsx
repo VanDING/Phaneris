@@ -76,7 +76,7 @@ export function ResidentAssistantSurface() {
     onChatMatchInfoChange: undefined,
   }), [parent])
   if (!presentation || presentation.workspaceId !== parent.activeWorkspaceId) return null
-  const enterWithoutMotion = isWebUI && presentation.startup
+  const enterWithoutMotion = presentation.startup
   const rootStyle = getComputedStyle(document.documentElement)
   const topbarHeight = parseFloat(rootStyle.getPropertyValue('--topbar-height'))
   const inset = parent.isCompactMode ? 0 : PANEL_EDGE_INSET

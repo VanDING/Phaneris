@@ -56,7 +56,7 @@ import { routes, type Route, type ViewRoute } from '../../shared/routes'
 import { parsePermissionMode } from '@phaneris/shared/agent/mode-types'
 import { NAVIGATE_EVENT, type NavigateOptions } from '../lib/navigate'
 import { normalizePanelRouteForReconcile } from './navigation-reconcile'
-import { buildSemanticHistoryKey, canRunInitialRestore } from './navigation-history'
+import { buildSemanticHistoryKey, canRunInitialRestore, isDefaultAssistantRoute } from './navigation-history'
 import {
   legacySidebarToWorkbenchRoute,
   parseSurfaceUrlParams,
@@ -81,7 +81,7 @@ import {
   isPagesNavigation,
   DEFAULT_NAVIGATION_STATE,
 } from '../../shared/types'
-import { sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/atoms/sessions'
+import { loadSessionHistoryWindowAtom, sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/atoms/sessions'
 import {
   activateForegroundSessionAtom,
   addForegroundSessionAtom,
@@ -156,6 +156,7 @@ interface NavigationProviderProps {
   isReady?: boolean
   /** Whether session metadata has been initialized (required for deterministic route restoration) */
   isSessionsReady?: boolean
+  onInitialViewReady?: () => void
   /** Remote workspace ID — when set, sessions with this ID are also considered part of the workspace */
   remoteWorkspaceId?: string | null
 }
@@ -171,6 +172,7 @@ export function NavigationProvider({
   onAutoDeleteEmptySession,
   isReady = true,
   isSessionsReady: ordinarySessionsReady = true,
+  onInitialViewReady,
   remoteWorkspaceId,
 }: NavigationProviderProps) {
   const { t } = useTranslation()
@@ -1061,19 +1063,21 @@ export function NavigationProvider({
     })) return
     initialRouteRestoredRef.current = true
 
-    // Suppress pushState during initial restoration
     suppressPushRef.current = true
 
     const params = new URLSearchParams(window.location.search)
 
-    // Reconcile Primary + Workbench + sidebar from current URL.
     reconcileFromUrlParamsRef.current(params)
     lastSemanticHistoryKeyRef.current = getSemanticHistoryKey()
 
-    // If nothing was in the URL, navigate to default.
-    if (!pendingNavigationRef.current && (!params.get('route') || params.get('route') === 'allSessions') && !params.get('panels')) {
+    const opensAssistant = !pendingNavigationRef.current && isDefaultAssistantRoute(params)
+    if (opensAssistant) {
       navigate(routes.view.allSessions(resident.sessionId), { startup: true })
     }
+    if (opensAssistant && resident.sessionId && onInitialViewReady) {
+      // ChatPage shares this read. Its retry UI must also be reachable on failure.
+      void store.set(loadSessionHistoryWindowAtom, resident.sessionId).then(onInitialViewReady, onInitialViewReady)
+    } else onInitialViewReady?.()
 
     // Initialize history with seq=0 (replaceState so we don't create an extra entry)
     history.replaceState({ seq: 0 }, '', window.location.href)
@@ -1084,7 +1088,7 @@ export function NavigationProvider({
       suppressPushRef.current = false
       lastSemanticHistoryKeyRef.current = getSemanticHistoryKey()
     })
-  }, [isReady, isSessionsReady, workspaceId, workspaceSlug, navigate, store, getSemanticHistoryKey, resident.sessionId])
+  }, [isReady, isSessionsReady, workspaceId, workspaceSlug, navigate, store, getSemanticHistoryKey, resident.sessionId, onInitialViewReady])
 
   // =========================================================================
   // PENDING NAVIGATION

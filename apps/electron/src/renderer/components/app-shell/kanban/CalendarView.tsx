@@ -30,7 +30,7 @@
  */
 
 import * as React from 'react'
-import { CalendarOff, Plus, Search } from '@phaneris/ui/icons'
+import { CalendarOff, Search } from '@phaneris/ui/icons'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@phaneris/ui/ui/toast'
@@ -62,7 +62,7 @@ import { useCalendarEntries } from '@/hooks/useCalendarEntries'
 import { useWorkItems } from '@/hooks/useWorkItems'
 import { useWorkItemViewState } from '@/hooks/useWorkItemViewState'
 import { projectsAtom } from '@/atoms/projects'
-import { Button } from '@/components/ui/button'
+import { PlanningCreateButton } from './PlanningCreateButton'
 import type { CalendarEntry } from '@phaneris/shared/protocol'
 import { KanbanProjectFilter, type KanbanProjectFilterOption } from './KanbanProjectFilter'
 import { SettingsSegmentedControl } from '@/components/settings/SettingsSegmentedControl'
@@ -619,15 +619,11 @@ export function CalendarView() {
               }))}
             />
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
+          <PlanningCreateButton
+            label={t('schedule.newEntry')}
+            labelClassName="@max-[940px]/panel:hidden"
             onClick={() => openCreate({ date: planDayKeyFromDate(new Date()) })}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span className="@max-[940px]/panel:hidden">{t('schedule.newEntry')}</span>
-          </Button>
+          />
           {/* Surface-injected close + fullscreen controls. */}
           {trailingAction}
         </div>

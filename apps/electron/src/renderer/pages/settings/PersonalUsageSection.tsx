@@ -1,9 +1,9 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, RefreshCw } from '@phaneris/ui/icons'
-import { PreviewHeaderIconButton } from '@phaneris/ui'
+import { Button, PreviewHeaderIconButton } from '@phaneris/ui'
 import type { PersonalUsagePeriod, PersonalUsageReport, PersonalUsageTotals } from '@phaneris/shared/protocol'
-import { SettingsCard, SettingsSection } from '@/components/settings'
+import { SettingsCard, SettingsSection, SettingsSegmentedControl } from '@/components/settings'
 
 type Period = 'recent' | 'all'
 type Metric = 'tokens' | 'requests' | 'cost'
@@ -14,27 +14,6 @@ const REPORT_REFRESH_AGE = 30 * 60_000
 const dates = (start: string, end: string) => {
   const first = Date.parse(start), last = Date.parse(end)
   return Array.from({ length: Math.max(1, Math.round((last - first) / DAY) + 1) }, (_, i) => new Date(first + i * DAY).toISOString().slice(0, 10))
-}
-
-function Choice<T extends string>({ label, value, options, onChange }: {
-  label: string
-  value: T
-  options: ReadonlyArray<readonly [T, string]>
-  onChange: (next: T) => void
-}) {
-  const id = useId()
-  return (
-    <fieldset aria-label={label} className="flex min-w-0 gap-0.5 rounded-shape-md bg-muted p-0.5">
-      {options.map(([key, text]) => (
-        <label key={key} className="relative cursor-pointer">
-          <input name={id} type="radio" checked={value === key} onChange={() => onChange(key)} className="craft-control peer sr-only" />
-          <span className="inline-flex craft-segment items-center whitespace-nowrap rounded-shape-sm px-2 text-label text-text-secondary peer-checked:bg-background peer-checked:text-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-accent">
-            {text}
-          </span>
-        </label>
-      ))}
-    </fieldset>
-  )
 }
 
 function Trend({ report, start, end, period, locale, metric, setMetric }: {
@@ -96,8 +75,8 @@ function Trend({ report, start, end, period, locale, metric, setMetric }: {
     <section className="space-y-2 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-body font-semibold">{title}</h3>
-        <Choice label={title} value={metric} onChange={setMetric} options={[
-          ['tokens', 'Token'], ['requests', t('settings.usage.requests')], ['cost', t('run.metric.cost')],
+        <SettingsSegmentedControl<Metric> size="sm" aria-label={title} value={metric} onValueChange={setMetric} options={[
+          { value: 'tokens', label: 'Token' }, { value: 'requests', label: t('settings.usage.requests') }, { value: 'cost', label: t('run.metric.cost') },
         ]} />
       </div>
       <div ref={plot}>
@@ -419,12 +398,12 @@ export default function PersonalUsageSection() {
   const fmt = new Intl.NumberFormat(locale)
   const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
   const currency = new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' })
-  const options = [['recent', t('settings.usage.recent')], ['all', t('settings.usage.all')]] as const
 
   return (
     <SettingsSection title={t('settings.usage.title')} description={description}
       action={report && <div className="flex items-center gap-2">
-        <Choice label={t('settings.usage.range')} value={period} options={options} onChange={setPeriod} />
+        <SettingsSegmentedControl<Period> size="sm" aria-label={t('settings.usage.range')} value={period} onValueChange={setPeriod}
+          options={[{ value: 'recent', label: t('settings.usage.recent') }, { value: 'all', label: t('settings.usage.all') }]} />
         <PreviewHeaderIconButton tooltip={t('common.refresh')} aria-label={t('common.refresh')}
           disabled={state === 'loading'} onClick={() => { setState('loading'); reload(n => n + 1) }}>
           <RefreshCw className="size-4" />
@@ -435,7 +414,7 @@ export default function PersonalUsageSection() {
         <p role="status" className="text-body text-text-secondary">
           {state === 'unsupported' ? t('settings.usage.unsupported') : state === 'error' ? t('settings.usage.error') : t('settings.usage.loading')}
         </p>
-        {state === 'error' && <button type="button" className="craft-control px-2 text-label" onClick={() => { setState('loading'); reload(n => n + 1) }}>{t('common.retry')}</button>}
+        {state === 'error' && <Button variant="outline" size="sm" onClick={() => { setState('loading'); reload(n => n + 1) }}>{t('common.retry')}</Button>}
       </SettingsCard> : data && report && start && <>
         <SettingsCard divided={false} className="px-4">
           {data.sessions > 0 ? <>

@@ -5,6 +5,9 @@
  */
 
 export const settingsUI = {
+  selectColumn: 'min-w-0 w-60 max-w-full shrink-0 @min-[449px]/panel:max-w-[55%]',
+  selectTrigger: 'h-control-md py-0',
+
   /** Label style for setting titles */
   label: 'text-body font-medium text-text-primary',
 

@@ -228,6 +228,15 @@ try {
   })
   for (const variant of [{ mode: 'light', lang: 'en', width: 1040 }, { mode: 'dark', lang: 'en', width: 1040 }, { mode: 'light', lang: 'zh-Hans', width: 480 }]) await check(`${variant.mode} ${variant.lang} ${variant.width}px visual artifact and layout`, async () => {
     await page.setViewportSize({ width: variant.width, height: 1000 }); await load(`mode=${variant.mode}&lang=${variant.lang}`)
+    // One short list and one searchable list, both in the same conversation card.
+    const faces = await page.locator('#context-policy-select, #compaction-threshold-select').evaluateAll(nodes =>
+      nodes.map(node => {
+        const style = getComputedStyle(node), icon = node.querySelector('svg')!
+        return [style.width, style.height, style.border, style.borderRadius, style.boxShadow, style.padding,
+          style.backgroundColor, style.fontSize, getComputedStyle(icon).width]
+      }))
+    assert.equal(faces.length, 2)
+    assert.deepEqual(faces[0], faces[1], 'Enabling search preserves the settings control appearance')
     await page.screenshot({ path: resolve(output, `${variant.mode}-${variant.lang}-${variant.width}-top.png`) })
     await toggle('images').click(); await advanced('images').scrollIntoViewIfNeeded()
     await page.screenshot({ path: resolve(output, `${variant.mode}-${variant.lang}-${variant.width}-images.png`) })

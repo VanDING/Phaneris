@@ -157,7 +157,7 @@ function FilePreview(props: FilePreviewContentProps) {
         <ExternalLink className="size-3" />{t('filePreview.openExternal')}
       </button>}
     </div>}
-    <div className="min-h-0 flex-1 overflow-hidden">{content}</div>
+    <div className="min-h-0 flex-1 overflow-hidden select-text">{content}</div>
   </div>
 }
 

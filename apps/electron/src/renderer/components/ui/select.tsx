@@ -14,24 +14,19 @@ const SelectGroup = SelectPrimitive.Group
 
 const SelectValue = SelectPrimitive.Value
 
-function SelectTrigger({
-  className,
-  children,
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.Trigger>) {
-  return (
-    <SelectPrimitive.Trigger
-      data-slot="select-trigger"
-      className={cn(
-        "craft-control craft-field-input flex h-control-lg w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border not-focus-visible:shadow-xs px-3 py-2 text-body placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 select-none data-popup-open:ring-1 data-popup-open:ring-foreground/30",
-        className
-      )}
-      {...props}
-    >
-      {children}
-      <SelectPrimitive.Icon render={<ChevronDown className="size-4 opacity-50" />} />
-    </SelectPrimitive.Trigger>
-  )
+/** Shared face for a select and a searchable combobox. Each primitive owns its keyboard behavior. */
+export function SelectTriggerButton({ className, children, ...props }: React.ComponentPropsWithRef<'button'>) {
+  return <button type="button" data-slot="select-trigger" {...props} className={cn(
+    "craft-control craft-field-input flex h-control-lg w-full items-center justify-between gap-2 whitespace-nowrap rounded-md border not-focus-visible:shadow-xs px-3 py-2 text-body placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 select-none data-popup-open:ring-1 data-popup-open:ring-foreground/30",
+    className,
+  )}>
+    {children}
+    <ChevronDown aria-hidden="true" className="size-4 shrink-0 opacity-50" />
+  </button>
+}
+
+function SelectTrigger(props: React.ComponentProps<typeof SelectPrimitive.Trigger>) {
+  return <SelectPrimitive.Trigger render={<SelectTriggerButton />} {...props} />
 }
 
 function SelectScrollUpButton({
@@ -113,6 +108,8 @@ function SelectLabel({
   )
 }
 
+export const selectItemClassName = "craft-menu-item relative flex w-full cursor-default select-none items-center rounded-sm py-[var(--theme-menu-item-padding-y)] pl-2 pr-8 text-body outline-none data-highlighted:bg-foreground/5 data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
+
 function SelectItem({
   className,
   children,
@@ -121,10 +118,7 @@ function SelectItem({
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
-      className={cn(
-        "craft-menu-item relative flex w-full cursor-default select-none items-center rounded-sm py-[var(--theme-menu-item-padding-y)] pl-2 pr-8 text-body outline-none data-highlighted:bg-foreground/5 data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
-        className
-      )}
+      className={cn(selectItemClassName, className)}
       {...props}
     >
       <span className="absolute right-2 flex size-3.5 items-center justify-center">

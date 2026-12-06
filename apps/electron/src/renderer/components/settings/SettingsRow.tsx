@@ -13,7 +13,7 @@ export interface SettingsRowProps {
   /** Row label (can be string or JSX for custom rendering) */
   label: React.ReactNode
   /** Optional description below label */
-  description?: string
+  description?: React.ReactNode
   /** Content on the right side */
   children?: React.ReactNode
   /** Click handler for the entire row */
@@ -56,9 +56,7 @@ export function SettingsRow({
       data-layout="settings-row"
       className={cn(
         'craft-settings-row craft-focus craft-row-focus w-full flex flex-wrap items-center justify-between text-left',
-        inCard
-          ? 'px-4 py-[var(--theme-settings-row-padding-y)]'
-          : 'py-[var(--theme-row-padding-y)]',
+        inCard ? 'craft-settings-padding' : 'craft-settings-plain',
         isRowButton && 'hover:bg-muted/70 motion-interactive transition-colors cursor-pointer',
         className
       )}

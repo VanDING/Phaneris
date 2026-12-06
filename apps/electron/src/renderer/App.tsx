@@ -34,6 +34,7 @@ import { useDraftPersistence } from '@/hooks/use-draft-persistence'
 import { flushInputDrafts } from '@/lib/input-draft-flush'
 import { useUpdateChecker } from '@/hooks/useUpdateChecker'
 import { NavigationProvider } from '@/context/NavigationContext'
+import { isDefaultAssistantRoute } from '@/context/navigation-history'
 import { navigate, routes } from './lib/navigate'
 import { useRestorePendingInputRequests } from './hooks/useRestorePendingInputRequests'
 import { attachmentFromContentRef, toDraftRef } from './lib/drafts'
@@ -463,6 +464,8 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
   // Splash screen state - tracks when app is fully ready (all data loaded)
   const [sessionsLoaded, setSessionsLoaded] = useState(false)
+  const [initialViewReady, setInitialViewReady] = useState(() => !!initialSessionId || !isDefaultAssistantRoute(new URLSearchParams(location.search)))
+  const markInitialViewReady = useCallback(() => setInitialViewReady(true), [])
   const [sessionLoadError, setSessionLoadError] = useState<string | null>(null)
 
   // Notifications enabled state (from app settings)
@@ -488,8 +491,9 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
   // Reveal only after final theme geometry and its fonts have settled. The
   // startup cache can differ from config.json or the workspace's theme.
+  const workspaceReady = sessionsLoaded && (initialViewReady || !windowWorkspaceId || !!sessionLoadError)
   const isFullyReady = themeStartupReady && themeFontsReady && workspaceDraftRestore !== 'loading'
-    && (workspaceDraftRestore === 'failed' || (appState !== 'loading' && (appState !== 'ready' || sessionsLoaded)))
+    && (workspaceDraftRestore === 'failed' || (appState !== 'loading' && (appState !== 'ready' || workspaceReady)))
 
   // Readiness belongs to the UI, not the first paint or a simulated startup timer.
   useEffect(() => {
@@ -650,6 +654,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
       if (shouldTreatSessionLoadFailureAsTransportFallback(transportState)) {
         console.error('[App] Treating session load failure as transport fallback:', transportState)
+        markInitialViewReady()
         setSessionsLoaded(true)
         setSessionLoadError(null)
         return
@@ -658,7 +663,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
       setSessionLoadError(formatSessionLoadFailure(err))
       setSessionsLoaded(true)
     }
-  }, [initializeSessions, initialSessionId, windowWorkspaceId])
+  }, [initializeSessions, initialSessionId, windowWorkspaceId, markInitialViewReady])
 
   const refreshSessionListMetadataFromServer = useCallback(async (options: SessionListRefreshOptions = {}): Promise<Map<string, SessionMeta> | null> => {
     const {
@@ -2298,6 +2303,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
           onAutoDeleteEmptySession={handleAutoDeleteEmptySession}
           isReady={appState === 'ready'}
           isSessionsReady={sessionsLoaded}
+          onInitialViewReady={markInitialViewReady}
           remoteWorkspaceId={windowRemoteWorkspaceId}
         >
           {/* Handle window close requests (X button, Cmd+W) - close modal first if open */}

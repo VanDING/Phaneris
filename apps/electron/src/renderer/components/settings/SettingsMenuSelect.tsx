@@ -7,10 +7,10 @@
 
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
-import { Check, ChevronDown, Search } from '@phaneris/ui/icons'
+import { Check, Search } from '@phaneris/ui/icons'
 import { cn } from '@/lib/utils'
 import { Combobox } from '@base-ui/react/combobox'
-import { Select, SelectTrigger, SelectContent, SelectItem } from '@/components/ui/select'
+import { Select, SelectTrigger, SelectTriggerButton, SelectContent, SelectItem, selectItemClassName } from '@/components/ui/select'
 import { usePortalLayer } from '@phaneris/ui/context'
 import { settingsUI } from './SettingsUIConstants'
 
@@ -52,7 +52,6 @@ export interface SettingsMenuSelectProps {
 /**
  * SettingsMenuSelect - Menu-style dropdown with descriptions
  *
- * Trigger styled like the model selector in FreeFormInput.
  * Includes search filter when options exceed 8 or searchable prop is true.
  */
 export function SettingsMenuSelect({
@@ -94,10 +93,7 @@ export function SettingsMenuSelect({
   }, [options, searchQuery])
 
   const layer = usePortalLayer('dropdown')
-  const triggerClass = cn(
-    'craft-control inline-flex h-8 w-fit max-w-full items-center gap-1 rounded-lg bg-input px-3 text-body shadow-minimal',
-    'hover:bg-input/80 disabled:cursor-not-allowed disabled:opacity-50', className,
-  )
+  const triggerClass = cn(settingsUI.selectTrigger, 'w-fit max-w-full', className)
   const handleOpenChange = (open: boolean) => {
     setIsOpen(open)
     if (!open) {
@@ -138,7 +134,7 @@ export function SettingsMenuSelect({
       onValueChange={option => { if (option) onValueChange(option.value) }}
       onItemHighlighted={option => onHover?.(option?.value ?? null)}
     >
-      <Combobox.Trigger {...triggerProps}>{label}<ChevronDown className="size-3.5 shrink-0 opacity-50" /></Combobox.Trigger>
+      <Combobox.Trigger render={<SelectTriggerButton />} {...triggerProps}>{label}</Combobox.Trigger>
       <Combobox.Portal>
         <Combobox.Positioner align="end" sideOffset={4} collisionPadding={8} style={{ zIndex: layer }}>
           <Combobox.Popup initialFocus={searchInputRef} style={{ width: menuWidth, maxWidth: 'var(--available-width)' }}
@@ -151,8 +147,9 @@ export function SettingsMenuSelect({
             <Combobox.Empty className="p-2 text-meta text-text-secondary empty:hidden">{t('chat.noResults')}</Combobox.Empty>
             <Combobox.List aria-label={ariaLabel ?? effectiveSearchPlaceholder} className="max-h-[min(16rem,var(--available-height))] overflow-auto">
               {(option: SettingsMenuSelectOption) => (
-                <Combobox.Item key={option.value} value={option} className="craft-menu-item flex w-full items-center rounded-md px-2.5 py-[var(--theme-menu-item-padding-y)] data-highlighted:bg-foreground/5">
-                  {optionText(option)}<Combobox.ItemIndicator><Check className="ml-3 size-4" /></Combobox.ItemIndicator>
+                <Combobox.Item key={option.value} value={option} className={selectItemClassName}>
+                  <Combobox.ItemIndicator className="absolute right-2 flex size-3.5 items-center justify-center"><Check className="size-4" /></Combobox.ItemIndicator>
+                  {optionText(option)}
                 </Combobox.Item>
               )}
             </Combobox.List>
@@ -233,8 +230,9 @@ export function SettingsMenuSelectRow({
           <p id={controlId + '-description'} className={cn(settingsUI.description, settingsUI.labelDescriptionGap)}>{description}</p>
         )}
       </div>
-      <div data-layout="settings-control" className="ml-4 shrink-0">
+      <div data-layout="settings-control" className={settingsUI.selectColumn}>
         <SettingsMenuSelect
+          className="w-full"
           id={controlId}
           ariaLabel={ariaLabel}
           describedBy={[describedBy, description && controlId + '-description'].filter(Boolean).join(' ') || undefined}

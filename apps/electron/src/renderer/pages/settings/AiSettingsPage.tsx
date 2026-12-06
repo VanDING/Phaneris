@@ -885,12 +885,11 @@ export default function AiSettingsPage() {
                   )}
                 </SettingsCard>
                 <div className="pt-0">
-                  <button
+                  <Button variant="outline" size="sm"
                     onClick={() => openApiSetup()}
-                    className="craft-control inline-flex items-center h-8 px-3 text-body rounded-lg bg-background shadow-minimal hover:bg-foreground/[0.02] transition-colors"
                   >
                     {t("settings.ai.addConnection")}
-                  </button>
+                  </Button>
                 </div>
               </SettingsSection></div>
 

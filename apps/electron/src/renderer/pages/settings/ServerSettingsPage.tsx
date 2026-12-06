@@ -241,10 +241,10 @@ export default function ServerSettingsPage() {
 
                 <SettingsRow label={t("settings.server.certificate")}>
                   <div className="flex items-center gap-2">
-                    <span className="text-meta text-text-secondary truncate max-w-[200px]">
+                    <span className="select-text text-meta text-text-secondary truncate max-w-[200px]">
                       {form.tlsCertPath || 'Not configured'}
                     </span>
-                    <Button variant="outline" size="sm" className="h-6 text-meta px-2 shrink-0" onClick={handleBrowseCert}>
+                    <Button variant="outline" size="sm" className="shrink-0" onClick={handleBrowseCert}>
                       Browse
                     </Button>
                   </div>
@@ -252,10 +252,10 @@ export default function ServerSettingsPage() {
 
                 <SettingsRow label={t("settings.server.privateKey")}>
                   <div className="flex items-center gap-2">
-                    <span className="text-meta text-text-secondary truncate max-w-[200px]">
+                    <span className="select-text text-meta text-text-secondary truncate max-w-[200px]">
                       {form.tlsKeyPath || 'Not configured'}
                     </span>
-                    <Button variant="outline" size="sm" className="h-6 text-meta px-2 shrink-0" onClick={handleBrowseKey}>
+                    <Button variant="outline" size="sm" className="shrink-0" onClick={handleBrowseKey}>
                       Browse
                     </Button>
                   </div>

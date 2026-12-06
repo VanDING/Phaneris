@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup, SelectLabel } from '@/components/ui/select'
 import { Field, FieldHeader, FieldError, useField } from '@/components/ui/field'
 import { cn } from '@/lib/utils'
+import { settingsUI } from './SettingsUIConstants'
 export interface SettingsSelectOption { value: string; label: string; disabled?: boolean; group?: string }
 export interface SettingsSelectProps extends React.AriaAttributes {
   id?: string
@@ -36,9 +37,9 @@ function SettingsSelectField({ label, description, value, onValueChange, options
   const { t } = useTranslation()
   return <Field invalid={error ? true : undefined} data-layout={inline ? 'settings-row' : undefined} className={cn(inline ? 'craft-settings-row flex items-center justify-between' : 'craft-field', inCard ? 'craft-settings-padding' : inline && 'craft-settings-plain', className)}>
     <div className="craft-field-header min-w-0 flex-1"><FieldHeader {...field} label={label} description={description} /><FieldError id={field.errorId}>{error}</FieldError></div>
-    <div data-layout={inline ? 'settings-control' : undefined} className={cn('min-w-0', inline && 'w-[180px] max-w-full shrink-0')}>
+    <div data-layout={inline ? 'settings-control' : undefined} className={cn('min-w-0', inline && settingsUI.selectColumn)}>
       <Select items={options} value={value || null} onValueChange={onValueChange} disabled={disabled || loading}>
-        <SelectTrigger {...aria} {...field.controlProps} aria-busy={loading || undefined} className="w-full">
+        <SelectTrigger {...aria} {...field.controlProps} aria-busy={loading || undefined} className={settingsUI.selectTrigger}>
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent><Options options={options} />{options.length === 0 && <p role="status" className="px-3 py-2 text-body text-text-secondary">{t('chat.noResults')}</p>}</SelectContent>

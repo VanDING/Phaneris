@@ -379,33 +379,31 @@ function WorkspaceSettings() {
                   label={t("common.name")}
                   description={wsName || t("settings.workspace.untitled")}
                   action={
-                    <button
-                      type="button"
+                    <Button variant="outline" size="sm"
                       onClick={() => {
                         setWsNameEditing(wsName)
                         setRenameDialogOpen(true)
                       }}
-                      className="craft-control inline-flex items-center h-8 px-3 text-body rounded-lg bg-background shadow-minimal hover:bg-foreground/[0.02] transition-colors"
                     >
                       {t("common.edit")}
-                    </button>
+                    </Button>
                   }
                 />
                 <SettingsRow
                   label={t("settings.workspace.icon")}
                   action={
-                    <label className="cursor-pointer">
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/svg+xml,image/webp,image/gif"
-                        onChange={handleIconUpload}
-                        className="sr-only"
-                        disabled={isUploadingIcon}
-                      />
-                      <span className="inline-flex items-center h-8 px-3 text-body rounded-lg bg-background shadow-minimal hover:bg-foreground/[0.02] transition-colors">
+                    <Button asChild variant="outline" size="sm" className={cn('cursor-pointer focus-within:outline-2 focus-within:outline-ring', isUploadingIcon && 'opacity-50')}>
+                      <label>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/svg+xml,image/webp,image/gif"
+                          onChange={handleIconUpload}
+                          className="sr-only"
+                          disabled={isUploadingIcon}
+                        />
                         {isUploadingIcon ? t("common.uploading") : t("common.change")}
-                      </span>
-                    </label>
+                      </label>
+                    </Button>
                   }
                 >
                   <div
@@ -544,27 +542,23 @@ function WorkspaceSettings() {
               <SettingsCard>
                 <SettingsRow
                   label={t("settings.workspace.defaultWorkingDir")}
-                  description={workingDirectory || t("settings.workspace.defaultWorkingDirDesc")}
+                  description={workingDirectory ? <span className="select-text">{workingDirectory}</span> : t("settings.workspace.defaultWorkingDirDesc")}
                   action={
                     <div className="flex items-center gap-2">
                       {workingDirectory && (
-                        <button
-                          type="button"
+                        <Button variant="outline" size="sm"
                           onClick={handleClearWorkingDirectory}
                           disabled={pendingSettings.has('workingDirectory')}
-                          className="craft-control inline-flex items-center h-8 px-3 text-body rounded-lg bg-background shadow-minimal hover:bg-foreground/[0.02] transition-colors text-text-secondary hover:text-foreground"
                         >
                           {t("common.clear")}
-                        </button>
+                        </Button>
                       )}
-                      <button
-                        type="button"
+                      <Button variant="outline" size="sm"
                         onClick={handleChangeWorkingDirectory}
                         disabled={pendingSettings.has('workingDirectory')}
-                        className="craft-control inline-flex items-center h-8 px-3 text-body rounded-lg bg-background shadow-minimal hover:bg-foreground/[0.02] transition-colors"
                       >
                         {t("common.change")}
-                      </button>
+                      </Button>
                     </div>
                   }
                 />

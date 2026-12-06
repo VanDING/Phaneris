@@ -866,9 +866,10 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       return
     }
     const anchor = viewport?.querySelector<HTMLElement>('[data-transcript-turn]')
-    if (!onLoadEarlier || loadingEarlier || !viewport || !anchor?.dataset.transcriptTurn) return
-    earlierPosition.current = { sessionId: session?.id, turn: anchor.dataset.transcriptTurn,
-      offset: anchor.getBoundingClientRect().top - viewport.getBoundingClientRect().top }
+    if (!onLoadEarlier || loadingEarlier || !viewport) return
+    earlierPosition.current = anchor?.dataset.transcriptTurn
+      ? { sessionId: session?.id, turn: anchor.dataset.transcriptTurn, offset: anchor.getBoundingClientRect().top - viewport.getBoundingClientRect().top }
+      : null
     setLoadingEarlier(true)
     void onLoadEarlier().finally(() => setLoadingEarlier(false))
   }, [onLoadEarlier, loadingEarlier, session?.id, startIndex, windowForSession?.end])
@@ -1274,7 +1275,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // At render time, prevSessionIdForScrollRef still has the OLD session ID, so we can detect the switch
   const isSessionSwitchForScroll = prevSessionIdForScrollRef.current !== null && prevSessionIdForScrollRef.current !== session?.id
   const skipScrollToBottom = isSessionSwitchForScroll && isSearchActive
-  const hasUnrenderedLoadedMessages = !messagesLoading
+  const hasUnrenderedLoadedMessages = !messagesLoading && !onLoadEarlier
     && turns.length === 0
     && ((session?.messages?.length ?? 0) > 0 || (session?.messageCount ?? 0) > 0)
 

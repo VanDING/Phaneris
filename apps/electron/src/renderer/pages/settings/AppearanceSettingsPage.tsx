@@ -26,7 +26,6 @@ import {
   SettingsCard,
   SettingsRow,
   SettingsSegmentedControl,
-  SettingsMenuSelect,
   SettingsMenuSelectRow,
   SettingsToggle,
 } from '@/components/settings'
@@ -299,23 +298,22 @@ export default function AppearanceSettingsPage() {
                       ]}
                     />
                   </SettingsRow>
-                  <SettingsRow label={t("settings.appearance.language")}>
-                    <SettingsMenuSelect
-                      value={(i18n.resolvedLanguage ?? i18n.language) as LanguageCode}
-                      onValueChange={(value) => {
-                        console.info('[i18n] Appearance dropdown change', {
-                          from: i18n.resolvedLanguage ?? null,
-                          to: value,
-                        })
-                        void changeAppLanguage(value)
-                        window.electronAPI?.changeLanguage?.(value)
-                      }}
-                      options={Object.entries(LANGUAGES).map(([code, config]) => ({
-                        value: code,
-                        label: config.nativeName,
-                      }))}
-                    />
-                  </SettingsRow>
+                  <SettingsMenuSelectRow
+                    label={t("settings.appearance.language")}
+                    value={(i18n.resolvedLanguage ?? i18n.language) as LanguageCode}
+                    onValueChange={(value) => {
+                      console.info('[i18n] Appearance dropdown change', {
+                        from: i18n.resolvedLanguage ?? null,
+                        to: value,
+                      })
+                      void changeAppLanguage(value)
+                      window.electronAPI?.changeLanguage?.(value)
+                    }}
+                    options={Object.entries(LANGUAGES).map(([code, config]) => ({
+                      value: code,
+                      label: config.nativeName,
+                    }))}
+                  />
                 </SettingsCard>
                 {themeLoadError && (
                   <p className="mt-2 text-meta text-info-text">
@@ -396,18 +394,15 @@ export default function AppearanceSettingsPage() {
                     checked={showBackgroundFinishedChip}
                     onCheckedChange={setShowBackgroundFinishedChip}
                   />
-                  <SettingsRow
+                  <SettingsMenuSelectRow
                     label={t("settings.appearance.projectColorTreatment")}
-                  >
-                    <SettingsMenuSelect
-                      value={projectColorTreatment}
-                      onValueChange={handleProjectColorTreatmentChange}
-                      options={[
-                        { value: 'stripe', label: t("settings.appearance.projectColorStripe") },
-                        { value: 'stripe-tint', label: t("settings.appearance.projectColorStripeTint") },
-                      ]}
-                    />
-                  </SettingsRow>
+                    value={projectColorTreatment}
+                    onValueChange={handleProjectColorTreatmentChange}
+                    options={[
+                      { value: 'stripe', label: t("settings.appearance.projectColorStripe") },
+                      { value: 'stripe-tint', label: t("settings.appearance.projectColorStripeTint") },
+                    ]}
+                  />
                 </SettingsCard>
               </SettingsSection>
 

@@ -24,6 +24,14 @@ await verificationWorkflow('local-startup-native', async run => {
       createdAt: 1, lastUsedAt: index + 1, sessionStatus: 'done', permissionMode: 'ask', messages: [],
       tokenUsage: { inputTokens: 100, outputTokens: 10, totalTokens: 110, contextTokens: 100, costUsd: 0.01 } })
   }
+  const residentId = 'cold-resident'
+  const residentDir = join(workspace, 'sessions', residentId)
+  mkdirSync(residentDir, { recursive: true })
+  writeSessionJsonl(join(residentDir, 'session.jsonl'), { id: residentId, workspaceRootPath: workspace, name: 'Assistant',
+    sessionKind: 'resident_assistant', hidden: true, createdAt: 1, lastUsedAt: 1000, permissionMode: 'ask',
+    messages: Array.from({ length: 80 }, (_, i) => ({
+      id: `turn-${i}`, type: i % 2 ? 'assistant' : 'user', content: `Resident startup message ${i}`, timestamp: i + 1,
+    })), tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0 } })
   const executablePath = process.env.PHANERIS_VERIFY_ELECTRON_EXECUTABLE
   const appRoot = executablePath ? join(dirname(executablePath), 'resources/app') : join(root, 'apps/electron')
   const files = ['dist/main.cjs', 'dist/bootstrap-preload.cjs', 'dist/renderer/index.html',

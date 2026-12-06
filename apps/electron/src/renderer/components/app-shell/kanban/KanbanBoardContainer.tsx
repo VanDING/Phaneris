@@ -1,5 +1,6 @@
 import * as React from 'react'
-import { Plus, Search } from '@phaneris/ui/icons'
+import { Search } from '@phaneris/ui/icons'
+import { PlanningCreateButton } from './PlanningCreateButton'
 import { toast } from '@phaneris/ui/ui/toast'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
@@ -564,8 +565,8 @@ export function KanbanBoardContainer() {
           )}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          <button
-            type="button"
+          <PlanningCreateButton
+            label={t('kanban.newTask')}
             onClick={() => setEditorTarget({
               mode: 'create',
               // Seed the project from the active filter, so a card created under a
@@ -573,10 +574,7 @@ export function KanbanBoardContainer() {
               initialProjectId: projectFilter.length === 1 ? projectFilter[0] : undefined,
             })}
             disabled={!activeWorkspaceId}
-            className="craft-control inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-raised px-2.5 text-label font-semibold text-foreground transition-colors hover:bg-foreground/[0.04] disabled:opacity-50"
-          >
-            <Plus className="h-3.5 w-3.5" /> {t('kanban.newTask')}
-          </button>
+          />
           {/* Surface-injected close + fullscreen controls. */}
           {trailingAction}
         </div>

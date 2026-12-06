@@ -24,6 +24,28 @@
 @source "../../../../packages/ui/src/components/**/*.{ts,tsx,jsx}";
 @source "../../../../packages/ui/src/lib/**/*.{ts,tsx,jsx}";
 
+/* Desktop chrome behaves like native controls. Documents and editable surfaces
+   opt back into Chromium's normal selection, including inside portal windows. */
+@layer base {
+  html[data-client-platform="electron"] body {
+    user-select: none;
+    cursor: default;
+  }
+
+  html[data-client-platform="electron"] :where(
+    input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="password"], [type="tel"], [type="number"]),
+    textarea, [contenteditable]:not([contenteditable="false"]), pre, code, .markdown-content, .craft-text-code,
+    .react-pdf__Page__textContent, .w-json-view-container, diffs-container, [data-transcript-turn], [role="alert"], .select-text, .select-all
+  ) {
+    user-select: text;
+    cursor: auto;
+  }
+
+  html[data-client-platform="electron"] :where(button, [role="button"], [role="option"], [role="menuitem"]) {
+    user-select: none;
+  }
+}
+
 /* CSS Custom Highlight API styles are injected at runtime via ChatDisplay.tsx
    to avoid LightningCSS warnings (::highlight is not yet recognized by the optimizer) */
 

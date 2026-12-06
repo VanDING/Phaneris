@@ -120,6 +120,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
   const loadedSessions = useAtomValue(loadedSessionsAtom)
   const messagesLoaded = loadedSessions.has(sessionId)
   const historyWindow = useAtomValue(sessionHistoryWindowsAtom).get(sessionId)
+  const transcriptLoaded = messagesLoaded || !!historyWindow
   const chatFocusRequest = useAtomValue(chatFocusRequestAtom)
 
   // Check if session exists in metadata (for loading state detection)
@@ -133,12 +134,12 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
   }, [resident, activeWorkspaceId, setPermissionMode])
   const { focusZone } = useFocusContext()
   React.useEffect(() => {
-    if (!resident || !messagesLoaded || !residentAssistantPresentation || isFocusedPanel === false) return
+    if (!resident || !transcriptLoaded || !residentAssistantPresentation || isFocusedPanel === false) return
     const timer = window.setTimeout(() => {
       focusZone('chat', { intent: 'programmatic', moveFocus: true })
     }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200)
     return () => clearTimeout(timer)
-  }, [resident, messagesLoaded, residentAssistantPresentation, isFocusedPanel, sessionId, focusZone])
+  }, [resident, transcriptLoaded, residentAssistantPresentation, isFocusedPanel, sessionId, focusZone])
 
   // Fallback: ensure messages are loaded when session is viewed
   const ensureMessagesLoaded = useSetAtom(ensureSessionMessagesLoadedAtom)
@@ -147,7 +148,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
   const [messagesLoadError, setMessagesLoadError] = React.useState<string | null>(null)
   const [messagesRetrying, setMessagesRetrying] = React.useState(false)
   const autoForcedReloadSessionRef = React.useRef<string | null>(null)
-  const needsFullHistory = resident || (isSearchModeActive && (sessionListSearchQuery?.trim().length ?? 0) >= 2)
+  const needsFullHistory = (isSearchModeActive && (sessionListSearchQuery?.trim().length ?? 0) >= 2)
     || chatFocusRequest?.sessionId === sessionId
   const shouldForceInitialMessagesReload = React.useMemo(() => {
     const expectedMessageCount = session?.messageCount ?? sessionMeta?.messageCount ?? 0
