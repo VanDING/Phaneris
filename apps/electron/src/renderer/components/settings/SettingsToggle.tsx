@@ -7,7 +7,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Info } from 'lucide-react'
+import { Info } from '@phaneris/ui/icons'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@phaneris/ui'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'

@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
-import { FolderTree, Search } from 'lucide-react'
+import { FolderTree, Search } from '@phaneris/ui/icons'
 import { Spinner } from '@phaneris/ui'
 import type { Session, StoredAttachment } from '../../../shared/types'
 import { Input } from '@/components/ui/input'

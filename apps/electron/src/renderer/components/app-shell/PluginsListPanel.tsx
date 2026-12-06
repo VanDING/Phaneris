@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Shapes, TriangleAlert } from 'lucide-react'
+import { Shapes } from 'lucide-react'
+import { TriangleAlert } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import { EntityPanel } from '@/components/ui/entity-panel'
 import { EntityListEmptyScreen } from '@/components/ui/entity-list-empty'

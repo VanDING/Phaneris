@@ -4,7 +4,7 @@
  * in state but hidden, matching the original).
  */
 
-import { Search } from 'lucide-react'
+import { Search, Clock } from '@phaneris/ui/icons'
 import { useTranslation } from 'react-i18next'
 import css from './TrajectoryToolbar.module.css'
 
@@ -64,15 +64,7 @@ export function TrajectoryToolbar({
             title={t(actualDuration ? 'trajectory.toolbar.equalWidth' : 'trajectory.toolbar.duration')}
             onClick={() => { onActualDurationChange(!actualDuration) }}
           >
-            <svg
-              className={css.toggleIcon}
-              viewBox="0 0 16 16"
-              fill="none"
-              aria-hidden="true"
-            >
-              <circle cx="8" cy="8" r="5.25" />
-              <path d="M8 4.75V8l2.25 1.5" />
-            </svg>
+            <Clock className={css.toggleIcon} />
             <span className={css.buttonLabel}>{t('trajectory.toolbar.durationLabel')}</span>
           </button>}
           <button

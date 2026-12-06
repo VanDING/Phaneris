@@ -9,7 +9,7 @@
  */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, Trash2, X } from 'lucide-react'
+import { Check, Trash2, X } from '@phaneris/ui/icons'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@phaneris/ui'
 import { cn } from '@/lib/utils'
 import { isMac } from '@/lib/platform'

@@ -21,7 +21,7 @@ import {
   FolderOpen,
   AppWindow,
   Send,
-} from 'lucide-react'
+} from '@phaneris/ui/icons'
 import { MenuEntries } from '@/components/ui/menu-entries'
 import type { MenuEntry } from '@phaneris/ui'
 import { getFileManagerName } from '@/lib/platform'

@@ -7,7 +7,8 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { PauseCircle, AlertCircle, Hash } from 'lucide-react'
+import { Hash } from 'lucide-react'
+import { PauseCircle, AlertCircle } from '@phaneris/ui/icons'
 import {
   Info_Page,
   Info_Section,

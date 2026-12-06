@@ -1,4 +1,5 @@
 import { ApplicationControls } from './coss-application-controls'
+import { Inbox } from '@phaneris/ui/icons'
 
 import { createRoot } from 'react-dom/client'
 import { useRef, useState } from 'react'
@@ -26,7 +27,10 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../
 void i18next.use(initReactI18next).init({ lng: 'en', resources: { en: { translation: { 'common.close': 'Close' } } } })
 const longLabel = 'WorkspaceConnection'.repeat(8)
 const options = [{ value: 'ask', label: 'Ask each time' }, { value: 'read', label: 'Read only' }, { value: 'long', label: longLabel }]
-const tabs = [{ id: 'all', label: 'All' }, { id: 'done', label: 'Done' }]
+const tabs = [
+  { id: 'all', label: <><Inbox className="inline size-4" /> All</> },
+  { id: 'done', label: <><Inbox className="inline size-4" /> Done</> },
+]
 
 function Fixture() {
   const [permission, setPermission] = useState('ask')

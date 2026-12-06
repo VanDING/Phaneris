@@ -2,7 +2,7 @@
  * Header - App header with branding and controls
  */
 
-import { Sun, Moon, X } from 'lucide-react'
+import { Sun, Moon, X } from '@phaneris/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { PRODUCT_NAME, REPOSITORY_URL } from '../../../../packages/shared/src/identity.generated'
 import phanerisMark from '../../../electron/resources/icon.svg'

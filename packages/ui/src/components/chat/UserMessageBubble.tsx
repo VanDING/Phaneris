@@ -12,7 +12,7 @@
  */
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, Clock } from 'lucide-react'
+import { ChevronDown, Clock } from '@phaneris/ui/icons'
 import type { StoredAttachment, ContentBadge, Message } from '@phaneris/core'
 import { normalizePath } from '@phaneris/core/utils'
 import { cn } from '../../lib/utils'

@@ -6,7 +6,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Terminal, Search, FolderSearch } from 'lucide-react'
+import { Terminal, Search, FolderSearch } from '@phaneris/ui/icons'
 import { PreviewOverlay, type BadgeVariant } from './PreviewOverlay'
 import { ContentFrame } from './ContentFrame'
 import { TerminalOutput, type ToolType } from '../terminal/TerminalOutput'

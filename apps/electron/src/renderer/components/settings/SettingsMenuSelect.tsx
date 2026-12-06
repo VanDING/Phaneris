@@ -7,7 +7,7 @@
 
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
-import { Check, ChevronDown, Search } from 'lucide-react'
+import { Check, ChevronDown, Search } from '@phaneris/ui/icons'
 import { cn } from '@/lib/utils'
 import { Combobox } from '@base-ui/react/combobox'
 import { Select, SelectTrigger, SelectContent, SelectItem } from '@/components/ui/select'

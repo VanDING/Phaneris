@@ -9,7 +9,7 @@
 
 import { useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
-import { MessageSquare } from 'lucide-react'
+import { MessageSquare } from '@phaneris/ui/icons'
 import { CodePreviewOverlay, ContentFrame, Markdown, PreviewOverlay } from '@phaneris/ui'
 import { closeMarkdownPopoutAtom, markdownPopoutAtom } from '@/atoms/preview'
 

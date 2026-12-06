@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { KeyRound } from 'lucide-react'
+import { KeyRound } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'
 import {

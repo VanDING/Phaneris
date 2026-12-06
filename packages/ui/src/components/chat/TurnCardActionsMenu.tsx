@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { MoreHorizontal, FileDiff, ArrowUpRight } from 'lucide-react'
+import { MoreHorizontal, FileDiff, ArrowUpRight } from '@phaneris/ui/icons'
 import { Menu, type MenuItemEntry } from '../ui/Menu'
 import { cn } from '../../lib/utils'
 

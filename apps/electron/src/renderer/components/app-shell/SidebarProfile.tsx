@@ -1,7 +1,7 @@
 import { useEffect, type ComponentProps } from 'react'
 import { useAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
-import { ArrowUpRight, BookOpen, Clock3, MapPin, Settings, UserRound } from 'lucide-react'
+import { ArrowUpRight, BookOpen, Clock3, MapPin, Settings, UserRound } from '@phaneris/ui/icons'
 import { openDocs } from '@/atoms/docs'
 import { personalProfileAtom } from '@/atoms/personal-profile'
 import { getInitials, parsePreferences } from '@/lib/personal-profile'

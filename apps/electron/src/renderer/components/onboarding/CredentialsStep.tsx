@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react"
 import { isWebUI } from '@/lib/platform'
 import { useTranslation } from "react-i18next"
-import { Check, ExternalLink } from "lucide-react"
+import { Check, ExternalLink } from "@phaneris/ui/icons"
 import type { ApiSetupMethod } from "./APISetupStep"
 import { StepFormLayout, BackButton, ContinueButton } from "./primitives"
 import {

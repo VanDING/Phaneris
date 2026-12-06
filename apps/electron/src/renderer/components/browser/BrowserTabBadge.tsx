@@ -6,7 +6,8 @@
  */
 
 import { forwardRef, useEffect, useState, type ButtonHTMLAttributes } from 'react'
-import { AlertTriangle, ChevronDown, Globe } from 'lucide-react'
+import { Globe } from 'lucide-react'
+import { AlertTriangle, ChevronDown } from '@phaneris/ui/icons'
 import { Spinner } from '@phaneris/ui'
 import type { BrowserInstanceInfo } from '../../../shared/types'
 import { getHostname, getThemeLuminance } from './utils'

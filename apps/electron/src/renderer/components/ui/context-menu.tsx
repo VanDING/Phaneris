@@ -3,7 +3,7 @@ import { MenuPopup } from '@phaneris/ui/ui/menu-popup'
 import { overlayRender } from '@phaneris/ui/overlay-render'
 import { menuItemClick } from '@phaneris/ui/popup-events'
 import { ContextMenu as ContextMenuPrimitive } from '@base-ui/react/context-menu'
-import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
+import { CheckIcon, ChevronRightIcon, CircleIcon } from "@phaneris/ui/icons"
 
 import { cn } from "@/lib/utils"
 

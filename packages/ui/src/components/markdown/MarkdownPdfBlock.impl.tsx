@@ -28,7 +28,8 @@
  */
 
 import * as React from 'react'
-import { FileText, Maximize2 } from 'lucide-react'
+import { FileText } from 'lucide-react'
+import { Maximize2 } from '@phaneris/ui/icons'
 import { Document, Page, pdfjs } from 'react-pdf'
 import { cn } from '../../lib/utils'
 import { CodeBlock } from './CodeBlock'

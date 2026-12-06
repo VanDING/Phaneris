@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Download, FolderOpen, RefreshCw } from "lucide-react"
+import { Download, FolderOpen, RefreshCw } from "@phaneris/ui/icons"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { StepFormLayout, BackButton } from "./primitives"

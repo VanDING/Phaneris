@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, RefreshCw } from 'lucide-react'
+import { ChevronRight, RefreshCw } from '@phaneris/ui/icons'
 import { PreviewHeaderIconButton } from '@phaneris/ui'
 import type { PersonalUsagePeriod, PersonalUsageReport, PersonalUsageTotals } from '@phaneris/shared/protocol'
 import { SettingsCard, SettingsSection } from '@/components/settings'

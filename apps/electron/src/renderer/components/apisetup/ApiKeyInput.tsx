@@ -22,7 +22,7 @@ import {
   StyledDropdownMenuItem,
 } from "@/components/ui/styled-dropdown"
 import { cn } from "@/lib/utils"
-import { Check, ChevronDown, Eye, EyeOff } from "lucide-react"
+import { Check, ChevronDown, Eye, EyeOff } from "@phaneris/ui/icons"
 
 import {
   resolveCustomEndpointPayload,

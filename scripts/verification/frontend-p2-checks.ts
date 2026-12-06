@@ -52,14 +52,14 @@ export async function verifyFrontendP2({ browser, url, directory, check, samples
           await page.emulateMedia({ reducedMotion: reduced === 'os' ? 'reduce' : 'no-preference' })
           await page.evaluate(forced => { document.documentElement.dataset.reduceMotion = String(forced) }, reduced === 'app')
           await copy.click()
-          await copy.locator('.lucide-check').waitFor()
+          await copy.locator('[data-ui-icon="check"]').waitFor()
           await page.waitForTimeout(80)
           const appearance = await copy.locator('svg').evaluate(element => ({ opacity: getComputedStyle(element).opacity, animation: getComputedStyle(element).animationName }))
           samples.push({ id: 'P2-copy', reduced, ...appearance })
           assert.equal(appearance.opacity, '1')
           if (reduced !== 'normal') assert.equal(appearance.animation, 'none')
           assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'P2 clipboard regression')
-          await copy.locator('.lucide-copy').waitFor({ timeout: 4_000 })
+          await copy.locator('[data-ui-icon="copy"]').waitFor({ timeout: 4_000 })
         })
       }
       await check('P2-copy-toggle-and-repeat', async () => {
@@ -67,11 +67,11 @@ export async function verifyFrontendP2({ browser, url, directory, check, samples
         await copy.click()
         await page.evaluate(() => { document.documentElement.dataset.reduceMotion = 'true' })
         await page.waitForTimeout(1_400)
-        assert.equal(await copy.locator('.lucide-check').evaluate(element => getComputedStyle(element).opacity), '1')
+        assert.equal(await copy.locator('[data-ui-icon="check"]').evaluate(element => getComputedStyle(element).opacity), '1')
         await copy.click()
         await page.waitForTimeout(1_400)
-        assert.equal(await copy.locator('.lucide-check').evaluate(element => getComputedStyle(element).opacity), '1')
-        await copy.locator('.lucide-copy').waitFor({ timeout: 2_000 })
+        assert.equal(await copy.locator('[data-ui-icon="check"]').evaluate(element => getComputedStyle(element).opacity), '1')
+        await copy.locator('[data-ui-icon="copy"]').waitFor({ timeout: 2_000 })
       })
       const targets = [
         ['settings', '[data-testid="p2-settings"] [data-slot="scroll-area-viewport"]', 28, 28],

@@ -30,7 +30,7 @@
  */
 
 import * as React from 'react'
-import { CalendarOff, Plus, Search } from 'lucide-react'
+import { CalendarOff, Plus, Search } from '@phaneris/ui/icons'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@phaneris/ui/ui/toast'

@@ -3,7 +3,7 @@ import * as React from "react"
 import { AnimatePresence, motion, type Variants } from "motion/react"
 import { MOTION_DURATION, MOTION_EASE } from '@phaneris/ui/motion'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@phaneris/ui'
-import { ChevronRight } from "lucide-react"
+import { ChevronRight } from "@phaneris/ui/icons"
 
 import { cn } from "@/lib/utils"
 import {
@@ -65,7 +65,7 @@ export interface LinkItem {
   title: string
   label?: string        // Optional badge (e.g., count)
   /**
-   * A Lucide icon, any other SVG component (e.g. the MCP brand mark), or an
+   * A UI icon, another SVG component (e.g. the MCP brand mark), or an
    * already-built element. Components are preferred: the row sizes them through
    * one role-sized slot, so a hand-rolled `h-3.5 w-3.5` element cannot introduce a
    * second icon size.
@@ -610,8 +610,6 @@ function renderIcon(link: LinkItem) {
   // dimming status colors or introducing a second stroke vocabulary.
   const defaultColor = link.variant === 'default' ? 'var(--foreground)' : 'var(--text-secondary)'
 
-  // Lucide components are always colorable; ReactNode icons check iconColorable
-  // Default to true for backwards compatibility (most icons are colorable)
   const applyColor = link.iconColorable !== false
   const colorStyle = applyColor ? { color: link.iconColor || defaultColor } : undefined
 
@@ -619,8 +617,9 @@ function renderIcon(link: LinkItem) {
     const Icon = link.icon as React.ComponentType<{ className?: string; style?: React.CSSProperties }>
     return (
       <Icon
-        className="size-4 shrink-0"
-        style={colorStyle}
+        className={cn("size-4 shrink-0", applyColor && !link.iconColor &&
+          (link.variant === 'default' ? 'text-foreground' : 'text-text-secondary'))}
+        style={link.iconColor ? colorStyle : undefined}
       />
     )
   }

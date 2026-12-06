@@ -8,7 +8,7 @@
 
 import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CheckCircle2, XCircle, ShieldAlert, CircleSlash, ChevronDown, Copy, Check, Clock } from 'lucide-react'
+import { CheckCircle2, XCircle, ShieldAlert, CircleSlash, ChevronDown, Copy, Check, Clock } from '@phaneris/ui/icons'
 import { cn } from '@/lib/utils'
 import { useNavigation } from '@/context/NavigationContext'
 import { type ExecutionEntry, type ExecutionStatus } from './types'

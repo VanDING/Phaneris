@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { Tabs } from '@base-ui/react/tabs'
 import { LayoutGroup, motion, useReducedMotionConfig } from 'motion/react'
-import { ChevronRight, Link2, Maximize2, Minimize2, PackageOpen, Pin, PinOff, X } from 'lucide-react'
+import { ChevronRight, Link2, Maximize2, Minimize2, PackageOpen, Pin, PinOff, X } from '@phaneris/ui/icons'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@phaneris/ui'
 import { motionSpring } from '@phaneris/ui/motion'
@@ -148,8 +148,9 @@ export function ContextWorkbenchTabs({ state }: ContextWorkbenchTabsProps) {
               })}
               className={cn(
                 'craft-focus flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
-                isPinned ? 'text-accent' : 'text-muted-foreground',
+                isPinned ? 'text-foreground' : 'text-muted-foreground',
               )}
+              aria-pressed={isPinned}
               aria-label={t(isPinned ? 'contentPanel.followSession' : 'contentPanel.pinSession')}
             >
               {isPinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}

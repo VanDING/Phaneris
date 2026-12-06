@@ -9,7 +9,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { selectAtom } from 'jotai/utils'
-import { AlertCircle, Globe, Copy, RefreshCw, Link2Off, Info, Pencil, MoreHorizontal, Send } from 'lucide-react'
+import { AlertCircle, Globe, Copy, RefreshCw, Link2Off, Info, Pencil, MoreHorizontal, Send, CloudUpload } from '@phaneris/ui/icons'
 import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { ResidentAssistantControls } from '@/components/resident-assistant/ResidentAssistantControls'
 import { useFocusContext } from '@/context/FocusContext'
@@ -22,13 +22,12 @@ import { SessionInfoPopover } from '@/components/app-shell/SessionInfoPopover'
 import { InlineSessionTitle } from '@/components/chat/InlineSessionTitle'
 import { RenameDialog } from '@/components/ui/rename-dialog'
 import { collectShareMessages, type ShareMessage } from '@/lib/share-messages'
-import { PreviewHeaderIconButton, ShareSelectionContext } from '@phaneris/ui'
+import { ShareSelectionContext } from '@phaneris/ui'
 import { Button } from '@/components/ui/button'
 import { DEFAULT_SHARE_OPTIONS, type ShareOptions } from '../../shared/share-image'
 import '@/components/chat/share-images.css'
 const SharePanel = React.lazy(() => import('@/components/chat/SharePanel'))
 import { toast } from '@phaneris/ui/ui/toast'
-import { PanelHeaderCenterButton } from '@/components/ui/PanelHeaderCenterButton'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { StyledDropdownMenuContent, StyledDropdownMenuItem, StyledDropdownMenuSeparator } from '@/components/ui/styled-dropdown'
 import { useSurfacePresentation } from '@/context/SurfacePresentationContext'
@@ -602,15 +601,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <PanelHeaderCenterButton
-            aria-label={t('sessionMenu.shared')}
-            icon={
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M11.2383 10.2871C11.6481 10.0391 12.1486 10.0082 12.5811 10.1943L12.7617 10.2871L13.0088 10.4414C14.2231 11.227 15.1393 12.2124 15.8701 13.502C16.1424 13.9824 15.9736 14.5929 15.4932 14.8652C15.0127 15.1375 14.4022 14.9688 14.1299 14.4883C13.8006 13.9073 13.4303 13.417 13 12.9883V21C13 21.5523 12.5523 22 12 22C11.4477 22 11 21.5523 11 21V12.9883C10.5697 13.417 10.1994 13.9073 9.87012 14.4883C9.59781 14.9688 8.98732 15.1375 8.50684 14.8652C8.02643 14.5929 7.8576 13.9824 8.12988 13.502C8.90947 12.1264 9.90002 11.0972 11.2383 10.2871ZM11.5 3C14.2848 3 16.6594 4.75164 17.585 7.21289C20.1294 7.90815 22 10.235 22 13C22 16.3137 19.3137 19 16 19H15V16.9961C15.5021 16.9966 16.0115 16.8707 16.4795 16.6055C17.9209 15.7885 18.4272 13.9571 17.6104 12.5156C16.6661 10.8495 15.4355 9.56805 13.7969 8.57617C12.692 7.90745 11.308 7.90743 10.2031 8.57617C8.56453 9.56806 7.3339 10.8495 6.38965 12.5156C5.57277 13.957 6.07915 15.7885 7.52051 16.6055C7.98851 16.8707 8.49794 16.9966 9 16.9961V19H7C4.23858 19 2 16.7614 2 14C2 11.9489 3.23498 10.1861 5.00195 9.41504C5.04745 5.86435 7.93852 3 11.5 3Z" />
-              </svg>
-            }
-            className="text-accent"
-          />
+          <SessionHeaderIconButton tooltip={t('sessionMenu.shared')}><CloudUpload /></SessionHeaderIconButton>
         </DropdownMenuTrigger>
         <StyledDropdownMenuContent align="end" sideOffset={8}>
           <StyledDropdownMenuItem onClick={handleOpenInBrowser}>
@@ -644,10 +635,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
         sessionFolderPath={session?.sessionFolderPath}
         presentation="drawer"
         trigger={(
-          <PanelHeaderCenterButton
-            icon={<Info className="h-4 w-4" />}
-            aria-label={t("chat.sessionInfo")}
-          />
+          <SessionHeaderIconButton tooltip={t('chat.sessionInfo')}><Info /></SessionHeaderIconButton>
         )}
       />
     )
@@ -658,17 +646,13 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
   const editTaskButton = React.useMemo(() => {
     if (!isTaskOrchestrator) return undefined
     return (
-      <PanelHeaderCenterButton
-        icon={<Pencil className="h-4 w-4" />}
-        tooltip={t('kanban.editTask')}
-        onClick={handleEditTask}
-      />
+      <SessionHeaderIconButton tooltip={t('kanban.editTask')} onClick={handleEditTask}><Pencil /></SessionHeaderIconButton>
     )
   }, [isTaskOrchestrator, handleEditTask, t])
 
   const primaryHeaderAction = isCompactMode ? compactInfoButton : shareButton
   const legacyHeaderActions = editTaskButton ? (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-1">
       {editTaskButton}
       {primaryHeaderAction}
     </div>
@@ -761,12 +745,11 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
       if (renameName.trim() && renameName.trim() !== displayTitle) onRenameSession(sessionId, renameName.trim())
       setEditingTitle(false)
     }} />
-  const ShareHeaderButton = resident ? PreviewHeaderIconButton : SessionHeaderIconButton
-  const imageShareButton = canShareImages && <ShareHeaderButton tooltip={t('chat.imageShare.share')} aria-label={t('chat.imageShare.share')} aria-pressed={!!shareSnapshot}
+  const imageShareButton = canShareImages && <SessionHeaderIconButton tooltip={t('chat.imageShare.share')} aria-pressed={!!shareSnapshot}
     disabled={!messageLoadState.messagesReady || !session?.messages.length} onClick={() => shareSnapshot ? closeImageShare() : openImageShare()}>
-    <Send className="size-4" aria-hidden="true" />
-  </ShareHeaderButton>
-  const headerActions = resident && activeWorkspaceId ? <div className="flex items-center gap-1.5"><ResidentAssistantControls workspaceId={activeWorkspaceId} />{imageShareButton || shareButton}</div> : isDesktopClient && !resident ? (
+    <Send />
+  </SessionHeaderIconButton>
+  const headerActions = resident && activeWorkspaceId ? <div className="flex items-center gap-1"><ResidentAssistantControls workspaceId={activeWorkspaceId} />{imageShareButton || shareButton}</div> : isDesktopClient && !resident ? (
     <div className="flex items-center gap-1">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -788,7 +771,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     </div>
   ) : legacyHeaderActions
   const pageChrome = residentAssistantPresentation
-    ? <div className="resident-conversation-actions">{headerActions}{trailingAction}</div>
+    ? <div className="resident-conversation-actions gap-1">{headerActions}{trailingAction}</div>
     : <PanelHeader title={displayTitle} titleContent={inlineTitle} titleAlignment={isDesktopClient || (isCompactMode && !resident) ? "start" : "center"} titleMenu={isDesktopClient ? undefined : titleMenu} compactTitleMenu={isDesktopClient ? undefined : compactTitleMenu} leadingAction={leadingAction} actions={headerActions} trailingAction={trailingAction} isRegeneratingTitle={isAsyncOperationOngoing} className={resident ? undefined : "gap-1"} />
 
   const sharedChatProps = {

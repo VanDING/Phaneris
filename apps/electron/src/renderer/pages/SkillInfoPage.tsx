@@ -9,7 +9,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState, useCallback } from 'react'
-import { Check, X, Minus } from 'lucide-react'
+import { Check, X, Minus } from '@phaneris/ui/icons'
 import { EditPopover, EditButton, getEditConfig } from '@/components/ui/EditPopover'
 import { toast } from '@phaneris/ui/ui/toast'
 import { SkillMenu } from '@/components/app-shell/SkillMenu'

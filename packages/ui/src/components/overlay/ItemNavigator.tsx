@@ -10,7 +10,7 @@
 
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronLeft, ChevronRight, Check } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Check } from '@phaneris/ui/icons'
 import {
   DropdownMenu,
   DropdownMenuTrigger,

@@ -21,7 +21,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Copy, Check } from 'lucide-react'
+import { Copy, Check } from '@phaneris/ui/icons'
 import { cn } from '../../lib/utils'
 import { CodeBlock } from './CodeBlock'
 

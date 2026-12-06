@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { CheckSquare, Link2, Search, Square, Trash2 } from 'lucide-react'
+import { CheckSquare, Link2, Search, Square, Trash2 } from '@phaneris/ui/icons'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { projectsAtom } from '@/atoms/projects'

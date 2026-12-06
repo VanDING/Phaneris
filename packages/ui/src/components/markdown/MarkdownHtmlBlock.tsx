@@ -29,7 +29,8 @@
  */
 
 import * as React from 'react'
-import { Globe, Maximize2 } from 'lucide-react'
+import { Globe } from 'lucide-react'
+import { Maximize2 } from '@phaneris/ui/icons'
 import { cn } from '../../lib/utils'
 import { CodeBlock } from './CodeBlock'
 import { HTMLPreviewOverlay } from '../overlay/HTMLPreviewOverlay'

@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
-import { Key, Monitor, Network } from "lucide-react"
+import { Key, Monitor, Network } from "@phaneris/ui/icons"
 import { PhanerisSymbol } from "@/components/icons/PhanerisSymbol"
 import { StepFormLayout } from "./primitives"
 

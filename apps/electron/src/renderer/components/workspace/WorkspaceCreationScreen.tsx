@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from "react"
 import { useTranslation } from "react-i18next"
-import { X } from "lucide-react"
+import { X } from "@phaneris/ui/icons"
 import { motion, useReducedMotionConfig } from "motion/react"
 import { Dithering } from "@paper-design/shaders-react"
 import { FullscreenOverlayBase } from "@phaneris/ui"

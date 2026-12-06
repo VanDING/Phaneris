@@ -105,7 +105,7 @@ await verificationWorkflow('session-image-sharing', async run => {
       assert.equal(await preview().locator('[data-share-resource-state="ready"] svg').count() > 0, true)
       assert.equal(await preview().locator('img').count(), 1)
       const notification = page.locator('[data-slot="toast"][data-type="success"]').filter({ hasText: '图片已保存到当前会话' })
-      await notification.locator('.lucide-circle-check').waitFor()
+      await notification.locator('[data-ui-icon="circle-check"]').waitFor()
       const borders = await notification.evaluate(element => {
         const style = getComputedStyle(element)
         return [style.borderBlockStartColor, style.borderInlineEndColor, style.borderBlockEndColor, style.borderInlineStartColor]
@@ -125,7 +125,14 @@ await verificationWorkflow('session-image-sharing', async run => {
       assert.equal(await page.getByTestId('draft').inputValue(), '草稿始终保留')
     })
     await check('SI04-header-entry-and-omissions', async () => {
-      await page.getByRole('button', { name: '分享为图片', exact: true }).first().click()
+      const share = page.getByRole('button', { name: '分享为图片', exact: true }).first()
+      const appearance = (button: Element) => {
+        const style = getComputedStyle(button)
+        return [style.width, style.height, style.backgroundColor, style.boxShadow, style.opacity]
+      }
+      await page.mouse.move(0, 0)
+      const headerStyle = await share.evaluate(appearance)
+      await share.click()
       assert.equal(await page.locator('input[type=checkbox]:checked').count(), 0)
       assert.equal(await page.getByRole('button', { name: '图片预览', exact: true }).isDisabled(), true)
       await page.locator('[data-share-select-id="q1"] input').check()
@@ -133,6 +140,13 @@ await verificationWorkflow('session-image-sharing', async run => {
       await generate()
       assert.equal(await preview().locator('[data-share-gap]').count(), 1)
       assert.equal(await preview().locator('.share-question').count(), 1)
+      const previewHeader = page.locator('.share-panel > header')
+      await page.mouse.move(0, 0)
+      for (const name of ['返回修改', '关闭']) {
+        assert.deepEqual(await previewHeader.getByRole('button', { name, exact: true }).evaluate(appearance), headerStyle)
+      }
+      await previewHeader.getByRole('button', { name: '关闭', exact: true }).click()
+      await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '分享为图片')
     })
     await check('SI05-offscreen-history', async () => {
       await open('history')

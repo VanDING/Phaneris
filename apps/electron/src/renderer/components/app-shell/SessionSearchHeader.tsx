@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Search, X } from 'lucide-react'
+import { Search, X } from '@phaneris/ui/icons'
 import { Spinner } from '@phaneris/ui'
 
 /**

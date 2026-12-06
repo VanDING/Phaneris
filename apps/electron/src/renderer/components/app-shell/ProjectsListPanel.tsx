@@ -8,7 +8,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { FolderKanban, MessageSquare, Plus, Trash2 } from 'lucide-react'
+import { FolderKanban, MessageSquare, Plus, Trash2 } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import { cn } from '@/lib/utils'
 import { confirmDialog } from '@/components/ConfirmDialogHost'

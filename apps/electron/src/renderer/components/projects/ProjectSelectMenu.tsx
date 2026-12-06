@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown } from '@phaneris/ui/icons'
 import { cn } from '@/lib/utils'
 import {
   DropdownMenu,

@@ -1,7 +1,7 @@
 /** Compact category rows; only the selected row mounts its retained content. */
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight } from '@phaneris/ui/icons'
 import type { ContextReadItem } from './RunContextChanges'
 import { formatTokens } from './run-model'
 import css from './run-view.module.css'

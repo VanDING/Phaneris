@@ -17,7 +17,7 @@ import {
   Tag,
   ToggleRight,
   UserCircle,
-} from 'lucide-react'
+} from '@phaneris/ui/icons'
 import type { SettingsSubpage } from '../../../shared/types'
 
 type IconProps = { className?: string }

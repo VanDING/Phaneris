@@ -1,7 +1,8 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ArrowLeft, Check, Copy, Download, X } from 'lucide-react'
-import { PreviewHeaderIconButton, useInitialFocus } from '@phaneris/ui'
+import { AlertTriangle, ArrowLeft, Check, Copy, Download, X } from '@phaneris/ui/icons'
+import { useInitialFocus } from '@phaneris/ui'
+import { SessionHeaderIconButton } from '@/components/app-shell/SessionHeaderIconButton'
 import { toast } from '@phaneris/ui/ui/toast'
 import { Button } from '@/components/ui/button'
 import { SegmentedTabs } from '@/components/ui/segmented-tabs'
@@ -130,10 +131,10 @@ export default function SharePanel({ sessionId, title, messages, modelName, crea
 
   return <section ref={panel} className="share-panel absolute inset-0 z-dropdown bg-background flex flex-col min-h-0" aria-label={t('chat.imageShare.share')}>
     <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-4">
-      <PreviewHeaderIconButton ref={back} disabled={busy} tooltip={t('chat.imageShare.back')} aria-label={t('chat.imageShare.back')} onClick={onBack}><ArrowLeft className="w-4 h-4" /></PreviewHeaderIconButton>
+      <SessionHeaderIconButton ref={back} disabled={busy} tooltip={t('chat.imageShare.back')} onClick={onBack}><ArrowLeft /></SessionHeaderIconButton>
       <h2 className="shrink-0 text-title font-semibold">{t('chat.imageShare.preview')}</h2>
       <span className="min-w-0 truncate text-meta text-text-secondary">{title}</span>
-      <div className="ml-auto"><PreviewHeaderIconButton disabled={busy} tooltip={t('common.close')} aria-label={t('common.close')} onClick={onClose}><X className="w-4 h-4" /></PreviewHeaderIconButton></div>
+      <SessionHeaderIconButton className="ml-auto" disabled={busy} tooltip={t('common.close')} onClick={onClose}><X /></SessionHeaderIconButton>
     </header>
     <div className="share-workspace">
       <aside className="share-settings" inert={busy || undefined}>

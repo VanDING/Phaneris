@@ -1,3 +1,4 @@
+import { LoaderCircle } from '@phaneris/ui/icons'
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { cn } from "../../lib/utils"
@@ -49,10 +50,7 @@ export function Spinner({ className }: SpinnerProps) {
       role="status"
       aria-label={t("common.loading")}
     >
-      <svg className="spinner-ring" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <circle cx="8" cy="8" r="6" stroke="currentColor" opacity="0.2" />
-        <path d="M8 2a6 6 0 0 1 6 6" stroke="currentColor" strokeLinecap="round" />
-      </svg>
+      <LoaderCircle className="spinner-ring" aria-hidden="true" />
     </span>
   )
 }

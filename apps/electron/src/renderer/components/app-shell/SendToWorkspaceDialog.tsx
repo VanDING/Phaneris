@@ -14,7 +14,7 @@
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Cloud, CloudOff, Laptop, Send } from 'lucide-react'
+import { Cloud, CloudOff, Laptop, Send } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import {
   Dialog,
@@ -212,6 +212,7 @@ export function SendToWorkspaceDialog({
                   type="button"
                   disabled={isTransferring || isDisconnected}
                   onClick={() => setSelectedWorkspaceId(workspace.id)}
+                  aria-pressed={isSelected}
                   className={cn(
                     'flex items-center gap-2 w-full px-2 py-2 rounded-md text-left text-body transition-colors',
                     'hover:bg-foreground/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring',

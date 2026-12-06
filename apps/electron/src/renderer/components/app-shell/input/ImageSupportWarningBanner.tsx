@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle } from '@phaneris/ui/icons'
 
 export interface ImageSupportWarningBannerProps {
   /** Display name of the active model — interpolated into the message. */

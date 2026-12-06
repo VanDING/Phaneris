@@ -18,7 +18,7 @@ import {
   Power,
   PowerOff,
   Send,
-} from 'lucide-react'
+} from '@phaneris/ui/icons'
 import { useMenuComponents } from '@/components/ui/menu-context'
 
 export interface AutomationMenuProps {

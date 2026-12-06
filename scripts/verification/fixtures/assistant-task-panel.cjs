@@ -39,10 +39,20 @@ const { firstBusinessWindow } = require('./electron-windows.cjs')
     if (!await panelTrigger.isVisible()) {
       await panelTrigger.waitFor({ timeout: 3500 }).catch(() => page.getByTestId('resident-brand-entry').click())
     }
+    const assertPanelIcon = async open => {
+      assert.equal(await panelTrigger.getAttribute('aria-expanded'), String(open))
+      const icon = panelTrigger.locator('svg[data-ui-icon="panel-right"]')
+      assert.equal(await icon.locator('[data-variant="duotone"]').isVisible(), open)
+      assert.equal(await icon.locator('[data-variant="duocolor"]').isVisible(), !open)
+    }
+    await panelTrigger.waitFor()
+    await assertPanelIcon(false)
     await panelTrigger.click()
 
     const panel = page.getByTestId('resident-work-panel')
     const board = panel.getByTestId('focus-board')
+    await board.waitFor()
+    await assertPanelIcon(true)
     const taskCard = index => board.getByTestId('focus-task-card').filter({ hasText: seeded.titles[index] })
     const action = (index, command) => taskCard(index).getByTestId('focus-' + command)
     const open = index => taskCard(index).getByTestId('focus-task-row').click()
@@ -178,6 +188,7 @@ const { firstBusinessWindow } = require('./electron-windows.cjs')
     await page.keyboard.press('Escape')
     await panel.waitFor({ state: 'hidden' })
     await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'resident-details-trigger')
+    await assertPanelIcon(false)
     scenes.push('FB08-titlebar-task-opens-in-the-board-and-focus-returns-to-the-conversation-header')
 
     assert.deepEqual(errors, [])

@@ -16,7 +16,7 @@ import { MenuPopup } from './MenuPopup'
 import { overlayRender } from '../../lib/overlay-render'
 import { menuItemClick, popupFocus } from '../../lib/popup-events'
 import { Menu as DropdownMenuPrimitive } from '@base-ui/react/menu'
-import { ChevronRightIcon } from 'lucide-react'
+import { ChevronRightIcon } from '@phaneris/ui/icons'
 import { cn } from '../../lib/utils'
 
 const SUPPORTED_HOVER_PREFIXES = ['bg-', 'text-', 'border-', 'ring-', 'opacity-']

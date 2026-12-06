@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue, useStore } from 'jotai'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import type { ResolvedArtifact } from '@phaneris/shared/artifacts'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'

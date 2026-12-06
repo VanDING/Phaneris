@@ -7,7 +7,7 @@ import { useSetAtom } from "jotai"
 import { isToday, isYesterday, format, startOfDay } from "date-fns"
 import { getDateLocale } from "@phaneris/shared/i18n"
 import { useAction } from "@/actions"
-import { Inbox, Archive } from "lucide-react"
+import { Inbox, Archive } from "@phaneris/ui/icons"
 
 import { getSessionStatus } from "@/utils/session"
 import * as storage from "@/lib/local-storage"

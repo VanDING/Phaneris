@@ -7,7 +7,8 @@
 
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
-import { Globe, Monitor, PanelRightOpen, XCircle } from 'lucide-react'
+import { Globe } from 'lucide-react'
+import { Monitor, PanelRightOpen, XCircle } from '@phaneris/ui/icons'
 import { Spinner } from '@phaneris/ui'
 import {
   DropdownMenu,

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight, LocateFixed, Maximize2, Minus, Plus, PanelRight, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, LocateFixed, Maximize2, Minus, Plus, PanelRight, X } from '@phaneris/ui/icons'
 import type { TrajectorySnapshot } from './trajectory-contract'
 import { trajectoryRecordId, type TrajectoryTurnModel } from './trajectory-layout'
 import type { TrajectorySessionMap } from './trajectory-session-map'

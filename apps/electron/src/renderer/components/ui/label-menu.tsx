@@ -1,7 +1,7 @@
 import { ComposerSuggestions, type SuggestionEditorRef, type ComposerSuggestion } from './ComposerSuggestions'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, Plus } from 'lucide-react'
+import { Check, Plus } from '@phaneris/ui/icons'
 import { LabelIcon } from './label-icon'
 import type { LabelConfig } from '@phaneris/shared/labels'
 import { createLabelMenuItems, filterItems, segmentScore, type LabelMenuItem } from './label-menu-utils'

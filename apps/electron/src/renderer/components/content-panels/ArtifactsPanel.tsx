@@ -12,7 +12,7 @@
 import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtom } from 'jotai'
-import { AlertTriangle, Check, ChevronDown, ChevronRight, Eye, Package } from 'lucide-react'
+import { AlertTriangle, Check, ChevronDown, ChevronRight, Eye, Package } from '@phaneris/ui/icons'
 import { artifactRevision } from '@phaneris/shared/artifacts/browser'
 import type { ArtifactDescriptor, ResolvedArtifact } from '@phaneris/shared/artifacts/browser'
 import { cn } from '@/lib/utils'

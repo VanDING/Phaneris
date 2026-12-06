@@ -174,3 +174,23 @@
 @media (min-resolution: 3dppx) {
   :root { --edge-pixel-ratio: 3; }
 }
+/* A nested action owns its state, even when its parent row is selected. */
+:where(button, a, [role="button"], [role="tab"], [role="option"], [role^="menuitem"],
+       [role="radio"], [role="checkbox"], [role="switch"], [role="treeitem"]) {
+  --ui-icon-duocolor: inline;
+  --ui-icon-duotone: none;
+}
+
+:where([aria-current]:not([aria-current="false"], [aria-current=""]), [aria-selected="true"],
+       [aria-pressed="true"], [aria-checked="true"], [data-selected="true"],
+       [role="tab"][data-state="active"], [role="checkbox"][data-state="checked"],
+       [role="switch"][data-state="checked"], [role="radio"][data-state="checked"],
+       [role^="menuitem"][data-state="checked"]) {
+  --ui-icon-duocolor: none;
+  --ui-icon-duotone: inline;
+}
+
+/* Both round families use a two-unit stroke in the source artwork's 24-unit viewBox. */
+[data-ui-icon] { color: inherit; stroke-width: 2; }
+[data-ui-icon] > [data-variant="duocolor"] { display: var(--ui-icon-duocolor, inline); }
+[data-ui-icon] > [data-variant="duotone"] { display: var(--ui-icon-duotone, none); }

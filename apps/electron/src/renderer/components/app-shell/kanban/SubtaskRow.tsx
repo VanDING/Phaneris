@@ -1,4 +1,4 @@
-import { CheckCircle2, Circle, XCircle } from 'lucide-react'
+import { CheckCircle2, Circle, XCircle } from '@phaneris/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { Spinner } from '@phaneris/ui'
 import { cn } from '@/lib/utils'

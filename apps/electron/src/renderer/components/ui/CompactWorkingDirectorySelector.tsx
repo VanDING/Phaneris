@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, X, Search } from 'lucide-react'
+import { Check, X, Search } from '@phaneris/ui/icons'
 
 import { Icon_Home, Icon_Folder } from '@phaneris/ui'
 import {

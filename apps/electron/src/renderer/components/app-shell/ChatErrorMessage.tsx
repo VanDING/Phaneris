@@ -10,7 +10,7 @@
  */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight } from '@phaneris/ui/icons'
 import { InlineExpand } from '@phaneris/ui'
 import type { Message } from '../../../shared/types'
 import { handleErrorMessageAction } from './error-message-actions'

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown } from '@phaneris/ui/icons'
 import { cn } from '@/lib/utils'
 
 export interface MetadataBadgeProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -51,6 +51,7 @@ export const MetadataBadge = React.forwardRef<HTMLButtonElement, MetadataBadgePr
       <button
         ref={ref}
         type={type}
+        data-selected={(interactive && isActive) || undefined}
         {...buttonProps}
         className={cn(
           'h-control-md pl-3 pr-4 text-meta font-medium rounded-shape-lg flex items-center shrink-0',

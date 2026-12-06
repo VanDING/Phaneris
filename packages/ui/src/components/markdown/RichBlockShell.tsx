@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Pencil } from 'lucide-react'
+import { Pencil } from '@phaneris/ui/icons'
 import { cn } from '../../lib/utils'
 import { TiptapHoverActionsHost, TiptapHoverActions, TiptapHoverActionButton } from './TiptapHoverActions'
 

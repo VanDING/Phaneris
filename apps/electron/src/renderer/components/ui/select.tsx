@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
-import { Check, ChevronDown, ChevronUp } from "lucide-react"
+import { Check, ChevronDown, ChevronUp } from "@phaneris/ui/icons"
 import { cn } from "@/lib/utils"
 import { PortalStackProvider, usePortalLayer } from '@phaneris/ui/context'
 

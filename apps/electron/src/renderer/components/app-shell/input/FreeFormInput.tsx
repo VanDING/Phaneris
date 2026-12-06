@@ -17,7 +17,7 @@ import {
   AlertCircle,
   Cpu,
   Image as ImageIcon,
-} from 'lucide-react'
+} from '@phaneris/ui/icons'
 import { Icon_Home, Spinner } from '@phaneris/ui'
 import { MOTION_DURATION, MOTION_EASE } from '@phaneris/ui/motion'
 
@@ -2139,10 +2139,11 @@ export function FreeFormInput({
                               <span
                                 role="button"
                                 tabIndex={0}
+                                aria-pressed={visionOn}
                                 aria-label={visionOn
                                   ? t('chat.modelPicker.supportsImagesOn')
                                   : t('chat.modelPicker.supportsImagesOff')}
-                                className="inline-flex items-center justify-center p-1 rounded pointer-events-auto opacity-100 hover:bg-foreground/5 cursor-pointer"
+                                className={cn("inline-flex items-center justify-center p-1 rounded pointer-events-auto opacity-100 hover:bg-foreground/5 cursor-pointer", visionOn ? "text-foreground" : "text-text-secondary")}
                                 onClick={(e) => {
                                   e.preventDefault()
                                   e.stopPropagation()
@@ -2156,10 +2157,7 @@ export function FreeFormInput({
                                   }
                                 }}
                               >
-                                <ImageIcon className={cn(
-                                  "h-3.5 w-3.5",
-                                  visionOn ? "text-foreground" : "text-text-secondary"
-                                )} />
+                                <ImageIcon className="h-3.5 w-3.5" />
                               </span>
                             </TooltipTrigger>
                             <TooltipContent>
@@ -2185,6 +2183,7 @@ export function FreeFormInput({
                     <DropdownMenuSub key={conn.slug} open={modelConnectionSubmenu === conn.slug} onOpenChange={(open) => setModelConnectionSubmenu(open ? conn.slug : null)}>
                       <StyledDropdownMenuSubTrigger
                         disabled={!isAuthenticated}
+                        data-selected={isCurrentConnection || undefined}
                         className={cn(
                           "flex items-center justify-between px-2 py-2 rounded-lg",
                           isCurrentConnection && "bg-foreground/5"
@@ -2215,6 +2214,7 @@ export function FreeFormInput({
                             return (
                               <StyledDropdownMenuItem
                                 key={modelId}
+                                data-selected={isSelectedModel || undefined}
                                 onSelect={(event) => {
                                   event.preventDefault()
                                   setModelConnectionSubmenu(null)
@@ -2231,10 +2231,11 @@ export function FreeFormInput({
                                         <span
                                           role="button"
                                           tabIndex={0}
+                                          aria-pressed={visionOn}
                                           aria-label={visionOn
                                             ? t('chat.modelPicker.supportsImagesOn')
                                             : t('chat.modelPicker.supportsImagesOff')}
-                                          className="inline-flex items-center justify-center p-1 rounded hover:bg-foreground/5 cursor-pointer"
+                                          className={cn("inline-flex items-center justify-center p-1 rounded hover:bg-foreground/5 cursor-pointer", visionOn ? "text-foreground" : "text-text-secondary")}
                                           onClick={(e) => {
                                             e.preventDefault()
                                             e.stopPropagation()
@@ -2248,10 +2249,7 @@ export function FreeFormInput({
                                             }
                                           }}
                                         >
-                                          <ImageIcon className={cn(
-                                            "h-3.5 w-3.5",
-                                            visionOn ? "text-foreground" : "text-text-secondary"
-                                          )} />
+                                          <ImageIcon className="h-3.5 w-3.5" />
                                         </span>
                                       </TooltipTrigger>
                                       <TooltipContent>
@@ -2300,6 +2298,7 @@ export function FreeFormInput({
                     return (
                       <StyledDropdownMenuItem
                         key={modelId}
+                        data-selected={isSelected || undefined}
                         onSelect={(event) => { event.preventDefault(); onModelChange(modelId, effectiveConnection) }}
                         className="flex items-center justify-between px-2 py-2 rounded-lg cursor-pointer"
                       >
@@ -2316,10 +2315,11 @@ export function FreeFormInput({
                                 <span
                                   role="button"
                                   tabIndex={0}
+                                  aria-pressed={visionOn}
                                   aria-label={visionOn
                                     ? t('chat.modelPicker.supportsImagesOn')
                                     : t('chat.modelPicker.supportsImagesOff')}
-                                  className="inline-flex items-center justify-center p-1 rounded hover:bg-foreground/5 cursor-pointer"
+                                  className={cn("inline-flex items-center justify-center p-1 rounded hover:bg-foreground/5 cursor-pointer", visionOn ? "text-foreground" : "text-text-secondary")}
                                   onClick={(e) => {
                                     e.preventDefault()
                                     e.stopPropagation()
@@ -2333,10 +2333,7 @@ export function FreeFormInput({
                                     }
                                   }}
                                 >
-                                  <ImageIcon className={cn(
-                                    "h-3.5 w-3.5",
-                                    visionOn ? "text-foreground" : "text-text-secondary"
-                                  )} />
+                                  <ImageIcon className="h-3.5 w-3.5" />
                                 </span>
                               </TooltipTrigger>
                               <TooltipContent>
@@ -2376,6 +2373,7 @@ export function FreeFormInput({
                         return (
                           <StyledDropdownMenuItem
                             key={id}
+                            data-selected={isSelected || undefined}
                             onSelect={() => onThinkingLevelChange?.(id)}
                             className="flex items-center justify-between px-2 py-2 rounded-lg cursor-pointer"
                           >

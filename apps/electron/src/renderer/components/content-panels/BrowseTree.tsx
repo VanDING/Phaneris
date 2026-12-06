@@ -15,7 +15,7 @@ import { getFileManagerName } from '@/lib/platform'
 
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, MessageSquare, Paperclip } from 'lucide-react'
+import { Loader2, MessageSquare, Paperclip } from '@phaneris/ui/icons'
 import type { StoredAttachment } from '../../../shared/types'
 import {
   FileTreeNode,

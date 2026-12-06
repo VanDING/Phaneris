@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom"
 import { type CSSProperties } from "react"
-import { Plus } from "lucide-react"
+import { Plus } from "@phaneris/ui/icons"
 import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
 
@@ -43,7 +43,7 @@ export function FabNewChat({ onClick, className }: FabNewChatProps) {
       )}
       style={{ "--shadow-color": "rgba(109,93,252,0.55)" } as CSSProperties}
     >
-      <Plus className="size-6 text-white" />
+      <Plus className="size-6" />
     </button>,
     document.body,
   )

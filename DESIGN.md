@@ -254,7 +254,12 @@ Rules:
 
 ## Icons
 
-- Stroke weight has exactly one source: `--icon-stroke-width` (1.65 Default,
+- General interface icons come from `@phaneris/ui/icons`. They use coolicons
+  Duocolor Round by default and Duotone Round for a selected control. Both
+  inherit its text colour and share the artwork's 2-unit stroke on a 24-unit
+  viewBox. File and folder identities, CLI tools and brands use their existing
+  renderers and assets.
+- For the remaining Lucide and hand-written product glyphs, stroke weight comes from `--icon-stroke-width` (1.65 Default,
   adjustable by local themes). Three rules carry it:
   `.lucide` for Lucide, `svg[stroke="currentColor"]` for hand-written product
   glyphs, and nothing at all for injected third-party SVG (Mermaid, Shiki, PDF),
@@ -466,15 +471,17 @@ contract, `text-` + a Tailwind scale word is drift.
 - The title is an inline edit trigger. Enter or blur commits a trimmed,
   non-empty title; Escape cancels. IME composition must finish before Enter can
   commit. There is no separate pencil button or rename dialog in Electron.
-- Keep **More → Share → Close** on the right, including a single primary
-  session. Share uses the paper-airplane `Send` glyph. All three use the same
-  `PreviewHeaderIconButton` as fullscreen previews, including its surface,
-  elevation, focus treatment and tooltip. Close removes the open view and
-  preserves the session and its draft.
+- Keep More, session tools, Share and Close on the right of the conversation.
+  Share uses the paper-airplane `Send` glyph. Ordinary and assistant conversations,
+  the task sidebar and image-sharing preview use `SessionHeaderIconButton` for
+  header actions. The button has a transparent resting surface, a neutral hover
+  state and an accessible label. Close removes the open view and preserves
+  the session and its draft.
 
 ### Resident assistant task summary
 
-The header's panel icon opens a 384px sidebar. A narrow window presents the same
+The header's panel icon uses Duotone Round while its 384px sidebar is open
+and Duocolor Round when closed. A narrow window presents the same
 summary as an overlay. A soft upward shadow separates the sidebar's top edge
 from the assistant surface. The current workspace owns panel visibility and
 task selection.

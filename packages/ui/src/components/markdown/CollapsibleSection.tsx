@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight } from '@phaneris/ui/icons'
 import { motion } from 'motion/react'
 import { cn } from '../../lib/utils'
 import { MOTION_SPRING } from '../../lib/motion'

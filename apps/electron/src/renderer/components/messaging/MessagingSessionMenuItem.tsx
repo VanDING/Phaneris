@@ -20,7 +20,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSetAtom } from 'jotai'
-import { MessageSquare } from 'lucide-react'
+import { MessageSquare } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import type { TFunction } from 'i18next'
 import { navigate, routes } from '@/lib/navigate'

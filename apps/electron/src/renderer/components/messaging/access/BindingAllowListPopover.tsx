@@ -14,7 +14,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { Check, ChevronDown, Lock, Globe, ShieldCheck } from 'lucide-react'
+import { Check, ChevronDown, Lock, Globe, ShieldCheck } from '@phaneris/ui/icons'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { BindingAccess, BindingAccessMode, PlatformOwner } from './types'

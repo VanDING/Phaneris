@@ -1,7 +1,7 @@
 import * as React from 'react'
 import * as Sentry from '@sentry/electron/renderer'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, RefreshCw } from 'lucide-react'
+import { AlertTriangle, RefreshCw } from '@phaneris/ui/icons'
 import { Button } from '@/components/ui/button'
 
 interface SurfaceErrorBoundaryProps {

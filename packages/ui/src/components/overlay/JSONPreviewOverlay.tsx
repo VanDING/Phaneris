@@ -57,7 +57,8 @@ function deepParseJson(value: unknown): unknown {
 }
 import { vscodeTheme } from '@uiw/react-json-view/vscode'
 import { githubLightTheme } from '@uiw/react-json-view/githubLight'
-import { Braces, Copy, Check } from 'lucide-react'
+import { Braces } from 'lucide-react'
+import { Copy, Check } from '@phaneris/ui/icons'
 import { PreviewOverlay } from './PreviewOverlay'
 
 export interface JSONPreviewOverlayProps {

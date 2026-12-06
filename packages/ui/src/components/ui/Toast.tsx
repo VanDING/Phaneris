@@ -1,6 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { Toast } from '@base-ui/react/toast'
-import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert, X, type LucideIcon } from 'lucide-react'
+import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert, X, type LucideIcon } from '@phaneris/ui/icons'
 import { useTranslation } from 'react-i18next'
 
 interface ToastOptions {

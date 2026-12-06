@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Eye, EyeOff } from 'lucide-react'
+import { Eye, EyeOff } from '@phaneris/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { Input } from '@/components/ui/input'
 import { Field, FieldHeader, FieldError, useField } from '@/components/ui/field'

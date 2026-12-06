@@ -3,9 +3,9 @@ import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { AnimatePresence, motion } from 'motion/react'
 import { useAtom, useAtomValue, useStore } from 'jotai'
 import { useTranslation } from 'react-i18next'
-import { X } from 'lucide-react'
+import { X } from '@phaneris/ui/icons'
 import { PortalStackProvider } from '@phaneris/ui/context'
-import { PreviewHeaderIconButton } from '@phaneris/ui'
+import { SessionHeaderIconButton } from '@/components/app-shell/SessionHeaderIconButton'
 import { SurfacePresentationContext } from '@/context/SurfacePresentationContext'
 import { AppShellProvider, useAppShellContext } from '@/context/AppShellContext'
 import { StoplightProvider } from '@/context/StoplightContext'
@@ -66,7 +66,7 @@ export function ResidentAssistantSurface() {
   const presentationContext = React.useMemo(() => ({
     residentAssistantPresentation: true,
     isFocusedPanel: open,
-    trailingAction: <PreviewHeaderIconButton tooltip={t('common.close')} aria-label={t('common.close')} data-testid="resident-close" onClick={close}><X className="size-4" /></PreviewHeaderIconButton>,
+    trailingAction: <SessionHeaderIconButton tooltip={t('common.close')} data-testid="resident-close" onClick={close}><X /></SessionHeaderIconButton>,
   }), [open, t, close])
   const context = React.useMemo(() => ({
     ...parent,

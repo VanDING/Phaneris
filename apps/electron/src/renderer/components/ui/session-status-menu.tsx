@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
 import { Command, CommandInput, CommandItem, CommandList, CommandEmpty } from '@/components/ui/command'
-import { Archive, ArchiveRestore, Ban } from 'lucide-react'
+import { Archive, ArchiveRestore, Ban } from '@phaneris/ui/icons'
 import { cn } from '@/lib/utils'
 import {
   type SessionStatusId,

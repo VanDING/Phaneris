@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Collapsible } from '@base-ui/react/collapsible'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight } from '@phaneris/ui/icons'
 import { SettingsCard } from './SettingsCard'
 import { settingsUI } from './SettingsUIConstants'
 

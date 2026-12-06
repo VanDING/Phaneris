@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ChevronRight, ExternalLink } from 'lucide-react'
+import { ChevronRight, ExternalLink } from '@phaneris/ui/icons'
 import { cn } from '@/lib/utils'
 
 export type MobileMenuItemAffordance = 'chevron' | 'external' | 'none'

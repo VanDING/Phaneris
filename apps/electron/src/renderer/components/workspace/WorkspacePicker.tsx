@@ -5,7 +5,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plus } from 'lucide-react'
+import { Plus } from '@phaneris/ui/icons'
 import { Spinner } from '@phaneris/ui'
 import type { WorkspaceInfo } from '../../../shared/types'
 import {

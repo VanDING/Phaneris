@@ -3,15 +3,16 @@ import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 import { createInstance } from 'i18next'
 import { I18nextProvider } from 'react-i18next'
-import { MoreHorizontal, Send, X } from 'lucide-react'
+import { MoreHorizontal, Send, X } from '@phaneris/ui/icons'
 import { Toaster } from '@phaneris/ui/ui/toast'
-import { ShikiThemeProvider, TooltipProvider, PreviewHeaderIconButton, PlatformProvider, TurnCard, UserMessageBubble, ShareSelectionContext } from '@phaneris/ui'
+import { ShikiThemeProvider, TooltipProvider, PlatformProvider, TurnCard, UserMessageBubble, ShareSelectionContext } from '@phaneris/ui'
 import en from '../../../packages/shared/src/i18n/locales/en.json'
 import zh from '../../../packages/shared/src/i18n/locales/zh-Hans.json'
 import type { Message } from '../../../packages/core/src/types'
 import { DEFAULT_THEME_FILE } from '../../../packages/shared/src/config/theme'
 import { ThemeProvider, useTheme } from '../../../apps/electron/src/renderer/context/ThemeContext'
 import { PanelHeader } from '../../../apps/electron/src/renderer/components/app-shell/PanelHeader'
+import { SessionHeaderIconButton } from '../../../apps/electron/src/renderer/components/app-shell/SessionHeaderIconButton'
 import { AppShellProvider, type AppShellContextType } from '../../../apps/electron/src/renderer/context/AppShellContext'
 import { InlineSessionTitle } from '../../../apps/electron/src/renderer/components/chat/InlineSessionTitle'
 import { blobBase64, renderSharePng } from '../../../apps/electron/src/renderer/lib/share-image-renderer'
@@ -115,8 +116,11 @@ function Fixture() {
       <div inert={preview || undefined} className="h-full flex flex-col">
         <PanelHeader title={title} titleAlignment="start" actionCount={2}
           titleContent={<InlineSessionTitle title={title} editing={editing} onEditingChange={setEditing} onRename={setTitle} />}
-          actions={<div className="flex gap-1.5"><PreviewHeaderIconButton aria-label="更多选项"><MoreHorizontal className="w-4 h-4" /></PreviewHeaderIconButton><PreviewHeaderIconButton aria-label="分享为图片" onClick={() => open(kind)}><Send className="w-4 h-4" /></PreviewHeaderIconButton></div>}
-          trailingAction={<PreviewHeaderIconButton aria-label="关闭"><X className="w-4 h-4" /></PreviewHeaderIconButton>} />
+          actions={<div className="flex gap-1">
+            <SessionHeaderIconButton tooltip="更多选项"><MoreHorizontal /></SessionHeaderIconButton>
+            <SessionHeaderIconButton tooltip="分享为图片" aria-pressed={selecting} onClick={() => open(kind)}><Send /></SessionHeaderIconButton>
+          </div>}
+          trailingAction={<SessionHeaderIconButton tooltip="关闭"><X /></SessionHeaderIconButton>} />
         <div data-testid="transcript" className="overflow-auto flex-1 p-8"><div className="max-w-[850px] mx-auto space-y-6">
           {variants[kind].map(message => message.role === 'user'
             ? <UserMessageBubble key={message.id} messageId={message.id} content={message.content} />

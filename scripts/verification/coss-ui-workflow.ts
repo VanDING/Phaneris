@@ -64,9 +64,24 @@ await verificationWorkflow('coss-ui', async run => {
     await page.keyboard.press('Escape')
     await page.getByText('Anchored content').waitFor({ state: 'hidden' })
 
-    await page.getByRole('tab', { name: 'All' }).focus()
+    const allTab = page.getByRole('tab', { name: 'All' })
+    const doneTab = page.getByRole('tab', { name: 'Done' })
+    const assertRoundIcon = async (tab: Locator, selected: boolean) => {
+      const icon = tab.locator('svg[data-ui-icon]')
+      assert.equal(await icon.locator('[data-variant="duotone"]').isVisible(), selected)
+      assert.equal(await icon.locator('[data-variant="duocolor"]').isVisible(), !selected)
+      assert.equal(await icon.evaluate(svg => getComputedStyle(svg).color),
+        await tab.evaluate(el => getComputedStyle(el).color))
+    }
+    // A selected container must not leak its state to a nested, unselected control.
+    await page.getByRole('tablist', { name: 'Status' }).evaluate(el => el.setAttribute('data-selected', 'true'))
+    await assertRoundIcon(allTab, true)
+    await assertRoundIcon(doneTab, false)
+    await allTab.focus()
     await page.keyboard.press('ArrowRight')
-    assert.equal(await page.getByRole('tab', { name: 'Done' }).getAttribute('aria-selected'), 'true')
+    assert.equal(await doneTab.getAttribute('aria-selected'), 'true')
+    await assertRoundIcon(allTab, false)
+    await assertRoundIcon(doneTab, true)
     assert(await page.locator('[data-slot="scroll-area-viewport"]').first().evaluate(element => element.scrollHeight > element.clientHeight))
 
     const search = page.getByRole('combobox', { name: 'Search commands' })
@@ -110,7 +125,7 @@ await verificationWorkflow('coss-ui', async run => {
     await confirm.waitFor({ state: 'hidden' })
 
     const planTriggerState = (trigger: Locator) => trigger.evaluate(async button => {
-      const chevron = button.querySelector('.lucide-chevron-down')!
+      const chevron = button.querySelector('[data-ui-icon="chevron-down"]')!
       await Promise.allSettled([...chevron.getAnimations(), ...button.getAnimations()].map(animation => animation.finished))
       return { open: button.hasAttribute('data-popup-open'), rotation: getComputedStyle(chevron).rotate, background: getComputedStyle(button).backgroundColor }
     })

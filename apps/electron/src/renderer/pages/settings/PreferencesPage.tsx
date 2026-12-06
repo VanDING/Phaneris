@@ -9,7 +9,7 @@
 import * as React from 'react'
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Camera, X } from 'lucide-react'
+import { Camera, X } from '@phaneris/ui/icons'
 import { Button, Spinner } from '@phaneris/ui'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { personalProfileAtom } from '@/atoms/personal-profile'

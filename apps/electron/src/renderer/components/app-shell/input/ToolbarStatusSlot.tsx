@@ -15,7 +15,7 @@
 import * as React from 'react'
 import { motion, AnimatePresence } from 'motion/react'
 import { MOTION_DURATION, MOTION_EASE } from '@phaneris/ui/motion'
-import { Globe } from 'lucide-react'
+import { Globe } from '@phaneris/ui/icons'
 import { useAtomValue } from 'jotai'
 import { useTranslation, Trans } from 'react-i18next'
 import { Spinner } from '@phaneris/ui'

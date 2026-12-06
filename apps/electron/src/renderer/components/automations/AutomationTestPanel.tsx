@@ -6,7 +6,7 @@
  */
 
 import { useTranslation } from 'react-i18next'
-import { CheckCircle2, XCircle, Loader2 } from 'lucide-react'
+import { CheckCircle2, XCircle, Loader2 } from '@phaneris/ui/icons'
 import { Info_Alert } from '@/components/info'
 import { cn } from '@/lib/utils'
 import type { TestResult } from './types'

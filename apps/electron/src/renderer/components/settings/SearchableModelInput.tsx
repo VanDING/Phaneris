@@ -8,7 +8,7 @@
 import * as React from 'react'
 import { Autocomplete } from '@base-ui/react/autocomplete'
 import { useTranslation } from 'react-i18next'
-import { Search } from 'lucide-react'
+import { Search } from '@phaneris/ui/icons'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ChevronDown, Send } from 'lucide-react'
+import { ChevronDown, Send } from '@phaneris/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { IslandContentView, type IslandMorphTarget } from './Island'
 import {

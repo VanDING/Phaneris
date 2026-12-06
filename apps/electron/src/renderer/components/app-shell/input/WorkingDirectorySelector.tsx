@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Command, CommandInput, CommandItem, CommandList, CommandEmpty } from '@/components/ui/command'
-import { Check, X } from 'lucide-react'
+import { Check, X } from '@phaneris/ui/icons'
 import { Icon_Folder } from '@phaneris/ui'
 
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'

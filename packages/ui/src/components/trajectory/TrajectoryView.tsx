@@ -13,7 +13,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { motion, useReducedMotionConfig } from 'motion/react'
 import { motionTween } from '../../lib/motion'
 import { useTranslation } from 'react-i18next'
-import { Activity, AlertTriangle, RefreshCw } from 'lucide-react'
+import { Activity, AlertTriangle, RefreshCw } from '@phaneris/ui/icons'
 import type { SessionDecisionStatus } from '@phaneris/shared/decisions/session'
 import type { DecisionLayerFeature } from '@phaneris/shared/decisions/settings'
 import type { PiUsage } from '@phaneris/core/types'

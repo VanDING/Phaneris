@@ -2,8 +2,8 @@ import * as React from 'react'
 import { createPortal } from 'react-dom'
 import { useAtom, useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
-import { PanelRight } from 'lucide-react'
-import { PreviewHeaderIconButton } from '@phaneris/ui'
+import { PanelRight } from '@phaneris/ui/icons'
+import { SessionHeaderIconButton } from '@/components/app-shell/SessionHeaderIconButton'
 import type { ResolvedArtifact } from '@phaneris/shared/artifacts'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { FocusBoard } from './FocusBoard'
@@ -42,10 +42,10 @@ export function ResidentAssistantControls({ workspaceId }: { workspaceId: string
   const selectTask = (taskId?: string) => setPanels(current => ({ ...current, [workspaceId]: { open: true, taskId } }))
 
   return <>
-    <PreviewHeaderIconButton ref={trigger} data-testid="resident-details-trigger"
-      tooltip={t('residentAssistant.summary.title')} aria-label={t('residentAssistant.summary.title')}
+    <SessionHeaderIconButton ref={trigger} data-testid="resident-details-trigger"
+      tooltip={t('residentAssistant.summary.title')} active={open}
       aria-expanded={open} aria-controls={open ? 'resident-work-panel' : undefined}
-      onClick={() => setOpen(!open)}><PanelRight className="size-4" /></PreviewHeaderIconButton>
+      onClick={() => setOpen(!open)}><PanelRight /></SessionHeaderIconButton>
     {open && host && createPortal(<>
       <div className="resident-sheet-scrim" aria-hidden="true" onClick={() => setOpen(false)} />
       <aside id="resident-work-panel" data-testid="resident-work-panel" aria-labelledby="resident-work-panel-title" className="resident-task-panel">

@@ -1,6 +1,6 @@
 import * as React from 'react'
 import * as ReactDOM from 'react-dom'
-import { CornerDownRight } from 'lucide-react'
+import { CornerDownRight } from '@phaneris/ui/icons'
 import {
   Island,
   IslandContentView,

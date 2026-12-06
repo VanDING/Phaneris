@@ -14,7 +14,7 @@ import {
   ExternalLink,
   Info,
   X,
-} from "lucide-react"
+} from "@phaneris/ui/icons"
 import { motion, AnimatePresence } from "motion/react"
 import { MOTION_DURATION, MOTION_EASE } from '@phaneris/ui/motion'
 import { useScrollBehavior } from '@phaneris/ui/scroll-intent'

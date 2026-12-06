@@ -7,6 +7,7 @@ import { useRef, useState, useEffect, useCallback, useMemo } from "react"
 import { useAtomValue, useStore } from "jotai"
 import { motion, AnimatePresence, useReducedMotionConfig } from "motion/react"
 import { MOTION_SPRING } from '@phaneris/ui/motion'
+import { FolderOpen } from "lucide-react"
 import {
   Archive,
   ChevronRight,
@@ -25,7 +26,6 @@ import {
   Zap,
   Inbox,
   Globe,
-  FolderOpen,
   Folder,
   Calendar,
   Layers,
@@ -38,7 +38,7 @@ import {
   FolderKanban,
   PanelsTopLeft,
   Blocks,
-} from "lucide-react"
+} from "@phaneris/ui/icons"
 // SessionStatusIcons no longer used - icons come from dynamic sessionStatuses
 import { SourceAvatar } from "@/components/ui/source-avatar"
 import { TopBar } from "./TopBar"

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useAtomValue } from 'jotai'
-import { CalendarDays, Columns3, GanttChartSquare, MessageSquare, FolderTree, Activity, SquareTerminal, type LucideIcon } from 'lucide-react'
+import { CalendarDays, Columns3, GanttChartSquare, MessageSquare, FolderTree, Activity, SquareTerminal, type LucideIcon } from '@phaneris/ui/icons'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@phaneris/ui'
 import { TopBarButton } from '@/components/ui/TopBarButton'
 import { primarySurfaceAtom } from '@/atoms/workbench'

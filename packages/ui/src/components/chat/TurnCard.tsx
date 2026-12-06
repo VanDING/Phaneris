@@ -6,6 +6,7 @@ import type { ToolDisplayMeta, AnnotationV1 } from '@phaneris/core'
 import { normalizePath } from '@phaneris/core/utils'
 import { isParentTaskTool } from '@phaneris/shared/utils/toolNames'
 import { motion, AnimatePresence, useIsPresent, useReducedMotionConfig } from 'motion/react'
+import { FilePenLine } from 'lucide-react'
 import {
   ChevronRight,
   CheckCircle2,
@@ -21,9 +22,8 @@ import {
   CircleCheck,
   ListTodo,
   Pencil,
-  FilePenLine,
   CircleAlert,
-} from 'lucide-react'
+} from '@phaneris/ui/icons'
 import { cn } from '../../lib/utils'
 import { MOTION_DURATION, MOTION_EASE, motionRowEnter, motionStaggerDelay, motionTween } from '../../lib/motion'
 import { useScrollBehavior } from '../../lib/scroll-intent'

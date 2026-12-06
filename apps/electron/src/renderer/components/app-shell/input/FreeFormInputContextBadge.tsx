@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown } from '@phaneris/ui/icons'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@phaneris/ui'
 import { FadingText } from '@/components/ui/fading-text'
 import { cn } from '@/lib/utils'

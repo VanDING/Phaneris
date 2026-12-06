@@ -1,4 +1,5 @@
-import { ArrowUpRight, Brain } from 'lucide-react'
+import { Brain } from 'lucide-react'
+import { ArrowUpRight } from '@phaneris/ui/icons'
 import { useTranslation } from 'react-i18next'
 import type { Message } from '@phaneris/core'
 import type { ActivityItem } from './TurnCard'

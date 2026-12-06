@@ -1,5 +1,6 @@
 import * as React from "react"
-import { X, Image as ImageIcon } from "lucide-react"
+import { Image as ImageIcon } from "lucide-react"
+import { X } from "@phaneris/ui/icons"
 import { Spinner, FileTypeIcon, getFileTypeLabel } from "@phaneris/ui"
 import { cn } from "@/lib/utils"
 import type { FileAttachment } from "../../../shared/types"

@@ -35,7 +35,7 @@ import {
   RefreshCcw,
   Settings2,
   Trash2,
-} from 'lucide-react'
+} from '@phaneris/ui/icons'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'

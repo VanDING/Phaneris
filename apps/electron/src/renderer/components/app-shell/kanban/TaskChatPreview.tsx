@@ -1,4 +1,4 @@
-import { ArrowUp, Workflow } from 'lucide-react'
+import { ArrowUp, Workflow } from '@phaneris/ui/icons'
 import { cn } from '@/lib/utils'
 import type { SessionStatus } from '@/config/session-status-config'
 import { StatusBadge } from './StatusBadge'

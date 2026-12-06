@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect, forwardRef, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, RotateCw, X, Globe, AlertTriangle } from 'lucide-react'
+import { ChevronLeft, ChevronRight, RotateCw, X, Globe, AlertTriangle } from '@phaneris/ui/icons'
 import { AnimatePresence, motion } from 'motion/react'
 import { MOTION_DURATION, MOTION_EASE } from '../../lib/motion'
 import { cn } from '../../lib/utils'

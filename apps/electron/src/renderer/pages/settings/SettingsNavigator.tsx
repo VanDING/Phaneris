@@ -9,7 +9,7 @@
 
 import { useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { MoreHorizontal, AppWindow } from 'lucide-react'
+import { MoreHorizontal, AppWindow } from '@phaneris/ui/icons'
 import {
   DropdownMenu,
   DropdownMenuTrigger,

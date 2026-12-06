@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react'
-import { Key, User, Lock, Eye, EyeOff, Check, X } from 'lucide-react'
+import { Key, User, Lock, Eye, EyeOff, Check, X } from '@phaneris/ui/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'

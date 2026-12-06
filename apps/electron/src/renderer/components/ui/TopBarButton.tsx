@@ -23,6 +23,7 @@ export const TopBarButton = React.forwardRef<HTMLButtonElement, TopBarButtonProp
         ref={ref}
         type="button"
         disabled={disabled}
+        aria-pressed={isActive}
         className={cn(
           "craft-icon-button header-icon-btn h-7 w-7 flex items-center justify-center titlebar-no-drag",
           "hover:bg-foreground/5 ",

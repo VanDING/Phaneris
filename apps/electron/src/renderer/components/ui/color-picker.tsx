@@ -10,7 +10,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check } from 'lucide-react'
+import { Check } from '@phaneris/ui/icons'
 import { HexColorPicker, HexColorInput } from 'react-colorful'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'

@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AlertCircle, RefreshCw } from "lucide-react"
+import { AlertCircle, RefreshCw } from "@phaneris/ui/icons"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@phaneris/ui"
 import { PhanerisSymbol } from "@/components/icons/PhanerisSymbol"

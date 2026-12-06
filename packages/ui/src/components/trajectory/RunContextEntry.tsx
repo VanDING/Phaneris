@@ -1,7 +1,7 @@
 /** Retained text reader and the tool call's parallel arguments/result sections. */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy } from '@phaneris/ui/icons'
 import { Markdown } from '../markdown/Markdown'
 import type { ContextContentMode, ContextReadItem } from './RunContextChanges'
 import css from './run-view.module.css'

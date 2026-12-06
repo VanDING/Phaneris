@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, Check, ChevronRight } from 'lucide-react'
+import { AlertCircle, Check, ChevronRight } from '@phaneris/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { artifactRevision, getRegisteredExtension, type ArtifactEventSnapshot, type ResolvedArtifact } from '@phaneris/shared/artifacts/browser'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'

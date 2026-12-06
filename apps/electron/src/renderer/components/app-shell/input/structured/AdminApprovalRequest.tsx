@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { ShieldAlert, Check, X } from 'lucide-react'
+import { ShieldAlert, Check, X } from '@phaneris/ui/icons'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'

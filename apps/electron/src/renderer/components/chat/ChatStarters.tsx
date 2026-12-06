@@ -13,7 +13,7 @@
  */
 
 import * as React from 'react'
-import { Zap } from 'lucide-react'
+import { Zap } from '@phaneris/ui/icons'
 
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'

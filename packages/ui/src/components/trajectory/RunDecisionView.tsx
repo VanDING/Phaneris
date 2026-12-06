@@ -15,7 +15,7 @@ import { useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { AlertTriangle, ChevronRight, RefreshCw, ArrowRight } from 'lucide-react'
+import { AlertTriangle, ChevronRight, RefreshCw, ArrowRight } from '@phaneris/ui/icons'
 import {
   decisionOutcome,
   type SessionDecisionItem,

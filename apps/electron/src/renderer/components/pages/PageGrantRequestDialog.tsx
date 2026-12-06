@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { KeyRound } from 'lucide-react'
+import { KeyRound } from '@phaneris/ui/icons'
 import { useTranslation } from 'react-i18next'
 import {
   Dialog,

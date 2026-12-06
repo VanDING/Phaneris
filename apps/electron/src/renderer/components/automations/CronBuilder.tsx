@@ -12,7 +12,7 @@
 import * as React from 'react'
 import { useState, useCallback, useMemo, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Clock, AlertCircle } from 'lucide-react'
+import { Clock, AlertCircle } from '@phaneris/ui/icons'
 import { cn } from '@/lib/utils'
 import { describeCron as describeCronExpression, computeNextRuns } from './utils'
 

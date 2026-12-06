@@ -9,7 +9,7 @@
 import * as React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Maximize2 } from 'lucide-react'
+import { Maximize2 } from '@phaneris/ui/icons'
 import { Markdown } from '@/components/markdown'
 import { DocumentFormattedMarkdownOverlay } from '@phaneris/ui'
 import { cn } from '@/lib/utils'

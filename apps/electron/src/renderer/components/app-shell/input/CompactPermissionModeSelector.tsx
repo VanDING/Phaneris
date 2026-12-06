@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check } from 'lucide-react'
+import { Check } from '@phaneris/ui/icons'
 import {
   Drawer,
   DrawerTrigger,
@@ -134,6 +134,7 @@ export function CompactPermissionModeSelector({
                     isSelected ? "bg-foreground/5" : "hover:bg-foreground/5",
                   )}
                   onClick={() => handleSelect(mode)}
+                  aria-pressed={isSelected}
                 >
                   <span className={cn("shrink-0", PERMISSION_MODE_CONFIG[mode].colorClass.text)}>
                     <ModeIcon mode={mode} className="h-5 w-5" />

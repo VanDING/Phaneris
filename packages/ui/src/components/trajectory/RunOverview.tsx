@@ -14,7 +14,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { Activity, AlertTriangle, Clock3, Coins, Layers, Wrench, ArrowRight, RefreshCw } from 'lucide-react'
+import { Activity, AlertTriangle, Clock3, Coins, Layers, Wrench, ArrowRight, RefreshCw } from '@phaneris/ui/icons'
 import type { CSSProperties, ReactNode } from 'react'
 import type { TrajectorySnapshot } from './trajectory-contract'
 import type { TrajectoryContextSummary } from './TrajectoryView'

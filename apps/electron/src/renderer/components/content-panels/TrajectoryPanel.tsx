@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
-import { Activity } from 'lucide-react'
+import { Activity } from '@phaneris/ui/icons'
 import {
   TrajectoryView, buildTrajectorySnapshot, EMPTY_TRAJECTORY_SNAPSHOT, type RunDecisionSummary,
   type RunReliabilityFacts, type TrajectorySessionMap,

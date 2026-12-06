@@ -34,7 +34,7 @@ import {
   Check,
   Layers,
   CornerDownRight,
-} from 'lucide-react'
+} from '@phaneris/ui/icons'
 import { useMenuComponents } from '@/components/ui/menu-context'
 import { getStateColor, getStateIcon, type SessionStatusId } from '@/config/session-status-config'
 import type { SessionStatus } from '@/config/session-status-config'

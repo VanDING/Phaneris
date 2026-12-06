@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { PanelsTopLeft, Plus, Sparkles } from 'lucide-react'
+import { PanelsTopLeft, Plus, Sparkles } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import { useAtom, useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'

@@ -7,7 +7,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Copy, Eye, EyeOff, AlertTriangle, RotateCw } from 'lucide-react'
+import { Copy, Eye, EyeOff, AlertTriangle, RotateCw } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { ScrollArea } from '@/components/ui/scroll-area'

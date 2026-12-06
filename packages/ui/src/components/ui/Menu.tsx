@@ -9,7 +9,7 @@
  * renderer, which swaps in the context-menu primitives.
  */
 import * as React from 'react'
-import { Check } from 'lucide-react'
+import { Check } from '@phaneris/ui/icons'
 import {
   DropdownMenu,
   DropdownMenuShortcut,
@@ -81,6 +81,7 @@ export function renderMenuEntries(entries: MenuEntry[], components: {
         key={index}
         variant={entry.variant}
         disabled={entry.disabled}
+        data-selected={entry.checked || undefined}
         onSelect={entry.onSelect}
       >
         {entry.checked ? <Check /> : entry.icon}

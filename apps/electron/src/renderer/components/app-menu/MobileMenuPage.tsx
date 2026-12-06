@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { ChevronLeft, X } from 'lucide-react'
+import { ChevronLeft, X } from '@phaneris/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 

@@ -15,7 +15,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtom } from 'jotai'
-import { BookOpen, Search } from 'lucide-react'
+import { BookOpen, Search } from '@phaneris/ui/icons'
 import { FullscreenOverlayBase, Markdown } from '@phaneris/ui'
 import { DEEPLINK_SCHEME_PREFIX } from '@phaneris/shared'
 import { docsViewAtom, showDocsPage } from '@/atoms/docs'

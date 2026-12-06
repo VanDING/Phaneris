@@ -8,7 +8,7 @@
 import * as React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight } from '@phaneris/ui/icons'
 import { cn } from '@/lib/utils'
 import { AutomationAvatar } from './AutomationAvatar'
 import { AutomationActionPreview } from './AutomationActionPreview'

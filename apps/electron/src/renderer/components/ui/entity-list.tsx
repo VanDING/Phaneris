@@ -12,7 +12,7 @@
  */
 
 import * as React from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight } from '@phaneris/ui/icons'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
   ContextMenu,

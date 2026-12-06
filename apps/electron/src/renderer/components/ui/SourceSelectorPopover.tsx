@@ -1,5 +1,6 @@
 import * as React from 'react'
-import { Check, DatabaseZap } from 'lucide-react'
+import { DatabaseZap } from 'lucide-react'
+import { Check } from '@phaneris/ui/icons'
 import { FilterableSelectPopover } from '@phaneris/ui'
 
 import { cn } from '@/lib/utils'
@@ -61,11 +62,11 @@ export function SourceSelectorPopover({
           <div className="flex-1 min-w-0 truncate">{source.config.name}</div>
           <div
             className={cn(
-              'shrink-0 h-4 w-4 rounded-full bg-current flex items-center justify-center',
+              'shrink-0 h-4 w-4 rounded-full bg-foreground text-background flex items-center justify-center',
               !state.selected && 'opacity-0',
             )}
           >
-            <Check className="h-2.5 w-2.5 text-white dark:text-black" />
+            <Check className="h-2.5 w-2.5" />
           </div>
         </div>
       )}

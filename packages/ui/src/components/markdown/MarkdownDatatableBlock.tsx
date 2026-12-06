@@ -28,7 +28,7 @@
 
 import * as React from 'react'
 import niceTicks from 'nice-ticks'
-import { ArrowUpDown, Check, ChevronRight, Group, ListFilter, Maximize2 } from 'lucide-react'
+import { ArrowUpDown, Check, ChevronRight, Group, ListFilter, Maximize2, CaretUp, CaretDown, CaretUpDown } from '@phaneris/ui/icons'
 import { cn } from '../../lib/utils'
 import { CodeBlock } from './CodeBlock'
 import { DataTableOverlay } from '../overlay/DataTableOverlay'
@@ -118,20 +118,8 @@ function colAlign(type?: ColumnDef['type'], explicit?: string): string {
 // ── Sort icon ────────────────────────────────────────────────────────────────
 
 function SortIcon({ dir }: { dir: SortDir }) {
-  return (
-    <svg className={cn('w-3 h-3 shrink-0', dir ? 'opacity-60' : 'opacity-20')} viewBox="0 0 16 16" fill="currentColor">
-      {dir === 'asc' ? (
-        <path d="M8 3l4 5H4l4-5z" />
-      ) : dir === 'desc' ? (
-        <path d="M8 13l4-5H4l4 5z" />
-      ) : (
-        <>
-          <path d="M8 3l3 4H5l3-4z" />
-          <path d="M8 13l3-4H5l3 4z" />
-        </>
-      )}
-    </svg>
-  )
+  const Icon = dir === 'asc' ? CaretUp : dir === 'desc' ? CaretDown : CaretUpDown
+  return <Icon data-selected={!!dir} className={cn('w-3 h-3 shrink-0', dir ? 'opacity-60' : 'opacity-20')} />
 }
 
 // ── Grouping granularity ─────────────────────────────────────────────────

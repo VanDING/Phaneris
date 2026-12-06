@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Filter } from 'lucide-react'
+import { Filter } from '@phaneris/ui/icons'
 import { useTranslation } from 'react-i18next'
 import type { WorkItemScheduledFilter } from '@phaneris/shared/work-items/browser'
 import type { SessionStatus } from '@/config/session-status-config'

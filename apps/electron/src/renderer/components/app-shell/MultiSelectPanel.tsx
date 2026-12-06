@@ -6,7 +6,7 @@
  */
 
 import * as React from 'react'
-import { Archive, Tag, CheckCircle2, Send } from 'lucide-react'
+import { Archive, Tag, CheckCircle2, Send } from '@phaneris/ui/icons'
 import { useTranslation, Trans } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'

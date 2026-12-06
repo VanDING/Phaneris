@@ -14,7 +14,7 @@ import { useState, useCallback, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ContextMenu } from '@base-ui/react/context-menu'
 import { MenuPopup } from '../ui/MenuPopup'
-import { Check, Copy, ExternalLink, FolderOpen, type LucideIcon } from 'lucide-react'
+import { Check, Copy, ExternalLink, FolderOpen, type LucideIcon } from '@phaneris/ui/icons'
 import { PreviewHeader, PreviewHeaderBadge, PreviewHeaderIconButton, type PreviewBadgeVariant } from '../ui/PreviewHeader'
 import {
   DropdownMenu,

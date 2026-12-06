@@ -12,6 +12,7 @@ export const SessionHeaderIconButton = forwardRef<HTMLButtonElement, ButtonHTMLA
         ref={ref}
         type="button"
         aria-label={tooltip}
+        data-selected={active || undefined}
         className={cn(
           'craft-icon-button titlebar-no-drag inline-grid size-control-md shrink-0 cursor-pointer place-items-center bg-transparent',
           'text-text-secondary enabled:hover:bg-foreground/8 focus-visible:text-foreground',

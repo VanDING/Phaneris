@@ -5,7 +5,7 @@
  */
 
 import * as React from 'react'
-import { Check } from 'lucide-react'
+import { Check } from '@phaneris/ui/icons'
 import { QRCodeSVG } from 'qrcode.react'
 import { useTranslation } from 'react-i18next'
 import {

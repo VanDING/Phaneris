@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, Minus, Plus, RotateCcw } from 'lucide-react'
+import { Check, Minus, Plus, RotateCcw } from '@phaneris/ui/icons'
 import { cn } from '../../lib/utils'
 
 export interface ZoomControlsProps {

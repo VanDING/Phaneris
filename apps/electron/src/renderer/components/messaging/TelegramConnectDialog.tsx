@@ -11,7 +11,7 @@
  */
 
 import * as React from 'react'
-import { Check, X } from 'lucide-react'
+import { Check, X } from '@phaneris/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@phaneris/ui/ui/toast'
 import {

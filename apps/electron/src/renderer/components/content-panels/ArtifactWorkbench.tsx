@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { AlertTriangle, ArrowLeftRight, ChevronDown, MoreHorizontal } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, ChevronDown, MoreHorizontal } from '@phaneris/ui/icons'
 import { useInitialFocus } from '@phaneris/ui'
 import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'

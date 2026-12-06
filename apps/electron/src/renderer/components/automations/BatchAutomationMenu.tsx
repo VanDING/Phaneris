@@ -12,7 +12,7 @@
 import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue } from 'jotai'
-import { Power, PowerOff, Trash2 } from 'lucide-react'
+import { Power, PowerOff, Trash2 } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import { useMenuComponents } from '@/components/ui/menu-context'
 import { automationSelection } from '@/hooks/useEntitySelection'

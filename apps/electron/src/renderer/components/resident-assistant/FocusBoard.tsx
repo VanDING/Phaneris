@@ -1,8 +1,8 @@
 import * as React from 'react'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
-import { ArrowRight, ChevronDown, ChevronRight, Files, ListTodo, X } from 'lucide-react'
-import { PreviewHeaderIconButton } from '@phaneris/ui'
+import { ArrowRight, ChevronDown, ChevronRight, Files, ListTodo, X } from '@phaneris/ui/icons'
+import { SessionHeaderIconButton } from '@/components/app-shell/SessionHeaderIconButton'
 import type { TaskProjectionView } from '@phaneris/session-tools-core/task-delegation-contracts'
 import type { DelegationWaitBlocker } from '@phaneris/session-tools-core/delegation-contracts'
 import type { TaskOutputReference } from '@phaneris/session-tools-core/task-result-contracts'
@@ -180,7 +180,7 @@ export function FocusBoard(props: BoardProps) {
         <header className="focus-section-heading">
           <ListTodo className="size-4" aria-hidden="true" />
           <h2 id={props.onClose ? 'resident-work-panel-title' : undefined}>{t('residentAssistant.panel.view.tasks')}</h2>
-          {props.onClose && <PreviewHeaderIconButton tooltip={t('common.close')} aria-label={t('common.close')} onClick={props.onClose}><X className="size-4" /></PreviewHeaderIconButton>}
+          {props.onClose && <SessionHeaderIconButton tooltip={t('common.close')} onClick={props.onClose}><X /></SessionHeaderIconButton>}
         </header>
         {notice}
         {clauses}

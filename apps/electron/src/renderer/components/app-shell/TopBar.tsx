@@ -8,7 +8,7 @@
  */
 
 import { useTranslation } from "react-i18next"
-import { ChevronLeft, ChevronRight, List } from 'lucide-react'
+import { ChevronLeft, ChevronRight, List } from '@phaneris/ui/icons'
 import { Tooltip, TooltipTrigger, TooltipContent } from "@phaneris/ui"
 import { PanelLeftRounded } from "../icons/PanelLeftRounded"
 import { TopBarButton } from "../ui/TopBarButton"

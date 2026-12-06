@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Plus } from 'lucide-react'
+import { Plus } from '@phaneris/ui/icons'
 import { useTranslation } from 'react-i18next'
 import {
   DndContext,

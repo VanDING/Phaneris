@@ -33,7 +33,7 @@ import { useContext, useEffect, useRef, useState, type CSSProperties } from 'rea
 import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { AnimatePresence, motion } from 'motion/react'
-import { CheckCircle2 } from 'lucide-react'
+import { CheckCircle2 } from '@phaneris/ui/icons'
 import { cn } from '@/lib/utils'
 import { MOTION_SPRING } from '@phaneris/ui/motion'
 import { NavigationContext } from '@/context/NavigationContext'

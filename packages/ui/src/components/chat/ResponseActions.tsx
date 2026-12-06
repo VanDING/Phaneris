@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useContext } from 'react'
 import { ShareSelectionContext } from './ShareSelection'
-import { GitBranch, Send } from 'lucide-react'
+import { GitBranch, Send } from '@phaneris/ui/icons'
 import { cn } from '../../lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../tooltip'
 import {

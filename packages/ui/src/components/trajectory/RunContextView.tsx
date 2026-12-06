@@ -13,7 +13,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, FileText, Layers, Zap } from 'lucide-react'
+import { FileText } from 'lucide-react'
+import { ChevronRight, Layers, Zap } from '@phaneris/ui/icons'
 import type { TrajectorySnapshot } from './trajectory-contract'
 import {
   contextTotal,

@@ -10,7 +10,8 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { AnimatePresence, motion, useReducedMotionConfig, type Variants } from 'motion/react'
-import { ChevronRight, ExternalLink, Copy, FolderOpen } from 'lucide-react'
+import { FolderOpen } from 'lucide-react'
+import { ChevronRight, ExternalLink, Copy } from '@phaneris/ui/icons'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import {
   ContextMenu,

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AppWindow, ExternalLink, HelpCircle, Keyboard, LogOut, Settings } from 'lucide-react'
+import { AppWindow, ExternalLink, HelpCircle, Keyboard, LogOut, Settings } from '@phaneris/ui/icons'
 import { getMenuIcon } from './menu-icons'
 import { isMac } from "@/lib/platform"
 import { useActionLabel } from "@/actions"

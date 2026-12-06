@@ -17,7 +17,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
-import { MoreHorizontal } from 'lucide-react'
+import { MoreHorizontal } from '@phaneris/ui/icons'
 import { Separator } from '@/components/ui/separator'
 import {
   DropdownMenu,
@@ -325,6 +325,7 @@ export function EntityRow({
       <div
         role="button"
         tabIndex={0}
+        data-selected={isSelected || isInMultiSelect || undefined}
         {...(buttonProps as React.HTMLAttributes<HTMLDivElement>)}
         className={cn(
           "craft-focus craft-row-focus entity-row-btn w-full min-w-0 text-left text-body rounded-lg",

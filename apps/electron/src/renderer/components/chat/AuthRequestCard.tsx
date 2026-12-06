@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useState, useCallback } from 'react'
-import { Key, User, Lock, Eye, EyeOff, CheckCircle2, XCircle, type LucideIcon } from 'lucide-react'
+import { Key, User, Lock, Eye, EyeOff, CheckCircle2, XCircle, type LucideIcon } from '@phaneris/ui/icons'
 import { Spinner, useInitialFocus } from '@phaneris/ui'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'

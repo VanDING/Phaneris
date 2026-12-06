@@ -31,7 +31,7 @@ import {
   MailOpen,
   Search,
   X,
-} from 'lucide-react'
+} from '@phaneris/ui/icons'
 
 import { cn } from '@/lib/utils'
 import {

@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, DatabaseZap, Search } from 'lucide-react'
+import { DatabaseZap } from 'lucide-react'
+import { Check, Search } from '@phaneris/ui/icons'
 
 import { cn } from '@/lib/utils'
 import { SourceAvatar } from '@/components/ui/source-avatar'
@@ -88,6 +89,7 @@ export function CompactSourceSelector({
                   key={source.config.slug}
                   type="button"
                   onClick={() => onToggleSlug(source.config.slug)}
+                  aria-pressed={isSelected}
                   className={cn(
                     'flex items-center gap-3 px-3 py-3 rounded-shape-xl text-left transition-colors',
                     isSelected ? 'bg-foreground/5' : 'hover:bg-foreground/5',
@@ -105,11 +107,11 @@ export function CompactSourceSelector({
                     className={cn(
                       'shrink-0 h-5 w-5 rounded-full border-2 flex items-center justify-center transition-colors',
                       isSelected
-                        ? 'border-foreground bg-foreground'
+                        ? 'border-foreground bg-foreground text-background'
                         : 'border-foreground/20',
                     )}
                   >
-                    {isSelected && <Check className="h-3 w-3 text-background" />}
+                    {isSelected && <Check className="h-3 w-3" />}
                   </div>
                 </button>
               )

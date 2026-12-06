@@ -6,7 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Image as ImageIcon,
-} from 'lucide-react'
+} from '@phaneris/ui/icons'
 import { Spinner } from '@phaneris/ui'
 import {
   Drawer,
@@ -281,6 +281,7 @@ export function CompactModelSelector({
                   <button
                     type="button"
                     disabled={!isAuthenticated}
+                    data-selected={isCurrentConnection || undefined}
                     onClick={() =>
                       setExpandedConnection(prev => (prev === conn.slug ? null : conn.slug))
                     }
@@ -328,6 +329,7 @@ export function CompactModelSelector({
                             <button
                               type="button"
                               onClick={() => handlePickSwitcherModel(conn.slug, modelId)}
+                              data-selected={isSelectedModel || undefined}
                               className={cn(
                                 'flex items-center justify-between w-full px-3 py-2 rounded-lg text-left transition-colors',
                                 isSelectedModel
@@ -387,6 +389,7 @@ export function CompactModelSelector({
                   <button
                     type="button"
                     onClick={() => handlePickFlatModel(modelId)}
+                    data-selected={isSelected || undefined}
                     className={cn(
                       'flex items-center justify-between w-full px-3 py-2 rounded-lg text-left transition-colors',
                       isSelected ? 'bg-foreground/5' : 'hover:bg-foreground/5',
@@ -438,6 +441,7 @@ export function CompactModelSelector({
                     <button
                       type="button"
                       disabled={thinkingDisabled}
+                      data-selected={isSelected || undefined}
                       onClick={() => onThinkingLevelChange?.(id)}
                       className={cn(
                         'flex items-center justify-between w-full px-3 py-2 rounded-lg text-left transition-colors',
@@ -533,24 +537,18 @@ function VisionToggle({
     <span
       role="button"
       tabIndex={0}
+      aria-pressed={visionOn}
       aria-label={visionOn
         ? t('chat.modelPicker.supportsImagesOn')
         : t('chat.modelPicker.supportsImagesOff')}
-      className="inline-flex items-center justify-center p-2 rounded hover:bg-foreground/5 cursor-pointer"
+      className={cn("inline-flex items-center justify-center p-2 rounded hover:bg-foreground/5 cursor-pointer",
+        visionOn ? 'text-foreground' : 'text-text-secondary')}
       onClick={onToggle}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') onToggle(e)
       }}
     >
-      <ImageIcon
-        className={cn(
-          'h-3.5 w-3.5',
-          // A state toggle has to stay legible as a state: "on" carries primary
-          // ink, "off" drops to secondary text. Two dim tones would now read as
-          // identical because both sit above the 4.5:1 text floor.
-          visionOn ? 'text-foreground' : 'text-text-secondary',
-        )}
-      />
+      <ImageIcon className="h-3.5 w-3.5" />
     </span>
   )
 }

@@ -1,6 +1,6 @@
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
-import { Globe } from 'lucide-react'
+import { Globe } from '@phaneris/ui/icons'
 import { browserInstancesAtom, filterInstancesForWorkspace } from '@/atoms/browser-pane'
 import { workbenchStateAtom } from '@/atoms/workbench'
 import { useAppShellContext } from '@/context/AppShellContext'

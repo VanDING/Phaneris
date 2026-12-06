@@ -5,7 +5,8 @@
  */
 
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { MessageSquare, RefreshCw, Settings, User, Wrench, FileText } from 'lucide-react'
+import { FileText } from 'lucide-react'
+import { MessageSquare, RefreshCw, Settings, User, Wrench } from '@phaneris/ui/icons'
 import { useScrollBehavior } from '../../lib/scroll-intent'
 import type { TrajectoryCellKind, TrajectoryRenderRecord } from './trajectory-layout'
 import { collapseAssistantRecords, collapseTurnRecords, formatElapsedSeconds, trajectoryRecordId } from './trajectory-layout'

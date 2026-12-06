@@ -7,7 +7,7 @@
  */
 
 import * as React from 'react'
-import { Globe2, ShieldAlert, TerminalSquare, type LucideIcon } from 'lucide-react'
+import { Globe2, ShieldAlert, TerminalSquare, type LucideIcon } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'

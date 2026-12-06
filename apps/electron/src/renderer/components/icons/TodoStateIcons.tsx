@@ -168,27 +168,4 @@ export function CircleXFilled(props: SVGProps<SVGSVGElement>) {
   )
 }
 
-/**
- * FilterLines - Horizontal filter lines icon (for "All" state)
- * Inspired by SF Symbol "line.3.horizontal.decrease"
- */
-export function FilterLines(props: SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...props}
-    >
-      <line x1="4" y1="6" x2="20" y2="6" />
-      <line x1="6" y1="12" x2="18" y2="12" />
-      <line x1="9" y1="18" x2="15" y2="18" />
-    </svg>
-  )
-}
+export { ListFilter as FilterLines } from '@phaneris/ui/icons'

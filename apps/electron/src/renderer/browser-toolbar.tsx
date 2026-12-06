@@ -12,7 +12,7 @@ import { MotionConfig } from 'motion/react'
 import { useTranslation, initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { setupI18n } from '@phaneris/shared/i18n'
-import { EyeOff, X, XCircle } from 'lucide-react'
+import { EyeOff, X, XCircle } from '@phaneris/ui/icons'
 import { BrowserControls } from '@phaneris/ui'
 import { HeaderIconButton } from '@/components/ui/HeaderIconButton'
 import {

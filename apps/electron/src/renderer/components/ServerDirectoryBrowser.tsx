@@ -11,7 +11,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useRegisterModal } from '@/context/ModalContext'
 import type { DirectoryListingResult } from '../../shared/types'
-import { FolderIcon, FolderSymlinkIcon, ChevronRightIcon } from 'lucide-react'
+import { FolderIcon, FolderSymlinkIcon } from 'lucide-react'
+import { ChevronRightIcon } from '@phaneris/ui/icons'
 import { Spinner, useInitialFocus } from '@phaneris/ui'
 
 /**

@@ -23,7 +23,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plus } from 'lucide-react'
+import { Plus } from '@phaneris/ui/icons'
 import type { CalendarEntry } from '@phaneris/shared/protocol'
 import { planDayKeyFromDate } from '@phaneris/shared/work-items/browser'
 import { ScrollArea } from '@/components/ui/scroll-area'

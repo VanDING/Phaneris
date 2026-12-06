@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { CalendarDays, X } from 'lucide-react'
+import { CalendarDays, X } from '@phaneris/ui/icons'
 import { format, parseISO } from 'date-fns'
 import { Button } from "@/components/ui/button"
 import { Calendar } from '@/components/ui/calendar'

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { BubbleMenu } from '@tiptap/react/menus'
 import type { Editor } from '@tiptap/react'
 import { NodeSelection } from '@tiptap/pm/state'
-import { Bold, Italic, Strikethrough, Code, Sigma } from 'lucide-react'
+import { Bold, Italic, Strikethrough, Code, Sigma } from '@phaneris/ui/icons'
 import { cn } from '../../lib/utils'
 import { RICH_BLOCK_EDIT_EVENT } from './rich-block-events'
 
@@ -29,6 +29,7 @@ function BubbleButton({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={isActive}
       title={title}
       className={cn(
         'tiptap-bubble-btn',

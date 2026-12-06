@@ -7,7 +7,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Search, X } from 'lucide-react'
+import { Search, X } from '@phaneris/ui/icons'
 import { Center, Stack } from '@phaneris/ui'
 import { useAction } from '@/actions'
 import { EntityList } from './entity-list'

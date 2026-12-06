@@ -12,7 +12,7 @@
 
 import * as React from 'react'
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Cloud, CloudOff, Monitor, Send } from 'lucide-react'
+import { Cloud, CloudOff, Monitor, Send } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import {
   Dialog,
@@ -252,6 +252,7 @@ export function SendResourceToWorkspaceDialog({
                   type="button"
                   disabled={isSending || isDisconnected}
                   onClick={() => setSelectedWorkspaceId(workspace.id)}
+                  aria-pressed={isSelected}
                   className={cn(
                     'flex items-center gap-2 w-full px-2 py-2 rounded-md text-left text-body transition-colors',
                     'hover:bg-foreground/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring',

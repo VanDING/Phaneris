@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
-import { Check, CreditCard, Key, Cpu, Globe, Variable, Atom, Network } from "lucide-react"
+import { Check, CreditCard, Key, Cpu, Globe, Variable, Atom, Network } from "@phaneris/ui/icons"
 import { StepFormLayout, BackButton, ContinueButton } from "./primitives"
 import type { LlmAuthType, LlmProviderType } from "@phaneris/shared/config/llm-connections"
 
@@ -108,6 +108,7 @@ function OptionButton({
   return (
     <button
       onClick={() => onSelect(option.id)}
+      aria-pressed={isSelected}
       className={cn(
         "motion-content flex w-full items-start gap-4 rounded-xl p-4 text-left transition-[color,background-color,border-color,box-shadow,opacity,transform]",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",

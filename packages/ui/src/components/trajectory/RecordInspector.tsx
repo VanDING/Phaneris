@@ -19,7 +19,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutGroup, motion, useReducedMotionConfig } from 'motion/react'
-import { FolderOpen, GitCompareArrows, MessageSquare, X } from 'lucide-react'
+import { FolderOpen, GitCompareArrows, MessageSquare, X } from '@phaneris/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../lib/utils'
 import { readAssistantTiming } from '@phaneris/core/utils'

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Plus, Search } from 'lucide-react'
+import { Plus, Search } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'

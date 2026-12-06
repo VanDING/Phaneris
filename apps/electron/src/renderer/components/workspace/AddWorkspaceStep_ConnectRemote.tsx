@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { ArrowLeft, CheckCircle, XCircle, Plus } from "lucide-react"
+import { ArrowLeft, CheckCircle, XCircle, Plus } from "@phaneris/ui/icons"
 import { cn } from "@/lib/utils"
 import { slugify } from "@/lib/slugify"
 import { Input } from "../ui/input"

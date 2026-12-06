@@ -11,7 +11,7 @@
 import * as React from 'react'
 import { useState, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Terminal, Copy, Check } from 'lucide-react'
+import { Terminal, Copy, Check } from '@phaneris/ui/icons'
 import { cn } from '../../lib/utils'
 import { parseAnsi, stripAnsi, isGrepContentOutput, parseGrepOutput } from './ansi-parser'
 

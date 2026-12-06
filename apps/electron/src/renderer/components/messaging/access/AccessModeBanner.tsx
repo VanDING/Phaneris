@@ -6,7 +6,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { ShieldAlert } from 'lucide-react'
+import { ShieldAlert } from '@phaneris/ui/icons'
 import { Button } from '@/components/ui/button'
 
 interface Props {

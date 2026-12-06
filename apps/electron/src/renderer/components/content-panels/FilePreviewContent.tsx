@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { ExternalLink, FileQuestion, RotateCcw } from 'lucide-react'
+import { FileQuestion } from 'lucide-react'
+import { ExternalLink, RotateCcw } from '@phaneris/ui/icons'
 import JsonView from '@uiw/react-json-view'
 import { Markdown, Spinner } from '@phaneris/ui'
 import { resolveFileFormat } from '@phaneris/shared/artifacts/browser'

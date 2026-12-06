@@ -52,7 +52,7 @@ import {
   Trash2,
   Layers,
   CornerDownRight,
-} from 'lucide-react'
+} from '@phaneris/ui/icons'
 
 import { cn } from '@/lib/utils'
 import {
@@ -751,6 +751,7 @@ function Row({
     <button
       type="button"
       onClick={onTap}
+      aria-pressed={radioSelected}
       className={cn(
         'flex items-center gap-3 w-full px-3 py-3 rounded-shape-xl text-left transition-colors',
         'hover:bg-foreground/5 active:bg-foreground/10',

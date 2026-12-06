@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { useTranslation } from 'react-i18next'
-import { Check, ChevronDown, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, Trash2 } from '@phaneris/ui/icons'
 import { PROJECT_COLOR_PALETTE, type ProjectColorTreatment } from '@/utils/project-colors'
 import { type SessionStatus, getStatusIconStyle } from '@/config/session-status-config'
 import type { KanbanColumnColor } from '@/hooks/useKanbanColumnColors'
@@ -303,10 +303,11 @@ function ColumnHeader({
                   type="button"
                   onClick={() => onSetColor(hex)}
                   title={hex}
-                  className="craft-control craft-focus grid h-5 w-5 place-items-center rounded-full ring-1 ring-border/40 transition-transform hover:scale-110"
+                  aria-pressed={color?.solid === hex}
+                  className="craft-control craft-focus grid h-5 w-5 place-items-center rounded-full text-on-accent ring-1 ring-border/40 transition-transform hover:scale-110"
                   style={{ backgroundColor: hex }}
                 >
-                  {color?.solid === hex && <Check className="h-3 w-3text-on-accent" />}
+                  {color?.solid === hex && <Check className="h-3 w-3" />}
                 </button>
               ))}
             </div>

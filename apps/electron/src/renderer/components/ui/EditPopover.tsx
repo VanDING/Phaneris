@@ -12,7 +12,7 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import i18n from 'i18next'
 import { EDIT_CONFIGS, type EditConfig, type EditContext, type EditContextKey } from '@phaneris/shared/config/edit-contexts'
-import { GripHorizontal } from 'lucide-react'
+import { GripHorizontal } from '@phaneris/ui/icons'
 import { motion, AnimatePresence } from 'motion/react' // motion used for backdrop only
 import { MOTION_DURATION, MOTION_EASE } from '@phaneris/ui/motion'
 import { Popover, PopoverTrigger, PopoverContent, PopoverAnchor } from './popover'

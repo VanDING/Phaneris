@@ -11,7 +11,8 @@ import * as React from 'react'
 import { useState, useCallback, useRef, useEffect } from 'react'
 import type { StoredSession } from '@phaneris/core'
 import { useTranslation } from 'react-i18next'
-import { Upload, FileJson, AlertCircle } from 'lucide-react'
+import { FileJson } from 'lucide-react'
+import { Upload, AlertCircle } from '@phaneris/ui/icons'
 import { decodePublicSession, looksLikePublicSession } from '../decode-session'
 
 interface SessionUploadProps {
