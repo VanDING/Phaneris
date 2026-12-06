@@ -810,16 +810,30 @@ export class AssistantTaskStore {
   list(input: DelegationTaskQuery & { taskIds?: readonly string[] }): TaskPageView {
     // A single-task read must address exactly that record; falling back to the
     // full list here would make the query cost scale with workspace history.
-    const single = input.taskId ?? input.taskIds?.length === 1 ? input.taskId ?? input.taskIds?.[0] : undefined
+    const single = input.taskId ?? (input.taskIds?.length === 1 ? input.taskIds[0] : undefined)
+    const limit = input.limit ?? 50
+    const clauses: string[] = [], args: string[] = []
+    if (input.goalId) { clauses.push('goal_id=?'); args.push(input.goalId) }
+    if (input.beforeTaskId) { clauses.push('rowid < (SELECT rowid FROM tasks WHERE id=?)'); args.push(input.beforeTaskId) }
     const rows = (single
       ? this.db.prepare('SELECT id FROM tasks WHERE id=?').all(single)
       : input.taskIds?.length
         ? this.db.prepare(`SELECT id FROM tasks WHERE id IN (${input.taskIds.map(() => '?').join(',')}) ORDER BY rowid DESC`).all(...input.taskIds)
-        : input.goalId
-          ? this.db.prepare('SELECT id FROM tasks WHERE goal_id=? ORDER BY rowid DESC LIMIT ?').all(input.goalId, input.limit ?? 50)
-          : this.db.prepare('SELECT id FROM tasks ORDER BY rowid DESC LIMIT ?').all(input.limit ?? 50)) as Array<{ id: string }>
-    const items = rows.map(row => this.projection(row.id)).filter((item): item is TaskProjectionView => !!item)
-    return { observedAt: Date.now(), items, counts: countStages(items), total: items.length }
+        : this.db.prepare(`SELECT id FROM tasks ${clauses.length ? 'WHERE ' + clauses.join(' AND ') : ''}
+            ORDER BY rowid DESC LIMIT ?`).all(...args, limit + 1)) as Array<{ id: string }>
+    const more = !single && !input.taskIds?.length && rows.length > limit
+    const items = (more ? rows.slice(0, limit) : rows).map(row => this.projection(row.id)).filter((item): item is TaskProjectionView => !!item)
+    return { observedAt: Date.now(), items, counts: countStages(items), total: items.length,
+      ...(more ? { nextBeforeTaskId: rows[limit - 1]!.id } : {}) }
+  }
+
+  panelWatches(): NonNullable<TaskPageView['watches']> {
+    return this.db.prepare(`SELECT w.input_id AS inputId, w.position, s.goal_id AS goalId, w.state,
+      json_extract(i.plan,'$.items['||w.position||'].purpose') AS purpose,
+      json_extract(i.plan,'$.items['||w.position||'].expiresAt') AS expiresAt
+      FROM commission_watches w JOIN commission_inputs i ON i.input_id=w.input_id
+      JOIN commission_steps s ON s.input_id=w.input_id AND s.position=w.position
+      ORDER BY w.rowid DESC`).all() as NonNullable<TaskPageView['watches']>
   }
 
   recentlyUserControlledTaskIds(limit: number): string[] {

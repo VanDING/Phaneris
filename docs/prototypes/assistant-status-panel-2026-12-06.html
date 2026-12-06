@@ -1,0 +1,1072 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>助手面板 · Phaneris 交互演示</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --canvas: #fff; --paper: #fff; --ink: #222630; --dim: #626b7b;
+      --well: #f7f8fb; --secondary: #f2f3f8; --line: #e2e6ed; --bubble: #f3f3f3;
+      --accent: #7851a9; --amber: #96651d; --good: #287659; --bad: #b63e4c;
+      --on-accent: #fff; --shadow-ink: #252331; --surround: #f2f3f6;
+      --focus: color-mix(in srgb, var(--accent) 9%, var(--paper));
+      --hairline: 1px solid var(--line);
+      --pop-shadow: 0 12px 34px -10px color-mix(in srgb, var(--shadow-ink) 21%, transparent), 0 2px 7px color-mix(in srgb, var(--shadow-ink) 6%, transparent);
+      font-family: "Inter Variable", Inter, "Noto Sans SC", "Microsoft YaHei UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      font-size: 14px; color: var(--ink); background: var(--surround);
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --canvas: #08090a; --paper: #0f1011; --ink: #f5f5f7; --dim: #a5a5ae;
+      --well: #161719; --secondary: #222328; --line: #303136; --bubble: #232429;
+      --accent: #b194df; --amber: #e3b66d; --good: #86c9a3; --bad: #f18c98;
+      --on-accent: #17131c; --surround: #17181b; --shadow-ink: #000;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; height: 100vh; height: 100dvh; min-width: 0; }
+    button, select { font: inherit; color: inherit; }
+    button { border: 0; padding: 0; background: transparent; cursor: pointer; text-align: inherit; }
+    :is(button, select):focus-visible, [tabindex="-1"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button:disabled { cursor: default; }
+    h1, h2, h3, h4, p, ul, dl, dd, blockquote { margin: 0; }
+    ul { padding: 0; list-style: none; }
+    svg.ico { width: 17px; height: 17px; flex: none; display: inline-block; vertical-align: middle; }
+    .ico.small { width: 14px; height: 14px; }
+    .sprite { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .tabular, time, .count, .version, .progress-caption { font-variant-numeric: tabular-nums; }
+    .muted, time { color: var(--dim); }
+    .spacer { flex: 1; }
+    .rotate { transform: rotate(180deg); }
+    .icon-button { width: 30px; height: 30px; display: inline-grid; place-items: center; border-radius: 6px; color: var(--dim); }
+    @media (hover: hover) {
+      .icon-button:hover, .quiet:hover, .action-row:hover { background: var(--secondary); color: var(--ink); }
+    }
+    .demo { max-width: 1760px; height: 100%; margin: auto; display: flex; flex-direction: column; padding: 0 clamp(12px, 2.1vw, 36px) clamp(12px, 2.1vw, 30px); }
+    .review-bar { flex: none; min-height: 70px; display: flex; gap: 22px; align-items: center; }
+    .review-name { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+    h1 { font-size: 16px; line-height: 1.45; font-weight: 650; }
+    .review-note, .demo-control { font-size: 12px; color: var(--dim); }
+    .view-switch { display: inline-flex; padding: 3px; border-radius: 8px; background: color-mix(in srgb, var(--line) 75%, var(--surround)); }
+    .view-switch button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 30px; padding: 0 12px; border-radius: 6px; font-size: 12px; color: var(--dim); }
+    .view-switch button[aria-pressed="true"] { color: var(--ink); background: var(--paper); box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-ink) 14%, transparent); font-weight: 600; }
+    .view-switch button[aria-pressed="true"] .ico { color: var(--accent); }
+    .review-options { margin-inline-start: auto; display: flex; align-items: center; gap: 10px; }
+    .select-wrap { position: relative; display: inline-flex; align-items: center; color: var(--ink); }
+    .select-wrap select { appearance: none; padding: 5px 28px 5px 10px; border: var(--hairline); border-radius: 6px; background: var(--paper); font-size: 12px; line-height: 18px; cursor: pointer; }
+    .select-wrap .ico { position: absolute; right: 9px; pointer-events: none; color: var(--dim); }
+    .window { position: relative; display: flex; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; border: var(--hairline); border-radius: 12px; background: var(--canvas); box-shadow: 0 10px 34px -20px color-mix(in srgb, var(--shadow-ink) 24%, transparent); }
+    .titlebar { position: relative; flex: none; display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 17px; border-bottom: var(--hairline); background: var(--well); }
+    .workspace-label, .title-date { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 12px; }
+    .workspace-label { font-weight: 550; color: var(--ink); }
+    .workspace-icon { width: 24px; height: 24px; display: grid; place-items: center; background: var(--secondary); border-radius: 6px; }
+    .title-date { font-size: 11px; }
+    .island-slot { position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+    .island { position: relative; isolation: isolate; display: flex; align-items: center; gap: 8px; width: clamp(220px, 25vw, 360px); height: 30px; padding: 0 12px; overflow: hidden; color: var(--ink); background: color-mix(in srgb, var(--paper) 96%, var(--accent)); border: 1px solid color-mix(in srgb, var(--line) 74%, var(--accent)); border-radius: 8px; }
+    .island canvas { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; mask-image: linear-gradient(90deg, transparent 16%, #000 49%, #000 53%, transparent 76%); }
+    .island-name { font-size: 12px; font-weight: 650; letter-spacing: .01em; }
+    .brand-dot { width: 4px; height: 4px; background: var(--accent); border-radius: 50%; }
+    .island-status { margin-left: auto; font-size: 11px; color: var(--dim); }
+    .island-status[data-attention="true"] { color: var(--amber); }
+    .surface { display: flex; position: relative; flex: 1; min-height: 0; background: var(--canvas); }
+    .conversation { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .chat-nav { display: flex; flex: none; gap: 10px; align-items: center; height: 48px; padding: 0 20px; }
+    .chat-identity { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+    .chat-identity .ico { width: 19px; height: 19px; }
+    .chat-divider { height: 15px; width: 1px; background: var(--line); }
+    .transcript { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
+    .chat-body { width: min(100% - 64px, 660px); margin: 0 auto; padding: clamp(24px, 5vh, 64px) 0 30px; line-height: 1.75; }
+    .chat-date { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: clamp(24px, 4.5vh, 48px); color: var(--dim); font-size: 11px; }
+    .chat-date::before, .chat-date::after { content: ""; width: 28px; height: 1px; background: var(--line); }
+    .user-turn { max-width: 82%; width: fit-content; margin: 0 0 26px auto; background: var(--bubble); border-radius: 16px 16px 4px 16px; padding: 11px 15px; font-size: 14px; }
+    .byline { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .byline strong { font-size: 12px; font-weight: 650; }
+    .byline time { font-size: 11px; }
+    .reply { max-width: 540px; font-size: 14px; }
+    .chat-excerpt { margin: 14px 0; color: var(--dim); }
+    .chat-excerpt p + p { margin-top: 3px; }
+    .chat-excerpt b { font-weight: 550; color: var(--ink); margin-inline-end: 12px; }
+    .source-turn[data-located="true"] { outline: 2px solid var(--accent); outline-offset: 5px; border-radius: 4px; }
+    .chat-attachment { display: inline-flex; align-items: center; gap: 8px; padding: 5px 9px; margin-top: 10px; border: var(--hairline); border-radius: 6px; font-size: 12px; background: var(--paper); }
+    .composer { flex: none; width: min(100% - 64px, 680px); margin: 6px auto clamp(16px, 3vh, 32px); padding: 12px 14px 10px; border: var(--hairline); border-radius: 12px; color: var(--dim); background: var(--paper); box-shadow: 0 2px 6px color-mix(in srgb, var(--shadow-ink) 4%, transparent); }
+    .composer p { font-size: 14px; }
+    .composer-chrome { display: flex; align-items: center; gap: 11px; margin-top: 14px; }
+    .send-mark { display: inline-grid; place-items: center; width: 26px; height: 26px; background: var(--secondary); border-radius: 7px; margin-left: auto; }
+    .scrim { display: none; }
+    .dock { position: relative; z-index: 2; display: flex; flex-direction: column; flex: 0 0 384px; min-height: 0; margin: 8px 8px 8px 0; border: var(--hairline); border-radius: 12px; overflow: hidden; background: var(--paper); box-shadow: 0 2px 9px color-mix(in srgb, var(--shadow-ink) 7%, transparent); }
+    .dock-header { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 11px 0 18px; border-bottom: var(--hairline); }
+    .panel-tabs { display: flex; gap: 22px; }
+    .panel-tabs button { position: relative; min-height: 43px; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); }
+    .panel-tabs button[aria-selected="true"] { color: var(--ink); font-weight: 650; }
+    .panel-tabs button[aria-selected="true"]::after { content: ""; position: absolute; inset: auto 0 -1px; height: 2px; background: var(--accent); }
+    .count { font-size: 11px; font-weight: 550; color: var(--dim); }
+    .panel-tabs .count { padding: 0 5px; min-width: 18px; line-height: 17px; border-radius: 4px; background: var(--secondary); text-align: center; }
+    .panel-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; padding: 16px; }
+    .priority { padding: 0 3px 14px; border-bottom: var(--hairline); }
+    .priority + .priority { padding-top: 14px; }
+    .state-line, .list-head, .row-title, .file-row, .channel-line, .group-source { display: flex; align-items: center; gap: 8px; }
+    .state-line time, .row-meta { font-size: 11px; }
+    .state { display: inline-flex; align-items: center; gap: 5px; color: var(--dim); font-size: 11px; line-height: 18px; white-space: nowrap; }
+    .state.review, .state.running, .state.input { color: var(--amber); }
+    .state.failed, .overdue { color: var(--bad); }
+    .state.done { color: var(--good); }
+    .state-line .state { font-weight: 650; font-size: 12px; }
+    .priority h3 { font-size: 16px; line-height: 1.45; font-weight: 650; margin: 6px 0 3px; }
+    .reason { color: var(--dim); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
+    .task-files { margin: 7px 0 0 12px; }
+    .file-row { width: 100%; min-height: 30px; gap: 8px; padding: 3px 4px; border-radius: 4px; }
+    .file-row .filename { font-size: 12px; font-weight: 550; overflow-wrap: anywhere; min-width: 0; }
+    .file-row > .ico:first-child { width: 20px; height: 20px; }
+    .file-row > .ico:last-child { color: var(--dim); }
+    .version { font-size: 11px; font-weight: 450; color: var(--dim); white-space: nowrap; margin-inline-start: auto; }
+    .priority-actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+    .primary, .quiet { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 28px; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 550; }
+    .primary { background: var(--accent); color: var(--on-accent); }
+    @media (hover:hover) { .primary:hover { background: color-mix(in srgb, var(--accent) 89%, var(--ink)); } }
+    .quiet { color: var(--dim); }
+    .inline-link { display: inline-flex; gap: 4px; align-items: center; color: var(--accent); font-size: 12px; font-weight: 550; border-radius: 4px; }
+    @media (hover:hover) { .inline-link:hover { text-decoration: underline; text-underline-offset: 3px; } }
+    .queue { margin-top: 19px; }
+    .queue:first-child { margin-top: 0; }
+    .list-head { margin: 0 3px 4px; font-size: 12px; font-weight: 600; color: var(--dim); }
+    .task-row { border-bottom: var(--hairline); }
+    .task-row:last-child { border-bottom: 0; }
+    .row-button { width: 100%; display: block; border-radius: 6px; padding: 10px 4px; }
+    .row-title { align-items: baseline; gap: 8px; }
+    .row-title strong { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; line-height: 1.55; }
+    .row-title > .ico { align-self: center; color: var(--dim); }
+    .row-button .reason { display: block; margin-top: 3px; text-align: left; }
+    .progress { display: flex; align-items: center; gap: 9px; margin-top: 6px; }
+    .segments { display: inline-flex; gap: 3px; width: 58px; }
+    .segments i { height: 4px; flex: 1; border-radius: 3px; background: var(--line); }
+    .segments i.filled { background: var(--amber); }
+    .progress-caption { color: var(--dim); font-size: 11px; }
+    .task-details { margin: 4px 4px 8px 15px; }
+    .priority .task-details { margin: 8px 0 0; }
+    .task-details p { font-size: 12px; color: var(--dim); line-height: 1.65; }
+    .task-details .inline-link { margin-top: 5px; }
+    .overdue { display: inline-flex; align-items: center; font-size: 11px; font-weight: 550; margin-top: 5px; }
+    .archive { padding-top: 9px; margin-top: 11px; border-top: var(--hairline); }
+    .archive-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 3px 4px; border-radius: 6px; font-size: 12px; color: var(--dim); }
+    .archive-toggle b { font-weight: 600; color: var(--ink); }
+    .history-list { margin-top: 4px; }
+    .history-list .row-title strong { font-size: 12px; }
+    .file-group + .file-group { border-top: var(--hairline); padding-top: 10px; margin-top: 11px; }
+    .group-source { width: 100%; min-height: 26px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+    .group-source > .ico { color: var(--dim); }
+    .file-group .group-note { margin-left: auto; color: var(--dim); font-size: 11px; font-weight: 450; }
+    .file-group .task-files { margin-top: 3px; }
+    .file-group .file-row { min-height: 35px; }
+    .empty { text-align: center; padding: 26px 10px; }
+    .empty > .ico { width: 25px; height: 25px; color: var(--dim); }
+    .empty h3 { font-size: 14px; font-weight: 600; margin: 7px 0 3px; }
+    .channels { flex: none; max-height: 45%; overflow-y: auto; padding: 0 16px; border-top: var(--hairline); background: var(--well); scrollbar-width: thin; }
+    .channel-summary { width: 100%; display: flex; align-items: center; gap: 9px; min-height: 54px; padding: 7px 2px; border-radius: 6px; }
+    .channel-summary > .ico:last-child { color: var(--dim); }
+    .channel-caption { font-size: 11px; color: var(--dim); line-height: 1.45; }
+    .channel-names { font-size: 12px; font-weight: 600; line-height: 1.55; }
+    .channel-glyph { display: grid; place-items: center; width: 30px; height: 30px; border: var(--hairline); border-radius: 8px; background: var(--paper); color: var(--dim); }
+    .channel-marks { display: inline-flex; align-items: center; min-width: 30px; }
+    .channel-marks .ico { width: 20px; height: 20px; }
+    .channel-marks .ico + .ico { margin-left: -4px; }
+    .connection { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--dim); }
+    .connection::before { content: ""; width: 6px; height: 6px; border: 1px solid currentColor; border-radius: 50%; }
+    .connection.online { color: var(--good); }
+    .connection.online::before { background: currentColor; }
+    .connection.issue { color: var(--bad); }
+    .connection.issue::before { border-radius: 1px; transform: rotate(45deg); background: currentColor; }
+    .binding-details { padding: 2px 0 12px; }
+    .binding-row { display: flex; align-items: center; gap: 9px; padding: 7px 3px; }
+    .binding-row .ico, .platform-option .ico { width: 22px; height: 22px; }
+    .binding-row b { display: block; font-size: 12px; }
+    .binding-row small { display: block; font-size: 11px; color: var(--dim); }
+    .binding-details .inline-link { margin: 5px 3px 1px; }
+    .peek { position: absolute; z-index: 5; left: 50%; top: 48px; transform: translateX(-50%); width: min(420px, calc(100% - 20px)); max-height: calc(100% - 60px); overflow: auto; padding: 15px 16px 0; background: var(--paper); border: var(--hairline); border-radius: 12px; box-shadow: var(--pop-shadow); scrollbar-width: thin; }
+    .peek-files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 7px 10px; }
+    .peek-files button { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 2px 4px; font-size: 12px; line-height: 1.5; border-radius: 4px; }
+    .peek-files button + button { color: var(--dim); font-size: 11px; }
+    .peek .row-button { padding: 9px 3px; }
+    .peek .row-title { display: grid; grid-template-columns: minmax(0, 1fr) max-content auto; align-items: start; }
+    .peek .row-title .state { white-space: nowrap; }
+    .peek .row-title > .ico { align-self: start; margin-top: 3px; }
+    .peek .row-title strong { font-size: 12px; }
+    .peek-list { margin: 5px 0; }
+    .peek-footer { margin: 2px -16px 0; background: var(--well); border-top: var(--hairline); }
+    .peek-footer button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 36px; padding: 5px 17px; color: var(--accent); font-size: 12px; font-weight: 600; }
+    .peek .empty { padding: 12px 6px 16px; }
+    .latest { margin: 3px 0 10px; }
+    .latest > p { font-size: 11px; color: var(--dim); }
+    dialog { max-width: min(510px, calc(100vw - 24px)); width: 100%; max-height: min(80dvh, 680px); overflow: auto; padding: 0; border: var(--hairline); border-radius: 12px; background: var(--paper); color: var(--ink); box-shadow: var(--pop-shadow); }
+    dialog::backdrop { background: color-mix(in srgb, var(--shadow-ink) 23%, transparent); }
+    .dialog-heading { display: flex; align-items: center; gap: 10px; padding: 14px 18px 12px; border-bottom: var(--hairline); }
+    .dialog-heading h2 { font-size: 16px; overflow-wrap: anywhere; }
+    .dialog-heading > .ico { width: 24px; height: 24px; }
+    .dialog-content { padding: 18px; }
+    .preview-meta { display: flex; align-items: center; gap: 12px; font-size: 11px; color: var(--dim); }
+    .document { margin-top: 14px; padding: 17px; border: var(--hairline); border-radius: 6px; background: var(--well); }
+    .document h3 { font-size: 16px; margin-bottom: 9px; }
+    .document h4 { font-size: 12px; margin: 11px 0 3px; }
+    .document p, .document td, .document th { font-size: 12px; line-height: 1.75; overflow-wrap: anywhere; }
+    .document table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+    .document :is(td,th) { text-align: left; padding: 5px 6px; border-bottom: var(--hairline); }
+    .document th { color: var(--dim); font-weight: 550; }
+    .provenance { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; margin-top: 15px; font-size: 12px; color: var(--dim); }
+    .platform-options { margin: 11px 0; display: grid; gap: 4px; }
+    .platform-option { width: 100%; display: flex; align-items: center; gap: 9px; min-height: 38px; border-radius: 6px; padding: 4px 8px; }
+    .platform-option[aria-pressed="true"] { background: var(--focus); color: var(--accent); }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 9px; padding-top: 8px; }
+    .toast { position: absolute; z-index: 6; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 9px; max-width: calc(100% - 24px); width: max-content; border: var(--hairline); border-radius: 8px; padding: 8px 12px; box-shadow: var(--pop-shadow); background: var(--paper); font-size: 12px; }
+    .toast > .ico { color: var(--good); }
+    @media (max-width: 899px) {
+      .review-bar { gap: 12px; }
+      .review-note { display: none; }
+      .dock { position: absolute; inset: 8px 8px 8px auto; width: min(384px, calc(100% - 16px)); margin: 0; box-shadow: var(--pop-shadow); }
+      .scrim:not([hidden]) { display: block; position: absolute; z-index: 1; inset: 0; background: color-mix(in srgb, var(--ink) 15%, transparent); }
+    }
+    @media (max-width: 650px) {
+      .demo { padding: 0 6px 6px; }
+      .review-bar { display: grid; grid-template-columns: 1fr auto; padding: 8px 5px; gap: 7px; }
+      .review-name { grid-column: 1; }
+      h1 { font-size: 14px; }
+      .review-options { grid-column: 2; grid-row: 1; gap: 5px; }
+      .view-switch { grid-row: 2; grid-column: 1 / -1; }
+      .view-switch button { flex: 1; }
+      .titlebar { padding: 0 9px; height: 42px; }
+      .title-date, .workspace-name { display: none; }
+      .island { width: min(215px, 65vw); }
+      .peek { top: 42px; max-height: calc(100% - 49px); }
+      .chat-nav { padding: 0 10px; }
+      .chat-body, .composer { width: calc(100% - 30px); }
+      .chat-body { padding-top: 16px; }
+      .chat-date { margin-bottom: 16px; }
+      .user-turn { max-width: 90%; }
+    }
+    @media (max-width: 390px) {
+      .demo-control { font-size: 11px; }
+      .panel-body { padding: 12px; }
+      .review-options { gap: 4px; }
+    }
+    @media (max-height: 650px) {
+      .review-bar { min-height: 46px; }
+      .channel-summary { min-height: 44px; }
+      .chat-date { margin-bottom: 14px; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .peek:not([hidden]) { animation: peek-in 140ms ease-out; }
+      dialog[open] { animation: dialog-in 120ms ease-out; }
+      @keyframes peek-in { from { opacity: 0; translate: 0 -4px; } }
+      @keyframes dialog-in { from { opacity: 0; translate: 0 3px; } }
+    }
+  </style>
+</head>
+<body>
+  <!-- Product icons from the repository. Licenses:
+MIT License
+
+Copyright (c) 2026 Kryston Schwarze
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+The MIT License (MIT)
+Copyright (c) 2025 Material Extensions
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+  -->
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <symbol id="icon-AlertCircle" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M12 8v5m0 3h.01"/>
+    <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0-18 0"/>
+  </g></symbol>
+    <symbol id="icon-AppWindow" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M3 8h18"/>
+    <path d="M3 8a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z"/>
+  </g></symbol>
+    <symbol id="icon-Archive" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M3 6a2 2 0 0 1 2-2h14a2 2 0 1 1 0 4H5a2 2 0 0 1-2-2"/>
+    <path d="M5 8v8a4 4 0 0 0 4 4h6a4 4 0 0 0 4-4V8m-9 4h4"/>
+  </g></symbol>
+    <symbol id="icon-ArrowLeft" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m10 7l-5 5l5 5m-5-5h14"/></symbol>
+    <symbol id="icon-ArrowRight" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m14 17l5-5l-5-5m5 5H5"/></symbol>
+    <symbol id="icon-ArrowUp" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m17 10l-5-5l-5 5m5-5v14"/></symbol>
+    <symbol id="icon-BookOpen" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M12 20V9a4 4 0 0 1 4-4h1a4 4 0 0 1 4 4v5a3 3 0 0 1-3 3h-1c-1.28 0-2.36.36-3 1zm0 0V9a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v5a3 3 0 0 0 3 3h1c1.28 0 2.36.36 3 1z"/></symbol>
+    <symbol id="icon-CalendarOff" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M16 3v2M2 2l20 20"/>
+    <path d="M19.284 19.284A4 4 0 0 1 16 21H8a4 4 0 0 1-4-4V9c0-1.36.679-2.561 1.716-3.284M11 5h5a4 4 0 0 1 4 4v5M4 9h5m6 0h5"/>
+  </g></symbol>
+    <symbol id="icon-Check" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m6 12l4 4l8-8"/></symbol>
+    <symbol id="icon-CheckCircle" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="m8 12l3 3l5-6"/>
+    <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0-18 0"/>
+  </g></symbol>
+    <symbol id="icon-CheckSquare" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="m8 12l3 3l5-6"/>
+    <path d="M3 7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/>
+  </g></symbol>
+    <symbol id="icon-ChevronDown" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m8 10l4 4l4-4"/></symbol>
+    <symbol id="icon-ChevronRight" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m10 16l4-4l-4-4"/></symbol>
+    <symbol id="icon-Clock" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M12 7v5h5"/>
+    <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0-18 0"/>
+  </g></symbol>
+    <symbol id="icon-Files" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M11 3h5m0 0l5 5m-5-5v4a1 1 0 0 0 1 1h4m0 0v6a4 4 0 0 1-4 4"/>
+    <path d="M8 6H7a4 4 0 0 0-4 4v7a4 4 0 0 0 4 4h2a4 4 0 0 0 4-4v-6M8 6l5 5M8 6v4a1 1 0 0 0 1 1h4"/>
+  </g></symbol>
+    <symbol id="icon-ListTodo" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M3 6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm0 11l2 2l4-4"/>
+    <path d="M13 7h8m-8 10h8"/>
+  </g></symbol>
+    <symbol id="icon-Loader2" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M3 12a9 9 0 0 1 9-9"/>
+    <path d="M21 12a9 9 0 0 1-18 0"/>
+  </g></symbol>
+    <symbol id="icon-MessageCircleQuestion" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M10 11a2 2 0 1 1 2 2m0 3h.01"/>
+    <path d="M4 16a8.944 8.944 0 1 1 4 4l-5 1Z"/>
+  </g></symbol>
+    <symbol id="icon-MessageSquare" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M12 17H9c-1.28 0-2.36.36-3 1l-1 1c-.738.738-2-.524-2-2V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4z"/></symbol>
+    <symbol id="icon-MessagesSquare" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M19 9a2 2 0 0 1 2 2v6c0 1.476-1.262 2.738-2 2l-1-1c-.64-.64-1.72-1-3-1H9"/>
+    <path d="M3 10V7a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2a4 4 0 0 1-4 4H9c-1.28 0-2.36.36-3 1l-1 1c-.738.738-2-.524-2-2z"/>
+  </g></symbol>
+    <symbol id="icon-Moon" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 1 1-9-9a6.403 6.403 0 1 0 9 9"/></symbol>
+    <symbol id="icon-PanelRight" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M15 4v16"/>
+    <path d="M4 8a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4Z"/>
+  </g></symbol>
+    <symbol id="icon-Paperclip" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m4 10l5-5a6.364 6.364 0 0 1 9 9l-5 5a4.243 4.243 0 0 1-6-6l5-5a2.121 2.121 0 1 1 3 3l-4 4"/></symbol>
+    <symbol id="icon-Plus" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M6 12h12m-6-6v12"/></symbol>
+    <symbol id="icon-Sun" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M19 12h2m-4.05 4.95l1.414 1.414M12 19v2m-4.95-4.05l-1.414 1.414M5 12H3m4.05-4.95L5.636 5.636M12 5V3m4.95 4.05l1.414-1.414"/>
+    <path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0-6 0"/>
+  </g></symbol>
+    <symbol id="icon-X" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m6 6l12 12m0-12L6 18"/></symbol>
+    <symbol id="icon-XCircle" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="m9 9l6 6m0-6l-6 6"/>
+    <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0-18 0"/>
+  </g></symbol>
+    <symbol id="icon-brand" viewBox="77.5 90 785 785">
+<defs>
+  <linearGradient id="gTopL" x1="0" y1="1" x2="1" y2="0">
+    <stop offset="0%" stop-color="#2A0E92"/>
+    <stop offset="55%" stop-color="#5420F3"/>
+    <stop offset="100%" stop-color="#8F63FF"/>
+  </linearGradient>
+  <linearGradient id="gStem" x1="0" y1="0" x2="0.8" y2="1">
+    <stop offset="0%" stop-color="#1E0B68"/>
+    <stop offset="100%" stop-color="#6C2DFF"/>
+  </linearGradient>
+  <linearGradient id="gTopR" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#8E57FF"/>
+    <stop offset="100%" stop-color="#D4BCFF"/>
+  </linearGradient>
+  <linearGradient id="gRight" x1="0" y1="0" x2="0.4" y2="1">
+    <stop offset="0%" stop-color="#5A22EE"/>
+    <stop offset="100%" stop-color="#9D6BFF"/>
+  </linearGradient>
+  <linearGradient id="gInner" x1="0" y1="0.2" x2="1" y2="0.8">
+    <stop offset="0%" stop-color="#4B16E8"/>
+    <stop offset="100%" stop-color="#B58BFF"/>
+  </linearGradient>
+</defs>
+<polygon points="180,270 500,90 500,270 330,365" fill="url(#gTopL)"/>
+<polygon points="180,270 330,365 330,790 180,875" fill="url(#gStem)"/>
+<polygon points="500,90 760,235 610,320 500,270" fill="url(#gTopR)"/>
+<polygon points="610,320 760,235 760,510 610,595" fill="url(#gRight)"/>
+<polygon points="380,555 610,425 610,595 380,725" fill="url(#gInner)"/>
+</symbol>
+    <symbol id="icon-markdown" viewBox="0 0 32 32"><path fill="#42a5f5" d="m14 10l-4 3.5L6 10H4v12h4v-6l2 2l2-2v6h4V10zm12 6v-6h-4v6h-4l6 8l6-8z"/></symbol>
+    <symbol id="icon-table" viewBox="0 0 24 24"><path fill="#8bc34a" d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2m7 1.5V9h5.5zm4 7.5h-4v2h1l-2 1.67L10 13h1v-2H7v2h1l3 2.5L8 18H7v2h4v-2h-1l2-1.67L14 18h-1v2h4v-2h-1l-3-2.5l3-2.5h1z"/></symbol>
+    <symbol id="icon-wechat" viewBox="0 0 32 32">
+
+    <g id="Weixin" stroke="none" fill="none" fill-rule="nonzero">
+        <circle cx="16" cy="16" r="14" fill="#07C160"/>
+        <path d="M11.5 11C9 11 7 12.8 7 15c0 1.2.6 2.3 1.5 3.1l-.5 1.5 1.7-.8c.5.2 1.1.3 1.7.3h.3c-.1-.4-.1-.7-.1-1.1C11.7 15 13.5 11 16.8 11h-.1c-.3 0-.5-.1-.8-.1C14.8 11 13 11 11.5 11z" fill="#FFFFFF" opacity="0.95"/>
+        <path d="M20.5 13c-2.8 0-5 1.8-5 4s2.2 4 5 4c.6 0 1.1-.1 1.7-.2l1.6.8-.5-1.4c.9-.7 1.4-1.7 1.4-2.8 0-2.2-2.2-4.4-5.2-4.4z" fill="#FFFFFF" opacity="0.7"/>
+    </g>
+</symbol>
+    <symbol id="icon-lark" viewBox="0 0 32 32">
+
+    <g id="Lark" stroke="none" fill="none" fill-rule="nonzero">
+        <circle cx="16" cy="16" r="14" fill="#00D6B9"/>
+        <path d="M22.5 9.5c-1.7 0-3.4.5-4.9 1.4-1.5.8-2.8 2-3.7 3.5-2.6 4.1-3.5 7.5-3.5 7.5s2.4-1.6 5-3.4c2.6-1.8 5.6-3.7 7.4-4.4 1.4-.5 2.5-.6 2.5-.6s-1-2.7-2.8-4z" fill="#FFFFFF" opacity="0.95"/>
+        <path d="M9.5 15.6c-.8 1-1.4 2.2-1.5 3.4-.1 1.2.2 2.4.9 3.4l.4-.5c.4-.6.9-1.2 1.4-1.8.6-.6 1.5-1.5 2.4-2.3.5-.4.9-.8 1.2-1l.5-.4c.2-.2.5-.3.7-.4-1-.4-2.2-.6-3.4-.5-1.1.1-2.1.5-2.6 1.1z" fill="#FFFFFF" opacity="0.7"/>
+    </g>
+</symbol>
+    <symbol id="icon-telegram" viewBox="0 0 32 32">
+
+    <g id="Telegram" stroke="none" fill="none" fill-rule="nonzero">
+        <circle cx="16" cy="16" r="14" fill="#229ED9"/>
+        <path d="M8.4 15.6c4.08-1.78 6.8-2.95 8.16-3.52 3.88-1.62 4.68-1.9 5.2-1.9.12 0 .38.03.55.17.14.12.18.28.2.39.02.11.04.36.02.56-.22 2.34-1.17 8-1.66 10.62-.2 1.11-.6 1.48-1 1.52-.84.08-1.48-.56-2.3-1.1-1.28-.84-2-1.36-3.24-2.18-1.43-.94-.5-1.46.31-2.31.21-.22 3.87-3.55 3.94-3.85.01-.04.02-.18-.07-.25-.09-.07-.23-.05-.33-.03-.14.03-2.38 1.51-6.72 4.44-.64.44-1.21.65-1.72.64-.57-.01-1.66-.32-2.47-.58-.99-.32-1.78-.49-1.71-1.04.04-.29.44-.58 1.19-.88Z" fill="#FFFFFF"/>
+    </g>
+</symbol>
+    <symbol id="icon-whatsapp" viewBox="0 0 32 32">
+
+    <g id="WhatsApp" stroke="none" fill="none" fill-rule="nonzero">
+        <path d="M16 2C8.27 2 2 8.27 2 16c0 2.46.64 4.85 1.85 6.97L2 30l7.23-1.81A13.94 13.94 0 0 0 16 30c7.73 0 14-6.27 14-14S23.73 2 16 2Z" fill="#25D366"/>
+        <path d="M11.48 9.2c-.28-.64-.58-.65-.84-.66-.22-.01-.47-.01-.72-.01-.25 0-.66.1-1 .47-.35.37-1.32 1.3-1.32 3.16 0 1.86 1.35 3.66 1.54 3.92.19.25 2.6 4.17 6.43 5.69 3.18 1.26 3.83 1.01 4.52.95.69-.07 2.22-.92 2.54-1.82.32-.9.32-1.66.22-1.82-.1-.16-.34-.25-.72-.44-.38-.19-2.22-1.1-2.56-1.22-.34-.12-.6-.19-.85.19-.25.38-.98 1.22-1.2 1.47-.22.26-.44.29-.82.1-.38-.19-1.59-.58-3.04-1.87-1.12-1-1.88-2.24-2.1-2.62-.22-.38-.02-.58.17-.77.17-.17.38-.44.57-.66.19-.22.25-.38.38-.63.13-.25.06-.47-.03-.66-.1-.19-.83-2.05-1.17-2.8Z" fill="#FFFFFF"/>
+    </g>
+</symbol>
+    <symbol id="icon-wecom" viewBox="0 0 48 48"><image width="48" height="48" href="data:image/png;base64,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"/></symbol>
+  </svg>
+  <main class="demo">
+    <header class="review-bar">
+      <div class="review-name"><h1>助手面板</h1><span class="review-note">交互演示</span></div>
+      <div class="view-switch" role="group" aria-label="预览界面">
+        <button type="button" data-act="view-chat" aria-pressed="false"><span data-glyph="AppWindow"></span>对话悬浮卡</button>
+        <button type="button" data-act="view-assistant" aria-pressed="true"><span data-glyph="PanelRight"></span>助手右栏</button>
+      </div>
+      <div class="review-options">
+        <label class="demo-control" for="scenario">示例场景</label>
+        <span class="select-wrap"><select id="scenario">
+          <option value="active">日常协作</option><option value="attention">逾期与异常</option>
+          <option value="settled">全部已结束</option><option value="empty">空工作区</option>
+        </select><span data-glyph="ChevronDown" data-size="small"></span></span>
+        <button type="button" id="theme" class="icon-button" data-act="theme" aria-label="切换至深色外观"></button>
+      </div>
+    </header>
+    <section class="window" aria-label="Phaneris 工作区演示">
+      <header class="titlebar">
+        <div class="workspace-label"><span class="workspace-icon"><span data-glyph="BookOpen" data-size="small"></span></span><span class="workspace-name">编辑工作区</span></div>
+        <div class="island-slot"><button type="button" class="island" id="island">
+          <canvas id="pixels" width="360" height="30" aria-hidden="true"></canvas>
+          <span class="island-name">Phaneris</span><span class="brand-dot" aria-hidden="true"></span>
+          <span class="island-status" id="island-status"></span><span data-glyph="ChevronDown" data-size="small"></span>
+        </button></div>
+        <span class="title-date tabular">12 月 6 日<span>16:30</span></span>
+      </header>
+      <div class="surface">
+        <section class="conversation" id="conversation" aria-label="对话">
+          <header class="chat-nav" id="chat-nav"></header>
+          <div class="transcript"><div class="chat-body" id="chat-body"></div></div>
+          <div class="composer" aria-hidden="true" inert>
+            <p id="composer-label"></p>
+            <div class="composer-chrome"><span data-glyph="Plus"></span><span data-glyph="Paperclip" data-size="small"></span><span class="send-mark"><span data-glyph="ArrowUp"></span></span></div>
+          </div>
+        </section>
+        <button type="button" id="scrim" class="scrim" data-act="close-dock" tabindex="-1" aria-label="收起助手右栏" hidden></button>
+        <aside class="dock" id="dock" aria-label="助手任务与交付物">
+          <header class="dock-header">
+            <div class="panel-tabs" id="tabs" role="tablist" aria-label="查看内容"></div>
+            <button type="button" class="icon-button" data-act="close-dock" aria-label="收起助手右栏"><span data-glyph="X"></span></button>
+          </header>
+          <div class="panel-body" id="panel-body" role="tabpanel" tabindex="0"></div>
+          <footer class="channels" id="channels"></footer>
+        </aside>
+      </div>
+      <section class="peek" id="peek" role="dialog" aria-label="当前任务速览" hidden></section>
+      <div id="toast" class="toast" hidden></div>
+    </section>
+  </main>
+  <div class="sr" id="announcement" role="status" aria-live="polite"></div>
+  <dialog id="overlay" aria-labelledby="dialog-title"><div id="overlay-body"></div></dialog>
+  <script>
+    'use strict';
+    const $ = selector => document.querySelector(selector);
+    const icon = (name, small = false) =>
+      `<svg class="ico${small ? ' small' : ''}" aria-hidden="true" focusable="false"><use href="#icon-${name}"></use></svg>`;
+    const chevron = expanded => `<span class="${expanded ? 'rotate' : ''}" aria-hidden="true">${icon('ChevronDown', true)}</span>`;
+    const stamp = value => value.startsWith('12/06 ') ? value.slice(6) : value;
+    const now = '12/06 16:30';
+    const stages = {
+      review:  { text: '待你验收', icon: 'CheckSquare', group: 'attention' },
+      input:   { text: '待你补充', icon: 'MessageCircleQuestion', group: 'attention' },
+      failed:  { text: '执行失败', icon: 'AlertCircle', group: 'attention' },
+      running: { text: '进行中', icon: 'Loader2', group: 'queue' },
+      queued:  { text: '排队中', icon: 'Clock', group: 'queue' },
+      done:    { text: '已验收', icon: 'CheckCircle', group: 'history' },
+      expired: { text: '已过期', icon: 'CalendarOff', group: 'history' },
+      ended:   { text: '已终止', icon: 'XCircle', group: 'history' },
+    };
+    const platforms = {
+      wechat:   { name: '微信', chat: '编辑手记（私聊）' },
+      lark:     { name: '飞书', chat: '专题编辑部（群聊）' },
+      wecom:    { name: '企业微信', chat: '内容编辑组（群聊）' },
+      telegram: { name: 'Telegram', chat: '专题协作（私聊）' },
+      whatsapp: { name: 'WhatsApp', chat: '专题协作（私聊）' },
+    };
+
+    // All dates, records, file revisions and bindings below belong to the local example.
+    const baseTasks = [
+      { id: 'summary', title: '整理书店访谈摘要', stage: 'review', time: '12/06 16:18',
+        reason: '三家书店的摘要已整理，请确认这版能否定稿。',
+        detail: '验收要求为每家书店保留一个观察和一条原话，所有引用均须能定位到原始录音。' },
+      { id: 'quotes', title: '核对专题引文', stage: 'running', time: '12/06 16:24',
+        reason: '正在核对松间书店的录音。', detail: '岸上书店、微光书房已核对，余下松间书店一份记录。',
+        checks: [{ name: '岸上书店', done: true }, { name: '微光书房', done: true }, { name: '松间书店', done: false }] },
+      { id: 'index', title: '编制访谈索引', stage: 'queued', time: '12/06 15:52',
+        reason: '等待「核对专题引文」完成。', detail: '引文位置确认后，按书店、受访者和录音时间整理索引。', dependsOn: 'quotes' },
+      { id: 'list', title: '整理走访名单', stage: 'done', time: '12/05 17:10',
+        reason: '三家书店的走访名单已验收。', detail: '名单包含店名、走访日期和采访主题。' },
+      { id: 'followup', title: '跟进周五补访', stage: 'expired', time: '12/04 18:00',
+        reason: '补访授权于 12 月 4 日 18:00 到期，任务已关闭。', detail: '授权窗口内未收到补访材料。' },
+      { id: 'map', title: '制作书店路线图', stage: 'ended', time: '12/03 11:20',
+        reason: '专题改为线上发布，已按你的要求终止。', detail: '终止前未生成交付文件。' },
+    ];
+    const fileCatalog = {
+      brief: { taskId: 'summary', name: '书店访谈摘要.md', rev: 2, time: '12/06 16:18', title: '独立书店访谈摘要',
+        sections: [['岸上书店', '常客的手写荐书卡促成了每月一次的共同选书。'],
+          ['微光书房', '晚间读书会结束后，店主会留出半小时供读者交换笔记。'],
+          ['松间书店', '周末活动吸引新客，持续的小组阅读让参加者再次相遇。']] },
+      sources: { taskId: 'summary', name: '引文出处.csv', rev: 1, time: '12/06 16:15', title: '引文出处',
+        columns: ['访谈记录', '录音位置', '对应主题'], rows: [['岸上书店', '08:24', '读者选书'], ['微光书房', '14:06', '夜间阅读'], ['松间书店', '06:41', '活动回访']] },
+      visits: { taskId: 'list', name: '走访名单.csv', rev: 1, time: '12/05 17:10', title: '走访名单',
+        columns: ['店名', '走访日期', '主题'], rows: [['岸上书店', '12 月 2 日', '共同选书'], ['微光书房', '12 月 3 日', '夜间阅读'], ['松间书店', '12 月 4 日', '读者活动']] },
+      outline: { taskId: null, name: '采访提纲.md', rev: 1, time: '12/06 15:54', title: '独立书店采访提纲',
+        sections: [['选书', '最近一本由读者而非店员推荐上架的书是什么？'],
+          ['日常', '一天中哪个时段，最能看出这家书店和社区的关系？'],
+          ['回访', '有没有一位从参加活动变成常客的读者？']] },
+      checked: { taskId: 'quotes', name: '引文核对记录.md', rev: 1, time: '12/06 16:26', title: '引文核对记录',
+        sections: [['核对结果', '三份录音的引用文字与原文一致，出处表已记录各段起始时间。']] },
+      catalog: { taskId: 'index', name: '访谈索引.csv', rev: 1, time: '12/06 16:29', title: '专题访谈索引',
+        columns: ['索引', '访谈记录', '起始位置'], rows: [['A01', '岸上书店', '08:24'], ['B01', '微光书房', '14:06'], ['C01', '松间书店', '06:41']] },
+    };
+    function snapshot(scene) {
+      const tasks = structuredClone(baseTasks);
+      const files = ['brief', 'sources', 'outline', 'visits'];
+      const bindings = [{ platform: 'wechat', online: true }, { platform: 'lark', online: true }];
+      const [summary, quotes, index] = tasks;
+      if (scene === 'empty') return { tasks: [], files: [], bindings: [] };
+      if (scene === 'attention') {
+        Object.assign(summary, { stage: 'done', reason: '摘要与出处表已验收。' });
+        Object.assign(quotes, { stage: 'input', time: '12/06 16:24', due: '12/05 18:00',
+          reason: '松间书店的录音链接已失效，需要你补充原始文件。',
+          detail: '岸上与微光两份记录已核对。收到松间的原始录音后，可以继续最后一份核对。' });
+        tasks.splice(2, 0, { id: 'print', title: '导出印刷样张', stage: 'failed', time: '12/06 16:02',
+          reason: '排版所用的字体文件缺失，导出已停止。', detail: '印刷模板引用的正文字体未随项目提供，本次导出没有生成文件。' });
+        bindings[1].online = false;
+      }
+      if (scene === 'settled') {
+        Object.assign(summary, { stage: 'done', time: '12/06 16:22', reason: '摘要与出处表已验收。' });
+        Object.assign(quotes, { stage: 'done', time: '12/06 16:26', reason: '三份录音均已核对，核对记录已验收。' });
+        quotes.checks.forEach(check => { check.done = true; });
+        Object.assign(index, { stage: 'done', time: '12/06 16:29', reason: '三份访谈索引已验收。' });
+        files.push('checked', 'catalog');
+      }
+      return { tasks, files, bindings };
+    }
+
+    const query = new URLSearchParams(location.search);
+    const scene = ['active', 'attention', 'settled', 'empty'].includes(query.get('scene')) ? query.get('scene') : 'active';
+    const ui = {
+      scene, view: query.get('view') === 'peek' ? 'chat' : 'assistant', tab: 'tasks',
+      dockOpen: true, peekOpen: query.get('view') === 'peek', archiveOpen: false, channelsOpen: false,
+      expanded: null, locatedSource: false, selectedPlatform: null, toastTask: null,
+      dark: query.has('theme') ? query.get('theme') === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches,
+    };
+    let data = snapshot(ui.scene);
+    const byId = id => data.tasks.find(task => task.id === id);
+    const group = task => stages[task.stage].group;
+    const attention = () => data.tasks.filter(task => group(task) === 'attention').sort((a, b) => Number(!!b.due) - Number(!!a.due));
+    const queue = () => data.tasks.filter(task => group(task) === 'queue');
+    const history = () => data.tasks.filter(task => group(task) === 'history').sort((a, b) => b.time.localeCompare(a.time));
+    const active = () => [...attention(), ...queue()];
+    const filesOf = id => data.files.filter(key => fileCatalog[key].taskId === id);
+    const fileIcon = key => icon(fileCatalog[key].name.endsWith('.csv') ? 'table' : 'markdown');
+    const stage = task => `<span class="state ${task.stage}">${icon(stages[task.stage].icon, true)}${stages[task.stage].text}</span>`;
+    const due = task => task.due ? `<span class="overdue">已逾期 · 原定 ${task.due}</span>` : '';
+    function fileRow(key) {
+      const file = fileCatalog[key];
+      return `<button type="button" class="file-row action-row" data-act="file" data-id="${key}" aria-label="预览 ${file.name} 版本 ${file.rev}">
+        ${fileIcon(key)}<span class="filename">${file.name}</span><span class="version">v${file.rev}</span>${icon('ChevronRight', true)}
+      </button>`;
+    }
+    function fileList(id) {
+      const keys = filesOf(id);
+      return keys.length ? `<div class="task-files" role="group" aria-label="所属交付物">${keys.map(fileRow).join('')}</div>` : '';
+    }
+    function progress(task) {
+      if (!task.checks || task.stage !== 'running') return '';
+      const completed = task.checks.filter(check => check.done).length;
+      return `<span class="progress"><span class="segments" aria-hidden="true">${task.checks.map(check => `<i class="${check.done ? 'filled' : ''}"></i>`).join('')}</span>
+        <span class="progress-caption">已核对 ${completed} / ${task.checks.length} 份录音</span></span>`;
+    }
+    function taskDetails(task) {
+      const dependency = task.dependsOn && byId(task.dependsOn);
+      return `<div class="task-details" id="details-${task.id}" ${ui.expanded === task.id ? '' : 'hidden'}>
+        <p>${task.detail}</p>
+        ${dependency && group(task) !== 'history' ? `<button class="inline-link" data-act="open-task" data-id="${dependency.id}">查看依赖任务${icon('ArrowRight', true)}</button>` : ''}
+      </div>`;
+    }
+    function priorityCard(task) {
+      const expanded = ui.expanded === task.id;
+      return `<article class="priority" id="task-${task.id}" tabindex="-1">
+        <div class="state-line">${stage(task)}<span class="spacer"></span><time>${stamp(task.time)} 更新</time></div>
+        <h3>${task.title}</h3><p class="reason">${task.reason}</p>${due(task)}${fileList(task.id)}
+        <div class="priority-actions">
+          ${task.stage === 'review' ? `<button type="button" class="primary" data-act="accept" data-id="${task.id}">${icon('Check', true)}确认验收</button>` : ''}
+          <button type="button" class="quiet" data-act="toggle-task" data-id="${task.id}" aria-expanded="${expanded}" aria-controls="details-${task.id}">任务详情${chevron(expanded)}</button>
+        </div>${taskDetails(task)}
+      </article>`;
+    }
+    function taskRow(task, past = false) {
+      const expanded = ui.expanded === task.id;
+      return `<li class="task-row" id="task-${task.id}" tabindex="-1">
+        <button type="button" class="row-button action-row" data-act="toggle-task" data-id="${task.id}" aria-expanded="${expanded}" aria-controls="details-${task.id}">
+          <span class="row-title"><strong>${task.title}</strong>${stage(task)}${chevron(expanded)}</span>
+          ${past ? `<span class="reason row-meta">${task.time} 结束${filesOf(task.id).length ? ` · ${filesOf(task.id).length} 份交付物` : ''}</span>`
+            : `<span class="reason">${task.reason}</span>${progress(task)}`}
+        </button>
+        ${past ? `<div class="task-details" id="details-${task.id}" ${expanded ? '' : 'hidden'}><p>${task.reason}</p>${fileList(task.id)}</div>` : taskDetails(task)}
+      </li>`;
+    }
+    function emptyBlock(glyph, title, note) {
+      return `<div class="empty">${icon(glyph)}<h3>${title}</h3>${note ? `<p class="reason">${note}</p>` : ''}</div>`;
+    }
+    function renderTasks() {
+      const waiting = attention(), working = queue(), past = history();
+      const work = working.length ? `<section class="queue" aria-label="执行队列"><h3 class="list-head">执行队列 <span class="count">${working.length}</span></h3>
+        <ul>${working.map(task => taskRow(task)).join('')}</ul></section>` : '';
+      const archive = past.length ? `<section class="archive"><button class="archive-toggle action-row" data-act="archive" aria-expanded="${ui.archiveOpen}" aria-controls="history-list">
+        ${icon('Archive')}<b>历史任务</b><span class="spacer"></span><span class="count">${past.length} 项</span>${chevron(ui.archiveOpen)}</button>
+        <ul class="history-list" id="history-list" ${ui.archiveOpen ? '' : 'hidden'}>${past.map(task => taskRow(task, true)).join('')}</ul></section>` : '';
+      return waiting.map(priorityCard).join('') + work +
+        (!waiting.length && !working.length ? emptyBlock(past.length ? 'CheckCircle' : 'ListTodo',
+          past.length ? '当前任务均已结束' : '暂无任务', past.length ? '可以展开历史任务，查看结果与交付物。' : '交给助手的任务会显示在这里。') : '') + archive;
+    }
+    function renderFiles() {
+      if (!data.files.length) return emptyBlock('Files', '暂无交付物', '任务或助手对话生成的文件会显示在这里。');
+      const sorted = [...data.files].sort((a, b) => fileCatalog[b].time.localeCompare(fileCatalog[a].time));
+      const owners = [...new Set(sorted.map(key => fileCatalog[key].taskId))];
+      return owners.map(id => {
+        const task = id && byId(id);
+        return `<section class="file-group"><button class="group-source action-row" data-act="${task ? 'open-task' : 'open-source'}" ${task ? `data-id="${id}"` : ''}>
+          ${icon(task ? 'ListTodo' : 'MessageSquare', true)}<span>${task ? task.title : '助手对话'}</span>
+          <span class="group-note">${task ? stages[task.stage].text : '直接生成'}</span>${icon('ChevronRight', true)}</button>
+          ${fileList(id)}</section>`;
+      }).join('');
+    }
+    function renderChannels() {
+      const bindings = data.bindings;
+      const issues = bindings.filter(binding => !binding.online).length;
+      const tone = issues ? 'issue' : bindings.length ? 'online' : '';
+      const names = bindings.map(binding => platforms[binding.platform].name);
+      const summary = names.length > 2 ? `${names[0]}等 ${names.length} 个渠道` : names.join('、');
+      const stateText = issues ? `${issues} 个需重连` : bindings.length ? '已连接' : '未绑定';
+      $('#channels').innerHTML = `<button class="channel-summary action-row" data-act="${bindings.length ? 'channels' : 'pair'}"
+        ${bindings.length ? `aria-expanded="${ui.channelsOpen}" aria-controls="binding-details"` : 'aria-haspopup="dialog"'}>
+        ${bindings.length ? `<span class="channel-marks" aria-hidden="true">${bindings.slice(0, 2).map(binding => icon(binding.platform)).join('')}</span>` : `<span class="channel-glyph">${icon('MessagesSquare')}</span>`}
+        <span><span class="channel-caption">消息渠道</span><br><span class="channel-names">${summary || '接入第三方消息渠道'}</span></span>
+        <span class="spacer"></span><span class="connection ${tone}">${stateText}</span>
+        ${bindings.length ? chevron(ui.channelsOpen) : icon('ChevronRight', true)}</button>
+        <div class="binding-details" id="binding-details" ${bindings.length && ui.channelsOpen ? '' : 'hidden'}>
+          ${bindings.map(binding => {
+            const platform = platforms[binding.platform];
+            return `<div class="binding-row">${icon(binding.platform)}<span><b>${platform.name}</b><small>绑定至 ${platform.chat}</small></span>
+              <span class="spacer"></span><span class="connection ${binding.online ? 'online' : 'issue'}">${binding.online ? '已连接' : '连接中断'}</span></div>`;
+          }).join('')}
+          ${bindings.length > 0 && bindings.length < Object.keys(platforms).length ? `<button class="inline-link" data-act="pair" aria-haspopup="dialog">${icon('Plus', true)}接入其他渠道</button>` : ''}
+        </div>`;
+    }
+    function renderPanel() {
+      $('#tabs').innerHTML = [['tasks', '当前任务', active().length], ['files', '交付物', data.files.length]].map(([id, label, count]) =>
+        `<button role="tab" id="tab-${id}" aria-selected="${ui.tab === id}" tabindex="${ui.tab === id ? 0 : -1}"
+          aria-controls="panel-body" data-act="tab" data-id="${id}">${label}<span class="count">${count}</span></button>`).join('');
+      $('#panel-body').setAttribute('aria-labelledby', `tab-${ui.tab}`);
+      $('#panel-body').innerHTML = ui.tab === 'tasks' ? renderTasks() : renderFiles();
+      renderChannels();
+    }
+    function renderPeek() {
+      const list = active();
+      const visible = list.slice(0, 3);
+      const latest = [...data.files].sort((a, b) => fileCatalog[b].time.localeCompare(fileCatalog[a].time))[0];
+      const latestOwner = latest && byId(fileCatalog[latest].taskId);
+      const rows = visible.map((task, index) => {
+        const attached = index === 0 ? filesOf(task.id) : [];
+        return `<li class="task-row"><button class="row-button action-row" data-act="open-task" data-id="${task.id}">
+          <span class="row-title"><strong>${task.title}</strong>${stage(task)}${icon('ChevronRight', true)}</span>
+          <span class="reason">${task.reason}</span>${due(task)}</button>
+          ${attached.length ? `<div class="peek-files">
+          <button class="action-row" data-act="file" data-id="${attached[0]}">${fileIcon(attached[0])}${fileCatalog[attached[0]].name}</button>
+          ${attached.length > 1 ? `<button class="action-row" data-act="open-task" data-id="${task.id}">另 ${attached.length - 1} 份</button>` : ''}</div>` : ''}</li>`;
+      }).join('');
+      $('#peek').innerHTML = `${rows ? `<ul class="peek-list">${rows}</ul>` : ''}
+        ${!list.length ? emptyBlock(history().length ? 'CheckCircle' : 'ListTodo', history().length ? '当前任务均已结束' : '暂无任务', '') : ''}
+        ${!list.length && latest ? `<div class="latest"><p>最近交付 · ${latestOwner?.title || '助手对话'}</p>${fileRow(latest)}</div>` : ''}
+        <div class="peek-footer"><button class="action-row" data-act="view-assistant">${list.length ? `查看全部 ${list.length} 项任务` : '打开助手面板'}${icon('ArrowRight', true)}</button></div>`;
+    }
+
+    const assistantRequest = '把岸上、微光和松间三家书店的访谈整理成专题摘要，附上引文出处。核对完录音之后，再编一份索引。';
+    function renderChat() {
+      const resident = ui.view === 'assistant';
+      $('#chat-nav').innerHTML = resident
+        ? `<button class="icon-button" data-act="back-chat" aria-label="返回普通对话">${icon('ArrowLeft')}</button><span class="chat-divider"></span>
+          <span class="chat-identity">${icon('brand')}Phaneris 助手</span><span class="spacer"></span>
+          ${ui.dockOpen ? '' : `<button class="quiet" id="reopen" data-act="view-assistant">${icon('PanelRight')}任务面板</button>`}`
+        : `<span class="chat-identity">${icon('MessageSquare')}${ui.scene === 'empty' ? '新对话' : '独立书店专题 · 开篇'}</span>`;
+      $('#composer-label').textContent = resident ? '给 Phaneris 助手发消息…' : '继续这段对话…';
+      const byline = time => `<div class="byline">${icon('brand')}<strong>Phaneris</strong><time>${time}</time></div>`;
+      let body;
+      if (ui.scene === 'empty') {
+        body = emptyBlock(resident ? 'brand' : 'MessageSquare', resident ? '有什么想交给助手？' : '开始一段对话', '');
+      } else if (resident) {
+        body = `<p class="user-turn">${assistantRequest}</p><article class="source-turn" id="source-turn" tabindex="-1" data-located="${ui.locatedSource}">
+          ${byline('15:54')}<div class="reply"><p>我会按书店整理摘要，给每条引文保留录音位置。采访提纲里有三个问题可以贯穿这篇专题。</p>
+            <div class="chat-excerpt"><p><b>岸上书店</b>读者怎样参与选书？</p><p><b>微光书房</b>夜间读书会留下了哪些习惯？</p>
+            <p><b>松间书店</b>什么让第一次来的读者再次回访？</p></div>
+            <button class="chat-attachment action-row" data-act="file" data-id="outline">${fileIcon('outline')}采访提纲.md</button></div></article>`;
+      } else {
+        body = `<p class="user-turn">这篇独立书店专题，我想从一个具体的夜晚写起。开头可以落在哪个场景？</p>
+          ${byline('16:08')}<div class="reply"><p>可以从微光书房的读书会散场写起。先写留下来的人，再让读者听见店主的声音。</p>
+          <blockquote class="chat-excerpt">晚上九点，街上的招牌陆续熄了。微光书房里，还有两个人靠着书架，把刚才没讲完的那一页翻了回来。</blockquote>
+          <p>下一段接店主的原话，让这段现场自然带出书店和街区的关系。</p></div>`;
+      }
+      $('#chat-body').innerHTML = `<p class="chat-date">今天，12 月 6 日</p>${body}`;
+    }
+
+    const narrow = matchMedia('(max-width: 899px)');
+    function syncShell() {
+      const resident = ui.view === 'assistant';
+      const dockVisible = resident && ui.dockOpen;
+      const peekVisible = !resident && ui.peekOpen;
+      $('#dock').hidden = !dockVisible;
+      $('#scrim').hidden = !(dockVisible && narrow.matches);
+      $('#conversation').inert = dockVisible && narrow.matches;
+      $('#peek').hidden = !peekVisible;
+      $('.view-switch [data-act="view-chat"]').setAttribute('aria-pressed', String(!resident));
+      $('.view-switch [data-act="view-assistant"]').setAttribute('aria-pressed', String(resident));
+      const island = $('#island');
+      island.setAttribute('aria-label', resident ? '返回普通对话' : '预览当前任务，进入助手面板');
+      island.setAttribute('aria-expanded', String(resident || peekVisible));
+      island.setAttribute('aria-controls', resident ? 'conversation' : 'peek');
+      if (resident) island.removeAttribute('aria-haspopup');
+      else island.setAttribute('aria-haspopup', 'dialog');
+      const waiting = attention().length;
+      $('#island-status').dataset.attention = String(!!waiting);
+      $('#island-status').textContent = waiting ? `${waiting} 项待处理` : queue().length ? `${queue().length} 项执行中` : '空闲';
+      island.querySelector('svg:last-child').style.transform = peekVisible ? 'rotate(180deg)' : '';
+    }
+    function drawIsland() {
+      const context = $('#pixels').getContext('2d');
+      const tone = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+      context.clearRect(0, 0, 360, 30);
+      context.fillStyle = tone;
+      for (let y = 0; y < 6; y++) {
+        for (let x = 0; x < 72; x++) {
+          const noise = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+          const seed = noise - Math.floor(noise);
+          context.globalAlpha = seed > .58 ? .38 + seed * .42 : .04 + seed * .21;
+          context.fillRect(x * 5, y * 5, 4, 4);
+        }
+      }
+      context.globalAlpha = 1;
+    }
+    function paintTheme() {
+      document.documentElement.dataset.theme = ui.dark ? 'dark' : 'light';
+      $('#theme').innerHTML = icon(ui.dark ? 'Sun' : 'Moon');
+      $('#theme').setAttribute('aria-label', ui.dark ? '切换至浅色外观' : '切换至深色外观');
+      drawIsland();
+    }
+    function renderAll() { renderChat(); renderPanel(); renderPeek(); syncShell(); }
+    function focusAction(root, action, id) {
+      const suffix = id ? `[data-id="${id}"]` : '';
+      root.querySelector(`[data-act="${action}"]${suffix}`)?.focus({ preventScroll: true });
+    }
+    function goView(view, showPeek = false) {
+      ui.view = view;
+      ui.peekOpen = view === 'chat' && showPeek;
+      ui.locatedSource = false;
+      if (view === 'assistant') ui.dockOpen = true;
+      renderAll();
+    }
+    function openTask(id) {
+      const task = byId(id);
+      if (!task) return;
+      ui.tab = 'tasks';
+      ui.expanded = id;
+      ui.archiveOpen = group(task) === 'history';
+      goView('assistant');
+      const target = document.getElementById(`task-${id}`);
+      target?.scrollIntoView({ block: 'nearest' });
+      target?.focus({ preventScroll: true });
+    }
+    function openSource() {
+      ui.view = 'assistant';
+      ui.peekOpen = false;
+      ui.dockOpen = !narrow.matches;
+      ui.locatedSource = true;
+      renderAll();
+      $('#source-turn')?.scrollIntoView({ block: 'nearest' });
+      $('#source-turn')?.focus({ preventScroll: true });
+    }
+
+    let dialogReturn = null;
+    function showDialog(markup, trigger) {
+      const overlay = $('#overlay');
+      if (!overlay.open) dialogReturn = trigger;
+      $('#overlay-body').innerHTML = markup;
+      if (!overlay.open) overlay.showModal();
+    }
+    function closeDialog(restore = true) {
+      if (!$('#overlay').open) return;
+      $('#overlay').close();
+      if (restore && dialogReturn?.isConnected) dialogReturn.focus({ preventScroll: true });
+      dialogReturn = null;
+    }
+    const dialogHeader = (glyph, title) => `<div class="dialog-heading">${glyph}<h2 id="dialog-title">${title}</h2><span class="spacer"></span>
+      <button class="icon-button" data-act="close-dialog" aria-label="关闭弹窗">${icon('X')}</button></div>`;
+    function openFile(key, trigger) {
+      if (!data.files.includes(key)) return;
+      const file = fileCatalog[key];
+      const task = byId(file.taskId);
+      const content = file.sections
+        ? file.sections.map(([heading, text]) => `<h4>${heading}</h4><p>${text}</p>`).join('')
+        : `<table><thead><tr>${file.columns.map(name => `<th scope="col">${name}</th>`).join('')}</tr></thead>
+          <tbody>${file.rows.map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      const stateLabel = task ? task.stage === 'done' ? '已验收' : '待验收' : '直接交付';
+      showDialog(`${dialogHeader(fileIcon(key), file.name)}<div class="dialog-content"><div class="preview-meta">
+          <span>版本 v${file.rev}</span><span>${stateLabel}</span><time>${file.time}</time></div>
+          <div class="document"><h3>${file.title}</h3>${content}</div>
+          <div class="provenance"><span>${task ? '所属任务' : '来源对话'}</span>
+            <button class="inline-link" data-act="${task ? 'open-task' : 'open-source'}" ${task ? `data-id="${task.id}"` : ''}>${task?.title || 'Phaneris 助手'}${icon('ArrowRight', true)}</button></div>
+        </div>`, trigger);
+    }
+    function openPair(trigger, fresh = true) {
+      const available = Object.keys(platforms).filter(id => !data.bindings.some(binding => binding.platform === id));
+      if (!available.length) return;
+      if (fresh || !available.includes(ui.selectedPlatform)) ui.selectedPlatform = available[0];
+      showDialog(`${dialogHeader(icon('MessagesSquare'), '接入第三方消息渠道')}<div class="dialog-content">
+        <p class="reason">选择一个平台，预览它绑定到当前助手后的状态。</p><div class="platform-options" role="group" aria-label="可接入平台">
+        ${available.map(id => `<button class="platform-option action-row" data-act="platform" data-id="${id}" aria-pressed="${id === ui.selectedPlatform}">
+          ${icon(id)}${platforms[id].name}<span class="spacer"></span>${id === ui.selectedPlatform ? icon('Check', true) : ''}</button>`).join('')}</div>
+        <div class="dialog-actions"><button class="quiet" data-act="close-dialog">取消</button><button class="primary" data-act="bind">模拟绑定</button></div></div>`, trigger);
+    }
+    let toastTimer;
+    function hideToast() {
+      clearTimeout(toastTimer);
+      $('#toast').hidden = true;
+      ui.toastTask = null;
+    }
+    function notify(message, taskId) {
+      hideToast();
+      $('#announcement').textContent = message;
+      $('#toast').innerHTML = `${icon('CheckCircle', true)}<span>${message}</span>${taskId ? '<button class="inline-link" data-act="show-history">查看</button>' : ''}`;
+      $('#toast').hidden = false;
+      ui.toastTask = taskId;
+      toastTimer = setTimeout(hideToast, 4800);
+    }
+    function accept(id) {
+      const task = byId(id);
+      if (task?.stage !== 'review') return;
+      Object.assign(task, { stage: 'done', time: now, reason: '已确认验收，交付文件随任务归档。' });
+      ui.expanded = null;
+      renderPanel();
+      renderPeek();
+      syncShell();
+      focusAction($('#panel-body'), 'archive');
+      notify(`「${task.title}」已收入历史任务`, id);
+    }
+    function closeDock() {
+      ui.dockOpen = false;
+      renderChat();
+      syncShell();
+      $('#reopen')?.focus({ preventScroll: true });
+    }
+    function selectTab(id) {
+      ui.tab = id;
+      renderPanel();
+      $('#panel-body').scrollTop = 0;
+      $(`#tab-${id}`).focus({ preventScroll: true });
+    }
+    function changeScene(value) {
+      hideToast();
+      closeDialog(false);
+      ui.scene = value;
+      ui.tab = 'tasks';
+      ui.expanded = null;
+      ui.archiveOpen = false;
+      ui.channelsOpen = false;
+      ui.locatedSource = false;
+      ui.peekOpen = ui.view === 'chat';
+      ui.dockOpen = true;
+      data = snapshot(value);
+      renderAll();
+      $('#panel-body').scrollTop = 0;
+      $('#announcement').textContent = `已切换至${$('#scenario').selectedOptions[0].textContent}示例`;
+    }
+    document.addEventListener('click', event => {
+      const button = event.target.closest('button[data-act]');
+      if (!button) return;
+      const id = button.dataset.id;
+      switch (button.dataset.act) {
+        case 'view-chat': goView('chat', true); break;
+        case 'back-chat': goView('chat'); $('#island').focus({ preventScroll: true }); break;
+        case 'view-assistant': {
+          const fromPeek = $('#peek').contains(button);
+          if (fromPeek) ui.tab = 'tasks';
+          goView('assistant');
+          if (fromPeek || !button.isConnected) $(`#tab-${ui.tab}`).focus({ preventScroll: true });
+          break;
+        }
+        case 'close-dock': closeDock(); break;
+        case 'theme': ui.dark = !ui.dark; paintTheme(); break;
+        case 'tab': selectTab(id); break;
+        case 'open-task': closeDialog(false); openTask(id); break;
+        case 'open-source': closeDialog(false); openSource(); break;
+        case 'toggle-task':
+          ui.expanded = ui.expanded === id ? null : id;
+          renderPanel();
+          focusAction($('#panel-body'), 'toggle-task', id);
+          break;
+        case 'accept': accept(id); break;
+        case 'archive':
+          ui.archiveOpen = !ui.archiveOpen;
+          renderPanel();
+          focusAction($('#panel-body'), 'archive');
+          break;
+        case 'file': openFile(id, button); break;
+        case 'close-dialog': closeDialog(); break;
+        case 'channels':
+          ui.channelsOpen = !ui.channelsOpen;
+          renderChannels();
+          focusAction($('#channels'), 'channels');
+          break;
+        case 'pair': openPair(button); break;
+        case 'platform':
+          ui.selectedPlatform = id;
+          openPair(null, false);
+          focusAction($('#overlay'), 'platform', id);
+          break;
+        case 'bind': {
+          const platform = ui.selectedPlatform;
+          if (!platform || data.bindings.some(binding => binding.platform === platform)) break;
+          data.bindings.push({ platform, online: true });
+          ui.channelsOpen = true;
+          closeDialog(false);
+          renderChannels();
+          focusAction($('#channels'), 'channels');
+          notify(`已在演示中绑定${platforms[platform].name}`);
+          break;
+        }
+        case 'show-history': {
+          const taskId = ui.toastTask;
+          hideToast();
+          openTask(taskId);
+          break;
+        }
+      }
+    });
+    $('#scenario').addEventListener('change', event => changeScene(event.target.value));
+    $('#tabs').addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const id = event.key === 'Home' ? 'tasks' : event.key === 'End' ? 'files' : ui.tab === 'tasks' ? 'files' : 'tasks';
+      selectTab(id);
+    });
+    $('#overlay').addEventListener('cancel', event => { event.preventDefault(); closeDialog(); });
+    $('#overlay').addEventListener('click', event => {
+      if (event.target !== $('#overlay')) return;
+      const bounds = $('#overlay').getBoundingClientRect();
+      if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) closeDialog();
+    });
+
+    let peekTimer;
+    let lastPointer = 'mouse';
+    let suppressFocus = false;
+    function setPeek(open, returnFocus = false) {
+      clearTimeout(peekTimer);
+      if (ui.view !== 'chat') return;
+      ui.peekOpen = open;
+      syncShell();
+      if (returnFocus) {
+        suppressFocus = true;
+        $('#island').focus({ preventScroll: true });
+        suppressFocus = false;
+      }
+    }
+    const ownsPeek = node => node instanceof Node && ($('#island').contains(node) || $('#peek').contains(node));
+    function leavePeek(event) {
+      clearTimeout(peekTimer);
+      if (ownsPeek(event.relatedTarget)) return;
+      peekTimer = setTimeout(() => {
+        if (!$('#overlay').open && !ownsPeek(document.activeElement) && !$('#peek').matches(':hover') && !$('#island').matches(':hover')) setPeek(false);
+      }, 180);
+    }
+    $('#island').addEventListener('pointerenter', event => {
+      if (event.pointerType === 'touch' || ui.view !== 'chat') return;
+      clearTimeout(peekTimer);
+      peekTimer = setTimeout(() => setPeek(true), 120);
+    });
+    $('#island').addEventListener('pointerdown', event => { lastPointer = event.pointerType; clearTimeout(peekTimer); });
+    $('#island').addEventListener('click', event => {
+      if (ui.view === 'assistant') { goView('chat'); return; }
+      if (event.detail > 0 && lastPointer === 'touch' && !ui.peekOpen) { setPeek(true); return; }
+      goView('assistant');
+      $(`#tab-${ui.tab}`).focus({ preventScroll: true });
+    });
+    $('#island').addEventListener('focus', event => {
+      if (!suppressFocus && event.target.matches(':focus-visible')) setPeek(true);
+    });
+    $('#island').addEventListener('keydown', event => {
+      if (ui.view !== 'chat') return;
+      if (event.key === 'ArrowDown' || (event.key === 'Tab' && ui.peekOpen && !event.shiftKey)) {
+        event.preventDefault();
+        setPeek(true);
+        $('#peek button')?.focus();
+      }
+    });
+    $('#peek').addEventListener('keydown', event => {
+      const buttons = $('#peek').querySelectorAll('button');
+      if (event.key !== 'Tab') return;
+      if (event.shiftKey && event.target === buttons[0]) {
+        event.preventDefault();
+        $('#island').focus();
+      } else if (!event.shiftKey && event.target === buttons[buttons.length - 1]) {
+        event.preventDefault();
+        setPeek(false);
+        const next = $('#conversation button') || $('#scenario');
+        next.focus();
+      }
+    });
+    $('#peek').addEventListener('pointerenter', () => clearTimeout(peekTimer));
+    for (const element of [$('#peek'), $('#island')]) {
+      element.addEventListener('pointerleave', leavePeek);
+      element.addEventListener('focusout', leavePeek);
+    }
+    document.addEventListener('pointerdown', event => {
+      if (ui.peekOpen && !ownsPeek(event.target) && !$('#overlay').open) setPeek(false);
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || $('#overlay').open || event.defaultPrevented) return;
+      if (ui.view === 'chat' && ui.peekOpen) {
+        event.preventDefault();
+        setPeek(false, true);
+      } else if (ui.view === 'assistant' && ui.dockOpen) {
+        event.preventDefault();
+        closeDock();
+      }
+    });
+    narrow.addEventListener('change', syncShell);
+    document.querySelectorAll('[data-glyph]').forEach(slot => {
+      slot.outerHTML = icon(slot.dataset.glyph, slot.dataset.size === 'small');
+    });
+    $('#scenario').value = ui.scene;
+    paintTheme();
+    renderAll();
+  </script>
+</body>
+</html>

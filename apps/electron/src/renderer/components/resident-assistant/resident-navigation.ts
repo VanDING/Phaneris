@@ -15,4 +15,4 @@ export const residentNavigationAtom = atom<{
 export const residentOriginAtom = atom({ left: 0, top: 9, width: 360, height: 30 })
 export const residentReturnFocusAtom = atom(0)
 
-export const residentTaskPanelsAtom = atom<Record<string, { open: boolean; taskId?: string }>>({})
+export const residentTaskPanelsAtom = atom<Record<string, { open: boolean; taskId?: string; tab?: 'tasks' | 'files' }>>({})

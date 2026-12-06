@@ -92,6 +92,7 @@ import { MemoizedMessageBubble } from './ChatMessageBubble'
 import { nextMatchIndex, previousMatchIndex } from './search-navigation'
 import { openMarkdownPopoutAtom, type MarkdownPopout } from "@/atoms/preview"
 import { chatFocusRequestAtom, filesPanelFocusRequestAtom } from "@/atoms/content-panel-ui"
+import { residentNavigationAtom } from "@/components/resident-assistant/resident-navigation"
 import { usePanelTriggerOpener } from "@/lib/panel-triggers"
 import { useArtifacts } from "@/hooks/useArtifacts"
 import type { ArtifactEventSnapshot } from '@phaneris/shared/artifacts/browser'
@@ -377,6 +378,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   connectionUnavailable = false,
 }, ref) {
   useSessionCacheReader(session?.id)
+  const store = useStore()
   const { t } = useTranslation()
   const [chatFocusRequest, setChatFocusRequest] = useAtom(chatFocusRequestAtom)
   const [focusedTrajectoryTurnKey, setFocusedTrajectoryTurnKey] = useState<string | null>(null)
@@ -493,10 +495,14 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // focus stealing when search is open but query is empty
   // Only the focused surface should auto-focus its textarea.
   useEffect(() => {
-    if (session?.id && !isSearchModeActive && isFocused && isFocusedPanel) {
-      textareaRef.current?.focus()
+    if (!session?.id || isSearchModeActive || !isFocused || !isFocusedPanel) return
+    const assistant = store.get(residentNavigationAtom)
+    if (assistant && assistant.workspaceId === workspaceId && assistant.sessionId !== session.id) {
+      // The background chat can regain its focused flag while the assistant is restoring keyboard focus to its launcher.
+      if (assistant.open || assistant.closing || (assistant.returnFocus && document.activeElement?.closest('.resident-entry'))) return
     }
-  }, [session?.id, isFocused, isSearchModeActive, isFocusedPanel, textareaRef])
+    textareaRef.current?.focus()
+  }, [session?.id, workspaceId, store, isFocused, isSearchModeActive, isFocusedPanel, textareaRef])
 
   // Reset match state when session or search query changes
   useEffect(() => {
@@ -770,7 +776,6 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const setFilesPanelFocusRequest = useSetAtom(filesPanelFocusRequestAtom)
   const artifactStore = useArtifacts(workspaceId ?? session?.workspaceId ?? null, session?.id)
 
-  const store = useStore()
   const restoreArtifactFocus = React.useRef<(() => void) | undefined>(undefined)
   useEffect(() => () => restoreArtifactFocus.current?.(), [])
   const openArtifact = useCallback((event: ArtifactEventSnapshot, trigger: HTMLButtonElement) => {
@@ -1179,9 +1184,11 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   }, [structuralMessages, session?.isProcessing])
 
   useEffect(() => {
-    if (!chatFocusRequest || chatFocusRequest.sessionId !== session?.id) return
+    if (messagesLoading || !chatFocusRequest || chatFocusRequest.sessionId !== session?.id) return
     const targetIndex = allTurns.findIndex((turn) => {
-      if (turn.type === 'assistant') return turn.response?.messageId === chatFocusRequest.messageId
+      if (turn.type === 'assistant') return chatFocusRequest.turnId
+        ? turn.turnId === chatFocusRequest.turnId
+        : turn.response?.messageId === chatFocusRequest.messageId
       return 'message' in turn && turn.message.id === chatFocusRequest.messageId
     })
     if (targetIndex < 0) {
@@ -1205,7 +1212,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       if (!reveal()) window.setTimeout(() => { void reveal() }, 80)
     }))
     setChatFocusRequest(null)
-  }, [allTurns, chatFocusRequest, session?.id, setChatFocusRequest, revealTurn, scrollBehavior])
+  }, [allTurns, chatFocusRequest, session?.id, messagesLoading, setChatFocusRequest, revealTurn, scrollBehavior])
 
   const scrollToFollowUpTurn = useCallback((item: {
     messageId: string

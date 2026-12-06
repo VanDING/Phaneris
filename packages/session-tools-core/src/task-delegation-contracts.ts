@@ -138,6 +138,7 @@ export type DelegationTaskAmend = z.infer<typeof DelegationTaskAmendSchema>
 export const DelegationTaskQuerySchema = z.object({
   taskId: id.optional(),
   goalId: id.optional(),
+  beforeTaskId: id.optional().describe('Continue the task list before the last returned task.'),
   limit: z.number().int().min(1).max(50).optional(),
   checkReady: z.boolean().optional().describe('Also check execution preconditions for the named task. This never dispatches.'),
 }).strict()
@@ -333,6 +334,8 @@ export interface TaskProjectionView {
 }
 
 export interface TaskPageView {
+  nextBeforeTaskId?: string
+  watches?: Array<{ inputId: string; position: number; goalId: string; purpose: string; state: 'active' | 'expired' | 'revoked' | 'delivered'; expiresAt: number | null }>
   goals?: Array<{ id: string; title: string; outstanding: CommissionDisposition[]; assessment?: string; waitingFor?: string; ready: boolean }>
   observedAt: number
   items: TaskProjectionView[]

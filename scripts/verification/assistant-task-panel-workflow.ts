@@ -58,7 +58,7 @@ await verificationWorkflow('assistant-task-panel', async run => {
   await getCredentialManager().setLlmApiKey('fixture', 'loopback-only')
 
   const { AssistantTaskStore } = await import('../../packages/server-core/src/assistant-tasks/store')
-  const { registerCurrentArtifact } = await import('@phaneris/shared/artifacts')
+  const { registerCurrentArtifact, createArtifactDraft, submitArtifact, acceptArtifact } = await import('@phaneris/shared/artifacts')
   const { ensureSessionDir, saveSession } = await import('@phaneris/shared/sessions')
   const assistantId = 'panel-assistant', originId = 'msg-panel-expenses', interviewId = 'panel-worker-interviews'
   const now = Date.now(), tokenUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0 }
@@ -66,7 +66,7 @@ await verificationWorkflow('assistant-task-panel', async run => {
     hidden: true, permissionMode: 'guarded', createdAt: now - 5000, lastUsedAt: now - 2000, workingDirectory: 'none', tokenUsage,
     messages: [
       { id: originId, type: 'user', content: '核对 11 月差旅报销明细。核对报销金额与发票，汇总待确认项目。', timestamp: now - 5000, inputSource: { kind: 'direct_user', channel: 'rpc' } },
-      { id: 'panel-seed-reply', type: 'assistant', content: '已记录任务。', timestamp: now - 4000 },
+      { id: 'panel-seed-reply', type: 'assistant', turnId: 'panel-direct-turn', content: '已记录任务，请查阅对话简报。', timestamp: now - 4000 },
       { id: 'panel-unrelated', type: 'user', content: 'PANEL_UNRELATED_MORE_RECENT_REQUEST', timestamp: now - 3000, inputSource: { kind: 'direct_user', channel: 'rpc' } },
       { id: 'panel-later-reply', type: 'assistant', content: 'PANEL_UNRELATED_REPLY', timestamp: now - 2000 },
     ] })
@@ -80,6 +80,12 @@ await verificationWorkflow('assistant-task-panel', async run => {
           { content: '核对纪要与材料', status: 'pending' },
         ] } },
     ] })
+
+  const assistantRoot = ensureSessionDir(root, assistantId)
+  const scope = { workspaceId: workspace.id, workspaceRootPath: root, contentRootPath: assistantRoot, allowedRoots: [assistantRoot] }
+  const brief = createArtifactDraft(scope, { sessionId: assistantId, turnId: 'panel-direct-turn', sourcePath: '对话简报.md', initialText: '# 对话简报' })
+  submitArtifact(scope, brief.artifact.id, { sessionId: assistantId, expectedRevision: brief.artifact.draftRevision! })
+  acceptArtifact(scope, brief.artifact.id, assistantId)
 
   const store = new AssistantTaskStore(workspace)
   try {
@@ -126,8 +132,14 @@ await verificationWorkflow('assistant-task-panel', async run => {
     await saveSession({ id: blockerId, name: '11 月 21 日的双联知识推送', workspaceRootPath: root,
       createdAt: now - 1000, lastUsedAt: now, messages: [], tokenUsage })
     assignment('blocked', blocked, 'queued', { waitingFor: { reason: 'file_scope', owner: 'worker', sessionId: blockerId } })
-    run.json('task-store-records.json', { taskIds: [blocked, interviews, expenses, archive, resume].map(item => item.task.id),
-      titles: [blocked, interviews, expenses, archive, resume].map(item => item.task.title), files: files.map(file => file[0]), outputs, assistantId, originId })
+    const review = task('review', '复核访谈提纲', '请确认访谈问题是否齐全。')
+    assignment('review', review, 'completed', { sessionId, result: { ...result, outputs: [outputs[1]] } })
+    const seeded = [blocked, interviews, expenses, archive, resume, review]
+    const [watch] = store.acceptCommission('panel-watch', 'panel-project', { action: 'intake', goal: '等待上一期回执',
+      items: [{ kind: 'watch', purpose: '等待上一期回执', authorizationQuote: '等待回执', materials: [{ kind: 'project_artifacts', count: 1 }] }] })
+    store.endWatch(watch!.inputId, watch!.position, 'expired', '等待已到期')
+    run.json('task-store-records.json', { taskIds: seeded.map(item => item.task.id),
+      titles: seeded.map(item => item.task.title), files: files.map(file => file[0]), outputs, assistantId, originId })
   } finally { store.close() }
 
   const input = join(run.directory, 'input.json')

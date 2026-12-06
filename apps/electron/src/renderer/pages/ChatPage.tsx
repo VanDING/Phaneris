@@ -802,7 +802,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     workspaceId: activeWorkspaceId || undefined,
     onSourcesChange: (slugs) => onSessionSourcesChange?.(sessionId, slugs),
     onWorkingDirectoryChange: handleWorkingDirectoryChange,
-    messagesLoading: messageLoadState.messagesLoading || (messagesRetrying && !messageLoadState.messagesReady),
+    messagesLoading: messageLoadState.messagesLoading || (messagesRetrying && !messageLoadState.messagesReady)
+      || (chatFocusRequest?.sessionId === sessionId && !messagesLoaded && !messagesLoadError),
     messagesLoadError: messageLoadState.error,
     messagesRetrying: messagesRetrying,
     onRetryMessagesLoad: handleRetryMessagesLoad,

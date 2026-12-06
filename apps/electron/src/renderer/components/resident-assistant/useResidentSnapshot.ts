@@ -55,7 +55,12 @@ export function useResidentSnapshot(expanded: boolean) {
     if (resident && session.workspaceId === activeWorkspaceId && session.parentSessionId === resident.id) related.add(session.id)
   }
   let pendingCount = 0
-  for (const id of related) pendingCount += (pendingPermissions.get(id)?.length ?? 0) + (pendingCredentials.get(id)?.length ?? 0) + (pendingQuestions.get(id)?.length ?? 0)
+  let pendingSession: string | undefined
+  for (const id of related) {
+    const count = (pendingPermissions.get(id)?.length ?? 0) + (pendingCredentials.get(id)?.length ?? 0) + (pendingQuestions.get(id)?.length ?? 0)
+    if (count && (!pendingSession || id === residentId)) pendingSession = id
+    pendingCount += count
+  }
   const currentWork = data?.work.find(work => ['accepted', 'preparing', 'submitting', 'submitted', 'cancel_requested'].includes(work.state))
   const worker = currentWork?.sessionId ? metadata.get(currentWork.sessionId) : undefined
   const processing = !!activity || data?.work.some(work => ['preparing', 'submitting', 'submitted'].includes(work.state))
@@ -65,6 +70,8 @@ export function useResidentSnapshot(expanded: boolean) {
     : currentWork?.state === 'accepted' ? t('residentAssistant.panel.activity.queued') : undefined)
   return {
     workspaceId: activeWorkspaceId, resident, connected, pendingCount, status, statusLabel,
+    activitySession: pendingSession ?? worker?.id ?? residentId,
+    question: pendingSession ? pendingQuestions.get(pendingSession)?.[0]?.questions[0]?.question : undefined,
     loading: !!activeWorkspaceId && !!resident && !data,
     error: data?.error,
     current: processing ? (worker?.name ?? (activity || t('residentAssistant.status.working'))) : undefined,

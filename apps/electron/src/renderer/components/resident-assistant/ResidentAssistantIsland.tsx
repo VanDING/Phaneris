@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { useAtomValue, useStore } from 'jotai'
 import { ChevronDown } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
-import type { ResolvedArtifact } from '@phaneris/shared/artifacts'
+import type { OutputSource, PanelPreview } from './task-panel-outputs'
+import { chatFocusRequestAtom } from '@/atoms/content-panel-ui'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { upsertSessionMetadataAtom } from '@/atoms/sessions'
 import { useTheme } from '@/context/ThemeContext'
@@ -22,7 +23,7 @@ export function ResidentAssistantIsland() {
   const [expanded, setExpanded] = React.useState(false)
   const [hovered, setHovered] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
-  const [preview, setPreview] = React.useState<{ workspaceId: string; artifact: ResolvedArtifact }>()
+  const [preview, setPreview] = React.useState<PanelPreview>()
   const snapshot = useResidentSnapshot(expanded)
   const presentation = useAtomValue(residentNavigationAtom)
   const surfaceOpen = !!presentation?.open && presentation.workspaceId === snapshot.workspaceId
@@ -37,7 +38,6 @@ export function ResidentAssistantIsland() {
   const latestWorkspace = React.useRef(snapshot.workspaceId)
   latestWorkspace.current = snapshot.workspaceId
   const peekId = React.useId()
-  const titleId = React.useId()
 
   const dismiss = React.useCallback(() => {
     clearTimeout(intent.current)
@@ -114,6 +114,22 @@ export function ResidentAssistantIsland() {
 
   const status = snapshot.statusLabel || t(`residentAssistant.status.${snapshot.status}`)
   const pending = t('residentAssistant.pendingCount', { count: snapshot.pendingCount })
+  const openConversation = async (sessionId: string) => {
+    dismiss()
+    if (sessionId !== snapshot.resident?.id) { navigate(routes.view.allSessions(sessionId)); return }
+    const workspaceId = snapshot.workspaceId
+    if (workspaceId && window.matchMedia('(max-width: 899px)').matches) {
+      store.set(residentTaskPanelsAtom, current => ({ ...current, [workspaceId]: { ...current[workspaceId], open: false } }))
+    }
+    await open()
+  }
+  const openSource = async (source: OutputSource) => {
+    setPreview(undefined)
+    if (source.kind === 'task') { await open({ taskId: source.taskId }); return }
+    await openConversation(source.sessionId)
+    if (latestWorkspace.current === snapshot.workspaceId) store.set(chatFocusRequestAtom, { sessionId: source.sessionId, nonce: Date.now(),
+      ...(source.kind === 'assistant' ? { turnId: source.turnId } : { messageId: source.messageId }) })
+  }
   return <><Popover open={expanded} onOpenChange={open => { if (!open) dismiss() }}>
     <div className="resident-entry titlebar-no-drag" data-resident-mode={isDark ? 'dark' : 'light'} data-peeking={expanded || hovered}>
       <PopoverAnchor asChild>
@@ -129,8 +145,14 @@ export function ResidentAssistantIsland() {
           onKeyDown={event => {
             if (event.key === 'Escape') {
               event.preventDefault()
+              event.stopPropagation()
               dismiss()
-              if (surfaceOpen) store.set(residentNavigationAtom, current => current ? { ...current, open: false, closing: true, returnFocus: true } : null)
+              const ws = snapshot.workspaceId
+              if (surfaceOpen && ws && store.get(residentTaskPanelsAtom)[ws]?.open) {
+                store.set(residentTaskPanelsAtom, panels => ({ ...panels, [ws]: { ...panels[ws], open: false } }))
+              } else if (surfaceOpen) {
+                store.set(residentNavigationAtom, current => current ? { ...current, open: false, closing: true, returnFocus: true } : null)
+              }
             }
             if (event.key === 'Tab' && !event.shiftKey && expanded) {
               const action = card.current?.querySelector<HTMLButtonElement>('button:not([disabled])')
@@ -142,14 +164,14 @@ export function ResidentAssistantIsland() {
             <span className="resident-island-name text-label font-semibold">Phaneris<span className="resident-online" aria-hidden="true" /></span>
             <span className="resident-island-status text-meta">{busy ? t('residentAssistant.loading') : status}</span>
           </span>
-          <span className="resident-island-pending text-micro tabular-nums" data-pending={snapshot.pendingCount > 0}>
+          {snapshot.pendingCount > 0 && <span className="resident-island-pending text-micro tabular-nums" data-pending>
             <span className="resident-pending-label">{t('residentAssistant.pending')}</span><b>{snapshot.pendingCount}</b>
-          </span>
+          </span>}
           <ChevronDown className="resident-chevron size-3" aria-hidden="true" />
         </button>
       </PopoverAnchor>
     </div>
-    <PopoverContent ref={card} id={peekId} aria-labelledby={titleId} data-testid="resident-snapshot" data-resident-mode={isDark ? 'dark' : 'light'}
+    <PopoverContent ref={card} id={peekId} aria-label={t('residentAssistant.board.currentTasks')} data-testid="resident-snapshot" data-resident-mode={isDark ? 'dark' : 'light'}
       className="resident-peek" sideOffset={12} collisionPadding={12} onOpenAutoFocus={event => event.preventDefault()}
       onCloseAutoFocus={event => {
         event.preventDefault()
@@ -168,29 +190,21 @@ export function ResidentAssistantIsland() {
         }
       }}
       onFocusCapture={() => clearTimeout(close.current)} onBlurCapture={event => leave(event.relatedTarget)}>
-      <div className="resident-peek-heading">
-        <h2 id={titleId} className="text-body font-semibold">
-          {t(snapshot.workspaceId ? 'residentAssistant.board.activity' : 'residentAssistant.title')}
-        </h2>
-        {snapshot.pendingCount > 0 && <span className="text-meta tabular-nums text-info-text">{pending}</span>}
-      </div>
       <div className="resident-peek-board" data-testid="resident-peek-board">
         {snapshot.workspaceId
-          ? <FocusBoard key={snapshot.workspaceId} workspaceId={snapshot.workspaceId} surface="peek"
-            onOpenTask={taskId => void open({ taskId })} onOpenOutput={output => {
-              const workspaceId = snapshot.workspaceId!
-              dismiss()
-              void window.electronAPI.getArtifact(workspaceId, output.artifactId, output.revision).then(
-                artifact => { if (latestWorkspace.current === workspaceId) setPreview({ workspaceId, artifact }) },
-                error => toast.error(String(error)),
-              )
-            }} />
+          ? <FocusBoard key={snapshot.workspaceId} workspaceId={snapshot.workspaceId} sessionId={snapshot.resident?.id} surface="peek"
+            activity={(snapshot.pendingCount || snapshot.current) && snapshot.activitySession ? {
+              title: snapshot.question ?? snapshot.current ?? t('residentAssistant.board.direct'),
+              status: snapshot.pendingCount ? pending : t('residentAssistant.summary.running'),
+              open: () => { if (snapshot.activitySession) void openConversation(snapshot.activitySession) },
+            } : undefined}
+            onOpenTask={taskId => void open({ taskId })} onPreview={value => { dismiss(); setPreview(value) }} />
           : <dl className="resident-peek-rows text-label">
             <div><dt>{t('residentAssistant.currentWork')}</dt><dd data-testid="resident-current-work">{snapshot.loading ? t('residentAssistant.loading') : snapshot.error ? t('residentAssistant.status.unavailable') : snapshot.current ?? t('residentAssistant.noCurrentWork')}</dd></div>
             <div><dt>{t('residentAssistant.recentDelivery')}</dt><dd data-testid="resident-recent-delivery">{snapshot.loading ? t('residentAssistant.loading') : snapshot.error ? t('residentAssistant.status.unavailable') : snapshot.recent ?? t('residentAssistant.noWork')}</dd></div>
           </dl>}
       </div>
     </PopoverContent>
-  </Popover><ResidentArtifactPreview preview={preview?.workspaceId === snapshot.workspaceId ? preview?.artifact : undefined}
-    onClose={() => setPreview(undefined)} /></>
+  </Popover><ResidentArtifactPreview preview={preview?.artifact.artifact.workspaceId === snapshot.workspaceId ? preview : undefined}
+    onOpenSource={openSource} onClose={() => setPreview(undefined)} /></>
 }

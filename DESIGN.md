@@ -486,13 +486,16 @@ summary as an overlay. A soft upward shadow separates the sidebar's top edge
 from the assistant surface. The current workspace owns panel visibility and
 task selection.
 
-Use the shared header controls, FileTypeIcon, contract typography and semantic
-status colors. One scroll area holds Todo, Task outputs and References.
-The task selector changes all three sections in place. Show measured task
-progress, a concrete reason for waiting, and direct links to the Worker session
-or the pinned file revision. The titlebar preview uses the same task states
-and opens the selected task in the sidebar. Keep context management in workspace
-settings and detailed execution records in the existing diagnostic surfaces.
+The sidebar opens directly on two tabs for current tasks and deliverables.
+Lead with decisions and acceptance, then show the queue with measured progress
+and concrete reasons for waiting. A collapsed history holds completed or
+cancelled tasks and ended watches. Put each file under its originating task or
+conversation and open its delivered revision. The file preview links back to
+that source. Use FileTypeIcon, small semantic status icons, text and horizontal
+dividers. The titlebar preview opens directly on up to three current items and
+links to the matching task. Every preview row puts the state to the right of the
+title on the first line, including when the title wraps. When work is settled
+it can show the latest delivery.
 
 Messaging collapses bound channel management by default. An unbound assistant has one connection entry;
 available platforms appear only in its transient picker. Setup, pairing and

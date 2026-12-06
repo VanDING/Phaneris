@@ -4476,9 +4476,12 @@ export class SessionManager implements ISessionManager {
     service.refreshTaskAssignments(tasks, query)
     const page = await tasks.query(query)
     if (!query.taskId) {
+      const overview = !query.goalId && !query.beforeTaskId
+      if (overview) page.watches = tasks.store.panelWatches()
       const candidates = query.goalId ? [query.goalId] : [...new Set([
-        ...tasks.store.openCommissionGoalsWithoutTask(managed.projectId, query.limit ?? 20),
-        ...tasks.store.recentCommissions(managed.projectId).map(step => step.goalId),
+        ...(overview ? tasks.store.openCommissionGoalsWithoutTask(managed.projectId, query.limit ?? 20) : []),
+        ...(overview ? tasks.store.recentCommissions(managed.projectId).map(step => step.goalId) : []),
+        ...(page.watches ?? []).map(watch => watch.goalId),
         ...page.items.map(t => t.goal.id),
       ])]
       const goals = candidates.filter(id => tasks.store.commissionSteps({goalId:id}).length)

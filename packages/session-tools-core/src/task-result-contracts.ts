@@ -54,6 +54,7 @@ export interface TaskOutputManifest {
   selectedKeys?: string[]
 }
 export interface TaskDeliverable extends TaskOutputReference {
+  taskId?: string
   manifestRevision: number
   delegationId: string; taskTitle: string; createdAt: number
   result: { sessionId: string; messageId: string }; supporting: TaskOutputReference[]

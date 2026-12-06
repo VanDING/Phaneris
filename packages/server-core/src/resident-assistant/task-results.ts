@@ -195,13 +195,13 @@ export class TaskResultStore {
     const identity = "json_extract(o.value,'$.id')"
     if (query.cursor) { where.push(`(r.reviewed_at<? OR (r.reviewed_at=? AND ${identity}<?))`); args.push(query.cursor.createdAt, query.cursor.createdAt, query.cursor.id) }
     const limit = query.limit ?? 20
-    const rows = this.db.prepare(`SELECT r.delegation_id,r.body,r.selected,r.reviewed_at,COALESCE(i.title,w.request_id) AS task_title,o.value AS output,${identity} AS output_id
+    const rows = this.db.prepare(`SELECT r.delegation_id,json_extract(w.body,'$.taskBinding.taskId') AS task_id,r.body,r.selected,r.reviewed_at,COALESCE(i.title,w.request_id) AS task_title,o.value AS output,${identity} AS output_id
       ${from} WHERE ${where.join(' AND ')} ORDER BY r.reviewed_at DESC,${identity} DESC LIMIT ?`).all(...args, limit + 1) as Array<{
-        delegation_id: string; body: string; selected: string; reviewed_at: number; task_title: string; output: string; output_id: string
+      delegation_id: string; task_id: string | null; body: string; selected: string; reviewed_at: number; task_title: string; output: string; output_id: string
       }>
     const deliverables = rows.slice(0, limit).map(row => {
       const manifest = this.get(row.delegation_id)!, output = JSON.parse(row.output) as TaskOutputReference, selected = JSON.parse(row.selected) as string[]
-      return { ...output, manifestRevision: manifest.revision, id: row.output_id, delegationId: row.delegation_id, taskTitle: row.task_title, createdAt: row.reviewed_at, result: manifest.result!,
+      return { ...output, manifestRevision: manifest.revision, id: row.output_id, delegationId: row.delegation_id, taskId: row.task_id ?? undefined, taskTitle: row.task_title, createdAt: row.reviewed_at, result: manifest.result!,
         supporting: manifest.outputs.filter(item => item.parentKey === output.key && selected.includes(item.key) && !item.hidden) }
     })
     return { deliverables, total, nextCursor: rows.length > limit ? { createdAt: deliverables.at(-1)!.createdAt, id: deliverables.at(-1)!.id } : null }

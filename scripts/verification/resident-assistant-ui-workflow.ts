@@ -26,7 +26,7 @@ await verificationWorkflow('resident-assistant-ui', async run => {
     const chunk = (delta: object, finish_reason: string | null = null) => `data: ${JSON.stringify({ id: `island-${providerCalls}`, object: 'chat.completion.chunk', created: 1, model: 'fixture',
       choices: [{ index: 0, delta, finish_reason }], ...(finish_reason ? { usage: { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 } } : {}) })}\n\n`
     const reply = ask
-      ? chunk({ tool_calls: [{ index: 0, id: 'island-decision', type: 'function', function: { name: tool, arguments: JSON.stringify({ questions: [{ id: 'delivery', question: 'ISLAND_REAL_DECISION', options: [{ label: 'Continue' }] }] }) } }] }, 'tool_calls')
+      ? chunk({ tool_calls: [{ index: 0, id: 'island-decision', type: 'function', function: { name: tool, arguments: JSON.stringify({ requestedByUser: '先问我是否继续', questions: [{ id: 'delivery', question: 'ISLAND_REAL_DECISION', options: [{ label: 'Continue' }] }] }) } }] }, 'tool_calls')
       : chunk({ content: 'ISLAND_REAL_WORK_DONE' }) + chunk({}, 'stop')
     return new Response(chunk({ role: 'assistant' }) + reply + 'data: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
   } })
