@@ -1,6 +1,6 @@
 import { createWorkspaceTaskPublisher, type WorkspaceTaskPublisher, type PreparedTaskPlanning } from '../tasks/workspace-task-publisher'
 import { createWorkspacePlanning, type PlanningCreate, type PlanningUpdate } from '../planning/workspace-planning'
-import { isDirectUserSource, hasDirectUserAuthority, type InputOrigin, type InputTurn, type SessionInputIntent } from './input-contracts'
+import { isDirectUserSource, hasDirectUserAuthority, isPrivateResidentReview, type InputOrigin, type InputTurn, type SessionInputIntent } from './input-contracts'
 import { SessionDeltaBatcher, type ThinkingDelta } from './session-deltas'
 import { getContextPolicy, getCompactionThreshold } from '@phaneris/shared/config/appearance';
 import { assembleSessionAgent } from './agent-assembly'
@@ -3599,10 +3599,8 @@ export class SessionManager implements ISessionManager {
     const resident = this.residentService(assistant.workspace)
     const store = resident.tasks(this.taskServiceHost(assistant)).store
     const goal = store.commissionGoal(goalId)
-    if (goal.waitingReview && goal.waitingFor && goal.steps[0]) {
-      await this.publishCommissionStatus(assistant,'commission-status:'+goal.waitingReview,goal.steps[0].inputId,goal.waitingFor)
-      return
-    }
+    for (const waiting of goal.waitingReviews ?? [])
+      await this.publishCommissionStatus(assistant,'commission-status:'+waiting.id,waiting.inputId,waiting.reason)
     if (!goal.ready || !goal.assessment) return
     const id = 'commission-delivery:'+goalId+':'+goal.signature
     if (assistant.messages.some(m => m.id===id)) { await this.flushSession(assistant.id); store.finishCommissionDelivery(id); return }
@@ -3612,9 +3610,17 @@ export class SessionManager implements ISessionManager {
     }
     const lines: string[] = []
     for (const task of goal.tasks) {
-      const verified = store.projection(task.id)?.verification
-      if (verified?.verdict!=='accepted' || !verified.result) continue
+      const projection = store.projection(task.id)
+      const verified = projection?.verification
+      if (!projection || verified?.verdict!=='accepted' || !verified.result) continue
       if (resident.memory.isSourceSuppressed(verified.result.source)) { store.stallFollowup(id,'已签收成果的来源已撤回。'); return }
+      if (!verified.result.outputs.length) {
+        try {
+          const delegationId = projection.assignments.find(assignment => assignment.id === verified.assignmentId)?.delegationId
+          const manifest = delegationId ? resident.delegation?.results.revision(delegationId, verified.result.manifestRevision) : undefined
+          lines.push(manifest?.summary ?? resident.memory.readSource({ ...verified.result.source, readPurpose: 'historical' }).content)
+        } catch { store.stallFollowup(id,'等待恢复已签收的结果：'+task.title); return }
+      }
       for (const output of verified.result.outputs.filter(o => o.role==='final' && !o.hidden)) {
         let file
         try { file = getArtifact({workspaceRootPath:assistant.workspace.rootPath},output.artifactId,output.revision) } catch { /* Recover by the exact published revision. */ }
@@ -3624,8 +3630,12 @@ export class SessionManager implements ISessionManager {
         lines.push('- ['+title+'](<'+path+'>)')
       }
     }
-    if (lines.length || goal.steps.some(step => step.kind === 'native')) {
-      const content = [goal.assessment,...lines].join('\n\n')
+    const publishedInputs = new Set(goal.steps.filter(step => step.kind === 'reply' && step.state === 'done' && step.evidence
+      && assistant.messages.some(message => message.role === 'assistant' && !message.hidden && !message.isIntermediate && message.content.trim()
+        && (message.id === step.evidence || message.backendMessageId === step.evidence))).map(step => step.inputId))
+    const unreportedEffect = goal.steps.some(step => step.kind === 'native' && !publishedInputs.has(step.inputId))
+    if (goal.userReply || lines.length || unreportedEffect) {
+      const content = [goal.userReply ?? goal.assessment,...lines].join('\n\n')
       const timestamp=this.monotonic()
       assistant.messages.push({id,role:'info',infoLevel:'success',timestamp,content,projectScope:original?.projectScope})
       this.persistSession(assistant)
@@ -3723,8 +3733,8 @@ export class SessionManager implements ISessionManager {
           else tasks.store.finishCommissionFollowup(check.id,check.attempt===0 && (!!goal || terminal?.reason!=='complete'))
         } else {
           const instruction = goal
-            ? 'Read assistant_coordinate action=goal for the indicated Goal. Compare the actual published replies and verified deliverables with the original purpose. If a fact was missing, supply it in this conversation. Submit the combined assessment only if the actual evidence satisfies the request. Use existing receipts. This review grants no new effects.'
-            : 'The previous reply promised action, but this input has no recorded disposition. Read the original user instruction below. If it requires work or a native action, use assistant_coordinate intake now. Check existing work for the same goal to avoid duplicates. If the original was fully answered in chat, finish. The prior assistant statement grants no authority.'
+            ? 'Read assistant_coordinate action=goal for the indicated Goal. Compare the actual published replies and verified deliverables with the original purpose. Submit your assessment if the evidence satisfies the request. If an answer or correction is still owed, include only that new content in userReply with the assessment. Then end the review. This review grants no new effects.'
+            : 'The previous reply promised action, but this input has no recorded disposition. Read the original user instruction below. Register any missing obligation with assistant_coordinate intake, including an answer still owed to the user. Check existing work for the same goal to avoid duplicates. If the original was fully answered in chat, finish. The prior assistant statement grants no authority.'
           const admitted = await this.admitSessionInput(assistant.id,{messageId, options:{hidden:true},
             inputSource:{kind:'runtime_continuation',reason:goal ? 'commission_review' : 'commission_check',inputMessageIds:[original.id]},
             text:instruction+'\n'+JSON.stringify({user:original.content,goalId:check.goalId})})
@@ -11947,11 +11957,20 @@ initialSources: {
   }
 
   private async processEvent(managed: ManagedSession, event: AgentEvent): Promise<void> {
-    const maintenance = managed.messages.some(message => managed.lastSentMessageIds?.includes(message.id) && message.inputSource?.kind === 'memory_maintenance')
-    const projectScope = managed.messages.find(message => managed.lastSentMessageIds?.includes(message.id))?.projectScope
+    const input = managed.messages.find(message => managed.lastSentMessageIds?.includes(message.id))
+    const source = input?.inputSource
+    const maintenance = source?.kind === 'memory_maintenance'
+    const privateReview = isPrivateResidentReview(source)
+    const promiseCheck = source?.kind === 'runtime_continuation' && source.reason === 'commission_check'
+    const internalTurn = privateReview || promiseCheck
+    const projectScope = input?.projectScope
     const sessionId = managed.id
     const workspaceId = managed.workspace.id
     this.notifySessionActivity(sessionId)
+
+    // Background model commentary never starts a visible turn. Structured
+    // delivery and decision events still go through their normal publishers.
+    if (internalTurn && ['thinking_delta', 'text_delta', 'retry', 'status', 'info', 'compaction_start', 'compaction_end'].includes(event.type)) return
 
     switch (event.type) {
       case 'thinking_delta':
@@ -11974,7 +11993,7 @@ initialSources: {
           managed.streamingText = ''
           managed.streamingTurnId = undefined
         }
-        this.sendEvent({ ...event, sessionId }, workspaceId)
+        if (!internalTurn) this.sendEvent({ ...event, sessionId }, workspaceId)
         break
 
       case 'retry':
@@ -11990,11 +12009,14 @@ initialSources: {
         const committedModelId = event.durableOperationId?.startsWith('modelop_')
           ? `model:${event.durableOperationId}` : undefined
         if (committedModelId && managed.messages.some(message => message.id === committedModelId)) break
+        const repairReply = promiseCheck && !event.isIntermediate && source.inputMessageIds.some(id =>
+          this.residentService(managed.workspace).tasks(this.taskServiceHost(managed)).store.commissionSteps({inputId:id}).length)
+        const hidden = maintenance || internalTurn && !repairReply
         const assistantMessage: Message = {
           id: committedModelId ?? generateMessageId(),
           role: 'assistant',
           projectScope,
-          ...(maintenance ? { hidden: true } : {}),
+          ...(hidden ? { hidden: true } : {}),
           content: event.text,
           timestamp: this.monotonic(),
           isIntermediate: event.isIntermediate,
@@ -12048,7 +12070,7 @@ initialSources: {
         managed.streamingTurnId = undefined
 
         // Update lastMessageRole and lastFinalMessageId for badge/unread display (only for final messages)
-        if (!event.isIntermediate && !maintenance) {
+        if (!event.isIntermediate && !hidden) {
           managed.lastMessageRole = 'assistant'
           managed.lastFinalMessageId = assistantMessage.id
 
@@ -12074,7 +12096,7 @@ initialSources: {
           }
         }
 
-        this.sendEvent({ type: 'text_complete', sessionId, text: event.text, isIntermediate: event.isIntermediate, turnId: event.turnId, parentToolUseId: event.parentToolUseId, timestamp: assistantMessage.timestamp, messageId: assistantMessage.id, usage: event.usage, requestSeq: event.requestSeq, promptSnapshot: event.promptSnapshot, contextSnapshot: event.contextSnapshot, assistantMetrics: event.assistantMetrics, outputBlocks: event.outputBlocks, durableOperationId: assistantMessage.durableOperationId, durableSeq: assistantMessage.durableSeq }, workspaceId)
+        if (!hidden) this.sendEvent({ type: 'text_complete', sessionId, text: event.text, isIntermediate: event.isIntermediate, turnId: event.turnId, parentToolUseId: event.parentToolUseId, timestamp: assistantMessage.timestamp, messageId: assistantMessage.id, usage: event.usage, requestSeq: event.requestSeq, promptSnapshot: event.promptSnapshot, contextSnapshot: event.contextSnapshot, assistantMetrics: event.assistantMetrics, outputBlocks: event.outputBlocks, durableOperationId: assistantMessage.durableOperationId, durableSeq: assistantMessage.durableSeq }, workspaceId)
 
         // Persist session after complete message to prevent data loss on quit
         this.persistSession(managed)
@@ -12183,7 +12205,7 @@ initialSources: {
             id: generateMessageId(),
             role: 'tool',
             projectScope,
-            ...(maintenance ? { hidden: true } : {}),
+            ...(maintenance || internalTurn ? { hidden: true } : {}),
             content: `Running ${event.toolName}...`,
             timestamp: this.monotonic(),
             toolName: event.toolName,
@@ -12224,7 +12246,7 @@ initialSources: {
         }
 
         // Send event to renderer on first occurrence OR when input data is updated
-        if (shouldSendEvent) {
+        if (shouldSendEvent && !internalTurn) {
           const timestamp = existingStartMsg?.timestamp ?? this.monotonic()
           this.sendEvent({
             type: 'tool_start',
@@ -12306,7 +12328,7 @@ initialSources: {
             id: generateMessageId(),
             role: 'tool',
             projectScope,
-            ...(maintenance ? { hidden: true } : {}),
+            ...(maintenance || internalTurn ? { hidden: true } : {}),
             content: '',
             timestamp: this.monotonic(),
             toolName: toolName,
@@ -12325,7 +12347,7 @@ initialSources: {
         // Send event to renderer if: (a) first completion, or (b) result content changed
         // (e.g., safety net auto-completed with empty result, then real result arrived later)
         const resultChanged = wasAlreadyComplete && formattedResult && existingToolMsg?.toolResult !== formattedResult
-        if (!wasAlreadyComplete || resultChanged) {
+        if ((!wasAlreadyComplete || resultChanged) && !internalTurn) {
           // Use existing tool message timestamp, or fallback message timestamp for ordering
           const toolResultTimestamp = existingToolMsg?.timestamp ?? (managed.messages.find(m => m.toolUseId === event.toolUseId)?.timestamp)
           this.sendEvent({
@@ -12467,7 +12489,7 @@ initialSources: {
           lowerErr.includes('please try signing in again') ||
           (lowerErr.includes('401') && (lowerErr.includes('unauthorized') || lowerErr.includes('auth')))
 
-        if (isPlainAuthError && this.attemptAuthRetry(sessionId, managed, workspaceId)) {
+        if (!internalTurn && isPlainAuthError && this.attemptAuthRetry(sessionId, managed, workspaceId)) {
           break
         }
 
@@ -12475,11 +12497,12 @@ initialSources: {
         const errorMessage: Message = {
           id: generateMessageId(),
           role: 'error',
+          ...(internalTurn ? { hidden: true } : {}),
           content: event.message,
           timestamp: this.monotonic()
         }
         managed.messages.push(errorMessage)
-        this.sendEvent({ type: 'error', sessionId, error: event.message, timestamp: errorMessage.timestamp }, workspaceId)
+        if (!internalTurn) this.sendEvent({ type: 'error', sessionId, error: event.message, timestamp: errorMessage.timestamp }, workspaceId)
         break
       }
 
@@ -12508,7 +12531,7 @@ initialSources: {
         const isAuthError = event.error.code === 'invalid_api_key' ||
           event.error.code === 'expired_oauth_token'
 
-        if (isAuthError && this.attemptAuthRetry(sessionId, managed, workspaceId, event.error.code)) {
+        if (!internalTurn && isAuthError && this.attemptAuthRetry(sessionId, managed, workspaceId, event.error.code)) {
           // Don't add error message or send to renderer - we're handling it via retry
           break
         }
@@ -12517,6 +12540,7 @@ initialSources: {
         const typedErrorMessage: Message = {
           id: generateMessageId(),
           role: 'error',
+          ...(internalTurn ? { hidden: true } : {}),
           // Combine title and message for content display (handles undefined gracefully)
           content: [event.error.title, event.error.message].filter(Boolean).join(': ') || 'An error occurred',
           timestamp: this.monotonic(),
@@ -12531,7 +12555,7 @@ initialSources: {
         }
         managed.messages.push(typedErrorMessage)
         // Send typed_error event with full structure for renderer to handle
-        this.sendEvent({
+        if (!internalTurn) this.sendEvent({
           type: 'typed_error',
           sessionId,
           retryInputId: typedErrorMessage.retryInputId,

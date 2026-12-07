@@ -47,6 +47,12 @@ export class TaskResultStore {
     return row && JSON.parse(row.body)
   }
 
+  revision(delegationId: string, revision: number): TaskOutputManifest | undefined {
+    const row = this.db.prepare('SELECT body FROM task_result_revisions WHERE delegation_id=? AND revision=?')
+      .get(delegationId,revision) as {body:string} | undefined
+    return row && JSON.parse(row.body)
+  }
+
   finalReportSource(sessionId: string, runId: string, operationId: string | undefined, messages: readonly import('@phaneris/core/types').Message[]) {
     if (!operationId) return
     const manifest = this.reportedOperation(sessionId,operationId)

@@ -1,4 +1,4 @@
-import { isDirectUserSource } from '../sessions/input-contracts'
+import { isDirectUserSource, isPrivateResidentReview } from '../sessions/input-contracts'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { Message, RequestContextSnapshot } from '@phaneris/core/types'
@@ -10,6 +10,7 @@ import { materialReferences } from './metadata-store'
 import { WorkPreparationStore } from './work-preparation'
 import { assembleContext } from './assembler'
 import { getSourceReader } from './source-reader'
+import { runtimeInputAliases } from '../runtime-adapters/input-lineage'
 
 export interface ResidentMaterialRefresh { id: string; originalInputId: string; inputId?: string; attempts: number; nextAt: number }
 function snapshotMetadata(snapshot?: RequestContextSnapshot): RequestContextSnapshot | undefined {
@@ -33,12 +34,43 @@ export function uniqueDependencies(d: ResidentDependencies): ResidentDependencie
  * native compaction and Runtime still owns input/effect ordering. */
 export class SessionContext extends WorkPreparationStore {
   private readonly warming = new Map<string, NonNullable<ResidentSegment['warming']>>()
+
+  /** Take the last two exchanges from the transcript, including turns written
+   * before they were eligible for the mainline pointer. Internal turns and work
+   * from a different project cannot substitute for the reply the user saw. */
+  private recentDialogue(messages: readonly Message[], input: Message): ResidentSource[] {
+    let boundary = messages.lastIndexOf(input)
+    const recent: Message[] = []
+    for (let index = boundary - 1, turns = 0; index >= 0 && turns < 2; index--) {
+      const user = messages[index]!
+      if (user.role !== 'user' || user.hidden || user.isQueued || user.inputReception?.disposition === 'rejected'
+        || !isDirectUserSource(user.inputSource)) continue
+      if ((user.projectScope?.projectId ?? null) !== (input.projectScope?.projectId ?? null)) break
+      const turn = messages.slice(index + 1, boundary)
+      const foregroundInputs = runtimeInputAliases(turn.filter(message => !isPrivateResidentReview(message.inputSource)
+        && !(message.inputSource?.kind === 'runtime_continuation' && message.inputSource.reason === 'commission_check')), user.id)
+      const visibleReply = (message: Message) => message.role === 'assistant' && !message.hidden && !message.isIntermediate && !!message.content
+      const nextInput = turn.findIndex(message => message.role === 'user' || message.role === 'info' && message.inputSource)
+      const reply = turn.findLast(message => visibleReply(message) && foregroundInputs.some(id => message.durableOperationId?.startsWith(`run_${id}_`)))
+        ?? turn.slice(0, nextInput < 0 ? turn.length : nextInput).findLast(message => visibleReply(message) && !message.durableOperationId?.startsWith('run_'))
+      recent.unshift(user, ...(reply ? [reply] : []))
+      boundary = index
+      turns++
+    }
+    return recent.map(message => ({ sessionId: this.sessionId, messageId: message.id }))
+  }
+
+  private recentConversation(messages: readonly Message[], input: Message | undefined, stored: ResidentSource[] = []) {
+    if (input && !input.hidden && input.role === 'user' && isDirectUserSource(input.inputSource)) return this.recentDialogue(messages, input)
+    return isPrivateResidentReview(input?.inputSource) ? [] : stored
+  }
+
   async warm(messages: readonly Message[], inputId: string, command?: ResidentContextCommand): Promise<void> {
     const reader = getSourceReader(this.workspace.rootPath), before = reader.metrics(), started = performance.now()
     const pointer = this.pointer(), input = messages.find(message => message.id === inputId), preparation = this.preparationForInput(inputId)
     const ids = command?.action === 'prepare' && command.target.kind === 'select' ? command.target.branchIds
       : command?.action === 'prepare' && command.target.kind === 'create' ? [] : preparation?.branchIds ?? pointer.selectedBranchIds ?? []
-    const sources = [{ sessionId: this.sessionId, messageId: inputId }, ...pointer.recentMainline ?? [],
+    const sources = [{ sessionId: this.sessionId, messageId: inputId }, ...this.recentConversation(messages, input, pointer.recentMainline),
       ...ids.flatMap(id => this.associations(id)), ...preparation?.requirements.map(requirement => requirement.source) ?? [],
       ...(command?.action === 'prepare' ? command.requirements?.flatMap(requirement => requirement.source ? [requirement.source] : []) ?? [] : [])]
     await this.memory.warmSourceIndexes(sources, { projectId: input?.projectScope?.projectId ?? undefined, query: input?.content.slice(0, 500) })
@@ -115,7 +147,7 @@ export class SessionContext extends WorkPreparationStore {
         }
         checkpoints.push(mainline)
       }
-      for (const ref of pointer.recentMainline ?? []) {
+      for (const ref of this.recentConversation(messages, input, pointer.recentMainline)) {
         if (this.memory.isSourceSuppressed(ref)) continue
         // Optional conversation evidence may expire. Its old reply must leave
         // the material instead of preventing a fresh, independently valid input.
@@ -123,7 +155,7 @@ export class SessionContext extends WorkPreparationStore {
         try { source = this.memory.readSource(ref) }
         catch (error) { evidenceLinks.push({ ...ref, unavailable: error instanceof Error ? error.message : 'Source unavailable' }); continue }
         if (source.projectId !== undefined && source.projectId !== projectId) continue
-        const inline = source.content.length <= 4000 && !referenceOnly?.(ref)
+        const inline = source.content.length <= 4000
         dependencies.sources.push({ sessionId: ref.sessionId, messageId: ref.messageId, contentHash: source.contentHash, materialMode: inline ? 'content' : 'reference' })
         if (inline) items.push({ kind: source.role === 'user' ? 'user' : 'assistant', eventId: `mainline:${ref.messageId}`, seq: source.timestamp ?? 0, operationId: `mainline:${ref.messageId}`, content: source.content })
         else evidenceLinks.push(ref)

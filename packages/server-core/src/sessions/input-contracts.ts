@@ -29,3 +29,9 @@ export function isDirectUserSource(source: Message['inputSource']): boolean {
 export function hasDirectUserAuthority(source: Message['inputSource']): boolean {
   return source?.kind === 'direct_user'
 }
+
+/** These turns inspect recorded evidence. Their tools publish any actual delivery. */
+export function isPrivateResidentReview(source: Message['inputSource']): boolean {
+  return source?.kind === 'resident_event' && source.taskResultsOnly === true
+    || source?.kind === 'runtime_continuation' && source.reason === 'commission_review'
+}

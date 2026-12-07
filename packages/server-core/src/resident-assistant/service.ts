@@ -399,9 +399,8 @@ export class ResidentAssistantService {
     }
     input.wake()
   }
-  /** Completed commissions have their own Goal history. On a fresh direct turn
-   * expose their source references for lookup, while ordinary conversation stays
-   * inline. Runtime ownership also resolves records saved before this policy. */
+  /** Older commission material stays in its Goal. The recent public exchange
+   * is assembled separately from checkpoint and branch references. */
   private priorCommissionSources(session: ResidentSessionPort, messages: readonly Message[], inputId: string) {
     let byId: Map<string,Message> | undefined
     const context = this.context(session.id), store = this.tasks(this.taskHost(session)).store
@@ -454,7 +453,7 @@ export class ResidentAssistantService {
         }
         if (source?.kind === 'runtime_continuation' && source.reason === 'commission_review') {
           selection.resident!.reviewScope = 'goal'
-          selection.resident!.contextText += '\nReview this Goal using its saved execution receipts and published replies. First read the Goal. When the evidence covers the requested outcome, submit action=goal again with the same goalId and your assessment. If there is a gap, describe it and leave the Goal open.'
+          selection.resident!.contextText += '\nRead this Goal and compare its execution receipts and published replies with the original instruction. Record your assessment with action=goal. Include userReply only for a missing answer, correction or newly confirmed effect that the user still needs. The Host delivers it once. If work remains, leave the Goal open.'
           return selection
         }
         if (!maintenance) {
@@ -474,8 +473,20 @@ export class ResidentAssistantService {
             const answers = session.input() && tasks.store.clarifications(session.input()!.id)
             if (answers?.length) selection.resident!.contextText += '\n<user_clarifications>' + JSON.stringify(answers) + '</user_clarifications>'
             if (directTurn) {
+              const nativeReceipts = selection.items.filter(item => item.kind === 'user' && item.eventId.startsWith('mainline:'))
+                .flatMap(item => tasks.store.commissionSteps({inputId:item.eventId.slice('mainline:'.length)}))
+                .flatMap(step => {
+                  if (step.item.kind !== 'native') return []
+                  const receipt = { capability: step.item.capability, purpose: step.purpose.slice(0, 240), state: step.state }
+                  if (step.item.capability !== 'automations.schedule' || step.state !== 'done' || !step.evidence) return [receipt]
+                  try {
+                    const { saved } = JSON.parse(step.evidence) ?? {}
+                    return [{ ...receipt, saved: saved && { id: saved.id, name: saved.name, enabled: saved.enabled } }]
+                  } catch { return [receipt] }
+                })
+              if (nativeReceipts.length) selection.resident!.contextText += '\n<recent_product_receipts>'+JSON.stringify(nativeReceipts)+'</recent_product_receipts>'
               selection.resident!.contextText += '\n<resident_capabilities>'+JSON.stringify(session.capabilities())+'</resident_capabilities>'
-              selection.resident!.contextText += '\nAnswer this user input on its own terms. When the user refers to earlier work, call assistant_coordinate with {command:{action:"goal"}} to find its Goal and Task IDs in this project. Read the relevant Goal or task_query before making changes. Retrieve older messages by their evidence links when their wording matters. The Host delivers background results in their own messages. Finish an independent question as soon as you have answered it.'
+              selection.resident!.contextText += '\nUse the recent public exchange to resolve references, edits and confirmations. Answer a change of subject on its own. Execution receipts establish what was done. When asked to confirm a product setting, read and report the named target. For earlier work whose status or definition is needed, use assistant_coordinate action=goal or task_query. A later edit applies to the part the user named. Report any new result or decision in plain language.'
               return selection
             }
             const overview = this.delegation?.overview() ?? { observedAt: Date.now(), items: [], total: 0, omitted: 0 }
@@ -617,7 +628,7 @@ export class ResidentAssistantService {
         const source = current?.inputSource
         const displayedReplies = (goalId:string) => {
           const candidates = store.commissionSteps({goalId}).flatMap(step => {
-            if (step.kind!=='reply' || step.state!=='recorded' || !step.evidence) return []
+            if (step.kind!=='reply' || !['recorded','done'].includes(step.state) || !step.evidence) return []
             const message = session.messages().find(m => m.role==='assistant' && !m.hidden && !m.isIntermediate
               && (m.id===step.evidence || m.backendMessageId===step.evidence))
             if (!message || this.memory.isSourceSuppressed({sessionId:session.id,messageId:message.id})) return []
@@ -677,9 +688,12 @@ export class ResidentAssistantService {
           if (inboxTargets && !inboxTargets.some(id => store.projection(id)?.goal.id === command.goalId)) throw new Error('Goal is outside this delivery')
           const followup = source?.kind === 'runtime_continuation' && source.reason === 'commission_review'
           if (followup && !current?.id.startsWith('commission-review:'+command.goalId+':')) throw new Error('Goal is outside this delivery review')
+          if (command.userReply && (!followup || !command.assessment)) throw new Error('Add a user reply only when submitting a background Goal assessment.')
           if (command.assessment && !foregroundInstruction(session) && !inboxTargets && !followup) throw new Error('A current user or delivery turn is required to assess a Goal')
           if (command.assessment) {
-            const goal = store.assessCommissionGoal(command.goalId,command.assessment,this.inspectedReplies.get(session.runId()+'/'+command.goalId) ?? [])
+            const replies = this.inspectedReplies.get(session.runId()+'/'+command.goalId)
+            if (command.userReply && !replies) throw new Error('Read the original Goal and its reply evidence before adding a user reply.')
+            const goal = store.assessCommissionGoal(command.goalId,command.assessment,replies ?? [],command.userReply)
             await session.publishGoal(command.goalId)
             return goal
           }
@@ -689,7 +703,7 @@ export class ResidentAssistantService {
           const selected = sourceMessages.length > 8 ? [sourceMessages[0]!, ...sourceMessages.slice(-7)] : sourceMessages
           const originalInstructions = selected.map(message => ({id:message.id, text:message.content.slice(0,2400)}))
           return {...store.commissionGoal(command.goalId), originalInstructions, originalInstructionCount:sourceMessages.length, repliesToAssess:displayedReplies(command.goalId),
-            ...(followup ? { next: 'Read the actual reply and execution receipts above. If the outcome is satisfied, call assistant_coordinate now with command.action="goal", the same goalId and command.assessment containing your judgment. Otherwise leave it open.' } : {}) }
+            ...(followup ? { next: 'Check the replies and execution receipts above, then submit the assessment for this Goal. Use userReply if the original request still needs an answer or correction you can provide now. End the review after submitting. Leave the Goal open if required work remains.' } : {}) }
         }
         if (command.action === 'intake') {
           const origin = this.definitionInput(session, operation, true)
@@ -845,7 +859,7 @@ export class ResidentAssistantService {
         } else if (canAssess && !goal.assessment && reviewCommand.verdict==='accepted') {
           store.queueCommissionFollowup(goal.steps[0]!.inputId,{id:definition.goal.id,signature:goal.signature})
         }
-        if (event && segment) work.handledEvents([event.eventId], segment.runOperationId, [{ eventId: event.eventId, ...selection }])
+        if (event && segment) work.handledEvents([event.eventId], segment.runOperationId, [{ eventId: event.eventId, ...selection }], source?.kind === 'resident_event' && source.taskResultsOnly)
         if (goal.assessment || goal.waitingReview) await session.publishGoal(definition.goal.id)
         return { stage: review.stage, goal, next: source?.kind === 'resident_event' && source.taskResultsOnly
           ? 'Review any remaining result in this notification. Once its results are reviewed, end this turn. The Host schedules dependents and any overall assessment.'

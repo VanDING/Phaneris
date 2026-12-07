@@ -15,6 +15,7 @@ await verificationWorkflow('assistant-commission-recovery', async run => {
   let promisedInput = false, repaired = false
   let expectedDirect = ''
   let semanticReview: 'off' | 'intake' | 'answer' | 'read' | 'assess' | 'finish' = 'off'
+  let missingCount = false
   let fileReview: 'off' | 'intake' | 'acknowledge' | 'inspect' | 'review' | 'finish' = 'off'
   let reviewBudgetProbe = false
   let probeTaskId = ''
@@ -31,10 +32,26 @@ await verificationWorkflow('assistant-commission-recovery', async run => {
   let releaseReview!: () => void
   const heldReview = new Promise<void>(resolve => { releaseReview=resolve })
   let reviewingWhileUserSpeaks=false
-  const foregroundQuestion='How many vowels are in the word mint?'
+  const foregroundQuestion='换个话题，八边形有几条边？'
+  const farewellRequest='停用每天 8:40 的双联知识推送，拟一段有西西弗斯隐喻的简短告别词，等我确认再发。'
+  const farewellDraft='8:40 的双联知识推送已停用。\n\n双联知识推送到这里就结束了。愿西西弗斯推过的石头，成为后来人脚下的路。等你确认后再发。'
+  const farewellCancel='不发了，就这样'
+  let farewellFollowup: Array<{role:string; content?:unknown}> = []
+  let farewellReview: 'read' | 'assess' | 'finish' = 'read'
+  const farewellGoal = '停用推送并拟告别词'
+  const closeDiscussion = '这件事聊到这里，先收尾吧。'
+  const shelfSummary = 'The east cabinet has seven usable shelves.'
+  const decisionReason = 'Choose whether to reserve a shelf for incoming parcels.'
+  let textReview: {title:string; verdict:'accepted'|'needs_user'; reported?:boolean; inspected?:boolean; reviewed?:boolean} | undefined
   const host = await createResidentTaskHost(run.directory, body => {
     const transcript = JSON.stringify(body.messages)
     if (!transcript.includes('resident_assistant_role')) {
+      if (textReview && !textReview.reported && transcript.includes('cabinet-text-result:'+textReview.title)) {
+        textReview.reported = true
+        return taskModelResponse(body,'',{name:'mcp__session__report_task_result',args:{
+          requestId:'cabinet-text-result',summary:shelfSummary,outputs:[],
+        }})
+      }
       if (reviewBudgetProbe && !probeDocumentSent && transcript.includes('review-budget-marker')) {
         probeTaskId = read("SELECT id FROM tasks WHERE json_extract(body,'$.title')='Shelf record'")[0]!.id!
         probeDocumentSent = true
@@ -76,14 +93,48 @@ await verificationWorkflow('assistant-commission-recovery', async run => {
     const users=body.messages.filter(m => m.role==='user').map(m => typeof m.content==='string' ? m.content
       : Array.isArray(m.content) ? m.content.map(p => p.text ?? '').join('\n') : '')
     const direct=users.findLast(t => !t.startsWith('<resident_context_segment>') && !t.startsWith('Host-scoped memory maintenance.')) ?? ''
+    if (direct.endsWith(farewellRequest)) return taskModelResponse(body,farewellDraft,commands.shift())
+    if (direct.endsWith(farewellCancel)) {
+      farewellFollowup = body.messages
+      return taskModelResponse(body,'好，告别词不发了。8:40 的双联知识推送已经停用。')
+    }
+    if (direct.endsWith(closeDiscussion)) return taskModelResponse(body,'明白，我会把这条线收尾。')
+    if (direct.includes('previous reply promised action') && direct.includes(closeDiscussion)) {
+      return taskModelResponse(body,'复查结束，这句只是结束讨论。')
+    }
+    if (textReview?.reported && transcript.includes('<task_results_to_review>')) {
+      const taskId = read("SELECT id FROM tasks WHERE json_extract(body,'$.title')=?",textReview.title)[0]!.id!
+      if (transcript.includes(taskId) && !textReview.reviewed) {
+        if (!textReview.inspected) {
+          textReview.inspected = true
+          return taskModelResponse(body,'',coordinate({action:'inspect',taskId}))
+        }
+        textReview.reviewed = true
+        const accepted = textReview.verdict === 'accepted'
+        return taskModelResponse(body,'',coordinate({action:'review',taskId,verdict:textReview.verdict,
+          evidence:[accepted ? shelfSummary : decisionReason],reason:accepted ? 'Shelf count verified.' : decisionReason}))
+      }
+    }
+    if (direct.includes('This review grants no new effects.') && direct.includes(farewellRequest)) {
+      const goalId = read("SELECT goal_id FROM commission_steps JOIN commission_inputs USING(input_id) WHERE json_extract(plan,'$.goal')=? LIMIT 1",farewellGoal)[0]!.goal_id!
+      if (farewellReview === 'read') { farewellReview = 'assess'; return taskModelResponse(body,'',coordinate({action:'goal',goalId})) }
+      if (farewellReview === 'assess') {
+        const result = JSON.stringify(body.messages.findLast(message => message.role === 'tool')?.content)
+        assert(result.includes('repliesToAssess') && result.includes('西西弗斯推过的石头') && result.includes('enabled'))
+        farewellReview = 'finish'
+        return taskModelResponse(body,'',coordinate({action:'goal',goalId,assessment:'已核实推送已停用，告别词草稿已在对话中给出。'}))
+      }
+      return taskModelResponse(body,'内部验收完成。')
+    }
     if (direct.endsWith(foregroundQuestion)) {
       const packet = users.findLast(message => message.includes('<resident_context_segment>') && message.includes('<resident_capabilities>'))
       assert(packet, 'The direct input carries its current Host context')
       assert(!packet.includes('<prior_task_references>') && !packet.includes('<resident_tasks>') && !packet.includes('<recent_commissions>'))
-      assert(!transcript.includes('Inventory receipt') && !transcript.includes('Write a file listing our seven folders') && !transcript.includes('Work admitted.'),
-        'Earlier commissioning messages and Task titles must be retrieved intentionally')
-      assert(transcript.includes('ordinary conversation uses the checkword tallow'),'Ordinary dialogue stays available')
-      return taskModelResponse(body,'Mint has one vowel.')
+      assert(!transcript.includes('Inventory receipt') && !transcript.includes('delivery-proof-file') && !transcript.includes('task_results_to_review'),
+        'The foreground does not inherit the task plan, Worker material or private review input')
+      assert(transcript.includes('Write a file listing our seven folders') && transcript.includes('Work admitted.')
+        && transcript.includes('ordinary conversation uses the checkword tallow'),'The two visible exchanges stay available, including an intake acknowledgement')
+      return taskModelResponse(body,'八条边。')
     }
     if (reviewBudgetProbe && probeTaskId && users.some(text => text.includes('<task_results_to_review>') && text.includes(probeTaskId)) && body.tools?.length===1 &&
       body.tools[0]!.function.name==='mcp__session__assistant_coordinate' && JSON.stringify(body.tools[0]!.function.parameters).includes('"review"')) {
@@ -115,19 +166,21 @@ await verificationWorkflow('assistant-commission-recovery', async run => {
     if (fileReview==='finish') { fileReview='off'; return taskModelResponse(body,'Review finished.') }
     if (semanticReview==='intake') {
       semanticReview='answer'
-      return taskModelResponse(body,'',coordinate({action:'intake',goal:'Count acknowledgement',items:[
+      return taskModelResponse(body,'',coordinate({action:'intake',goal:missingCount ? 'Count correction' : 'Count acknowledgement',items:[
         {kind:'reply',purpose:'Give the confirmed number of parcels.',evidenceTerms:['eleven parcels']}]}))
     }
-    if (semanticReview==='answer') { semanticReview='read'; return taskModelResponse(body,'There are 11 parcels.') }
+    if (semanticReview==='answer') { semanticReview='read'; return taskModelResponse(body,missingCount ? 'The parcels were counted.' : 'There are 11 parcels.') }
     if ((semanticReview==='read' || semanticReview==='assess') && transcript.includes('This review grants no new effects.')) {
       const advertised = (body.tools ?? []).map(tool => tool.function.name)
       assert.deepEqual(advertised, ['mcp__session__assistant_coordinate'], 'The review request must advertise only its authorized decision')
       const decision = body.tools![0]!.function.parameters as {properties:{command:{required:string[]}}}
       assert(decision.properties.command.required.includes('goalId'),'A private review can read only its named Goal')
-      const goalId=read("SELECT goal_id FROM commission_steps WHERE input_id=(SELECT input_id FROM commission_inputs WHERE json_extract(plan,'$.goal')='Count acknowledgement')")[0]!.goal_id!
+      const goalId=read("SELECT goal_id FROM commission_steps WHERE input_id=(SELECT input_id FROM commission_inputs WHERE json_extract(plan,'$.goal')=?)",
+        missingCount ? 'Count correction' : 'Count acknowledgement')[0]!.goal_id!
       if (semanticReview==='read') { semanticReview='assess'; return taskModelResponse(body,'',coordinate({action:'goal',goalId})) }
-      assert(transcript.includes('There are 11 parcels.') && transcript.includes('repliesToAssess'))
+      assert(transcript.includes(missingCount ? 'The parcels were counted.' : 'There are 11 parcels.') && transcript.includes('repliesToAssess'))
       semanticReview='finish'
+      if (missingCount) return taskModelResponse(body,'',coordinate({action:'goal',goalId,assessment:'The earlier answer omitted the verified count.',userReply:'There are eleven parcels.'}))
       return taskModelResponse(body,'',coordinate({action:'goal',goalId,assessment:'The published answer gives the confirmed count of 11 parcels.'}))
     }
     if (semanticReview==='finish') { semanticReview='off'; return taskModelResponse(body,'Count review completed.') }
@@ -200,7 +253,7 @@ await verificationWorkflow('assistant-commission-recovery', async run => {
     await host.until(async () => {
       const session=await host.manager.getSession(host.assistant.id)
       return !!(await page()).goals?.find(g => g.title==='Count acknowledgement')?.assessment
-        && !session?.isProcessing && !!session?.messages.some(m => m.role==='assistant' && m.content==='Count review completed.')
+        && !session?.isProcessing && !!session?.messages.some(m => m.role==='assistant' && m.hidden && m.content==='Count review completed.')
     })
     assert.equal(read("SELECT pending FROM commission_followups WHERE goal_id IS NOT NULL").length,1)
     ids.push('direct-reply-semantic-review-wakes-without-any-worker')
@@ -211,21 +264,104 @@ await verificationWorkflow('assistant-commission-recovery', async run => {
     await host.until(() => reviewingWhileUserSpeaks)
     const foreground=host.manager.submitInput(host.assistant.id,{text:foregroundQuestion,clientInputId:crypto.randomUUID()},{kind:'direct_user',channel:'host'})
     const foregroundReceipt=await foreground.accepted
-    await host.until(async () => !!(await host.manager.getSession(host.assistant.id))?.messages.some(m => m.content==='Mint has one vowel.'
+    await host.until(async () => !!(await host.manager.getSession(host.assistant.id))?.messages.some(m => m.content==='八条边。'
       && m.durableOperationId?.startsWith('run_'+foregroundReceipt.messageId+'_')),10000)
     releaseReview()
     await foreground.finished
     await host.until(async () => {
       const session=await host.manager.getSession(host.assistant.id)
-      return !session?.isProcessing && !!session?.messages.some(m => m.content==='Review finished.')
+      return !session?.isProcessing && !!session?.messages.some(m => m.hidden && m.content==='Review finished.')
     })
-    const delivery=(await host.manager.getSession(host.assistant.id))!.messages.find(m => m.id.startsWith('commission-delivery:'))!
+    const deliveries=(await host.manager.getSession(host.assistant.id))!.messages.filter(m => m.id.startsWith('commission-delivery:') && m.content.includes('inventory.md'))
     ids.push('foreground-answers-in-its-own-run-while-private-review-is-held-and-original-review-resumes')
-    ids.push('new-foreground-retains-conversation-and-reads-prior-commission-content-only-on-request')
+    ids.push('new-topic-can-use-public-history-without-inheriting-the-prior-task-or-review')
     ids.push('private-result-provider-receives-only-inspect-and-review')
-    assert.equal(delivery.role,'info')
+    assert.deepEqual(deliveries.map(m => m.role),['info'])
+    const delivery=deliveries[0]!
     assert.equal(postReportRequests,0,'The committed final file and its authored summary complete the Worker turn')
     ids.push('worker-final-report-terminates-with-its-signed-source')
+
+    writeFileSync(join(host.root,'automations.json'),JSON.stringify({automations:{SchedulerTick:[{
+      id:'farewell-schedule',name:'双联知识推送',cron:'40 8 * * *',timezone:'Asia/Shanghai',enabled:true,
+      actions:[{type:'prompt',prompt:'Synthetic schedule for the conversation test.'}],
+    }]}}))
+    const stopSchedule={id:'farewell-schedule',enabled:false}
+    commands.push(coordinate({action:'intake',goal:farewellGoal,items:[
+      {kind:'native',capability:'automations.schedule',value:stopSchedule,purpose:'停用 8:40 的双联知识推送'},
+      {kind:'reply',purpose:'给出告别词草稿，等用户确认后再发'},
+    ]}),{name:'mcp__session__assistant_configure',args:{id:'automations.schedule',value:stopSchedule}})
+    await sendMain(farewellRequest)
+    await host.until(async () => {
+      const session=await host.manager.getSession(host.assistant.id)
+      return !session?.isProcessing && !!session?.messages.some(message => message.hidden && message.content==='内部验收完成。')
+    })
+    const closedGoal=(await page()).goals?.find(goal => goal.title===farewellGoal)
+    assert(closedGoal?.assessment)
+    assert(!(await host.manager.getSession(host.assistant.id))?.messages.some(message => message.id.startsWith('commission-delivery:'+closedGoal.id)))
+    assert.equal(JSON.parse(readFileSync(join(host.root,'automations.json'),'utf8')).automations.SchedulerTick[0].enabled,false)
+    ids.push('verified-native-action-with-a-visible-reply-settles-without-a-second-message')
+
+    // Older builds omitted this exchange from the mainline pointer. A restart
+    // must recover it from the original transcript even without those references.
+    await host.restart(() => {
+      const db = openSqliteDatabase(join(host.root,'context.db'))
+      try { db.prepare("UPDATE pointers SET body=json_remove(body,'$.recentMainline') WHERE session_id=?").run(host.assistant.id) }
+      finally { db.close() }
+      const tasksDb = openSqliteDatabase(path)
+      try { tasksDb.exec('ALTER TABLE commission_assessments DROP COLUMN user_reply; PRAGMA user_version=9') }
+      finally { tasksDb.close() }
+    })
+    assert.equal((await page()).goals?.find(goal => goal.id===closedGoal.id)?.assessment,closedGoal.assessment)
+    await sendMain(farewellCancel)
+    assert(farewellFollowup.some(message => message.role==='user' && JSON.stringify(message.content).includes(farewellRequest)),
+      'An immediate follow-up retains the previous direct instruction even when it changed product state')
+    assert(farewellFollowup.some(message => message.role==='assistant' && JSON.stringify(message.content).includes(JSON.stringify(farewellDraft).slice(1,-1))),
+      'An immediate follow-up sees the actual draft that the user just read')
+    const followupContext=JSON.stringify(farewellFollowup)
+    assert(followupContext.includes('<recent_product_receipts>') && /enabled\\*":false/.test(followupContext),
+      'The follow-up receives the saved disabled state')
+    assert(!followupContext.includes('内部验收完成。'))
+    ids.push('mixed-native-and-draft-turn-stays-in-recent-dialogue')
+
+    missingCount=true
+    semanticReview='intake'
+    await sendMain('The count is eleven parcels. Tell me the exact number.')
+    await host.until(async () => {
+      const session=await host.manager.getSession(host.assistant.id)
+      return !session?.isProcessing && !!session?.messages.some(message => message.id.startsWith('commission-delivery:') && message.content==='There are eleven parcels.')
+    })
+    await host.restart()
+    const corrections=(await host.manager.getSession(host.assistant.id))!.messages.filter(m => !m.hidden && m.content==='There are eleven parcels.')
+    assert.deepEqual(corrections.map(m => m.role),['info'])
+    ids.push('a-missing-answer-is-published-once-from-the-saved-assessment')
+
+    await sendMain(closeDiscussion)
+    await host.until(async () => (await host.manager.getSession(host.assistant.id))!.messages.some(message =>
+      message.hidden && message.content==='复查结束，这句只是结束讨论。'))
+    const closure = (await host.manager.getSession(host.assistant.id))!.messages
+    const closureIndex = closure.findIndex(message => message.role==='user' && message.content===closeDiscussion)
+    assert.deepEqual(closure.slice(closureIndex+1).filter(message => !message.hidden && message.role==='assistant').map(message => message.content),
+      ['明白，我会把这条线收尾。'])
+    ids.push('a-promise-check-without-new-work-stays-out-of-the-conversation')
+
+    for (const result of [{title:'Cabinet count',verdict:'accepted'}, {title:'Cabinet reservation',verdict:'needs_user'}] as const) {
+      textReview = { ...result }
+      commands.push(coordinate({action:'intake',goal:result.title,items:[{kind:'work',title:result.title,
+        instructions:'cabinet-text-result:'+result.title,acceptance:['The result accounts for the shelves available.']}]}))
+      const request = 'Please verify the '+result.title.toLowerCase()+' and report back.'
+      await sendMain(request)
+      const accepted = result.verdict === 'accepted'
+      const notices = async () => {
+        const messages=(await host.manager.getSession(host.assistant.id))!.messages
+        const start=messages.findIndex(message => message.role==='user' && message.content===request)
+        return messages.slice(start+1).filter(message => message.id.startsWith(accepted ? 'commission-delivery:' : 'commission-status:')
+          && message.content.includes(accepted ? shelfSummary : decisionReason))
+      }
+      await host.until(async () => (await notices()).length===1 && !(await host.manager.getSession(host.assistant.id))?.isProcessing)
+      textReview = undefined
+    }
+    ids.push('accepted-text-and-required-user-decisions-each-have-one-notification')
+
     const inventory=(await page()).items.find(item => item.task.title==='Inventory receipt')!
     commands.push(coordinate({action:'goal'}),{name:'mcp__session__task_query',args:{taskId:inventory.task.id}})
     await sendMain('What is the current status of the inventory receipt?')

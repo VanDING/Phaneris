@@ -475,10 +475,13 @@ export class AssistantDelegation {
     this.host.eventsAvailable?.()
     return result
   }
-  handledEvents(eventIds: string[], runId: string, selections: Array<TaskDeliverableSelection & { eventId: string }> = []): void {
+  handledEvents(eventIds: string[], runId: string, selections: Array<TaskDeliverableSelection & { eventId: string }> = [], reviewOnly = false): void {
     this.db.transaction(() => {
       for (const selection of selections) this.results.review(selection, selection.eventId)
-      for (const id of eventIds) this.db.prepare("UPDATE inbox_consumption SET phase='handled' WHERE event_id=? AND run_id=? AND phase='entered'").run(id, runId)
+      // The review receipt settles a private notification. The Goal publishes
+      // the actual result separately, possibly after other Tasks finish.
+      for (const id of eventIds) this.db.prepare("UPDATE inbox_consumption SET phase=? WHERE event_id=? AND run_id=? AND phase='entered'")
+        .run(reviewOnly ? 'delivered' : 'handled', id, runId)
     })()
   }
   async review(command: TaskReview, definitionCurrent: () => boolean = () => true): Promise<unknown> {

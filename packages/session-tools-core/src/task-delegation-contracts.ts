@@ -77,7 +77,9 @@ export const AssistantCoordinateSchema = z.discriminatedUnion('action', [
       z.object({finding:z.number().int().positive(),quote:shortText}).strict(),
     ])).max(64).optional().describe('For each paraphrased signed finding, select supporting passage IDs shown by inspect or quote the exact corresponding destination text.'),
     reason: shortText, goalAssessment: shortText.optional().describe('Combined assessment of the Goal when all its deliverables and current obligations are accounted for.') }).strict(),
-  z.object({ action: z.literal('goal'), goalId: id.optional().describe('Omit on a direct user turn to find recent Goals and Tasks in this project. Supply the ID to read or assess a particular Goal.'), assessment: shortText.optional().describe('Provide only after comparing combined deliverables to the original purpose.') }).strict(),
+  z.object({ action: z.literal('goal'), goalId: id.optional().describe('Omit on a direct user turn to find recent Goals and Tasks in this project. Supply the ID to read or assess a particular Goal.'),
+    assessment: shortText.optional().describe('Provide only after comparing combined deliverables to the original purpose.'),
+    userReply: shortText.optional().describe('On a background Goal review, supply only an answer, correction or newly confirmed outcome still owed to the user. Include it with the assessment. The Host publishes it once.') }).strict(),
   z.object({ action: z.literal('reconcile'), inputId: id, position: z.number().int().nonnegative() }).strict(),
 ])
 export type AssistantCoordinate = z.infer<typeof AssistantCoordinateSchema>

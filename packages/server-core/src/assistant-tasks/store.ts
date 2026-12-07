@@ -26,7 +26,7 @@ export interface TaskLearningEvent {
   kind: 'correction' | 'review'
 }
 interface MaterialWatchRow { inputId: string; position: number; projectId: string; since: number; nextAt: number; item: Extract<CommissionItem,{kind:'watch'}> }
-const SCHEMA_VERSION = 9
+const SCHEMA_VERSION = 10
 
 /**
  * The single writer of delegation definitions in a workspace.
@@ -132,6 +132,10 @@ export class AssistantTaskStore {
       CREATE TABLE synthesis_coverage(task_id TEXT NOT NULL, signature TEXT NOT NULL, evidence TEXT NOT NULL,
         PRIMARY KEY(task_id,signature));
       PRAGMA user_version=9;
+      COMMIT;`)
+    if (current < 10) this.db.exec(`BEGIN IMMEDIATE;
+      ALTER TABLE commission_assessments ADD COLUMN user_reply TEXT;
+      PRAGMA user_version=10;
       COMMIT;`)
   }
 
@@ -629,7 +633,7 @@ export class AssistantTaskStore {
     return inputs.flatMap(row => this.commissionSteps({inputId:row.id})).filter(step => step.item.kind === 'native' && step.item.capability === capability && ['running','unknown'].includes(step.state))
   }
 
-  commissionGoal(goalId: string, assessment?: string) {
+  commissionGoal(goalId: string, assessment?: string, userReply?: string) {
     const goal = this.body<GoalView>('goals', goalId)
     if (!goal) throw new Error('Unknown Goal')
     const tasks = (this.db.prepare('SELECT id FROM tasks WHERE goal_id=? ORDER BY rowid').all(goalId) as Array<{id:string}>)
@@ -644,27 +648,43 @@ export class AssistantTaskStore {
     if (assessment) {
       if (!ready) throw new Error('Required obligations or current Task reviews are still outstanding')
       this.transaction(() => {
-        this.db.prepare('INSERT OR REPLACE INTO commission_assessments VALUES(?,?,?)').run(goalId, signature, assessment)
-        if (steps.length && (steps.some(step => step.kind === 'native') || tasks.some(task => task.verification?.result?.outputs.some(output => output.role==='final' && !output.hidden)))) {
+        this.db.prepare(`INSERT INTO commission_assessments(goal_id,signature,assessment,user_reply) VALUES(?,?,?,?)
+          ON CONFLICT(goal_id) DO UPDATE SET signature=excluded.signature,assessment=excluded.assessment,
+          user_reply=coalesce(CASE WHEN commission_assessments.signature=excluded.signature THEN commission_assessments.user_reply END, excluded.user_reply)`)
+          .run(goalId, signature, assessment, userReply ?? null)
+        const hasDeliverable = tasks.some(({verification}) => verification?.verdict === 'accepted' && verification.result
+          && (!verification.result.outputs.length || verification.result.outputs.some(output => output.role === 'final' && !output.hidden)))
+        if (steps.length && (userReply || steps.some(step => step.kind === 'native') || hasDeliverable)) {
           this.db.prepare('INSERT OR IGNORE INTO commission_followups VALUES(?,?,?,1,0)')
             .run('commission-delivery:'+goalId+':'+signature,steps[0]!.inputId,goalId)
         }
       })
     }
-    const review = this.db.prepare('SELECT assessment FROM commission_assessments WHERE goal_id=? AND signature=?').get(goalId,signature) as {assessment:string}|undefined
+    const review = this.db.prepare('SELECT assessment,user_reply FROM commission_assessments WHERE goal_id=? AND signature=?').get(goalId,signature) as {assessment:string;user_reply:string|null}|undefined
     const waitId = (review ? 'commission-delivery:' : 'commission-review:')+goalId+':'+signature
     const stalled = this.db.prepare('SELECT reason FROM commission_stalls WHERE id=?').get(waitId) as {reason:string}|undefined
-    const waitingTask = tasks.find(task => task.stage === 'rework' && task.verification && steps.some(step =>
-      step.taskId === task.task.id && step.state === 'recorded' && step.evidence === 'review-wait:'+task.verification!.id))
-    const waitingFor = stalled?.reason ?? (waitingTask ? waitingTask.task.title+' 多次返工后仍未通过验收。可补充材料、修订要求或明确继续。'+(waitingTask.verification?.reason ?? '') : undefined)
-    return { goal, signature, ...(waitingFor ? {waitingFor} : {}), ...(waitingTask ? {waitingReview:waitingTask.verification!.id} : {}), steps, tasks: tasks.map(t => ({id:t.task.id,title:t.task.title,stage:t.stage,verification:t.verification?.reason})), outstanding, ready, assessment: review?.assessment }
+    const waitingReviews = tasks.flatMap(task => {
+      const verification = task.verification
+      if (!verification) return []
+      const needsDecision = task.stage === 'needs_user' && verification.verdict === 'needs_user'
+      const step = steps.find(step => step.taskId === task.task.id && (needsDecision
+        || task.stage === 'rework' && step.state === 'recorded' && step.evidence === 'review-wait:'+verification.id))
+      if (!step) return []
+      const status = needsDecision ? '需要你决定。' : '多次返工后仍未通过验收。可补充材料、修订要求或明确继续。'
+      return [{ id: verification.id, inputId: step.inputId, reason: [task.task.title, status, verification.reason].filter(Boolean).join(' ') }]
+    })
+    const waitingFor = stalled?.reason ?? waitingReviews[0]?.reason
+    return { goal, signature, ...(waitingFor ? {waitingFor} : {}),
+      ...(waitingReviews.length ? {waitingReview:waitingReviews[0]!.id,waitingReviews} : {}),
+      steps, tasks: tasks.map(t => ({id:t.task.id,title:t.task.title,stage:t.stage,verification:t.verification?.reason})), outstanding, ready,
+      assessment: review?.assessment, ...(review?.user_reply ? {userReply:review.user_reply} : {}) }
   }
 
-  assessCommissionGoal(goalId:string, assessment:string, reviewedReplies:readonly string[]) {
+  assessCommissionGoal(goalId:string, assessment:string, reviewedReplies:readonly string[], userReply?: string) {
     return this.transaction(() => {
       for (const step of this.commissionSteps({goalId})) if (step.kind==='reply' && step.state==='recorded'
         && step.evidence && reviewedReplies.includes(step.evidence)) this.moveCommissionStep(step,'done',step.evidence)
-      return this.commissionGoal(goalId,assessment)
+      return this.commissionGoal(goalId,assessment,userReply)
     })
   }
 
@@ -1087,6 +1107,11 @@ export class AssistantTaskStore {
         this.recordLearningEvent({ id: record.id, kind: 'review', taskId: input.taskId, definitionVersion, ...result.source })
       const projection = this.assertProjection(input.taskId)
       if (record.verdict === 'accepted' && this.commissionSteps({taskId:input.taskId}).length) this.queueReadyGoal(projection.goal.id)
+      if (record.verdict === 'needs_user' && projection.stage === 'needs_user') {
+        const step = this.commissionSteps({taskId:input.taskId})[0]
+        if (step) this.db.prepare('INSERT OR IGNORE INTO commission_followups VALUES(?,?,?,1,0)')
+          .run('commission-status:'+record.id,step.inputId,step.goalId)
+      }
       this.db.prepare('INSERT INTO requests (request_id, kind, result, input_message_id) VALUES (?, ?, ?, NULL)').run(input.requestId, 'verify', JSON.stringify(projection))
       return projection
     }))
