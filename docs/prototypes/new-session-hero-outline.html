@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Phaneris · 新对话空白页演示</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --canvas: #fff;
+      --raised: #fff;
+      --ink: #222630;
+      --secondary: #626b7b;
+      --border: #e2e6ed;
+      --muted: #f7f8fb;
+      --accent: #7851a9;
+      --bubble: #f3f3f3;
+      --on-send: #fff;
+      --disabled: #e9ebef;
+      --pencil: color-mix(in srgb, var(--secondary) 50%, var(--accent));
+      --outline: color-mix(in srgb, var(--pencil) 48%, var(--canvas));
+      --crease: color-mix(in srgb, var(--pencil) 35%, var(--canvas));
+      --greeting-ink: color-mix(in srgb, var(--secondary) 56%, var(--ink));
+      --reading-width: 840px;
+      --gutter: clamp(16px, 3vw, 24px);
+      --ease-enter: cubic-bezier(.16, 1, .3, 1);
+      --ease-move: cubic-bezier(.2, 0, 0, 1);
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Inter Variable",
+        Inter, "Segoe UI", "Noto Sans SC Variable", "Noto Sans SC", "PingFang SC",
+        "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --canvas: #08090a;
+      --raised: #0f1011;
+      --ink: #f5f5f7;
+      --secondary: #a5a5ae;
+      --border: #303136;
+      --muted: #161719;
+      --accent: #b194df;
+      --bubble: #232429;
+      --on-send: #0f1011;
+      --disabled: #292a2e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+    .conversation {
+      height: 100vh;
+      height: 100dvh;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+    }
+    button, textarea, select, input { font: inherit; color: inherit; }
+    button {
+      appearance: none;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    :is(button, select, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .icon {
+      width: 16px;
+      height: 16px;
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .header {
+      min-width: 0;
+      min-height: 56px;
+      padding: env(safe-area-inset-top) var(--gutter) 0;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, var(--canvas));
+    }
+    .wordmark { font-size: 15px; font-weight: 600; letter-spacing: -.035em; }
+    .separator { width: 1px; height: 13px; background: var(--border); transform: rotate(20deg); }
+    .session-title {
+      min-width: 0;
+      margin: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 13px;
+      font-weight: 400;
+      color: var(--secondary);
+    }
+    .actions { margin-inline-start: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+    .action {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 30px;
+      border-radius: 6px;
+      color: var(--secondary);
+      font-size: 12px;
+    }
+    .new-chat { border: 1px solid var(--border); padding-inline: 10px; }
+    .icon-action { width: 30px; }
+    .appearance[aria-pressed="false"] .sun,
+    .appearance[aria-pressed="true"] .moon { display: none; }
+    .settings-panel {
+      position: fixed;
+      inset: calc(49px + env(safe-area-inset-top)) var(--gutter) auto auto;
+      width: min(268px, calc(100% - 2 * var(--gutter)));
+      margin: 0;
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      color: var(--ink);
+      background: var(--raised);
+      box-shadow: 0 4px 18px rgb(0 0 0 / .09);
+    }
+    .settings-panel h2 { margin: 0; font-size: 14px; font-weight: 600; }
+    .settings-panel label { display: block; margin-block: 12px 5px; font-size: 12px; color: var(--secondary); }
+    .settings-panel :is(input, select) {
+      width: 100%;
+      height: 32px;
+      padding-inline: 8px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--raised);
+    }
+    .stage { min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+    .landing-slot, .transcript { grid-area: 1 / 1; }
+    .landing-slot { place-self: center; width: 100%; pointer-events: none; }
+    .landing {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 100%;
+    }
+    .mark {
+      display: block;
+      width: clamp(76px, min(19vw, 13dvh), 96px);
+      height: auto;
+      fill: none;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+      /* Soften the line just where the greeting crosses the mark. */
+      mask-image: linear-gradient(to bottom, #000 28%, rgb(0 0 0 / .35) 39% 47%, #000 58%);
+    }
+    .mark path { stroke-dasharray: 1 1; stroke-dashoffset: 0; }
+    .silhouette {
+      stroke: var(--outline);
+      stroke-width: 8;
+      animation: trace 900ms var(--ease-move) both;
+    }
+    .folds path {
+      stroke: var(--crease);
+      stroke-width: 6.5;
+      animation: trace 450ms var(--ease-enter) 220ms both;
+    }
+    @keyframes trace {
+      from { stroke-dashoffset: 1; }
+      to   { stroke-dashoffset: 0; }
+    }
+    .greeting {
+      position: absolute;
+      top: 43%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: max-content;
+      max-width: calc(100% - 24px);
+      min-height: 36px;
+      border-radius: 4px;
+      pointer-events: auto;
+      color: var(--greeting-ink);
+      font-size: clamp(16px, 2.8vw, 20px);
+      font-weight: 400;
+      letter-spacing: .045em;
+      line-height: 1.5;
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      /* A paper-coloured halo follows the strokes of each letter.
+         The folds remain visible in the spaces between characters. */
+      -webkit-text-stroke: 3px var(--canvas);
+      paint-order: stroke fill;
+    }
+    .transcript { min-height: 0; overflow-y: auto; }
+    .messages {
+      max-width: var(--reading-width);
+      margin: 0 auto;
+      padding: 24px var(--gutter);
+      list-style: none;
+      display: grid;
+      justify-items: end;
+      gap: 12px;
+    }
+    .messages li {
+      max-width: 85%;
+      min-width: 0;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: var(--bubble);
+      line-height: 1.65;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      unicode-bidi: plaintext;
+    }
+    .composer-wrap {
+      width: 100%;
+      max-width: var(--reading-width);
+      margin-inline: auto;
+      padding: 8px var(--gutter) max(20px, env(safe-area-inset-bottom));
+    }
+    .composer {
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: var(--raised);
+      box-shadow: 0 2px 7px rgb(0 0 0 / .035);
+    }
+    .composer:has(textarea:focus-visible) {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 13%, transparent);
+    }
+    textarea {
+      display: block;
+      width: 100%;
+      height: clamp(56px, 9dvh, 78px);
+      resize: none;
+      border: 0;
+      outline: 0;
+      border-radius: 9px 9px 0 0;
+      padding: 14px 16px 8px;
+      background: transparent;
+      line-height: 1.6;
+      caret-color: var(--accent);
+    }
+    textarea::placeholder { color: var(--secondary); opacity: 1; }
+    .composer-foot {
+      min-height: 42px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 6px 8px 6px 14px;
+      border-top: 1px solid color-mix(in srgb, var(--border) 60%, var(--raised));
+      font-size: 12px;
+      color: var(--secondary);
+    }
+    .folder { display: inline-flex; align-items: center; gap: 7px; }
+    .shortcut { margin-inline-start: auto; font-size: 11px; }
+    .send {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      flex: none;
+      border-radius: 50%;
+      background: var(--ink);
+      color: var(--on-send);
+    }
+    .send:disabled { background: var(--disabled); color: var(--secondary); cursor: default; }
+    @media (hover: hover) and (pointer: fine) {
+      .action:hover { color: var(--ink); background: var(--muted); }
+      .greeting:hover { color: var(--ink); }
+      .send:enabled:hover { background: var(--accent); }
+    }
+    @media (pointer: coarse) {
+      .action, .greeting { min-height: 44px; }
+      .icon-action, .send { width: 44px; }
+      .send { height: 44px; }
+      textarea { font-size: 16px; }
+      .shortcut { display: none; }
+      .send { margin-inline-start: auto; }
+    }
+    @media (max-width: 520px) {
+      .header, .actions { gap: 4px; }
+      .separator { margin-inline: 4px; }
+    }
+    @media (max-width: 380px) {
+      .new-chat { min-width: 36px; }
+      .new-chat .action-text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    }
+    @media (max-height: 420px) {
+      .header { min-height: 44px; }
+      .composer-wrap { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+      textarea { height: 48px; padding-block: 8px; }
+      .mark { width: min(64px, 15dvh); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .mark path { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="conversation">
+    <header class="header">
+      <span class="wordmark" lang="en">Phaneris</span>
+      <span class="separator" aria-hidden="true"></span>
+      <h1 class="session-title" id="session-title">新对话</h1>
+      <div class="actions">
+        <button class="action new-chat" type="button" id="new-chat">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6"/><path d="m15.5 4.5 4 4M10 14l1-4L18 3a1.4 1.4 0 0 1 2 0l1 1a1.4 1.4 0 0 1 0 2l-7 7z"/></svg>
+          <span class="action-text" data-copy="create">新建对话</span>
+        </button>
+        <button class="action icon-action appearance" type="button" id="appearance" data-label="dark" aria-label="深色外观" aria-pressed="false">
+          <svg class="icon moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 14.2A8.5 8.5 0 0 1 9.8 3.8a8.5 8.5 0 1 0 10.4 10.4Z"/></svg>
+          <svg class="icon sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+        </button>
+        <button class="action icon-action" type="button" id="open-settings" popovertarget="app-settings" data-label="settings" aria-label="应用设置">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.2 3.5.8-1h4l.8 1 .3 1.7 1.5.9 1.7-.5 1.2.2 2 3.4-.4 1.2-1.4 1.1v1.8l1.4 1.1.4 1.2-2 3.4-1.2.2-1.7-.5-1.5.9-.3 1.7-.8 1h-4l-.8-1-.3-1.7-1.5-.9-1.7.5-1.2-.2-2-3.4.4-1.2 1.4-1.1v-1.8L3 10.4l-.4-1.2 2-3.4 1.2-.2 1.7.5L9 5.2z"/><circle cx="12" cy="12" r="3.2"/></svg>
+        </button>
+      </div>
+    </header>
+    <section class="settings-panel" id="app-settings" popover role="dialog" aria-labelledby="settings-title">
+      <h2 id="settings-title" data-copy="settings">应用设置</h2>
+      <label for="app-language" data-copy="language">界面语言</label>
+      <select id="app-language">
+        <option value="en" lang="en">English</option>
+        <option value="es" lang="es">Español</option>
+        <option value="zh-Hans" lang="zh-Hans" selected>简体中文</option>
+        <option value="ja" lang="ja">日本語</option>
+        <option value="hu" lang="hu">Magyar</option>
+        <option value="de" lang="de">Deutsch</option>
+        <option value="pl" lang="pl">Polski</option>
+      </select>
+      <label for="profile-name" data-copy="name">怎么称呼你</label>
+      <input id="profile-name" type="text" value="小满" autocomplete="off" dir="auto">
+    </section>
+
+    <div class="stage">
+      <div class="transcript" id="transcript" role="log" data-label="transcript" aria-label="对话消息">
+        <ol class="messages" id="messages"></ol>
+      </div>
+      <div class="landing-slot" id="landing-slot"></div>
+    </div>
+
+    <div class="composer-wrap">
+      <form class="composer" id="composer" data-label="compose" aria-label="撰写消息">
+        <textarea id="draft" rows="2" data-label="message" aria-label="消息" placeholder="输入消息…" enterkeyhint="send"></textarea>
+        <div class="composer-foot">
+          <span class="folder" data-label="folder" aria-label="工作目录 Phaneris">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+            Phaneris
+          </span>
+          <span class="shortcut" data-copy="shortcut">Shift + Enter 换行</span>
+          <button class="send" id="send" type="submit" data-label="send" aria-label="发送消息" disabled>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
+          </button>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <template id="landing-template">
+    <div class="landing">
+      <!-- PhanerisSymbol's five original faces. Trace each shared edge once. -->
+      <svg class="mark" viewBox="170 80 600 805" width="600" height="805" fill="none" aria-hidden="true">
+        <path class="silhouette" pathLength="1" d="M180 875V270L500 90 760 235V510L610 595 380 725V555L610 425V320L500 270 330 365V790Z"/>
+        <g class="folds">
+          <path pathLength="1" d="M180 270 330 365"/>
+          <path pathLength="1" d="M500 90V270"/>
+          <path pathLength="1" d="M760 235 610 320"/>
+          <path pathLength="1" d="M610 425V595"/>
+        </g>
+      </svg>
+      <button class="greeting" type="button"></button>
+    </div>
+  </template>
+
+  <script>
+    // A session keeps its greeting key; the app language supplies the words.
+    // {before} and {after} include the local punctuation for an optional name.
+    const locales = {
+      'zh-Hans': {
+        ui: {
+          page: '新对话演示', empty: '新对话', create: '新建对话', dark: '深色外观',
+          settings: '应用设置', language: '界面语言', name: '怎么称呼你', optional: '可以留空',
+          transcript: '对话消息', compose: '撰写消息', message: '消息', placeholder: '输入消息…',
+          folder: '工作目录 Phaneris', shortcut: 'Shift + Enter 换行', send: '发送消息', reply: '开始输入消息',
+        },
+        greetings: {
+          hello: '你好呀{after}。', glad: '很高兴见到你{after}。',
+          listening: '{before}说吧，我在听。', together: '{before}今天想一起做点什么？',
+          share: '{before}有什么想和我分享的？', howAreYou: '最近怎么样{after}？',
+          attention: '{before}今天什么事让你印象最深？', yourPace: '{before}我在，慢慢说。',
+          start: '今天想从哪里开始？', mulling: '最近在琢磨什么？',
+          newIdea: '有个念头？说来听听。', untangle: '想一起理理思路吗？',
+          question: '有什么一直想问的？', smallStep: '我们先从哪件小事开始？',
+          unfinished: '想法还没成形？也可以聊。', firstLine: '要一起写下第一句吗？',
+          perspective: '有件事想听听别的看法？', curious: '今天对什么好奇？',
+          brainstorm: '要不要一起想几个点子？', compare: '有哪两个选项想放在一起看看？',
+          nextStep: '下一步，想往哪儿走？', discovery: '最近有什么让你眼前一亮？',
+          morning: '早上好{after}。', morningStart: '{before}早上想先做点什么？',
+          afternoon: '下午好{after}。', afternoonIdea: '{before}今天过到现在，有什么新想法？',
+          evening: '晚上好{after}。', eveningChat: '{before}今晚想聊些什么？',
+          late: '夜深了{after}。想聊一会儿吗？', lateNote: '{before}今晚有什么念头想记下来？',
+        },
+      },
+      en: {
+        ui: {
+          page: 'New chat preview', empty: 'New chat', create: 'New chat', dark: 'Dark appearance',
+          settings: 'App settings', language: 'Interface language', name: 'What should I call you?', optional: 'Optional',
+          transcript: 'Conversation messages', compose: 'Compose a message', message: 'Message', placeholder: 'Type a message…',
+          folder: 'Working folder, Phaneris', shortcut: 'Shift + Enter for a new line', send: 'Send message', reply: 'Start typing a message',
+        },
+        greetings: {
+          hello: 'Hello{after}.', glad: 'It’s good to see you{after}.',
+          listening: 'I’m listening{after}.', together: 'What shall we work on together{after}?',
+          share: 'Anything you’d like to share{after}?', howAreYou: 'How have you been{after}?',
+          attention: 'What caught your attention today{after}?', yourPace: 'Take your time{after}. I’m here.',
+          start: 'Where would you like to start?', mulling: 'What’s been on your mind lately?',
+          newIdea: 'Got an idea? Let’s hear it.', untangle: 'Want to untangle a thought together?',
+          question: 'Is there something you’ve been meaning to ask?', smallStep: 'What’s one small thing we could start with?',
+          unfinished: 'Still finding the words? We can talk it through.', firstLine: 'Shall we write the first line together?',
+          perspective: 'Could you use a second opinion?', curious: 'What are you curious about today?',
+          brainstorm: 'Want to toss a few ideas around?', compare: 'Which two options are you weighing?',
+          nextStep: 'Where would you like to go from here?', discovery: 'Anything surprise you lately?',
+          morning: 'Good morning{after}.', morningStart: 'What’s first this morning{after}?',
+          afternoon: 'Good afternoon{after}.', afternoonIdea: 'Any new ideas so far today{after}?',
+          evening: 'Good evening{after}.', eveningChat: 'What’s on your mind this evening{after}?',
+          late: 'Up for a late-night chat{after}?', lateNote: 'Any thoughts to jot down tonight{after}?',
+        },
+      },
+      es: {
+        ui: {
+          page: 'Vista previa de un chat nuevo', empty: 'Nuevo chat', create: 'Nuevo chat', dark: 'Aspecto oscuro',
+          settings: 'Ajustes de la aplicación', language: 'Idioma de la interfaz', name: '¿Cómo quieres que te llame?', optional: 'Opcional',
+          transcript: 'Mensajes de la conversación', compose: 'Redactar un mensaje', message: 'Mensaje', placeholder: 'Escribe un mensaje…',
+          folder: 'Carpeta de trabajo Phaneris', shortcut: 'Mayús + Intro para un salto de línea', send: 'Enviar mensaje', reply: 'Empezar a escribir un mensaje',
+        },
+        greetings: {
+          hello: '¡Hola{after}!', glad: '¡Qué gusto verte{after}!',
+          listening: 'Te escucho{after}.', together: '¿Qué te apetece hacer hoy conmigo{after}?',
+          share: '¿Hay algo que quieras compartir{after}?', howAreYou: '¿Cómo te ha ido{after}?',
+          attention: '¿Qué te llamó la atención hoy{after}?', yourPace: 'Tómate tu tiempo{after}. Aquí estoy.',
+          start: '¿Por dónde te gustaría empezar?', mulling: '¿A qué le has estado dando vueltas?',
+          newIdea: '¿Se te ocurrió algo? Cuéntame.', untangle: '¿Ordenamos un poco las ideas?',
+          question: '¿Hay algo que llevas tiempo queriendo preguntar?', smallStep: '¿Con qué pequeño paso empezamos?',
+          unfinished: 'Cuéntame la idea, aunque esté a medio formar.', firstLine: '¿Escribimos la primera frase?',
+          perspective: '¿Te vendría bien otro punto de vista?', curious: '¿Qué te da curiosidad hoy?',
+          brainstorm: '¿Y si pensamos en algunas ideas?', compare: '¿Entre qué dos opciones estás dudando?',
+          nextStep: '¿Qué paso te gustaría dar ahora?', discovery: '¿Algo te ha sorprendido últimamente?',
+          morning: '¡Buenos días{after}!', morningStart: '¿Por dónde empezamos esta mañana{after}?',
+          afternoon: '¡Buenas tardes{after}!', afternoonIdea: '¿Se te ha ocurrido algo nuevo hoy{after}?',
+          evening: '¡Buenas noches{after}!', eveningChat: '¿De qué te gustaría hablar esta noche{after}?',
+          late: '¿Te apetece charlar a estas horas{after}?', lateNote: '¿Hay alguna idea que quieras anotar esta noche{after}?',
+        },
+      },
+      ja: {
+        ui: {
+          page: '新しいチャットのプレビュー', empty: '新しいチャット', create: '新しいチャット', dark: 'ダークモード',
+          settings: 'アプリ設定', language: '表示言語', name: 'お呼びする名前', optional: '任意',
+          transcript: '会話のメッセージ', compose: 'メッセージを作成', message: 'メッセージ', placeholder: 'メッセージを入力…',
+          folder: '作業フォルダー Phaneris', shortcut: 'Shift + Enter で改行', send: 'メッセージを送信', reply: 'メッセージの入力を始める',
+        },
+        greetings: {
+          hello: '{before}ようこそ。', glad: '{before}お会いできてうれしいです。',
+          listening: '{before}お話を聞かせてください。', together: '{before}今日は一緒に何をしましょうか？',
+          share: '{before}何か話したいことはありますか？', howAreYou: '{before}最近はいかがですか？',
+          attention: '{before}今日は何が気になりましたか？', yourPace: '{before}ゆっくりで大丈夫ですよ。',
+          start: '今日はどこから始めましょうか？', mulling: '最近、どんなことを考えていますか？',
+          newIdea: '何かひらめきましたか？', untangle: '一緒に考えを整理しましょうか？',
+          question: '前から聞いてみたかったことはありますか？', smallStep: 'まずは何から手をつけましょうか？',
+          unfinished: 'まだまとまっていない話も、ぜひ。', firstLine: '最初の一文を一緒に書きましょうか？',
+          perspective: '別の角度からも考えてみましょうか？', curious: '今日は何に興味がありますか？',
+          brainstorm: '一緒に案を出してみませんか？', compare: '迷っている選択肢を比べてみましょうか？',
+          nextStep: '次はどう進めましょうか？', discovery: '最近、何か面白い発見はありましたか？',
+          morning: '{before}おはようございます。', morningStart: '{before}今朝は何から始めましょうか？',
+          afternoon: '{before}こんにちは。', afternoonIdea: '{before}今日ここまでで、何か思いつきましたか？',
+          evening: '{before}こんばんは。', eveningChat: '{before}今夜はどんな話をしましょうか？',
+          late: '{before}夜も更けましたね。少し話しませんか？', lateNote: '{before}今夜、書き留めておきたいことはありますか？',
+        },
+      },
+      hu: {
+        ui: {
+          page: 'Új beszélgetés előnézete', empty: 'Új beszélgetés', create: 'Új beszélgetés', dark: 'Sötét megjelenés',
+          settings: 'Alkalmazásbeállítások', language: 'A felület nyelve', name: 'Hogyan szólíthatlak?', optional: 'Nem kötelező',
+          transcript: 'A beszélgetés üzenetei', compose: 'Üzenet írása', message: 'Üzenet', placeholder: 'Írj egy üzenetet…',
+          folder: 'Phaneris munkamappa', shortcut: 'Shift + Enter az új sorhoz', send: 'Üzenet küldése', reply: 'Üzenetírás megkezdése',
+        },
+        greetings: {
+          hello: 'Szia{after}!', glad: 'Örülök, hogy látlak{after}!',
+          listening: 'Hallgatlak{after}.', together: 'Min dolgozzunk ma együtt{after}?',
+          share: 'Mit osztanál meg velem{after}?', howAreYou: 'Hogy vagy mostanában{after}?',
+          attention: 'Mi keltette fel ma a figyelmedet{after}?', yourPace: 'Csak nyugodtan{after}. Itt vagyok.',
+          start: 'Hol szeretnéd kezdeni?', mulling: 'Min töröd mostanában a fejed?',
+          newIdea: 'Eszedbe jutott valami? Mesélj!', untangle: 'Rendszerezzük együtt a gondolataidat?',
+          question: 'Van valami, amit már régóta megkérdeznél?', smallStep: 'Milyen aprósággal kezdjük?',
+          unfinished: 'Akkor is mesélhetsz róla, ha még alakul az ötlet.', firstLine: 'Megírjuk együtt az első mondatot?',
+          perspective: 'Jól jönne egy másik nézőpont?', curious: 'Mire vagy ma kíváncsi?',
+          brainstorm: 'Ötleteljünk egy kicsit?', compare: 'Melyik két lehetőség között vacillálsz?',
+          nextStep: 'Hogyan mennél tovább?', discovery: 'Mi lepett meg mostanában?',
+          morning: 'Jó reggelt{after}!', morningStart: 'Mivel kezdjük a reggelt{after}?',
+          afternoon: 'Szép délutánt{after}!', afternoonIdea: 'Támadt ma valami új ötleted{after}?',
+          evening: 'Szép estét{after}!', eveningChat: 'Miről beszélgetnél ma este{after}?',
+          late: 'Van kedved egy késői beszélgetéshez{after}?', lateNote: 'Mit jegyeznél fel ma éjjel{after}?',
+        },
+      },
+      de: {
+        ui: {
+          page: 'Vorschau für einen neuen Chat', empty: 'Neuer Chat', create: 'Neuer Chat', dark: 'Dunkle Darstellung',
+          settings: 'App-Einstellungen', language: 'Sprache der Oberfläche', name: 'Wie darf ich Sie ansprechen?', optional: 'Optional',
+          transcript: 'Nachrichten im Chat', compose: 'Nachricht verfassen', message: 'Nachricht', placeholder: 'Nachricht eingeben…',
+          folder: 'Arbeitsordner Phaneris', shortcut: 'Umschalt + Eingabe für eine neue Zeile', send: 'Nachricht senden', reply: 'Nachricht eingeben',
+        },
+        greetings: {
+          hello: 'Hallo{after}.', glad: 'Schön, Sie zu sehen{after}.',
+          listening: 'Ich höre Ihnen zu{after}.', together: 'Was möchten Sie heute gemeinsam angehen{after}?',
+          share: 'Was möchten Sie mit mir teilen{after}?', howAreYou: 'Wie geht es Ihnen{after}?',
+          attention: 'Was ist Ihnen heute aufgefallen{after}?', yourPace: 'Ganz in Ruhe{after}. Ich bin da.',
+          start: 'Womit möchten Sie anfangen?', mulling: 'Was geht Ihnen gerade durch den Kopf?',
+          newIdea: 'Eine Idee? Erzählen Sie mal.', untangle: 'Wollen wir die Gedanken gemeinsam sortieren?',
+          question: 'Was wollten Sie schon länger fragen?', smallStep: 'Mit welchem kleinen Schritt fangen wir an?',
+          unfinished: 'Auch eine halbfertige Idee hat hier Platz.', firstLine: 'Schreiben wir den ersten Satz zusammen?',
+          perspective: 'Wäre ein zweiter Blick hilfreich?', curious: 'Worauf sind Sie heute neugierig?',
+          brainstorm: 'Sammeln wir ein paar Ideen?', compare: 'Welche beiden Möglichkeiten wägen Sie ab?',
+          nextStep: 'Wie möchten Sie weitermachen?', discovery: 'Was hat Sie in letzter Zeit überrascht?',
+          morning: 'Guten Morgen{after}.', morningStart: 'Womit fangen wir heute Morgen an{after}?',
+          afternoon: 'Guten Tag{after}.', afternoonIdea: 'Ist Ihnen heute schon etwas Neues eingefallen{after}?',
+          evening: 'Guten Abend{after}.', eveningChat: 'Worüber möchten Sie heute Abend sprechen{after}?',
+          late: 'Noch Zeit für ein spätes Gespräch{after}?', lateNote: 'Was möchten Sie heute Nacht festhalten{after}?',
+        },
+      },
+      pl: {
+        ui: {
+          page: 'Podgląd nowej rozmowy', empty: 'Nowa rozmowa', create: 'Nowa rozmowa', dark: 'Ciemny wygląd',
+          settings: 'Ustawienia aplikacji', language: 'Język interfejsu', name: 'Jak mam się do Ciebie zwracać?', optional: 'Opcjonalnie',
+          transcript: 'Wiadomości w rozmowie', compose: 'Napisz wiadomość', message: 'Wiadomość', placeholder: 'Wpisz wiadomość…',
+          folder: 'Folder roboczy Phaneris', shortcut: 'Shift + Enter wstawia nowy wiersz', send: 'Wyślij wiadomość', reply: 'Zacznij pisać wiadomość',
+        },
+        greetings: {
+          hello: 'Cześć{after}!', glad: 'Miło Cię widzieć{after}.',
+          listening: 'Słucham Cię{after}.', together: 'Co dziś razem zrobimy{after}?',
+          share: 'Masz coś, czym chcesz się podzielić{after}?', howAreYou: 'Co u Ciebie słychać{after}?',
+          attention: 'Co dziś zwróciło Twoją uwagę{after}?', yourPace: 'Bez pośpiechu{after}. Jestem tutaj.',
+          start: 'Od czego chcesz zacząć?', mulling: 'Co Ci ostatnio chodzi po głowie?',
+          newIdea: 'Masz pomysł? Chętnie posłucham.', untangle: 'Uporządkujemy razem myśli?',
+          question: 'O co od dawna chcesz zapytać?', smallStep: 'Od jakiego małego kroku zaczniemy?',
+          unfinished: 'Pomysł dopiero się rodzi? Opowiedz.', firstLine: 'Napiszemy razem pierwsze zdanie?',
+          perspective: 'Przyda Ci się inne spojrzenie?', curious: 'Co Cię dziś ciekawi?',
+          brainstorm: 'Poszukamy razem kilku pomysłów?', compare: 'Które dwie możliwości rozważasz?',
+          nextStep: 'Jaki ma być następny krok?', discovery: 'Co Cię ostatnio zaskoczyło?',
+          morning: 'Dzień dobry{after}.', morningStart: 'Od czego zaczniemy ten poranek{after}?',
+          afternoon: 'Dzień dobry{after}!', afternoonIdea: 'Masz już dziś jakiś nowy pomysł{after}?',
+          evening: 'Dobry wieczór{after}.', eveningChat: 'O czym chcesz dziś wieczorem porozmawiać{after}?',
+          late: 'Masz ochotę na nocną rozmowę{after}?', lateNote: 'Co chcesz zanotować tej nocy{after}?',
+        },
+      },
+    };
+    const landing = document.querySelector('#landing-slot');
+    const template = document.querySelector('#landing-template');
+    const messages = document.querySelector('#messages');
+    const transcript = document.querySelector('#transcript');
+    const sessionTitle = document.querySelector('#session-title');
+    const composer = document.querySelector('#composer');
+    const draft = document.querySelector('#draft');
+    const send = document.querySelector('#send');
+    const root = document.documentElement;
+    const languageField = document.querySelector('#app-language');
+    const nameField = document.querySelector('#profile-name');
+    const timeGreetings = {
+      morning: ['morning', 'morningStart'],
+      afternoon: ['afternoon', 'afternoonIdea'],
+      evening: ['evening', 'eveningChat'],
+      late: ['late', 'lateNote'],
+    };
+    const timedKeys = new Set(Object.values(timeGreetings).flat());
+    const anytime = Object.keys(locales.en.greetings).filter(key => !timedKeys.has(key));
+    const seenGreetings = new Set();
+    let currentGreeting;
+    let composing = false;
+    let lastCompositionEnd = -Infinity;
+
+    function daypart(hour) {
+      if (hour < 5) return 'late';
+      if (hour < 12) return 'morning';
+      if (hour < 18) return 'afternoon';
+      return 'evening';
+    }
+
+    function drawGreeting() {
+      const timed = timeGreetings[daypart(new Date().getHours())];
+      const eligible = [...anytime, ...timed];
+      let choices = eligible.filter(key => !seenGreetings.has(key));
+      // Favor a personal hello on arrival while keeping every eligible opener reachable.
+      if (!currentGreeting && Math.random() < .5) {
+        choices = [timed[0], 'glad'];
+      } else if (choices.length === 0) {
+        seenGreetings.clear();
+        choices = eligible.filter(key => key !== currentGreeting);
+      }
+      const key = choices[Math.floor(Math.random() * choices.length)];
+      seenGreetings.add(key);
+      return key;
+    }
+
+    function resolveLocale(tag) {
+      const base = tag.toLowerCase().split(/[-_]/)[0];
+      if (base === 'zh') return 'zh-Hans';
+      return Object.hasOwn(locales, base) ? base : 'en';
+    }
+
+    function formatGreeting(template, lang, displayName) {
+      let name = displayName.trim();
+      if (name && lang === 'ja' && !/(さん|さま|様|ちゃん|くん|君|先生|氏|先輩)$/u.test(name)) name += 'さん';
+      const comma = lang === 'zh-Hans' ? '，' : lang === 'ja' ? '、' : ', ';
+      const before = name ? name + comma : '';
+      const after = name ? comma + name : '';
+      return template.replace(/\{(before|after)\}/g, (_, side) => side === 'before' ? before : after);
+    }
+
+    function renderGreeting() {
+      const button = landing.querySelector('.greeting');
+      if (!button) return;
+      const lang = resolveLocale(root.lang);
+      const { greetings, ui } = locales[lang];
+      const line = formatGreeting(greetings[currentGreeting], lang, nameField.value);
+      button.textContent = line;
+      button.setAttribute('aria-label', line + ' ' + ui.reply);
+    }
+
+    function renderAppLanguage() {
+      const lang = resolveLocale(root.lang);
+      const ui = locales[lang].ui;
+      document.title = 'Phaneris · ' + ui.page;
+      languageField.value = lang;
+      for (const el of document.querySelectorAll('[data-copy]')) {
+        el.textContent = ui[el.dataset.copy];
+      }
+      for (const el of document.querySelectorAll('[data-label]')) {
+        el.setAttribute('aria-label', ui[el.dataset.label]);
+      }
+      draft.placeholder = ui.placeholder;
+      nameField.placeholder = ui.optional;
+      if (messages.childElementCount === 0) sessionTitle.textContent = ui.empty;
+      renderGreeting();
+    }
+
+    // Phaneris mirrors its active i18next locale to <html lang>. The preview's
+    // app settings drive that same document-wide signal for all components.
+    const languageStorageKey = 'i18nextLng';
+    try {
+      const saved = localStorage.getItem(languageStorageKey);
+      if (saved) root.lang = resolveLocale(saved);
+    } catch { /* A standalone file can still use the document language. */ }
+    new MutationObserver(renderAppLanguage).observe(root, { attributes: true, attributeFilter: ['lang'] });
+    languageField.addEventListener('change', () => {
+      root.lang = languageField.value;
+      try { localStorage.setItem(languageStorageKey, root.lang); } catch { /* The current window is already updated. */ }
+    });
+    window.addEventListener('storage', event => {
+      if (event.key === languageStorageKey) root.lang = resolveLocale(event.newValue || 'zh-Hans');
+    });
+    nameField.addEventListener('input', renderGreeting);
+
+    function updateSendButton() {
+      send.disabled = composing || draft.value.trim().length === 0;
+    }
+
+    function startConversation() {
+      currentGreeting = drawGreeting();
+      const content = template.content.cloneNode(true);
+      const greeting = content.querySelector('.greeting');
+      greeting.addEventListener('click', () => draft.focus());
+      landing.replaceChildren(content);
+      renderGreeting();
+      messages.replaceChildren();
+      sessionTitle.textContent = locales[resolveLocale(root.lang)].ui.empty;
+      draft.value = '';
+      composing = false;
+      lastCompositionEnd = -Infinity;
+      updateSendButton();
+    }
+
+    draft.addEventListener('input', updateSendButton);
+    draft.addEventListener('compositionstart', () => {
+      composing = true;
+      updateSendButton();
+    });
+    draft.addEventListener('compositionend', event => {
+      composing = false;
+      lastCompositionEnd = event.timeStamp;
+      updateSendButton();
+    });
+    const webKit = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg/.test(navigator.userAgent);
+    draft.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.shiftKey || event.altKey) return;
+      // Some WebKit versions dispatch compositionend before the confirming Enter.
+      if (composing || event.isComposing || event.keyCode === 229) return;
+      if (webKit && Math.abs(event.timeStamp - lastCompositionEnd) < 500) return;
+      event.preventDefault();
+      if (!event.repeat && !send.disabled) composer.requestSubmit(send);
+    });
+    composer.addEventListener('submit', event => {
+      event.preventDefault();
+      const text = draft.value.trim();
+      if (!text || composing) return;
+      const firstMessage = messages.childElementCount === 0;
+      const bubble = document.createElement('li');
+      bubble.textContent = text;
+      messages.append(bubble);
+      if (firstMessage) {
+        landing.replaceChildren();
+        sessionTitle.textContent = text.split('\n', 1)[0];
+      }
+      draft.value = '';
+      updateSendButton();
+      transcript.scrollTop = transcript.scrollHeight;
+      draft.focus({ preventScroll: true });
+    });
+    document.querySelector('#new-chat').addEventListener('click', startConversation);
+
+    const appearance = document.querySelector('#appearance');
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function setAppearance(dark) {
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      appearance.setAttribute('aria-pressed', String(dark));
+    }
+    const followSystemTheme = () => setAppearance(systemTheme.matches);
+    systemTheme.addEventListener('change', followSystemTheme);
+    appearance.addEventListener('click', () => {
+      systemTheme.removeEventListener('change', followSystemTheme);
+      setAppearance(document.documentElement.dataset.theme !== 'dark');
+    });
+    followSystemTheme();
+    renderAppLanguage();
+    startConversation();
+  </script>
+</body>
+</html>

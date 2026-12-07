@@ -14,11 +14,9 @@ import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 import { Provider } from 'jotai'
 import { I18nextProvider } from 'react-i18next'
-import { createInstance } from 'i18next'
 import { Toaster } from '@phaneris/ui/ui/toast'
 import { TooltipProvider } from '@phaneris/ui'
-import en from '../../../packages/shared/src/i18n/locales/en.json'
-import zh from '../../../packages/shared/src/i18n/locales/zh-Hans.json'
+import { changeAppLanguage, setupI18n } from '@phaneris/shared/i18n'
 import { DEFAULT_THEME_FILE } from '@config/theme'
 import { ThemeProvider, useTheme } from '@/context/ThemeContext'
 import { ModalProvider } from '@/context/ModalContext'
@@ -48,6 +46,7 @@ const explicit: Record<string, unknown> = {
   setThemePreferences: async (preferences: unknown) => preferences,
   loadPresetTheme: async () => ({ id: 'default', path: 'builtin:default', theme: DEFAULT_THEME_FILE }),
   getSystemTheme: async () => false,
+  readPreferences: async () => ({ content: JSON.stringify({ name: 'Mika' }), exists: true, path: 'fixture' }),
   getWorkspaceSettings: async () => ({ chatStarters: [] }),
   // The composer asks the host whether it is connected before trying to resume a
   // pending plan; a stub that answers `null` makes it read `.status` of nothing.
@@ -85,11 +84,8 @@ const electronApi = new Proxy(explicit, {
 
 Object.assign(window, { electronAPI: electronApi })
 
-const i18n = createInstance()
-await i18n.init({
-  lng: new URLSearchParams(location.search).has('transcript') ? 'zh-Hans' : 'en', fallbackLng: 'en', keySeparator: false,
-  resources: { en: { translation: en }, 'zh-Hans': { translation: zh } },
-})
+const i18n = setupI18n()
+await changeAppLanguage(new URLSearchParams(location.search).has('transcript') ? 'zh-Hans' : 'en')
 
 const shell = {
   workspaces: [{ id: 'ws-fixture', name: 'Fixture', rootPath: '/fixture', slug: 'fixture' }],
@@ -174,7 +170,7 @@ function Fixture() {
   React.useEffect(() => {
     window.chatStartersLanding = {
       ready: theme.themeLoadStatus === 'ready', ipc, sends, unknownApi, renders: () => renders,
-      setMessages,
+      setMessages, changeLanguage: changeAppLanguage,
       setSourceDelay: ms => { sourceDelayMs = ms },
       failNextSourceEnable: message => { failNextSourceEnable = message },
       setDisabled: next => setDisabled(next),
@@ -213,6 +209,7 @@ declare global {
   interface Window {
     chatStartersLanding: {
       setMessages: React.Dispatch<React.SetStateAction<Session['messages']>>
+      changeLanguage: typeof changeAppLanguage
       ready: boolean
       ipc: IpcRecord[]
       sends: SendRecord[]

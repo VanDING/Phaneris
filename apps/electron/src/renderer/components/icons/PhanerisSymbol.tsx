@@ -37,7 +37,6 @@ const BRAND_FILL_BY_POINTS: Record<string, string> = {
 
 interface PhanerisSymbolProps {
   className?: string
-  /** For callers that drive the shared `.logo-mark` entrance timing. */
   style?: React.CSSProperties
   /**
    * How the mark is painted.
@@ -50,8 +49,9 @@ interface PhanerisSymbolProps {
    * - `brand`  — the fixed full-colour lockup from `icon-app.svg`. Brand artwork;
    *              it does NOT follow the theme, so reserve it for surfaces where
    *              the theme is irrelevant (marketing, packaging, app icon).
+   * - `outline` — the outer contour and four shared edges, drawn once each.
    */
-  tone?: 'flat' | 'accent' | 'brand'
+  tone?: 'flat' | 'accent' | 'brand' | 'outline'
 }
 
 /**
@@ -79,6 +79,20 @@ export function PhanerisSymbol({ className, style, tone = 'flat' }: PhanerisSymb
   // over landing, sidebar, menus), and duplicated ids make every instance adopt
   // whichever definition the browser resolved first.
   const gid = React.useId()
+
+  if (tone === 'outline') {
+    return (
+      <svg viewBox="170 80 600 805" className={className} style={style} fill="none" stroke="currentColor" aria-hidden="true">
+        <path pathLength="1" d="M180 875V270L500 90 760 235V510L610 595 380 725V555L610 425V320L500 270 330 365V790Z" />
+        <g>
+          <path pathLength="1" d="M180 270 330 365" />
+          <path pathLength="1" d="M500 90V270" />
+          <path pathLength="1" d="M760 235 610 320" />
+          <path pathLength="1" d="M610 425V595" />
+        </g>
+      </svg>
+    )
+  }
 
   return (
     <svg

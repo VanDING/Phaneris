@@ -1,6 +1,6 @@
 {
   "name": "@phaneris/server",
-  "version": "0.6.17",
+  "version": "0.6.18",
   "description": "Standalone headless Phaneris server (Bun runtime)",
   "type": "module",
   "main": "src/index.ts",

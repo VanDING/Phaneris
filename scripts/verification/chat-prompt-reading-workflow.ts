@@ -7,26 +7,70 @@ import { launchWorkflowBrowser } from './workflow-browser'
 await verificationWorkflow('chat-prompt-reading', async run => {
   const fixture = await buildFixturePage({ runDirectory: run.directory, entry: 'scripts/verification/fixtures/chat-starters-landing.tsx' })
   const launched = await launchWorkflowBrowser()
-  const page = await launched.browser.newPage({ viewport: { width: 1160, height: 890 } })
+  const page = await launched.browser.newPage({ viewport: { width: 1160, height: 890 }, timezoneId: 'Asia/Shanghai' })
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   try {
+    await page.clock.setFixedTime(new Date('2026-12-07T20:00:00+08:00'))
+    await page.addInitScript(() => { Math.random = () => 0 })
     await page.goto(fixture.url + '?transcript')
     await page.waitForFunction(() => window.chatStartersLanding?.ready)
     await page.evaluate(() => document.fonts.ready)
+
+    const landing = page.getByTestId('new-session-landing')
+    const greeting = landing.getByRole('button')
+    await greeting.getByText('晚上好，Mika。', { exact: true }).waitFor()
+    const outline = landing.locator('svg')
+    const initialMark = await outline.elementHandle()
+    assert(await outline.locator('path').evaluateAll(paths => paths.length === 5 && paths.every(path => {
+      const style = getComputedStyle(path)
+      return style.fill === 'none' && style.animationName === 'craft-hero-trace' && style.animationIterationCount === '1'
+    })), 'the outline traces once without fills')
+    const editor = page.locator('#chat [contenteditable="true"]').first()
+    await greeting.click()
+    assert(await editor.evaluate(el => el === document.activeElement), 'the greeting focuses the composer')
+    await editor.fill('保留这段草稿。')
+    const localizedEvening = {
+      en: 'Good evening, Mika.',
+      es: '¡Buenas noches, Mika!',
+      de: 'Guten Abend, Mika.',
+      hu: 'Szép estét, Mika!',
+      ja: 'Mikaさん、こんばんは。',
+      pl: 'Dobry wieczór, Mika.',
+      'zh-Hans': '晚上好，Mika。',
+    }
+    for (const [language, line] of Object.entries(localizedEvening)) {
+      await page.evaluate(code => window.chatStartersLanding.changeLanguage(code), language)
+      await greeting.getByText(line, { exact: true }).waitFor()
+      assert.equal(await editor.textContent(), '保留这段草稿。')
+    }
+    await editor.fill('')
+    assert.equal((await greeting.innerText()).trim(), '晚上好，Mika。')
+    assert(await outline.evaluate((mark, initial) => mark === initial, initialMark), 'draft and language updates keep the logo mounted')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    assert(await landing.locator('path').evaluateAll(paths => paths.length === 5 && paths.every(path => {
+      const style = getComputedStyle(path)
+      return style.fill === 'none' && style.animationName === 'none'
+    })), 'reduced motion shows all five unfilled paths without animation')
+    await page.screenshot({ path: join(run.directory, 'new-session-hero.png') })
+    await page.setViewportSize({ width: 390, height: 410 })
+    await editor.fill('多行草稿。\n'.repeat(8))
+    assert(await greeting.isVisible(), 'the greeting still fits above a tall composer in a compact pane')
+    await editor.fill('')
+    await page.setViewportSize({ width: 1160, height: 890 })
 
     const prompt = page.locator('[data-share-message-role="user"]').last()
     const expand = prompt.getByRole('button', { name: '展开全文' })
     const collapse = prompt.getByRole('button', { name: '收起全文' })
     const lines = ['请核对本周交付清单。', '检查每项工作的负责人。', '标出仍然缺少的材料。', '列出需要确认的变更。', '最后给出下一步建议。', '补充说明见附件。']
     const send = async (value: string) => {
-      const editor = page.locator('#chat [contenteditable="true"]').first()
       const count = await page.locator('[data-share-message-role="user"]').count()
       await editor.fill(value)
       await editor.press('Enter')
       await page.waitForFunction(n => document.querySelectorAll('[data-share-message-role="user"]').length === n + 1, count)
     }
     await send(lines.slice(0, 5).join('\n'))
+    assert.equal(await landing.count(), 0, 'the landing disappears when the first message enters the transcript')
     const fiveLines = await prompt.locator('p').first().evaluate(p => p.clientHeight / parseFloat(getComputedStyle(p).lineHeight))
     assert(Math.abs(fiveLines - 5) < 0.05, 'fixture must render exactly five body lines')
     assert.equal(await expand.count(), 0, 'five full lines plus the receipt fit without a toggle')
@@ -70,7 +114,7 @@ await verificationWorkflow('chat-prompt-reading', async run => {
     assert.equal(await expand.count(), 0)
     assert.deepEqual(errors, [])
     run.json('layout.json', folded)
-    run.complete(['five-lines-with-receipt', 'six-lines-fold-at-five', 'expand-and-collapse', 'wrapped-text', 'ordinary-bottom-scroll'],
+    run.complete(['localized-greeting-draft-and-first-send', 'five-lines-with-receipt', 'six-lines-fold-at-five', 'expand-and-collapse', 'wrapped-text', 'ordinary-bottom-scroll'],
       ['Live model and packaged application'])
   } finally {
     await launched.close()

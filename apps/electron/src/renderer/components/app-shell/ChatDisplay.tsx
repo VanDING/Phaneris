@@ -1297,6 +1297,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     && !messagesLoading
     && !messagesLoadError
     && session.messages.length === 0
+    && !session.messageCount
 
   /**
    * A starter behaves exactly like the same text typed into the composer: its
@@ -1868,11 +1869,10 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
             </div>
           </div>
 
-          {/* === NEW SESSION LANDING: brand surface for a session with no messages ===
-              Same grid cell as the transcript, not a child of it: the ScrollArea's
-              content layer is `display: table` (so `h-full` cannot fill it) and the
-              mask wrapper above would fade the outer 32px of the mark. */}
-          {showNewSessionLanding && !inputValue?.trim() && <NewSessionLanding compact={compactMode} />}
+          {/* The landing shares the transcript's grid cell and follows submitted messages. */}
+          {showNewSessionLanding && (
+            <NewSessionLanding key={session.id} sessionId={session.id} composerRef={isInputDisabled ? undefined : textareaRef} />
+          )}
           </div>
 
           {/* === INPUT CONTAINER: FreeForm or Structured Input === */}

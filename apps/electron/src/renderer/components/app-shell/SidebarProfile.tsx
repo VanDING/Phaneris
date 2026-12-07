@@ -1,10 +1,10 @@
-import { useEffect, type ComponentProps } from 'react'
-import { useAtom } from 'jotai'
+import type { ComponentProps } from 'react'
+import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { ArrowUpRight, BookOpen, Clock3, MapPin, Settings, UserRound } from '@phaneris/ui/icons'
 import { openDocs } from '@/atoms/docs'
 import { personalProfileAtom } from '@/atoms/personal-profile'
-import { getInitials, parsePreferences } from '@/lib/personal-profile'
+import { getInitials } from '@/lib/personal-profile'
 import { CrossfadeAvatar } from '@/components/ui/avatar'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@phaneris/ui'
@@ -21,25 +21,7 @@ interface SidebarProfileProps {
 
 export function SidebarProfile({ isCollapsed = false, open, onOpenChange, onOpenProfile, onOpenSettings, profileButtonProps, settingsButtonProps }: SidebarProfileProps) {
   const { t } = useTranslation()
-  const [profile, setProfile] = useAtom(personalProfileAtom)
-
-  useEffect(() => {
-    let cancelled = false
-    const refresh = async () => {
-      try {
-        const result = await window.electronAPI.readPreferences()
-        if (!cancelled) setProfile(parsePreferences(result.content).form)
-      } catch (error) {
-        console.error('Failed to load sidebar profile:', error)
-      }
-    }
-    void refresh()
-    window.addEventListener('focus', refresh)
-    return () => {
-      cancelled = true
-      window.removeEventListener('focus', refresh)
-    }
-  }, [setProfile])
+  const profile = useAtomValue(personalProfileAtom)
 
   const name = profile.name.trim()
   const displayName = name || t('sidebar.profile.setup')
