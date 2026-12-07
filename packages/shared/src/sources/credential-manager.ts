@@ -21,7 +21,6 @@ import {
   type LoadedSource,
   type GoogleService,
   type SlackService,
-  type MicrosoftService,
 } from './types.ts';
 import { buildAuthorizationHeader } from './api-tools.ts';
 import type { ApiCredential } from '@phaneris/session-tools-core/api-auth';
@@ -463,21 +462,10 @@ export class SourceCredentialManager {
 
       case 'microsoft': {
         const api = source.config.api;
-        let service: MicrosoftService | undefined;
-        let scopes: string[] | undefined;
-
-        if (api?.microsoftScopes && api.microsoftScopes.length > 0) {
-          scopes = api.microsoftScopes;
-        } else if (api?.microsoftService) {
-          service = api.microsoftService;
-        } else {
-          service = inferMicrosoftServiceFromUrl(api?.baseUrl);
-          if (!service) {
-            throw new Error(
-              `Cannot determine Microsoft service for source '${source.config.slug}'. ` +
-              `Set microsoftService in api config.`
-            );
-          }
+        const scopes = api?.microsoftScopes;
+        const service = api?.microsoftService ?? (scopes?.length ? undefined : inferMicrosoftServiceFromUrl(api?.baseUrl));
+        if (!service && !scopes?.length) {
+          throw new Error(`Cannot determine Microsoft service for source '${source.config.slug}'. Set microsoftService or microsoftScopes in api config.`);
         }
 
         prepared = prepareMicrosoftOAuth({ service, scopes, callbackPort, callbackUrl: providerCallbackUrl });
@@ -820,24 +808,13 @@ export class SourceCredentialManager {
     try {
       // Determine service/scopes from config
       const api = source.config.api;
-      let service: MicrosoftService | undefined;
-      let scopes: string[] | undefined;
-
-      if (api?.microsoftScopes && api.microsoftScopes.length > 0) {
-        // Custom scopes take precedence
-        scopes = api.microsoftScopes;
-      } else if (api?.microsoftService) {
-        // Use predefined service scopes
-        service = api.microsoftService;
-      } else {
-        // Infer from baseUrl
-        service = inferMicrosoftServiceFromUrl(api?.baseUrl);
-        if (!service) {
-          return {
-            success: false,
-            error: `Cannot determine Microsoft service for source '${source.config.slug}'. Set microsoftService ('outlook', 'calendar', 'onedrive', 'teams', or 'sharepoint') in api config.`,
-          };
-        }
+      const scopes = api?.microsoftScopes;
+      const service = api?.microsoftService ?? (scopes?.length ? undefined : inferMicrosoftServiceFromUrl(api?.baseUrl));
+      if (!service && !scopes?.length) {
+        return {
+          success: false,
+          error: `Cannot determine Microsoft service for source '${source.config.slug}'. Set microsoftService or microsoftScopes in api config.`,
+        };
       }
 
       const serviceName = service || 'Microsoft API';

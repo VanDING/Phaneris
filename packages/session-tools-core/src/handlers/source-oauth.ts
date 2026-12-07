@@ -315,22 +315,20 @@ export async function handleMicrosoftOAuthTrigger(
     );
   }
 
-  // A valid or refreshable token needs no sign-in card
+  const services: readonly MicrosoftService[] = ['outlook', 'microsoft-calendar', 'onedrive', 'teams', 'sharepoint'];
+  const configuredService = source.api?.microsoftService;
+  if (configuredService && !services.includes(configuredService)) {
+    return errorResponse(`Unsupported Microsoft service '${configuredService}' for source '${sourceSlug}'. Use ${services.join(', ')}.`);
+  }
+
+  // A valid or refreshable token needs no sign-in card.
   const ready = await reuseOrRefreshToken(ctx, source);
   if (ready) return ready;
 
-  // Determine service from config
-  let service: MicrosoftService | undefined;
-  if (source.api?.microsoftService) {
-    service = source.api.microsoftService;
-  } else if (ctx.inferMicrosoftService) {
-    service = ctx.inferMicrosoftService(source.api?.baseUrl);
-  }
-
-  // Require explicit service configuration if it can't be inferred
-  if (!service) {
+  const service = configuredService ?? ctx.inferMicrosoftService?.(source.api?.baseUrl);
+  if (!service && !source.api?.microsoftScopes?.length) {
     return errorResponse(
-      `Cannot determine Microsoft service for source '${sourceSlug}'. Set microsoftService ('outlook', 'microsoft-calendar', 'onedrive', 'teams', or 'sharepoint') in api config.`
+      `Cannot determine Microsoft service for source '${sourceSlug}'. Set microsoftService or microsoftScopes in api config.`
     );
   }
 

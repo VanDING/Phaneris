@@ -353,6 +353,7 @@ export interface ApiSourceConfig {
   slackService?: SlackService;
   // Microsoft OAuth
   microsoftService?: MicrosoftService;
+  microsoftScopes?: string[];
   // Generic OAuth config (when authType is 'oauth' and provider is not google/slack/microsoft)
   oauth?: {
     authorizationUrl: string;

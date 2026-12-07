@@ -235,6 +235,9 @@ export function isMicrosoftOAuthConfigured(): boolean {
  * Get scopes for a Microsoft service or use custom scopes
  */
 export function getMicrosoftScopes(options: MicrosoftOAuthOptions): string[] {
+  if (options.service && !Object.hasOwn(MICROSOFT_SERVICE_SCOPES, options.service)) {
+    throw new Error(`Unsupported Microsoft service: ${options.service}`);
+  }
   // Custom scopes take precedence
   if (options.scopes && options.scopes.length > 0) {
     // Ensure required scopes are included
@@ -249,7 +252,7 @@ export function getMicrosoftScopes(options: MicrosoftOAuthOptions): string[] {
   }
 
   // Use predefined service scopes
-  if (options.service && options.service in MICROSOFT_SERVICE_SCOPES) {
+  if (options.service) {
     return MICROSOFT_SERVICE_SCOPES[options.service];
   }
 
@@ -295,7 +298,7 @@ export function prepareMicrosoftOAuth(options: PrepareMicrosoftOAuthOptions): Pr
   authUrl.searchParams.set('code_challenge', pkce.challenge);
   authUrl.searchParams.set('code_challenge_method', 'S256');
   authUrl.searchParams.set('response_mode', 'query');
-  authUrl.searchParams.set('prompt', 'consent');
+  authUrl.searchParams.set('prompt', 'select_account');
 
   return {
     authUrl: authUrl.toString(),
@@ -391,7 +394,7 @@ export async function startMicrosoftOAuth(
     // Response mode 'query' returns code in URL query params (default for authorization_code)
     authUrl.searchParams.set('response_mode', 'query');
     // Prompt 'consent' forces consent screen to ensure we get refresh token
-    authUrl.searchParams.set('prompt', 'consent');
+    authUrl.searchParams.set('prompt', 'select_account');
 
     // Open browser for authorization
     await openUrl(authUrl.toString());
