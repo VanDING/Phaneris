@@ -208,7 +208,13 @@ export class RuntimeHost {
       const first = s.queue.shift()!, entries = [first]
       while (s.queue[0]?.mergeWith === entries.at(-1)) entries.push(s.queue.shift()!)
       const next = entries.length > 1 ? { ...first, message: entries.map(item => item.message).join('\n\n') } : first
-      Promise.resolve().then(() => s.dispatcher!({ first, entries, next })).catch(error => this.report(s, error))
+      // Dispatch immediately so the adapter can reserve admission before a new input.
+      try {
+        void Promise.resolve(s.dispatcher!({ first, entries, next })).catch(error => this.report(s, error))
+      } catch (error) {
+        this.report(s, error)
+        this.resumeQueue(sessionId)
+      }
     })
   }
   async steer(sessionId: string, input: unknown, original: { messageId: string; content: string; createdAt: number }, queued?: RuntimeQueueInput): Promise<RuntimeInputReceipt> {

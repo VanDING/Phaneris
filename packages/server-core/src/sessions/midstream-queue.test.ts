@@ -261,4 +261,29 @@ describe('mid-stream queue runtime invariants', () => {
     expect(processingEvent?.optimisticMessageId).toBe('optimistic-user')
     expect(submitInput).toHaveBeenCalledTimes(1)
   })
+
+  it('admits an input in the settlement gap behind the existing queue', async () => {
+    const managed = buildSession('settled-with-backlog')
+    const host = (sm as any).execution
+    const scope = { sessionId: managed.id, workspaceRootPath: managed.workspace.rootPath }
+    const handle = host.begin(scope)
+    setAgent(managed, { compactionInFlight: true })
+    await sm.submitInput(managed.id, { text: 'earlier input' }, { kind: 'direct_user', channel: 'rpc' }).accepted
+
+    const order: string[] = []
+    const complete = Promise.withResolvers<void>()
+    ;(sm as any).runSessionTurn = async (_session: unknown, message: string) => {
+      order.push(message)
+      await host.finish(host.begin(scope), 'complete')
+      if (order.length === 2) complete.resolve()
+    }
+    await host.finish(handle, 'complete')
+    const origin = { kind: 'direct_user', channel: 'rpc' } as const
+    const fresh = { text: 'new input', clientInputId: 'fresh-input' }
+    const first = await sm.submitInput(managed.id, fresh, origin).accepted
+    const retry = await sm.submitInput(managed.id, fresh, origin).accepted
+    expect(retry.messageId).toBe(first.messageId)
+    await complete.promise
+    expect(order).toEqual(['earlier input', 'new input'])
+  })
 })

@@ -12,6 +12,8 @@ export interface SessionInputIntent {
   messageId?: string
   /** Resume an already stored input without attributing it to a new actor. */
   replay?: { messageId: string; authRetry?: boolean; userRetry?: boolean }
+  /** Internal dispatch of the queue head after its preceding turn settled. */
+  fromQueue?: boolean
   /** Trusted, stable scope for platform deliveries. */
   clientInputId?: string
 }

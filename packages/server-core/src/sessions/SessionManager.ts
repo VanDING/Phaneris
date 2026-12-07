@@ -9140,6 +9140,7 @@ initialSources: {
         attachments,
         storedAttachments,
         options,
+        fromQueue: input.fromQueue,
         onAccepted: (messageId, ownerSessionId) => {
           receipted = true
           onAck(messageId, ownerSessionId)
@@ -9324,7 +9325,9 @@ initialSources: {
     // - either mode, while a manual compaction owns the turn: no `redirect()`
     //   either. Nothing consumes steers during a compaction, so the message is
     //   queued for replay and must NOT be reported as an interruption.
-    if (managed.runtime.isProcessing) {
+    const waitingForQueue = !request.fromQueue && !managed.runtime.isProcessing
+      && managed.runtime.messageQueue.length > 0
+    if (managed.runtime.isProcessing || waitingForQueue) {
       const connection = resolveSessionConnection(managed.llmConnection, undefined)
       // Fallback to 'steer' when no connection is resolvable — preserves
       // today's exact behavior (call redirect, take whatever it returns).
@@ -9338,7 +9341,7 @@ initialSources: {
       // A manual compaction owns the turn: nothing consumes steers, so queue for
       // replay after `complete` instead of steering (craft-agents-oss#1058).
       const compactionInFlight = agent?.isCompactionInFlight?.() === true
-      const attemptedSteer = canSteerTextPayload(attachments, storedAttachments, options)
+      const attemptedSteer = !waitingForQueue && canSteerTextPayload(attachments, storedAttachments, options)
         && shouldAttemptMidStreamSteer(behavior, agent)
       // Create user message for UI
       const userMessage: Message = existingMessageId ? managed.messages.find(input => input.id === existingMessageId)! : {
@@ -10509,12 +10512,12 @@ initialSources: {
     }
 
     // Host schedules this adapter after convergence; re-enter ordinary admission.
-    return Promise.resolve().then(() => this.submitInput(sessionId, { text: next.message,
+    return this.submitInput(sessionId, { text: next.message, fromQueue: true,
       attachments: next.attachments ?? next.storedAttachments?.map(file => {
         return this.readSavedInputAttachment(managed, file)
       }), storedAttachments: next.storedAttachments,
       options: next.options, ...(next.messageId ? { replay: { messageId: next.messageId } } : {}) },
-      { kind: 'runtime_continuation', reason: 'decision', inputMessageIds: next.messageId ? [next.messageId] : [] }).finished).catch(err => {
+      { kind: 'runtime_continuation', reason: 'decision', inputMessageIds: next.messageId ? [next.messageId] : [] }).finished.catch(err => {
         sessionLog.error('replay failed', {
           sessionId,
           messageId: next.messageId,
