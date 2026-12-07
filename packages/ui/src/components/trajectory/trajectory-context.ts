@@ -1,6 +1,6 @@
 import type { Message } from '@phaneris/core/types'
 import type { TrajectorySnapshot } from './trajectory-contract'
-import { attributeContextTokens } from './trajectory-context-accounting'
+import { attributeContextTokens, charsToTokens } from './trajectory-context-accounting'
 
 /**
  * Context categories the Run view reports.
@@ -112,14 +112,6 @@ export function contextGroupTokens(group: TrajectoryContextGroup): number | unde
   return group.attributedTokens === null ? undefined : group.attributedTokens ?? group.estimatedTokens
 }
 
-function tokenEstimate(content: string): number {
-  return content.length === 0 ? 0 : Math.max(1, Math.ceil(content.length / 4))
-}
-
-function charsToTokens(chars: number): number {
-  return chars === 0 ? 0 : Math.max(1, Math.ceil(chars / 4))
-}
-
 function safeJson(value: unknown): string {
   if (value === undefined) return ''
   try {
@@ -168,7 +160,7 @@ function item(category: TrajectoryContextCategory, message: Message, label: stri
     label,
     content,
     chars: content.length,
-    estimatedTokens: tokenEstimate(content),
+    estimatedTokens: charsToTokens(content.length),
     messageId: message.id,
     timestamp: message.timestamp,
     callId: message.toolUseId,
@@ -255,7 +247,7 @@ export function deriveRequestContexts(snapshot: TrajectorySnapshot): readonly Tr
         label: '',
         content: prompt,
         chars: prompt.length,
-        estimatedTokens: tokenEstimate(prompt),
+        estimatedTokens: charsToTokens(prompt.length),
         introducedSeq: requestOrdinal,
         promptVersion,
       }

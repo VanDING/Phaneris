@@ -11,8 +11,8 @@
  * - Pending/queued states (Electron only)
  */
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, Clock } from '@phaneris/ui/icons'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Clock } from '@phaneris/ui/icons'
 import type { StoredAttachment, ContentBadge, Message } from '@phaneris/core'
 import { normalizePath } from '@phaneris/core/utils'
 import { cn } from '../../lib/utils'
@@ -22,6 +22,7 @@ import { FileKindIcon } from '../icons/FileKindIcon'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '../tooltip'
 import { useTranslation } from 'react-i18next'
 import { ShareSelectableMessage } from './ShareSelection'
+import { FoldableContent } from '../ui/FoldableContent'
 
 // Fallback text icons for badges without iconDataUrl
 // Using simple characters since SVG rendering may not work in all contexts
@@ -270,52 +271,6 @@ function renderContentWithBadges(
   return <p className="text-body">{elements}</p>
 }
 
-const PREVIEW_LINES = 5
-
-function FoldableMessageBody({ children }: { children: ReactNode }) {
-  const { t } = useTranslation()
-  const id = useId()
-  const bodyRef = useRef<HTMLDivElement>(null)
-  const [overflows, setOverflows] = useState(false)
-  const [expanded, setExpanded] = useState(false)
-
-  useLayoutEffect(() => {
-    const body = bodyRef.current!
-    const measure = () => {
-      const lineHeight = parseFloat(getComputedStyle(body).lineHeight)
-      // Layout height excludes the bubble's entrance transform.
-      setOverflows(body.offsetHeight > Math.round(PREVIEW_LINES * lineHeight))
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(body)
-    return () => observer.disconnect()
-  }, [])
-
-  const folded = overflows && !expanded
-  return (
-    <>
-      <div id={id} className={cn('text-body', folded && 'overflow-clip')}
-        style={folded ? { maxHeight: PREVIEW_LINES + 'lh' } : undefined}
-        onFocusCapture={event => {
-          if (folded && event.target.getBoundingClientRect().bottom > event.currentTarget.getBoundingClientRect().bottom) {
-            setExpanded(true)
-          }
-        }}>
-        <div className="flow-root" ref={bodyRef}>{children}</div>
-      </div>
-      {overflows && (
-        <button type="button" aria-controls={id} aria-expanded={expanded}
-          className="craft-control ml-auto mt-1 flex items-center gap-1 rounded-shape-sm px-1 py-0.5 text-meta text-text-secondary hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
-          onClick={() => setExpanded(!expanded)}>
-          {expanded ? t('chat.collapseMessage') : t('chat.expandMessage')}
-          <ChevronDown aria-hidden="true" className={cn('size-3', expanded && 'rotate-180')} />
-        </button>
-      )}
-    </>
-  )
-}
-
 export interface UserMessageBubbleProps {
   messageId?: string
   /** Message content (markdown supported) */
@@ -534,7 +489,7 @@ export function UserMessageBubble({
             {isQueued ? t('chat.queuedBadge') : receptionLabels[inputReception.disposition]}
           </div>
         )}
-        {foldLongText ? <FoldableMessageBody>{body}</FoldableMessageBody> : body}
+        {foldLongText ? <FoldableContent previewLines={5} className="text-body">{body}</FoldableContent> : body}
       </ShareSelectableMessage>
     </div>
   )

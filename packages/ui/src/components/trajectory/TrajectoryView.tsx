@@ -328,7 +328,7 @@ export function TrajectoryView({
     focusContext(requestSeqForMessage(snapshot, messageId))
   }
 
-  const openDecisionIssues = (status: 'failed' | 'fallback') => {
+  const openDecisionIssues = (status: 'failed' | 'fallback' | 'unconfirmed') => {
     setDecisionIntent({ nonce: Date.now(), status })
     selectRunView('decisions')
   }

@@ -74,11 +74,44 @@ function reasonText(reason: string | undefined, translate: TFunction): string | 
   return translate(`trajectory.decisions.reason.${reason}`, { defaultValue: reason })
 }
 
-function attemptCost(item: SessionDecisionItem): number | undefined {
-  return item.attempts.reduce<number | undefined>(
-    (sum, attempt) => attempt.costUsd === undefined ? sum : (sum ?? 0) + attempt.costUsd,
-    undefined,
-  )
+function costLabel(known: string | null, missing: number, t: TFunction): string {
+  const missingLabel = missing > 0 ? t('run.decision.costUnknown', { count: missing }) : null
+  return [known, missingLabel].filter(Boolean).join(' + ') || t('run.overview.notRecorded')
+}
+
+function itemCostLabel(item: SessionDecisionItem, t: TFunction): string {
+  let known: number | undefined
+  const missing = []
+  for (const attempt of item.attempts) {
+    const cost = attempt.costUsd
+    if (typeof cost === 'number' && Number.isFinite(cost) && cost >= 0) known = (known ?? 0) + cost
+    else if (attempt.sent || item.legacy || attempt.record?.usage) missing.push(attempt.costUnavailableReason ?? attempt.record?.usage?.costUnavailableReason)
+  }
+  const reason = missing[0]
+  if (known === undefined && reason && missing.every(entry => entry === reason)) {
+    return t(`trajectory.decisions.costReason.${reason}`)
+  }
+  return costLabel(formatCost(known), missing.length, t)
+}
+
+function recordedAdvice(item: SessionDecisionItem, locale: string, t: TFunction) {
+  if (item.feature !== 'decideTool') return undefined
+  const record = item.attempts.findLast(attempt => attempt.record?.ok && attempt.record.answers)?.record
+  if (!record?.answers) return undefined
+  const answers: Record<string, string> = {}
+  for (const [question, answer] of Object.entries(record.answers)) {
+    const value = answer[answer.type]
+    if (value === undefined) continue
+    answers[question] = answer.confidence === undefined ? String(value) : t('run.decision.answerConfidence', {
+      value, confidence: answer.confidence.toLocaleString(locale, { style: 'percent', maximumFractionDigits: 2 }),
+    })
+  }
+  const { batch, index, total } = record.meta ?? {}
+  const position = batch === true && typeof index === 'number' && Number.isSafeInteger(index)
+    && typeof total === 'number' && Number.isSafeInteger(total) && index >= 0 && index < total
+    ? t('run.decision.batchItem', { index: index + 1, total }) : undefined
+  const first = Object.entries(answers)[0]
+  return { answers, position, summary: first ? first.join(' → ') : undefined }
 }
 
 function formatDecisionTime(startedAt: number, locale: string): string {
@@ -110,12 +143,12 @@ const TAG_TONE: Record<ReturnType<typeof rowStatus>, string | undefined> = {
   historical: css.tagNeutral,
 }
 
-function DecisionTag({ status }: { status: ReturnType<typeof rowStatus> }) {
+function DecisionTag({ status, adviceDelivered }: { status: ReturnType<typeof rowStatus>; adviceDelivered: boolean }) {
   const { t } = useTranslation()
   return (
     <span className={`${css.decisionTag} ${TAG_TONE[status]}`}>
       <span className={css.decisionTagDot} aria-hidden />
-      {t(`trajectory.decisions.status.${status}`)}
+      {status === 'unconfirmed' && adviceDelivered ? t('run.decision.adoptionUnrecorded') : t(`trajectory.decisions.status.${status}`)}
     </span>
   )
 }
@@ -127,6 +160,7 @@ function sourceText(item: SessionDecisionItem, t: (key: string) => string): stri
   if (source?.messageId) return `${t('trajectory.decisions.sourceMessage')} ${source.messageId}`
   if (source?.taskRunId) return `${t('trajectory.decisions.sourceTaskRun')} ${source.taskRunId}`
   if (source?.automationId) return `${t('trajectory.decisions.sourceAutomation')} ${source.automationId}`
+  if (source?.runOperationId) return source.runOperationId
   return t('trajectory.decisions.sessionLevel')
 }
 
@@ -241,13 +275,15 @@ export function RunDecisionView({
                   </span>
                 ))}
               </div>
-              <div className={css.decisionResultCost}>
-                <span>{t('run.decision.knownCost')}</span>
-                <span>
-                  <strong>{knownCost ?? t('run.unknown')}</strong>
-                  {unknownCosts > 0 && <span className={css.muted}> + {t('run.decision.costUnknown', { count: unknownCosts })}</span>}
-                </span>
-              </div>
+              {!!scopedTotals?.unconfirmedAdvice && <p className={css.miniNote}>{t('run.decision.adviceUnconfirmed', { count: scopedTotals.unconfirmedAdvice })}</p>}
+              <dl className={css.decisionAccounting}>
+                <dt>{t('run.decision.knownCost')}</dt>
+                <dd>{costLabel(knownCost, unknownCosts, t)}</dd>
+                {scopedTotals && (scopedTotals.inputTokens > 0 || scopedTotals.outputTokens > 0) && <>
+                  <dt>{t('run.decision.tokensInOut')}</dt>
+                  <dd>{scopedTotals.inputTokens.toLocaleString(locale)} / {scopedTotals.outputTokens.toLocaleString(locale)}</dd>
+                </>}
+              </dl>
               <p className={css.miniNote}>{t('run.decision.resultNote')}</p>
             </div>
           </section>
@@ -266,13 +302,12 @@ export function RunDecisionView({
               </div>
               {scope.features.map(entry => {
                 const cost = entry.totals.knownCostRequests > 0 ? formatCost(entry.totals.knownCostUsd) : null
-                const unknown = entry.totals.unknownCostRequests > 0 || (!entry.totals.knownCostRequests && entry.totals.legacyCalls > 0)
                 return (
                   <div key={entry.feature} className={css.decisionFeatureRow} data-feature={entry.feature}>
                     <span>{t(featureLabelKey(entry.feature))}</span>
                     <span>{entry.totals.points.toLocaleString(locale)}</span>
                     <span>{entry.totals.changed.toLocaleString(locale)}</span>
-                    <span title={unknown ? t('run.decision.costUnknown', { count: entry.totals.unknownCostRequests }) : undefined}>{cost ?? t('run.unknown')}{cost && unknown ? ' +?' : ''}</span>
+                    <span>{costLabel(cost, entry.totals.unknownCostRequests, t)}</span>
                   </div>
                 )
               })}
@@ -331,7 +366,7 @@ export function RunDecisionView({
             ) : items.map(item => {
               const open = openId === item.id
               const status = rowStatus(item)
-              const cost = attemptCost(item)
+              const advice = recordedAdvice(item, locale, t)
               const action = item.application?.action ?? item.recommendation?.action
               return (
                 <div key={item.id} className={css.decisionLedgerItem} data-open={open} data-decision-id={item.id} data-outcome={status}>
@@ -343,19 +378,19 @@ export function RunDecisionView({
                     onClick={() => setOpenId(open ? undefined : item.id)}
                   >
                     <span className={css.ledgerSubject}>
-                      <strong>{actionText(action, t)}</strong>
-                      <span>{sourceText(item, t)}</span>
+                      <strong>{advice?.summary ?? actionText(action, t)}</strong>
+                      <span>{advice?.position ?? sourceText(item, t)}</span>
                     </span>
                     <span className={css.ledgerFeature}>{t(featureLabelKey(item.feature))}</span>
-                    <span className={css.ledgerOutcome}><DecisionTag status={status} /></span>
+                    <span className={css.ledgerOutcome}><DecisionTag status={status} adviceDelivered={item.application?.action === 'advice_delivered'} /></span>
                     <span className={css.ledgerAttempts}>{item.attempts.length}</span>
-                    <span className={css.ledgerCost}>{cost === undefined ? t('run.unknown') : formatCost(cost)}</span>
+                    <span className={css.ledgerCost}>{itemCostLabel(item, t)}</span>
                     <span className={css.ledgerTime}>{formatDecisionTime(item.startedAt, locale)}</span>
                     <ChevronRight />
                   </button>
                   {open && (
                     <div className={css.decisionDetail} id={`run-decision-detail-${item.id}`} role="region" aria-label={t('trajectory.decisions.recordDetail')}>
-                      <DecisionDetail item={item} onOpenChat={onOpenChat} onOpenContext={onOpenContext} />
+                      <DecisionDetail item={item} advice={advice} onOpenChat={onOpenChat} onOpenContext={onOpenContext} />
                     </div>
                   )}
                 </div>
@@ -379,8 +414,9 @@ export function RunDecisionView({
   )
 }
 
-function DecisionDetail({ item, onOpenChat, onOpenContext }: {
+function DecisionDetail({ item, advice, onOpenChat, onOpenContext }: {
   item: SessionDecisionItem
+  advice: ReturnType<typeof recordedAdvice>
   onOpenChat: (messageId: string) => void
   onOpenContext?: (messageId: string) => void
 }) {
@@ -404,7 +440,9 @@ function DecisionDetail({ item, onOpenChat, onOpenContext }: {
           </section>
           <section className={css.evidenceStep} data-evidence-step>
             <div className={css.evidenceLabel}><ArrowRight />{t('trajectory.decisions.recommendation')}</div>
-            <p>{recommendation ? actionText(recommendation.action, t) : t('trajectory.decisions.noRecommendation')}</p>
+            {recommendation ? <p>{actionText(recommendation.action, t)}</p>
+              : !advice?.summary && <p>{t('trajectory.decisions.noRecommendation')}</p>}
+            <EvidenceValues detail={advice?.answers} />
             <EvidenceValues detail={recommendation?.detail} />
             <p className={css.detailNote}>
               {item.unavailableReason
@@ -438,7 +476,7 @@ function DecisionDetail({ item, onOpenChat, onOpenContext }: {
             {item.attempts.map(attempt => {
               const cost = formatCost(attempt.costUsd)
               const deadline = attempt.deadlineMs ?? attempt.record?.meta?.deadlineMs
-              const costSource = attempt.costSource ?? (cost === null ? 'unknown' : 'not_recorded')
+              const costReason = attempt.costUnavailableReason ?? attempt.record?.usage?.costUnavailableReason
               return (
                 <dl key={attempt.id} className={css.requestDiagnostic}>
                   <dt>{t('trajectory.decisions.provider')}</dt>
@@ -460,13 +498,15 @@ function DecisionDetail({ item, onOpenChat, onOpenContext }: {
                     <dd>{attempt.responseId}</dd>
                   </>}
                   <dt>{t('run.decision.knownCost')}</dt>
-                  <dd>{cost ?? (attempt.costUnavailableReason
-                    ? t(`trajectory.decisions.costReason.${attempt.costUnavailableReason}`, { defaultValue: t('run.unknown') })
-                    : t('run.unknown'))}</dd>
-                  <dt>{t('trajectory.decisions.costOrigin')}</dt>
-                  <dd>{t(`trajectory.decisions.costSource.${costSource}`)}</dd>
-                  <dt>{t('run.decision.billedWithin')}</dt>
-                  <dd>{t('run.decision.includedCost')}</dd>
+                  <dd>{cost ?? (costReason
+                    ? t(`trajectory.decisions.costReason.${costReason}`, { defaultValue: t('run.overview.notRecorded') })
+                    : t('run.overview.notRecorded'))}</dd>
+                  {cost !== null && <>
+                    <dt>{t('trajectory.decisions.costOrigin')}</dt>
+                    <dd>{t(`trajectory.decisions.costSource.${attempt.costSource ?? 'not_recorded'}`)}</dd>
+                    <dt>{t('run.decision.billedWithin')}</dt>
+                    <dd>{t('run.decision.includedCost')}</dd>
+                  </>}
                 </dl>
               )
             })}

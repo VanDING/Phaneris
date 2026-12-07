@@ -80,6 +80,8 @@ export interface SessionDecisionTotals {
   fallback: number;
   discarded: number;
   unconfirmed: number;
+  /** Subset of unconfirmed points with a recorded delivery to the agent. */
+  unconfirmedAdvice?: number;
   failures: number;
   cancelled: number;
   knownCostUsd: number;

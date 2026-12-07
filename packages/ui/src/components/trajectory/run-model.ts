@@ -25,6 +25,7 @@ export interface RunDecisionSummary {
   fallback: number
   discarded: number
   unconfirmed: number
+  unconfirmedAdvice?: number
   failures: number
   knownCostUsd: number
   knownCostRequests: number

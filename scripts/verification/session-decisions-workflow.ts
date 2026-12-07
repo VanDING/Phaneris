@@ -138,6 +138,7 @@ try {
     assert((await callbacks.decide({ ...request, meta: { payload: request.state, apiKey: 'SECRET_TOKEN' } })).ok)
     const value = await report(); const tool = value.items.find((item: any) => item.feature === 'decideTool')
     assert(tool?.application); assert.equal(tool.application.status, 'unknown'); assert(value.totals.unconfirmed > 0)
+    assert.equal(value.totals.unconfirmedAdvice, value.items.filter(item => item.application?.action === 'advice_delivered').length)
     assert(!JSON.stringify(value).includes(request.state)); assert(!JSON.stringify(value).includes('SECRET_TOKEN'))
   })
   await check('Large result is confirmed only when the host actually delivers the excerpt', async () => {

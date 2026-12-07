@@ -30,7 +30,7 @@ import { RunTrendChart, trendValueLabel } from './RunCharts'
 import { ContextEntry } from './RunContextEntry'
 import { contextItemChanges, type ContextContentMode, type ContextReadItem } from './RunContextChanges'
 import { RunContextList } from './RunContextList'
-import { RunRequestUsage } from './RunRequestUsage'
+import { RunAttributionNote, RunRequestUsage } from './RunRequestUsage'
 import css from './run-view.module.css'
 
 export interface RunContextViewProps {
@@ -259,7 +259,7 @@ export function RunContextView({ snapshot, focusedRequestSeq, focusCategory, onR
                       </span>
                     </summary>
                     {open && <div className={css.foldCategoryBody}>
-                      {group.category === 'unknown' ? <p className={css.foldCategoryNote}>{t('run.context.unattributedNote')}</p>
+                      {group.category === 'unknown' ? <p className={css.foldCategoryNote}><RunAttributionNote context={current} detailed /></p>
                         : items.length === 0 ? <p className={css.foldCategoryNote}>{t(mode === 'changes' ? 'run.context.noContentChanges' : 'run.context.groupWithoutItems')}</p>
                         : group.category === 'system' ? items.map(item => renderItem(item, false))
                           : <RunContextList items={items} limit={limit}

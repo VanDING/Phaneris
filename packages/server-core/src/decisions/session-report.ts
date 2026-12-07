@@ -126,7 +126,7 @@ export function buildSessionDecisionReport(input: {
     return !filtered || (!!payload.decisionPointId && selectedIds.has(payload.decisionPointId))
   })
   const summarize = (selection: SessionDecisionItem[], rows: RuntimeUsageRow[]): SessionDecisionTotals => {
-    const total = emptyTotals()
+    const total = { ...emptyTotals(), unconfirmedAdvice: 0 }
     for (const item of selection) {
       if (item.legacy) total.legacyCalls += item.attempts.length
       else total.points++
@@ -134,6 +134,7 @@ export function buildSessionDecisionReport(input: {
       if (!item.legacy) {
         const outcome = decisionOutcome(item)
         total[outcome]++
+        if (outcome === 'unconfirmed' && item.application?.action === 'advice_delivered') total.unconfirmedAdvice++
       }
       total.failures += item.attempts.filter(attempt => attempt.status === 'failed' || attempt.status === 'timeout').length
       total.cancelled += item.attempts.filter(attempt => attempt.status === 'cancelled').length

@@ -140,6 +140,7 @@ export function TrajectoryPanel({ sessionId }: { sessionId?: string }) {
       fallback: totals?.fallback ?? 0,
       discarded: totals?.discarded ?? 0,
       unconfirmed: totals?.unconfirmed ?? 0,
+      unconfirmedAdvice: totals?.unconfirmedAdvice,
       failures: totals?.failures ?? 0,
       knownCostUsd: totals?.knownCostUsd ?? 0,
       knownCostRequests: totals?.knownCostRequests ?? 0,

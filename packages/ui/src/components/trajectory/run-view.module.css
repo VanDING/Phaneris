@@ -822,6 +822,7 @@
 
 .overviewInfoGrid {
   display: grid;
+  align-items: start;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
   margin-top: 16px;
@@ -984,6 +985,12 @@
 .environmentGrid dd.mono {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: var(--run-font-meta);
+}
+
+.goalText { white-space: pre-wrap; }
+.goalText[data-expanded="true"] {
+  max-height: min(14lh, 35vh);
+  overflow-y: auto;
 }
 
 .activityLabel {
@@ -1457,19 +1464,21 @@
   font-variant-numeric: tabular-nums;
 }
 
-.decisionResultCost {
-  display: flex;
-  justify-content: space-between;
+.decisionAccounting {
+  display: grid;
+  grid-template-columns: 1fr auto;
   align-items: baseline;
-  gap: 10px;
-  margin-top: 12px;
+  gap: 4px 10px;
+  margin: 12px 0 0;
   padding-top: 11px;
   border-top: 1px solid var(--run-line);
   color: var(--run-muted);
   font-size: var(--run-font-meta);
 }
 
-.decisionResultCost strong {
+.decisionAccounting dd {
+  margin: 0;
+  text-align: end;
   color: var(--run-ink);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -1539,7 +1548,7 @@
 .decisionLedgerColumns,
 .decisionLedgerRow {
   display: grid;
-  grid-template-columns: minmax(190px, 1fr) 90px 88px 42px 85px 66px 13px;
+  grid-template-columns: minmax(190px, 1fr) 90px 88px 42px 104px 66px 13px;
   gap: 14px;
   align-items: center;
 }
@@ -1857,7 +1866,7 @@
   .decisionOverviewGrid { grid-template-columns: 1fr 1fr; gap: 12px; }
   .decisionResultLegend { grid-template-columns: 1fr 1fr; gap: 7px 14px; }
   .decisionLedgerColumns,
-  .decisionLedgerRow { grid-template-columns: minmax(170px, 1fr) 88px 40px 78px 12px; }
+  .decisionLedgerRow { grid-template-columns: minmax(150px, 1fr) 88px 36px 104px 66px 13px; }
   .decisionLedgerColumns > span:nth-child(2),
   .ledgerFeature { display: none; }
   .detailBody { grid-template-columns: 1fr; }
@@ -1936,7 +1945,7 @@
   .decisionLedgerColumns { display: none; }
   .decisionLedgerRow {
     position: relative;
-    grid-template-columns: 1fr 1fr auto;
+    grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1.25fr);
     gap: 8px 10px;
     padding: 13px 12px;
   }

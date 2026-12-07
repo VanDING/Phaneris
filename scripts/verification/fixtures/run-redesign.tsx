@@ -368,15 +368,30 @@ const report: SessionDecisionReport = {
   },
 }
 
-function queryReport(query: { feature?: string; status?: string } | undefined): SessionDecisionReport {
-  if (!query?.feature && !query?.status) return report
-  const items = decisionItems.filter(item => {
+const adviceItem: SessionDecisionItem = {
+  id: 'batch-advice', feature: 'decideTool', startedAt: at(3), updatedAt: at(4),
+  application: { action: 'advice_delivered', changed: false, status: 'unknown', reason: 'agent_adoption_not_observed' },
+  attempts: [{ id: 'batch-attempt', provider: 'custom', model: 'fixture', sent: true, status: 'succeeded',
+    inputTokens: 217, outputTokens: 12, costUnavailableReason: 'not_reported', record: {
+      t: new Date(at(4)).toISOString(), feature: 'decide_tool', provider: 'custom', model: 'fixture', ok: true, state: null,
+      meta: { batch: true, index: 1, total: 3 }, questions: { action: 'choice', urgency: 'score' },
+      answers: { action: { type: 'choice', choice: 'review', confidence: 0.72 }, urgency: { type: 'score', score: 0 } },
+    } }],
+  observations: [],
+}
+const adviceTotals = { ...summarize([adviceItem]), unconfirmedAdvice: 1 }
+const adviceReport: SessionDecisionReport = { ...report, sessionId: 'run-review', items: [adviceItem], totals: adviceTotals,
+  features: [{ feature: 'decideTool', totals: adviceTotals }], turnIds: [] }
+
+function queryReport(query: { feature?: string; status?: string } | undefined, scope = report): SessionDecisionReport {
+  if (!query?.feature && !query?.status) return scope
+  const items = scope.items.filter(item => {
     if (query.feature && item.feature !== query.feature) return false
     if (query.status === 'failed') return item.attempts.some(attempt => attempt.status === 'failed' || attempt.status === 'timeout')
     if (query.status) return !item.legacy && decisionOutcome(item) === query.status
     return true
   })
-  return { ...report, items, totals: summarize(items) }
+  return { ...scope, items, totals: summarize(items) }
 }
 
 /* ── long history ────────────────────────────────────────────────────────── */
@@ -445,6 +460,7 @@ Object.assign(window, {
         if (decisionResponse === 'error') throw new Error('fixture: filtered decisions unavailable')
       }
       if (id === sessionId) return queryReport(query as { feature?: string; status?: string })
+      if (id === adviceReport.sessionId) return queryReport(query as { feature?: string; status?: string }, adviceReport)
       return { ...report, sessionId: id, items: [], features: [], turnIds: [], totals: summarize([]) }
     },
     onSessionDecisionsChanged: () => () => {},

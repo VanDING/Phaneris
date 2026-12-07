@@ -4,6 +4,24 @@ import type { TrajectoryRequestContext } from './trajectory-context'
 import { cacheHitRate, formatExactTokens } from './run-model'
 import css from './run-view.module.css'
 
+export function RunAttributionNote({ context, detailed = false }: {
+  context: TrajectoryRequestContext | undefined
+  detailed?: boolean
+}) {
+  const { t } = useTranslation()
+  if (context?.inputTokens === undefined) return <>{t('run.context.providerInputMissing')}</>
+  const remainder = context.groups.find(group => group.category === 'unknown')?.attributedTokens
+  if (remainder == null) return <>{t('run.overview.occupancyNote')}</>
+  const balance = t('run.context.attributionBalance', {
+    input: formatExactTokens(context.inputTokens), attributed: formatExactTokens(context.inputTokens - remainder),
+    remainder: formatExactTokens(remainder),
+  })
+  if (!detailed) return <>{balance}</>
+  const reason = context.groups.some(group => group.attributedTokens === null) ? t('run.context.attributionConflict')
+    : context.captured ? t('run.context.unattributedNote') : t('run.context.attributionMissingSnapshot')
+  return <>{balance} {reason}</>
+}
+
 export function RunRequestUsage({ context }: { context: TrajectoryRequestContext | undefined }) {
   const { t } = useTranslation()
   const rate = cacheHitRate(context)

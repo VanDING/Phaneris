@@ -25,7 +25,8 @@ import { categoryRows, decisionOutcomeColor, formatClock, formatCost, formatDura
 import { deriveRequestContextEvents, deriveRequestContexts, contextTotal, type TrajectoryContextCategory } from './trajectory-context'
 import { deriveTrajectoryPerformance } from './trajectory-performance'
 import { RunPerformanceChart, RunTrendChart, trendValueLabel } from './RunCharts'
-import { RunRequestUsage } from './RunRequestUsage'
+import { RunAttributionNote, RunRequestUsage } from './RunRequestUsage'
+import { FoldableContent } from '../ui/FoldableContent'
 import css from './run-view.module.css'
 
 export interface RunOverviewProps {
@@ -39,7 +40,7 @@ export interface RunOverviewProps {
   onOpenTrajectory: (index?: number) => void
   onOpenContext: (requestSeq?: number, category?: string) => void
   onOpenDecisions: () => void
-  onOpenDecisionIssues: (status: 'failed' | 'fallback') => void
+  onOpenDecisionIssues: (status: 'failed' | 'fallback' | 'unconfirmed') => void
 }
 
 const MAX_TREND_BARS = 72
@@ -96,7 +97,7 @@ export function RunOverview({
     return slowest
   }, null)
   const latestUserGoal = [...snapshot.messages].reverse()
-    .find(message => message.role === 'user' && message.content.trim())?.content.replace(/\s+/g, ' ').trim()
+    .find(message => message.role === 'user' && message.content.trim())
   const toolNames = [...new Set(toolRecords.map(record => record.cell.sourceMessage?.toolDisplayName ?? record.cell.sourceMessage?.toolName).filter(Boolean))] as string[]
   const slowestToolLabel = slowestTool
     ? toolRecordLabel(slowestTool)
@@ -140,7 +141,8 @@ export function RunOverview({
   }
   const decisionPoints = decisionSummary?.points ?? 0
   const decisionTotal = DECISION_OUTCOMES.reduce((sum, outcome) => sum + decisionTotals[outcome], 0)
-  const fallbackDecision = decisionTotals.fallback + (decisionSummary?.failures ?? 0)
+  const decisionIssue = (decisionSummary?.failures ?? 0) > 0 ? 'failed'
+    : decisionTotals.fallback > 0 ? 'fallback' : decisionTotals.unconfirmed > 0 ? 'unconfirmed' : undefined
   const decisionCost = decisionSummary?.knownCostRequests ? formatCost(decisionSummary.knownCostUsd) : null
   const decisionReady = decisionSummary?.state === 'ready'
 
@@ -275,7 +277,7 @@ export function RunOverview({
                   </button>
                 ))}
               </div>
-              <p className={css.miniNote}>{estimatedInput ? `${t('run.context.providerInputMissing')} · ` : ''}{t('run.overview.occupancyNote')}</p>
+              <p className={css.miniNote}><RunAttributionNote context={latestContext} /></p>
             </div>
           </section>
         </div>
@@ -317,7 +319,7 @@ export function RunOverview({
                       : t('trajectory.decisions.historicalCalls')}</span>
                     <span className={css.muted}>{t('run.overview.decisionRequests', { count: decisionSummary?.requests ?? 0 })}</span>
                     <span style={{ flex: 1 }} />
-                    <span className={css.tabular}>{decisionCost ?? t('run.unknown')}</span>
+                    {decisionCost && <span className={css.tabular}>{decisionCost}</span>}
                   </div>
                   {decisionTotal > 0 && (
                     <>
@@ -343,17 +345,17 @@ export function RunOverview({
                         // Historical calls have no recorded application: neither a
                         // fallback nor "unchanged" may be inferred for them.
                         ? t('trajectory.decisions.historicalSummary', { count: decisionSummary?.legacyCalls ?? 0 })
-                        : fallbackDecision > 0
-                          ? (decisionSummary?.failures ?? 0) > 0
-                            ? t('run.overview.decisionFailures', { count: decisionSummary?.failures })
-                            : t('run.overview.decisionFallback', { count: decisionTotals.fallback })
-                          : t('run.overview.decisionStable')}
+                        : decisionIssue === 'failed' ? t('run.overview.decisionFailures', { count: decisionSummary?.failures })
+                        : decisionIssue === 'fallback' ? t('run.overview.decisionFallback', { count: decisionTotals.fallback })
+                        : decisionIssue === 'unconfirmed' ? t(decisionSummary?.unconfirmedAdvice === decisionTotals.unconfirmed
+                          ? 'run.decision.adviceUnconfirmed' : 'run.overview.decisionUnconfirmed', { count: decisionTotals.unconfirmed })
+                        : t('run.overview.decisionStable')}
                       <small>{(decisionSummary?.unknownCostRequests ?? 0) > 0
                         ? t('run.overview.decisionCostUnknown', { count: decisionSummary?.unknownCostRequests })
                         : t('run.overview.decisionCostIncluded')}</small>
                     </p>
-                    {fallbackDecision > 0 && (
-                      <button type="button" className={`${css.textButton} craft-control`} onClick={() => onOpenDecisionIssues((decisionSummary?.failures ?? 0) > 0 ? 'failed' : 'fallback')}>
+                    {decisionIssue && (
+                      <button type="button" className={`${css.textButton} craft-control`} onClick={() => onOpenDecisionIssues(decisionIssue)}>
                         {t('run.overview.decisionInspect')}<ArrowRight />
                       </button>
                     )}
@@ -384,7 +386,9 @@ export function RunOverview({
               <dl className={css.environmentGrid}>
                 <div>
                   <dt>{t('run.overview.goal')}</dt>
-                  <dd>{latestUserGoal ?? t('run.overview.notRecorded')}</dd>
+                  <dd>{latestUserGoal
+                    ? <FoldableContent key={latestUserGoal.id} previewLines={3} className={css.goalText}>{latestUserGoal.content}</FoldableContent>
+                    : t('run.overview.notRecorded')}</dd>
                 </div>
                 <div>
                   <dt>{t('run.overview.toolsUsed')}</dt>

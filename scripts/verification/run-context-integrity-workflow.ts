@@ -136,12 +136,25 @@ await verificationWorkflow('run-context-integrity', async run => {
     assert.equal(contextGroupTokens(last.groups.find(group => group.category === 'tool')!), 200)
     assert.equal(last.inputTokens, 1300)
     assert.equal(contextGroupTokens(last.groups.find(group => group.category === 'unknown')!), contextGroupTokens(contexts[0].groups.find(group => group.category === 'unknown')!))
+    const withNewPrompt = (prompt: string) => projection(roundtrip(evidence.map(message => message.id === 'a2' ? {
+      ...message, promptSnapshot: prompt, contextSnapshot: prepareRequestDiagnostics(model,
+        normalizeContext({ systemPrompt: prompt, tools: [tool], messages: [user, response, result] })).contextSnapshot,
+    } : message))).at(-1)!
+    const mixed = withNewPrompt('Additional instructions alongside a new tool result')
+    assert.equal(contextGroupTokens(mixed.groups.find(group => group.category === 'tool')!), 50 + Math.ceil('Tool result'.length / 4))
+    const overBudget = withNewPrompt('x'.repeat(6500))
+    for (const category of ['user', 'schemas']) {
+      assert.equal(contextGroupTokens(overBudget.groups.find(group => group.category === category)!), contextGroupTokens(contexts[0].groups.find(group => group.category === category)!))
+    }
+    assert.equal(overBudget.groups.find(group => group.category === 'system')?.attributedTokens, null)
+    assert.equal(overBudget.groups.reduce((sum, group) => sum + (contextGroupTokens(group) ?? 0), 0), 1300)
     const variants = [
       { id: 'metadata-only', snapshot: { ...evidence[3].contextSnapshot!, messages: evidence[3].contextSnapshot!.messages.map((entry, index) => index === 0 ? { ...entry, hash: 'different-diagnostic-metadata' } : entry) }, seq: 2, anchored: true },
       { id: 'missing-request', snapshot: evidence[3].contextSnapshot!, seq: 3, anchored: false },
       { id: 'model-changed', snapshot: { ...evidence[3].contextSnapshot!, model: 'another-model' }, seq: 2, anchored: false },
       { id: 'history-edited', snapshot: { ...evidence[3].contextSnapshot!, messages: evidence[3].contextSnapshot!.messages.map((entry, index) => index === 0 ? { ...entry, content: { ...entry.content!, hash: 'different-content' } } : entry) }, seq: 2, anchored: false },
       { id: 'reasoning-not-retained', snapshot: { ...evidence[3].contextSnapshot!, messages: evidence[3].contextSnapshot!.messages.map(entry => entry.role === 'assistant' ? { ...entry, content: { ...entry.content!, textChars: 0 } } : entry) }, seq: 2, anchored: false },
+      { id: 'call-id-changed', snapshot: { ...evidence[3].contextSnapshot!, messages: evidence[3].contextSnapshot!.messages.map(entry => entry.role === 'assistant' ? { ...entry, content: { ...entry.content!, toolCalls: entry.content!.toolCalls!.map(call => ({ ...call, id: 'other-call' })) } } : entry) }, seq: 2, anchored: false },
     ]
     for (const variant of variants) {
       const replay = projection(roundtrip(evidence.map(message => message.id === 'a2' ? { ...message, contextSnapshot: variant.snapshot, requestSeq: variant.seq } : message))).at(-1)!

@@ -372,7 +372,9 @@ await verificationWorkflow('run-redesign', async run => {
       assert.match(text, /Free 86\.7K/)
       assert.equal(await occupancy.locator('[data-context-segment]').count(), 8)
       assert.equal(await occupancy.locator('[data-category-legend]').count(), 8)
-      assert.match(text, /provider metering/)
+      const unassigned = Number(await occupancy.locator('[data-category-legend="unknown"]').getAttribute('data-context-tokens'))
+      assert.match(text, /The provider reported 41,300 input tokens/)
+      assert(text.includes(`${(41_300 - unassigned).toLocaleString('en-US')} are classified and ${unassigned.toLocaleString('en-US')} remain unattributed`))
       await shot(page, 'wide-overview-light')
       // A category in the occupancy legend opens Context with that fold revealed.
       await page.locator('[data-category-legend="tool"]').click()
@@ -451,7 +453,7 @@ await verificationWorkflow('run-redesign', async run => {
       assert.match(text, /Unconfirmed 2/)
       assert.match(text, /\$0\.001/)
       assert.match(text, /Failed or timed-out auxiliary requests: 2/)
-      assert.match(text, /requests without cost: 3/)
+      assert.match(text, /Auxiliary requests without a recorded charge \(3\)/)
       return text.replace(/\s+/g, ' ')
     })
 
@@ -476,7 +478,7 @@ await verificationWorkflow('run-redesign', async run => {
       assert.equal(await page.locator('[data-decision-results] button, [data-decision-features] button').count(), 0, 'statistic cards expose no actions')
       assert.equal(await page.locator('[data-decision-features] [data-feature]').count(), 6)
       const unknownFeature = await page.locator('[data-feature="guardedMode"]').innerText()
-      assert.match(unknownFeature, /Unknown/)
+      assert.match(unknownFeature, /No cost recorded \(2\)/)
       assert(!unknownFeature.includes('$0.0000'), 'missing metering is not a recorded zero cost')
       return text.replace(/\s+/g, ' ').slice(0, 200)
     })
@@ -569,6 +571,63 @@ await verificationWorkflow('run-redesign', async run => {
       assert.match(environment, /Cumulative tokens include repeated context/)
       await shot(page, 'wide-overview-selection')
       return { diagnostics: diagnostics.replace(/\s+/g, ' ').slice(0, 240) }
+    })
+
+    await check('Long goals expand within the diagnostic card and short goals need no toggle', async () => {
+      const card = page.locator('[data-run-diagnostics]')
+      assert.equal(await card.getByRole('button', { name: 'Expand message' }).count(), 0)
+      await page.evaluate(() => (window as unknown as ReviewWindow).runRedesignFixture.select('run-review'))
+      try {
+        const toggle = card.getByRole('button', { name: 'Expand message' })
+        await toggle.waitFor()
+        const id = await toggle.getAttribute('aria-controls')
+        assert(id)
+        const body = card.locator(`[id="${id}"]`)
+        assert.match(await body.textContent() ?? '', /END OF RETAINED CONTENT/)
+        const size = () => body.evaluate(node => ({ lines: node.clientHeight / parseFloat(getComputedStyle(node).lineHeight), total: node.scrollHeight, shown: node.clientHeight }))
+        const preview = await size()
+        assert(Math.abs(preview.lines - 3) < 0.1)
+        await toggle.focus()
+        await page.keyboard.press('Enter')
+        const collapse = card.getByRole('button', { name: 'Collapse message' })
+        assert.equal(await collapse.getAttribute('aria-expanded'), 'true')
+        await page.waitForFunction(({ id, height }) => document.getElementById(id)!.clientHeight > height,
+          { id, height: preview.shown })
+        const expanded = await size()
+        assert(expanded.shown > preview.shown && expanded.shown < expanded.total)
+        await body.evaluate(node => { node.scrollTop = node.scrollHeight })
+        assert(await body.evaluate(node => node.scrollTop + node.clientHeight >= node.scrollHeight - 1))
+        await collapse.click()
+        await page.waitForFunction(({ id, height }) => document.getElementById(id)!.clientHeight === height,
+          { id, height: preview.shown })
+        assert(Math.abs((await size()).lines - 3) < 0.1)
+      } finally {
+        await page.evaluate(() => (window as unknown as ReviewWindow).runRedesignFixture.select('run-main'))
+        await card.getByText('总结目前证据与下一步', { exact: false }).waitFor()
+      }
+    })
+
+    await check('Delivered advice exposes the recorded answers, adoption status and reason for missing cost', async () => {
+      await page.evaluate(() => (window as unknown as ReviewWindow).runRedesignFixture.select('run-review'))
+      try {
+        const impact = page.locator('[data-run-decision-impact]')
+        await impact.getByText(/Advice delivered without a record of adoption/).waitFor()
+        await impact.getByRole('button', { name: 'Inspect' }).click()
+        const row = page.locator('[data-decision-id="batch-advice"]')
+        await row.waitFor()
+        assert.equal(await page.getByLabel('Filter decisions by actual handling').inputValue(), 'unconfirmed')
+        const summary = await row.innerText()
+        assert.match(summary, /action → review · 72% confidence/)
+        assert.match(summary, /Batch item 2 of 3/)
+        assert.match(summary, /Adoption unrecorded/)
+        assert.match(summary, /Provider did not report a charge/)
+        assert.match(await page.locator('[data-decision-results]').innerText(), /Recorded input \/ output tokens\s+217 \/ 12/)
+        await row.getByRole('button').first().click()
+        assert.match(await row.locator('[role="region"]').innerText(), /urgency\s+0/)
+      } finally {
+        await page.evaluate(() => (window as unknown as ReviewWindow).runRedesignFixture.select('run-main'))
+        await tab(page, 'Overview')
+      }
     })
 
     await check('R19 tabs answer ArrowRight and keep selection with focus', async () => {
