@@ -28,6 +28,7 @@ export {
 // Chat components
 export { ShareSelectionContext, ShareSelectableMessage } from './components/chat/ShareSelection'
 export {
+  AutomationRunCard,
   SessionViewer,
   TurnCard,
   TurnCardActionsMenu,

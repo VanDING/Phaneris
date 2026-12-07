@@ -598,6 +598,7 @@ export function handleUserMessage(
         return {
           ...m,
           backendMessageId: message.id,
+          inputSource: message.inputSource ?? m.inputSource,
           inputReception: message.inputReception ?? m.inputReception,
           ...(status === 'processing' ? { timestamp: message.timestamp, delegationInput: message.delegationInput ?? m.delegationInput } : {}),
           isPending: false,

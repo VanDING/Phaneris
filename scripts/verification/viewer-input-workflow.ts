@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { join, resolve } from 'node:path'
 import { chromium, type Page } from 'playwright'
 import { verificationWorkflow } from './verification-artifacts'
+import en from '../../packages/shared/src/i18n/locales/en.json'
 
 // Before implementation: all three public entrances must decode identically,
 // retain legacy timestamps/extensions and empty sessions, reject bad message
@@ -20,6 +21,7 @@ await verificationWorkflow('viewer-input', async run => {
     'wrong-role': JSON.stringify({ ...good, messages: [{ id: 'user', type: 'unsupported', content: 'Invalid' }] }),
     'wrong-content': JSON.stringify({ ...good, messages: [{ id: 'user', type: 'user', content: { invalid: true } }] }),
     'bad-attachment': JSON.stringify({ ...good, messages: [{ id: 'user', type: 'user', content: 'Invalid', attachments: [null] }] }),
+    'bad-run-source': JSON.stringify({ ...good, messages: [{ ...good.messages[0], inputSource: { kind: 'automation', automationName: {} } }] }),
     'broken-json': '{"id":"sample","messages":[',
   }
   const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
@@ -53,7 +55,7 @@ await verificationWorkflow('viewer-input', async run => {
         const valid = name === 'legacy' || name === 'empty'
         const outcome = valid ? null : Promise.race([
           page.waitForEvent('pageerror', { timeout: 8000 }),
-          page.getByText(/Invalid session format|Failed to parse JSON file|Failed to load session/i).first().waitFor({ timeout: 8000 }),
+          (entry === 'http' ? page.getByText(en['errors.failedToLoadSession'], { exact: true }) : page.getByRole('alert')).waitFor({ timeout: 8000 }),
         ])
         await page.goto(base + (entry === 'http' ? `/s/${name}` : '/s/'))
         if (entry !== 'http') {
@@ -65,7 +67,7 @@ await verificationWorkflow('viewer-input', async run => {
         else {
           await outcome
           assert((await page.locator('#root').innerText()).trim().length > 0, 'Invalid input blanked the root')
-          if (entry === 'http') await page.getByRole('button', { name: 'Go back', exact: true }).click()
+          if (entry === 'http') await page.getByRole('button', { name: en['common.back'], exact: true }).click()
           if (entry === 'paste') await paste(page, datasets.legacy!)
           else await upload(page, datasets.legacy!, 'recovered.json')
           await page.getByText('A valid recoverable transcript', { exact: true }).first().waitFor({ timeout: 8000 })
@@ -77,14 +79,28 @@ await verificationWorkflow('viewer-input', async run => {
       await page.goto(base + '/s/')
       await page.locator('input[type=file]').waitFor({ state: 'attached' })
       for (const text of ['ordinary text', '{unrelated broken text', JSON.stringify({ unrelated: true }), 'null', '[]']) await paste(page, text)
-      assert.equal(await page.getByText(/Invalid session format|Failed to parse JSON file/).count(), 0)
+      assert.equal(await page.getByRole('alert').count(), 0)
       assert.equal(await page.locator('input[type=file]').count(), 1)
     })
     await scene('http-404-retains-recovery', async page => {
       await page.goto(base + '/s/not-found')
-      await page.getByRole('button', { name: 'Go back', exact: true }).click()
+      await page.getByRole('button', { name: en['common.back'], exact: true }).click()
       await upload(page, datasets.legacy!)
       await page.getByText('A valid recoverable transcript', { exact: true }).first().waitFor({ timeout: 8000 })
+    })
+    await scene('shared-automation-run-keeps-its-owned-instructions', async page => {
+      const prompt = 'First line\n  <literal text>\n' + 'Retained content '.repeat(150)
+      await page.goto(base + '/s/')
+      await upload(page, JSON.stringify({ ...good, messages: [{ ...good.messages[0], content: prompt,
+        inputSource: { kind: 'automation', automationId: 'c4ad01', automationName: 'Weekly review', trigger: 'scheduled', triggeredAt: 1 } }] }))
+      const card = page.getByRole('article', { name: 'Weekly review', exact: true })
+      const disclosure = card.getByRole('button', { name: en['automations.runCard.instruction'] })
+      await disclosure.waitFor()
+      assert.equal(await disclosure.getAttribute('aria-expanded'), 'false')
+      assert.equal(await card.locator('pre').count(), 0)
+      assert.equal(await card.getByRole('button', { name: en['automations.runCard.settings'] }).count(), 0)
+      await disclosure.click()
+      assert.equal(await card.locator('pre').textContent(), prompt)
     })
     run.json('scenarios.json', { checks, failures })
     assert.equal(failures.length, 0, JSON.stringify(failures, null, 2))

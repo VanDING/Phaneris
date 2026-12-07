@@ -366,7 +366,7 @@ export class AutomationSystem implements AutomationsConfigProvider {
     if (matcher.conditions?.length && !evaluateConditions(matcher.conditions, { payload, matcherTimezone: matcher.timezone })) throw new Error('Automation conditions are not satisfied');
     const selected = [matcher];
     const [prompts, scripts, webhooks] = await Promise.allSettled([
-      startPrompts(this.promptHandler.collectMatches(event, payload, selected)),
+      startPrompts(this.promptHandler.collectMatches(event, payload, selected, 'manual')),
       this.scriptHandler.executeMatches(event, payload, selected),
       this.webhookHandler.executeMatches(event, payload, selected),
     ]);
@@ -380,7 +380,7 @@ export class AutomationSystem implements AutomationsConfigProvider {
     ];
   }
 
-  private readonly performScheduled: ScheduledEffect = async (rule, due, position, effectId, reconcile) => {
+  private readonly performScheduled: ScheduledEffect = async (rule, due, position, effectId, reconcile, trigger = 'scheduled') => {
     const action = rule.actions[position]!;
     const at = new Date(due);
     const payload = { workspaceId: this.options.workspaceId, timestamp: due, trigger: 'schedule',
@@ -409,7 +409,7 @@ export class AutomationSystem implements AutomationsConfigProvider {
         return { type:action.type,success:result.success,error:result.success ? undefined : result.stderr.slice(0,500) };
       }
       case 'prompt': {
-        const rows = this.promptHandler!.collectMatches('SchedulerTick',payload,selected);
+        const rows = this.promptHandler!.collectMatches('SchedulerTick',payload,selected,trigger);
         if (!this.options.startScheduledPrompts) return {type:action.type,outcome:'not_dispatched',error:'Prompt host is unavailable'};
         return (await this.options.startScheduledPrompts(rows))[0] ?? {type:action.type,outcome:'unknown'};
       }

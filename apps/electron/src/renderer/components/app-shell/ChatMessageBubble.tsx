@@ -6,8 +6,12 @@
  */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useAtomValue } from 'jotai'
+import type { AutomationInputSource } from '@phaneris/core/types'
 import type { Message } from '../../../shared/types'
-import { UserMessageBubble } from '@phaneris/ui'
+import { AutomationRunCard, UserMessageBubble } from '@phaneris/ui'
+import { automationsAtom } from '@/atoms/automations'
+import { navigate, routes } from '@/lib/navigate'
 import { AlertTriangle, CheckCircle2, CircleAlert, ExternalLink, Info } from '@phaneris/ui/icons'
 import { cn } from '@/lib/utils'
 import { ThinkingIndicator } from '@phaneris/ui'
@@ -35,6 +39,20 @@ interface MessageBubbleProps {
   onRetry?: () => void
 }
 
+function WorkspaceAutomationCard({ message, source }: { message: Message; source: AutomationInputSource }) {
+  const rules = useAtomValue(automationsAtom)
+  // The list may also contain position-based IDs for old, unpersisted rules.
+  const ruleId = source.automationId
+  const matches = ruleId ? rules.filter(candidate => candidate.ruleId === ruleId) : []
+  return (
+    <AutomationRunCard
+      message={message}
+      source={source}
+      onOpenSettings={matches.length === 1 ? () => navigate(routes.view.automations({ automationId: ruleId })) : null}
+    />
+  )
+}
+
 export function MessageBubble({
   message,
   onOpenFile,
@@ -48,23 +66,26 @@ export function MessageBubble({
 }: MessageBubbleProps) {
   const { t } = useTranslation()
 
-  // === USER MESSAGE: Right-aligned bubble with attachments above ===
   if (message.role === 'user') {
     return (
       <>
-      <UserMessageBubble
-        messageId={message.id}
-        content={message.content}
-        attachments={message.attachments}
-        badges={message.badges}
-        isQueued={message.isQueued}
-        inputReception={message.inputReception}
-        onUrlClick={onOpenUrl}
-        onFileClick={onOpenFile}
-        compactMode={compactMode}
-        foldLongText={foldUserMessage}
-      />
-      {onRetry && <div className="flex justify-end"><button type="button" className="craft-control text-meta" onClick={onRetry}>{t('common.retry')}</button></div>}
+        {message.inputSource?.kind === 'automation' ? (
+          <WorkspaceAutomationCard message={message} source={message.inputSource} />
+        ) : (
+          <UserMessageBubble
+            messageId={message.id}
+            content={message.content}
+            attachments={message.attachments}
+            badges={message.badges}
+            isQueued={message.isQueued}
+            inputReception={message.inputReception}
+            onUrlClick={onOpenUrl}
+            onFileClick={onOpenFile}
+            compactMode={compactMode}
+            foldLongText={foldUserMessage}
+          />
+        )}
+        {onRetry && <div className="flex justify-end"><button type="button" className="craft-control text-meta" onClick={onRetry}>{t('common.retry')}</button></div>}
       </>
     )
   }
@@ -209,6 +230,10 @@ export const MemoizedMessageBubble = React.memo(MessageBubble, (prev, next) => {
     prev.message.id === next.message.id &&
     prev.message.content === next.message.content &&
     prev.message.role === next.message.role &&
+    prev.message.inputSource === next.message.inputSource &&
+    prev.message.timestamp === next.message.timestamp &&
+    prev.message.inputReception === next.message.inputReception &&
+    prev.message.isQueued === next.message.isQueued &&
     prev.foldUserMessage === next.foldUserMessage &&
     prev.sessionId === next.sessionId &&
     prev.compactMode === next.compactMode

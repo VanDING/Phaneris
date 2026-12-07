@@ -4,6 +4,7 @@
  * All types, interfaces, and type exports for the automations system.
  */
 
+import type { AutomationRunTrigger } from '@phaneris/core/types';
 import type { PermissionMode } from '../agent/mode-types.ts';
 import type { ThinkingLevel } from '../agent/thinking-levels.ts';
 
@@ -157,7 +158,7 @@ export interface OccurrenceActionReceipt {
   statusCode?: number;
 }
 export type AutomationDelivery = (workspaceId: string, action: MessageAction, effectId: string, reconcile: boolean, attachment?: Buffer) => Promise<OccurrenceActionReceipt>;
-export type ScheduledEffect = (rule: AutomationMatcher, due: number, index: number, effectId: string, reconcile: boolean) => Promise<OccurrenceActionReceipt>;
+export type ScheduledEffect = (rule: AutomationMatcher, due: number, index: number, effectId: string, reconcile: boolean, trigger?: 'scheduled' | 'manual') => Promise<OccurrenceActionReceipt>;
 export interface ScheduleOccurrences {
   synchronize(rules: AutomationMatcher[], now: number): void;
   tick(rules: AutomationMatcher[], now: number, execute: ScheduledEffect): Promise<void>;
@@ -342,6 +343,7 @@ export type ActionExecutionResult = PromptActionResult | WebhookActionResult | S
 
 /** A pending prompt with its metadata */
 export interface PendingPrompt {
+  trigger?: AutomationRunTrigger;
   /** Origin event for deterministic automation loop guards, independent of decisions. */
   event?: string;
   eventPayload?: Record<string, unknown>;
@@ -351,6 +353,8 @@ export interface PendingPrompt {
   matcherId?: string;
   /** Human-readable automation name (from matcher.name or derived fallback) */
   automationName?: string;
+  /** Derived list titles may contain the prompt itself. */
+  nameIsDerived?: boolean;
   /** The expanded prompt text */
   prompt: string;
   /**

@@ -280,6 +280,17 @@ export interface StoredAttachment {
   resizedBase64?: string;        // Base64 of resized image (only when wasResized=true, for Claude API)
 }
 
+export type AutomationRunTrigger = 'scheduled' | 'event' | 'manual' | 'test';
+
+export interface AutomationInputSource {
+  kind: 'automation';
+  automationId?: string;
+  automationName?: string;
+  /** Absent on runs recorded before the launch path was captured. */
+  trigger?: AutomationRunTrigger;
+  triggeredAt?: number;
+}
+
 /**
  * Runtime message type (includes transient fields like isStreaming)
  */
@@ -330,7 +341,7 @@ export interface Message {
   skillSlugs?: string[];
   /** Host-attributed actor; provider role=user alone does not grant user authority. */
   inputSource?: { kind: 'direct_user'; channel: 'rpc' | 'messaging' | 'host' | 'legacy' }
-    | { kind: 'automation'; automationId?: string; automationName?: string }
+    | AutomationInputSource
     | { kind: 'task'; taskRunId?: string }
     | { kind: 'session_message' } | { kind: 'delegation'; delegationId: string; assistantSessionId: string; originMessageId: string }
     | { kind: 'imported_history'; importId: string; importedAt: number }

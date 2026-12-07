@@ -557,7 +557,7 @@ describe('PromptHandler', () => {
 
       expect(onPromptsReady).toHaveBeenCalledTimes(1);
       const prompts: PendingPrompt[] = onPromptsReady.mock.calls[0]![0];
-      expect(prompts[0]!.automationName).toBe('Daily Triage');
+      expect(prompts[0]).toMatchObject({ automationName: 'Daily Triage', nameIsDerived: false, trigger: 'event' });
 
       handler.dispose();
     });
@@ -605,7 +605,7 @@ describe('PromptHandler', () => {
 
       expect(onPromptsReady).toHaveBeenCalledTimes(1);
       const prompts: PendingPrompt[] = onPromptsReady.mock.calls[0]![0];
-      expect(prompts[0]!.automationName).toBe('Review the code');
+      expect(prompts[0]).toMatchObject({ automationName: 'Review the code', nameIsDerived: true });
 
       handler.dispose();
     });

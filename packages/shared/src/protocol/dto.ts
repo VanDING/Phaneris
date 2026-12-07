@@ -21,7 +21,7 @@ import type {
 } from '@phaneris/core/types'
 import type { PermissionMode } from '../agent/mode-types'
 import type { ThinkingLevel } from '../agent/thinking-levels'
-import type { SessionPlanningFields } from '../sessions/types'
+import type { SessionConfig, SessionPlanningFields } from '../sessions/types'
 import type { CustomEndpointConfig, LlmProviderType } from '../config/llm-connections'
 import type {
   AuthRequest as SharedAuthRequest,
@@ -53,6 +53,7 @@ export type ResidentAssistantMetadata = Omit<Session, 'messages'>
 
 export interface Session extends SessionPlanningFields {
   id: string
+  triggeredBy?: SessionConfig['triggeredBy']
   workerPermissionMode?: PermissionMode
   sessionKind?: 'resident_assistant'
   residentDelegationId?: string

@@ -13,6 +13,7 @@ import type { HandlerDeps } from '../handler-deps'
 import type { ISessionManager } from '../session-manager-interface'
 import { setTransferableHandler } from './transfer'
 import { SessionReadStore } from './session-read-store'
+import { projectLegacyAutomationRun } from '../../sessions/legacy-automation-run'
 import type { SessionHistoryCursor, SessionReadCursor } from '@phaneris/shared/protocol'
 import { cancelSessionSearchesForClient } from '../../services/search'
 
@@ -249,7 +250,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.sessions.GET_MESSAGES, async (ctx, sessionId: string) => {
     assertSessionWorkspaceOwnership(sessionManager, ctx, sessionId)
     const end = perf.start('rpc.getSessionMessages')
-    const session = await sessionManager.getSession(sessionId)
+    const session = await projectLegacyAutomationRun(await sessionManager.getSession(sessionId))
     end()
     return session
   })
@@ -257,12 +258,12 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.sessions.READ_MESSAGES, async (ctx, sessionId: string, cursor?: SessionReadCursor) => {
     assertSessionWorkspaceOwnership(sessionManager, ctx, sessionId)
     if (cursor) return sessionReads.read(ctx, sessionId, cursor.readId, cursor.offset)
-    const session = await sessionManager.getSession(sessionId)
+    const session = await projectLegacyAutomationRun(await sessionManager.getSession(sessionId))
     return session ? sessionReads.start(ctx, session) : null
   })
   server.handle(RPC_CHANNELS.sessions.READ_HISTORY, async (ctx, sessionId: string, before?: SessionHistoryCursor) => {
     assertSessionWorkspaceOwnership(sessionManager, ctx, sessionId)
-    const page = await sessionManager.getSessionHistoryPage?.(sessionId, before ?? undefined)
+    const page = await projectLegacyAutomationRun(await sessionManager.getSessionHistoryPage?.(sessionId, before ?? undefined))
     return page ? sessionReads.start(ctx, page) : null
   })
   server.handle(RPC_CHANNELS.sessions.CLOSE_MESSAGES_READ, async (ctx, sessionId: string, readId: string) => {

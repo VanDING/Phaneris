@@ -71,6 +71,29 @@ test.each([true,false])('restart after receipt loss; exact lookup available=%s',
   expect(ledger.inspect(rule.id!)[0]?.actions[1]?.state).toBe('done')
 })
 
+test('scheduled and manual launches retain their original trigger across a clock retry', async () => {
+  const promptRule: AutomationMatcher = { ...rule, actions: [{ type: 'prompt', prompt: 'Check' }],
+    missedRuns: { mode: 'ask', windowMinutes: 10 } }
+  const seen: Array<string | undefined> = []
+  let ready = true
+  const effect: ScheduledEffect = async (_rule, _due, _index, _id, _reconcile, trigger) => {
+    seen.push(trigger)
+    return ready ? { type: 'prompt', success: true } : { type: 'prompt', outcome: 'not_dispatched' }
+  }
+  ledger.synchronize([promptRule], due - minute)
+  await ledger.tick([promptRule], due, effect)
+  const nextDue = due + 24 * 60 * minute
+  await ledger.tick([promptRule], nextDue + minute, effect)
+  ready = false
+  await ledger.run(promptRule, nextDue, effect, nextDue + minute)
+  ledger.close()
+  ledger = new AutomationOccurrences(root, 'workspace')
+  ready = true
+  await ledger.tick([promptRule], nextDue + 2 * minute, effect)
+  await ledger.runAdditional(promptRule, 'extra', effect, nextDue + 3 * minute)
+  expect(seen).toEqual(['scheduled', 'manual', 'manual', 'manual'])
+})
+
 test('ask, skip, configuration revision, pause and initial adoption respect effective intervals',async () => {
   let count=0
   const effect: ScheduledEffect = async () => { count++; return {type:'message',success:true} }

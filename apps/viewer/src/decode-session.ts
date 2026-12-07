@@ -30,6 +30,8 @@ const message = z.object({
   id: text.min(1), type: z.enum(['user', 'assistant', 'tool', 'error', 'status', 'info', 'warning', 'plan', 'auth-request']), content: text,
   // Missing timestamps retain storedToMessage's existing legacy fallback.
   timestamp: number.optional(), toolName: text.optional(), toolUseId: text.optional(),
+  inputSource: z.object({ kind: text, automationName: text.optional(), automationId: text.optional(),
+    trigger: z.enum(['scheduled', 'event', 'manual', 'test']).optional(), triggeredAt: number.optional() }).passthrough().optional(),
   toolInput: z.record(text, z.unknown()).optional(), toolResult: text.optional(),
   toolStatus: z.enum(['pending', 'executing', 'completed', 'error', 'backgrounded', 'unknown']).optional(),
   toolDuration: number.optional(), toolIntent: text.optional(), toolDisplayName: text.optional(),

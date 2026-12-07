@@ -205,6 +205,8 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
           model: action.model,
           thinkingLevel: action.thinkingLevel,
           automationName: payload.automationName,
+          automationId: payload.automationId,
+          trigger: 'test',
           telegramTopic: payload.telegramTopic,
           // Test = "did it launch + start producing output", not "did the whole
           // turn finish". Return once the session is created so a long run doesn't

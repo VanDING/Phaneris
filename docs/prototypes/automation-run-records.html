@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>自动化运行记录 · Phaneris</title>
+  <script>
+    (() => {
+      let saved;
+      try { saved = localStorage.getItem("phaneris-run-demo-theme"); } catch { /* Optional for file previews. */ }
+      document.documentElement.dataset.theme = saved === "dark" || saved === "light" ? saved
+        : window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --page: #f3f4f7; --paper: #fff; --well: #f7f8fb; --soft: #f1f2f6;
+      --ink: #222630; --muted: #5f6877; --edge: #dce0e8; --rule: #e8eaf0;
+      --accent: #70499d; --tint: #f1eaf8; --bubble: #f1f1f3; --line: #a8a0b2;
+      --ui: "Inter Variable", Inter, "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+      font-family: var(--ui); font-size: 14px; font-synthesis: none;
+      color: var(--ink); background: var(--page); scrollbar-color: var(--line) var(--page);
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --page: #151619; --paper: #101113; --well: #191a1e; --soft: #222329;
+      --ink: #f5f5f7; --muted: #acafba; --edge: #36373e; --rule: #2a2b30;
+      --accent: #c7a6ec; --tint: #302639; --bubble: #25262a; --line: #807788;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 280px; line-height: 1.5; }
+    h1, h2, h3, h4, p, dl, dd, figure, ul { margin: 0; }
+    button, select { font: inherit; color: inherit; }
+    button, a, select { -webkit-tap-highlight-color: transparent; }
+    button { border: 0; border-radius: 0; background: transparent; padding: 0; cursor: pointer; }
+    a { color: inherit; text-decoration: none; }
+    button:focus-visible, a:focus-visible, select:focus-visible, [tabindex="-1"]:focus-visible {
+      outline: 2px solid var(--accent); outline-offset: 3px;
+    }
+    ::selection { background: var(--tint); color: var(--ink); }
+    [hidden] { display: none !important; }
+    svg.i { width: 18px; height: 18px; display: inline-block; flex: none; vertical-align: middle; }
+    .sprite { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .top { border-bottom: 1px solid var(--edge); background: var(--paper); }
+    .top-inner, main { width: min(1320px, calc(100% - clamp(32px, 8vw, 144px))); margin-inline: auto; }
+    .top-inner { display: flex; align-items: center; justify-content: space-between; min-height: 56px; }
+    .brand, .brand-group, .theme, .mode, .pane-title, .scenario, .switcher, .toolbar, .c-identity,
+    .choice-label, .text-action, .row-actions, .metadata, .author, .back, .comparison-title { display: flex; align-items: center; }
+    .brand { gap: 8px; font-size: 17px; font-weight: 650; letter-spacing: -.035em; }
+    .brand svg { width: 25px; height: 25px; }
+    .brand-group { gap: 14px; }
+    .brand-context { border-left: 1px solid var(--edge); padding-left: 14px; color: var(--muted); font-size: 12px; }
+    .theme { gap: 7px; min-height: 34px; padding: 0 9px; color: var(--muted); border-radius: 6px; font-size: 12px; }
+    .theme .i { width: 16px; height: 16px; }
+    main { padding: clamp(26px, 4vh, 46px) 0 36px; }
+    .page-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; margin-bottom: 23px; }
+    h1 { font-size: clamp(23px, 2.4vw, 32px); line-height: 1.3; font-weight: 650; letter-spacing: -.034em; }
+    .switcher { background: var(--soft); border: 1px solid var(--edge); border-radius: 8px; padding: 3px; gap: 2px; }
+    .mode { min-height: 31px; gap: 6px; padding: 0 12px; border-radius: 4px; color: var(--muted); font-size: 12px; }
+    .mode .i { width: 15px; height: 15px; }
+    .mode[aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 3px #191b281c; font-weight: 600; }
+    .workbench { display: grid; grid-template-columns: clamp(212px, 20vw, 265px) minmax(0, 1fr); overflow: clip;
+      border: 1px solid var(--edge); border-radius: 12px; background: var(--paper); min-height: min(632px, 76vh); }
+    .workbench.wide { grid-template-columns: minmax(0, 1fr); }
+    .rail { background: var(--well); border-right: 1px solid var(--edge); padding: 22px 12px; }
+    .rail h2 { font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 10px; margin: 0 0 16px; }
+    .choices { display: grid; gap: 5px; }
+    .choice { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+      padding: 12px 10px; text-align: left; border-radius: 6px; width: 100%; color: var(--muted); }
+    .choice[aria-pressed="true"] { background: var(--tint); color: var(--accent); }
+    .choice-label { font-size: 14px; font-weight: 620; color: var(--ink); }
+    .choice[aria-pressed="true"] .choice-label { color: var(--accent); }
+    .choice-note { display: block; font-size: 12px; line-height: 1.55; margin-top: 2px; color: var(--muted); }
+    .choice-key, .compare-key { font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .glyph { color: inherit; width: 36px; height: 30px; }
+    .stage { min-width: 0; }
+    .toolbar { min-height: 57px; padding: 8px clamp(16px, 2.6vw, 34px); justify-content: space-between; gap: 15px; border-bottom: 1px solid var(--rule); }
+    .pane-title { gap: 9px; font-size: 13px; font-weight: 600; }
+    .pane-title .i { color: var(--muted); }
+    .scenario { position: relative; font-size: 12px; gap: 8px; color: var(--muted); }
+    .scenario select { appearance: none; border: 1px solid var(--edge); background: var(--paper); border-radius: 6px;
+      padding: 5px 27px 5px 9px; cursor: pointer; color: var(--ink); min-height: 30px; }
+    .scenario .i { width: 14px; height: 14px; pointer-events: none; position: absolute; right: 7px; }
+    .transcript { width: min(100% - clamp(32px, 7vw, 112px), 746px); margin: 0 auto; padding: clamp(27px, 4.5vh, 48px) 0 42px; }
+    .record-wrap { container: run / inline-size; }
+    .record { min-width: 0; font-size: 14px; cursor: pointer; }
+    .record-title { font-size: 16px; font-weight: 640; line-height: 1.45; letter-spacing: -.015em; overflow-wrap: anywhere; }
+    .record time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .record-head { cursor: pointer; }
+    .metadata { flex-wrap: wrap; gap: 5px 11px; font-size: 12px; line-height: 1.55; color: var(--muted); }
+    .record .i { width: 16px; height: 16px; }
+    .row-actions { flex-wrap: wrap; gap: 4px 12px; }
+    .text-action, .back { width: fit-content; gap: 5px; min-height: 30px; padding: 2px 4px; border-radius: 4px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .text-action .i { width: 14px; height: 14px; }
+    .text-action[aria-expanded="true"] { color: var(--accent); }
+    .text-action[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+    .chevron { transition: transform 120ms ease-out; }
+    .record-prompt { border-radius: 6px; padding: 13px 16px; margin-top: 10px; color: var(--ink); background: var(--well); cursor: text; }
+    .prompt-label { color: var(--muted); margin-bottom: 6px; font-size: 12px; font-weight: 600; }
+    .prompt-text { margin: 0; font: 14px/1.75 var(--ui); white-space: pre-wrap; overflow-wrap: anywhere; }
+    /* A — a baseline shared with the existing activity rows. */
+    .run-a .record-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; min-height: 46px; border-bottom: 1px solid var(--rule); }
+    .run-a .lead-icon { color: var(--accent); }
+    .run-a .record-title { font-size: 14px; }
+    .run-a .metadata { gap: 8px; }
+    .run-a .row-actions { gap: 3px; margin-left: auto; }
+    .run-a .text-action { font-size: 12px; }
+    /* B — the timestamp occupies its own axis; the node anchors the entry. */
+    .run-b { display: grid; grid-template-columns: 63px 20px minmax(0, 1fr); column-gap: 10px; }
+    .run-b .moment { padding-top: 1px; text-align: right; color: var(--muted); }
+    .run-b .moment strong { display: block; color: var(--ink); font-size: 21px; font-weight: 570; line-height: 1.25; letter-spacing: -.04em; }
+    .run-b .moment small { font-size: 11px; }
+    .axis { display: flex; justify-content: center; position: relative; align-self: stretch; }
+    .axis::before { content: ""; position: absolute; inset: 13px auto 0; width: 1px; background: var(--edge); }
+    .axis::after { content: ""; width: 7px; height: 7px; border: 2px solid var(--accent); border-radius: 50%; background: var(--paper); position: relative; margin-top: 7px; }
+    .run-b .metadata { margin: 3px 0 6px; }
+    .run-b .row-actions { margin-left: -4px; }
+    /* C — an independent task card, with the controls in its footer. */
+    .run-c { border: 1px solid var(--edge); border-radius: 8px; overflow: clip; }
+    .c-identity { gap: 12px; padding: 16px 18px 14px; }
+    .c-icon { display: grid; place-items: center; width: 37px; height: 37px; border-radius: 8px; background: var(--tint); color: var(--accent); flex: none; }
+    .c-icon .i { width: 21px; height: 21px; }
+    .run-c .metadata { margin-top: 3px; }
+    .run-c .row-actions { justify-content: space-between; background: var(--well); border-top: 1px solid var(--rule); padding: 3px 14px; }
+    .run-c .record-prompt { background: var(--paper); padding: 12px 18px 16px; margin: 0; border-radius: 0; border-top: 1px solid var(--rule); }
+    /* D — the values align under field labels like a single-row register. */
+    .run-d .field-sheet { border-block: 1px solid var(--edge); display: grid; grid-template-columns: 1.25fr .9fr 1.05fr; padding: 12px 0; }
+    .field-sheet > div { padding: 0 12px; min-width: 0; }
+    .field-sheet > div:first-child { padding-left: 0; }
+    .field-sheet > div + div { border-left: 1px solid var(--rule); }
+    .field-sheet dt { margin-bottom: 5px; font-size: 11px; color: var(--muted); }
+    .field-sheet dd { font-size: 14px; font-weight: 560; overflow-wrap: anywhere; }
+    .run-d .row-actions { margin-top: 5px; justify-content: flex-end; }
+    /* E — a document title and a byline introduce the session. */
+    .run-e .record-title { font-size: clamp(23px, 4cqi, 30px); font-weight: 650; letter-spacing: -.033em; }
+    .run-e .byline { margin-top: 6px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; }
+    .run-e .metadata { color: var(--muted); }
+    .run-e .row-actions { padding-left: 10px; border-left: 1px solid var(--edge); gap: 7px; }
+    .run-e .record-head { border-bottom: 1px solid var(--edge); padding-bottom: 13px; }
+    .agent-turn { margin-top: clamp(30px, 4.6vh, 49px); max-width: 67ch; }
+    .author { gap: 8px; font-size: 12px; font-weight: 600; }
+    .author .i { width: 18px; height: 18px; }
+    .author time { font-size: 11px; font-weight: 450; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .agent-turn h3 { font-size: 17px; font-weight: 640; margin: 13px 0 8px; letter-spacing: -.02em; }
+    .agent-turn p, .agent-turn ul { font-size: 14px; line-height: 1.8; }
+    .agent-turn ul { padding-left: 1.45em; margin-top: 8px; }
+    .agent-turn li + li { margin-top: 2px; }
+    .agent-turn li::marker { color: var(--line); }
+    .user-turn { display: flex; justify-content: flex-end; margin-top: 27px; }
+    .user-turn p { background: var(--bubble); border-radius: 12px 12px 4px 12px; padding: 10px 15px; max-width: 85%; font-size: 14px; }
+    .gallery { width: min(100% - 48px, 994px); margin-inline: auto; }
+    .comparison { display: grid; grid-template-columns: minmax(128px, 180px) minmax(0, 746px);
+      gap: clamp(20px, 3vw, 44px); align-items: center; padding: 16px 0; }
+    .comparison + .comparison { border-top: 1px solid var(--rule); }
+    .comparison-title { gap: 8px; }
+    .comparison-title h3 { font-size: 14px; font-weight: 620; }
+    .compare-key { color: var(--accent); background: var(--tint); min-width: 20px; text-align: center; padding: 1px 5px; border-radius: 4px; }
+    .inspect { font-weight: 450; margin: 3px 0 0 24px; }
+    .settings { width: min(100% - 44px, 642px); margin: 28px auto 44px; }
+    .settings h2 { font-size: 23px; margin: 16px 0 22px; letter-spacing: -.03em; }
+    .settings dl { display: grid; grid-template-columns: minmax(84px, auto) minmax(0, 1fr); }
+    .settings dt, .settings dd { padding: 10px 0; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+    .settings dt { color: var(--muted); font-size: 12px; padding-right: 20px; align-self: stretch; }
+    .settings dd { font-size: 14px; }
+    .settings h3 { font-size: 14px; font-weight: 600; margin: 22px 0 9px; }
+    .settings .prompt-text { background: var(--well); padding: 14px 16px; border-radius: 6px; }
+    @media (hover: hover) {
+      .text-action:hover, .back:hover, .theme:hover, .choice:not([aria-pressed="true"]):hover, .mode:not([aria-pressed="true"]):hover { background: var(--soft); color: var(--ink); }
+      .record-head:hover .toggle { color: var(--accent); }
+    }
+    @container run (max-width: 560px) {
+      .run-a .row-actions { margin-left: 0; }
+    }
+    @container run (max-width: 395px) {
+      .run-a .record-head { padding-bottom: 5px; }
+      .run-a .row-actions { width: 100%; padding-left: 18px; }
+      .run-b { grid-template-columns: 48px 14px minmax(0, 1fr); column-gap: 6px; }
+      .field-sheet > div { padding-inline: 7px; }
+      .run-d time { white-space: normal; }
+      .run-e .row-actions { padding-left: 0; border-left: 0; }
+    }
+    @media (max-width: 790px) {
+      .workbench { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+      .rail { border: 0; border-bottom: 1px solid var(--edge); padding: 12px; }
+      .rail h2 { position: absolute; overflow: hidden; clip-path: inset(50%); width: 1px; height: 1px; }
+      .choices { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
+      .choice { display: flex; justify-content: center; gap: 5px; padding: 8px 3px; }
+      .choice-label { font-size: 12px; }
+      .choice-key { order: -1; }
+      .choice-note, .choice .glyph { display: none; }
+      .gallery { width: calc(100% - 36px); }
+      .comparison { grid-template-columns: 120px minmax(0, 1fr); gap: 16px; }
+      .transcript { width: min(100% - 40px, 660px); }
+    }
+    @media (max-width: 520px) {
+      .top-inner, main { width: calc(100% - 24px); }
+      .top-inner { min-height: 47px; }
+      main { padding-block: 20px; }
+      .page-head { gap: 10px; margin-bottom: 14px; }
+      h1 { font-size: 22px; }
+      .mode { padding-inline: 7px; font-size: 11px; }
+      .mode .i { display: none; }
+      .rail { padding: 5px; }
+      .choice { flex-direction: column; gap: 1px; padding: 5px 0; }
+      .choice-key { font-size: 10px; }
+      .toolbar { padding: 7px 12px; min-height: 49px; gap: 6px; }
+      .scenario { gap: 4px; }
+      .scenario label { font-size: 11px; }
+      .transcript { width: calc(100% - 26px); padding: 23px 0 28px; }
+      .c-identity { padding: 12px; }
+      .user-turn p { max-width: 92%; }
+      .gallery { width: calc(100% - 26px); }
+      .comparison { display: block; padding: 14px 0 18px; }
+      .compare-caption { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+      .inspect { margin: 0; }
+    }
+    @media (pointer: coarse) {
+      .text-action, .theme, .back, .choice, .mode, .scenario select { min-height: 44px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <!-- Product icons from the repository. Licenses:
+MIT License
+
+Copyright (c) 2026 Kryston Schwarze
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+The MIT License (MIT)
+Copyright (c) 2025 Material Extensions
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+  -->
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<symbol id="icon-AppWindow" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M3 8h18"/>
+    <path d="M3 8a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z"/>
+  </g></symbol>
+<symbol id="icon-ArrowLeft" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m10 7l-5 5l5 5m-5-5h14"/></symbol>
+<symbol id="icon-ArrowRight" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m14 17l5-5l-5-5m5 5H5"/></symbol>
+<symbol id="icon-ChevronDown" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m8 10l4 4l4-4"/></symbol>
+<symbol id="icon-ChevronRight" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m10 16l4-4l-4-4"/></symbol>
+<symbol id="icon-Clock" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M12 7v5h5"/>
+    <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0-18 0"/>
+  </g></symbol>
+<symbol id="icon-ListTodo" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M3 6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm0 11l2 2l4-4"/>
+    <path d="M13 7h8m-8 10h8"/>
+  </g></symbol>
+<symbol id="icon-MessageSquare" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M12 17H9c-1.28 0-2.36.36-3 1l-1 1c-.738.738-2-.524-2-2V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4z"/></symbol>
+<symbol id="icon-Moon" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 1 1-9-9a6.403 6.403 0 1 0 9 9"/></symbol>
+<symbol id="icon-PanelRight" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M15 4v16"/>
+    <path d="M4 8a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4Z"/>
+  </g></symbol>
+<symbol id="icon-Sun" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M19 12h2m-4.05 4.95l1.414 1.414M12 19v2m-4.95-4.05l-1.414 1.414M5 12H3m4.05-4.95L5.636 5.636M12 5V3m4.95 4.05l1.414-1.414"/>
+    <path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0-6 0"/>
+  </g></symbol>
+<symbol id="icon-brand" viewBox="77.5 90 785 785">
+<defs>
+  <linearGradient id="gTopL" x1="0" y1="1" x2="1" y2="0">
+    <stop offset="0%" stop-color="#2A0E92"/>
+    <stop offset="55%" stop-color="#5420F3"/>
+    <stop offset="100%" stop-color="#8F63FF"/>
+  </linearGradient>
+  <linearGradient id="gStem" x1="0" y1="0" x2="0.8" y2="1">
+    <stop offset="0%" stop-color="#1E0B68"/>
+    <stop offset="100%" stop-color="#6C2DFF"/>
+  </linearGradient>
+  <linearGradient id="gTopR" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#8E57FF"/>
+    <stop offset="100%" stop-color="#D4BCFF"/>
+  </linearGradient>
+  <linearGradient id="gRight" x1="0" y1="0" x2="0.4" y2="1">
+    <stop offset="0%" stop-color="#5A22EE"/>
+    <stop offset="100%" stop-color="#9D6BFF"/>
+  </linearGradient>
+  <linearGradient id="gInner" x1="0" y1="0.2" x2="1" y2="0.8">
+    <stop offset="0%" stop-color="#4B16E8"/>
+    <stop offset="100%" stop-color="#B58BFF"/>
+  </linearGradient>
+</defs>
+<polygon points="180,270 500,90 500,270 330,365" fill="url(#gTopL)"/>
+<polygon points="180,270 330,365 330,790 180,875" fill="url(#gStem)"/>
+<polygon points="500,90 760,235 610,320 500,270" fill="url(#gTopR)"/>
+<polygon points="610,320 760,235 760,510 610,595" fill="url(#gRight)"/>
+<polygon points="380,555 610,425 610,595 380,725" fill="url(#gInner)"/>
+</symbol>
+      <symbol id="icon-Automation" viewBox="0 0 24 24"><path d="M14.2 2.8 4.8 13.2h6.4l-1 8 9-11.4h-6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+      <symbol id="icon-Grid" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="6" height="6" rx="1.4"/><rect x="14" y="4" width="6" height="6" rx="1.4"/><rect x="4" y="14" width="6" height="6" rx="1.4"/><rect x="14" y="14" width="6" height="6" rx="1.4"/></g></symbol>
+      <symbol id="icon-Link" viewBox="0 0 24 24"><path d="M7 17 17 7M7.5 7H17v9.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="icon-GlyphA" viewBox="0 0 40 32"><g fill="none" stroke="currentColor" stroke-linecap="round"><path d="M2 23h36" opacity=".4"/><circle cx="6" cy="15" r="2.5"/><path d="M12 14h11m-11 3h7m9-2h7" stroke-width="1.5"/></g></symbol>
+      <symbol id="icon-GlyphB" viewBox="0 0 40 32"><g fill="none" stroke="currentColor" stroke-linecap="round"><path d="M12 5v22" opacity=".6"/><circle cx="12" cy="11" r="2.4" fill="currentColor"/><circle cx="12" cy="23" r="1.3" fill="currentColor"/><path d="M2 11h5m11-1h16m-16 4h9m-9 9h10" stroke-width="1.5"/></g></symbol>
+      <symbol id="icon-GlyphC" viewBox="0 0 40 32"><g fill="none" stroke="currentColor" stroke-linecap="round"><rect x="2" y="5" width="35" height="23" rx="3"/><path d="M3 21h33" opacity=".6"/><rect x="7" y="10" width="6" height="6" rx="1.3"/><path d="M17 11h13m-13 4h8" stroke-width="1.5"/></g></symbol>
+      <symbol id="icon-GlyphD" viewBox="0 0 40 32"><g fill="none" stroke="currentColor" stroke-linecap="round"><path d="M2 7h36M2 25h36m-24-15v12m12-12v12" opacity=".65"/><path d="M3 12h6m-6 6h7m8-6h4m-4 6h5m7-6h5m-5 6h6" stroke-width="1.5"/></g></symbol>
+      <symbol id="icon-GlyphE" viewBox="0 0 40 32"><g fill="none" stroke="currentColor" stroke-linecap="round"><path d="M3 11h21" stroke-width="3"/><path d="M3 18h11m4 0h8" stroke-width="1.5"/><path d="M3 25h34" opacity=".55"/></g></symbol>
+  </svg>
+  <header class="top">
+    <div class="top-inner">
+      <div class="brand-group">
+        <span class="brand"><svg class="i" aria-hidden="true"><use href="#icon-brand"/></svg>Phaneris</span>
+        <span class="brand-context">交互原型</span>
+      </div>
+      <button class="theme" id="theme" type="button"></button>
+    </div>
+  </header>
+  <main>
+    <div class="page-head">
+      <h1>自动化运行记录</h1>
+      <div class="switcher" role="group" aria-label="预览方式">
+        <button type="button" class="mode" data-view="compare"><svg class="i" aria-hidden="true"><use href="#icon-Grid"/></svg>五款对照</button>
+        <button type="button" class="mode" data-view="preview"><svg class="i" aria-hidden="true"><use href="#icon-MessageSquare"/></svg>会话预览</button>
+      </div>
+    </div>
+    <div class="workbench" id="workbench">
+      <aside class="rail" id="rail" aria-labelledby="style-title">
+        <h2 id="style-title">记录样式</h2>
+        <div class="choices" id="choices" role="group" aria-label="选择运行记录样式"></div>
+      </aside>
+      <section class="stage" aria-labelledby="pane-title">
+        <header class="toolbar">
+          <h2 class="pane-title" id="pane-title" tabindex="-1"></h2>
+          <div class="scenario" id="scenario">
+            <label for="sample">触发示例</label>
+            <select id="sample">
+              <option value="scheduled">定时触发</option>
+              <option value="event">事件触发</option>
+              <option value="test">测试运行</option>
+            </select>
+            <svg class="i" aria-hidden="true"><use href="#icon-ChevronDown"/></svg>
+          </div>
+        </header>
+        <div id="content"></div>
+      </section>
+    </div>
+  </main>
+  <noscript>请启用 JavaScript，以切换样式和查看本次指令。</noscript>
+  <script>
+    (function prototypeApp() {
+  "use strict";
+
+  const styles = [
+    { id: "a", name: "行内记录", note: "一行读完触发信息" },
+    { id: "b", name: "时间轴", note: "沿时间刻度阅读触发事件" },
+    { id: "c", name: "任务卡片", note: "操作集中在卡片底部" },
+    { id: "d", name: "字段表", note: "任务、触发和时间按列对齐" },
+    { id: "e", name: "会话题头", note: "用任务名称为本次会话开篇" },
+  ];
+
+  // Saved settings and submitted inputs are separate fixtures, just as they would be after a run.
+  const rules = {
+    "project-digest": {
+      name: "项目晨报", event: "工作日 09:00", timezone: "Asia/Shanghai（上海）",
+      template: "整理 ${PHANERIS_LOCAL_DATE} 的项目晨报。\n读取工作区近一个工作日的发布说明和移动端验收记录，提炼已完成事项与今天需要跟进的问题。\n只引用记录中已有的信息，把需要人工确认的事项单独列出。",
+    },
+    "handoff-review": {
+      name: "交接检查", event: "会话添加「待交接」标签",
+      template: "检查「${PHANERIS_SESSION_NAME}」的交接材料。\n列出已经具备的验收记录、缺少的截图以及下一位负责人需要确认的事项。",
+    },
+    "weekly-draft": {
+      name: "周报草稿", event: "每周五 17:00", timezone: "Asia/Shanghai（上海）",
+      template: "根据本周的项目记录生成一份周报草稿。\n按交付、待确认和下周安排分组。每组保留最重要的一项，供负责人复核。",
+    },
+  };
+  const runs = {
+    scheduled: {
+      ruleId: "project-digest", name: "项目晨报", trigger: "定时触发", at: "2026-12-07T09:00:00+08:00",
+      prompt: "整理 2026-12-07 的项目晨报。\n读取工作区近一个工作日的发布说明和移动端验收记录，提炼已完成事项与今天需要跟进的问题。\n只引用记录中已有的信息，把需要人工确认的事项单独列出。",
+      replyTime: "09:02", heading: "今日项目进展",
+      summary: "发布说明已经整理成初稿，今天优先完成移动端验收。",
+      points: ["发布说明中有一处对外用词待确认。", "移动端还需复查小屏布局和长标题换行。"],
+      followup: "把移动端待核对的两项展开。",
+    },
+    event: {
+      ruleId: "handoff-review", name: "交接检查", trigger: "事件触发", at: "2026-12-07T14:26:00+08:00",
+      prompt: "检查「移动端验收」的交接材料。\n列出已经具备的验收记录、缺少的截图以及下一位负责人需要确认的事项。",
+      replyTime: "14:27", heading: "移动端验收交接",
+      summary: "验收步骤和复现条件已经写入交接记录，接手前还缺一张截图。",
+      points: ["已附窄屏布局的复现步骤。", "长标题换行需要补一张调整后的对照图。"],
+      followup: "把要补的截图要求列出来。",
+    },
+    test: {
+      ruleId: "weekly-draft", name: "周报草稿", trigger: "测试运行", at: "2026-12-07T16:05:00+08:00",
+      prompt: "根据本周的项目记录生成一份周报草稿。\n按交付、待确认和下周安排分组。每组保留最重要的一项，供负责人复核。",
+      replyTime: "16:06", heading: "周报草稿已整理",
+      summary: "本周的交付集中在发布说明和移动端验收。",
+      points: ["待确认事项是发布说明中的对外用词。", "下一步先补齐移动端验收截图，再提交复核。"],
+      followup: "把待确认事项移到开头。",
+    },
+  };
+
+  const get = (id) => document.getElementById(id);
+  const icon = (name, extra = "") => `<svg class="i ${extra}" aria-hidden="true" focusable="false"><use href="#icon-${name}"/></svg>`;
+  const escape = (value) => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const known = (table, key) => Object.hasOwn(table, key);
+  const styleById = (id) => styles.find((style) => style.id === id) || styles[0];
+  const asView = (value) => value === "compare" ? "compare" : "preview";
+  const expanded = new Set();
+  let current;
+  let previousSettingsLink = null;
+  let canGoBack = false;
+
+  function previewHash(view, style, sample) {
+    return `#/${view}/${style}/${sample}`;
+  }
+
+  function readRoute() {
+    const [path, query] = location.hash.slice(1).split("?");
+    const parts = path.split("/").filter(Boolean);
+    if (parts[0] === "automations" && parts[1] === "automation" && known(rules, parts[2])) {
+      const params = new URLSearchParams(query);
+      const ruleId = parts[2];
+      const sample = params.get("sample");
+      const matchingSample = Object.keys(runs).find((key) => runs[key].ruleId === ruleId);
+      return { view: "settings", ruleId, backView: asView(params.get("view")), style: styleById(params.get("style")).id,
+        sample: known(runs, sample) && runs[sample].ruleId === ruleId ? sample : matchingSample };
+    }
+    return { view: parts.length ? asView(parts[0]) : "compare", style: styleById(parts[1]).id, sample: known(runs, parts[2]) ? parts[2] : "scheduled" };
+  }
+
+  function stamp(iso) {
+    const date = new Date(iso);
+    const zone = { timeZone: "Asia/Shanghai" };
+    const day = new Intl.DateTimeFormat("zh-CN", { ...zone, month: "long", day: "numeric" }).format(date);
+    const clock = new Intl.DateTimeFormat("zh-CN", { ...zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
+    const full = `${new Intl.DateTimeFormat("zh-CN", { ...zone, dateStyle: "long" }).format(date)} ${clock}（上海时间）`;
+    return { day, clock, full };
+  }
+
+  function renderRecord(style, sample, view) {
+    const run = runs[sample];
+    const key = `${view}-${style}-${sample}`;
+    const isOpen = expanded.has(key);
+    const { day, clock, full } = stamp(run.at);
+    const when = `<time datetime="${run.at}" title="${full}">${day} ${clock}</time>`;
+    const metadata = `<span class="metadata"><span>${run.trigger}</span>${when}</span>`;
+    const name = `<h3 class="record-title">${escape(run.name)}</h3>`;
+    const toggle = `<button type="button" class="text-action toggle" data-toggle="${key}" aria-controls="prompt-${key}" aria-expanded="${isOpen}" aria-label="${isOpen ? "收起本次指令" : "查看本次指令"}"><span>${isOpen ? "收起指令" : "本次指令"}</span>${icon("ChevronDown", "chevron")}</button>`;
+    const query = new URLSearchParams({ view, style: current.style, sample });
+    const settings = `<a class="text-action settings-link" id="settings-${key}" href="#/automations/automation/${run.ruleId}?${query.toString().replaceAll("&", "&amp;")}" aria-label="打开${escape(run.name)}的自动化设置">自动化设置${icon("Link")}</a>`;
+    const actions = `<div class="row-actions">${toggle}${settings}</div>`;
+    const prompt = `<div class="record-prompt" id="prompt-${key}" ${isOpen ? "" : "hidden"}>
+      <p class="prompt-label">本次实际执行的提示词</p><pre class="prompt-text">${escape(run.prompt)}</pre></div>`;
+    let content;
+    switch (style) {
+      case "a":
+        content = `<div class="record-head">${icon("Automation", "lead-icon")}${name}${metadata}${actions}</div>${prompt}`;
+        break;
+      case "b":
+        content = `<time class="moment" datetime="${run.at}" title="${full}"><strong>${clock}</strong><small>${day}</small></time>
+          <span class="axis" aria-hidden="true"></span><div><div class="record-head">${name}<div class="metadata">${run.trigger}</div>${actions}</div>${prompt}</div>`;
+        break;
+      case "c":
+        content = `<div class="record-head"><div class="c-identity"><span class="c-icon">${icon("Automation")}</span>
+          <div>${name}${metadata}</div></div>${actions}</div>${prompt}`;
+        break;
+      case "d":
+        content = `<div class="record-head"><dl class="field-sheet"><div><dt>任务名称</dt><dd>${escape(run.name)}</dd></div>
+          <div><dt>触发方式</dt><dd>${run.trigger}</dd></div><div><dt>触发时间</dt><dd>${when}</dd></div></dl>${actions}</div>${prompt}`;
+        break;
+      case "e":
+        content = `<div class="record-head">${name}<div class="byline">${metadata}${actions}</div></div>${prompt}`;
+        break;
+    }
+    return `<div class="record-wrap"><article class="record run-${style}" data-record="${key}" aria-label="${escape(run.name)}的自动化运行记录">${content}</article></div>`;
+  }
+
+  function transcript(route) {
+    const run = runs[route.sample];
+    return `<div class="transcript">${renderRecord(route.style, route.sample, "preview")}
+      <article class="agent-turn" aria-label="助手回复">
+        <div class="author">${icon("brand")}<span>Phaneris</span><time datetime="${run.at.slice(0, 11)}${run.replyTime}:00+08:00">${run.replyTime}</time></div>
+        <h3>${run.heading}</h3><p>${run.summary}</p><ul>${run.points.map((point) => `<li>${point}</li>`).join("")}</ul>
+      </article>
+      <article class="user-turn" aria-label="用户追问"><p>${run.followup}</p></article>
+    </div>`;
+  }
+
+  function gallery(route) {
+    return `<div class="gallery">${styles.map((style) => `<section class="comparison" aria-label="${style.name}样式">
+      <div class="compare-caption"><div class="comparison-title"><span class="compare-key">${style.id.toUpperCase()}</span><h3>${style.name}</h3></div>
+      <a class="text-action inspect" href="${previewHash("preview", style.id, route.sample)}" aria-label="在会话中看${style.name}">在会话中看${icon("ArrowRight")}</a></div>
+      ${renderRecord(style.id, route.sample, "compare")}</section>`).join("")}</div>`;
+  }
+
+  function settingsPage(route) {
+    const rule = rules[route.ruleId];
+    const back = previewHash(route.backView, route.style, route.sample);
+    return `<section class="settings" aria-labelledby="rule-name">
+      <a class="back" id="back" href="${back}">${icon("ArrowLeft")}返回${route.backView === "compare" ? "五款对照" : "示例会话"}</a>
+      <h2 id="rule-name" tabindex="-1">${escape(rule.name)}</h2>
+      <dl><dt>触发条件</dt><dd>${escape(rule.event)}</dd>
+      ${rule.timezone ? `<dt>时区</dt><dd>${escape(rule.timezone)}</dd>` : ""}
+      <dt>执行动作</dt><dd>创建新会话并提交指令</dd></dl>
+      <h3>提示词模板</h3><pre class="prompt-text">${escape(rule.template)}</pre>
+    </section>`;
+  }
+
+  function renderRoute() {
+    const previous = current;
+    current = readRoute();
+    const settings = current.view === "settings";
+    const originView = settings ? current.backView : current.view;
+    const showRail = current.view === "preview";
+    get("rail").hidden = !showRail;
+    get("workbench").classList.toggle("wide", !showRail);
+    get("scenario").hidden = settings;
+    get("sample").value = current.sample;
+    const titles = { preview: ["MessageSquare", "示例会话"], compare: ["Grid", "示例运行"], settings: ["PanelRight", "自动化设置预览"] };
+    const [mark, title] = titles[current.view];
+    get("pane-title").innerHTML = `${icon(mark)}${title}`;
+    for (const button of document.querySelectorAll("[data-view]")) button.setAttribute("aria-pressed", String(button.dataset.view === originView));
+    for (const button of document.querySelectorAll("[data-style]")) button.setAttribute("aria-pressed", String(button.dataset.style === current.style));
+
+    get("content").innerHTML = settings ? settingsPage(current) : current.view === "compare" ? gallery(current) : transcript(current);
+    document.title = settings ? `${rules[current.ruleId].name} · 自动化设置预览` : `自动化运行记录 · ${current.view === "preview" ? styleById(current.style).name : "五款对照"} · Phaneris`;
+    if (settings) {
+      canGoBack = Boolean(previous && previous.view === originView && previous.style === current.style && previous.sample === current.sample);
+      get("rule-name").focus({ preventScroll: true });
+    } else if (previous?.view === "settings") {
+      const link = previousSettingsLink && get(previousSettingsLink);
+      (link || get("pane-title")).focus();
+    } else if (previous?.view === "compare" && current.view === "preview") {
+      get("pane-title").focus({ preventScroll: true });
+    }
+  }
+
+  function togglePrompt(button) {
+    const key = button.dataset.toggle;
+    const open = !expanded.has(key);
+    if (open) expanded.add(key);
+    else expanded.delete(key);
+    button.setAttribute("aria-expanded", String(open));
+    button.setAttribute("aria-label", open ? "收起本次指令" : "查看本次指令");
+    button.querySelector("span").textContent = open ? "收起指令" : "本次指令";
+    get(`prompt-${key}`).hidden = !open;
+  }
+
+  function updateThemeControl() {
+    const dark = document.documentElement.dataset.theme === "dark";
+    get("theme").innerHTML = `${icon(dark ? "Sun" : "Moon")}${dark ? "浅色外观" : "深色外观"}`;
+    get("theme").setAttribute("aria-label", dark ? "切换到浅色外观" : "切换到深色外观");
+  }
+
+  get("choices").innerHTML = styles.map((style) => `<button type="button" class="choice" data-style="${style.id}" aria-label="样式 ${style.id.toUpperCase()}，${style.name}">
+    <svg class="glyph" aria-hidden="true"><use href="#icon-Glyph${style.id.toUpperCase()}"/></svg>
+    <span><span class="choice-label">${style.name}</span><span class="choice-note">${style.note}</span></span>
+    <span class="choice-key">${style.id.toUpperCase()}</span></button>`).join("");
+
+  get("sample").addEventListener("change", (event) => {
+    location.hash = previewHash(current.view, current.style, event.target.value);
+  });
+  get("theme").addEventListener("click", () => {
+    const mode = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = mode;
+    try { localStorage.setItem("phaneris-run-demo-theme", mode); } catch { /* File previews may disable storage. */ }
+    updateThemeControl();
+  });
+  document.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const choice = target.closest("[data-style]");
+    const view = target.closest("[data-view]");
+    const toggle = target.closest("[data-toggle]");
+    const link = target.closest(".settings-link");
+    if (choice) location.hash = previewHash("preview", choice.dataset.style, current.sample);
+    else if (view) location.hash = previewHash(view.dataset.view, current.style, current.sample);
+    else if (toggle) togglePrompt(toggle);
+    else if (link) previousSettingsLink = link.id;
+    else if (target.closest("#back") && canGoBack && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      history.back();
+    } else if (!target.closest("a, button, .record-prompt") && target.closest(".record") && !window.getSelection()?.toString()) {
+      togglePrompt(target.closest(".record").querySelector("[data-toggle]"));
+    }
+  });
+  window.addEventListener("hashchange", renderRoute);
+  updateThemeControl();
+  renderRoute();
+})();
+  </script>
+</body>
+</html>

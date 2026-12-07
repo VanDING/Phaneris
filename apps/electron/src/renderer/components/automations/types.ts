@@ -205,6 +205,9 @@ export function flattenConditions(conditions: AutomationConditionUI[]): { label:
 export interface AutomationListItem {
   /** Stable 6-char hex ID from automations.json, with fallback to event+index for legacy configs */
   id: string
+  /** Configured identity for run records. List-only fallback IDs and prompt snippets are not stable rule references. */
+  ruleId?: string
+  configuredName?: string
   /** The event this automation listens to */
   event: AutomationTrigger
   /** Index of this matcher within its event array in automations.json (for write-back) */
@@ -484,6 +487,8 @@ export function parseAutomationsConfig(json: unknown): AutomationListItem[] {
 
       items.push({
         id: matcher.id ?? `${eventName}-${index}`,
+        ruleId: matcher.id,
+        configuredName: matcher.name?.trim() || undefined,
         event,
         matcherIndex: matcherIdx,
         name: deriveAutomationName(eventName, matcher),

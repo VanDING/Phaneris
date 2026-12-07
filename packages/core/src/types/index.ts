@@ -42,6 +42,8 @@ export type {
   AnnotationSelector,
   AnnotationTarget,
   AnnotationV1,
+  AutomationInputSource,
+  AutomationRunTrigger,
   Message,
   StoredMessage,
   TokenUsage,

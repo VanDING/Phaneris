@@ -114,8 +114,8 @@ export function useAutomations(
 
     window.electronAPI.testAutomation({
       workspaceId: activeWorkspaceId,
-      automationId: automation.id,
-      automationName: automation.name,
+      automationId: automation.ruleId,
+      automationName: automation.configuredName,
       actions: automation.actions,
       permissionMode: automation.permissionMode,
       labels: automation.labels,

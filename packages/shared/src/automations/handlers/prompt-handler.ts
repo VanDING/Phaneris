@@ -54,12 +54,14 @@ export class PromptHandler implements AutomationHandler {
     if (pendingPrompts.length) this.options.onPromptsReady?.(pendingPrompts);
   }
 
-  collectMatches(event: AutomationEvent, payload: BaseEventPayload, matchers: AutomationMatcher[]): PendingPrompt[] {
+  collectMatches(event: AutomationEvent, payload: BaseEventPayload, matchers: AutomationMatcher[],
+    trigger: PendingPrompt['trigger'] = event === 'SchedulerTick' ? 'scheduled' : 'event'): PendingPrompt[] {
 
     // Group prompt actions by matcher for per-matcher history
     const matcherPrompts: Array<{
       matcherId: string | undefined;
       automationName: string;
+      nameIsDerived: boolean;
       telegramTopic: string | undefined;
       semanticCondition: AutomationMatcher['semanticCondition'];
       prompts: Array<{ prompt: PromptAction; labels?: string[]; permissionMode?: PermissionMode }>;
@@ -78,6 +80,7 @@ export class PromptHandler implements AutomationHandler {
         matcherPrompts.push({
           matcherId: matcher.id,
           automationName: deriveAutomationName(event, matcher),
+          nameIsDerived: !matcher.name?.trim(),
           telegramTopic: telegramTopic && telegramTopic.length > 0 ? telegramTopic : undefined,
           semanticCondition: matcher.semanticCondition,
           prompts,
@@ -96,7 +99,7 @@ export class PromptHandler implements AutomationHandler {
     // Process prompts per matcher
     const pendingPrompts: PendingPrompt[] = [];
 
-    for (const { matcherId, automationName, telegramTopic, semanticCondition, prompts } of matcherPrompts) {
+    for (const { matcherId, automationName, nameIsDerived, telegramTopic, semanticCondition, prompts } of matcherPrompts) {
       // Topic name accepts env-var expansion so users can route by event payload
       // (e.g. telegramTopic: "Label: $LABEL"). Empty after expansion → drop it.
       const expandedTopic = telegramTopic ? expandEnvVars(telegramTopic, env).trim() : undefined;
@@ -116,6 +119,8 @@ export class PromptHandler implements AutomationHandler {
           sessionId: this.options.sessionId,
           matcherId,
           automationName,
+          nameIsDerived,
+          trigger,
           event,
           eventPayload: payload as unknown as Record<string, unknown>,
           prompt: expandedPrompt,

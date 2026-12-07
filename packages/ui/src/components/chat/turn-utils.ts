@@ -71,6 +71,8 @@ export function reuseStableTurns(previous: readonly Turn[] | undefined, next: Tu
     if (turn.type === 'assistant' && !turn.isComplete) return turn
     const candidate = reusable.get(turnSignature(turn))
     if (!candidate || candidate === turn) return turn
+    // User rows may receive canonical provenance or a delivery receipt after the first render.
+    if (candidate.type === 'user' && turn.type === 'user' && candidate.message !== turn.message) return turn
     replaced = true
     return candidate
   })

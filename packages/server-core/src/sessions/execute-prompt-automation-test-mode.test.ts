@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
+import { messageToStored, storedToMessage } from '@phaneris/core'
 import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -66,5 +67,38 @@ describe('executePromptAutomation waitForCompletion', () => {
         prompt: 'do something',
       }),
     ).rejects.toThrow('send failed')
+  })
+
+  it('creates a separate session for each run and retains the exact submitted text and trigger', async () => {
+    let sequence = 0
+    const created = spyOn(sm, 'createSession').mockImplementation(async workspaceId => ({
+      id: 'run-' + ++sequence, workspaceId, workspaceName: 'Fixture', isProcessing: false, messages: [], lastMessageAt: 0,
+    }))
+    const submitted = spyOn(sm, 'submitInput').mockReturnValue({
+      accepted: Promise.resolve({ accepted: true, messageId: 'input' }),
+      finished: Promise.resolve(),
+    })
+    const prompt = '第一项\n  <原样保留>\n' + '当次内容'.repeat(600) + '\n'
+    for (const trigger of ['scheduled', 'test'] as const) {
+      const { sessionId } = await sm.executePromptAutomation({
+        workspaceId: 'ws_test', workspaceRootPath: tmpRoot, prompt,
+        automationId: '123abc', automationName: '每周核对', trigger,
+      })
+      const [target, input, origin] = submitted.mock.calls.at(-1)!
+      expect(target).toBe(sessionId)
+      expect(input.text).toBe(prompt)
+      expect(origin).toMatchObject({
+        kind: 'automation', automationId: '123abc', automationName: '每周核对', trigger, triggeredAt: expect.any(Number),
+      })
+    }
+    expect(created).toHaveBeenCalledTimes(2)
+    expect(submitted.mock.calls.map(([target]) => target)).toEqual(['run-1', 'run-2'])
+    const original = { id: 'input', role: 'user' as const, content: prompt, timestamp: 1, inputSource: submitted.mock.calls[0]![2] }
+    expect(storedToMessage(messageToStored(original))).toMatchObject(original)
+
+    await sm.executePromptAutomation({ workspaceId: 'ws_test', workspaceRootPath: tmpRoot,
+      prompt: '短指令', automationName: '短指令', nameIsDerived: true, trigger: 'manual' })
+    expect(created.mock.calls.at(-1)?.[1]?.name).not.toContain('短指令')
+    expect(submitted.mock.calls.at(-1)?.[2]).toMatchObject({ kind: 'automation', automationName: undefined, trigger: 'manual' })
   })
 })

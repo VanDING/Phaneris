@@ -16,6 +16,7 @@ import { CHAT_LAYOUT, CHAT_CLASSES } from '../../lib/layout'
 import { PlatformProvider, type PlatformActions } from '../../context'
 import { TurnCard } from './TurnCard'
 import { UserMessageBubble } from './UserMessageBubble'
+import { AutomationRunCard } from './AutomationRunCard'
 import { SystemMessage } from './SystemMessage'
 import {
   groupMessagesByTurn,
@@ -262,14 +263,18 @@ export function SessionViewer({
     if (turn.type === 'user') {
       return (
         <div key={turn.message.id} className={cn(CHAT_LAYOUT.userMessagePadding, deferredClass)}>
-          <UserMessageBubble
-            content={turn.message.content}
-            attachments={turn.message.attachments}
-            badges={turn.message.badges}
-            inputReception={turn.message.inputReception}
-            onUrlClick={platformActions.onOpenUrl}
-            onFileClick={platformActions.onOpenFile}
-          />
+          {turn.message.inputSource?.kind === 'automation' ? (
+            <AutomationRunCard message={turn.message} source={turn.message.inputSource} />
+          ) : (
+            <UserMessageBubble
+              content={turn.message.content}
+              attachments={turn.message.attachments}
+              badges={turn.message.badges}
+              inputReception={turn.message.inputReception}
+              onUrlClick={platformActions.onOpenUrl}
+              onFileClick={platformActions.onOpenFile}
+            />
+          )}
         </div>
       )
     }

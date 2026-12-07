@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { groupMessagesByTurn } from '@phaneris/ui/chat/turn-utils'
+import { groupMessagesByTurn, reuseStableTurns } from '@phaneris/ui/chat/turn-utils'
 import { handleUserMessage } from '../session'
 import type { SessionState, UserMessageEvent } from '../../types'
 
@@ -31,6 +31,16 @@ function processingEvent(timestamp: number): UserMessageEvent {
 }
 
 describe('handleUserMessage queued replay', () => {
+  it('keeps canonical automation metadata when a visible input is confirmed and regrouped', () => {
+    const event = processingEvent(300)
+    event.message.inputSource = { kind: 'automation', automationId: 'abc123', trigger: 'manual', triggeredAt: 190 }
+    const state = makeState([{ ...event.message, id: event.optimisticMessageId, inputSource: undefined }])
+    const previous = groupMessagesByTurn(state.session.messages)
+    const next = handleUserMessage(state, event)
+    const [turn] = reuseStableTurns(previous, groupMessagesByTurn(next.state.session.messages))
+    expect(turn?.type === 'user' && turn.message.inputSource).toEqual(event.message.inputSource)
+  })
+
   it('applies the canonical replay timestamp without replacing the optimistic id', () => {
     const state = makeState([
       {

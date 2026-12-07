@@ -8,7 +8,8 @@ import { openSqliteDatabase } from '../runtime/sqlite'
 const minute = 60_000
 const digest = (value: unknown) => createHash('sha256').update(canonicalJson(value)).digest('hex')
 type Rule = AutomationMatcher & { id: string; cron: string }
-type Slot = { id: string; rule_id: string; due: number; revision: string; state: string }
+type ScheduleTrigger = 'scheduled' | 'manual'
+type Slot = { id: string; rule_id: string; due: number; revision: string; state: string; trigger: ScheduleTrigger | null }
 type Step = { position: number; kind: string; state: string; receipt: string | null; target: string | null; content_revision: string | null }
 const isScheduled = (rule: AutomationMatcher): rule is Rule => !!rule.id && !!rule.cron
 const zone = (rule: Rule) => rule.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -49,7 +50,9 @@ export class AutomationOccurrences implements ScheduleOccurrences {
       CREATE TABLE IF NOT EXISTS occurrence_steps (slot TEXT NOT NULL, position INTEGER NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL, receipt TEXT, target TEXT, content_revision TEXT, PRIMARY KEY(slot,position));`)
     // Older candidate databases retain all previously observed effects.
     const columns = (table: string) => new Set((this.db.prepare('PRAGMA table_info('+table+')').all() as {name:string}[]).map(row => row.name))
-    if (!columns('occurrences').has('next_check')) this.db.exec('ALTER TABLE occurrences ADD COLUMN next_check INTEGER NOT NULL DEFAULT 0')
+    const slotColumns = columns('occurrences')
+    if (!slotColumns.has('next_check')) this.db.exec('ALTER TABLE occurrences ADD COLUMN next_check INTEGER NOT NULL DEFAULT 0')
+    if (!slotColumns.has('trigger')) this.db.exec('ALTER TABLE occurrences ADD COLUMN trigger TEXT')
     const stepColumns = columns('occurrence_steps')
     if (!stepColumns.has('target')) this.db.exec('ALTER TABLE occurrence_steps ADD COLUMN target TEXT')
     if (!stepColumns.has('effect_id')) this.db.exec('ALTER TABLE occurrence_steps ADD COLUMN effect_id TEXT')
@@ -79,9 +82,9 @@ export class AutomationOccurrences implements ScheduleOccurrences {
     })()
   }
 
-  private create(id: string, rule: Rule, due: number, state: string) {
+  private create(id: string, rule: Rule, due: number, state: string, trigger: ScheduleTrigger) {
     const revision = version(rule)
-    if (this.db.prepare('INSERT OR IGNORE INTO occurrences (id,rule_id,due,revision,timezone,state) VALUES(?,?,?,?,?,?)').run(id,rule.id,due,revision,zone(rule),state).changes) {
+    if (this.db.prepare('INSERT OR IGNORE INTO occurrences (id,rule_id,due,revision,timezone,state,trigger) VALUES(?,?,?,?,?,?,?)').run(id,rule.id,due,revision,zone(rule),state,trigger).changes) {
       const insert = this.db.prepare("INSERT INTO occurrence_steps(slot,position,kind,state,target,content_revision,effect_id) VALUES(?,?,?,'pending',?,?,?)")
       rule.actions.forEach((action,index) => {
         const target = action.type === 'message' ? JSON.stringify({platform:action.platform,accountId:action.accountId,bindingId:action.bindingId,channelId:action.channelId,...(action.file ? {artifactId:action.file.artifactId,filename:action.file.filename} : {})})
@@ -112,7 +115,7 @@ export class AutomationOccurrences implements ScheduleOccurrences {
         const after = Math.max(cursor.cursor,at-window-minute)
         let through = at, count = 0
         for (const due of scheduledMinutes(rule.cron,zone(rule),after,at)) {
-          this.create(this.slotId(rule,due),rule,due,due < at && policy?.mode === 'ask' ? 'awaiting' : 'ready')
+          this.create(this.slotId(rule,due),rule,due,due < at && policy?.mode === 'ask' ? 'awaiting' : 'ready','scheduled')
           if (++count === 128) { through = due; break }
         }
         this.db.prepare('UPDATE schedule_cursors SET cursor=? WHERE id=?').run(through,rule.id)
@@ -133,8 +136,8 @@ export class AutomationOccurrences implements ScheduleOccurrences {
       if (prior && prior.state !== 'awaiting') return
       const cursor = this.db.prepare('SELECT effective FROM schedule_cursors WHERE id=? AND revision=? AND enabled=1').get(matcher.id,version(matcher)) as {effective:number}|undefined
       if (!cursor || due < cursor.effective || !matchesCron(matcher.cron,zone(matcher),new Date(due))) throw new Error('No confirmed active revision covers the selected schedule time')
-      this.create(id,matcher,due,'ready')
-      this.db.prepare("UPDATE occurrences SET state='ready' WHERE id=? AND state='awaiting'").run(id)
+      this.create(id,matcher,due,'ready','manual')
+      this.db.prepare("UPDATE occurrences SET state='ready', trigger='manual' WHERE id=? AND state='awaiting'").run(id)
     })()
     return this.execute(id,matcher,execute,now)
   }
@@ -145,7 +148,7 @@ export class AutomationOccurrences implements ScheduleOccurrences {
     const id = digest([this.workspaceId,matcher.id,'additional',inputKey])
     this.db.transaction(() => {
       if (!this.db.prepare('SELECT 1 FROM schedule_cursors WHERE id=? AND revision=? AND enabled=1').get(matcher.id,version(matcher))) throw new Error('Schedule revision is inactive')
-      this.create(id,matcher,now,'ready')
+      this.create(id,matcher,now,'ready','manual')
     })()
     return this.execute(id,matcher,execute,now)
   }
@@ -160,6 +163,8 @@ export class AutomationOccurrences implements ScheduleOccurrences {
 
   private async executeSteps(id: string, rule: Rule, perform: ScheduledEffect, now: number) {
     const slot = this.db.prepare('SELECT * FROM occurrences WHERE id=?').get(id) as Slot
+    // Existing ledgers used different identities for scheduled and additional runs.
+    const trigger = slot.trigger ?? (id === this.slotId(rule, slot.due) ? 'scheduled' : 'manual')
     const steps = this.db.prepare('SELECT position,kind,state,receipt FROM occurrence_steps WHERE slot=? ORDER BY position').all(id) as Step[]
     const receipts: OccurrenceActionReceipt[] = []
     for (const step of steps) {
@@ -174,7 +179,7 @@ export class AutomationOccurrences implements ScheduleOccurrences {
       const fresh = this.db.prepare("UPDATE occurrence_steps SET state='started' WHERE slot=? AND position=? AND state='pending'").run(id,step.position).changes === 1
       let receipt: OccurrenceActionReceipt
       try {
-        receipt = await perform(rule,slot.due,step.position,effectId,!fresh)
+        receipt = await perform(rule,slot.due,step.position,effectId,!fresh,trigger)
       } catch (error) {
         receipt = {type:step.kind, outcome:'unknown',error:String(error).slice(0,500)}
       }

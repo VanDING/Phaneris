@@ -5,6 +5,7 @@ const { readFileSync, writeFileSync, watch } = require('node:fs')
 const { join } = require('node:path')
 const { _electron } = require('playwright')
 const { verifyConversation, changeLanguageAndReturn } = require('./conversation-client.cjs')
+const { verifyAutomationRunCard } = require('./automation-run-card.cjs')
 
 async function waitForCondition(page, predicate, argument) {
   const deadline = Date.now() + 30000
@@ -43,6 +44,8 @@ async function waitForCondition(page, predicate, argument) {
     page.on('console', message => consoleTrace.push({ type: message.type(), text: message.text().slice(0, 2000) }))
     await page.waitForFunction(() => document.documentElement.dataset.clientPlatform === 'electron', null, { timeout: 60_000 })
     const sessionRow = id => page.locator('[data-session-id="' + id + '"]')
+    // Use the production renderer navigation contract for internal workspace routes.
+    const openRoute = route => page.evaluate(route => window.dispatchEvent(new CustomEvent('phaneris-navigate', { detail: { route } })), route)
     const governanceSession = sessionRow(fixture.session).getByText('Governance session', { exact: true })
     const otherSession = sessionRow(fixture.other).getByText('Other governance session', { exact: true })
     const navigatorToggle = page.getByRole('button', { name: /^(Show navigation list|Hide navigation list|显示导航列表|收起导航列表)$/ })
@@ -102,6 +105,9 @@ async function waitForCondition(page, predicate, argument) {
     await waitForCondition(page, async id => (await window.electronAPI.getDraft(id))?.text === 'Native session draft', fixture.session)
     checks.push('native language change retains current input draft')
     writeFileSync(join(fixture.output, 'native-drafts-before-workspace.json'), JSON.stringify(await page.evaluate(() => window.electronAPI.getAllDrafts()), null, 2))
+    checks.push(...await verifyAutomationRunCard(page, fixture.recovery.workspace, fixture.output))
+    await openRoute('allSessions/session/' + fixture.session)
+    await page.waitForFunction(() => document.querySelector('[contenteditable="true"]')?.textContent === 'Native session draft')
     const keyboardRow = sessionRow(fixture.other).locator('[data-session-open]')
     await keyboardRow.press('Enter')
     await page.waitForFunction(() => document.querySelector('[contenteditable="true"]')?.textContent === 'Other native draft')
@@ -138,9 +144,6 @@ async function waitForCondition(page, predicate, argument) {
     const recovery = await page.evaluate(({ session, operation }) => window.electronAPI.getRecoveryEvidence(session, operation), { session: fixture.session, operation: fixture.recovery.toolOperationId })
     assert.equal(recovery.verdict.kind, 'reconcile_required')
     assert(!require('node:fs').existsSync(join(fixture.recovery.workspace, 'must-not-replay.txt')))
-    // Use the production renderer navigation contract. Bound Workbench routes
-    // are internal surfaces, not OS-level phaneris:// entry points.
-    const openRoute = route => page.evaluate(route => window.dispatchEvent(new CustomEvent('phaneris-navigate', { detail: { route } })), route)
     await page.keyboard.press(mod + '+Shift+o')
     // The consolidated Run view replaced the former reliability details/export UI.
     await page.getByRole('tab', { name: 'Overview', exact: true }).click()

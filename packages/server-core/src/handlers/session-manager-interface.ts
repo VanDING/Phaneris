@@ -6,7 +6,7 @@
  * satisfy it at runtime.
  */
 
-import type { Workspace, WorkspaceInfo, ActiveSessionInfo } from '@phaneris/core/types'
+import type { Workspace, WorkspaceInfo, ActiveSessionInfo, AutomationRunTrigger } from '@phaneris/core/types'
 import type { StoredAttachment, AnnotationV1 } from '@phaneris/core/types'
 import type { PermissionMode } from '@phaneris/shared/agent/mode-types'
 import type { ThinkingLevel } from '@phaneris/shared/agent/thinking-levels'
@@ -396,6 +396,8 @@ export interface ExecutePromptAutomationInput {
   /** Override the workspace default thinking level for the spawned session. */
   thinkingLevel?: ThinkingLevel
   automationName?: string
+  nameIsDerived?: boolean
+  trigger?: AutomationRunTrigger
   /** Matcher id of the automation (stored on the session for the loop guard). */
   automationId?: string
   /** Event that fired the automation. */

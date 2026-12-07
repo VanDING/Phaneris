@@ -1356,6 +1356,7 @@ export class SessionManager implements ISessionManager {
           permissionMode: pending.permissionMode, mentions: pending.mentions,
           llmConnection: pending.llmConnection, model: pending.model, thinkingLevel: pending.thinkingLevel,
           automationName: pending.automationName, automationId: pending.matcherId,
+          nameIsDerived: pending.nameIsDerived, trigger: pending.trigger,
           triggerEvent: pending.event, chainDepth: guard.depth, telegramTopic: pending.telegramTopic,
           waitForCompletion: !manual,
         })
@@ -12978,6 +12979,8 @@ initialSources: {
       thinkingLevel,
       automationName,
       automationId,
+      nameIsDerived,
+      trigger,
       triggerEvent,
       chainDepth,
       telegramTopic,
@@ -13000,13 +13003,13 @@ initialSources: {
       ? ensureLabelsExist(workspaceRootPath, labels)
       : labels
 
-    // Use automation name if provided, otherwise fall back to prompt snippet
-    const fallback = `Automation: ${prompt.slice(0, 50)}${prompt.length > 50 ? '...' : ''}`
-    const sessionName = automationName || fallback
+    // A derived list title can be the entire instruction for an unnamed rule.
+    const taskName = nameIsDerived ? undefined : automationName?.trim()
+    const triggeredAt = Date.now()
 
     // Create a new session for this automation
     const session = await this.createSession(workspaceId, {
-      name: sessionName,
+      name: taskName || 'Automation',
       labels: resolvedLabels,
       permissionMode: permissionMode || 'safe',
       enabledSourceSlugs: resolved?.sourceSlugs,
@@ -13019,7 +13022,7 @@ initialSources: {
     // and the session is identifiable as automation-initiated after reload
     const managed = this.sessions.get(session.id)
     if (managed) {
-      managed.triggeredBy = { automationName, automationId, event: triggerEvent, depth: chainDepth ?? 1, timestamp: Date.now() }
+      managed.triggeredBy = { automationName, automationId, event: triggerEvent, depth: chainDepth ?? 1, timestamp: triggeredAt }
       this.persistSession(managed)
     }
 
@@ -13053,7 +13056,7 @@ initialSources: {
     // client timeout (craft-agents-oss#943). The session streams live either
     // way; a background failure surfaces in the session UI and is logged here.
     const turn = this.submitInput(session.id, { text: prompt, options: { skillSlugs: resolved?.skillSlugs } },
-      { kind: 'automation', automationId, automationName })
+      { kind: 'automation', automationId, automationName: taskName, trigger, triggeredAt })
     if (waitForCompletion === false) await turn.accepted
     else await turn.finished
 
