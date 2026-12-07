@@ -34,7 +34,6 @@ import { useDraftPersistence } from '@/hooks/use-draft-persistence'
 import { flushInputDrafts } from '@/lib/input-draft-flush'
 import { useUpdateChecker } from '@/hooks/useUpdateChecker'
 import { NavigationProvider } from '@/context/NavigationContext'
-import { isDefaultAssistantRoute } from '@/context/navigation-history'
 import { navigate, routes } from './lib/navigate'
 import { useRestorePendingInputRequests } from './hooks/useRestorePendingInputRequests'
 import { attachmentFromContentRef, toDraftRef } from './lib/drafts'
@@ -463,9 +462,8 @@ export default function App({ onReady }: { onReady?: () => void }) {
   const updateChecker = useUpdateChecker()
 
   // Splash screen state - tracks when app is fully ready (all data loaded)
-  const [sessionsLoaded, setSessionsLoaded] = useState(false)
-  const [initialViewReady, setInitialViewReady] = useState(() => !!initialSessionId || !isDefaultAssistantRoute(new URLSearchParams(location.search)))
-  const markInitialViewReady = useCallback(() => setInitialViewReady(true), [])
+  const [loadedSessionWorkspaceId, setLoadedSessionWorkspaceId] = useState<string | null>()
+  const sessionsLoaded = loadedSessionWorkspaceId === windowWorkspaceId
   const [sessionLoadError, setSessionLoadError] = useState<string | null>(null)
 
   // Notifications enabled state (from app settings)
@@ -491,9 +489,8 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
   // Reveal only after final theme geometry and its fonts have settled. The
   // startup cache can differ from config.json or the workspace's theme.
-  const workspaceReady = sessionsLoaded && (initialViewReady || !windowWorkspaceId || !!sessionLoadError)
   const isFullyReady = themeStartupReady && themeFontsReady && workspaceDraftRestore !== 'loading'
-    && (workspaceDraftRestore === 'failed' || (appState !== 'loading' && (appState !== 'ready' || workspaceReady)))
+    && (workspaceDraftRestore === 'failed' || (appState !== 'loading' && (appState !== 'ready' || sessionsLoaded)))
 
   // Readiness belongs to the UI, not the first paint or a simulated startup timer.
   useEffect(() => {
@@ -621,6 +618,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
     try {
       const loadedSessions = await window.electronAPI.getSessions()
+      if (store.get(windowWorkspaceIdAtom) !== windowWorkspaceId) return
 
       // Initialize per-session atoms and metadata map
       // NOTE: No sessionsAtom used - sessions are only in per-session atoms
@@ -640,7 +638,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
       }
       setSessionOptions(optionsMap)
 
-      setSessionsLoaded(true)
+      setLoadedSessionWorkspaceId(windowWorkspaceId)
 
       if (initialSessionId && windowWorkspaceId) {
         const session = loadedSessions.find(s => s.id === initialSessionId)
@@ -651,19 +649,19 @@ export default function App({ onReady }: { onReady?: () => void }) {
     } catch (err) {
       console.error('[App] Failed to load sessions:', err)
       const transportState = await window.electronAPI.getTransportConnectionState().catch(() => null)
+      if (store.get(windowWorkspaceIdAtom) !== windowWorkspaceId) return
 
       if (shouldTreatSessionLoadFailureAsTransportFallback(transportState)) {
         console.error('[App] Treating session load failure as transport fallback:', transportState)
-        markInitialViewReady()
-        setSessionsLoaded(true)
+        setLoadedSessionWorkspaceId(windowWorkspaceId)
         setSessionLoadError(null)
         return
       }
 
       setSessionLoadError(formatSessionLoadFailure(err))
-      setSessionsLoaded(true)
+      setLoadedSessionWorkspaceId(windowWorkspaceId)
     }
-  }, [initializeSessions, initialSessionId, windowWorkspaceId, markInitialViewReady])
+  }, [initializeSessions, initialSessionId, store, windowWorkspaceId])
 
   const refreshSessionListMetadataFromServer = useCallback(async (options: SessionListRefreshOptions = {}): Promise<Map<string, SessionMeta> | null> => {
     const {
@@ -1997,6 +1995,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
       const oldMetadata = store.get(sessionMetaMapAtom)
       const oldIds = store.get(sessionIdsAtom)
       flushSync(() => {
+        setLoadedSessionWorkspaceId(undefined)
         setSession({ selected: null })
         store.set(sessionMetaMapAtom, new Map())
         store.set(sessionIdsAtom, [])
@@ -2005,6 +2004,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
         await window.electronAPI.switchWorkspace(workspaceId)
       } catch {
         flushSync(() => {
+          setLoadedSessionWorkspaceId(loadedSessionWorkspaceId)
           store.set(sessionMetaMapAtom, oldMetadata)
           store.set(sessionIdsAtom, oldIds)
           setSession({ selected: oldSelection })
@@ -2013,44 +2013,18 @@ export default function App({ onReady }: { onReady?: () => void }) {
         return
       }
 
-      // Restore drafts before the target workspace can mount a composer.
-      // 2. Update React state to trigger re-renders
-      setWindowWorkspaceId(workspaceId)
-      await restoreWorkspaceDrafts()
-
-      // 3. Clear selected session - the old session belongs to the previous workspace
-      // and should not remain selected when switching to a new workspace.
-      // This prevents showing stale session data from the wrong workspace.
-      setSession({ selected: null })
-
-      // 4. Clear pending permissions/credentials (not relevant to new workspace)
+      // Clear workspace-scoped state before the new directory and drafts arrive.
       setPendingPermissions(new Map())
       setPendingCredentials(new Map())
       setPendingQuestions(new Map())
-
-      // 5. Clear session options from previous workspace
-      // (session IDs are unique UUIDs, but clearing prevents unbounded memory growth
-      // and ensures no stale state from old workspace persists)
       setSessionOptions(new Map())
-
-      // 6. The draft snapshot above belongs to the accepted workspace binding.
-
-      // 7. Reset sources and skills atoms to empty
-      // (prevents stale data flash during workspace switch - AppShell will reload)
       store.set(sourcesAtom, [])
       store.set(skillsAtom, [])
 
-      // 8. Clear session atoms BEFORE workspace switch
-      // This prevents stale session data from the previous workspace being visible.
-      store.set(sessionMetaMapAtom, new Map())
-      store.set(sessionIdsAtom, [])
-
-      // Note: NavigationContext detects the workspaceId change and handles
-      // panel restoration from the stored workspace URL (or defaults to allSessions).
-      // Sessions and theme will reload automatically due to windowWorkspaceId dependency
-      // in useEffect hooks.
+      setWindowWorkspaceId(workspaceId)
+      await restoreWorkspaceDrafts()
     }
-  }, [windowWorkspaceId, sessionSelection.selected, setSession, store, flushDrafts, setWindowWorkspaceId, restoreWorkspaceDrafts, t])
+  }, [windowWorkspaceId, loadedSessionWorkspaceId, sessionSelection.selected, setSession, store, flushDrafts, setWindowWorkspaceId, restoreWorkspaceDrafts, t])
 
   // Handle workspace switch by slug (called by NavigationContext on popstate when ?ws= changes)
   const handleSwitchWorkspaceBySlug = useCallback((slug: string) => {
@@ -2201,13 +2175,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
   }), [handleOpenFile, handleOpenUrl, linkInterceptor.openFileExternal])
 
   // Loading state - show splash screen
-  if (workspaceDraftRestore === 'failed') {
-    return <div className="h-full flex flex-col items-center justify-center gap-4">
-      <p>{t('toast.failedToSwitchWorkspace')}</p>
-      <button type="button" onClick={() => { void restoreWorkspaceDrafts() }}>{t('common.retry')}</button>
-    </div>
-  }
-  if (appState === 'loading' || workspaceDraftRestore === 'loading') {
+  if (appState === 'loading') {
     return null
   }
 
@@ -2284,8 +2252,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
     )
   }
 
-  // Ready state - main app with splash overlay during data loading
-  return (
+  const workspaceShell = (
     <PlatformProvider actions={platformActions}>
     <ShikiThemeProvider shikiTheme={shikiTheme} revision={themeSnapshot.revision}>
       <ActionRegistryProvider>
@@ -2293,19 +2260,6 @@ export default function App({ onReady }: { onReady?: () => void }) {
         <DismissibleLayerProvider>
         <ModalProvider>
         <TooltipProvider delayDuration={0}>
-        <NavigationProvider
-          workspaceId={windowWorkspaceId}
-          workspaceSlug={windowWorkspaceSlug}
-          onSwitchWorkspaceBySlug={handleSwitchWorkspaceBySlug}
-          onCreateSession={handleCreateSession}
-          onInputChange={handleInputChange}
-          getDraft={getDraft}
-          onAutoDeleteEmptySession={handleAutoDeleteEmptySession}
-          isReady={appState === 'ready'}
-          isSessionsReady={sessionsLoaded}
-          onInitialViewReady={markInitialViewReady}
-          remoteWorkspaceId={windowRemoteWorkspaceId}
-        >
           {/* Handle window close requests (X button, Cmd+W) - close modal first if open */}
           <WindowCloseHandler />
 
@@ -2367,7 +2321,6 @@ export default function App({ onReady }: { onReady?: () => void }) {
           {/* Documentation overlay — the target of every in-app help link */}
           <DocsOverlay />
           <RtkUpdatePrompt workspaceId={windowWorkspaceId} />
-        </NavigationProvider>
         </TooltipProvider>
         </ModalProvider>
         </DismissibleLayerProvider>
@@ -2375,6 +2328,30 @@ export default function App({ onReady }: { onReady?: () => void }) {
       </ActionRegistryProvider>
     </ShikiThemeProvider>
     </PlatformProvider>
+  )
+
+  // Keep navigation history mounted while the incoming workspace restores its drafts.
+  return (
+    <NavigationProvider
+      workspaceId={windowWorkspaceId}
+      workspaceSlug={windowWorkspaceSlug}
+      onSwitchWorkspaceBySlug={handleSwitchWorkspaceBySlug}
+      onCreateSession={handleCreateSession}
+      onInputChange={handleInputChange}
+      getDraft={getDraft}
+      onAutoDeleteEmptySession={handleAutoDeleteEmptySession}
+      isReady={workspaceDraftRestore === 'idle'}
+      isSessionsReady={sessionsLoaded}
+      remoteWorkspaceId={windowRemoteWorkspaceId}
+    >
+      {workspaceDraftRestore === 'idle' && workspaceShell}
+      {workspaceDraftRestore === 'failed' && (
+        <div className="h-full flex flex-col items-center justify-center gap-4">
+          <p>{t('toast.failedToSwitchWorkspace')}</p>
+          <button type="button" onClick={() => { void restoreWorkspaceDrafts() }}>{t('common.retry')}</button>
+        </div>
+      )}
+    </NavigationProvider>
   )
 }
 

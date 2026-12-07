@@ -56,9 +56,7 @@ await verificationWorkflow('planning-performance', async run => {
     await gotoWithRetry(page, base + "/?route=projects")
     await waitForBrowserCondition(page, async () => Boolean(window.electronAPI) && (await window.electronAPI.getTransportConnectionState()).status === 'connected')
     await page.getByTestId('app-splash').waitFor({ state: 'hidden', timeout: 60_000 })
-    // Start from a real project deep link. Bare startup also owns a resident
-    // foreground presentation; its independent restoration race is tracked
-    // separately from collection performance and must not mask this workflow.
+    // Start from a project deep link to measure navigation between planning views.
     await page.getByText('Projects', { exact: true }).first().click()
     await page.getByText('No projects yet', { exact: true }).waitFor({ timeout: 10_000 })
     await page.evaluate(() => localStorage.setItem('i18nextLng', 'en'))

@@ -76,7 +76,6 @@ export function ResidentAssistantSurface() {
     onChatMatchInfoChange: undefined,
   }), [parent])
   if (!presentation || presentation.workspaceId !== parent.activeWorkspaceId) return null
-  const enterWithoutMotion = presentation.startup
   const rootStyle = getComputedStyle(document.documentElement)
   const topbarHeight = parseFloat(rootStyle.getPropertyValue('--topbar-height'))
   const inset = parent.isCompactMode ? 0 : PANEL_EDGE_INSET
@@ -100,7 +99,7 @@ export function ResidentAssistantSurface() {
           render={<motion.section ref={surface} key={`${presentation.workspaceId}:${presentation.sessionId}`} id="resident-assistant-surface" className="resident-surface"
             data-testid="resident-assistant-surface" data-resident-route={presentation.route} data-shell-platform={isWebUI ? 'browser' : isMac ? 'macos' : isWindows ? 'windows' : 'linux'}
             style={{ zIndex: layer, '--resident-surface-inset': `${inset}px` } as React.CSSProperties}
-            initial={enterWithoutMotion ? false : { clipPath: clip, opacity: 0 }} animate={{ clipPath: expandedClip, opacity: 1 }}
+            initial={{ clipPath: clip, opacity: 0 }} animate={{ clipPath: expandedClip, opacity: 1 }}
             exit={{ clipPath: clip, opacity: 0, transition: { clipPath: { duration: reduce ? 0 : 0.32, ease: [0.32, 0.72, 0, 1] }, opacity: { duration: reduce ? 0 : 0.1, delay: reduce ? 0 : 0.22 } } }}
             transition={{ clipPath: { duration: reduce ? 0 : 0.44, ease: [0.16, 1, 0.3, 1] }, opacity: { duration: reduce ? 0 : 0.1 } }} />}
         >
@@ -109,7 +108,7 @@ export function ResidentAssistantSurface() {
                 <StoplightProvider value={false}>
                   <SurfacePresentationContext.Provider value={presentationContext}>
                     <AppShellProvider value={context}>
-                      <motion.div className="resident-surface-chat @container/panel" inert={compact && panelOpen} initial={enterWithoutMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.1 } }} transition={{ duration: reduce ? 0 : 0.2, delay: reduce ? 0 : 0.1 }}>
+                      <motion.div className="resident-surface-chat @container/panel" inert={compact && panelOpen} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.1 } }} transition={{ duration: reduce ? 0 : 0.2, delay: reduce ? 0 : 0.1 }}>
                         <ChatPage sessionId={presentation.sessionId} />
                       </motion.div>
                     </AppShellProvider>

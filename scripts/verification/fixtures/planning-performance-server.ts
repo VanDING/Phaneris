@@ -16,6 +16,7 @@ import { RPC_CHANNELS } from '@phaneris/shared/protocol'
 const config = process.env.PHANERIS_CONFIG_DIR!, token = process.env.PHANERIS_SERVER_TOKEN!
 if (!config || !token) throw new Error('C02 requires an isolated config and fixture token')
 const taskUI = process.env.PHANERIS_PUBLICATION_UI === '1'
+const navigationUI = process.env.PHANERIS_NAVIGATION_UI === '1'
 const taskPublications: Array<{ operationId?: string; yaml: string }> = []
 const count = Number(process.env.PHANERIS_C02_SIZE ?? 1000), root = resolve(import.meta.dir, '../../..')
 const workspace = join(config, 'workspace'), other = join(config, 'other')
@@ -32,7 +33,9 @@ for (let index = 0; index < fixtures.length; index += 16) await Promise.all(fixt
 for (const [id, flags] of [['planning-hidden', { hidden: true }], ['planning-archived', { isArchived: true }], ['planning-draft', { taskDraft: true }]] as const) {
   await saveSession({ ...fixtures[0]!, id, name: id, workspaceRootPath: workspace, workingDirectory: workspace, ...flags })
 }
-await saveSession({ ...fixtures[0]!, id: 'other-canary', name: 'C02 other workspace', workspaceRootPath: other, workingDirectory: other })
+if (!navigationUI) {
+  await saveSession({ ...fixtures[0]!, id: 'other-canary', name: 'C02 other workspace', workspaceRootPath: other, workingDirectory: other })
+}
 writeFileSync(join(config, 'config.json'), JSON.stringify({ workspaces: [
   { id: 'planning', name: 'C02 workspace', rootPath: workspace, createdAt: 1 },
   { id: 'other', name: 'C02 other', rootPath: other, createdAt: 1 },
@@ -47,7 +50,7 @@ let inFlight = 0, maxInFlight = 0, failNextList = false, failNextWrite = false
 let failedReads = 0
 let failedWrites = 0
 let holdNext = false, held: (() => void) | undefined
-let holdResident = process.env.PHANERIS_NAVIGATION_UI === '1', residentBlocked = 0
+let holdResident = navigationUI, residentBlocked = 0
 const residentWaiters = new Set<() => void>()
 const originalGet = SessionManager.prototype.getSessions
 SessionManager.prototype.getSessions = function (workspaceId) {

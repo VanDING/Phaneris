@@ -58,9 +58,10 @@ Workspace
 
 ## Core flows
 
-A workspace opens its resident assistant by default. The titlebar entry opens the
-assistant conversation. Its preview shows current activity and can open a task
-in the workspace's task board. The conversation header also opens the board.
+A workspace opens in Sessions by default and restores a saved view when available.
+The titlebar entry opens the resident assistant conversation. Its preview shows
+current activity and can open a task in the workspace's task board. The
+conversation header also opens the board.
 Task cards show progress, requirements and worker controls. The same board
 appears as an overlay on narrow screens.
 

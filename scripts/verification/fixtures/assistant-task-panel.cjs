@@ -41,9 +41,7 @@ const { firstBusinessWindow } = require('./electron-windows.cjs')
     })
     const assistant = page.getByTestId('resident-assistant-surface')
     const panelTrigger = page.getByTestId('resident-details-trigger')
-    if (!await panelTrigger.isVisible()) {
-      await panelTrigger.waitFor({ timeout: 3500 }).catch(() => page.getByTestId('resident-brand-entry').click())
-    }
+    await page.getByTestId('resident-brand-entry').click()
     const assertPanelIcon = async open => {
       assert.equal(await panelTrigger.getAttribute('aria-expanded'), String(open))
       const icon = panelTrigger.locator('svg[data-ui-icon="panel-right"]')

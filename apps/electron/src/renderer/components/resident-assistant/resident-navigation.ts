@@ -7,7 +7,6 @@ export const residentNavigationAtom = atom<{
   sessionId: string
   route: ViewRoute
   open: boolean
-  startup?: boolean
   closing?: boolean
   returnFocus?: boolean
 } | null>(null)

@@ -12,12 +12,6 @@ interface InitialRestoreGateInput {
   initialRouteRestored: boolean
 }
 
-/** Only an unaddressed workspace window opens the resident assistant by default. */
-export function isDefaultAssistantRoute(params: URLSearchParams): boolean {
-  const route = params.get('route')
-  return (!route || route === 'allSessions') && !params.get('panels')
-}
-
 /**
  * Builds a semantic history key used to dedupe pushState entries.
  *

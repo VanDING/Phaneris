@@ -56,7 +56,7 @@ import { routes, type Route, type ViewRoute } from '../../shared/routes'
 import { parsePermissionMode } from '@phaneris/shared/agent/mode-types'
 import { NAVIGATE_EVENT, type NavigateOptions } from '../lib/navigate'
 import { normalizePanelRouteForReconcile } from './navigation-reconcile'
-import { buildSemanticHistoryKey, canRunInitialRestore, isDefaultAssistantRoute } from './navigation-history'
+import { buildSemanticHistoryKey, canRunInitialRestore } from './navigation-history'
 import {
   legacySidebarToWorkbenchRoute,
   parseSurfaceUrlParams,
@@ -81,7 +81,7 @@ import {
   isPagesNavigation,
   DEFAULT_NAVIGATION_STATE,
 } from '../../shared/types'
-import { loadSessionHistoryWindowAtom, sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/atoms/sessions'
+import { sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/atoms/sessions'
 import {
   activateForegroundSessionAtom,
   addForegroundSessionAtom,
@@ -156,7 +156,6 @@ interface NavigationProviderProps {
   isReady?: boolean
   /** Whether session metadata has been initialized (required for deterministic route restoration) */
   isSessionsReady?: boolean
-  onInitialViewReady?: () => void
   /** Remote workspace ID — when set, sessions with this ID are also considered part of the workspace */
   remoteWorkspaceId?: string | null
 }
@@ -171,8 +170,7 @@ export function NavigationProvider({
   getDraft,
   onAutoDeleteEmptySession,
   isReady = true,
-  isSessionsReady: ordinarySessionsReady = true,
-  onInitialViewReady,
+  isSessionsReady = true,
   remoteWorkspaceId,
 }: NavigationProviderProps) {
   const { t } = useTranslation()
@@ -185,12 +183,7 @@ export function NavigationProvider({
   const { labels: labelConfigs } = useLabels(workspaceId)
 
   const store = useStore()
-  const resident = useResidentAssistantSession(workspaceId, isReady && ordinarySessionsReady)
-  const [initialRoute] = useState(() => parseRouteToNavigationState(new URLSearchParams(location.search).get('route') ?? ''))
-  const initialId = initialRoute && isSessionsNavigation(initialRoute) ? initialRoute.details?.sessionId : undefined
-  const initialSession = initialId ? sessionMetaMap.get(initialId) : undefined
-  const ordinaryDeepLink = initialSession && !initialSession.sessionKind && [workspaceId, remoteWorkspaceId].includes(initialSession.workspaceId)
-  const isSessionsReady = ordinarySessionsReady && (resident.ready || ordinaryDeepLink === true)
+  useResidentAssistantSession(workspaceId, isReady && isSessionsReady)
 
   const { getFirstSourceSlug, getFirstSkillSlug } = useNavigationResourceDefaults()
 
@@ -556,7 +549,7 @@ export function NavigationProvider({
     (filter: SessionFilter): SessionMeta[] => {
       // First filter out hidden sessions - they should never appear in any view
       const visibleSessions = sessionMetas.filter(
-        s => !s.hidden && (!workspaceId || s.workspaceId === workspaceId)
+        s => !s.hidden && s.sessionKind !== 'resident_assistant' && (!workspaceId || s.workspaceId === workspaceId)
       )
 
       return visibleSessions.filter((session) => {
@@ -884,7 +877,7 @@ export function NavigationProvider({
         if (parseSessionIdFromSurfaceRoute(store.get(primarySurfaceAtom).route) === assistantId) {
           store.set(setPrimarySurfaceRouteAtom, routes.view.allSessions())
         }
-        store.set(residentNavigationAtom, { workspaceId, sessionId: assistantId, route: route as ViewRoute, open: true, startup: options?.startup })
+        store.set(residentNavigationAtom, { workspaceId, sessionId: assistantId, route: route as ViewRoute, open: true })
         return
       }
       store.set(residentNavigationAtom, current => current?.open ? { ...current, open: false, closing: true, returnFocus: false } : current)
@@ -1033,7 +1026,6 @@ export function NavigationProvider({
 
       // Reconcile panels from the new URL
       reconcileFromUrlParamsRef.current(new URLSearchParams(url.search))
-      if (resident.sessionId && !pendingNavigationRef.current) void navigate(routes.view.allSessions(resident.sessionId))
       lastSemanticHistoryKeyRef.current = getSemanticHistoryKey()
     }
 
@@ -1048,7 +1040,7 @@ export function NavigationProvider({
       suppressPushRef.current = false
       lastSemanticHistoryKeyRef.current = getSemanticHistoryKey()
     })
-  }, [workspaceId, workspaceSlug, store, updateCanGoBackForward, getSemanticHistoryKey, isSessionsReady, resident.sessionId, navigate])
+  }, [workspaceId, workspaceSlug, store, updateCanGoBackForward, getSemanticHistoryKey, isSessionsReady])
 
   // =========================================================================
   // INITIAL ROUTE RESTORATION (CMD+R reload)
@@ -1070,15 +1062,6 @@ export function NavigationProvider({
     reconcileFromUrlParamsRef.current(params)
     lastSemanticHistoryKeyRef.current = getSemanticHistoryKey()
 
-    const opensAssistant = !pendingNavigationRef.current && isDefaultAssistantRoute(params)
-    if (opensAssistant) {
-      navigate(routes.view.allSessions(resident.sessionId), { startup: true })
-    }
-    if (opensAssistant && resident.sessionId && onInitialViewReady) {
-      // ChatPage shares this read. Its retry UI must also be reachable on failure.
-      void store.set(loadSessionHistoryWindowAtom, resident.sessionId).then(onInitialViewReady, onInitialViewReady)
-    } else onInitialViewReady?.()
-
     // Initialize history with seq=0 (replaceState so we don't create an extra entry)
     history.replaceState({ seq: 0 }, '', window.location.href)
     historySeqRef.current = 0
@@ -1088,7 +1071,7 @@ export function NavigationProvider({
       suppressPushRef.current = false
       lastSemanticHistoryKeyRef.current = getSemanticHistoryKey()
     })
-  }, [isReady, isSessionsReady, workspaceId, workspaceSlug, navigate, store, getSemanticHistoryKey, resident.sessionId, onInitialViewReady])
+  }, [isReady, isSessionsReady, workspaceId, getSemanticHistoryKey])
 
   // =========================================================================
   // PENDING NAVIGATION
@@ -1236,8 +1219,7 @@ export function NavigationProvider({
   useEffect(() => {
     if (suppressAutoSelectRef.current) return
     if (!isReady || !isSessionsReady || !workspaceId) return
-    // Initial restore may have opened the assistant earlier in this commit.
-    // Selecting an ordinary fallback would immediately close that presentation.
+    // Keep an explicitly opened assistant in front of an empty Sessions view.
     const liveResident = store.get(residentNavigationAtom)
     if (liveResident?.open && liveResident.workspaceId === workspaceId) return
     // Resolve empty Session views through the same selection policy as navigation.
