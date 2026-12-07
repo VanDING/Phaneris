@@ -205,6 +205,7 @@ export default function ServerSettingsPage() {
               <SettingsCard>
                 <SettingsInputRow
                   label={t("settings.server.port")}
+                  controlWidth="short"
                   value={form.port}
                   onChange={(port) => setForm(f => ({ ...f, port }))}
                   placeholder="9100"

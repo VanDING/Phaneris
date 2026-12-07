@@ -63,8 +63,11 @@ try {
     await page.waitForFunction(() => (window as any).aiStructureState().connections[0].utilityModel === 'gpt-5.4')
     await choose(utility.getByLabel('Default model for call_llm', { exact: true }), 'Automatic')
     await page.waitForFunction(() => !(window as any).aiStructureState().connections[0].utilityModel)
-    await choose(page.locator('#compaction-threshold-select'), '85%')
+    const threshold = page.locator('#compaction-threshold-select')
+    const defaultWidth = await threshold.evaluate(node => node.clientWidth)
+    await choose(threshold, '85%')
     await page.waitForFunction(() => (window as any).aiStructureState().compactionThreshold?.percent === 85)
+    assert.equal(await threshold.evaluate(node => node.clientWidth), defaultWidth, 'Selecting a percentage preserves the compact width')
     await choose(page.locator('#context-policy-select'), 'Manual')
     assert(await page.locator('#compaction-threshold-select').isDisabled())
   })
@@ -226,17 +229,27 @@ try {
     await rtk.click(); await page.waitForTimeout(180); assert.equal(await rtk.getAttribute('aria-checked'), 'false')
     assert((await advanced('performance').innerText()).includes('Token Optimization'))
   })
-  for (const variant of [{ mode: 'light', lang: 'en', width: 1040 }, { mode: 'dark', lang: 'en', width: 1040 }, { mode: 'light', lang: 'zh-Hans', width: 480 }]) await check(`${variant.mode} ${variant.lang} ${variant.width}px visual artifact and layout`, async () => {
+  for (const variant of [{ mode: 'light', lang: 'en', width: 1040 }, { mode: 'dark', lang: 'en', width: 1040 }, { mode: 'light', lang: 'zh-Hans', width: 480 }, { mode: 'light', lang: 'zh-Hans', width: 390 }]) await check(`${variant.mode} ${variant.lang} ${variant.width}px visual artifact and layout`, async () => {
     await page.setViewportSize({ width: variant.width, height: 1000 }); await load(`mode=${variant.mode}&lang=${variant.lang}`)
-    // One short list and one searchable list, both in the same conversation card.
-    const faces = await page.locator('#context-policy-select, #compaction-threshold-select').evaluateAll(nodes =>
+    const faces = await page.locator('[data-ai-settings-section="conversation"] [data-slot="select-trigger"]').evaluateAll(nodes =>
       nodes.map(node => {
-        const style = getComputedStyle(node), icon = node.querySelector('svg')!
-        return [style.width, style.height, style.border, style.borderRadius, style.boxShadow, style.padding,
-          style.backgroundColor, style.fontSize, getComputedStyle(icon).width]
+        const style = getComputedStyle(node), icon = node.querySelector('svg')!, box = node.getBoundingClientRect()
+        const row = node.closest('[data-layout="settings-row"]')!, rowStyle = getComputedStyle(row)
+        return {
+          width: box.width, right: box.right,
+          available: row.clientWidth - parseFloat(rowStyle.paddingLeft) - parseFloat(rowStyle.paddingRight),
+          appearance: [style.height, style.border, style.borderRadius, style.boxShadow, style.padding,
+            style.backgroundColor, style.fontSize, getComputedStyle(icon).width],
+        }
       }))
-    assert.equal(faces.length, 2)
-    assert.deepEqual(faces[0], faces[1], 'Enabling search preserves the settings control appearance')
+    assert(faces.length >= 3)
+    for (const face of faces) {
+      assert.deepEqual(face.appearance, faces[0]!.appearance, 'All settings selects share a control appearance')
+      assert(Math.abs(face.right - faces[0]!.right) < 1, 'The dropdown arrows align')
+    }
+    const widths = new Set(faces.map(face => face.width))
+    if (variant.width === 1040) assert.equal(widths.size, 3, 'Desktop fields use three widths')
+    if (variant.width === 390) assert(faces.every(face => Math.abs(face.width - face.available) < 1), 'Stacked fields fill the available width')
     await page.screenshot({ path: resolve(output, `${variant.mode}-${variant.lang}-${variant.width}-top.png`) })
     await toggle('images').click(); await advanced('images').scrollIntoViewIfNeeded()
     await page.screenshot({ path: resolve(output, `${variant.mode}-${variant.lang}-${variant.width}-images.png`) })

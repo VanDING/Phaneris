@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { AutomationInputSource, Message } from '@phaneris/core/types'
 import { ArrowUpRight, ChevronDown, Zap } from '@phaneris/ui/icons'
 import { cn } from '../../lib/utils'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../tooltip'
 import { ShareSelectableMessage } from './ShareSelection'
 
 interface AutomationRunCardProps {
@@ -36,6 +37,14 @@ export function AutomationRunCard({ message, source, onOpenSettings }: Automatio
   const receipt = message.isQueued || disposition === 'queued' ? t('chat.queuedBadge')
     : disposition === 'rejected' ? t('chat.inputRejected')
     : disposition === 'unknown' ? t('chat.inputUnknown') : undefined
+  const settingsLabel = t('automations.runCard.settings')
+  const unavailableReason = onOpenSettings === null ? t('automations.runCard.settingsUnavailable') : undefined
+  const settingsButton = onOpenSettings !== undefined && (
+    <button type="button" disabled={!onOpenSettings} onClick={onOpenSettings ?? undefined}
+      aria-description={unavailableReason} className={cn(actionClass, 'disabled:pointer-events-none disabled:opacity-50')}>
+      {settingsLabel}<ArrowUpRight aria-hidden="true" className="size-3.5" />
+    </button>
+  )
 
   return (
     <ShareSelectableMessage messageId={message.id} messageRole="user" content={name} className="w-full min-w-0">
@@ -64,13 +73,15 @@ export function AutomationRunCard({ message, source, onOpenSettings }: Automatio
             {expanded ? t('automations.runCard.collapse') : t('automations.runCard.instruction')}
             <ChevronDown aria-hidden="true" className={cn('size-3.5', expanded && 'rotate-180')} />
           </button>
-          {onOpenSettings !== undefined && (
-            <button type="button" disabled={!onOpenSettings} onClick={onOpenSettings ?? undefined}
-              title={onOpenSettings ? undefined : t('automations.runCard.settingsUnavailable')}
-              className={cn(actionClass, 'disabled:cursor-not-allowed disabled:opacity-50')}>
-              {t('automations.runCard.settings')}<ArrowUpRight aria-hidden="true" className="size-3.5" />
-            </button>
-          )}
+          {onOpenSettings === null ? (
+            <Tooltip>
+              <TooltipTrigger render={<span role="group" aria-label={settingsLabel} tabIndex={0}
+                className="craft-focus inline-flex cursor-not-allowed rounded-shape-sm" />}>
+                {settingsButton}
+              </TooltipTrigger>
+              <TooltipContent>{unavailableReason}</TooltipContent>
+            </Tooltip>
+          ) : settingsButton}
         </div>
         <div id={promptId} hidden={!expanded} className="border-t border-border px-4 py-3">
           {expanded && <>

@@ -1075,6 +1075,7 @@ html.dark[data-scenic] .fullscreen-overlay-background {
   [data-layout="settings-row"]:not(:has([data-slot="switch"])) > [data-layout="settings-control"] {
     width: 100%;
     min-width: 0;
+    max-width: 100%;
     margin-left: 0;
     flex-wrap: wrap;
     justify-content: flex-start;

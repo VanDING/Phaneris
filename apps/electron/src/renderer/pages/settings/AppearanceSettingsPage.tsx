@@ -442,6 +442,7 @@ export default function AppearanceSettingsPage() {
                   {KANBAN_COLUMNS.map(column => (
                     <SettingsMenuSelectRow
                       key={column.id}
+                      controlWidth="short"
                       label={t(column.labelKey)}
                       ariaLabel={t(column.labelKey) + ' · ' + (columnStatusOptions.find(option => option.value === (kanbanColumnStatus[column.id] ?? ''))?.label ?? '')}
                       value={kanbanColumnStatus[column.id] ?? ''}

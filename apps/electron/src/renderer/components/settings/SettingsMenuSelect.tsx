@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 import { Combobox } from '@base-ui/react/combobox'
 import { Select, SelectTrigger, SelectTriggerButton, SelectContent, SelectItem, selectItemClassName } from '@/components/ui/select'
 import { usePortalLayer } from '@phaneris/ui/context'
-import { settingsUI } from './SettingsUIConstants'
+import { settingsControlWidths, settingsUI, type SettingsControlWidth } from './SettingsUIConstants'
 
 export interface SettingsMenuSelectOption {
   /** Value for this option */
@@ -61,7 +61,7 @@ export function SettingsMenuSelect({
   placeholder = 'Select...',
   disabled,
   className,
-  menuWidth = 280,
+  menuWidth,
   onHover,
   searchable,
   searchPlaceholder,
@@ -79,6 +79,11 @@ export function SettingsMenuSelect({
 
   // Show search when explicitly enabled or when there are many options
   const showSearch = searchable ?? options.length > 8
+  const popupWidth = menuWidth ?? (showSearch || options.some(option => option.description) ? 280 : undefined)
+  const popupStyle = {
+    width: popupWidth ?? 'max-content',
+    maxWidth: popupWidth === undefined ? 'min(20rem, var(--available-width))' : 'var(--available-width)',
+  }
 
   // Filter options based on search query
   const filteredOptions = React.useMemo(() => {
@@ -113,7 +118,7 @@ export function SettingsMenuSelect({
   if (!showSearch) {
     return <Select value={value} disabled={disabled} onValueChange={onValueChange} onOpenChange={handleOpenChange}>
       <SelectTrigger {...triggerProps}>{label}</SelectTrigger>
-      <SelectContent align="end" style={{ width: menuWidth, maxWidth: 'var(--available-width)' }} onMouseLeave={() => onHover?.(null)}>
+      <SelectContent align="end" style={popupStyle} onMouseLeave={() => onHover?.(null)}>
         {options.map(option => (
           <SelectItem key={option.value} value={option.value} label={option.label}
             onMouseEnter={() => onHover?.(option.value)} onFocus={() => onHover?.(option.value)}>
@@ -137,8 +142,8 @@ export function SettingsMenuSelect({
       <Combobox.Trigger render={<SelectTriggerButton />} {...triggerProps}>{label}</Combobox.Trigger>
       <Combobox.Portal>
         <Combobox.Positioner align="end" sideOffset={4} collisionPadding={8} style={{ zIndex: layer }}>
-          <Combobox.Popup initialFocus={searchInputRef} style={{ width: menuWidth, maxWidth: 'var(--available-width)' }}
-            className="craft-popover popover-styled p-1.5" onMouseLeave={() => onHover?.(null)}>
+          <Combobox.Popup initialFocus={searchInputRef} style={popupStyle}
+            className="craft-popover popover-styled min-w-(--anchor-width) p-1.5" onMouseLeave={() => onHover?.(null)}>
             <div className="relative mb-1.5">
               <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-text-secondary" />
               <Combobox.Input ref={searchInputRef} aria-label={effectiveSearchPlaceholder} placeholder={effectiveSearchPlaceholder}
@@ -164,6 +169,8 @@ export function SettingsMenuSelect({
  * SettingsMenuSelectRow - Inline row with label and menu select
  */
 export interface SettingsMenuSelectRowProps {
+  /** Preferred width of the closed control in a horizontal row. */
+  controlWidth?: SettingsControlWidth
   /** Row label */
   label: string
   /** Optional description below label */
@@ -196,6 +203,7 @@ export interface SettingsMenuSelectRowProps {
 }
 
 export function SettingsMenuSelectRow({
+  controlWidth = 'medium',
   label,
   description,
   value,
@@ -205,7 +213,7 @@ export function SettingsMenuSelectRow({
   disabled,
   className,
   inCard = true,
-  menuWidth = 280,
+  menuWidth,
   onHover,
   searchable,
   searchPlaceholder,
@@ -230,7 +238,7 @@ export function SettingsMenuSelectRow({
           <p id={controlId + '-description'} className={cn(settingsUI.description, settingsUI.labelDescriptionGap)}>{description}</p>
         )}
       </div>
-      <div data-layout="settings-control" className={settingsUI.selectColumn}>
+      <div data-layout="settings-control" className={cn(settingsUI.controlColumn, settingsControlWidths[controlWidth])}>
         <SettingsMenuSelect
           className="w-full"
           id={controlId}

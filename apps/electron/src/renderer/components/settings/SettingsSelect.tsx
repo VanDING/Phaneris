@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup, SelectLabel } from '@/components/ui/select'
 import { Field, FieldHeader, FieldError, useField } from '@/components/ui/field'
 import { cn } from '@/lib/utils'
-import { settingsUI } from './SettingsUIConstants'
+import { settingsControlWidths, settingsUI, type SettingsControlWidth } from './SettingsUIConstants'
 export interface SettingsSelectOption { value: string; label: string; disabled?: boolean; group?: string }
 export interface SettingsSelectProps extends React.AriaAttributes {
   id?: string
@@ -18,6 +18,7 @@ export interface SettingsSelectProps extends React.AriaAttributes {
   error?: string
   className?: string
   inCard?: boolean
+  controlWidth?: SettingsControlWidth
 }
 function Options({ options }: { options: SettingsSelectOption[] }) {
   const groups = new Map<string, SettingsSelectOption[]>()
@@ -32,12 +33,12 @@ function Options({ options }: { options: SettingsSelectOption[] }) {
     {items.map(option => <SelectItem key={option.value} value={option.value} disabled={option.disabled}>{option.label}</SelectItem>)}
   </SelectGroup>)}</>
 }
-function SettingsSelectField({ label, description, value, onValueChange, options, placeholder = 'Select...', disabled, loading, error, className, inCard = false, inline, ...aria }: SettingsSelectProps & { inline?: boolean }) {
+function SettingsSelectField({ label, description, value, onValueChange, options, placeholder = 'Select...', disabled, loading, error, className, inCard = false, inline, controlWidth = inline || inCard ? 'medium' : undefined, ...aria }: SettingsSelectProps & { inline?: boolean }) {
   const field = useField({ ...aria, description, error })
   const { t } = useTranslation()
   return <Field invalid={error ? true : undefined} data-layout={inline ? 'settings-row' : undefined} className={cn(inline ? 'craft-settings-row flex items-center justify-between' : 'craft-field', inCard ? 'craft-settings-padding' : inline && 'craft-settings-plain', className)}>
     <div className="craft-field-header min-w-0 flex-1"><FieldHeader {...field} label={label} description={description} /><FieldError id={field.errorId}>{error}</FieldError></div>
-    <div data-layout={inline ? 'settings-control' : undefined} className={cn('min-w-0', inline && settingsUI.selectColumn)}>
+    <div data-layout={inline ? 'settings-control' : undefined} className={cn('min-w-0 max-w-full', inline && settingsUI.controlColumn, controlWidth && settingsControlWidths[controlWidth])}>
       <Select items={options} value={value || null} onValueChange={onValueChange} disabled={disabled || loading}>
         <SelectTrigger {...aria} {...field.controlProps} aria-busy={loading || undefined} className={settingsUI.selectTrigger}>
           <SelectValue placeholder={placeholder} />

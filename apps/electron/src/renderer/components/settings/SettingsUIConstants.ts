@@ -4,8 +4,16 @@
  * Centralized style definitions for consistent settings UI appearance.
  */
 
+export const settingsControlWidths = {
+  short: 'w-36',
+  medium: 'w-48',
+  long: 'w-72',
+} as const
+
+export type SettingsControlWidth = keyof typeof settingsControlWidths
+
 export const settingsUI = {
-  selectColumn: 'min-w-0 w-60 max-w-full shrink-0 @min-[449px]/panel:max-w-[55%]',
+  controlColumn: 'min-w-0 max-w-[55%] shrink-0',
   selectTrigger: 'h-control-md py-0',
 
   /** Label style for setting titles */

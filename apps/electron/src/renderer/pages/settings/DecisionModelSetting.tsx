@@ -18,6 +18,7 @@ export function DecisionModelSetting({ preset, savedModel, draft, disabled, onCh
     return (
       <SettingsMenuSelectRow
         label={label}
+        controlWidth="long"
         value={savedModel || preset.defaultModel}
         placeholder={t('settings.ai.decisions.chooseModel')}
         disabled={disabled}

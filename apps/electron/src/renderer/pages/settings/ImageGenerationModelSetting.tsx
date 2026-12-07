@@ -19,7 +19,7 @@ export function ImageGenerationModelSetting({ connection, settings, disabled, on
     label={t('settings.ai.model')} description={t('settings.ai.images.compatibleHint')}
     value={draft} placeholder={t('settings.ai.images.compatibleModel')} disabled={disabled} onChange={setDraft}
     onBlur={() => { if (draft.trim() !== (settings.model ?? '')) void onSave({ ...settings, model: draft.trim() || undefined }) }} />
-  return <SettingsMenuSelectRow label={t('settings.ai.model')} value={settings.model || 'provider-default'} disabled={disabled}
+  return <SettingsMenuSelectRow label={t('settings.ai.model')} controlWidth="long" value={settings.model || 'provider-default'} disabled={disabled}
     onValueChange={model => void onSave({ ...settings, model: model === 'provider-default' ? undefined : model })}
     options={[{ value: 'provider-default', label: t('settings.ai.useConnectionDefault'), description: effectiveModel },
       ...(settings.model && !connection.models.some(model => model.id === settings.model)

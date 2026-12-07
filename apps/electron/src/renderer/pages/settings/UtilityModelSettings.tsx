@@ -47,6 +47,7 @@ export function UtilityModelSettings({ connections, onSaved }: {
           />
           <SettingsMenuSelectRow
             label={t('settings.ai.utility.model')}
+            controlWidth="long"
             description={t('settings.ai.utility.modelDescription')}
             value={connection?.utilityModel ?? 'automatic'}
             disabled={saving || !connection}

@@ -33,10 +33,11 @@ export function CompactionThresholdSetting({ disabled = false }: { disabled?: bo
   }
   return <>
     <SettingsMenuSelectRow id="compaction-threshold-select" label={t('settings.ai.context.threshold')}
+      controlWidth={typeof saved === 'number' ? 'long' : 'short'}
       description={t('settings.ai.context.thresholdDesc')} value={value}
       onValueChange={selection => void commit(selection)} disabled={disabled || !loaded || saving}
       options={[
-        { value: 'default', label: t('settings.ai.context.thresholdDefault') },
+        { value: 'default', label: t('settings.ai.context.thresholdDefault'), description: t('settings.ai.context.thresholdDefaultDesc') },
         ...percentages.sort((a, b) => a - b).map(percent => ({ value: String(percent), label: `${percent}%` })),
         ...(typeof saved === 'number' ? [{ value: 'legacy', label: t('settings.ai.context.thresholdLegacy', { tokens: saved }) }] : []),
       ]} />

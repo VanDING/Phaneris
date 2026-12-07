@@ -259,6 +259,7 @@ export default function PreferencesPage() {
                 <SettingsCard>
                   <SettingsInput
                     label={t('settings.preferences.name')}
+                    controlWidth="medium"
                     value={formState.name}
                     onChange={value => updateField('name', value)}
                     placeholder={t('settings.preferences.namePlaceholder')}
@@ -278,6 +279,7 @@ export default function PreferencesPage() {
                 <SettingsCard>
                   <SettingsInput
                     label={t('settings.preferences.city')}
+                    controlWidth="medium"
                     value={formState.city}
                     onChange={value => updateField('city', value)}
                     placeholder={t('settings.preferences.cityPlaceholder')}
@@ -285,6 +287,7 @@ export default function PreferencesPage() {
                   />
                   <SettingsInput
                     label={t('settings.preferences.country')}
+                    controlWidth="medium"
                     value={formState.country}
                     onChange={value => updateField('country', value)}
                     placeholder={t('settings.preferences.countryPlaceholder')}

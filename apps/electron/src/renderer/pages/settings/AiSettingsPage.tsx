@@ -910,6 +910,7 @@ export default function AiSettingsPage() {
                   />
                   <SettingsMenuSelectRow
                     label={t("settings.ai.model")}
+                    controlWidth="long"
                     value={defaultModel}
                     disabled={!defaultConnection}
                     onValueChange={handleDefaultModelChange}
@@ -919,6 +920,7 @@ export default function AiSettingsPage() {
                   />
                   <SettingsMenuSelectRow
                     label={t("settings.ai.thinking")}
+                    controlWidth="short"
                     value={defaultThinking}
                     onValueChange={(v) => handleDefaultThinkingChange(v as ThinkingLevel)}
                     options={THINKING_LEVELS.map(({ id, nameKey, descriptionKey }) => ({
@@ -989,6 +991,7 @@ export default function AiSettingsPage() {
                     />
                     <SettingsMenuSelectRow
                       label={t("settings.ai.decisions.keySource")}
+                      controlWidth="long"
                       description={t("settings.ai.decisions.keySourceDesc")}
                       value={decisionKeySourceValue}
                       disabled={savingDecisions}

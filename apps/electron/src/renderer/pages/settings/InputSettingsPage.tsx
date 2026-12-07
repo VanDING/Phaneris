@@ -84,6 +84,7 @@ export default function InputSettingsPage() {
                 <SettingsCard>
                   <SettingsMenuSelectRow
                     label={t("settings.input.sendMessageWith")}
+                    controlWidth="short"
                     value={sendMessageKey}
                     onValueChange={handleSendMessageKeyChange}
                     options={[

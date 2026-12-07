@@ -83,7 +83,7 @@ await verificationWorkflow('assistant-task-panel', async run => {
 
   const assistantRoot = ensureSessionDir(root, assistantId)
   const scope = { workspaceId: workspace.id, workspaceRootPath: root, contentRootPath: assistantRoot, allowedRoots: [assistantRoot] }
-  const brief = createArtifactDraft(scope, { sessionId: assistantId, turnId: 'panel-direct-turn', sourcePath: '对话简报.md', initialText: '# 对话简报' })
+  const brief = createArtifactDraft(scope, { sessionId: assistantId, turnId: 'panel-direct-turn', kind: 'document', sourcePath: '对话简报.md', initialText: '# 对话简报' })
   submitArtifact(scope, brief.artifact.id, { sessionId: assistantId, expectedRevision: brief.artifact.draftRevision! })
   acceptArtifact(scope, brief.artifact.id, assistantId)
 

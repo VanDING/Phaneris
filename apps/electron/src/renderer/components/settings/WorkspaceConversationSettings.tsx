@@ -69,7 +69,7 @@ export function WorkspaceConversationSettings({ workspaceId }: { workspaceId: st
             options={[{ value: 'global', label: t('settings.ai.useDefault'), description: t('settings.ai.inheritFromApp') },
               ...(settings.defaultLlmConnection && !connection ? [{ value: settings.defaultLlmConnection, label: settings.defaultLlmConnection, description: t('settings.ai.notAuthenticated') }] : []),
               ...llmConnections.map(c => ({ value: c.slug, label: c.name, description: c.authType === 'oauth' ? t('settings.ai.authSubscription') : t('settings.ai.authApiKey') }))]} />
-          <SettingsMenuSelectRow label={t('settings.ai.model')} value={settings.model || 'global'} disabled={loading || saving}
+          <SettingsMenuSelectRow label={t('settings.ai.model')} controlWidth="long" value={settings.model || 'global'} disabled={loading || saving}
             onValueChange={v => void update('model', v === 'global' ? undefined : v)}
             options={[{ value: 'global', label: t('settings.ai.useConnectionDefault'), description: connection?.name },
               ...(settings.model && !models.some(m => m.value === settings.model) ? [{ value: settings.model, label: getModelShortName(settings.model), description: t('settings.ai.unavailableModel') }] : []),

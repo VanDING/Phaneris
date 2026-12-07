@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { Loader2, Plus, Trash2 } from '@phaneris/ui/icons'
 
 import { Button } from '@/components/ui/button'
+import { settingsControlWidths } from '@/components/settings/SettingsUIConstants'
 import { Input } from '@/components/ui/input'
 import { RichTextInput, type RichTextInputHandle } from '@/components/ui/rich-text-input'
 import { InlineMentionMenu, useInlineMention, type MentionItem } from '@/components/ui/mention-menu'
@@ -172,6 +173,7 @@ function WorkspaceChatStarters({ workspaceId, onSaved }: ChatStartersSectionProp
 
       <div className="space-y-2">
         <Input
+          className={`${settingsControlWidths.long} max-w-full`}
           value={label}
           maxLength={MAX_CHAT_STARTER_LABEL_LENGTH}
           disabled={editDisabled}
