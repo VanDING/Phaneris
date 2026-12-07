@@ -144,60 +144,35 @@ export function computeCollapsedPagination(
   collapsedGroups?: Set<string>,
   groupingMode?: 'date' | 'status' | 'unread' | 'project',
 ): CollapsedPaginationResult {
-  // Fast path: no collapse state → original slice
-  if (!collapsedGroups || collapsedGroups.size === 0) {
-    return {
-      paginatedItems: items.slice(0, displayLimit),
-      hasMore: displayLimit < items.length,
-      collapsedGroupsMeta: [],
-    }
-  }
-
   const groupKeysInView = new Set(items.map(item => getCollapseGroupKey(item, groupingMode)))
-
   // Safety guard: don't allow collapse state to hide the entire list when only one
   // group exists in the current filtered view (there would be no meaningful collapse UX).
-  if (groupKeysInView.size <= 1) {
-    return {
-      paginatedItems: items.slice(0, displayLimit),
-      hasMore: displayLimit < items.length,
-      collapsedGroupsMeta: [],
-    }
-  }
-
-  const effectiveCollapsedKeys = new Set(
-    Array.from(collapsedGroups).filter(key => groupKeysInView.has(key))
-  )
-
-  if (effectiveCollapsedKeys.size === 0) {
-    return {
-      paginatedItems: items.slice(0, displayLimit),
-      hasMore: displayLimit < items.length,
-      collapsedGroupsMeta: [],
-    }
-  }
-
-  const expandedItems: SessionMeta[] = []
+  const canCollapse = groupKeysInView.size > 1
+  const perGroup = groupingMode === 'status' || groupingMode === 'unread' || groupingMode === 'project'
+  const paginatedItems: SessionMeta[] = []
+  const shownPerGroup = new Map<string, number>()
   const collapsedCounts = new Map<string, number>()
+  let hasMore = false
 
   for (const item of items) {
     const groupKey = getCollapseGroupKey(item, groupingMode)
-
-    if (effectiveCollapsedKeys.has(groupKey)) {
+    if (canCollapse && collapsedGroups?.has(groupKey)) {
       collapsedCounts.set(groupKey, (collapsedCounts.get(groupKey) || 0) + 1)
-    } else {
-      expandedItems.push(item)
+      continue
     }
+    const shown = perGroup ? (shownPerGroup.get(groupKey) ?? 0) : paginatedItems.length
+    if (shown >= displayLimit) {
+      hasMore = true
+      continue
+    }
+    paginatedItems.push(item)
+    if (perGroup) shownPerGroup.set(groupKey, shown + 1)
   }
 
-  const meta: CollapsedGroupMeta[] = Array.from(collapsedCounts.entries()).map(
-    ([key, count]) => ({ key, count })
-  )
-
   return {
-    paginatedItems: expandedItems.slice(0, displayLimit),
-    hasMore: displayLimit < expandedItems.length,
-    collapsedGroupsMeta: meta,
+    paginatedItems,
+    hasMore,
+    collapsedGroupsMeta: Array.from(collapsedCounts, ([key, count]) => ({ key, count })),
   }
 }
 

@@ -1,4 +1,4 @@
-import { BrowserWindow, shell, nativeTheme, Menu, app, screen } from 'electron'
+import { BrowserWindow, shell, nativeTheme, Menu, app, screen, clipboard, type MenuItemConstructorOptions } from 'electron'
 import { windowLog } from './logger'
 import { join, resolve, sep } from 'path'
 import { existsSync } from 'fs'
@@ -325,18 +325,28 @@ export class WindowManager {
       this.openExternalFromRenderer(url, 'will-navigate', window)
     })
 
-    // Enable right-click context menu in development
-    if (!app.isPackaged) {
-      window.webContents.on('context-menu', (_event, params) => {
-        Menu.buildFromTemplate([
-          { label: 'Inspect Element', click: () => window.webContents.inspectElement(params.x, params.y) },
-          { type: 'separator' },
-          { label: 'Cut', role: 'cut', enabled: params.editFlags.canCut },
-          { label: 'Copy', role: 'copy', enabled: params.editFlags.canCopy },
-          { label: 'Paste', role: 'paste', enabled: params.editFlags.canPaste },
-        ]).popup()
-      })
-    }
+    window.webContents.on('context-menu', (_event, params) => {
+      const items: MenuItemConstructorOptions[] = []
+      if (params.isEditable) {
+        items.push(
+          { role: 'cut', enabled: params.editFlags.canCut },
+          { role: 'copy', enabled: params.editFlags.canCopy },
+          { role: 'paste', enabled: params.editFlags.canPaste },
+        )
+      } else if (params.selectionText && params.editFlags.canCopy) {
+        items.push({ role: 'copy' })
+      }
+      if (params.linkURL) {
+        if (items.length) items.push({ type: 'separator' })
+        items.push({ label: app.getLocale().startsWith('zh') ? '复制链接地址' : 'Copy Link Address',
+          click: () => clipboard.writeText(params.linkURL) })
+      }
+      if (!app.isPackaged) {
+        if (items.length) items.push({ type: 'separator' })
+        items.push({ label: 'Inspect Element', click: () => window.webContents.inspectElement(params.x, params.y) })
+      }
+      if (items.length) Menu.buildFromTemplate(items).popup({ window })
+    })
 
     // The renderer's index.html ships with `<title>Phaneris</title>`, so
     // without this Electron auto-syncs every window's title back to that on

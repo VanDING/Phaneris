@@ -314,17 +314,22 @@ export function FreeFormInput({
   const { t } = useTranslation()
 
   // Default rotating placeholders for onboarding/empty state (i18n-aware)
-  const defaultPlaceholders = React.useMemo(() => [
-    t("chatInput.placeholder.workOn"),
-    t("chatInput.placeholder.shiftTab"),
-    t("chatInput.placeholder.mention"),
-    t("chatInput.placeholder.labels"),
-    t("chatInput.placeholder.newLine"),
-    t("chatInput.placeholder.sidebar", { key: cmdKey }),
-    t("chatInput.placeholder.focusMode", { key: cmdKey }),
-  ], [t])
-
-  const effectivePlaceholderProp = placeholder ?? defaultPlaceholders
+  const placeholderOptions = React.useMemo(() => {
+    const desktopTips = [
+      t("chatInput.placeholder.shiftTab"),
+      t("chatInput.placeholder.newLine"),
+      t("chatInput.placeholder.sidebar", { key: cmdKey }),
+      t("chatInput.placeholder.focusMode", { key: cmdKey }),
+    ]
+    const defaultTips = [
+      t("chatInput.placeholder.workOn"),
+      t("chatInput.placeholder.mention"),
+      t("chatInput.placeholder.labels"),
+    ]
+    if (typeof placeholder === 'string') return placeholder
+    const tips = placeholder ?? [...defaultTips, ...desktopTips]
+    return shuffleArray(compactMode ? tips.filter(tip => !desktopTips.includes(tip)) : tips)
+  }, [t, placeholder, compactMode])
 
   // Read connection default model, connections, and workspace info from context.
   // Uses optional variant so playground (no provider) doesn't crash.
@@ -448,29 +453,8 @@ export function FreeFormInput({
   // Read surface focus state from context for inactive styling.
   const isFocusedPanel = useSurfacePresentation().isFocusedPanel ?? true
 
-  // Shuffle placeholder order once per mount so each session feels fresh.
-  // In compact mode, suppress desktop-keyboard guidance that is noisy or misleading
-  // on narrow/mobile-like layouts.
-  const placeholderOptions = React.useMemo(() => {
-    if (!Array.isArray(placeholder)) return placeholder
-    if (!compactMode) return placeholder
-    return placeholder.filter((entry) => {
-      const lower = entry.toLowerCase()
-      return !lower.includes('shift + tab')
-        && !lower.includes('shift + return')
-        && !lower.includes('toggle the sidebar')
-        && !lower.includes('focus mode')
-        && !lower.includes('⌘')
-        && !lower.includes('ctrl')
-    })
-  }, [placeholder, compactMode])
-
   // Hide the placeholder while another surface owns focus.
-  const shuffledPlaceholder = React.useMemo(
-    () => Array.isArray(effectivePlaceholderProp) ? shuffleArray(effectivePlaceholderProp) : effectivePlaceholderProp,
-    [] // eslint-disable-line react-hooks/exhaustive-deps -- intentionally shuffle only on mount
-  )
-  const effectivePlaceholder = isFocusedPanel ? shuffledPlaceholder : ''
+  const effectivePlaceholder = isFocusedPanel ? placeholderOptions : ''
 
   // Performance optimization: Always use internal state for typing to avoid parent re-renders
   // Sync FROM parent on mount/change (for restoring drafts)

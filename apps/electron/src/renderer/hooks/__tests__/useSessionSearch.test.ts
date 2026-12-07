@@ -13,6 +13,23 @@ function makeSession(id: string, opts: Partial<SessionMeta> = {}): SessionMeta {
 }
 
 describe('computeCollapsedPagination', () => {
+  it('shows smaller groups on the first page even when their sessions are older', () => {
+    const sessions = Array.from({ length: 51 }, (_, i) => makeSession(`recent-${i}`, {
+      sessionStatus: 'done', hasUnread: false, projectId: 'first',
+    }))
+    sessions.push(makeSession('older', { sessionStatus: 'todo', hasUnread: true, projectId: 'second', lastMessageAt: 1 }))
+    for (const mode of ['status', 'unread', 'project'] as const) {
+      const result = computeCollapsedPagination(sessions, 50, undefined, mode)
+      expect(result.paginatedItems).toHaveLength(51)
+      expect(result.paginatedItems.at(-1)?.id).toBe('older')
+      expect(result.hasMore).toBe(true)
+    }
+    expect(computeCollapsedPagination(sessions, 50, undefined, 'date').paginatedItems).toHaveLength(50)
+    const collapsed = computeCollapsedPagination(sessions, 50, new Set(['project-first']), 'project')
+    expect(collapsed.paginatedItems.map(item => item.id)).toEqual(['older'])
+    expect(collapsed.collapsedGroupsMeta).toEqual([{ key: 'project-first', count: 51 }])
+    expect(collapsed.hasMore).toBe(false)
+  })
   it('does not hide items when current view has only one group and that group is collapsed', () => {
     const sessions = [
       makeSession('s1'),
