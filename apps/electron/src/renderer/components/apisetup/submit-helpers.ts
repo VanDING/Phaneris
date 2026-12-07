@@ -1,4 +1,5 @@
 import type { CustomEndpointApi, CustomEndpointConfig } from '@config/llm-connections'
+import { OPENAI_REGIONAL_ENDPOINTS } from '@config/pi-provider-compat'
 
 export type PresetKey = string
 
@@ -21,7 +22,8 @@ export function resolvePiAuthProviderForSubmit(
     return PI_AUTH_PROVIDER_ALIASES[resolved] ?? resolved
   }
 
-  return PI_AUTH_PROVIDER_ALIASES[activePreset] ?? activePreset
+  return Object.hasOwn(OPENAI_REGIONAL_ENDPOINTS, activePreset) ? 'openai'
+    : PI_AUTH_PROVIDER_ALIASES[activePreset] ?? activePreset
 }
 
 // NOTE: resolvePresetStateForBaseUrlChange was removed — typing a URL no

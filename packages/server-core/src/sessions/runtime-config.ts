@@ -1,6 +1,7 @@
 import type { AgentProvider, LlmAuthType } from '@phaneris/shared/agent/backend'
 import { isCompatProvider, modelSupportsImages, type LlmConnection } from '@phaneris/shared/config';
 import type { FileAttachment } from '@phaneris/shared/protocol'
+import { openAiRegionPreset } from '@phaneris/shared/config/pi-provider-compat'
 
 export interface BackendRuntimeSignatureInput {
   connection: LlmConnection | null
@@ -44,13 +45,8 @@ function normalizeCustomModels(connection: LlmConnection): Array<Record<string, 
  * a clean dispose + recreate so the new auth/provider routing actually takes
  * effect.
  *
- * Concretely, `update_runtime_config` (see `pi-agent.ts:requestRuntimeConfigUpdate`
- * and the matching handler at `pi-agent-server/src/index.ts:handleUpdateRuntimeConfig`)
- * carries `model, providerType, authType, baseUrl, customEndpoint, customModels` —
- * but NOT `piAuthProvider` or the utility model, and switching
- * `slug`/`providerType`/`authType` mid-life
- * pulls in credential routing and provider-registry state the subprocess doesn't
- * fully reset on a runtime update.
+ * Account changes, provider changes and regional OpenAI reconfiguration need
+ * a fresh credential and model runtime.
  */
 export function buildRestartRequiredSignature(input: BackendRuntimeSignatureInput): string {
   const { connection, provider, authType } = input
@@ -60,6 +56,8 @@ export function buildRestartRequiredSignature(input: BackendRuntimeSignatureInpu
     slug: connection?.slug,
     providerType: connection?.providerType,
     piAuthProvider: connection?.piAuthProvider,
+    openAiRegion: connection?.piAuthProvider === 'openai' && !connection.customEndpoint
+      ? openAiRegionPreset(connection.baseUrl) : undefined,
     utilityModel: connection?.utilityModel,
   }))
 }

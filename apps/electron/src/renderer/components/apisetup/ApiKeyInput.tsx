@@ -31,6 +31,7 @@ import {
 } from "./submit-helpers"
 
 import type { CustomEndpointApi, CustomEndpointConfig } from '@config/llm-connections'
+import { OPENAI_REGIONAL_ENDPOINTS, openAiRegionPreset } from '@config/pi-provider-compat'
 import { useInitialFocus } from '@phaneris/ui'
 
 export type ApiKeyStatus = 'idle' | 'validating' | 'success' | 'error'
@@ -100,8 +101,8 @@ interface Preset {
 const ANTHROPIC_PRESETS: Preset[] = [
   { key: 'anthropic', label: 'Anthropic', url: 'https://api.anthropic.com', placeholder: 'sk-ant-...' },
   { key: 'openai', label: 'OpenAI', url: 'https://api.openai.com/v1', placeholder: 'sk-...' },
-  { key: 'openai-eu', label: 'OpenAI EU', url: 'https://eu.api.openai.com/v1', placeholder: 'sk-...' },
-  { key: 'openai-us', label: 'OpenAI US', url: 'https://us.api.openai.com/v1', placeholder: 'sk-...' },
+  { key: 'openai-eu', label: 'OpenAI EU', url: OPENAI_REGIONAL_ENDPOINTS['openai-eu']!, placeholder: 'sk-...' },
+  { key: 'openai-us', label: 'OpenAI US', url: OPENAI_REGIONAL_ENDPOINTS['openai-us']!, placeholder: 'sk-...' },
   { key: 'google', label: 'Google AI Studio', url: 'https://generativelanguage.googleapis.com/v1beta', placeholder: 'AIza...' },
   { key: 'openrouter', label: 'OpenRouter', url: 'https://openrouter.ai/api/v1', placeholder: 'sk-or-...' },
   { key: 'azure-openai-responses', label: 'Azure OpenAI', url: '', placeholder: 'Paste your key here...' },
@@ -206,7 +207,8 @@ export function ApiKeyInput({
   const defaultPreset = presets[0]
 
   // Compute initial preset: explicit (Pi piAuthProvider), derived from URL, or default
-  const requestedPreset = initialValues?.activePreset
+  const savedPreset = initialValues?.activePreset
+  const requestedPreset = (savedPreset === 'openai' ? openAiRegionPreset(initialValues?.baseUrl) ?? savedPreset : savedPreset)
     ?? (initialValues?.baseUrl ? getPresetForUrl(initialValues.baseUrl, presets) : defaultPreset.key)
   const initialPreset = allowedPresets && !presets.some(p => p.key === requestedPreset) ? defaultPreset.key : requestedPreset
 
@@ -335,7 +337,7 @@ export function ApiKeyInput({
     onSubmit({
       apiKey: apiKey.trim(),
       baseUrl: requiresEndpoint || OPENAI_COMPAT_CUSTOM_URL_PRESETS.has(activePreset)
-        ? effectiveBaseUrl : '',
+        ? effectiveBaseUrl : (Object.hasOwn(OPENAI_REGIONAL_ENDPOINTS, activePreset) ? OPENAI_REGIONAL_ENDPOINTS[activePreset] : ''),
       brandId: activePreset,
       connectionDefaultModel: activePreset === 'custom' && parsedModels.length
         ? parsedModels[0] : sameConnection ? initialValues?.connectionDefaultModel || undefined : undefined,

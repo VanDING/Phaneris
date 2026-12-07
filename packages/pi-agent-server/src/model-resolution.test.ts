@@ -48,15 +48,14 @@ describe('resolvePiModel', () => {
       expect(result!.provider).toBe('anthropic');
     });
 
-    it('falls through to piAuthProvider when preferCustomEndpoint=true but model not in custom-endpoint', () => {
+    it('leaves an unregistered custom model unresolved even if the native catalog has the same ID', () => {
       const registry = createMockRegistry({
         'custom-endpoint': [],
         anthropic: [{ id: 'claude-sonnet-4-6', name: 'claude-sonnet-4-6', provider: 'anthropic' }],
       });
 
       const result = resolvePiModel(registry, 'claude-sonnet-4-6', 'anthropic', true);
-      expect(result).toBeDefined();
-      expect(result!.provider).toBe('anthropic');
+      expect(result).toBeUndefined();
     });
   });
 
@@ -106,7 +105,7 @@ describe('resolvePiModel', () => {
       expect(result!.id).toBe('gemini-pro');
     });
 
-    it('tries common providers in fallback list (custom-endpoint first)', () => {
+    it('resolves a custom catalog lookup only for a custom connection', () => {
       // Model not in getAll by id/name match, but findable via provider lookup
       const registry = {
         find(provider: string, modelId: string) {
@@ -120,7 +119,8 @@ describe('resolvePiModel', () => {
         },
       } as any;
 
-      const result = resolvePiModel(registry, 'my-model');
+      expect(resolvePiModel(registry, 'my-model')).toBeUndefined();
+      const result = resolvePiModel(registry, 'my-model', undefined, true);
       expect(result).toBeDefined();
       expect(result!.provider).toBe('custom-endpoint');
     });
@@ -163,15 +163,14 @@ describe('resolvePiModel', () => {
       expect(result!.provider).toBe('github-copilot');
     });
 
-    it('allows custom-endpoint models regardless of piAuthProvider', () => {
+    it('ignores a stale custom catalog for a native connection', () => {
       const registry = createMockRegistry({
         'custom-endpoint': [{ id: 'my-model', name: 'My Model', provider: 'custom-endpoint' }],
         'github-copilot': [],
       });
 
       const result = resolvePiModel(registry, 'my-model', 'github-copilot');
-      expect(result).toBeDefined();
-      expect(result!.provider).toBe('custom-endpoint');
+      expect(result).toBeUndefined();
     });
 
     it('does not filter by provider when piAuthProvider is not set', () => {

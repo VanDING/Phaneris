@@ -69,7 +69,7 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import type { AssistantMessage, CacheRetention, Context, Credential, Model, OAuthCredential } from '@earendil-works/pi-ai';
 import { HostCredentialStore } from './host-credential-store.ts';
-import { normalizePiProvider } from '@phaneris/shared/config/pi-provider-compat';
+import { normalizePiProvider, openAiRegionPreset, OPENAI_REGIONAL_ENDPOINTS } from '@phaneris/shared/config/pi-provider-compat';
 
 // Pi AI types
 import type { TextContent as PiTextContent, ImageContent as PiImageContent } from '@earendil-works/pi-ai';
@@ -581,6 +581,29 @@ function shouldPreferCustomEndpoint(config = initConfig): boolean {
   return Boolean(config?.customEndpoint && config?.baseUrl?.trim());
 }
 
+function configuredPiProvider(config = initConfig): string | undefined {
+  const provider = config?.piAuthProvider ?? config?.piAuth?.provider;
+  return provider ? normalizePiProvider(provider) : config?.apiKey ? 'anthropic' : undefined;
+}
+
+function openAiRegionalBaseUrl(config = initConfig): string | undefined {
+  if (configuredPiProvider(config) !== 'openai' || shouldPreferCustomEndpoint(config)) return undefined;
+  const preset = openAiRegionPreset(config?.baseUrl);
+  return preset ? OPENAI_REGIONAL_ENDPOINTS[preset] : undefined;
+}
+
+function resolveConnectionModel(registry: PiModelRegistry, modelId: string, registerMissing = false) {
+  const custom = shouldPreferCustomEndpoint();
+  let model = resolvePiModel(registry, modelId, configuredPiProvider(), custom);
+  if (!model && custom && registerMissing) {
+    const bareId = stripPiPrefix(modelId);
+    registerCustomEndpointModels(registry, initConfig!.customEndpoint!.api, initConfig!.baseUrl!.trim(), [{ id: bareId }]);
+    model = registry.find('custom-endpoint', bareId) ?? undefined;
+  }
+  const regional = openAiRegionalBaseUrl();
+  return model && regional ? { ...model, baseUrl: regional } : model;
+}
+
 /**
  * Expose the active Pi model API/provider/base URL to the interceptor process.
  * This gives the interceptor a robust routing hint (instead of brittle URL-only matching).
@@ -689,7 +712,9 @@ async function createAuthenticatedRuntime(): Promise<{
   modelRuntime: ModelRuntime;
   modelRegistry: PiModelRegistry;
 }> {
-  const credentialStore = await modelOwner.credentialStoreFor(initConfig, persistOAuthCredential, debugLog);
+  const credentialStore = await modelOwner.credentialStoreFor(
+    shouldPreferCustomEndpoint() ? null : initConfig, persistOAuthCredential, debugLog,
+  );
 
   // Create ModelRuntime with our credential store
   const modelRuntime = await ModelRuntime.create({ credentials: credentialStore, allowModelNetwork: false });
@@ -710,7 +735,7 @@ async function createAuthenticatedRuntime(): Promise<{
     customEndpointModelIds = new Set();  // Reset on fresh registry creation
     customModelOverrides.clear();
     registerCustomEndpointModels(modelRegistry, api, initConfig.baseUrl!.trim(), modelEntries);
-  } else if (initConfig?.baseUrl?.trim() && !initConfig?.customEndpoint) {
+  } else if (initConfig?.baseUrl?.trim() && !openAiRegionalBaseUrl() && !initConfig?.customEndpoint) {
     debugLog('Custom endpoint without protocol config — models may not resolve. Set customEndpoint.api for proper routing.');
   }
 
@@ -750,18 +775,17 @@ async function createSession(): Promise<AgentSession> {
   //
   // IMPORTANT: resolve dynamically on each search call so token_update refreshes
   // are used without recreating the session.
+  const resolveActiveSearch = () => resolveSearchProvider({
+    ...initConfig?.piAuth,
+    apiBase: initConfig?.baseUrl,
+    openAiRegionalBase: openAiRegionalBaseUrl(),
+  }, sessionLifecycle.current?.model?.id ?? initConfig?.model);
   const searchProvider = {
     get name() {
-      return resolveSearchProvider({
-        ...initConfig?.piAuth,
-        apiBase: initConfig?.baseUrl,
-      }).name;
+      return resolveActiveSearch().name;
     },
     async search(query: string, count: number) {
-      return resolveSearchProvider({
-        ...initConfig?.piAuth,
-        apiBase: initConfig?.baseUrl,
-      }).search(query, count);
+      return resolveActiveSearch().search(query, count);
     },
   };
   const searchTool = createSearchTool(searchProvider);
@@ -913,15 +937,16 @@ async function createSession(): Promise<AgentSession> {
   }
 
   // Set model if specified
+  const provider = configuredPiProvider();
   if (initConfig.model) {
-    const piModel = resolvePiModel(modelRegistry, initConfig.model, initConfig.piAuth?.provider, shouldPreferCustomEndpoint());
-    if (!piModel && initConfig.piAuth) throw new Error(`Configured model ${initConfig.model} is unavailable for provider ${initConfig.piAuth.provider}; select a model on this connection.`);
-    if (piModel && initConfig.piAuth && piModel.provider !== initConfig.piAuth.provider && piModel.provider !== 'custom-endpoint') {
-      throw new Error(`Configured model resolves to an incompatible provider: ${piModel.provider}`);
+    const piModel = resolveConnectionModel(modelRegistry, initConfig.model, true);
+    if (!piModel && (provider || shouldPreferCustomEndpoint())) {
+      throw new Error(`Configured model ${initConfig.model} is unavailable on this connection; select one of its models.`);
     }
     sessionOptions.model = piModel;
     setInterceptorApiHints(piModel as { api?: string; provider?: string; baseUrl?: string } | undefined);
   } else {
+    if (provider || shouldPreferCustomEndpoint()) throw new Error('No model is configured for this connection');
     setInterceptorApiHints(undefined);
   }
 
@@ -1589,14 +1614,14 @@ async function queryLlm(
   const { modelRuntime, modelRegistry } = await createAuthenticatedRuntime();
   lifecycle.throwIfCancelled();
 
-  const piAuthProvider = initConfig.piAuth?.provider;
+  const piAuthProvider = configuredPiProvider();
 
   // If piAuth is set, ensure the mini model uses the same provider.
   // Pi SDK will fail with "No API key found" if the model requires a different provider.
   // Exception: 'custom-endpoint' provider is always compatible because it has its own
   // API key configured via resolveCustomEndpointApiKey() and doesn't use authStorage.
-  if (initConfig.piAuth) {
-    const authProvider = initConfig.piAuth.provider;
+  if (piAuthProvider) {
+    const authProvider = piAuthProvider;
     const bareModel = model.startsWith('pi/') ? model.slice(3) : model;
     const resolved = resolvePiModel(modelRegistry, bareModel, authProvider, shouldPreferCustomEndpoint());
     const resolvedProvider = (resolved as any)?.provider;
@@ -1622,10 +1647,10 @@ async function queryLlm(
     // fall back to its own internal default (which may require a provider
     // the user hasn't authenticated with, surfacing as a misleading
     // "No API key found for <provider>" error).
-    const piModel = resolvePiModel(modelRegistry, modelId, initConfig!.piAuth?.provider, shouldPreferCustomEndpoint());
+    const piModel = resolveConnectionModel(modelRegistry, modelId);
     if (!piModel) {
       throw new Error(
-        `Could not resolve mini model "${modelId}" for provider "${initConfig!.piAuth?.provider ?? '(unknown)'}"`,
+        `Could not resolve mini model "${modelId}" for provider "${piAuthProvider ?? '(unknown)'}"`,
       );
     }
 
@@ -1828,8 +1853,18 @@ async function handleInit(msg: Extract<InboundMessage, { type: 'init' }>): Promi
   if (unsubscribeEvents) { unsubscribeEvents(); unsubscribeEvents = null; }
   modelOwner.reset();
 
+  initConfig = null;
+  if (msg.piAuth) msg.piAuth.provider = normalizePiProvider(msg.piAuth.provider);
+  if (msg.piAuth && msg.piAuth.provider !== configuredPiProvider(msg)) {
+    throw new Error('Pi credential provider does not match the configured connection');
+  }
+  if (msg.providerType === 'pi_compat' && !shouldPreferCustomEndpoint(msg)) {
+    throw new Error('This connection requires a custom endpoint and protocol');
+  }
+  if (msg.baseUrl && !hasSupportedBaseUrlScheme(msg.baseUrl)) {
+    throw new Error('Pi connection URLs must use HTTP or HTTPS');
+  }
   initConfig = msg;
-  if (initConfig.piAuth) initConfig.piAuth.provider = normalizePiProvider(initConfig.piAuth.provider);
   piCacheRetention = msg.cacheRetention === 'long' ? 'long' : 'short';
   process.env.PI_CACHE_RETENTION = piCacheRetention;
   clearPromptSnapshots();
@@ -1837,21 +1872,9 @@ async function handleInit(msg: Extract<InboundMessage, { type: 'init' }>): Promi
   lastCanonicalCoveredSeq = 0;
   nativeInputs.reset();
 
-  // Audit M-4: custom endpoint base URLs must use http/https. Reject other
-  // schemes early and neutralize the config so the invalid URL is never
-  // registered (and never receives a real API key). The parent is also told
-  // via an error message; registerCustomEndpointModels() re-checks as a
-  // second line of defense.
-  if (initConfig.baseUrl && !hasSupportedBaseUrlScheme(initConfig.baseUrl)) {
-    const errorMsg = `Custom endpoint baseUrl "${initConfig.baseUrl}" uses an unsupported scheme — only http:// and https:// URLs are allowed.`;
-    debugLog(`[init] ${errorMsg}`);
-    send({ type: 'error', message: errorMsg, code: 'invalid_base_url' });
-    initConfig.baseUrl = undefined;
-  }
-
   // Azure OpenAI requires a tenant-specific endpoint URL.
   // The Pi SDK (via Vercel AI SDK) reads AZURE_OPENAI_BASE_URL from env.
-  if (initConfig.piAuth?.provider === 'azure') {
+  if (configuredPiProvider() === 'azure') {
     if (initConfig.baseUrl) process.env.AZURE_OPENAI_BASE_URL = initConfig.baseUrl;
     else delete process.env.AZURE_OPENAI_BASE_URL;
   }
@@ -2260,7 +2283,10 @@ async function handleUpdateRuntimeConfig(msg: RuntimeConfigUpdateMessage): Promi
       throw new Error('Runtime config update received before init');
     }
 
-    initConfig = {
+    if (msg.piAuthProvider && normalizePiProvider(msg.piAuthProvider) !== configuredPiProvider()) {
+      throw new Error('Changing the provider requires restarting the Pi connection');
+    }
+    const updatedConfig = {
       ...initConfig,
       model: msg.model,
       providerType: msg.providerType ?? initConfig.providerType,
@@ -2269,8 +2295,16 @@ async function handleUpdateRuntimeConfig(msg: RuntimeConfigUpdateMessage): Promi
       customEndpoint: msg.customEndpoint,
       customModels: msg.customModels,
     };
+    if ((updatedConfig.providerType === 'pi_compat' && !shouldPreferCustomEndpoint(updatedConfig))
+      || shouldPreferCustomEndpoint(updatedConfig) !== shouldPreferCustomEndpoint()) {
+      throw new Error('Changing the connection transport requires restarting Pi with a valid endpoint and protocol');
+    }
+    if (updatedConfig.baseUrl && !hasSupportedBaseUrlScheme(updatedConfig.baseUrl)) {
+      throw new Error('Pi connection URLs must use HTTP or HTTPS');
+    }
+    initConfig = updatedConfig;
 
-    if (initConfig.piAuth?.provider === 'azure') {
+    if (configuredPiProvider() === 'azure') {
       if (initConfig.baseUrl) process.env.AZURE_OPENAI_BASE_URL = initConfig.baseUrl;
       else delete process.env.AZURE_OPENAI_BASE_URL;
     }
@@ -2287,13 +2321,7 @@ async function handleUpdateRuntimeConfig(msg: RuntimeConfigUpdateMessage): Promi
     }
 
     if (sessionLifecycle.current && modelOwner.activeRegistry) {
-      let piModel = resolvePiModel(modelOwner.activeRegistry, msg.model, initConfig.piAuth?.provider, shouldPreferCustomEndpoint());
-      if (!piModel && shouldPreferCustomEndpoint()) {
-        const bareId = stripPiPrefix(msg.model);
-        registerCustomEndpointModels(modelOwner.activeRegistry, initConfig.customEndpoint!.api, initConfig.baseUrl!.trim(), [{ id: bareId }]);
-        piModel = modelOwner.activeRegistry.find('custom-endpoint', bareId) ?? undefined;
-        debugLog(`[runtime_config] Dynamically registered custom endpoint model: ${bareId}`);
-      }
+      const piModel = resolveConnectionModel(modelOwner.activeRegistry, msg.model, true);
 
       if (!piModel) {
         throw new Error(`Could not resolve model after runtime update: ${msg.model}`);
@@ -2320,30 +2348,20 @@ async function handleUpdateRuntimeConfig(msg: RuntimeConfigUpdateMessage): Promi
 
 async function handleSetModel(msg: Extract<InboundMessage, { type: 'set_model' }>): Promise<void> {
   debugLog(`[set_model] Received: ${msg.model}`);
-  if (initConfig) initConfig.model = msg.model;
   if (!sessionLifecycle.current || !modelOwner.activeRegistry) {
+    if (initConfig) initConfig.model = msg.model;
     debugLog(`[set_model] No active session or model registry, stored for session creation`);
     return;
   }
-  let piModel = resolvePiModel(modelOwner.activeRegistry, msg.model, initConfig?.piAuth?.provider, shouldPreferCustomEndpoint());
-
-  // For custom endpoints, dynamically register unknown models so mid-session switching works.
-  // Uses registerCustomEndpointModels which accumulates into the existing model set
-  // (registerProvider replaces, so we track all IDs and re-register the full set).
-  if (!piModel && initConfig && shouldPreferCustomEndpoint(initConfig)) {
-    const bareId = stripPiPrefix(msg.model);
-    registerCustomEndpointModels(modelOwner.activeRegistry, initConfig.customEndpoint!.api, initConfig.baseUrl!.trim(), [{ id: bareId }]);
-    piModel = modelOwner.activeRegistry.find('custom-endpoint', bareId) ?? undefined;
-    debugLog(`[set_model] Dynamically registered custom endpoint model: ${bareId}`);
-  }
-
+  const piModel = resolveConnectionModel(modelOwner.activeRegistry, msg.model, true);
   if (!piModel) {
     debugLog(`[set_model] Could not resolve model: ${msg.model}`);
-    setInterceptorApiHints(undefined);
+    send({ type: 'error', message: `Model ${msg.model} is unavailable on this connection` });
     return;
   }
   try {
     await sessionLifecycle.current.setModel(piModel);
+    if (initConfig) initConfig.model = msg.model;
     await compactionControllers.get(sessionLifecycle.current)?.refreshModel(piModel);
     send({ type: 'event', event: { type: 'context_usage', ...readContextUsage(sessionLifecycle.current) } });
     setInterceptorApiHints(piModel as { api?: string; provider?: string; baseUrl?: string });
@@ -2556,6 +2574,10 @@ async function processMessage(msg: InboundMessage): Promise<void> {
     case 'token_update':
       if (modelOwner.credentialStore) {
         const provider = normalizePiProvider(msg.piAuth.provider);
+        if (provider !== configuredPiProvider() || shouldPreferCustomEndpoint()) {
+          debugLog(`Ignoring credential update for an unrelated provider: ${provider}`);
+          break;
+        }
         const { credential } = msg.piAuth;
         await modelOwner.credentialStore.inject(provider, credential as unknown as Credential);
         if (initConfig) {

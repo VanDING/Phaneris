@@ -662,7 +662,8 @@ export class PiAgent extends BaseAgent {
     // are valid, and non-local endpoints should fail explicitly instead of using unrelated creds.
     const piAuth = await this.getPiAuth();
     const isCustomEndpointMode = !!runtime.customEndpoint;
-    const legacyApiKey = (!piAuth && !isCustomEndpointMode) ? await this.getApiKey() : undefined;
+    const legacyApiKey = !piAuth && !isCustomEndpointMode && !runtime.piAuthProvider && !this.config.connectionSlug
+      ? await this.getLegacyAnthropicApiKey() : undefined;
     if (isCustomEndpointMode && !piAuth) {
       this.debug('Custom endpoint mode: no provider credential configured, sending empty API key');
     }
@@ -799,6 +800,7 @@ export class PiAgent extends BaseAgent {
       authType: this.config.authType,
       workspaceId: this.config.workspace.id,
       piAuth,
+      piAuthProvider: runtime.piAuthProvider,
       baseUrl: runtime.baseUrl,
       customEndpoint: runtime.customEndpoint,
       customModels: runtime.customModels,
@@ -1130,18 +1132,9 @@ export class PiAgent extends BaseAgent {
    * Legacy fallback when piAuthProvider is not set.
    * The subprocess expects a single API key string (passed via init.apiKey).
    */
-  private async getApiKey(): Promise<string | null> {
+  private async getLegacyAnthropicApiKey(): Promise<string | null> {
     try {
       const credentialManager = getCredentialManager();
-      const slug = this.config.connectionSlug || 'pi';
-
-      // Try LLM OAuth first (for OAuth-based connections)
-      const oauth = await credentialManager.getLlmOAuth(slug);
-      if (oauth?.accessToken) {
-        this.debug('Retrieved API key from LLM OAuth');
-        return oauth.accessToken;
-      }
-
       // Try Anthropic API key
       const apiKey = await credentialManager.getApiKey();
       if (apiKey) {
@@ -2633,6 +2626,7 @@ export class PiAgent extends BaseAgent {
         model: update.model,
         providerType: update.providerType,
         authType: update.authType,
+        piAuthProvider: runtime.piAuthProvider,
         baseUrl: runtime.baseUrl,
         customEndpoint: runtime.customEndpoint,
         customModels: runtime.customModels,

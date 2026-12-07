@@ -26,6 +26,8 @@ export interface SearchProviderAuthConfig {
   credential?: SearchProviderCredential;
   /** Configured custom endpoint base URL, when this is not a first-party connection. */
   apiBase?: string;
+  /** Verified built-in OpenAI regional endpoint for a native connection. */
+  openAiRegionalBase?: string;
 }
 
 function getApiKey(piAuth?: SearchProviderAuthConfig): string | undefined {
@@ -67,14 +69,14 @@ export function resolveSearchProvider(piAuth?: SearchProviderAuthConfig, activeM
   // protocol does not imply support for the provider-hosted web_search tool, so
   // custom endpoints use the credential-free public fallback unless a future
   // capability flag explicitly proves native search support.
-  if (customApiBase) {
+  if (customApiBase && !piAuth?.openAiRegionalBase) {
     return new PublicWebSearchProvider();
   }
 
   // OpenAI with API key → standard Responses API
   if (provider === 'openai' && apiKey) {
     return new ResponsesApiSearchProvider({
-      apiBase: 'https://api.openai.com/v1',
+      apiBase: piAuth?.openAiRegionalBase ?? 'https://api.openai.com/v1',
       apiKey,
     });
   }

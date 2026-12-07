@@ -39,6 +39,8 @@ export interface InitMessage {
   customEndpoint?: { api: CustomEndpointApi; supportsImages?: boolean };
   customModels?: CustomEndpointModelConfig[];
   piAuth?: { provider: string; credential: PiCredential };
+  /** Connection identity even when the SDK supplies authentication from the environment. */
+  piAuthProvider?: string;
   /** Whether the browser session tool is enabled (false = exclude via SDK denylist) */
   browserToolEnabled?: boolean;
   /** Pi SDK native prompt-cache retention ('long' = extended TTL where supported) */
@@ -54,6 +56,7 @@ export interface RuntimeConfigUpdateMessage {
   model: string;
   providerType?: string;
   authType?: string;
+  piAuthProvider?: string;
   baseUrl?: string;
   customEndpoint?: { api: CustomEndpointApi; supportsImages?: boolean };
   customModels?: CustomEndpointModelConfig[];

@@ -26,6 +26,7 @@
  */
 
 import type { CustomEndpointConfig } from './llm-connections.ts';
+import { OPENAI_REGIONAL_ENDPOINTS } from './pi-provider-compat.ts';
 
 /** Current base URL per retired endpoint, keyed by provider and protocol. */
 const RETIRED_ENDPOINT_REPLACEMENTS: Record<string, Partial<Record<CustomEndpointConfig['api'], string>>> = {
@@ -84,6 +85,12 @@ export interface PiEndpointFields {
  * Returns the input untouched in every other case.
  */
 export function normalizeRetiredNativeEndpoint<T extends PiEndpointFields>(connection: T): T {
+  const provider = connection.piAuthProvider;
+  const regional = provider && Object.hasOwn(OPENAI_REGIONAL_ENDPOINTS, provider) ? OPENAI_REGIONAL_ENDPOINTS[provider] : undefined;
+  if (regional && connection.providerType === 'pi' && !connection.customEndpoint
+    && (!normalizeUrl(connection.baseUrl) || normalizeUrl(connection.baseUrl) === regional)) {
+    return { ...connection, baseUrl: regional, piAuthProvider: 'openai' };
+  }
   if (!isRetiredNativeEndpoint(connection.piAuthProvider, connection.baseUrl)) return connection;
   const protocol = connection.customEndpoint?.api;
   const isCustomEndpoint = Boolean(connection.customEndpoint) || connection.providerType === 'pi_compat';

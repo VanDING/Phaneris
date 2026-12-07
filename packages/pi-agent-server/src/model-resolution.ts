@@ -9,13 +9,7 @@ export { isDeniedMiniModelId } from '@phaneris/shared/config/llm-connections';
 type PiModel<T = any> = ReturnType<PiModelRegistry['find']>;
 
 /**
- * Resolve a Pi SDK model from the registry, with optional custom-endpoint precedence.
- *
- * Resolution order:
- * 1. If `preferCustomEndpoint` is true, try `'custom-endpoint'` provider first
- * 2. Exact provider+model lookup via `piAuthProvider`
- * 3. Full `getAll()` scan by id/name
- * 4. Common provider fallback list (includes 'custom-endpoint')
+ * Resolve within the selected connection's model catalog.
  */
 export function resolvePiModel(
   modelRegistry: PiModelRegistry,
@@ -29,8 +23,7 @@ export function resolvePiModel(
 
   // Custom-endpoint takes precedence when configured
   if (preferCustomEndpoint) {
-    const custom = modelRegistry.find('custom-endpoint', bareId);
-    if (custom) return custom;
+    return modelRegistry.find('custom-endpoint', bareId) ?? undefined;
   }
 
   // If we know the auth provider, do an exact provider+model lookup first.
@@ -49,29 +42,10 @@ export function resolvePiModel(
     }
   }
 
-  // Fallback: search all available models.
-  // When piAuthProvider is set, only return models from the same provider
-  // (or 'custom-endpoint'). Without this guard, a model that exists under
-  // a different provider (e.g. "gpt-5.4" under "azure-openai-responses"
-  // when authed as "github-copilot") would be returned, and the Pi SDK
-  // would fail with "No API key found for <wrong-provider>".
-  const allModels = modelRegistry.getAll();
-  const match = allModels.find(m =>
+  return modelRegistry.getAll().find(m =>
     (m.id === bareId || m.name === bareId) &&
-    (!piAuthProvider || (m as any).provider === piAuthProvider || (m as any).provider === 'custom-endpoint'),
+    m.provider !== 'custom-endpoint' && (!piAuthProvider || m.provider === piAuthProvider),
   );
-  if (match) return match;
-
-  // Try common providers with the model ID
-  const providers = ['custom-endpoint', 'anthropic', 'openai', 'google'];
-  for (const provider of providers) {
-    // Skip providers incompatible with the authenticated provider
-    if (piAuthProvider && provider !== piAuthProvider && provider !== 'custom-endpoint') continue;
-    const model = modelRegistry.find(provider, bareId);
-    if (model) return model;
-  }
-
-  return undefined;
 }
 
 /**
