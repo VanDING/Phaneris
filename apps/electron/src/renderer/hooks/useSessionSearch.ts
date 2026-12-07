@@ -144,11 +144,13 @@ export function computeCollapsedPagination(
   collapsedGroups?: Set<string>,
   groupingMode?: 'date' | 'status' | 'unread' | 'project',
 ): CollapsedPaginationResult {
-  const groupKeysInView = new Set(items.map(item => getCollapseGroupKey(item, groupingMode)))
+  const perGroup = groupingMode === 'status' || groupingMode === 'unread' || groupingMode === 'project'
+  if (!perGroup && !collapsedGroups?.size) {
+    return { paginatedItems: items.slice(0, displayLimit), hasMore: displayLimit < items.length, collapsedGroupsMeta: [] }
+  }
   // Safety guard: don't allow collapse state to hide the entire list when only one
   // group exists in the current filtered view (there would be no meaningful collapse UX).
-  const canCollapse = groupKeysInView.size > 1
-  const perGroup = groupingMode === 'status' || groupingMode === 'unread' || groupingMode === 'project'
+  const canCollapse = !!collapsedGroups?.size && new Set(items.map(item => getCollapseGroupKey(item, groupingMode))).size > 1
   const paginatedItems: SessionMeta[] = []
   const shownPerGroup = new Map<string, number>()
   const collapsedCounts = new Map<string, number>()
