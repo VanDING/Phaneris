@@ -7078,7 +7078,7 @@ initialSources: {
           thinkingLevel: request.thinkingLevel ?? managed.thinkingLevel,
           labels: request.labels ?? managed.labels,
           workingDirectory: request.workingDirectory,
-          projectId: request.projectId ?? managed.projectId,
+          projectId: request.projectId,
           // Spawned sessions become subtasks of the spawning session.
           parentSessionId: managed.id,
         })

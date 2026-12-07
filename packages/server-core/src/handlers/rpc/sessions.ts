@@ -358,7 +358,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
   // attachments: FileAttachment[] for Claude (has content), storedAttachments: StoredAttachment[] for persistence (has thumbnailBase64)
   server.handle(RPC_CHANNELS.sessions.SEND_MESSAGE, async (ctx, sessionId: string, message: string, attachments?: FileAttachment[], storedAttachments?: StoredAttachment[], options?: SendMessageOptions) => {
     assertSessionWorkspaceOwnership(sessionManager, ctx, sessionId)
-    return sessionManager.submitInput(sessionId, { text: message, attachments, storedAttachments, options },
+    return sessionManager.submitInput(sessionId, { text: message, attachments, storedAttachments, options: options ?? undefined },
       { kind: 'direct_user', channel: 'rpc', callerClientId: ctx.clientId }).accepted
 
   })
