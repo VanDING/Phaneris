@@ -204,6 +204,9 @@ async function buildPiAgentServer(): Promise<void> {
   console.log("  → Copied to resources/pi-agent-server/index.js");
   copyFileSync(PI_AGENT_SERVER_BUNDLE, join(resourcesDest, "bundle.js"));
   copyFileSync(join(PI_AGENT_SERVER_DIR, 'dist/worker.js'), join(resourcesDest, 'worker.js'));
+  for (const asset of ['image-resize-worker.js', 'photon_rs_bg.wasm']) {
+    copyFileSync(join(PI_AGENT_SERVER_DIR, 'dist', asset), join(resourcesDest, asset));
+  }
   cpSync(join(PI_AGENT_SERVER_DIR, 'dist/node_modules/quickjs-wasi'), join(resourcesDest, 'node_modules/quickjs-wasi'), { recursive: true });
   console.log("  → Copied to resources/pi-agent-server/bundle.js");
 }

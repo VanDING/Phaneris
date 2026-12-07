@@ -450,6 +450,9 @@ export function copyPiAgentServer(config: BuildConfig): void {
   // 1. Copy launcher + SDK bundle (0.85+ entry guards require the split)
   copyFileSync(join(piSourceDir, 'index.js'), join(piDestDir, 'index.js'));
   copyFileSync(join(piSourceDir, 'bundle.js'), join(piDestDir, 'bundle.js'));
+  for (const asset of ['image-resize-worker.js', 'photon_rs_bg.wasm']) {
+    copyFileSync(join(piSourceDir, asset), join(piDestDir, asset));
+  }
 
   // 2. Copy koffi npm package (external import, resolved via node_modules at runtime)
   const koffiSource = join(rootDir, 'node_modules', 'koffi');

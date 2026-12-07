@@ -7,6 +7,8 @@ export function assertProductionRuntimeResources(resources: string, appRoot: str
     join(resources, 'pi-agent-server', 'index.js'),
     join(resources, 'pi-agent-server', 'bundle.js'),
     join(resources, 'pi-agent-server', 'worker.js'),
+    join(resources, 'pi-agent-server', 'image-resize-worker.js'),
+    join(resources, 'pi-agent-server', 'photon_rs_bg.wasm'),
     join(resources, 'pi-agent-server', 'node_modules', 'quickjs-wasi', 'quickjs.wasm'),
     workerPath ?? join(appRoot, 'packages', 'messaging-whatsapp-worker', 'dist', 'worker.cjs'),
   ]

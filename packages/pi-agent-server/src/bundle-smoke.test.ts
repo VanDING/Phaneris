@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -126,6 +126,25 @@ function driveBundle(messages: object[], done: (output: string) => boolean): Pro
 }
 
 describe('pi-agent-server bundle', () => {
+  it('fails startup when either packaged image resource is missing', () => {
+    const incomplete = join(scratchDir, 'incomplete');
+    mkdirSync(incomplete);
+    const entry = join(incomplete, 'index.js');
+    copyFileSync(bundlePath, entry);
+
+    for (const asset of ['image-resize-worker.js', 'photon_rs_bg.wasm']) {
+      const result = spawnSync(process.execPath, [entry], {
+        cwd: scratchDir,
+        env: createOfflineEnvironment(),
+        encoding: 'utf8',
+        timeout: 5000,
+      });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`Missing Pi image resource: ${asset}`);
+      copyFileSync(join(dirname(bundlePath), asset), join(incomplete, asset));
+    }
+  });
+
   it('resolves a ChatGPT Plus credential for Astra through the bundled auth pipeline offline', async () => {
     const output = await driveBundle(
       [
