@@ -53,8 +53,10 @@ await verificationWorkflow('markdown-popout', async run => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.getByTestId('open-response').click()
     await reader.getByRole('button', { name: '并排阅读' }).click()
-    const split = await reader.boundingBox()
-    assert(split && split.x > 500 && split.width < 1000)
+    await page.waitForFunction(() => {
+      const split = document.querySelector('[data-testid="file-reader"]')?.getBoundingClientRect()
+      return split && split.x > 500 && split.width < 1000
+    })
     await reader.getByRole('button', { name: '全窗阅读' }).click()
     await page.screenshot({ path: join(run.directory, 'reader-full.png') })
     assert.deepEqual(errors, [])
