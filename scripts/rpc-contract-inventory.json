@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "channels": 454,
   "centrallyValidatedMethods": 76,
-  "typedResultPorts": 95,
+  "typedResultPorts": 96,
   "rows": [
     {
       "key": "appearance.GET_RICH_TOOL_DESCRIPTIONS",
@@ -1454,7 +1454,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 824,
+          "line": 806,
           "args": [
             "args?: { state?: string }"
           ],
@@ -1475,7 +1475,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 780,
+          "line": 762,
           "args": [
             "args: {\n    flowId: string\n    code: string\n    state: string\n  }"
           ],
@@ -1496,7 +1496,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 837,
+          "line": 819,
           "args": [
             "connectionSlug: string"
           ],
@@ -1517,7 +1517,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 865,
+          "line": 847,
           "args": [
             "connectionSlug: string"
           ],
@@ -1538,7 +1538,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 755,
+          "line": 737,
           "args": [
             "connectionSlug: string"
           ],
@@ -1559,7 +1559,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 951,
+          "line": 933,
           "args": [],
           "result": "Promise<{ success: boolean }>",
           "owner": "authenticated host or handler-specific policy"
@@ -1589,7 +1589,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 961,
+          "line": 943,
           "args": [
             "connectionSlug: string"
           ],
@@ -1610,7 +1610,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 978,
+          "line": 960,
           "args": [
             "connectionSlug: string"
           ],
@@ -1631,7 +1631,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 882,
+          "line": 864,
           "args": [
             "connectionSlug: string"
           ],
@@ -1671,7 +1671,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
-          "line": 277,
+          "line": 172,
           "args": [
             "...args: unknown[]"
           ],
@@ -2257,7 +2257,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
-          "line": 190,
+          "line": 85,
           "args": [
             "dirPath: string"
           ],
@@ -2278,7 +2278,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
-          "line": 250,
+          "line": 145,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -2297,7 +2297,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
-          "line": 199,
+          "line": 94,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -2316,7 +2316,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
-          "line": 265,
+          "line": 160,
           "args": [
             "bashPath: string"
           ],
@@ -2555,11 +2555,11 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 608,
+          "line": 590,
           "args": [
             "slug: string"
           ],
-          "result": "Promise<{ success: boolean; error?: string }>",
+          "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
         }
       ]
@@ -2576,7 +2576,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 543,
+          "line": 538,
           "args": [
             "slug: string"
           ],
@@ -2597,7 +2597,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 548,
+          "line": 543,
           "args": [
             "slug: string"
           ],
@@ -2618,7 +2618,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 521,
+          "line": 516,
           "args": [],
           "result": "Promise<LlmConnection[]>",
           "owner": "authenticated host or handler-specific policy"
@@ -2637,7 +2637,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 526,
+          "line": 521,
           "args": [],
           "result": "Promise<LlmConnectionWithStatus[]>",
           "owner": "authenticated host or handler-specific policy"
@@ -2656,7 +2656,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 712,
+          "line": 694,
           "args": [
             "slug: string"
           ],
@@ -2677,11 +2677,11 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 558,
+          "line": 552,
           "args": [
             "connection: LlmConnection"
           ],
-          "result": "Promise<{ success: boolean; error?: string }>",
+          "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
         }
       ]
@@ -2698,7 +2698,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 660,
+          "line": 642,
           "args": [
             "slug: string"
           ],
@@ -2719,7 +2719,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 676,
+          "line": 658,
           "args": [
             "workspaceId: string",
             "slug: string | null"
@@ -2741,7 +2741,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 632,
+          "line": 614,
           "args": [
             "slug: string"
           ],
@@ -4818,7 +4818,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 485,
+          "line": 480,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -4837,7 +4837,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 490,
+          "line": 485,
           "args": [
             "provider: string"
           ],
@@ -4858,7 +4858,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 495,
+          "line": 490,
           "args": [
             "provider: string"
           ],
@@ -4879,7 +4879,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 993,
+          "line": 975,
           "args": [
             "connectionSlug: string",
             "method?: 'chatgpt_device'"
@@ -4901,7 +4901,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 1204,
+          "line": 1186,
           "args": [
             "connectionSlug: string",
             "code: string"
@@ -5313,7 +5313,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
-          "line": 179,
+          "line": 74,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -5332,7 +5332,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
-          "line": 184,
+          "line": 79,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -6152,7 +6152,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 718,
+          "line": 716,
           "args": [
             "sessionId: string"
           ],
@@ -6173,7 +6173,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 744,
+          "line": 742,
           "args": [
             "sessionId: string"
           ],
@@ -6245,7 +6245,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 604,
+          "line": 602,
           "args": [
             "sessionId: string",
             "scope: SessionFileScope = 'session'"
@@ -6288,7 +6288,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 681,
+          "line": 679,
           "args": [
             "sessionId: string"
           ],
@@ -6309,7 +6309,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 521,
+          "line": 519,
           "args": [
             "sessionId: string"
           ],
@@ -6330,7 +6330,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 530,
+          "line": 528,
           "args": [
             "sessionId: string"
           ],
@@ -6392,7 +6392,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 739,
+          "line": 737,
           "args": [
             "named handler; see source"
           ],
@@ -6413,7 +6413,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 756,
+          "line": 754,
           "args": [
             "targetWorkspaceId: string",
             "payload: import('@phaneris/shared/protocol').RemoteSessionTransferPayload"
@@ -6659,7 +6659,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 543,
+          "line": 541,
           "args": [
             "workspaceId: string",
             "query: string",
@@ -6707,7 +6707,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 697,
+          "line": 695,
           "args": [
             "sessionId: string",
             "content: string"
@@ -6740,7 +6740,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 673,
+          "line": 671,
           "args": [
             "scope: SessionFileScope = 'session'"
           ],
@@ -6761,7 +6761,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/sessions.ts",
-          "line": 623,
+          "line": 621,
           "args": [
             "sessionId: string",
             "scope: SessionFileScope = 'session'"
@@ -6957,16 +6957,16 @@
       "routing": "remote-eligible",
       "kind": "method",
       "runtimeValidation": "existing handler/capability checks; no centralized schema",
-      "resultContract": "unknown transport extension; narrowed by existing typed client facade or handler consumer",
+      "resultContract": "{ success: boolean; error?: string }",
       "compatibility": "stable wire string; unknown fields preserved; timeout abandons response without effect retry",
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 88,
+          "line": 387,
           "args": [
             "setup: LlmConnectionSetup"
           ],
-          "result": "Promise<{ success: boolean; error?: string }>",
+          "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
         }
       ]
@@ -6983,7 +6983,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 397,
+          "line": 392,
           "args": [
             "params: import('@phaneris/shared/protocol').TestLlmConnectionParams"
           ],
@@ -7004,7 +7004,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
-          "line": 333,
+          "line": 227,
           "args": [
             "path: string"
           ],
@@ -7025,7 +7025,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
-          "line": 282,
+          "line": 177,
           "args": [
             "url: string"
           ],
@@ -7046,7 +7046,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
-          "line": 349,
+          "line": 243,
           "args": [
             "path: string"
           ],
@@ -7404,7 +7404,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
-          "line": 169,
+          "line": 64,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -7423,7 +7423,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
-          "line": 174,
+          "line": 69,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -7442,7 +7442,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
-          "line": 160,
+          "line": 55,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -7461,7 +7461,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/tasks.ts",
-          "line": 182,
+          "line": 181,
           "args": [
             "workspaceId: string",
             "req: TaskCreateRequest"
@@ -7483,7 +7483,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/tasks.ts",
-          "line": 205,
+          "line": 204,
           "args": [
             "workspaceId: string",
             "req: TaskGenerateRequest"
@@ -7516,7 +7516,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/tasks.ts",
-          "line": 324,
+          "line": 323,
           "args": [
             "workspaceId: string",
             "slug: string",
@@ -7560,7 +7560,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/tasks.ts",
-          "line": 346,
+          "line": 345,
           "args": [
             "workspaceId: string",
             "slug: string",
@@ -7583,7 +7583,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/tasks.ts",
-          "line": 339,
+          "line": 338,
           "args": [
             "workspaceId: string"
           ],
@@ -7604,7 +7604,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/tasks.ts",
-          "line": 311,
+          "line": 310,
           "args": [
             "workspaceId: string",
             "slug: string",
@@ -7627,7 +7627,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/tasks.ts",
-          "line": 315,
+          "line": 314,
           "args": [
             "workspaceId: string",
             "slug: string",
@@ -7650,7 +7650,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/tasks.ts",
-          "line": 303,
+          "line": 302,
           "args": [
             "workspaceId: string",
             "req: TaskRunRequest"
@@ -7672,7 +7672,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/tasks.ts",
-          "line": 319,
+          "line": 318,
           "args": [
             "workspaceId: string",
             "slug: string",
@@ -7695,7 +7695,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/tasks.ts",
-          "line": 177,
+          "line": 176,
           "args": [
             "_workspaceId: string",
             "yaml: string"
@@ -8017,7 +8017,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/system.ts",
-          "line": 155,
+          "line": 50,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"

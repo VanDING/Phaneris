@@ -168,15 +168,11 @@ describe('Context Workbench state', () => {
     expect(store.get(renderedSurfaceEntriesAtom).at(-1)?.sessionId).toBe('s2')
   })
 
-  it('keeps separate tabs for distinct artifacts and dedupes the same artifact route', () => {
+  it('keeps artifact routes out of the Workbench so the file reader owns them', () => {
     const store = createStore()
+    expect(classifySurfaceRoute('artifact/a')).toBeNull()
     store.set(openWorkbenchItemAtom, 'artifact/a')
-    store.set(openWorkbenchItemAtom, 'artifact/b')
-    store.set(openWorkbenchItemAtom, 'artifact/a')
-
-    const state = store.get(workbenchStateAtom)
-    expect(state.items.map((item) => item.route)).toEqual(['artifact/a', 'artifact/b'])
-    expect(state.items.find((item) => item.id === state.activeItemId)?.route).toBe('artifact/a')
+    expect(store.get(workbenchStateAtom).items).toEqual([])
   })
 })
 
