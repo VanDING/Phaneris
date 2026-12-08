@@ -22,7 +22,7 @@ import type { WorkerControl, WorkerControlApplication, WorkerControlReceipt } fr
 import { latestDelegationInput } from '../runtime-adapters/input-lineage'
 import { parseMentions } from '@phaneris/shared/mentions'
 import { prepareSessionSourceResources, type SessionSourceResources } from './source-resources'
-import { createSessionSourceActivation } from '../sources/session-source-activation'
+import { SessionSourceRuntime } from '../sources/session-source-runtime'
 import { attributedRuntimeInputIds, runtimeInputAliases } from '../runtime-adapters/input-lineage'
 import { prepareDelegationRefresh, recoveredWorkerFiles } from '../resident-assistant/delegation-refresh'
 import { WriterLeaseBusyError } from '../runtime/writer-lease'
@@ -165,7 +165,6 @@ import { assignmentDefinitionVersion, workerCompletionEvidence } from '../assist
 import { registerDelegatedDeliverables } from '../resident-assistant/deliverables'
 import type { AssistantDispatch, AssistantWork, AssistantWorkPage, AssistantWorkQuery, AssistantDelegationReceipt, EffectiveWorkerConfig, WorkerConfig } from '@phaneris/session-tools-core/delegation-contracts'
 import { WorkerConfigSchema } from '@phaneris/session-tools-core/delegation-contracts'
-import { buildServersFromSources as buildServersFromSourcesShared } from '../sources/build-servers'
 import { toolMetadataStore, getLastApiError } from '@phaneris/shared/interceptor'
 import { isParentTaskTool } from '@phaneris/shared/utils/toolNames'
 import { archiveLegacySessionDraft } from '@phaneris/shared/config/drafts'
@@ -180,7 +179,6 @@ import { invalidateContextFileCache } from '@phaneris/shared/prompts/system'
 import { getToolIconsDir } from '@phaneris/shared/config/bundled-assets';
 import { getMiniModel } from '@phaneris/shared/config';
 import { getDefaultSummarizationModel } from '@phaneris/shared/config/models'
-import type { SummarizeCallback } from '@phaneris/shared/sources'
 import { type ThinkingLevel, THINKING_LEVEL_IDS, DEFAULT_THINKING_LEVEL, normalizeThinkingLevel } from '@phaneris/shared/agent/thinking-levels'
 import { evaluateAutoLabels, autoLabelMatchToEntry, newAutoLabelEntries, type AutoLabelMatch } from '@phaneris/shared/labels/auto'
 import { canonicalizeSessionLabels, LabelEntrySet, foldsValueCase, type LabelConfig } from '@phaneris/shared/labels'
@@ -381,30 +379,6 @@ export async function copyPiTurnAnchorsForBranch(
   )
 }
 
-
-/**
- * Build MCP and API servers from sources using the new unified modules.
- * Handles credential loading and server building in one step.
- * When auth errors occur, updates source configs to reflect actual state.
- *
- * @param sources - Sources to build servers for
- * @param sessionPath - Optional path to session folder for saving large API responses
- * @param tokenRefreshManager - Optional TokenRefreshManager for OAuth token refresh
- */
-/**
- * Session-flavored wrapper around the shared builder: keeps the ~7 existing
- * call sites unchanged while routing logs through sessionLog. The
- * implementation lives in ../sources/build-servers.ts so the pages action
- * executor uses the exact same credential path.
- */
-async function buildServersFromSources(
-  sources: LoadedSource[],
-  sessionPath?: string,
-  tokenRefreshManager?: TokenRefreshManager,
-  summarize?: SummarizeCallback
-) {
-  return buildServersFromSourcesShared(sources, sessionPath, tokenRefreshManager, summarize, sessionLog)
-}
 
 /**
  * Result of expired-credential refresh.
@@ -749,14 +723,7 @@ interface ManagedSession extends SessionPlanningFields {
   previousPermissionMode?: PermissionMode
   /** Centralized MCP client pool for this session's source connections */
   mcpPool?: McpClientPool
-  /** Runtime source objects cached until source selection/config/credentials change. */
-  sourceRuntime?: {
-    mcpServers: Awaited<ReturnType<typeof buildServersFromSources>>['mcpServers']
-    apiServers: Awaited<ReturnType<typeof buildServersFromSources>>['apiServers']
-    intendedSlugs: string[]
-  }
-  /** Agent instance that has already received sourceRuntime. */
-  sourceRuntimeAppliedTo?: AgentInstance
+  sourceRuntime?: SessionSourceRuntime
   /** HTTP MCP server exposing pool tools to external SDK subprocesses */
   poolServer?: McpPoolServer
   sourceResources?: SessionSourceResources
@@ -2064,11 +2031,9 @@ export class SessionManager implements ISessionManager {
   private async reloadSourcesForWorkspace(workspaceRootPath: string): Promise<void> {
     for (const [_, managed] of this.sessions) {
       if (managed.workspace.rootPath === workspaceRootPath) {
-        if (managed.runtime.isProcessing) {
-          sessionLog.info(`Skipping source reload for session ${managed.id} (processing)`)
-          continue
-        }
-        await this.reloadSessionSources(managed)
+        const sources = this.sessionSources(managed)
+        if (managed.runtime.isProcessing) sources.invalidate()
+        else await sources.reload()
       }
     }
   }
@@ -2205,36 +2170,23 @@ export class SessionManager implements ISessionManager {
     this.eventSink(RPC_CHANNELS.permissions.DEFAULTS_CHANGED, { to: 'all' }, null)
   }
 
-  /**
-   * Reload sources for a session with an active agent.
-   * Called by ConfigWatcher when source files change on disk.
-   * If agent is null (session hasn't sent any messages), skip - fresh build happens on next message.
-   */
-  private async reloadSessionSources(managed: ManagedSession): Promise<void> {
-    if (!managed.runtime.agent) return  // No agent = nothing to update (fresh build on next message)
+  private sessionSources(managed: ManagedSession): SessionSourceRuntime {
+    return managed.sourceRuntime ??= new SessionSourceRuntime({
+      workspaceRootPath: managed.workspace.rootPath,
+      sessionPath: () => getSessionStoragePath(managed.workspace.rootPath, managed.id),
+      enabled: () => managed.enabledSourceSlugs ?? [],
+      select: slugs => { managed.enabledSourceSlugs = slugs },
+      backend: () => managed.runtime.agent ?? null,
+      alive: () => !this.shuttingDown && this.sessions.get(managed.id) === managed,
+      tokenRefreshManager: () => managed.tokenRefreshManager,
+      changed: () => this.publishSessionSources(managed),
+      log: sessionLog,
+    })
+  }
 
-    const workspaceRootPath = managed.workspace.rootPath
-    sessionLog.info(`Reloading sources for session ${managed.id}`)
-
-    // Reload all sources from disk
-    const allSources = loadAllSources(workspaceRootPath)
-    managed.runtime.agent.setAllSources(allSources)
-
-    // Rebuild MCP and API servers for session's enabled sources
-    const enabledSlugs = managed.enabledSourceSlugs || []
-    const enabledSources = allSources.filter(s =>
-      enabledSlugs.includes(s.config.slug) && isSourceUsable(s)
-    )
-    // Pass session path so large API responses can be saved to session folder
-    const sessionPath = getSessionStoragePath(workspaceRootPath, managed.id)
-    const { mcpServers, apiServers } = await buildServersFromSources(enabledSources, sessionPath, managed.tokenRefreshManager, managed.runtime.agent?.getSummarizeCallback())
-    const intendedSlugs = enabledSources.map(s => s.config.slug)
-
-    await managed.runtime.agent.setSourceServers(mcpServers, apiServers, intendedSlugs)
-    managed.sourceRuntime = { mcpServers, apiServers, intendedSlugs }
-    managed.sourceRuntimeAppliedTo = managed.runtime.agent
-
-    sessionLog.info(`Sources reloaded for session ${managed.id}: ${Object.keys(mcpServers).length} MCP, ${Object.keys(apiServers).length} API`)
+  private publishSessionSources(managed: ManagedSession): void {
+    this.persistSession(managed)
+    this.sendEvent({ type: 'sources_changed', sessionId: managed.id, enabledSourceSlugs: managed.enabledSourceSlugs ?? [] }, managed.workspace.id)
   }
 
   /**
@@ -2610,6 +2562,7 @@ export class SessionManager implements ISessionManager {
 
       // Clear any refresh cooldown so the source is immediately usable
       managed.tokenRefreshManager.clearCooldown(result.sourceSlug)
+      this.sessionSources(managed).invalidate()
     }
 
     // Persist session with updated auth message and enabled sources
@@ -6206,20 +6159,8 @@ export class SessionManager implements ISessionManager {
       // ============================================================
 
       const sessionPath = getSessionStoragePath(managed.workspace.rootPath, managed.id)
-      const enabledSlugs = managed.enabledSourceSlugs || []
-      const allSources = loadAllSources(managed.workspace.rootPath)
-      const enabledSources = allSources.filter(s =>
-        enabledSlugs.includes(s.config.slug) && isSourceUsable(s)
-      )
-
-      // Build server configs for enabled sources
-      const { mcpServers, apiServers } = await buildServersFromSources(enabledSources, sessionPath, managed.tokenRefreshManager)
-      managed.sourceRuntime = {
-        mcpServers,
-        apiServers,
-        intendedSlugs: enabledSources.map(source => source.config.slug),
-      }
-      managed.sourceRuntimeAppliedTo = undefined
+      const sourceRuntime = this.sessionSources(managed)
+      const { enabledSlugs, enabledSources, mcpServers, apiServers } = await sourceRuntime.prepare()
 
       // The resource owner prepares the pool before the first SDK tool snapshot.
       const sourceResources = await prepareSessionSourceResources({
@@ -6434,7 +6375,7 @@ initialSources: {
         }
 }
 })
-      this.execution.installDriver(managed.id, new PiRuntimeDriver(backend, async () => {
+      const driver = new PiRuntimeDriver(backend, async () => {
         try { await sourceResources.release() }
         catch (error) { sessionLog.warn(`Failed to release Pi resources for ${managed.id}:`, error) }
         finally {
@@ -6444,7 +6385,8 @@ initialSources: {
             managed.mcpPool = undefined
           }
         }
-      }))
+      })
+      this.execution.installDriver(managed.id, driver)
 
       sessionLog.info(`Created ${provider} agent for session ${managed.id} (model: ${backendContext.resolvedModel})${managed.sdkSessionId ? ' (resuming)' : ''}`)
 
@@ -7724,48 +7666,37 @@ initialSources: {
         void this.processEvent(managed, event)
       })
 
-      backend.onSourceActivationRequest = createSessionSourceActivation({
-        workspaceRootPath: managed.workspace.rootPath,
-        sessionPath: () => getSessionStoragePath(managed.workspace.rootPath, managed.id),
-        enabled: () => managed.enabledSourceSlugs ?? [], select: slugs => { managed.enabledSourceSlugs = slugs }, backend,
-        tokenRefreshManager: () => managed.tokenRefreshManager,
-        lease: () => {
-          const instance = managed.runtime.agent, generation = this.execution.view(managed.id).generation
-          const owned = () => !this.shuttingDown && this.sessions.get(managed.id) === managed && managed.runtime.agent === instance
-          return { owned, valid: () => owned() && this.execution.view(managed.id).generation === generation
-            && this.execution.view(managed.id).isProcessing && !this.execution.view(managed.id).stopRequested }
-        },
-        isConnected: slug => managed.mcpPool?.isConnected(slug) ?? false,
-        prepareActivation: slug => {
-          const snapshot = this.activeDelegationInput(managed)
-          if (!snapshot || snapshot.effectiveConfig.enabledSourceSlugs.includes(slug)) return
-          if (!(snapshot.allowedSourceSlugs ?? snapshot.requestedConfig.enabledSourceSlugs ?? []).includes(slug))
-            throw new Error('This source is outside the current assignment. Request a configuration change on the original Task.')
-          const issue = this.delegatedExecutionIssue(managed)
-          if (issue) throw new Error(issue.detail)
-          const previous = snapshot.configRevision
-          const plan = this.residentService(managed.workspace).resolve({ ...snapshot.effectiveConfig,
-            enabledSourceSlugs: [...snapshot.effectiveConfig.enabledSourceSlugs,slug] }, snapshot.effectiveConfig)
-          return async () => {
-            if (snapshot !== this.activeDelegationInput(managed) || snapshot.configRevision !== previous) throw new Error('Assignment changed during source activation')
-            this.assertDelegationConfig(managed,plan.config)
-            const prior = { effectiveConfig: snapshot.effectiveConfig, configRevision: snapshot.configRevision, capabilityRevision: snapshot.capabilityRevision }
-            Object.assign(snapshot,{ effectiveConfig: plan.config, configRevision: plan.configRevision, capabilityRevision: plan.capabilityRevision })
-            try { this.persistSession(managed); await this.flushSession(managed.id) }
-            catch (error) { Object.assign(snapshot,prior); throw error }
-          }
-        },
-        applied: snapshot => { managed.sourceRuntime = snapshot; managed.sourceRuntimeAppliedTo = managed.runtime.agent ?? undefined },
-        invalidate: () => { managed.sourceRuntime = undefined; managed.sourceRuntimeAppliedTo = undefined },
-        changed: () => {
-          this.persistSession(managed)
-          this.sendEvent({ type: 'sources_changed', sessionId: managed.id, enabledSourceSlugs: managed.enabledSourceSlugs ?? [] }, managed.workspace.id)
-        }, log: sessionLog,
-      })
+      backend.onSourceActivationRequest = slug => {
+        const generation = this.execution.view(managed.id).generation
+        return sourceRuntime.activate(slug, {
+          backend: driver.controls,
+          valid: () => !this.shuttingDown && this.sessions.get(managed.id) === managed
+            && managed.runtime.agent === driver.controls && this.execution.view(managed.id).generation === generation
+            && this.execution.view(managed.id).isProcessing && !this.execution.view(managed.id).stopRequested,
+          isConnected: candidate => managed.mcpPool?.isConnected(candidate) ?? false,
+          prepare: () => {
+            const snapshot = this.activeDelegationInput(managed)
+            if (!snapshot || snapshot.effectiveConfig.enabledSourceSlugs.includes(slug)) return
+            if (!(snapshot.allowedSourceSlugs ?? snapshot.requestedConfig.enabledSourceSlugs ?? []).includes(slug))
+              throw new Error('This source is outside the current assignment. Request a configuration change on the original Task.')
+            const issue = this.delegatedExecutionIssue(managed)
+            if (issue) throw new Error(issue.detail)
+            const previous = snapshot.configRevision
+            const plan = this.residentService(managed.workspace).resolve({ ...snapshot.effectiveConfig,
+              enabledSourceSlugs: [...snapshot.effectiveConfig.enabledSourceSlugs,slug] }, snapshot.effectiveConfig)
+            return async () => {
+              if (snapshot !== this.activeDelegationInput(managed) || snapshot.configRevision !== previous) throw new Error('Assignment changed during source activation')
+              this.assertDelegationConfig(managed,plan.config)
+              const prior = { effectiveConfig: snapshot.effectiveConfig, configRevision: snapshot.configRevision, capabilityRevision: snapshot.capabilityRevision }
+              Object.assign(snapshot,{ effectiveConfig: plan.config, configRevision: plan.configRevision, capabilityRevision: plan.capabilityRevision })
+              try { this.persistSession(managed); await this.flushSession(managed.id) }
+              catch (error) { Object.assign(snapshot,prior); throw error }
+            }
+          },
+        })
+      }
 
-      // NOTE: Source reloading is now handled by ConfigWatcher callbacks
-      // which detect filesystem changes and update all affected sessions.
-      // See setupConfigWatcher() for the full reload logic.
+      await sourceRuntime.apply(driver.controls)
 
       // Apply session-scoped permission mode to the newly created agent
       // This ensures the UI toggle state is reflected in the agent before first message
@@ -8248,62 +8179,13 @@ initialSources: {
       throw new Error(`Session not found: ${sessionId}`)
     }
 
-    const workspaceRootPath = managed.workspace.rootPath
-    sessionLog.info(`Setting sources for session ${sessionId}:`, sourceSlugs)
-
-    // Clean up credential cache for sources being disabled (security)
-    // This removes decrypted tokens from disk when sources are no longer active
-    const previousSlugs = new Set(managed.enabledSourceSlugs || [])
-    const newSlugs = new Set(sourceSlugs)
-    const disabledSlugs = [...previousSlugs].filter(prevSlug => !newSlugs.has(prevSlug))
-    if (disabledSlugs.length > 0) {
+    await this.sessionSources(managed).replaceSelection(sourceSlugs, async disabled => {
       try {
-        await cleanupSourceRuntimeArtifacts(workspaceRootPath, disabledSlugs)
-      } catch (err) {
-        sessionLog.warn(`Failed to clean up source runtime artifacts: ${err}`)
+        await cleanupSourceRuntimeArtifacts(managed.workspace.rootPath, disabled)
+      } catch (error) {
+        sessionLog.warn('Failed to clean up source runtime artifacts:', error)
       }
-    }
-
-    // Store the selection
-    managed.enabledSourceSlugs = sourceSlugs
-    managed.sourceRuntime = undefined
-    managed.sourceRuntimeAppliedTo = undefined
-
-    // If agent exists, build and apply servers immediately
-    if (managed.runtime.agent) {
-      const sources = getSourcesBySlugs(workspaceRootPath, sourceSlugs)
-      // Pass session path so large API responses can be saved to session folder
-      const sessionPath = getSessionStoragePath(workspaceRootPath, sessionId)
-      const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, managed.runtime.agent.getSummarizeCallback())
-      if (errors.length > 0) {
-        sessionLog.warn(`Source build errors:`, errors)
-      }
-
-      // Set all sources for context (agent sees full list with descriptions, including built-ins)
-      const allSources = loadAllSources(workspaceRootPath)
-      managed.runtime.agent.setAllSources(allSources)
-
-      // Set active source servers (tools are only available from these)
-      const intendedSlugs = sources.filter(isSourceUsable).map(s => s.config.slug)
-
-      await managed.runtime.agent.setSourceServers(mcpServers, apiServers, intendedSlugs)
-      managed.sourceRuntime = { mcpServers, apiServers, intendedSlugs }
-      managed.sourceRuntimeAppliedTo = managed.runtime.agent
-
-      sessionLog.info(`Applied ${Object.keys(mcpServers).length} MCP + ${Object.keys(apiServers).length} API sources to active agent (${allSources.length} total)`)
-    }
-
-    // Persist the session with updated sources
-    this.persistSession(managed)
-
-    // Notify renderer of the source change
-    this.sendEvent({
-      type: 'sources_changed',
-      sessionId,
-      enabledSourceSlugs: sourceSlugs,
-    }, managed.workspace.id)
-
-    sessionLog.info(`Session ${sessionId} sources updated: ${sourceSlugs.length} sources`)
+    })
   }
 
   /**
@@ -9684,12 +9566,10 @@ initialSources: {
       const refreshResult = await refreshExpiredCredentials(sources, managed.tokenRefreshManager)
         if (refreshResult.failedSources.length > 0) {
           sessionLog.warn('[OAuth] Some sources failed token refresh:', refreshResult.failedSources.map(f => f.slug))
-          managed.sourceRuntime = undefined
-          managed.sourceRuntimeAppliedTo = undefined
+          this.sessionSources(managed).invalidate()
         }
         if (refreshResult.refreshedCount > 0) {
-          managed.sourceRuntime = undefined
-          managed.sourceRuntimeAppliedTo = undefined
+          this.sessionSources(managed).invalidate()
           sendSpan.mark('oauth.refreshed')
         }
       }
@@ -9709,43 +9589,8 @@ initialSources: {
       await agent.updateCompactionThreshold?.(getCompactionThreshold())
       sendSpan.mark('agent.ready')
 
-      // Always set all sources for context (even if none are enabled), including built-ins
-      const allSources = loadAllSources(workspaceRootPath)
-      agent.setAllSources(allSources)
-      sendSpan.mark('sources.loaded')
-
-      // Apply source servers if any are enabled
-      if (hasSources) {
-        const sessionPath = getSessionStoragePath(workspaceRootPath, sessionId)
-        let runtime = managed.sourceRuntime
-        if (!runtime) {
-          // Tokens were refreshed before this point, so the cached runtime never
-          // captures stale credentials.
-          const built = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, agent.getSummarizeCallback())
-          if (built.errors.length > 0) {
-            sessionLog.warn(`Source build errors:`, built.errors)
-          }
-          const usableSources = sources.filter(isSourceUsable)
-          runtime = {
-            mcpServers: built.mcpServers,
-            apiServers: built.apiServers,
-            intendedSlugs: usableSources.map(s => s.config.slug),
-          }
-          managed.sourceRuntime = runtime
-          sendSpan.mark('servers.built')
-        } else {
-          sendSpan.mark('servers.cache_hit')
-        }
-
-        if (managed.sourceRuntimeAppliedTo !== agent) {
-          await agent.setSourceServers(runtime.mcpServers, runtime.apiServers, runtime.intendedSlugs)
-          managed.sourceRuntimeAppliedTo = agent
-          sessionLog.info(`Applied ${Object.keys(runtime.mcpServers).length} MCP + ${Object.keys(runtime.apiServers).length} API sources to session ${sessionId} (${allSources.length} total)`)
-          sendSpan.mark('servers.applied')
-        } else {
-          sendSpan.mark('servers.already_applied')
-        }
-      }
+      await this.sessionSources(managed).apply(agent)
+      sendSpan.mark('servers.applied')
 
       sessionLog.info('Starting chat for session:', sessionId)
       sessionLog.info('Workspace:', JSON.stringify(managed.workspace, null, 2))
@@ -11855,32 +11700,9 @@ initialSources: {
 
     managed.enabledSourceSlugs = [...(managed.enabledSourceSlugs || []), ...toEnable]
 
-    // Invalidate the runtime snapshot. `sourceRuntime` is a cache of the built
-    // server configs plus the slugs they were built *for*, and the next turn
-    // takes the cache-hit path (`if (!runtime)`) straight to
-    // `agent.setSourceServers(...)`. Adding slugs without dropping the snapshot
-    // therefore hands the agent the previous source set and removes the tools
-    // that were just enabled — the session reports `Tool not found` for a source
-    // it had just switched on.
-    //
-    // `setSessionSources` already does this for the UI path; doing it here covers
-    // the paths that change the set without going through it: skill
-    // `requiredSources` pre-enable, and plugin activation. Rebuilding is left to
-    // the consumer, so this stays valid whether we are called mid-`sendMessage`
-    // (which rebuilds below) or from an activation between turns.
-    managed.sourceRuntime = undefined
-    managed.sourceRuntimeAppliedTo = undefined
-
-    sessionLog.info(`Pre-enabled sources for ${reason}: ${toEnable.join(', ')}`)
-    this.persistSession(managed)
-    this.sendEvent(
-      {
-        type: 'sources_changed',
-        sessionId,
-        enabledSourceSlugs: managed.enabledSourceSlugs,
-      },
-      managed.workspace.id,
-    )
+    this.sessionSources(managed).invalidate()
+    sessionLog.info('Pre-enabled sources for ' + reason + ': ' + toEnable.join(', '))
+    this.publishSessionSources(managed)
   }
 
   /**

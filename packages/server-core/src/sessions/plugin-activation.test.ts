@@ -320,13 +320,15 @@ describe('setSessionActivePlugin (D12 single slot, P9-3 no restart)', () => {
     // A warm session that already served a turn with no sources enabled: the
     // cache exists and describes an empty set, which is exactly the state that
     // used to survive activation.
-    managed.sourceRuntime = { mcpServers: {}, apiServers: {}, intendedSlugs: [] }
-    managed.sourceRuntimeAppliedTo = managed.runtime.agent ?? undefined
+    const sources = (sm as any).sessionSources(managed)
+    const initial = await sources.prepare()
+    expect(initial.intendedSlugs).toEqual([])
 
     await sm.setSessionActivePlugin('s9', PLUGIN_NAME)
 
-    expect(managed.sourceRuntime).toBeUndefined()
-    expect(managed.sourceRuntimeAppliedTo).toBeUndefined()
+    const refreshed = await sources.prepare()
+    expect(refreshed).not.toBe(initial)
+    expect(refreshed.intendedSlugs).toEqual(['alpha'])
     expect(managed.enabledSourceSlugs).toEqual(['alpha'])
   })
 
@@ -337,9 +339,8 @@ describe('setSessionActivePlugin (D12 single slot, P9-3 no restart)', () => {
 
     await sm.setSessionActivePlugin('s10', PLUGIN_NAME)
     // The turn that follows rebuilt the snapshot for the current set.
-    const rebuilt = { mcpServers: {}, apiServers: {}, intendedSlugs: ['alpha'] }
-    managed.sourceRuntime = rebuilt
-    managed.sourceRuntimeAppliedTo = managed.runtime.agent ?? undefined
+    const sources = (sm as any).sessionSources(managed)
+    const rebuilt = await sources.prepare()
 
     // Re-activating the same plugin is a no-op, so the snapshot must survive —
     // otherwise every redundant activation would force a needless rebuild and
@@ -347,7 +348,6 @@ describe('setSessionActivePlugin (D12 single slot, P9-3 no restart)', () => {
     const second = await sm.setSessionActivePlugin('s10', PLUGIN_NAME)
 
     expect(second.enabledSources).toEqual([])
-    expect(managed.sourceRuntime).toBe(rebuilt)
-    expect(managed.sourceRuntimeAppliedTo).toBe(managed.runtime.agent ?? undefined)
+    expect(await sources.prepare()).toBe(rebuilt)
   })
 })
