@@ -1,120 +1,16 @@
-/**
- * Automation UI Types
- *
- * UI-specific types for the automations components.
- *
- * ARCHITECTURE NOTE: These types are mirrored from packages/shared/src/automations/types.ts.
- * The renderer runs in a browser context and CANNOT import from @phaneris/shared,
- * which uses Node.js APIs (crypto, fs, etc.). Additionally, the automations package is not
- * exported as a package entry point. These types must be manually kept in sync.
- * See apps/electron/CLAUDE.md "Common Mistake: Node.js APIs in Renderer".
- */
-
 import { computeNextRuns } from './utils'
 import type { PermissionMode } from '../../../shared/types'
-import type { ThinkingLevel } from '@phaneris/shared/agent/thinking-levels'
-import { DEFAULT_WEBHOOK_METHOD } from './constants'
+import type {
+  AutomationEvent as AutomationTrigger, AutomationRule, AutomationCondition, MessageAction,
+} from '@phaneris/shared/automations/types'
 
-// ============================================================================
-// Automation System Types (mirrored from packages/shared/src/automations/types.ts)
-// ============================================================================
-
-export type AppEvent =
-  | 'LabelAdd'
-  | 'LabelRemove'
-  | 'LabelConfigChange'
-  | 'PermissionModeChange'
-  | 'FlagChange'
-  | 'TodoStateChange'
-  | 'SessionStatusChange'
-  | 'SchedulerTick'
-
-export type AgentEvent =
-  | 'PreToolUse'
-  | 'PostToolUse'
-  | 'PostToolUseFailure'
-  | 'Notification'
-  | 'UserPromptSubmit'
-  | 'SessionStart'
-  | 'SessionEnd'
-  | 'Stop'
-  | 'SubagentStart'
-  | 'SubagentStop'
-  | 'PreCompact'
-  | 'PermissionRequest'
-  | 'Setup'
-
-export type AutomationTrigger = AppEvent | AgentEvent
-
-export const APP_EVENTS: AppEvent[] = [
-  'LabelAdd', 'LabelRemove', 'LabelConfigChange',
-  'PermissionModeChange', 'FlagChange', 'TodoStateChange', 'SessionStatusChange', 'SchedulerTick'
-]
-
-export const AGENT_EVENTS: AgentEvent[] = [
-  'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Notification',
-  'UserPromptSubmit', 'SessionStart', 'SessionEnd', 'Stop',
-  'SubagentStart', 'SubagentStop', 'PreCompact', 'PermissionRequest', 'Setup'
-]
-
-export interface PromptAction {
-  type: 'prompt'
-  prompt: string
-  /** LLM connection slug override for the spawned session */
-  llmConnection?: string
-  /** Model ID override for the spawned session */
-  model?: string
-  /** Thinking level override for the spawned session */
-  thinkingLevel?: ThinkingLevel
-}
-
-export interface WebhookAction {
-  type: 'webhook'
-  url: string
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
-  headers?: Record<string, string>
-  bodyFormat?: 'json' | 'form' | 'raw'
-  body?: unknown
-  captureResponse?: boolean
-  auth?: { type: 'basic'; username: string; password: string } | { type: 'bearer'; token: string }
-}
-
-type MessageAction = import('@phaneris/shared/automations').MessageAction
-type ScriptAction = import('@phaneris/shared/automations').ScriptAction
-export type AutomationAction = PromptAction | WebhookAction | MessageAction | ScriptAction
+export { APP_EVENTS, AGENT_EVENTS } from '@phaneris/shared/automations/types'
+export type { AutomationAction, PromptAction } from '@phaneris/shared/automations/types'
+export type { AutomationEvent as AutomationTrigger } from '@phaneris/shared/automations/types'
 
 export function deliveryLabel(action: MessageAction): string {
   return `WeCom · ${action.accountId} → ${action.channelId} · ${action.file?.filename ?? action.text ?? ''}`
 }
-
-// ============================================================================
-// Conditions (mirrored from packages/shared/src/automations/types.ts)
-// ============================================================================
-
-export interface TimeConditionUI {
-  condition: 'time'
-  after?: string
-  before?: string
-  weekday?: string[]
-  timezone?: string
-}
-
-export interface StateConditionUI {
-  condition: 'state'
-  field: string
-  value?: unknown
-  from?: unknown
-  to?: unknown
-  contains?: string
-  not_value?: unknown
-}
-
-export interface LogicalConditionUI {
-  condition: 'and' | 'or' | 'not'
-  conditions: AutomationConditionUI[]
-}
-
-export type AutomationConditionUI = TimeConditionUI | StateConditionUI | LogicalConditionUI
 
 /** Human-friendly field names for state conditions */
 const FIELD_LABELS: Record<string, string> = {
@@ -131,7 +27,7 @@ function fieldLabel(field: string): string {
 }
 
 /** Produce a short human-readable label for a single leaf condition */
-function describeLeaf(c: AutomationConditionUI): string {
+function describeLeaf(c: AutomationCondition): string {
   switch (c.condition) {
     case 'time': {
       const parts: string[] = []
@@ -175,7 +71,7 @@ function describeLeaf(c: AutomationConditionUI): string {
  * Logical conditions are expanded so their children appear as joined text.
  * Returns an array of { label, description } for rendering in Info_Table.
  */
-export function flattenConditions(conditions: AutomationConditionUI[]): { label: string; description: string }[] {
+export function flattenConditions(conditions: AutomationCondition[]): { label: string; description: string }[] {
   const rows: { label: string; description: string }[] = []
   for (const c of conditions) {
     if (c.condition === 'and' || c.condition === 'or' || c.condition === 'not') {
@@ -202,45 +98,9 @@ export function flattenConditions(conditions: AutomationConditionUI[]): { label:
 // List Item (flattened from automations.json for display)
 // ============================================================================
 
-export interface AutomationListItem {
-  /** Stable 6-char hex ID from automations.json, with fallback to event+index for legacy configs */
-  id: string
-  /** Configured identity for run records. List-only fallback IDs and prompt snippets are not stable rule references. */
-  ruleId?: string
-  configuredName?: string
-  /** The event this automation listens to */
-  event: AutomationTrigger
-  /** Index of this matcher within its event array in automations.json (for write-back) */
-  matcherIndex: number
-  /** Display name (user-set or auto-derived) */
-  name: string
-  /** Human-readable summary */
+export interface AutomationListItem extends AutomationRule {
   summary: string
-  /** Whether this automation is enabled */
-  enabled: boolean
-  /** Regex matcher (if any) */
-  matcher?: string
-  /** Cron expression (SchedulerTick only) */
-  cron?: string
-  /** IANA timezone for cron */
-  timezone?: string
-  /** Scheduler host time zone when the rule inherits the host default. */
   schedulerTimezone?: string
-  /** Permission mode */
-  permissionMode?: PermissionMode
-  /** Labels for prompt sessions */
-  labels?: string[]
-  /** Conditions that must pass before actions run */
-  conditions?: AutomationConditionUI[]
-  /** The actions this automation performs */
-  actions: AutomationAction[]
-  /**
-   * Optional Telegram forum-topic name. When set, sessions spawned by this
-   * matcher are bound to a topic of this name in the workspace's paired
-   * supergroup (created on first use).
-   */
-  telegramTopic?: string
-  /** Timestamp of last execution (ms since epoch) */
   lastExecutedAt?: number
 }
 
@@ -324,7 +184,6 @@ export const EVENT_DISPLAY_NAMES: Record<AutomationTrigger, string> = {
   LabelConfigChange:    'Label Settings Changed',
   PermissionModeChange: 'Permission Changed',
   FlagChange:           'Flag Changed',
-  TodoStateChange:      'Task Updated',
   SessionStatusChange:  'Status Changed',
   SchedulerTick:        'Scheduled',
 
@@ -378,63 +237,14 @@ export type EventCategory =
   | 'session'
   | 'other'
 
-// ============================================================================
-// automations.json Parser
-// ============================================================================
-
-/** Raw automations.json file structure */
-interface AutomationsConfigFile {
-  version: number
-  automations?: Record<string, AutomationsConfigMatcher[]>
-}
-
-type RawAction =
-  | MessageAction | ScriptAction
-  | { type: 'prompt'; prompt: string; llmConnection?: string; model?: string; thinkingLevel?: ThinkingLevel }
-  | { type: 'webhook'; url: string; method?: string; headers?: Record<string, string>; bodyFormat?: 'json' | 'form' | 'raw'; body?: unknown; captureResponse?: boolean; auth?: WebhookAction['auth'] }
-
-interface AutomationsConfigMatcher {
-  id?: string
-  name?: string
-  matcher?: string
-  cron?: string
-  timezone?: string
-  permissionMode?: PermissionMode
-  labels?: string[]
-  conditions?: AutomationConditionUI[]
-  enabled?: boolean
-  actions?: RawAction[]
-}
-
-/** Derive a human-readable name from task actions and event */
-function deriveAutomationName(event: string, matcher: AutomationsConfigMatcher): string {
-  if (matcher.name) return matcher.name
-  const allActions = matcher.actions ?? []
-  const firstAction = allActions[0]
-  if (!firstAction) return getEventDisplayName(event as AutomationTrigger)
-
-  if (firstAction.type === 'message') return deliveryLabel(firstAction)
-  if (firstAction.type === 'script') return firstAction.script
-  if (firstAction.type === 'webhook') {
-    const label = `Webhook ${firstAction.method ?? DEFAULT_WEBHOOK_METHOD} ${firstAction.url}`
-    return label.length > 40 ? label.slice(0, 40) + '...' : label
-  }
-
-  // Extract @skill mentions or use first ~40 chars
-  const mentionMatch = firstAction.prompt.match(/@(\S+)/)
-  if (mentionMatch) return `${mentionMatch[1]} prompt`
-  return firstAction.prompt.length > 40
-    ? firstAction.prompt.slice(0, 40) + '...'
-    : firstAction.prompt
-}
-
 /** Derive a summary line from the matcher/cron/event */
-function deriveAutomationSummary(event: string, matcher: AutomationsConfigMatcher): string {
+export function formatAutomationSummary(matcher: AutomationRule, schedulerTimezone: string): string {
+  const timezone = matcher.timezone || schedulerTimezone
   if (matcher.cron) {
-    const runs = computeNextRuns(matcher.cron, 1, matcher.timezone)
+    const runs = computeNextRuns(matcher.cron, 1, timezone)
     if (runs.length > 0) {
       const next = runs[0]!
-      const tz = matcher.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+      const tz = timezone
       const tzCity = tz.split('/').pop()?.replace(/_/g, ' ') ?? tz
       const formatted = next.toLocaleString('en-US', {
         weekday: 'short',
@@ -444,71 +254,13 @@ function deriveAutomationSummary(event: string, matcher: AutomationsConfigMatche
       })
       return `Next run: ${formatted} (${tzCity})`
     }
-    const tz = matcher.timezone ? ` (${matcher.timezone})` : ''
+    const tz = timezone ? ` (${timezone})` : ''
     return `Cron: ${matcher.cron}${tz}`
   }
   if (matcher.matcher) {
     return `Matches: ${matcher.matcher}`
   }
-  return `On ${getEventDisplayName(event as AutomationTrigger)}`
-}
-
-/**
- * Parse an automations.json file into a flat list of AutomationListItem[].
- * Each matcher entry under each event becomes one item.
- */
-export function parseAutomationsConfig(json: unknown): AutomationListItem[] {
-  if (!json || typeof json !== 'object') return []
-  const config = json as AutomationsConfigFile & { schedulerTimezone?: string }
-  const schedulerTimezone = typeof config.schedulerTimezone === 'string' ? config.schedulerTimezone : undefined
-  const eventMap = config.automations
-  if (!eventMap || typeof eventMap !== 'object') return []
-
-  const allEvents = [...APP_EVENTS, ...AGENT_EVENTS] as string[]
-  const items: AutomationListItem[] = []
-  let index = 0
-
-  for (const [eventName, matchers] of Object.entries(eventMap)) {
-    if (!Array.isArray(matchers)) continue
-    const event = (allEvents.includes(eventName) ? eventName : eventName) as AutomationTrigger
-
-    for (let matcherIdx = 0; matcherIdx < matchers.length; matcherIdx++) {
-      const matcher = matchers[matcherIdx]
-      const rawActions = matcher.actions
-      if (!rawActions || !Array.isArray(rawActions) || rawActions.length === 0) continue
-
-      const actions: AutomationAction[] = rawActions
-        .filter((a): a is AutomationAction => a.type === 'prompt' || a.type === 'webhook' || a.type === 'message' || a.type === 'script')
-      if (actions.length === 0) continue
-
-      const rawTopic = (matcher as { telegramTopic?: unknown }).telegramTopic
-      const telegramTopic =
-        typeof rawTopic === 'string' && rawTopic.trim().length > 0 ? rawTopic.trim() : undefined
-
-      items.push({
-        id: matcher.id ?? `${eventName}-${index}`,
-        ruleId: matcher.id,
-        configuredName: matcher.name?.trim() || undefined,
-        event,
-        matcherIndex: matcherIdx,
-        name: deriveAutomationName(eventName, matcher),
-        summary: deriveAutomationSummary(eventName, { ...matcher, timezone: matcher.timezone || schedulerTimezone }),
-        enabled: matcher.enabled !== false,
-        matcher: matcher.matcher,
-        cron: matcher.cron,
-        timezone: matcher.timezone,
-        schedulerTimezone,
-        permissionMode: matcher.permissionMode,
-        labels: matcher.labels,
-        conditions: matcher.conditions,
-        actions,
-        telegramTopic,
-      })
-      index++
-    }
-  }
-
-  return items
+  return `On ${getEventDisplayName(matcher.event)}`
 }
 
 export function getEventCategory(event: AutomationTrigger): EventCategory {
@@ -524,7 +276,6 @@ export function getEventCategory(event: AutomationTrigger): EventCategory {
       return 'permission'
     case 'FlagChange':
       return 'flag'
-    case 'TodoStateChange':
     case 'SessionStatusChange':
       return 'todo'
     case 'PreToolUse':

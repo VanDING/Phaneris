@@ -120,6 +120,8 @@ export interface RpcMethodResults {
   [c.assistantMemory.READ_SOURCE]: import('./assistant-memory').MemorySourcePage
   [c.sources.GET]: LoadedSource[]
   [c.sources.CREATE]: FolderSourceConfig
+  [c.automations.GET]: import('../automations/types').AutomationRuleSnapshot
+  [c.automations.CHANGE]: number
   [c.automations.TEST]: TestAutomationResult
   [c.labels.CREATE]: LabelConfig
   [c.skills.GET]: LoadedSkill[]

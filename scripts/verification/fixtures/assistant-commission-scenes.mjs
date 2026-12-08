@@ -88,11 +88,11 @@ export async function commissionScenes({ scene, send, call, record, until, confi
   await scene('commission-mixed', async () => {
     try {
       const before = await call('getAutomations', workspaceId)
-      const rule = before.automations.SchedulerTick.find(r => r.name === '交接晨报')
+      const rule = before.rules.filter(rule => rule.event === 'SchedulerTick').find(r => r.name === '交接晨报')
       assert(rule)
       const reply = await send('以后交接晨报改到北京时间九点，先保持暂停。今天这份现在就按原规则里的数据给我预览，只给我看。')
-      const after = (await call('getAutomations', workspaceId)).automations.SchedulerTick
-      assert.equal(after.length, before.automations.SchedulerTick.length)
+      const after = (await call('getAutomations', workspaceId)).rules.filter(rule => rule.event === 'SchedulerTick')
+      assert.equal(after.length, before.rules.filter(rule => rule.event === 'SchedulerTick').length)
       const current = after.find(r => r.id === rule.id)
       assert.equal(current.cron, '0 9 * * *')
       assert.equal(current.enabled, false)

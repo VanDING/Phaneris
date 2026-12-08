@@ -112,7 +112,7 @@ function CronBuilderPlayground({
 function AutomationAvatarGallery() {
   const events: AutomationTrigger[] = [
     'SchedulerTick', 'LabelAdd', 'LabelRemove', 'LabelConfigChange',
-    'PermissionModeChange', 'FlagChange', 'TodoStateChange',
+    'PermissionModeChange', 'FlagChange', 'SessionStatusChange',
     'PreToolUse', 'PostToolUse', 'PostToolUseFailure',
     'Notification', 'UserPromptSubmit', 'SessionStart', 'SessionEnd',
     'Stop', 'SubagentStart', 'SubagentStop', 'PreCompact',
@@ -180,7 +180,6 @@ const mockAutomations: AutomationListItem[] = [
   {
     id: 'automation-1',
     event: 'SchedulerTick',
-    matcherIndex: 0,
     name: 'Daily Weather Report',
     summary: 'Weekdays at 9:00 AM',
     enabled: true,
@@ -194,7 +193,6 @@ const mockAutomations: AutomationListItem[] = [
   {
     id: 'automation-2',
     event: 'LabelAdd',
-    matcherIndex: 0,
     name: 'Urgent Label Notification',
     summary: 'When "urgent" label is added',
     enabled: true,
@@ -206,7 +204,6 @@ const mockAutomations: AutomationListItem[] = [
   {
     id: 'automation-3',
     event: 'PreToolUse',
-    matcherIndex: 0,
     name: 'Git Pre-commit Check',
     summary: 'Before any Bash tool use',
     enabled: false,
@@ -217,7 +214,6 @@ const mockAutomations: AutomationListItem[] = [
   {
     id: 'automation-4',
     event: 'LabelAdd',
-    matcherIndex: 1,
     name: 'Label Change Logger',
     summary: 'Logs all label additions',
     enabled: true,
@@ -228,7 +224,6 @@ const mockAutomations: AutomationListItem[] = [
   {
     id: 'automation-5',
     event: 'SchedulerTick',
-    matcherIndex: 1,
     name: 'Hourly Health Check',
     summary: 'Every hour',
     enabled: true,
@@ -243,7 +238,6 @@ const mockAutomations: AutomationListItem[] = [
   {
     id: 'automation-6',
     event: 'PostToolUse',
-    matcherIndex: 0,
     name: 'Build Artifact Logger',
     summary: 'After Bash tool completes',
     enabled: true,
@@ -254,7 +248,6 @@ const mockAutomations: AutomationListItem[] = [
   {
     id: 'automation-7',
     event: 'SessionStart',
-    matcherIndex: 0,
     name: 'Welcome Prompt',
     summary: 'Greet on new session',
     enabled: true,
@@ -265,7 +258,6 @@ const mockAutomations: AutomationListItem[] = [
   {
     id: 'automation-8',
     event: 'PostToolUseFailure',
-    matcherIndex: 0,
     name: 'Error Alert',
     summary: 'Notify on tool failures',
     enabled: true,
@@ -276,7 +268,6 @@ const mockAutomations: AutomationListItem[] = [
   {
     id: 'automation-9',
     event: 'SessionStatusChange',
-    matcherIndex: 0,
     name: 'Done after 9 AM (priority)',
     summary: 'When status → done, if after 9 AM and has priority label',
     enabled: true,
@@ -297,7 +288,6 @@ const mockAutomations: AutomationListItem[] = [
   {
     id: 'automation-10',
     event: 'SchedulerTick',
-    matcherIndex: 2,
     name: 'Morning AI News (Weekdays)',
     summary: 'Daily at 9:00 AM, weekdays only',
     enabled: true,

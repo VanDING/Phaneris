@@ -19,7 +19,7 @@ import type { ModelDefinition } from '../config/models.ts';
 import { Cron } from 'croner';
 import type { ValidationResult, ValidationIssue } from '../config/validators.ts';
 import type { AutomationsConfig, AutomationsValidationResult, AutomationEvent } from './types.ts';
-import { AGENT_EVENTS } from './types.ts';
+import { AGENT_EVENTS, automationObject } from './types.ts';
 import { UNEMITTED_AGENT_EVENTS } from './emitted-events.ts';
 import { MAX_CONDITION_DEPTH_EXCLUSIVE, CONDITION_DEPTH_WARNING_THRESHOLD } from './conditions-constants.ts';
 
@@ -50,18 +50,26 @@ export function validateAutomationsConfig(content: unknown): AutomationsValidati
 }
 
 /** Runtime reads isolate bad matchers; writers continue to use the strict validator above. */
-export function loadAutomationsConfigLenient(content: unknown): { config: AutomationsConfig | null; errors: string[] } {
+export function loadAutomationsConfigLenient(content: unknown): { config: AutomationsConfig | null; errors: string[]; warnings: string[] } {
   const envelope = z.object({ version: z.number().optional(), automations: z.record(z.string(), z.unknown()).optional() }).safeParse(content);
   if (!envelope.success) {
-    return { config: null, errors: envelope.error.issues.map(issue => `${issue.path.join('.') || 'root'}: ${issue.message}`) };
+    return { config: null, warnings: [], errors: envelope.error.issues.map(issue => `${issue.path.join('.') || 'root'}: ${issue.message}`) };
   }
   const config: AutomationsConfig = { automations: {} };
   const errors: string[] = [];
-  for (const [rawEvent, matchers] of Object.entries(envelope.data.automations ?? {})) {
+  const warnings: string[] = [];
+  const entries = Object.entries(envelope.data.automations ?? {});
+  const idCounts = new Map<string, number>();
+  for (const [, matchers] of entries) {
+    if (!Array.isArray(matchers)) continue;
+    for (const matcher of matchers) {
+      const id = automationObject(matcher)?.id;
+      if (typeof id === 'string') idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
+    }
+  }
+  for (const [rawEvent, matchers] of entries) {
     if (!VALID_EVENTS.includes(rawEvent)) {
-      // Preserve the existing contract: unknown event names are ignored with a
-      // warning, while malformed matchers on supported events report errors.
-      console.warn(`[automations] Unknown event types ignored: ${rawEvent}`);
+      warnings.push('automations.' + rawEvent + ': Unknown event');
       continue;
     }
     if (!Array.isArray(matchers)) {
@@ -71,6 +79,11 @@ export function loadAutomationsConfigLenient(content: unknown): { config: Automa
     const event = (DEPRECATED_EVENT_ALIASES[rawEvent] ?? rawEvent) as AutomationEvent;
     if (event !== rawEvent) console.warn(`[automations] Deprecated event name "${rawEvent}" — use "${event}" instead`);
     for (const [index, matcher] of matchers.entries()) {
+      const id = automationObject(matcher)?.id;
+      if (typeof id === 'string' && (idCounts.get(id) ?? 0) > 1) {
+        errors.push(`automations.${rawEvent}[${index}]: Duplicate rule ID ${id}`);
+        continue;
+      }
       // The existing validator owns matcher schemas and semantic checks, including
       // scripts, cron, regex and conditions. Do not maintain a second set of rules.
       const validation = validateAutomationsConfig({ automations: { [event]: [matcher] } });
@@ -83,7 +96,7 @@ export function loadAutomationsConfigLenient(content: unknown): { config: Automa
       (config.automations[event] ??= []).push(...validation.config.automations[event]!);
     }
   }
-  return { config, errors };
+  return { config, errors, warnings };
 }
 
 /**

@@ -479,11 +479,9 @@ export const RPC_CHANNELS = {
     INTERACTED: 'browser-pane:interacted',
   },
   automations: {
-    GET: 'automations:get',
+    GET: 'automations:listRules',
     TEST: 'automations:test',
-    SET_ENABLED: 'automations:setEnabled',
-    DUPLICATE: 'automations:duplicate',
-    DELETE: 'automations:delete',
+    CHANGE: 'automations:changeRules',
     GET_HISTORY: 'automations:getHistory',
     GET_LAST_EXECUTED: 'automations:getLastExecuted',
     REPLAY: 'automations:replay',

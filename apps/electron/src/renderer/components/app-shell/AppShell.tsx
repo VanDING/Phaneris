@@ -667,7 +667,7 @@ function AppShellContent({
     onSelectWorkspace(targetWorkspaceId)
   }, [onSelectWorkspace])
   const {
-    automations, automationTestResults, ready: automationsReady, failed: automationsFailed, reload: reloadAutomations,
+    automations, diagnostics: automationDiagnostics, automationTestResults, ready: automationsReady, failed: automationsFailed, reload: reloadAutomations,
     automationPendingDelete, pendingDeleteAutomation, setAutomationPendingDelete,
     handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, confirmDeleteAutomation,
     getAutomationHistory, handleReplayAutomation,
@@ -3338,6 +3338,7 @@ function AppShellContent({
               /* Automations List - filtered by type if automationFilter is active */
               <AutomationsListPanel
                 automations={automations}
+                diagnostics={automationDiagnostics}
                 emptyInMain={automationEmptyInMain}
                 loading={!automationsReady && !automationsFailed}
                 loadFailed={automationsFailed}

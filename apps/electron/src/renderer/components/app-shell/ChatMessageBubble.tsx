@@ -46,9 +46,8 @@ interface MessageBubbleProps {
 
 function WorkspaceAutomationCard({ message, source }: { message: Message; source: AutomationInputSource }) {
   const rules = useAtomValue(automationsAtom)
-  // The list may also contain position-based IDs for old, unpersisted rules.
   const ruleId = source.automationId
-  const matches = ruleId ? rules.filter(candidate => candidate.ruleId === ruleId) : []
+  const matches = ruleId ? rules.filter(candidate => candidate.id === ruleId) : []
   return (
     <AutomationRunCard
       message={message}

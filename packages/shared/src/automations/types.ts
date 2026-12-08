@@ -444,3 +444,29 @@ export interface SessionMetadataSnapshot {
   /** Session name (user-defined or auto-generated) */
   sessionName?: string;
 }
+
+
+export interface AutomationRule extends Omit<AutomationMatcher, 'id' | 'name' | 'enabled'> {
+  id: string
+  event: AutomationEvent
+  name: string
+  configuredName?: string
+  enabled: boolean
+}
+
+export interface AutomationRuleSnapshot {
+  rules: AutomationRule[]
+  diagnostics: string[]
+  schedulerTimezone: string
+}
+
+export type AutomationRuleChange =
+  | { type: 'setEnabled'; ids: string[]; enabled: boolean }
+  | { type: 'delete'; ids: string[] }
+  | { type: 'duplicate'; id: string }
+
+export function automationObject(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined
+}

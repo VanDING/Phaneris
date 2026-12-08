@@ -33,6 +33,7 @@ import { loadSourceConfig, getSourcePath } from '../sources/storage.ts'
 import { validateSourceConfig } from '../config/validators.ts'
 import { AUTOMATIONS_CONFIG_FILE, AUTOMATIONS_HISTORY_FILE, AUTOMATIONS_RETRY_QUEUE_FILE } from '../automations/constants.ts'
 import { validateAutomationsConfig } from '../automations/validation.ts'
+import { describeAutomationRules, readAutomationConfig, writeAutomationConfig } from '../automations/config-store.ts'
 import { generateShortId } from '../automations/resolve-config-path.ts'
 import { VALID_EVENTS } from '../automations/schemas.ts'
 import { debug } from '../utils/debug.ts'
@@ -377,35 +378,16 @@ function exportAutomations(
     return []
   }
 
-  // Read and validate via the full validation pipeline
-  let raw: unknown
+  let allEntries: AutomationBundleEntry[]
   try {
-    raw = JSON.parse(readFileSync(automationsPath, 'utf-8'))
+    const { rules, diagnostics } = describeAutomationRules(readAutomationConfig(workspaceRootPath))
+    warnings.push(...diagnostics)
+    allEntries = rules.map(({ id, event, name: _displayName, configuredName, ...fields }) => ({
+      id, event, name: configuredName, matcher: { id, name: configuredName, ...fields },
+    }))
   } catch (err) {
-    warnings.push(`Failed to read automations.json: ${err}`)
+    warnings.push('Failed to read automations.json: ' + err)
     return []
-  }
-
-  const validation = validateAutomationsConfig(raw)
-  if (!validation.valid || !validation.config) {
-    warnings.push(`automations.json is invalid: ${validation.errors.join('; ')}`)
-    return []
-  }
-
-  // Flatten { event: matchers[] } into individual entries
-  const allEntries: AutomationBundleEntry[] = []
-  for (const [event, matchers] of Object.entries(validation.config.automations)) {
-    if (!matchers) continue
-    for (const matcher of matchers) {
-      // Ensure every matcher has an ID (backfill if missing)
-      const id = matcher.id || generateShortId()
-      allEntries.push({
-        id,
-        name: matcher.name,
-        event,
-        matcher: { ...matcher, id },
-      })
-    }
   }
 
   // Apply selection filter
@@ -940,7 +922,7 @@ function importAutomations(
 
   if (existsSync(configPath)) {
     try {
-      const raw = JSON.parse(readFileSync(configPath, 'utf-8'))
+      const { raw } = readAutomationConfig(workspaceRootPath)
       const validation = validateAutomationsConfig(raw)
       if (validation.valid && validation.config) {
         existingConfig = {
@@ -1029,13 +1011,10 @@ function importAutomations(
 
   // Write atomically: temp file + rename
   try {
-    const configObj = {
+    writeAutomationConfig(workspaceRootPath, {
       version: existingConfig.version ?? 2,
       automations: existingConfig.automations,
-    }
-    const tmpPath = configPath + `.tmp-${randomUUID().slice(0, 8)}`
-    writeFileSync(tmpPath, JSON.stringify(configObj, null, 2) + '\n', 'utf-8')
-    renameSync(tmpPath, configPath)
+    })
   } catch (err) {
     const errorMsg = `Failed to write automations.json: ${err}`
     result.imported = []

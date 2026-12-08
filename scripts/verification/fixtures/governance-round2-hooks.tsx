@@ -19,7 +19,7 @@ const listeners: Record<string, Set<Function>> = { pages: new Set(), projects: n
 const request = (kind: string, ws: string) => new Promise((resolve, reject) => pending.push({ id: ++sequence, kind, ws, resolve, reject }))
 const subscribe = (kind: string, fn: Function) => { listeners[kind]!.add(fn); return () => listeners[kind]!.delete(fn) }
 const value = (kind: string, marker: string) => kind === 'automations'
-  ? { automations: { SessionStart: [{ id: marker, name: marker, actions: [{ type: 'prompt', prompt: marker }] }] } }
+  ? { rules: [{ id: marker, name: marker, event: 'SessionStart', enabled: true, actions: [{ type: 'prompt', prompt: marker }] }], diagnostics: [], schedulerTimezone: 'UTC' }
   : [{ config: { id: marker, name: marker, slug: marker } }]
 const api: any = {
   select: (_ws: string | null) => {}, state: {}, nextWorkspace: 'A', refresh: () => {},

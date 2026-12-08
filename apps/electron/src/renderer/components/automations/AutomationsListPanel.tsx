@@ -163,6 +163,7 @@ function AutomationItem({
 
 export interface AutomationsListPanelProps {
   automations: AutomationListItem[]
+  diagnostics?: readonly string[]
   emptyInMain?: boolean
   loadFailed?: boolean
   onRetry?: () => void
@@ -180,6 +181,7 @@ export interface AutomationsListPanelProps {
 
 export function AutomationsListPanel({
   automations,
+  diagnostics = [],
   emptyInMain,
   loadFailed,
   onRetry,
@@ -271,7 +273,7 @@ export function AutomationsListPanel({
   }
 
   // Empty state
-  if (automations.length === 0) {
+  if (automations.length === 0 && !diagnostics.length) {
     if (emptyInMain) return null
     return (
       <div className={cn('flex flex-col flex-1 min-h-0', className)}>
@@ -300,6 +302,17 @@ export function AutomationsListPanel({
 
   return (
     <div className={cn('flex flex-col flex-1 min-h-0', className)}>
+      {diagnostics.length > 0 && (
+        <div role="status" className="max-h-32 overflow-auto border-b px-3 py-2 text-meta text-text-secondary">
+          <ul className="space-y-1">
+            {diagnostics.map((issue, index) => <li className="break-words" key={index}>{issue}</li>)}
+          </ul>
+          {workspaceRootPath && (
+            <EditPopover align="start" trigger={<Button variant="ghost" size="sm">{t('common.edit')}</Button>}
+              {...getEditConfig('automation-config', workspaceRootPath)} />
+          )}
+        </div>
+      )}
       {/* Search header */}
       {searchActive && (
         <SessionSearchHeader

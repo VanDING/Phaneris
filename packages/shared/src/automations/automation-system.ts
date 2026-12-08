@@ -15,9 +15,8 @@
  * - SessionManager uses ~30 lines instead of ~300
  */
 
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { resolveAutomationsConfigPath, generateShortId } from './resolve-config-path.ts';
+import { generateShortId } from './resolve-config-path.ts';
 import { compactAutomationHistorySync, appendAutomationHistoryEntry } from './history-store.ts';
 import { createLogger } from '../utils/debug.ts';
 import { WorkspaceEventBus, type EventPayloadMap } from './event-bus.ts';
@@ -27,6 +26,7 @@ import { lookupWebhookDelivery } from './history-store.ts';
 import { type AutomationsConfig, type AutomationEvent, type AutomationMatcher, type PendingPrompt, type WebhookActionResult, type ScriptActionResult, type AppEvent, type AgentEvent, type AgentAutomationInput } from './types.ts';
 import { buildPageRefreshMatchers } from '../pages/refresh.ts';
 import { loadAutomationsConfigLenient } from './validation.ts';
+import { readAutomationConfig } from './config-store.ts';
 import { evaluateConditions } from './conditions.ts';
 import { matcherMatchesAgentInput } from './utils.ts';
 import { SchedulerService } from '../scheduler/scheduler-service.ts';
@@ -110,138 +110,44 @@ export class AutomationSystem implements AutomationsConfigProvider {
   // Configuration
   // ============================================================================
 
-  /**
-   * Parse the file once and isolate invalid matchers using the runtime loader.
-   * Returns the raw parsed JSON alongside validation results (avoids re-reading for backfillIds).
-   */
-  private readAndLoadConfig(configPath: string): { raw: unknown; load: ReturnType<typeof loadAutomationsConfigLenient> } {
-    const raw = JSON.parse(readFileSync(configPath, 'utf-8'));
-    return { raw, load: loadAutomationsConfigLenient(raw) };
-  }
-
-  /**
-   * Load automations configuration from automations.json.
-   */
+  /** Apply the same validated rules exposed in workspace settings. */
   private loadConfig(): void {
-    const configPath = resolveAutomationsConfigPath(this.options.workspaceRootPath);
-
-    if (!existsSync(configPath)) {
-      log.debug(`[AutomationSystem] No automations config found at ${configPath}`);
-      this.config = { automations: {} };
-      return;
-    }
-
-    try {
-      const { raw, load } = this.readAndLoadConfig(configPath);
-      if (load.errors.length) console.warn('[AutomationSystem] Some automations will not run:', load.errors);
-      if (!load.config) {
-        this.config = { automations: {} };
-        return;
-      }
-
-      this.config = load.config;
-      this.backfillIds(configPath, raw);
-      this.rotateHistory();
-      const actionCount = this.getActionCount();
-      log.debug(`[AutomationSystem] Loaded ${actionCount} actions from ${configPath}`);
-    } catch (e) {
-      const error = e instanceof Error ? e.message : 'Unknown error';
-      console.warn('[AutomationSystem] Failed to load automations config:', error);
-      this.config = { automations: {} };
-    }
+    const result = this.reloadConfig(false);
+    if (result.success || result.automationCount) this.rotateHistory();
+    if (!result.success && !result.automationCount) this.config ??= { automations: {} };
+    if (!result.success && !result.automationCount) log.warn('[AutomationSystem] Failed to load config:', result.errors);
   }
 
-  /**
-   * Reload automations configuration.
-   * Call this when automations.json changes.
-   * Invalid matchers are reported while the valid subset is applied. `success`
-   * keeps meaning error-free; invalid JSON/envelopes preserve the last config.
-   */
-  reloadConfig(): { success: boolean; automationCount: number; errors: string[] } {
-    const configPath = resolveAutomationsConfigPath(this.options.workspaceRootPath);
-
-    if (!existsSync(configPath)) {
-      this.config = { automations: {} };
-      this.syncScheduler();
-      return { success: true, automationCount: 0, errors: [] };
-    }
-
+  reloadConfig(syncSchedule = true): { success: boolean; automationCount: number; errors: string[] } {
     try {
-      const { raw, load } = this.readAndLoadConfig(configPath);
-      if (!load.config) {
-        return { success: false, automationCount: 0, errors: load.errors };
-      }
-
-      this.config = load.config;
-      this.backfillIds(configPath, raw);
-      this.syncScheduler();
-      const actionCount = this.getActionCount();
-      log.debug(`[AutomationSystem] Reloaded ${actionCount} actions`);
-      if (load.errors.length) log.warn('[AutomationSystem] Some automations will not run:', load.errors);
-      return { success: load.errors.length === 0, automationCount: actionCount, errors: load.errors };
-    } catch (e) {
-      const error = e instanceof Error ? e.message : 'Unknown error';
-      return { success: false, automationCount: 0, errors: [`Failed to parse JSON: ${error}`] };
+      const { raw } = readAutomationConfig(this.options.workspaceRootPath);
+      const { config, errors, warnings } = loadAutomationsConfigLenient(raw);
+      if (!config) return { success: false, automationCount: 0, errors };
+      this.config = config;
+      if (syncSchedule) this.syncScheduler();
+      if (errors.length || warnings.length) log.warn('[AutomationSystem] Config diagnostics:', [...errors, ...warnings]);
+      return { success: errors.length === 0, automationCount: this.getActionCount(), errors };
+    } catch (error) {
+      return { success: false, automationCount: 0, errors: [error instanceof Error ? error.message : String(error)] };
     }
-  }
-
-  /**
-   * Backfill missing IDs on matchers in the raw config.
-   * Operates on the already-parsed raw JSON to avoid re-reading from disk.
-   * Only writes if IDs were actually missing — no-op on subsequent loads.
-   */
-  private backfillIds(configPath: string, raw: unknown): void {
-    try {
-      const obj = raw as Record<string, unknown>;
-      const eventMap = (obj.automations ?? obj.tasks ?? obj.hooks) as Record<string, unknown[]> | undefined;
-      if (!eventMap) return;
-
-      let changed = false;
-      for (const matchers of Object.values(eventMap)) {
-        if (!Array.isArray(matchers)) continue;
-        for (const m of matchers as Record<string, unknown>[]) {
-          if (!m.id) { m.id = generateShortId(); changed = true; }
-        }
-      }
-
-      if (changed) {
-        writeFileSync(configPath, JSON.stringify(raw, null, 2) + '\n', 'utf-8');
-        this.config = loadAutomationsConfigLenient(raw).config ?? this.config;
-        log.debug('[AutomationSystem] Backfilled missing matcher IDs');
-      }
-    } catch {
-      // Non-critical — IDs will be backfilled on next mutation via IPC
-    }
-  }
-
-  /**
-   * Compact automations-history.jsonl on startup: two-tier retention.
-   * 1) Keep only the last N entries per automation ID.
-   * 2) If total still exceeds the global cap, drop oldest globally.
-   * Runs synchronously during init — single-threaded, no race with concurrent appends.
-   */
-  private rotateHistory(): void {
-    try {
-      compactAutomationHistorySync(this.options.workspaceRootPath);
-    } catch {
-      // Non-critical — compaction failure doesn't affect functionality
-    }
-  }
-
-  /**
-   * Get total number of actions.
-   */
-  private getActionCount(): number {
-    if (!this.config) return 0;
-    return Object.values(this.config.automations).reduce(
-      (sum, matchers) => sum + (matchers?.reduce((s, m) => s + m.actions.length, 0) ?? 0),
-      0
-    );
   }
 
   // ============================================================================
   // AutomationsConfigProvider Implementation
   // ============================================================================
+
+  private rotateHistory(): void {
+    try {
+      compactAutomationHistorySync(this.options.workspaceRootPath);
+    } catch {
+      // Compaction is best effort at startup.
+    }
+  }
+
+  private getActionCount(): number {
+    return Object.values(this.config?.automations ?? {}).reduce(
+      (count, matchers) => count + (matchers?.reduce((sum, matcher) => sum + matcher.actions.length, 0) ?? 0), 0);
+  }
 
   getConfig(): AutomationsConfig | null {
     return this.config;

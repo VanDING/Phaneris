@@ -11,6 +11,6 @@ import type { AutomationListItem } from '../components/automations/types'
 
 /**
  * Atom to store the current workspace's parsed automations.
- * AppShell loads automations.json, parses via parseAutomationsConfig(), and sets this atom.
+ * The application shell publishes the validated workspace rule snapshot.
  */
 export const automationsAtom = atom<AutomationListItem[]>([])

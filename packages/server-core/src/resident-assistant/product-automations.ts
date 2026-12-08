@@ -1,15 +1,14 @@
+import { existsSync } from 'node:fs'
+import type { AutomationRule } from '@phaneris/shared/automations/types'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import { existsSync, readFileSync } from 'node:fs'
 import { z } from 'zod'
 import { canonicalJson } from '@phaneris/shared/durable-runtime/identity'
 import { MessageActionSchema, MissedScheduleSchema, APP_EVENTS, validateAutomationsConfig, type AppEvent, type AutomationMatcher } from '@phaneris/shared/automations'
 import { join } from 'node:path'
 import { readOccurrenceReceipt } from '../automations/occurrences'
 import { openSqliteDatabase } from '../runtime/sqlite'
-import { generateShortId, resolveAutomationsConfigPath } from '@phaneris/shared/automations/resolve-config-path'
-import { atomicWriteFileSync } from '@phaneris/shared/utils/files'
-import { withAutomationConfigLock } from '../automations/config-lock'
+import { readAutomationConfig, describeAutomationRules, findAutomationRule, newAutomationRuleId, writeAutomationConfig } from '@phaneris/shared/automations/config-store'
 
 const text = z.string().trim().min(1)
 export const AutomationRunRequest = z.object({
@@ -37,44 +36,24 @@ export const ScheduleChange = z.object({
   replaceDelivery: z.object({ index: z.number().int().nonnegative(), expectedRevision: text, actions: z.array(MessageActionSchema).min(1).max(32) }).strict().optional(),
 }).strict()
 
-const schedule = z.object({ id: z.string().optional(), name: z.string().optional(), cron: z.string().optional(),
-  timezone: z.string().optional(), enabled: z.boolean().optional(), actions: z.array(z.looseObject({ type: z.string() })) }).passthrough()
-const envelope = z.looseObject({ automations: z.record(z.string(), z.unknown()).optional() })
-
-function readAutomationFile(root: string) {
-  const path = resolveAutomationsConfigPath(root)
-  const config = envelope.parse(existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {})
-  return { path, config, events: config.automations ?? {} }
+function scheduleView(row: AutomationRule, raw: Record<string, unknown>) {
+  return {
+    id: row.id, revision: createHash('sha256').update(canonicalJson(raw)).digest('hex'),
+    name: row.name, cron: row.cron, timezone: row.timezone, enabled: row.enabled, missedRuns: row.missedRuns,
+    actions: row.actions.map(action => action.type === 'message'
+      ? action : action.type === 'prompt' ? { type: action.type, prompt: action.prompt } : { type: action.type }),
+  }
 }
 
-function readSchedules(root: string) {
-  const { path, config, events } = readAutomationFile(root)
-  const schedules = z.array(schedule).parse(events.SchedulerTick ?? [])
-  return { path, config, events, schedules }
+export function inspectSchedules(root: string) {
+  const document = readAutomationConfig(root)
+  return describeAutomationRules(document).rules.filter(rule => rule.event === 'SchedulerTick')
+    .map(rule => scheduleView(rule, findAutomationRule(document, rule.id).matcher))
 }
-
-function scheduleView(row: z.infer<typeof schedule>) {
-  // Older matchers may lack ids. A content-bound reference can never select a
-  // different rule after a desktop edit or reordering.
-  const id = row.id ?? 'legacy-' + createHash('sha256').update(JSON.stringify(row)).digest('hex')
-  return { id, revision:createHash('sha256').update(canonicalJson(row)).digest('hex'), name: row.name, cron: row.cron, timezone: row.timezone, enabled: row.enabled !== false, missedRuns: row.missedRuns,
-    actions: row.actions.map(action => action.type === 'message' ? MessageActionSchema.parse(action) : action.type === 'prompt' ? { type: action.type, prompt: action.prompt } : { type: action.type }) }
-}
-
-export function inspectSchedules(root: string) { return readSchedules(root).schedules.map(scheduleView) }
 
 function savedAutomations(root: string) {
-  const { events } = readAutomationFile(root)
-  return APP_EVENTS.flatMap(event => {
-    const rows = events[event]
-    if (!Array.isArray(rows)) return []
-    return rows.flatMap(value => {
-      const row = schedule.safeParse(value)
-      if (!row.success) return []
-      const { id, name, enabled } = scheduleView(row.data)
-      return [{ id, name, enabled, event, matcher: row.data }]
-    })
-  })
+  const { rules } = describeAutomationRules(readAutomationConfig(root))
+  return rules.filter((rule): rule is AutomationRule & { event: AppEvent } => APP_EVENTS.includes(rule.event as AppEvent))
 }
 
 export function inspectRunnableAutomations(root: string) {
@@ -130,12 +109,9 @@ export async function runSavedAutomation(root: string, sessionId: string, inputI
       if (!receipt) throw new Error('Manual run already claimed. Inspect automation history for its outcome before starting another run.')
       return reportManualRun(receipt)
     }
-    const matches = savedAutomations(root).filter(row => row.id === automationId)
-    if (matches.length !== 1) throw new Error('Select one runnable workspace automation by its exact ID')
-    const { event, matcher: saved } = matches[0]!
-    const parsed = validateAutomationsConfig({ automations: { [event]: [{ ...saved, id: automationId }] } })
-    const matcher = parsed.config?.automations[event]?.[0]
-    if (!matcher || parsed.errors.length) throw new Error(parsed.errors.join('\n') || 'Invalid saved automation')
+    const matcher = savedAutomations(root).find(rule => rule.id === automationId)
+    if (!matcher) throw new Error('Select one runnable workspace automation by its exact ID')
+    const { event } = matcher
     db.prepare('INSERT INTO manual_runs (id) VALUES (?)').run(key)
     let receipt: ManualRunReceipt
     try {
@@ -150,46 +126,55 @@ export async function runSavedAutomation(root: string, sessionId: string, inputI
   } finally { db.close() }
 }
 
-export function changeSchedule(root: string, change: z.infer<typeof ScheduleChange>) {
-  return withAutomationConfigLock(root, async () => {
-    const { path, config, events, schedules } = readSchedules(root)
-    const matches = schedules.filter(row => change.id ? scheduleView(row).id === change.id : row.name === change.name)
-    if (matches.length > 1) throw new Error('Ambiguous schedule. Inspect schedules and choose an exact ID.')
-    const row = matches[0]
-    if (change.id && !row) throw new Error('Schedule no longer exists at this reference. Inspect current schedules.')
-    if (!change.id && !(change.name && change.cron && change.prompt && change.timezone)) throw new Error('A new schedule needs name, cron, timezone and prompt.')
-    if (change.cron && change.cron.split(/\s+/).length !== 5) throw new Error('Use five cron fields at minute precision.')
-    if (row && !change.id) {
-      // An existing conditional rule or a prompt with delivery settings
-      // is a different request even when its name and cron match.
-      const { id: _id, enabled = true, ...behavior } = row
-      if (enabled === (change.enabled ?? true) && isDeepStrictEqual(behavior, {
-        name: change.name, cron: change.cron, timezone: change.timezone, ...(change.missedRuns ? {missedRuns:change.missedRuns} : {}), actions: [{ type: 'prompt', prompt: change.prompt }],
-      })) return scheduleView(row)
-      throw new Error('A schedule already has this name. Inspect it and amend by ID.')
-    }
-    const next = row ?? { id: generateShortId(), actions: [{ type: 'prompt', prompt: change.prompt! }] }
-    const previousRevision = row && scheduleView(row).revision
-    next.id ??= generateShortId()
-    if (change.name !== undefined) next.name = change.name
-    if (change.cron !== undefined) next.cron = change.cron
-    if (change.timezone !== undefined) next.timezone = change.timezone
-    if (change.replaceDelivery) {
-      const replacement = change.replaceDelivery
-      if (!row || change.prompt || previousRevision !== replacement.expectedRevision || !next.actions[replacement.index]) throw new Error('Inspect the exact current action revision before replacing a delivery')
-      next.actions.splice(replacement.index,1,...replacement.actions)
-    }
-    if (change.missedRuns !== undefined) next.missedRuns = change.missedRuns
-    if (change.enabled !== undefined) next.enabled = change.enabled
-    if (change.prompt !== undefined) {
-      const [action] = next.actions
-      if (next.actions.length !== 1 || action?.type !== 'prompt') throw new Error('Prompt edits require a single prompt action. Use a Task for a multi-action rule.')
-      action.prompt = change.prompt
-    }
-    const valid = validateAutomationsConfig({ automations: { SchedulerTick: [next] } })
-    if (!valid.valid) throw new Error(valid.errors.join('\n'))
-    if (!row) schedules.push(next)
-    atomicWriteFileSync(path, JSON.stringify({ ...config, automations: { ...events, SchedulerTick: schedules } }, null, 2) + '\n')
-    return inspectSchedules(root).find(item => item.id === next.id)!
-  })
+export async function changeSchedule(root: string, change: z.infer<typeof ScheduleChange>) {
+  const document = readAutomationConfig(root)
+  const matches = describeAutomationRules(document).rules
+    .filter(rule => rule.event === 'SchedulerTick' && (change.id ? rule.id === change.id : rule.configuredName === change.name))
+  if (matches.length > 1) throw new Error('Ambiguous schedule. Inspect schedules and choose an exact ID.')
+  const row = matches[0]
+  const existing = row && findAutomationRule(document, row.id)
+  if (change.id && !existing) throw new Error('Schedule no longer exists at this reference. Inspect current schedules.')
+  if (!change.id && !(change.name && change.cron && change.prompt && change.timezone)) throw new Error('A new schedule needs name, cron, timezone and prompt.')
+  if (change.cron && change.cron.split(/\s+/).length !== 5) throw new Error('Use five cron fields at minute precision.')
+
+  if (row && existing && !change.id) {
+    const { id: _id, enabled = true, ...behavior } = existing.matcher
+    if (enabled === (change.enabled ?? true) && isDeepStrictEqual(behavior, {
+      name: change.name, cron: change.cron, timezone: change.timezone,
+      ...(change.missedRuns ? { missedRuns: change.missedRuns } : {}), actions: [{ type: 'prompt', prompt: change.prompt }],
+    })) return scheduleView(row, existing.matcher)
+    throw new Error('A schedule already has this name. Inspect it and amend by ID.')
+  }
+
+  // Apply changes to the saved record so fields outside the assistant command survive.
+  const actions = existing ? structuredClone(existing.matcher.actions) as AutomationMatcher['actions'] : [{ type: 'prompt' as const, prompt: change.prompt! }]
+  const next: Record<string, unknown> = { ...existing?.matcher, id: row?.id ?? newAutomationRuleId(document), actions }
+  if (change.name !== undefined) next.name = change.name
+  if (change.cron !== undefined) next.cron = change.cron
+  if (change.timezone !== undefined) next.timezone = change.timezone
+  if (change.replaceDelivery) {
+    const replacement = change.replaceDelivery
+    if (!row || !existing || change.prompt || scheduleView(row, existing.matcher).revision !== replacement.expectedRevision || !actions[replacement.index])
+      throw new Error('Inspect the exact current action revision before replacing a delivery')
+    actions.splice(replacement.index, 1, ...replacement.actions)
+  }
+  if (change.missedRuns !== undefined) next.missedRuns = change.missedRuns
+  if (change.enabled !== undefined) next.enabled = change.enabled
+  if (change.prompt !== undefined) {
+    const [action] = actions
+    if (actions.length !== 1 || action?.type !== 'prompt') throw new Error('Prompt edits require a single prompt action. Use a Task for a multi-action rule.')
+    action.prompt = change.prompt
+  }
+  const valid = validateAutomationsConfig({ automations: { SchedulerTick: [next] } })
+  if (!valid.valid) throw new Error(valid.errors.join('\n'))
+  if (existing) {
+    existing.matchers[existing.index] = next
+  } else {
+    const schedules = document.events.SchedulerTick ??= []
+    if (!Array.isArray(schedules)) throw new Error('Correct the scheduler configuration before adding a rule.')
+    schedules.push(next)
+  }
+  writeAutomationConfig(root, document.raw)
+  const updated = describeAutomationRules(document).rules.find(rule => rule.id === next.id)!
+  return scheduleView(updated, next)
 }

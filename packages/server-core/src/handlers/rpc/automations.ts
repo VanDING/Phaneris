@@ -1,5 +1,6 @@
-import { withAutomationConfigLock } from '../../automations/config-lock'
-import { readFile, writeFile } from 'fs/promises'
+import { readFile } from 'fs/promises'
+import { z } from 'zod'
+import { changeAutomationRules, describeAutomationRules, readAutomationConfig } from '@phaneris/shared/automations/config-store'
 import { join } from 'path'
 import { RPC_CHANNELS } from '@phaneris/shared/protocol'
 import { getWorkspaceByNameOrId } from '@phaneris/shared/config/workspace-selection';
@@ -12,45 +13,17 @@ import type { HandlerDeps } from '../handler-deps'
 const HISTORY_FILE = 'automations-history.jsonl'
 interface HistoryEntry { id: string; ts: number; ok: boolean; sessionId?: string; prompt?: string; error?: string; skipped?: string; webhook?: { method: string; url: string; statusCode: number; durationMs: number; attempts?: number; error?: string; responseBody?: string; deliveryId?: string; outcome?: 'unknown' | 'retry_pending' } }
 
-// Shared helper: resolve workspace, read automations.json, validate matcher, mutate, write back
-interface AutomationsConfigJson { automations?: Record<string, Record<string, unknown>[]>; [key: string]: unknown }
-async function withAutomationMatcher(workspaceId: string, eventName: string, matcherIndex: number, mutate: (matchers: Record<string, unknown>[], index: number, config: AutomationsConfigJson, genId: () => string) => void) {
-  const workspace = getWorkspaceByNameOrId(workspaceId)
-  if (!workspace) throw new Error('Workspace not found')
-
-  await withAutomationConfigLock(workspace.rootPath, async () => {
-    const { resolveAutomationsConfigPath, generateShortId } = await import('@phaneris/shared/automations/resolve-config-path')
-    const configPath = resolveAutomationsConfigPath(workspace.rootPath)
-
-    const raw = await readFile(configPath, 'utf-8')
-    const config = JSON.parse(raw)
-
-    const eventMap = config.automations ?? {}
-    const matchers = eventMap[eventName]
-    if (!Array.isArray(matchers) || matcherIndex < 0 || matcherIndex >= matchers.length) {
-      throw new Error(`Invalid automation reference: ${eventName}[${matcherIndex}]`)
-    }
-
-    mutate(matchers, matcherIndex, config, generateShortId)
-
-    // Backfill missing IDs on all matchers before writing
-    for (const eventMatchers of Object.values(eventMap)) {
-      if (!Array.isArray(eventMatchers)) continue
-      for (const m of eventMatchers as Record<string, unknown>[]) {
-        if (!m.id) m.id = generateShortId()
-      }
-    }
-
-    await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8')
-  })
-}
+const ruleId = z.string().min(1)
+const ruleChange = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('duplicate'), id: ruleId }),
+  z.strictObject({ type: z.literal('delete'), ids: z.array(ruleId).min(1) }),
+  z.strictObject({ type: z.literal('setEnabled'), ids: z.array(ruleId).min(1), enabled: z.boolean() }),
+])
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.automations.GET,
   RPC_CHANNELS.automations.TEST,
-  RPC_CHANNELS.automations.SET_ENABLED,
-  RPC_CHANNELS.automations.DUPLICATE,
-  RPC_CHANNELS.automations.DELETE,
+  RPC_CHANNELS.automations.CHANGE,
   RPC_CHANNELS.automations.GET_HISTORY,
   RPC_CHANNELS.automations.GET_LAST_EXECUTED,
   RPC_CHANNELS.automations.REPLAY,
@@ -59,33 +32,21 @@ export const HANDLED_CHANNELS = [
 export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps): void {
   const log = deps.platform.logger
 
-  // Get automations config for a workspace (read-only, resolves path server-side)
-  server.handle(RPC_CHANNELS.automations.GET, async (_ctx, workspaceId: string, includeSchedulerTimezone?: boolean) => {
-    log.info(`AUTOMATIONS_GET: Loading automations for workspace: ${workspaceId}`)
+  server.handle(RPC_CHANNELS.automations.GET, (_ctx, workspaceId: string) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
-    if (!workspace) {
-      log.error(`AUTOMATIONS_GET: Workspace not found: ${workspaceId}`)
-      return null
-    }
+    if (!workspace) throw new Error('Workspace not found')
     try {
-      const { resolveAutomationsConfigPath } = await import('@phaneris/shared/automations/resolve-config-path')
-      const configPath = resolveAutomationsConfigPath(workspace.rootPath)
-      log.info(`AUTOMATIONS_GET: Reading config from: ${configPath}`)
-      const content = await readFile(configPath, 'utf-8')
-      const parsed = JSON.parse(content)
-      const eventCount = parsed?.automations ? Object.keys(parsed.automations).length : 0
-      log.info(`AUTOMATIONS_GET: Loaded ${eventCount} event type(s) from ${configPath}`)
-      return includeSchedulerTimezone && parsed
-        ? { ...parsed, schedulerTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone }
-        : parsed
+      return describeAutomationRules(readAutomationConfig(workspace.rootPath))
     } catch (error) {
-      if (error instanceof Error && 'code' in error && (error as NodeJS.ErrnoException).code === 'ENOENT') {
-        log.info(`AUTOMATIONS_GET: No automations.json found for workspace ${workspaceId}`)
-        return null // No automations configured yet
-      }
-      log.error(`AUTOMATIONS_GET: Error loading automations:`, error)
-      throw error
+      if (!(error instanceof SyntaxError)) throw error
+      return { rules: [], diagnostics: [error.message], schedulerTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone }
     }
+  })
+
+  server.handle(RPC_CHANNELS.automations.CHANGE, (_ctx, workspaceId: string, change: unknown) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error('Workspace not found')
+    return changeAutomationRules(workspace.rootPath, ruleChange.parse(change))
   })
 
   server.handle(RPC_CHANNELS.automations.TEST, async (_ctx, payload: import('@phaneris/shared/protocol').TestAutomationPayload) => {
@@ -252,38 +213,6 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
     return { actions: results } satisfies import('@phaneris/shared/protocol').TestAutomationResult
   })
 
-  // Automation enabled state management (toggle enabled/disabled in automations.json)
-  server.handle(RPC_CHANNELS.automations.SET_ENABLED, async (_ctx, workspaceId: string, eventName: string, matcherIndex: number, enabled: boolean) => {
-    await withAutomationMatcher(workspaceId, eventName, matcherIndex, (matchers, idx) => {
-      if (enabled) {
-        delete matchers[idx].enabled
-      } else {
-        matchers[idx].enabled = false
-      }
-    })
-  })
-
-  // Duplicate an automation matcher
-  server.handle(RPC_CHANNELS.automations.DUPLICATE, async (_ctx, workspaceId: string, eventName: string, matcherIndex: number) => {
-    await withAutomationMatcher(workspaceId, eventName, matcherIndex, (matchers, idx, _config, genId) => {
-      const clone = JSON.parse(JSON.stringify(matchers[idx]))
-      clone.id = genId()
-      clone.name = clone.name ? `${clone.name} Copy` : 'Untitled Copy'
-      matchers.splice(idx + 1, 0, clone)
-    })
-  })
-
-  // Delete an automation matcher
-  server.handle(RPC_CHANNELS.automations.DELETE, async (_ctx, workspaceId: string, eventName: string, matcherIndex: number) => {
-    await withAutomationMatcher(workspaceId, eventName, matcherIndex, (matchers, idx, config) => {
-      matchers.splice(idx, 1)
-      if (matchers.length === 0) {
-        const eventMap = config.automations
-        if (eventMap) delete eventMap[eventName]
-      }
-    })
-  })
-
   // Read execution history for a specific automation
   server.handle(RPC_CHANNELS.automations.GET_HISTORY, async (_ctx, workspaceId: string, automationId: string, limit: number = AUTOMATION_HISTORY_MAX_RUNS_PER_MATCHER) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
@@ -313,17 +242,11 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
   })
 
   // Replay webhook actions for a specific automation matcher
-  server.handle(RPC_CHANNELS.automations.REPLAY, async (_ctx, workspaceId: string, automationId: string, eventName: string) => {
+  server.handle(RPC_CHANNELS.automations.REPLAY, async (_ctx, workspaceId: string, automationId: string) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error('Workspace not found')
 
-    const { resolveAutomationsConfigPath } = await import('@phaneris/shared/automations/resolve-config-path')
-    const configPath = resolveAutomationsConfigPath(workspace.rootPath)
-    const raw = await readFile(configPath, 'utf-8')
-    const config = JSON.parse(raw) as { automations?: Record<string, Array<{ id?: string; actions?: Array<{ type: string; [key: string]: unknown }> }>> }
-
-    const matchers = config.automations?.[eventName] ?? []
-    const matcher = matchers.find(m => m.id === automationId)
+    const matcher = describeAutomationRules(readAutomationConfig(workspace.rootPath)).rules.find(rule => rule.id === automationId)
     if (!matcher) throw new Error('Automation not found')
 
     const webhookActions = (matcher.actions ?? []).filter(a => a.type === 'webhook')
@@ -336,7 +259,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
 
     const { executeWebhookRequest, createWebhookHistoryEntry } = await import('@phaneris/shared/automations/webhook-utils')
     const results = await Promise.all(
-      webhookActions.map(a => executeWebhookRequest(a as unknown as import('@phaneris/shared/automations').WebhookAction))
+      webhookActions.map(a => executeWebhookRequest(a))
     )
 
     // Write history entries for replay — use index to correctly attribute method per action

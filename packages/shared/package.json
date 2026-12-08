@@ -42,6 +42,8 @@
     "./auth/github-copilot": "./src/auth/github-copilot.ts",
     "./auth/types": "./src/auth/types.ts",
     "./automations": "./src/automations/index.ts",
+    "./automations/types": "./src/automations/types.ts",
+    "./automations/config-store": "./src/automations/config-store.ts",
     "./automations/constants": "./src/automations/constants.ts",
     "./automations/history-store": "./src/automations/history-store.ts",
     "./automations/resolve-config-path": "./src/automations/resolve-config-path.ts",

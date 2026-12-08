@@ -14,16 +14,11 @@ import { useTranslation } from 'react-i18next'
 import { useSetAtom } from 'jotai'
 import { toast } from '@phaneris/ui/ui/toast'
 import { automationsAtom } from '@/atoms/automations'
-import { parseAutomationsConfig, type AutomationListItem, type TestResult, type ExecutionEntry } from '@/components/automations/types'
-
-async function loadAutomationsFromServer(workspaceId: string): Promise<AutomationListItem[]> {
-  const json = await window.electronAPI.getAutomations(workspaceId, true)
-  if (!json) return [] // No automations configured yet
-  return parseAutomationsConfig(json)
-}
+import { formatAutomationSummary, type AutomationListItem, type TestResult, type ExecutionEntry } from '@/components/automations/types'
 
 export interface UseAutomationsResult {
   automations: AutomationListItem[]
+  diagnostics: string[]
   ready: boolean
   failed: boolean
   reload: () => Promise<void>
@@ -37,7 +32,7 @@ export interface UseAutomationsResult {
   handleDeleteAutomation: (automationId: string) => void
   confirmDeleteAutomation: () => void
   getAutomationHistory: (automationId: string) => Promise<ExecutionEntry[]>
-  handleReplayAutomation: (automationId: string, event: string) => void
+  handleReplayAutomation: (automationId: string) => void
 }
 
 export function useAutomations(
@@ -47,6 +42,7 @@ export function useAutomations(
   const [loadedWorkspace, setLoadedWorkspace] = useState<string | null>(null)
   const [failedWorkspace, setFailedWorkspace] = useState<string | null>(null)
   const [automations, setAutomations] = useState<AutomationListItem[]>([])
+  const [diagnostics, setDiagnostics] = useState<string[]>([])
   const [automationTestResults, setAutomationTestResults] = useState<Record<string, TestResult>>({})
   const [automationPendingDelete, setAutomationPendingDelete] = useState<string | null>(null)
   const requestVersion = useRef(0)
@@ -64,12 +60,16 @@ export function useAutomations(
     const version = ++requestVersion.current
     if (!activeWorkspaceId) {
       setAutomations([])
+      setDiagnostics([])
       setLoadedWorkspace(null)
       return
     }
     setFailedWorkspace(null)
     try {
-      const items = await loadAutomationsFromServer(activeWorkspaceId)
+      const { rules, diagnostics, schedulerTimezone } = await window.electronAPI.getAutomations(activeWorkspaceId)
+      const items: AutomationListItem[] = rules.map(rule => ({
+        ...rule, schedulerTimezone, summary: formatAutomationSummary(rule, schedulerTimezone),
+      }))
       if (version !== requestVersion.current) return
       try {
         const map = await window.electronAPI.getAutomationLastExecuted(activeWorkspaceId)
@@ -79,6 +79,7 @@ export function useAutomations(
       } catch { /* history unavailable — timestamps stay undefined */ }
       if (version === requestVersion.current) {
         setAutomations(items)
+        setDiagnostics(diagnostics)
         setLoadedWorkspace(activeWorkspaceId)
       }
     } catch {
@@ -114,8 +115,8 @@ export function useAutomations(
 
     window.electronAPI.testAutomation({
       workspaceId: activeWorkspaceId,
-      automationId: automation.ruleId,
-      automationName: automation.configuredName,
+      automationId: automation.id,
+      automationName: automation.name,
       actions: automation.actions,
       permissionMode: automation.permissionMode,
       labels: automation.labels,
@@ -147,12 +148,9 @@ export function useAutomations(
   const handleToggleAutomation = useCallback((automationId: string) => {
     const automation = findAutomation(automationId)
     if (!automation || !activeWorkspaceId) return
-    window.electronAPI.setAutomationEnabled(
-      activeWorkspaceId,
-      automation.event,
-      automation.matcherIndex,
-      !automation.enabled,
-    ).catch(() => {
+    window.electronAPI.changeAutomationRules(activeWorkspaceId, {
+      type: 'setEnabled', ids: [automation.id], enabled: !automation.enabled,
+    }).catch(() => {
       toast.error(t('toast.failedToToggleAutomation'))
     })
   }, [findAutomation, activeWorkspaceId, t])
@@ -160,7 +158,7 @@ export function useAutomations(
   const handleDuplicateAutomation = useCallback((automationId: string) => {
     const automation = findAutomation(automationId)
     if (!automation || !activeWorkspaceId) return
-    window.electronAPI.duplicateAutomation(activeWorkspaceId, automation.event, automation.matcherIndex)
+    window.electronAPI.changeAutomationRules(activeWorkspaceId, { type: 'duplicate', id: automation.id })
       .catch(() => toast.error(t('toast.failedToDuplicateAutomation')))
   }, [findAutomation, activeWorkspaceId, t])
 
@@ -173,7 +171,7 @@ export function useAutomations(
 
   const confirmDeleteAutomation = useCallback(() => {
     if (!pendingDeleteAutomation || !activeWorkspaceId) return
-    window.electronAPI.deleteAutomation(activeWorkspaceId, pendingDeleteAutomation.event, pendingDeleteAutomation.matcherIndex)
+    window.electronAPI.changeAutomationRules(activeWorkspaceId, { type: 'delete', ids: [pendingDeleteAutomation.id] })
       .catch(() => toast.error(t('toast.failedToDeleteAutomation')))
     setAutomationPendingDelete(null)
   }, [pendingDeleteAutomation, activeWorkspaceId, t])
@@ -216,9 +214,9 @@ export function useAutomations(
   }, [activeWorkspaceId, findAutomation, t])
 
   // Replay failed webhook actions for a specific automation
-  const handleReplayAutomation = useCallback((automationId: string, event: string) => {
+  const handleReplayAutomation = useCallback((automationId: string) => {
     if (!activeWorkspaceId) return
-    window.electronAPI.replayAutomation(activeWorkspaceId, automationId, event)
+    window.electronAPI.replayAutomation(activeWorkspaceId, automationId)
       .then(() => {
         toast.success(t('toast.webhookReplayCompleted'))
       })
@@ -232,6 +230,7 @@ export function useAutomations(
     failed: !!activeWorkspaceId && failedWorkspace === activeWorkspaceId,
     reload: loadAndHydrate,
     automations: loadedWorkspace === activeWorkspaceId ? automations : [],
+    diagnostics: loadedWorkspace === activeWorkspaceId ? diagnostics : [],
     automationTestResults,
     automationPendingDelete,
     pendingDeleteAutomation,

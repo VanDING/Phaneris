@@ -959,18 +959,16 @@ export interface ElectronAPI {
   onPagesChanged(callback: (workspaceId: string, pages: import('@phaneris/shared/pages/types').LoadedPage[]) => void): () => void
 
   // Automations
-  getAutomations(workspaceId: string, includeSchedulerTimezone?: boolean): Promise<unknown>
+  getAutomations(workspaceId: string): Promise<import('@phaneris/shared/automations/types').AutomationRuleSnapshot>
 
   // Automation testing (manual trigger)
   testAutomation(payload: TestAutomationPayload): Promise<TestAutomationResult>
 
   // Automation state management
-  setAutomationEnabled(workspaceId: string, eventName: string, matcherIndex: number, enabled: boolean): Promise<void>
-  duplicateAutomation(workspaceId: string, eventName: string, matcherIndex: number): Promise<void>
-  deleteAutomation(workspaceId: string, eventName: string, matcherIndex: number): Promise<void>
+  changeAutomationRules(workspaceId: string, change: import('@phaneris/shared/automations/types').AutomationRuleChange): Promise<number>
   getAutomationHistory(workspaceId: string, automationId: string, limit?: number): Promise<Array<{ id: string; ts: number; ok: boolean; unsupported?: boolean; sessionId?: string; prompt?: string; error?: string; skipped?: string; webhook?: { method: string; url: string; statusCode: number; durationMs: number; attempts?: number; error?: string; responseBody?: string; deliveryId?: string; outcome?: 'unknown' | 'retry_pending' } }>>
   getAutomationLastExecuted(workspaceId: string): Promise<Record<string, number>>
-  replayAutomation(workspaceId: string, automationId: string, eventName: string): Promise<{ results: Array<{ type: string; url: string; statusCode: number; success: boolean; error?: string; duration: number }> }>
+  replayAutomation(workspaceId: string, automationId: string): Promise<{ results: Array<{ type: string; url: string; statusCode: number; success: boolean; error?: string; duration: number }> }>
 
   // Automations change listener
   onAutomationsChanged(callback: (workspaceId: string) => void): () => void

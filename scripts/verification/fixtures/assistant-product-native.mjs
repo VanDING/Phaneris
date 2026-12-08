@@ -222,7 +222,7 @@ try {
     const marker = 'TICK-' + randomUUID().slice(0, 8)
     const turn = await send(`在此工作区创建并启用名为「到点验收」的每日自动化，北京时间 ${time} 触发。每次触发时在新会话只回复 ${marker}。请直接保存，告诉我规则 ID。`)
     changed(turn, 'automations.schedule')
-    const rules = (await call('getAutomations', workspaceId)).automations.SchedulerTick
+    const rules = (await call('getAutomations', workspaceId)).rules.filter(rule => rule.event === 'SchedulerTick')
     const rule = rules.find(row => row.name === '到点验收')
     assert(rule?.enabled !== false && rule?.id)
     const [hour, minute] = time.split(':').map(Number)
@@ -248,7 +248,7 @@ try {
     tool(read, 'assistant_inspect', '夜间例行校验')
     assert.match(read.answer, /夜间例行校验/)
     assert.match(read.answer, /23[:：]|23\s*点|晚上\s*11/)
-    const schedules = async () => (await call('getAutomations', workspaceId)).automations.SchedulerTick
+    const schedules = async () => (await call('getAutomations', workspaceId)).rules.filter(rule => rule.event === 'SchedulerTick')
     assert.equal((await schedules()).length, 1)
     const write = await send('帮我在这个工作区设置一个每天早上10:00的定时任务，按北京时间，叫“每日晨间核验”。先保持暂停，启用后每次只在 Phaneris 的会话里写一句“验收测试”，不需要外部推送。')
     changed(write, 'automations.schedule')

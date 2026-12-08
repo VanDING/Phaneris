@@ -84,9 +84,9 @@ await verificationWorkflow('assistant-product-capabilities', async run => {
     const schedule = { name: '晨报', cron: '0 9 * * *', timezone: 'Asia/Shanghai', prompt: '整理今天的工作。' }
     await invoke('每天北京时间九点整理晨报。', 'assistant_configure', { id: 'automations.schedule', value: schedule })
     await invoke('确认已设好同一条晨报规则。', 'assistant_configure', { id: 'automations.schedule', value: schedule })
-    const config = await fixture.client.invoke(c.automations.GET, 'alpha') as { automations: { SchedulerTick: { id: string }[] } }
-    assert.equal(config.automations.SchedulerTick.length, 1)
-    const id = config.automations.SchedulerTick[0]!.id
+    const config = await fixture.client.invoke(c.automations.GET, 'alpha')
+    assert.equal(config.rules.filter(rule => rule.event === 'SchedulerTick').length, 1)
+    const id = config.rules.filter(rule => rule.event === 'SchedulerTick')[0]!.id
     await invoke('换成不存在的时区。', 'assistant_configure', { id: 'automations.schedule', value: { id, timezone: 'Invalid/Zone' } }, true)
     await invoke('把晨报改为十点。', 'assistant_configure', { id: 'automations.schedule', value: { id, cron: '0 10 * * *' } })
     await invoke('暂停晨报。', 'assistant_configure', { id: 'automations.schedule', value: { id, enabled: false } })
@@ -116,8 +116,8 @@ await verificationWorkflow('assistant-product-capabilities', async run => {
     const observations = await invoke('检查公告服务连接状态。', 'assistant_inspect', { id: 'sources' })
     assert.equal(observations.sources.find((s: { slug: string }) => s.slug === created.saved.slug).connectedInThisSession, true)
     await fixture.restart()
-    const stored = await fixture.client.invoke(c.automations.GET, 'alpha') as typeof config
-    assert.deepEqual(stored.automations.SchedulerTick[0], { id, name: schedule.name, cron: '0 10 * * *', timezone: schedule.timezone, enabled: false, actions: [{ type: 'prompt', prompt: schedule.prompt }] })
+    const stored = await fixture.client.invoke(c.automations.GET, 'alpha')
+    assert.deepEqual(stored.rules[0], { id, event: 'SchedulerTick', configuredName: schedule.name, name: schedule.name, cron: '0 10 * * *', timezone: schedule.timezone, enabled: false, actions: [{ type: 'prompt', prompt: schedule.prompt }] })
     assert.equal((await fixture.client.invoke(c.workspace.SETTINGS_GET, 'alpha'))?.thinkingLevel, 'high')
     assert.equal((await fixture.manager.getSessions('alpha')).filter(session => session.sessionKind !== 'resident_assistant').length, 0)
 

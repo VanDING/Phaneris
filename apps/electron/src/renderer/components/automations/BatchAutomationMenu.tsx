@@ -48,41 +48,32 @@ export function BatchAutomationMenu() {
     return selectedAutomations.length > 0 && selectedAutomations.every(a => a.enabled)
   }, [selectedAutomations])
 
-  // Batch toggle — sequential IPC to avoid read-modify-write race on automations.json
   const handleBatchToggle = useCallback(async () => {
-    if (!activeWorkspaceId) return
-    const targetEnabled = !allEnabled
-    const count = selectedAutomations.length
-    clearMultiSelect()
-    for (const a of selectedAutomations) {
-      await window.electronAPI.setAutomationEnabled(
-        activeWorkspaceId,
-        a.event,
-        a.matcherIndex,
-        targetEnabled,
-      ).catch(() => {})
+    if (!activeWorkspaceId || !selectedAutomations.length) return
+    const enabled = !allEnabled
+    try {
+      const count = await window.electronAPI.changeAutomationRules(activeWorkspaceId, {
+        type: 'setEnabled', ids: selectedAutomations.map(rule => rule.id), enabled,
+      })
+      clearMultiSelect()
+      toast(t(enabled ? 'automations.batchEnabled' : 'automations.batchDisabled', { count }))
+    } catch {
+      toast.error(t('toast.failedToToggleAutomation'))
     }
-    toast(targetEnabled
-      ? t('automations.batchEnabled', { count })
-      : t('automations.batchDisabled', { count })
-    )
   }, [activeWorkspaceId, selectedAutomations, allEnabled, clearMultiSelect, t])
 
-  // Batch delete — sequential IPC in reverse matcherIndex order so earlier indices stay valid
   const handleBatchDelete = useCallback(async () => {
-    if (!activeWorkspaceId) return
-    const count = selectedIds.size
-    clearMultiSelect()
-    const sorted = [...selectedAutomations].sort((a, b) => b.matcherIndex - a.matcherIndex)
-    for (const a of sorted) {
-      await window.electronAPI.deleteAutomation(
-        activeWorkspaceId,
-        a.event,
-        a.matcherIndex,
-      ).catch(() => {})
+    if (!activeWorkspaceId || !selectedAutomations.length) return
+    try {
+      const count = await window.electronAPI.changeAutomationRules(activeWorkspaceId, {
+        type: 'delete', ids: selectedAutomations.map(rule => rule.id),
+      })
+      clearMultiSelect()
+      toast(t('automations.batchDeleted', { count }))
+    } catch {
+      toast.error(t('toast.failedToDeleteAutomation'))
     }
-    toast(t('automations.batchDeleted', { count }))
-  }, [activeWorkspaceId, selectedIds.size, selectedAutomations, clearMultiSelect, t])
+  }, [activeWorkspaceId, selectedAutomations, clearMultiSelect, t])
 
   const count = selectedIds.size
 

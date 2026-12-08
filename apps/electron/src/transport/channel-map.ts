@@ -532,9 +532,7 @@ export const CHANNEL_MAP = {
   // Automations
   getAutomations: invoke(RPC_CHANNELS.automations.GET),
   testAutomation: invoke(RPC_CHANNELS.automations.TEST),
-  setAutomationEnabled: invoke(RPC_CHANNELS.automations.SET_ENABLED),
-  duplicateAutomation: invoke(RPC_CHANNELS.automations.DUPLICATE),
-  deleteAutomation: invoke(RPC_CHANNELS.automations.DELETE),
+  changeAutomationRules: invoke(RPC_CHANNELS.automations.CHANGE),
   getAutomationHistory: invoke(RPC_CHANNELS.automations.GET_HISTORY),
   getAutomationLastExecuted: invoke(RPC_CHANNELS.automations.GET_LAST_EXECUTED),
   replayAutomation: invoke(RPC_CHANNELS.automations.REPLAY),
