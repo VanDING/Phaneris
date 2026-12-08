@@ -6,6 +6,7 @@
  * Uses the Info_ component system for consistent styling with SourceInfoPage.
  */
 
+import { revealCurrentFile } from '@/platform/file-actions'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState, useCallback } from 'react'
@@ -90,7 +91,7 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
   const handleOpenInFinder = useCallback(async () => {
     if (!skill || !canRevealLocally) return
     try {
-      await window.electronAPI.showInFolder(skill.path)
+      await revealCurrentFile(skill.path)
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       toast.error(t('toast.failedToReveal', { fileManager: getFileManagerName() }), {
@@ -137,7 +138,7 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
   const handleLocationClick = async () => {
     if (!skill || !canRevealLocally) return
     try {
-      await window.electronAPI.showInFolder(skill.path)
+      await revealCurrentFile(skill.path)
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       toast.error(t('toast.failedToReveal', { fileManager: getFileManagerName() }), {

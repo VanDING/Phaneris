@@ -1,3 +1,4 @@
+import { fileReaderAtom, openReaderAtom, closeReaderPageAtom } from '@/atoms/file-reader'
 import { useNavigationResourceDefaults } from '@/hooks/useNavigationResourceDefaults'
 import { useResidentAssistantSession } from '@/hooks/useResidentAssistantSession'
 import { residentNavigationAtom } from '@/components/resident-assistant/resident-navigation'
@@ -480,9 +481,18 @@ export function NavigationProvider({
         }
       }
 
-      store.set(hydrateSurfaceStateAtom, restore)
+      const legacyArtifactRoute = restore.readerRoute ?? restore.activeWorkbenchRoute
+      const legacyArtifact = legacyArtifactRoute ? parseRouteToNavigationState(legacyArtifactRoute) : null
+      const readerRoute = legacyArtifact?.navigator === 'other' && legacyArtifact.panel === 'artifact' ? legacyArtifact : null
+      const workbenchRoutes = restore.workbenchRoutes.filter(route => !route.startsWith('artifact/'))
+      const activeWorkbenchRoute = readerRoute ? workbenchRoutes.at(-1) ?? null : restore.activeWorkbenchRoute
+      store.set(hydrateSurfaceStateAtom, { ...restore, workbenchRoutes, activeWorkbenchRoute,
+        workbenchOpen: restore.workbenchOpen && workbenchRoutes.length > 0 })
+      if (readerRoute?.artifactId && workspaceId) store.set(openReaderAtom, workspaceId, {
+        type: 'artifact', artifactId: readerRoute.artifactId, revision: readerRoute.artifactRevision, sessionId: readerRoute.artifactSessionId,
+      })
     },
-    [store, workspaceSlug]
+    [store, workspaceSlug, workspaceId]
   )
 
   // Keep ref fresh for use in event handlers / effects that capture stale closures
@@ -872,6 +882,13 @@ export function NavigationProvider({
       // intentionally do NOT auto-redirect to the last-visited subpage; doing so
       // would defeat the compact-mode drill-in UX.
       const newNavState = parseRouteToNavigationState(route)
+      if (newNavState?.navigator === 'other' && newNavState.panel === 'artifact') {
+        if (workspaceId && newNavState.artifactId) store.set(openReaderAtom, workspaceId, {
+          type: 'artifact', artifactId: newNavState.artifactId, revision: newNavState.artifactRevision,
+          sessionId: newNavState.artifactSessionId,
+        })
+        return
+      }
       const assistantId = newNavState && isSessionsNavigation(newNavState) ? newNavState.details?.sessionId : undefined
       if (assistantId && workspaceId && store.get(sessionMetaMapAtom).get(assistantId)?.sessionKind === 'resident_assistant') {
         if (parseSessionIdFromSurfaceRoute(store.get(primarySurfaceAtom).route) === assistantId) {
@@ -916,6 +933,7 @@ export function NavigationProvider({
   // =========================================================================
 
   const goBack = useCallback(() => {
+    if (store.get(fileReaderAtom)?.pages.length) { store.set(closeReaderPageAtom); return }
     const assistant = store.get(residentNavigationAtom)
     if (assistant?.open) {
       store.set(residentNavigationAtom, { ...assistant, open: false, closing: true, returnFocus: true })

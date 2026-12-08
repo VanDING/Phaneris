@@ -87,7 +87,7 @@ function Fixture() {
         <h2 className="mb-4 text-sm font-medium">Files · Browse</h2>
         <FileTreeNode file={tree} depth={0} isRoot expandedPaths={expanded} selectedPath={selected}
           onToggleExpand={path => setExpanded(previous => { const next = new Set(previous); if (!next.delete(path)) next.add(path); return next })}
-          onFileClick={file => setSelected(file.path)} onFileDoubleClick={noop} />
+          onFileClick={file => setSelected(file.path)} />
       </section>
       <section>
         <DropdownMenu>

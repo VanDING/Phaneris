@@ -83,7 +83,8 @@ export function registerArtifactHandlers(server: RpcServer, deps: HandlerDeps): 
     return listArtifacts({ workspaceRootPath: workspaceRoot(workspaceId) }, filter ?? {})
   })
 
-  server.handle(RPC_CHANNELS.artifacts.GET, async (_ctx, workspaceId: string, artifactId: string, revision?: string, sessionId?: string) => {
+  server.handle(RPC_CHANNELS.artifacts.GET, async (ctx, workspaceId: string, artifactId: string, revision?: string, sessionId?: string) => {
+    if (ctx.workspaceId && ctx.workspaceId !== workspaceId) throw new Error('File revision belongs to another workspace')
     return getArtifact({ workspaceRootPath: workspaceRoot(workspaceId) }, artifactId, revision ?? undefined, sessionId ?? undefined)
   })
 
@@ -95,9 +96,8 @@ export function registerArtifactHandlers(server: RpcServer, deps: HandlerDeps): 
     await deps.sessionManager.waitForInit()
     const scope = scopeForSession(deps, workspaceId, input.sessionId)
     const registered = registerCurrentArtifact(scope, input)
-    // Opening an existing file must not depend on semantic conversion.
-    // The renderer previews the original bytes; inspect/submit still produce
-    // revision-bound semantic previews for agent review.
+    // Explicitly register an existing deliverable. Readers resolve existing
+    // files and revisions without using this producer operation.
     broadcastChanged(server, workspaceId, registered.artifact)
     return registered
   })

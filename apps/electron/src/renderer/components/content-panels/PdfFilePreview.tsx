@@ -6,7 +6,7 @@ import 'react-pdf/dist/Page/AnnotationLayer.css'
 import 'react-pdf/dist/Page/TextLayer.css'
 pdfjs.GlobalWorkerOptions.workerSrc = pdfjsWorker
 
-export default function PdfPreview({ bytes, onError }: { bytes: Uint8Array; onError: (error: string) => void }) {
+export default function PdfPreview({ bytes, onError, initialPage = 1 }: { bytes: Uint8Array; initialPage?: number; onError: (error: string) => void }) {
   const { t } = useTranslation()
   const file = useMemo(() => ({ data: new Uint8Array(bytes) }), [bytes])
   const [pages, setPages] = useState(0)
@@ -25,7 +25,7 @@ export default function PdfPreview({ bytes, onError }: { bytes: Uint8Array; onEr
       <button type="button" className="craft-control rounded-control px-2 text-text-secondary hover:bg-action-hover disabled:opacity-50" disabled={page >= pages} onClick={() => setPage(value => value + 1)}>{t('filePreview.next')}</button>
     </div>
     <div className="min-h-0 flex-1 overflow-auto p-4">{/* react-pdf 11 defaults to Suspense; this panel owns its loading/error state. */}
-      <Document suspense={false} file={file} onLoadSuccess={value => setPages(value.numPages)} onLoadError={cause => onError(cause.message)}>
+      <Document suspense={false} file={file} onLoadSuccess={value => { setPages(value.numPages); setPage(Math.max(1, Math.min(initialPage, value.numPages))) }} onLoadError={cause => onError(cause.message)}>
       <Page pageNumber={page} width={width} />
     </Document></div>
   </div>

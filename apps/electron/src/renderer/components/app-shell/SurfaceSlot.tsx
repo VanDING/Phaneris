@@ -20,7 +20,6 @@ import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { getSessionTitle } from '@/utils/session'
 import {
   activateForegroundSessionAtom,
-  closeWorkbenchItemAtom,
   focusedSurfaceEntryIdAtom,
   removeForegroundSessionAtom,
   type SurfaceRenderEntry,
@@ -29,7 +28,6 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { SessionHeaderIconButton } from './SessionHeaderIconButton'
 import { SurfacePresentationContext } from '@/context/SurfacePresentationContext'
 import { PanelHeaderCenterButton } from '@/components/ui/PanelHeaderCenterButton'
-import { PreviewHeaderIconButton } from '@phaneris/ui'
 import { MainContentPanel } from './MainContentPanel'
 import { residentNavigationAtom } from '../resident-assistant/resident-navigation'
 import { BoundPanelContent, isBoundPanelType } from '@/components/content-panels/bound-panel-content'
@@ -75,7 +73,6 @@ export function SurfaceSlot({
 }: SurfaceSlotProps) {
   const { t } = useTranslation()
   const activateForegroundSession = useSetAtom(activateForegroundSessionAtom)
-  const closeWorkbenchItem = useSetAtom(closeWorkbenchItemAtom)
   const removeForegroundSession = useSetAtom(removeForegroundSessionAtom)
   const setFocusedSurface = useSetAtom(focusedSurfaceEntryIdAtom)
   const parentContext = useAppShellContext()
@@ -95,24 +92,18 @@ export function SurfaceSlot({
 
   // Build close button for PanelHeader (via context override)
   const closeButton = useMemo(() => {
-    const isArtifact = entry.surfaceRole === 'workbench' && entry.panelType === 'artifact'
-    if (!isArtifact && (!entry.sessionId || (!isConversationGroup && window.electronAPI.getRuntimeEnvironment?.() !== 'electron'))) return undefined
-    const CloseButton = isArtifact ? PreviewHeaderIconButton : SessionHeaderIconButton
+    if (!entry.sessionId || (!isConversationGroup && window.electronAPI.getRuntimeEnvironment?.() !== 'electron')) return undefined
     return (
-      <CloseButton
+      <SessionHeaderIconButton
         onClick={() => {
-          if (isArtifact) {
-            closeWorkbenchItem(entry.id)
-            return
-          }
           if (!removeForegroundSession(entry.sessionId!)) navigate(entry.route.replace(/\/session\/.*$/, '') as ViewRoute, { skipAutoSelect: true })
         }}
         onPointerDown={(event) => event.stopPropagation()}
         tooltip={t("common.close")}
         aria-label={t("common.close")}
-      ><X className="size-4" aria-hidden="true" /></CloseButton>
+      ><X className="size-4" aria-hidden="true" /></SessionHeaderIconButton>
     )
-  }, [closeWorkbenchItem, entry.id, entry.panelType, entry.sessionId, entry.route, entry.surfaceRole, isConversationGroup, removeForegroundSession, t])
+  }, [entry.sessionId, entry.route, isConversationGroup, removeForegroundSession, t])
 
   // Build back button for compact mode — closes the panel to reveal the session list.
   // Same PanelHeaderCenterButton style as X and share, just on the left side.

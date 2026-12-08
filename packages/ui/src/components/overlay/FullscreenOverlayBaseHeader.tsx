@@ -7,7 +7,7 @@
  * - Right-click → ContextMenu with the same items
  *
  * Both menus share one internal items array, just wrapped differently.
- * onOpenFileExternal and onRevealInFinder come from PlatformContext — no per-overlay callbacks.
+ * onOpenFile and onRevealInFinder come from PlatformContext — no per-overlay callbacks.
  */
 
 import { useState, useCallback, type ReactNode } from 'react'
@@ -96,28 +96,28 @@ interface FilePathBadgeProps {
  *
  * Implementation: Wraps a Radix DropdownMenu (left-click trigger) inside a
  * ContextMenu (right-click trigger). Both render the same menu items.
- * Uses onOpenFileExternal (not onOpenFile) from PlatformContext — when already
+ * Uses the host reader from PlatformContext — when already
  * viewing a file in an overlay, "Open" should launch the system editor directly,
  * not re-trigger the in-app preview interceptor.
  */
 function FilePathBadge({ filePath }: FilePathBadgeProps) {
-  const { onOpenFileExternal, onRevealInFinder, fileManagerName } = usePlatform()
+  const { onOpenFile, onRevealInFinder, fileManagerName } = usePlatform()
   const revealLabel = `Reveal in ${fileManagerName || 'Finder'}`
 
   const handleOpen = useCallback(() => {
-    onOpenFileExternal?.(filePath)
-  }, [onOpenFileExternal, filePath])
+    onOpenFile?.(filePath)
+  }, [onOpenFile, filePath])
 
   const handleReveal = useCallback(() => {
     onRevealInFinder?.(filePath)
   }, [onRevealInFinder, filePath])
 
   // Shared menu items — same content rendered by both dropdown and context menu
-  const hasMenuItems = !!onOpenFileExternal || !!onRevealInFinder
+  const hasMenuItems = !!onOpenFile || !!onRevealInFinder
 
   const dropdownItems = (
     <>
-      {onOpenFileExternal && (
+      {onOpenFile && (
         <StyledDropdownMenuItem onSelect={handleOpen}>
           <ExternalLink />
           Open
@@ -134,7 +134,7 @@ function FilePathBadge({ filePath }: FilePathBadgeProps) {
 
   const contextItems = (
     <>
-      {onOpenFileExternal && (
+      {onOpenFile && (
         <ContextMenu.Item className={contextMenuItemClasses} onClick={handleOpen}>
           <ExternalLink />
           Open

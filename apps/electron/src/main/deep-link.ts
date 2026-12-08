@@ -120,6 +120,7 @@ const DEEP_LINK_ALLOWED_PARAMS: ReadonlySet<string> = new Set(['send'])
       'skills',
       'automations',
       'projects',
+      'artifact',
       // Documentation. Not a navigation route — it is listed only so
       // `phaneris://docs/<slug>` survives parsing and reaches the renderer,
       // which opens the docs overlay. Without it, the Help menu's own deep link

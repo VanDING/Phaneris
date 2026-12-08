@@ -3,6 +3,7 @@ import { useAtomValue, useSetAtom } from 'jotai'
 import { useModalRegistry } from '@/context/ModalContext'
 import { useDismissibleLayerRegistry } from '@/context/DismissibleLayerContext'
 import { closeWorkbenchItemAtom, workbenchStateAtom } from '@/atoms/workbench'
+import { closeReaderPageAtom, fileReaderAtom } from '@/atoms/file-reader'
 import type { WindowCloseRequest } from '../../shared/types'
 
 /**
@@ -24,6 +25,8 @@ import type { WindowCloseRequest } from '../../shared/types'
 export function useWindowCloseHandler() {
   const { hasOpenLayers, closeTop } = useDismissibleLayerRegistry()
   const { hasOpenModals, closeTopModal } = useModalRegistry()
+  const reader = useAtomValue(fileReaderAtom)
+  const closeReader = useSetAtom(closeReaderPageAtom)
   const workbench = useAtomValue(workbenchStateAtom)
   const closeWorkbenchItem = useSetAtom(closeWorkbenchItemAtom)
 
@@ -47,6 +50,12 @@ export function useWindowCloseHandler() {
         return
       }
 
+      if (reader?.pages.length) {
+        closeReader()
+        window.electronAPI.cancelCloseWindow()
+        return
+      }
+
       // Primary is structural and cannot be closed. Cmd/Ctrl+W first closes
       // the active workbench tab; with no docked item left it closes the window.
       if (workbench.open && workbench.activeItemId) {
@@ -59,5 +68,5 @@ export function useWindowCloseHandler() {
     })
 
     return cleanup
-  }, [hasOpenLayers, closeTop, hasOpenModals, closeTopModal, workbench, closeWorkbenchItem])
+  }, [hasOpenLayers, closeTop, hasOpenModals, closeTopModal, workbench, closeWorkbenchItem, reader, closeReader])
 }

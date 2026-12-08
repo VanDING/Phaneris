@@ -72,7 +72,7 @@ export default [
           'no-hardcoded-path-separator': noHardcodedPathSeparator,
         },
       },
-      // Custom plugin for link interceptor enforcement
+      // Custom plugin for file action boundaries
       'craft-links': {
         rules: {
           'no-direct-file-open': noDirectFileOpen,
@@ -119,7 +119,7 @@ export default [
       // Custom cross-platform path rule
       'craft-paths/no-hardcoded-path-separator': 'warn',
 
-      // Custom link interceptor rule — prevents bypassing in-app file preview
+      // Keep system file actions behind the reader’s platform adapter
       'craft-links/no-direct-file-open': 'error',
 
       // Custom source auth check rule — use isSourceUsable() instead of inline checks

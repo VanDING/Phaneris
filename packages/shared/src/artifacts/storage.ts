@@ -664,6 +664,12 @@ export function listArtifacts(scope: Pick<ArtifactStorageScope, 'workspaceRootPa
   return readStore(scope.workspaceRootPath, filter.sessionId).artifacts
     .filter((artifact) => !filter.sessionId || artifact.sessionId === filter.sessionId)
     .filter((artifact) => !statuses || statuses.has(artifact.status))
+    .filter(artifact => {
+      if (artifact.status !== 'current' || artifact.provenance?.origin !== 'imported' ||
+          artifact.title !== basename(artifact.sourcePath)) return true;
+      const original = findArtifactRevisionByPath(scope.workspaceRootPath, artifact.sourcePath);
+      return !original || original.artifactId === artifact.id || original.revision !== artifact.currentRevision;
+    })
     .sort((left, right) => right.updatedAt - left.updatedAt)
     .map((artifact) => resolvedArtifact(scope, artifact));
 }
@@ -676,6 +682,19 @@ export function getArtifact(scope: Pick<ArtifactStorageScope, 'workspaceRootPath
   const activePath = join(scope.workspaceRootPath, revision.relativePath);
   if (!existsSync(activePath)) throw new Error('Requested Artifact revision file is unavailable');
   return { artifact: publicDescriptor(scope, stored), activePath, editablePath: null, viewedRevision: revision.id };
+}
+
+/** Recover only the record that owns this immutable on-disk revision path.
+ * Old read-as-registration records may point to this revision as their source,
+ * so matching a source path, basename or hash alone is insufficient.
+ */
+export function findArtifactRevisionByPath(workspaceRootPath: string, path: string) {
+  const requested = relative(workspaceRootPath, path).replaceAll('\\', '/');
+  if (!/(?:^|\/)artifacts\/revisions\//.test(requested)) return undefined;
+  const matches = readStore(workspaceRootPath).artifacts.flatMap(artifact =>
+    artifact.revisions.filter(revision => revision.relativePath.replaceAll('\\', '/') === requested)
+      .map(revision => ({ artifactId: artifact.id, sessionId: artifact.sessionId, revision: revision.id })));
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 export function registerCurrentArtifact(
@@ -915,7 +934,7 @@ export function inspectArtifact(
 export function submitArtifact(
   scope: ArtifactStorageScope,
   artifactId: string,
-  options: { expectedRevision?: string; sessionId?: string; leaseId?: string } = {},
+  options: { expectedRevision?: string; sessionId?: string; leaseId?: string; matchingPdfPath?: string } = {},
 ): ResolvedArtifact {
   const store = readStore(scope.workspaceRootPath);
   const artifact = findArtifact(store, artifactId);
@@ -936,6 +955,26 @@ export function submitArtifact(
   if (!artifact.validation.valid) {
     saveStore(scope.workspaceRootPath, store, artifact.sessionId);
     throw new Error(`Artifact validation failed: ${artifact.validation.errors.join(' ')}`);
+  }
+  if (options.matchingPdfPath) {
+    if (!options.expectedRevision || resolveFileFormat(artifact.sourcePath, artifact.mimeType).id === 'pdf') {
+      throw new Error('A PDF preview requires a non-PDF draft and an explicit revision');
+    }
+    const pdfPath = resolveContentPath(scope, options.matchingPdfPath, 'matchingPdfPath');
+    const info = statSync(pdfPath);
+    if (!info.isFile() || info.size > 50 * 1024 * 1024 || resolveFileFormat(pdfPath).id !== 'pdf') {
+      throw new Error('The matching preview must be a PDF file of at most 50 MiB');
+    }
+    const pdf = readFileSync(pdfPath);
+    const validated = validateContent('pdf', pdfPath, 'application/pdf', revision.id, pdf);
+    if (!validated.valid) throw new Error(`PDF preview validation failed: ${validated.errors.join(' ')}`);
+    const relativePath = privateSessionPath(scope.workspaceRootPath, artifact.sessionId,
+      join(PREVIEW_DIR, artifact.id, `${revision.id}-${hashBuffer(pdf)}.pdf`));
+    atomicWriteBuffer(join(scope.workspaceRootPath, relativePath), pdf, true);
+    const previewId = `render:pdf:${revision.id}`;
+    artifact.previews = [...artifact.previews.filter(preview => preview.id !== previewId), {
+      id: previewId, revision: revision.id, kind: 'pdf', mimeType: 'application/pdf', relativePath,
+    }];
   }
   artifact.status = 'ready';
   artifact.lease = undefined;

@@ -18,17 +18,10 @@ import { createContext, useContext, type ReactNode } from 'react'
  */
 export interface PlatformActions {
   /**
-   * Open a file in the default application (Electron: shell.openPath)
-   * Web: Could show file contents inline or provide download
+   * Read a file in the host file reader
+   * The host resolves the supplied reference in its current scope.
    */
-  onOpenFile?: (path: string) => void
-
-  /**
-   * Open a file directly in the system editor, bypassing the link interceptor.
-   * Used by overlay header badges — when already viewing a file, "Open" should
-   * launch an external editor, not re-trigger the in-app preview.
-   */
-  onOpenFileExternal?: (path: string) => void
+  onOpenFile?: (path: string, sessionId?: string, relativeTo?: string) => void
 
   /**
    * Open a URL in the default browser (Electron: shell.openExternal)
@@ -128,7 +121,7 @@ export interface PlatformProviderProps {
  * Usage in Electron:
  * ```tsx
  * <PlatformProvider actions={{
- *   onOpenFile: (path) => window.electronAPI.openFile(path),
+ *   onOpenFile: (path) => openWorkspaceFile(path),
  *   onOpenUrl: (url) => window.electronAPI.openUrl(url),
  *   onCopyToClipboard: (text) => navigator.clipboard.writeText(text),
  * }}>

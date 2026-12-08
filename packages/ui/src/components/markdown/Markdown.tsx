@@ -94,7 +94,7 @@ function rehypeFileLinks() {
     delete node.properties.dataPhanerisFilePath
     delete node.properties['data-phaneris-file-path']
     if (typeof node.properties.href !== 'string') return
-    const target = resolveMarkdownLinkTarget(node.properties.href)
+    const target = resolveMarkdownLinkTarget(node.properties.href, true)
     if (target.kind === 'file') {
       node.properties.dataPhanerisFilePath = target.path
       node.properties.href = '#'
@@ -254,9 +254,11 @@ function createComponents(
       const trimmedHref = routedFilePath ?? href?.trim() ?? ''
       const sanitized = trimmedHref ? defaultUrlTransform(trimmedHref) : ''
       const isFileLink = routedFilePath !== undefined || resolveMarkdownLinkTarget(trimmedHref).kind === 'file'
+      if (isFileLink && !onFileClick) return <span>{children}</span>
       const safeHref = isFileLink ? '#' : sanitized || undefined
 
       const handleClick = (e: React.MouseEvent) => {
+        if (!isFileLink && safeHref?.startsWith('#')) return
         e.preventDefault()
         // The pre-sanitization transform already resolved and decoded this path.
         if (routedFilePath !== undefined && onFileClick) {
@@ -274,7 +276,7 @@ function createComponents(
         const target = trimmedHref || fallbackText
         if (!target) return
 
-        const resolvedTarget = resolveMarkdownLinkTarget(target)
+        const resolvedTarget = resolveMarkdownLinkTarget(target, true)
         if (resolvedTarget.kind === 'file' && onFileClick) {
           onFileClick(resolvedTarget.path)
         } else if (resolvedTarget.kind === 'url' && onUrlClick) {

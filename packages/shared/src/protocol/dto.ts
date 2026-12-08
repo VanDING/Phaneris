@@ -462,7 +462,7 @@ export type SessionEvent =
   | { type: 'status'; sessionId: string; message: string; statusType?: 'compacting' }
   | { type: 'compaction_start'; sessionId: string; reason: 'manual' | 'threshold' | 'overflow' }
   | { type: 'compaction_end'; sessionId: string; reason: 'manual' | 'threshold' | 'overflow'; aborted: boolean; willRetry: boolean; errorMessage?: string }
-  | { type: 'info'; sessionId: string; message: string; messageId?: string; statusType?: 'compaction_complete'; level?: 'info' | 'warning' | 'error' | 'success'; timestamp?: number }
+  | { type: 'info'; sessionId: string; message: string; messageId?: string; commission?: Message['commission']; statusType?: 'compaction_complete'; level?: 'info' | 'warning' | 'error' | 'success'; timestamp?: number }
   | { type: 'title_generated'; sessionId: string; title: string }
   | { type: 'title_regenerating'; sessionId: string; isRegenerating: boolean }
   | { type: 'async_operation'; sessionId: string; isOngoing: boolean }
@@ -1081,6 +1081,8 @@ export interface TerminalReadResult { terminalId: string; cwd: string; running: 
 
 /** Canonical, permission-checked target for every file-open entry point. */
 export interface ResolvedFileTarget {
+  location?: { line?: number; column?: number; page?: number }
+  artifact?: { artifactId: string; revision: string; sessionId: string }
   path: string
   type: 'file' | 'directory'
   size: number

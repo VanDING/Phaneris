@@ -5,6 +5,7 @@
  * documentation (guide.md), and metadata. View-only.
  */
 
+import { revealCurrentFile } from '@/platform/file-actions'
 import { deleteSourceWithConfirmation } from '@/components/app-shell/delete-source'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -322,7 +323,7 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
       if (sourceUrl.startsWith('http://') || sourceUrl.startsWith('https://')) {
         await window.electronAPI.openUrl(sourceUrl)
       } else {
-        await window.electronAPI.showInFolder(sourceUrl)
+        await revealCurrentFile(sourceUrl)
       }
     }
   }, [source, sourceUrl])
@@ -331,7 +332,7 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
   const handleOpenSourceFolder = useCallback(async () => {
     if (!source) return
     if (window.electronAPI) {
-      await window.electronAPI.showInFolder(source.folderPath)
+      await revealCurrentFile(source.folderPath)
     }
   }, [source])
 

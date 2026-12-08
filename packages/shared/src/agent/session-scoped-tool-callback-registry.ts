@@ -127,6 +127,7 @@ export interface SessionScopedToolCallbacks {
   artifactSubmitFn?: (
     artifactId: string,
     expectedRevision?: string,
+    matchingPdfPath?: string,
   ) => Promise<import('@phaneris/session-tools-core').ArtifactToolResult>;
   imageGenerateFn?: (
     input: import('@phaneris/session-tools-core').ImageGenerateInput,

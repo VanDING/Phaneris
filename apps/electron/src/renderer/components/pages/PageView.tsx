@@ -1,3 +1,4 @@
+import { revealCurrentFile } from '@/platform/file-actions'
 import * as React from 'react'
 import { AlertTriangle, ArrowLeft, Check, FolderKanban, FolderOpen, Globe2, KeyRound, MoreHorizontal, Pencil, RefreshCw, Sparkles, Trash2 } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
@@ -49,7 +50,7 @@ interface LeaseState {
  * live pages flows into the frame as a replacement snapshot.
  */
 export function PageView({ pageSlug }: PageViewProps) {
-  const { activeWorkspaceId, onOpenFile, enabledSources } = useAppShellContext()
+  const { activeWorkspaceId, enabledSources } = useAppShellContext()
   const { t } = useTranslation()
   const initialFocusRef = useInitialFocus<HTMLInputElement>()
   const { navigate } = useNavigation()
@@ -196,8 +197,8 @@ export function PageView({ pageSlug }: PageViewProps) {
   const handleBack = React.useCallback(() => navigate(routes.view.pages()), [navigate])
 
   const handleOpenFolder = React.useCallback(() => {
-    if (page) onOpenFile(page.folderPath)
-  }, [page, onOpenFile])
+    if (page) void revealCurrentFile(page.folderPath).catch(error => toast.error(String(error)))
+  }, [page])
 
   const handleRefreshPreview = React.useCallback(() => {
     if (!activeWorkspaceId || !page) return

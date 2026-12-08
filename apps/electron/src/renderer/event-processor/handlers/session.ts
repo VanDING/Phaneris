@@ -299,6 +299,7 @@ export function handleInfo(
     content: event.message,
     timestamp: event.timestamp ?? Date.now(),
     infoLevel: event.level,
+    commission: event.commission,
   }
 
   return {

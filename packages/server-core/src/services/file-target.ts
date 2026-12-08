@@ -12,7 +12,10 @@ export async function resolveFileTarget(
   options: { baseDirectory?: string; relativeTo?: string; allowedDirectories?: string[] },
 ): Promise<ResolvedFileTarget> {
   if (typeof input !== 'string' || !input.trim() || input.includes('\0')) throw new Error('Invalid file path')
-  let path = input.trim()
+  const anchor = input.trim().match(/#(?:L(\d+)(?:C(\d+))?|page=(\d+))$/i)
+  const location = anchor?.[1] ? { line: Number(anchor[1]), column: anchor[2] ? Number(anchor[2]) : undefined }
+    : anchor?.[3] ? { page: Number(anchor[3]) } : undefined
+  let path = anchor ? input.trim().slice(0, anchor.index) : input.trim()
   if (/^file:/i.test(path)) path = fileURLToPath(path)
   else if (/^[a-z][a-z0-9+.-]*:/i.test(path) && !/^[A-Za-z]:[\\/]/.test(path)) {
     throw new Error('Unsupported file URI scheme')
@@ -27,5 +30,5 @@ export async function resolveFileTarget(
   const safePath = await validateFilePath(isAbsolute(path) ? path : resolve(base!, path), options.allowedDirectories)
   const info = await stat(safePath)
   if (!info.isFile() && !info.isDirectory()) throw new Error('Only regular files and directories can be opened')
-  return { path: safePath, type: info.isDirectory() ? 'directory' : 'file', size: info.size, mimeType: resolveFileFormat(safePath).mimeType }
+  return { path: safePath, type: info.isDirectory() ? 'directory' : 'file', size: info.size, location, mimeType: resolveFileFormat(safePath).mimeType }
 }

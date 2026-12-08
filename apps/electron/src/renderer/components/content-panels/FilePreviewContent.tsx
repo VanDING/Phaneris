@@ -1,13 +1,13 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { FileQuestion } from 'lucide-react'
-import { ExternalLink, RotateCcw } from '@phaneris/ui/icons'
+import { RotateCcw } from '@phaneris/ui/icons'
 import JsonView from '@uiw/react-json-view'
 import { Markdown, Spinner } from '@phaneris/ui'
 import { resolveFileFormat } from '@phaneris/shared/artifacts/browser'
 import { useTranslation } from 'react-i18next'
 import { ShikiCodeViewer } from '@/components/shiki/ShikiCodeViewer'
 import { getLanguageFromPath } from '@/lib/file-utils'
-import { toast } from '@phaneris/ui/ui/toast'
+import { FileReadingScope } from './FileReadingScope'
 
 
 const PdfPreview = lazy(() => import('./PdfFilePreview'))
@@ -22,10 +22,11 @@ interface FilePreviewContentProps {
   onFileClick?: (path: string) => void
   mimeType?: string
   fileSize?: number
-  allowExternal?: boolean
   onPreviewSettled?: () => void
   /** Resolve links relative to the source document, not its immutable snapshot. */
   sourcePath?: string
+  sessionId?: string
+  location?: { line?: number; column?: number; page?: number }
 }
 
 function Loading() {
@@ -46,7 +47,7 @@ function FilePreview(props: FilePreviewContentProps) {
   const canSwitch = format.preview === 'markdown' || markup || structured || ['csv', 'tsv'].includes(format.id)
   const media = format.artifactKind === 'audio' || format.artifactKind === 'video'
   const textFile = format.safeText && !office
-  const [mode, setMode] = useState<'preview' | 'source'>('preview')
+  const [mode, setMode] = useState<'preview' | 'source'>(props.location?.line ? 'source' : 'preview')
   const [attempt, setAttempt] = useState(0)
   const [text, setText] = useState<string>()
   const [url, setUrl] = useState<string>()
@@ -93,19 +94,24 @@ function FilePreview(props: FilePreviewContentProps) {
     return () => { stale = true; if (objectUrl) URL.revokeObjectURL(objectUrl) }
   }, [filePath, mimeType, loadText, media, format.mimeType, format.preview, attempt, tooLarge, t])
 
-  const openExternal = async () => {
-    try {
-      // eslint-disable-next-line craft-links/no-direct-file-open -- explicit external-open action; never re-enters preview registration
-      await window.electronAPI.openFile(filePath)
-    } catch (cause) { toast.error(t('toast.failedToOpenFile'), { description: String(cause) }) }
-  }
-  const openLinkedFile = async (path: string) => {
-    try {
-      const resolved = await window.electronAPI.resolveFileTarget(path, undefined, props.sourcePath ?? filePath)
-      props.onFileClick?.(resolved.path)
-    } catch (cause) { toast.error(t('toast.failedToOpenFile'), { description: String(cause) }) }
-  }
-  const source = text === undefined ? <Loading /> : <div className="h-full overflow-auto">
+  const codeScroll = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const line = props.location?.line
+    const host = codeScroll.current
+    if (!line || !host || text === undefined) return
+    const frame = requestAnimationFrame(() => {
+      const target = host.querySelectorAll<HTMLElement>('.line')[line - 1]
+      if (target) {
+        target.classList.add('bg-accent/15')
+        target.scrollIntoView({ block: 'center' })
+      } else {
+        const row = parseFloat(getComputedStyle(host.querySelector('pre') ?? host).lineHeight) || 20
+        host.scrollTop = Math.max(0, (line - 1) * row - host.clientHeight / 2)
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [props.location?.line, text, mode])
+  const source = text === undefined ? <Loading /> : <div ref={codeScroll} className="h-full overflow-auto">
     {text.length > TEXT_LIMIT && <p className="p-2 text-meta text-muted-foreground">{t('filePreview.truncated')}</p>}
     <ShikiCodeViewer code={text.slice(0, TEXT_LIMIT)} filePath={filePath} language={getLanguageFromPath(filePath)} startLine={1} />
   </div>
@@ -122,13 +128,15 @@ function FilePreview(props: FilePreviewContentProps) {
     else if (text.length > TEXT_LIMIT) content = source
     else if (markup) content = <MarkupPreview text={text} sourcePath={props.sourcePath ?? filePath} />
     else if (format.preview === 'json') content = <JsonPreview text={text} />
-    else if (format.preview === 'markdown' || format.id === 'mermaid') content = <div className="h-full overflow-auto p-4">
-      <Markdown onUrlClick={props.onOpenUrl} onFileClick={path => void openLinkedFile(path)} collapsible={false}>
+    else if (format.preview === 'markdown' || format.id === 'mermaid') content = <div className="h-full overflow-auto bg-muted/40 p-3 sm:p-6">
+      <article className="mx-auto max-w-4xl rounded-shape-md border border-border bg-background px-4 py-5 sm:px-9 sm:py-8">
+      <FileReadingScope sessionId={props.sessionId} sourcePath={props.sourcePath ?? filePath}><Markdown onUrlClick={props.onOpenUrl} onFileClick={props.onFileClick} collapsible={false}>
         {format.id === 'mermaid' ? `\`\`\`mermaid\n${text}\n\`\`\`` : text}
-      </Markdown>
+      </Markdown></FileReadingScope>
+      </article>
     </div>
     else content = source
-  } else if (format.preview === 'pdf') content = bytes ? <Suspense fallback={<Loading />}><PdfPreview bytes={bytes} onError={setError} /></Suspense> : <Loading />
+  } else if (format.preview === 'pdf') content = bytes ? <Suspense fallback={<Loading />}><PdfPreview bytes={bytes} initialPage={props.location?.page} onError={setError} /></Suspense> : <Loading />
   else if (format.preview === 'image') content = url ? <div className="flex h-full items-center justify-center overflow-auto p-4"><img src={url} alt={filePath} className="max-h-full max-w-full object-contain" onError={() => setError(t('filePreview.decodeFailed'))} /></div> : <Loading />
   else if (media) content = url ? <div className="flex h-full items-center justify-center p-4">
     {/* jsx-a11y/media-has-caption: these are the user's own audio/video files.
@@ -147,15 +155,12 @@ function FilePreview(props: FilePreviewContentProps) {
   </div>
 
   return <div className="flex h-full min-h-0 flex-col">
-    {(canSwitch || props.allowExternal !== false) && <div className="flex shrink-0 items-center gap-1 border-b border-border/60 px-3 py-1">
+    {canSwitch && <div className="flex shrink-0 items-center gap-1 border-b border-border/60 px-3 py-1">
       {canSwitch && <div role="group" aria-label={t('filePreview.viewMode')} className="flex gap-1">
         {(['preview', 'source'] as const).map(value => <button key={value} type="button" aria-pressed={mode === value}
           className={`craft-segment craft-focus h-control-xs rounded-shape-sm px-2 text-meta ${mode === value ? 'bg-foreground/10' : 'hover:bg-foreground/5'}`}
           onClick={() => setMode(value)}>{t(`filePreview.${value}`)}</button>)}
       </div>}
-      {props.allowExternal !== false && <button type="button" className="craft-control craft-focus ml-auto inline-flex h-control-xs items-center gap-1 text-meta text-text-secondary hover:text-foreground" onClick={() => void openExternal()}>
-        <ExternalLink className="size-3" />{t('filePreview.openExternal')}
-      </button>}
     </div>}
     <div className="min-h-0 flex-1 overflow-hidden select-text">{content}</div>
   </div>

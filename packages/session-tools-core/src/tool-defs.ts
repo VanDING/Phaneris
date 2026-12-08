@@ -381,6 +381,8 @@ export const ArtifactInspectSchema = z.object({
 export const ArtifactSubmitSchema = z.object({
   artifactId: z.string().describe('Draft to submit for user review'),
   expectedRevision: z.string().optional().describe('Expected draft revision; stale values are rejected'),
+  matchingPdfPath: z.string().trim().min(1).max(4096).optional()
+    .describe('Optional PDF rendered from this exact draft revision. Place it inside the authorized working directory and provide expectedRevision.'),
 });
 
 export const ImageGenerateSchema = z.object({

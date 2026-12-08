@@ -1,3 +1,4 @@
+import { revealCurrentFile } from '@/platform/file-actions'
 import { Button, ErrorState } from '@phaneris/ui'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -155,7 +156,7 @@ export function SourcesListPanel({
               sourceSlug={source.config.slug}
               sourceName={source.config.name}
               onOpenInNewWindow={() => window.electronAPI.openUrl(`phaneris://sources/source/${source.config.slug}?window=focused`)}
-              onShowInFinder={() => window.electronAPI.showInFolder(source.folderPath)}
+              onShowInFinder={() => revealCurrentFile(source.folderPath)}
               onDelete={() => onDeleteSource(source.config.slug)}
               onSendToWorkspace={hasOtherWorkspaces ? () => {
                 setSendResourceSlug(source.config.slug)

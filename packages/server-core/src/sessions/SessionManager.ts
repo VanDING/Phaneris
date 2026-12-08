@@ -3588,10 +3588,11 @@ export class SessionManager implements ISessionManager {
     if (!original || this.residentService(assistant.workspace).memory.isSourceSuppressed({sessionId:assistant.id,messageId:originId})) return
     if (!assistant.messages.some(m => m.id === id)) {
       const timestamp = this.monotonic()
-      assistant.messages.push({id,role:'info',infoLevel:'info',timestamp,content,projectScope:original.projectScope})
+      const commission = id.startsWith('commission-status:') ? { inputId: originId, kind: 'waiting' as const } : undefined
+      assistant.messages.push({id,role:'info',infoLevel:'info',timestamp,content,commission,projectScope:original.projectScope})
       this.persistSession(assistant)
       await this.flushSession(assistant.id)
-      this.sendEvent({type:'info',sessionId:assistant.id,messageId:id,message:content,level:'info',timestamp},assistant.workspace.id)
+      this.sendEvent({type:'info',sessionId:assistant.id,messageId:id,message:content,level:'info',timestamp,commission},assistant.workspace.id)
     } else await this.flushSession(assistant.id)
     return {sessionId:assistant.id,messageId:id}
   }
@@ -3610,38 +3611,46 @@ export class SessionManager implements ISessionManager {
       store.stallFollowup(id,'原始委托已撤回。'); return
     }
     const lines: string[] = []
+    const outputs: NonNullable<NonNullable<(typeof assistant.messages)[number]['commission']>['outputs']> = []
+    const outputKeys = new Set<string>()
     for (const task of goal.tasks) {
       const projection = store.projection(task.id)
       const verified = projection?.verification
       if (!projection || verified?.verdict!=='accepted' || !verified.result) continue
       if (resident.memory.isSourceSuppressed(verified.result.source)) { store.stallFollowup(id,'已签收成果的来源已撤回。'); return }
-      if (!verified.result.outputs.length) {
+      if (!goal.userReply) {
         try {
           const delegationId = projection.assignments.find(assignment => assignment.id === verified.assignmentId)?.delegationId
           const manifest = delegationId ? resident.delegation?.results.revision(delegationId, verified.result.manifestRevision) : undefined
-          lines.push(manifest?.summary ?? resident.memory.readSource({ ...verified.result.source, readPurpose: 'historical' }).content)
+          if (manifest?.summary) lines.push(manifest.summary)
+          else if (!verified.result.outputs.length) {
+            lines.push(resident.memory.readSource({ ...verified.result.source, readPurpose: 'historical' }).content)
+          }
         } catch { store.stallFollowup(id,'等待恢复已签收的结果：'+task.title); return }
       }
       for (const output of verified.result.outputs.filter(o => o.role==='final' && !o.hidden)) {
         let file
         try { file = getArtifact({workspaceRootPath:assistant.workspace.rootPath},output.artifactId,output.revision) } catch { /* Recover by the exact published revision. */ }
         if (!file?.activePath) { store.stallFollowup(id,'等待恢复已签收的文件修订：'+output.title); return }
-        const title = output.title.replace(/[\[\]\\\r\n]/g,' ')
-        const path = file.activePath.replaceAll('\\','/').replaceAll('<','%3C').replaceAll('>','%3E')
-        lines.push('- ['+title+'](<'+path+'>)')
+        const key = JSON.stringify([output.artifactId, output.revision])
+        if (outputKeys.has(key)) continue
+        outputKeys.add(key)
+        outputs.push({ artifactId: output.artifactId, revision: output.revision, sessionId: file.artifact.sessionId,
+          title: output.title, mimeType: output.mimeType })
       }
     }
     const publishedInputs = new Set(goal.steps.filter(step => step.kind === 'reply' && step.state === 'done' && step.evidence
       && assistant.messages.some(message => message.role === 'assistant' && !message.hidden && !message.isIntermediate && message.content.trim()
         && (message.id === step.evidence || message.backendMessageId === step.evidence))).map(step => step.inputId))
     const unreportedEffect = goal.steps.some(step => step.kind === 'native' && !publishedInputs.has(step.inputId))
-    if (goal.userReply || lines.length || unreportedEffect) {
-      const content = [goal.userReply ?? goal.assessment,...lines].join('\n\n')
+    if (goal.userReply || lines.length || outputs.length || unreportedEffect) {
+      const content = [goal.userReply, ...lines].filter(Boolean).join('\n\n')
+      const commission = { inputId: original.id, kind: 'delivery' as const, outputs }
       const timestamp=this.monotonic()
-      assistant.messages.push({id,role:'info',infoLevel:'success',timestamp,content,projectScope:original?.projectScope})
+      assistant.messages.push({id,role:'info',infoLevel:'success',timestamp,content,commission,projectScope:original.projectScope})
       this.persistSession(assistant)
       await this.flushSession(assistant.id)
-      this.sendEvent({type:'info',sessionId:assistant.id,messageId:id,message:content,level:'success',timestamp},assistant.workspace.id)
+      this.sendEvent({type:'info',sessionId:assistant.id,messageId:id,message:content,level:'success',timestamp,commission},assistant.workspace.id)
     }
     store.finishCommissionDelivery(id)
   }
@@ -7269,7 +7278,8 @@ initialSources: {
           this.broadcastArtifactsChanged(managed.workspace.id, managed.id, rendered.artifact.id)
           return artifactEventResult(rendered)
         },
-        artifactSubmitFn: async (artifactId, expectedRevision) => {
+        artifactSubmitFn: async (artifactId, expectedRevision, matchingPdfPath) => {
+          if (matchingPdfPath && !expectedRevision) throw new Error('A matching PDF requires expectedRevision')
           const leaseId = ensureAgentArtifactLease(artifactId)
           const scope = sessionArtifactScope()
           const inspected = inspectArtifact(scope, artifactId, {
@@ -7280,6 +7290,7 @@ initialSources: {
           const submitted = submitArtifact(scope, artifactId, {
             sessionId: managed.id,
             expectedRevision: expectedRevision ?? inspected.artifact.draftRevision ?? undefined,
+            matchingPdfPath,
             leaseId,
           })
           this.broadcastArtifactsChanged(managed.workspace.id, managed.id, submitted.artifact.id)

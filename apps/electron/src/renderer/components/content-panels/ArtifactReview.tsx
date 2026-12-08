@@ -5,27 +5,30 @@ import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'
 import { artifactRevision, resolveFileFormat } from '@phaneris/shared/artifacts/browser'
 import type { ArtifactDraftRecovery } from '@phaneris/shared/artifacts'
-import { useAppShellContext } from '@/context/AppShellContext'
 import { useArtifacts } from '@/hooks/useArtifacts'
 import { getPathBasename } from '@/lib/platform'
-import { navigate, routes } from '@/lib/navigate'
+import { ReaderFileActions } from './ReaderFileActions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ShikiDiffViewer } from '@/components/shiki/ShikiDiffViewer'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { confirmDialog } from '@/components/ConfirmDialogHost'
-import { PanelHeader } from '../app-shell/PanelHeader'
 import { PanelEmptyState } from './PanelEmptyState'
 import { FilePreviewContent } from './FilePreviewContent'
 import { MarkdownArtifactEditor } from './MarkdownArtifactEditor'
 
-export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
+export function ArtifactReview({ workspaceId: activeWorkspaceId, artifactId, revision, sessionId, onOpenFile, onOpenUrl, onOpenRevision, onOpenSource }: {
+  workspaceId: string
+  onOpenFile(path: string, sessionId?: string, relativeTo?: string): void
+  onOpenUrl(url: string): void
+  onOpenRevision(artifactId: string, revision?: string, sessionId?: string): void
+  onOpenSource?(sessionId: string, turnId?: string): void
   artifactId: string
   revision?: string
   sessionId?: string
 }) {
   const { t } = useTranslation()
-  const { activeWorkspaceId, onOpenFile, onOpenUrl } = useAppShellContext()
+  const [showPdf, setShowPdf] = React.useState(false)
   const [reviewedRevision, setReviewedRevision] = React.useState(revision)
   const artifactStore = useArtifacts(activeWorkspaceId ?? null, sessionId, artifactId, reviewedRevision)
   const resolved = artifactStore.artifacts[0]
@@ -191,8 +194,8 @@ export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
   }
 
   if (!resolved || !artifact) {
-    return <section className="flex h-full min-h-0 flex-col" data-testid="artifact-workbench">
-      <PanelHeader title={t('artifact.review')} titleAlignment="start" headingLevel={2} />
+    return <section className="flex h-full min-h-0 flex-col" data-testid="artifact-review">
+      <h2 className="border-b border-border px-4 py-3 text-title font-semibold">{t('artifact.review')}</h2>
       <PanelEmptyState title={artifactStore.isLoading ? t('artifact.loading')
         : reviewedRevision ? t('artifact.versionUnavailable') : t('artifact.notFound')} />
       {!artifactStore.isLoading && <Button className="mx-auto my-3" variant="outline" size="sm"
@@ -213,7 +216,12 @@ export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
   const sourceFormat = resolveFileFormat(artifact.sourcePath, artifact.mimeType)
   const nativePreview = sourceFormat.preview !== 'external' || ['audio', 'video'].includes(sourceFormat.artifactKind)
   const extracted = !nativePreview && artifact.previews.find(item => item.revision === activeRevision && item.path && item.kind === 'markdown')
-  const previewPath = extracted ? extracted.path : resolved.activePath
+  const pdf = sourceFormat.id === 'pdf' ? undefined
+    : artifact.previews.find(item => item.revision === activeRevision && item.kind === 'pdf' && item.path)
+  const pdfPath = !showTarget && showPdf ? pdf?.path : undefined
+  const previewPath = pdfPath ?? (extracted ? extracted.path : resolved.activePath)
+  const transferPath = showTarget ? target?.path : pdfPath ?? resolved.activePath
+  const transferName = pdfPath ? name.replace(/\.[^.]+$/, '') + '.pdf' : name
   const validation = artifact.validation?.revision === activeRevision ? artifact.validation : undefined
   const hasDiagnostics = Boolean(validation?.errors.length || validation?.warnings.length)
   const canDiscard = !editing && !leaseActive && (draft || reviewing || conflict)
@@ -253,15 +261,25 @@ export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
         sessionId: artifact.sessionId, kind: artifact.kind, mimeType: artifact.mimeType,
         title: artifact.title, sourcePath: artifact.sourcePath,
       })
-      navigate(routes.view.artifact(fresh.id, fresh.draftRevision ?? undefined, fresh.sessionId))
+      onOpenRevision(fresh.id, fresh.draftRevision ?? undefined, fresh.sessionId)
     })
   }
 
   return (
-    <section className="flex h-full min-h-0 flex-col" aria-busy={busy} data-testid="artifact-workbench">
-      <PanelHeader title={artifact.title} titleContent={<span ref={focus} tabIndex={-1} className="block truncate" title={artifact.title}>{artifact.title}</span>}
-        titleAlignment="start" headingLevel={2} className="border-b border-border/60"
-        actions={showFileActions ? <DropdownMenu>
+    <section className="flex h-full min-h-0 flex-col" aria-busy={busy} data-testid="artifact-review">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <h2 ref={focus} tabIndex={-1} className="truncate text-title font-semibold" title={artifact.title}>{artifact.title}</h2>
+          <p className="truncate text-meta text-muted-foreground">{t(`artifact.status.${status}`)}{activeRevision ? ' · ' + activeRevision.slice(0, 8) : ''}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {pdf && !editing && !showTarget && <Button type="button" size="sm" variant="ghost" onClick={() => setShowPdf(value => !value)} aria-pressed={showPdf}>
+            {t(showPdf ? 'fileReader.showOriginal' : 'fileReader.matchingPdf')}
+          </Button>}
+          {onOpenSource && <Button type="button" size="sm" variant="ghost" onClick={() => onOpenSource(artifact.sessionId, artifact.turnId)}>{t('fileReader.source')}</Button>}
+          {!editing && transferPath && <ReaderFileActions
+            file={{ path: transferPath, name: transferName, mimeType: pdfPath ? 'application/pdf' : artifact.mimeType, copy: !showTarget }} />}
+          {showFileActions ? <DropdownMenu>
           <DropdownMenuTrigger asChild><Button size="compact" variant="ghost" aria-label={t('artifact.details')}>
             <MoreHorizontal className="size-4" />
           </Button></DropdownMenuTrigger>
@@ -270,7 +288,7 @@ export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
               {t('artifact.revise')}
             </DropdownMenuItem>}
             {conflict && <DropdownMenuItem disabled={busy} onSelect={() => void rebase()}>{t('artifact.newDraftFromDisk')}</DropdownMenuItem>}
-            {canOpenDisk && <DropdownMenuItem onSelect={() => onOpenFile(artifact.sourcePath)}>{t('artifact.openDiskFile')}</DropdownMenuItem>}
+            {canOpenDisk && <DropdownMenuItem onSelect={() => onOpenFile(artifact.sourcePath, artifact.sessionId)}>{t('fileReader.openCurrent')}</DropdownMenuItem>}
             <DropdownMenuItem onSelect={() => {
               if (navigator.clipboard) void navigator.clipboard.writeText(artifact.sourcePath).catch(() => setExpandedPath(true))
               else setExpandedPath(true)
@@ -281,8 +299,8 @@ export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
               {t('artifact.discard')}
             </DropdownMenuItem>}
           </DropdownMenuContent>
-        </DropdownMenu> : undefined}
-      />
+        </DropdownMenu> : null}</div>
+      </header>
 
       {(conflict || leaseActive || hasDiagnostics || extracted) && <div className="shrink-0 border-b border-border/60 px-3 py-2 text-meta text-text-secondary">
         {conflict && <p className="text-info-text">{t('artifact.conflictHelp')}</p>}
@@ -314,21 +332,21 @@ export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
             <section className="hidden min-h-0 min-w-0 flex-col @min-[640px]/review:flex">
               <h3 className="border-b border-border/60 px-3 py-2 text-meta text-text-secondary">{t('artifact.status.draft')}</h3>
               <div className="min-h-0 flex-1">
-                <FilePreviewContent filePath={previewPath} mimeType={artifact.mimeType} fileSize={activeSize} allowExternal={false} />
+                <FilePreviewContent filePath={previewPath} mimeType={artifact.mimeType} fileSize={activeSize} />
               </div>
             </section>
             <section className="flex min-h-0 min-w-0 flex-col">
               <h3 className="border-b border-border/60 px-3 py-2 text-meta text-text-secondary">{t('artifact.diskFile')}</h3>
               <div className="min-h-0 flex-1">
-                <FilePreviewContent filePath={target.path} mimeType={target.mimeType} fileSize={target.size} allowExternal={false} />
+                <FilePreviewContent filePath={target.path} mimeType={target.mimeType} fileSize={target.size} />
               </div>
             </section>
           </div>
         ) : fullPath ? (
-          <FilePreviewContent filePath={fullPath} sourcePath={artifact.sourcePath}
-            onFileClick={onOpenFile} onOpenUrl={onOpenUrl} allowExternal={false}
-            mimeType={showTarget ? target?.mimeType : extracted ? undefined : artifact.mimeType}
-            fileSize={showTarget ? target?.size : extracted ? undefined : activeSize}
+          <FilePreviewContent filePath={fullPath} sourcePath={artifact.sourcePath} sessionId={artifact.sessionId}
+            onFileClick={path => onOpenFile(path, artifact.sessionId, artifact.sourcePath)} onOpenUrl={onOpenUrl}
+            mimeType={showTarget ? target?.mimeType : pdfPath ? 'application/pdf' : extracted ? undefined : artifact.mimeType}
+            fileSize={showTarget ? target?.size : pdfPath || extracted ? undefined : activeSize}
             onPreviewSettled={() => setPreviewReady(fullPath)} />
         ) : <PanelEmptyState title={t('artifact.previewUnavailable')} />}
       </div>
@@ -352,7 +370,7 @@ export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
           <p role="status" className="min-w-0 flex-1 truncate text-label text-success-text" title={copyPath} data-testid="artifact-copy-result">
             {t('artifact.copySaved', { path: getPathBasename(copyPath) })}
           </p>
-          <Button size="compact" variant="ghost" onClick={() => onOpenFile(copyPath)}>{t('artifact.view')}</Button>
+          <Button size="compact" variant="ghost" onClick={() => onOpenFile(copyPath, artifact.sessionId)}>{t('artifact.view')}</Button>
         </div>}
         {copyName !== undefined && <form className="mt-2 space-y-1" onSubmit={event => { event.preventDefault(); void saveCopy() }}>
           <label className="block text-label" htmlFor={copyNameId}>{t('artifact.copyName')}</label>
@@ -372,7 +390,7 @@ export function ArtifactWorkbench({ artifactId, revision, sessionId }: {
               <Button size="sm" disabled={busy} data-testid="artifact-submit" onClick={() => void submit()}>{t('artifact.submit')}</Button>
             </> : historical ?
               <Button size="sm" variant="outline" disabled={busy} data-testid="artifact-view-latest"
-                onClick={() => navigate(routes.view.artifact(artifactId, latestRevision ?? undefined, artifact.sessionId))}>{t('artifact.viewLatest')}</Button>
+                onClick={() => onOpenRevision(artifactId, latestRevision ?? undefined, artifact.sessionId)}>{t('artifact.viewLatest')}</Button>
               : reviewing ?
                 <Button size="sm" disabled={busy || Boolean(previewPath && previewReady !== previewPath) || Boolean(artifactStore.error)}
                   data-testid="artifact-accept" onClick={() => void accept()}>

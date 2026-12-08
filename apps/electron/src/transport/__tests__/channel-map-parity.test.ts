@@ -17,6 +17,7 @@ type ApiToChannelMapKeys = Exclude<
   | 'performOAuth'
   | 'getTransportConnectionState'
   | 'getRuntimeEnvironment'
+  | 'openFileCopy' // trusted IPC writes a named, device-local temporary copy
   | 'registerPageDocument' // local document protocol, including remote workspaces
   | 'getPersonalUsage' // trusted Electron main-frame IPC for local workspace aggregates
   | 'releasePageDocument'

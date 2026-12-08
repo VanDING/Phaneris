@@ -1,5 +1,6 @@
 import * as React from 'react'
-import { useAtomValue } from 'jotai'
+import { useAtomValue, useSetAtom } from 'jotai'
+import { openReaderAtom } from '@/atoms/file-reader'
 import { useTranslation } from 'react-i18next'
 import { Tabs } from '@base-ui/react/tabs'
 import { Archive, ArrowRight, ChevronDown, ChevronRight, ListTodo, MessageSquare, X } from '@phaneris/ui/icons'
@@ -16,14 +17,14 @@ import { askedReasonOf } from './focus-board'
 import { TaskCard } from './TaskCardDetails'
 import { boardGroup, OutputRow, PanelTime, TaskRowState, taskTime, WatchState } from './TaskPanelRows'
 import { TaskPanelChannels } from './TaskPanelChannels'
-import { outputKey, panelOutputs, sourceKey, type OutputSource, type PanelOutput, type PanelPreview } from './task-panel-outputs'
+import { outputKey, panelOutputs, sourceKey, type OutputSource, type PanelOutput } from './task-panel-outputs'
 import './focus-board.css'
 
 type Tab = 'tasks' | 'files'
 type Selection = { taskId?: string; tab?: Tab; onChange(taskId?: string, tab?: Tab): void }
-type Props = { workspaceId: string; sessionId?: string; onPreview?(preview: PanelPreview): void } & (
+type Props = { workspaceId: string; sessionId?: string; onOpenSource?(source: OutputSource): void } & (
   | { surface: 'peek'; onOpenTask(taskId?: string): void; activity?: { title: string; status: string; open(): void } }
-  | { surface: 'dock'; selection?: Selection; onClose?(): void; onOpenSession?(source: Exclude<OutputSource, { kind: 'task' }>): void }
+  | { surface: 'dock'; selection?: Selection; onClose?(): void }
 )
 const WAIT_REASON = {
   session: 'residentAssistant.board.wait.session', source: 'residentAssistant.board.wait.source',
@@ -40,8 +41,7 @@ export function FocusBoard(props: Props) {
   const tab = selection.tab ?? 'tasks'
   const selected = selection.taskId
   const [archiveOpen, setArchiveOpen] = React.useState(false)
-  const [previewError, setPreviewError] = React.useState<string>()
-  const generation = React.useRef(0)
+  const openReader = useSetAtom(openReaderAtom)
   const root = React.useRef<HTMLDivElement>(null)
   const archiveButton = React.useRef<HTMLButtonElement>(null)
   const returnToHistory = React.useRef<string | undefined>(undefined)
@@ -69,21 +69,15 @@ export function FocusBoard(props: Props) {
     if (source.kind === 'task') {
       if (props.surface === 'peek') props.onOpenTask(source.taskId)
       else select(source.taskId)
-    } else if (props.surface === 'dock') props.onOpenSession?.(source)
+    } else props.onOpenSource?.(source)
   }
-  React.useEffect(() => () => { generation.current++ }, [props.workspaceId])
-  const preview = async (entry: PanelOutput) => {
-    const request = ++generation.current
-    setPreviewError(undefined)
-    try {
-      const { output } = entry
-      const artifact = await window.electronAPI.getArtifact(props.workspaceId, output.artifactId, output.revision)
-      if (artifact.viewedRevision !== output.revision || !artifact.activePath) throw new Error(t('residentAssistant.summary.updateFailed'))
-      if (request === generation.current) props.onPreview?.({ artifact, entry })
-    } catch (cause) { if (request === generation.current) setPreviewError(String(cause)) }
-  }
-  const notice = (!connected || error || artifacts.error || previewError) && <div className="focus-notice">
-    <p role={connected ? 'alert' : 'status'}>{!connected ? t('residentAssistant.status.offline') : previewError ?? t('residentAssistant.summary.updateFailed')}</p>
+  const preview = ({ output, source }: PanelOutput) => openReader(props.workspaceId, {
+    type: 'artifact', artifactId: output.artifactId, revision: output.revision,
+    sessionId: source.kind === 'task' ? undefined : source.sessionId,
+    source: () => openSource(source),
+  })
+  const notice = (!connected || error || artifacts.error) && <div className="focus-notice">
+    <p role={connected ? 'alert' : 'status'}>{!connected ? t('residentAssistant.status.offline') : t('residentAssistant.summary.updateFailed')}</p>
     {connected && (error || artifacts.error) && <Button size="sm" variant="ghost" onClick={() => { void refresh(); void artifacts.refresh() }}>{t('common.retry')}</Button>}
   </div>
 
@@ -181,7 +175,7 @@ export function FocusBoard(props: Props) {
             <TaskRowState task={task} /><ChevronRight className="size-3" aria-hidden="true" /></span>
           {why && <span className="focus-card-reason">{why}</span>}
         </button>
-        {showFile && props.onPreview && files?.length ? <div className="focus-peek-files"><OutputRow entry={files[0]!} disabled={!connected} compact onPreview={preview} />
+        {showFile && files?.length ? <div className="focus-peek-files"><OutputRow entry={files[0]!} disabled={!connected} compact onPreview={preview} />
           {files.length > 1 && <button className="craft-control focus-meta" disabled={!connected} onClick={() => props.onOpenTask(task.task.id)}>
             {t('residentAssistant.board.moreFiles', { count: files.length - 1 })}</button>}</div> : null}
       </div>
@@ -195,7 +189,7 @@ export function FocusBoard(props: Props) {
         <span className="focus-line"><strong className="focus-card-title" data-testid="resident-current-work">{props.activity.title}</strong>
           <span className="focus-state">{props.activity.status}</span><ChevronRight className="size-3" aria-hidden="true" /></span>
       </button> : <p className="focus-empty">{t(loading ? 'residentAssistant.loading' : 'residentAssistant.noCurrentWork')}</p>)}
-      {!activeCount && !props.activity && recent && props.onPreview && <div className="focus-peek-recent"><p className="focus-meta">{t('residentAssistant.recentDelivery')} · {sourceTitle(recent.source)}</p>
+      {!activeCount && !props.activity && recent && <div className="focus-peek-recent"><p className="focus-meta">{t('residentAssistant.recentDelivery')} · {sourceTitle(recent.source)}</p>
         <OutputRow entry={recent} onPreview={preview} disabled={!connected} /></div>}
       <button type="button" className="craft-control focus-peek-footer" disabled={!connected} onClick={() => props.onOpenTask()}>
         {activeCount ? t('residentAssistant.board.allTasks', { count: activeCount }) : t('residentAssistant.summary.title')}<ArrowRight className="size-3.5" /></button>

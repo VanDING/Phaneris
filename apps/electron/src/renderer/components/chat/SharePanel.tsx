@@ -1,3 +1,4 @@
+import { revealCurrentFile } from '@/platform/file-actions'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ArrowLeft, Check, Copy, Download, X } from '@phaneris/ui/icons'
@@ -115,7 +116,7 @@ export default function SharePanel({ sessionId, title, messages, modelName, crea
       } else {
         const result = await window.electronAPI.shareImages!.save({ sessionId, images: [preview.data] })
         if (alive.current) toast.success(t('chat.imageShare.saved'), {
-          action: { label: t('chat.imageShare.showFile'), onClick: () => { void window.electronAPI.showInFolder(result.paths[0]!) } },
+          action: { label: t('chat.imageShare.showFile'), onClick: () => { void revealCurrentFile(result.paths[0]!) } },
         })
       }
     }

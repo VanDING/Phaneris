@@ -27,6 +27,8 @@ import {
 import { useFileTreeExpansion, useSessionFileTree } from '@/lib/use-session-file-tree'
 import { getPathBasename } from '@/lib/platform'
 import { getClientPlatform } from '@/platform/client'
+import { revealCurrentFile } from '@/platform/file-actions'
+import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
 import { toast } from '@phaneris/ui/ui/toast'
 
 const TREE_ICON_CLASS = 'h-3.5 w-3.5 text-muted-foreground'
@@ -59,7 +61,8 @@ export function BrowseTree({
   onOpenFile,
 }: BrowseTreeProps) {
   const { t } = useTranslation()
-  const nativeFiles = getClientPlatform().hasCapability('native-file')
+  const transport = useTransportConnectionState()
+  const nativeFiles = getClientPlatform().hasCapability('native-file') && transport?.mode !== 'remote'
   const working = useSessionFileTree(sessionId, 'working')
   const session = useSessionFileTree(sessionId, 'session')
   const [selectedPath, setSelectedPath] = useState<string>()
@@ -94,16 +97,9 @@ export function BrowseTree({
     onOpenFile(file.path)
   }, [onOpenFile])
 
-  // Double-click keeps the section's semantics: hand a file to the system
-  // default app instead of the in-app preview.
-  const openExternal = useCallback((path: string) => {
-    if (!nativeFiles) { onOpenFile(path); return }
-    void getClientPlatform().files.openFile(path).catch(() => toast.error(t('toast.failedToOpenFile')))
-  }, [nativeFiles, onOpenFile, t])
-
   const revealInFileManager = useCallback((path: string) => {
     if (!nativeFiles) return
-    void getClientPlatform().files.showInFolder(path).catch(() => toast.error(t('toast.failedToReveal', { fileManager: getFileManagerName() })))
+    void revealCurrentFile(path).catch(() => toast.error(t('toast.failedToReveal', { fileManager: getFileManagerName() })))
   }, [nativeFiles, t])
 
   // Root nodes are synthetic rows over the two real roots.
@@ -143,7 +139,6 @@ export function BrowseTree({
           expandedPaths={workingExpansion.expandedPaths}
           onToggleExpand={workingExpansion.toggleExpand}
           onFileClick={handleFileClick}
-          onFileDoubleClick={(file) => openExternal(file.path)}
           onRevealInFileManager={nativeFiles ? revealInFileManager : undefined}
         />
       )}
@@ -163,7 +158,6 @@ export function BrowseTree({
           expandedPaths={sessionExpansion.expandedPaths}
           onToggleExpand={sessionExpansion.toggleExpand}
           onFileClick={handleFileClick}
-          onFileDoubleClick={(file) => openExternal(file.path)}
           onRevealInFileManager={nativeFiles ? revealInFileManager : undefined}
           iconForPath={(path) => (pinnedPaths.has(normalizeTreePath(path))
             ? <Paperclip className={TREE_ICON_CLASS} />

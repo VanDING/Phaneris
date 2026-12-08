@@ -24,6 +24,7 @@ export interface ArtifactInspectArgs {
 export interface ArtifactSubmitArgs {
   artifactId: string;
   expectedRevision?: string;
+  matchingPdfPath?: string;
 }
 
 function success(result: ArtifactToolResult): ToolResult {
@@ -74,6 +75,6 @@ export function handleArtifactInspect(ctx: SessionToolContext, args: ArtifactIns
 
 export function handleArtifactSubmit(ctx: SessionToolContext, args: ArtifactSubmitArgs): Promise<ToolResult> {
   return invoke('artifact_submit', ctx.artifactSubmit
-    ? () => ctx.artifactSubmit!(args.artifactId, args.expectedRevision)
+    ? () => ctx.artifactSubmit!(args.artifactId, args.expectedRevision, args.matchingPdfPath)
     : undefined);
 }

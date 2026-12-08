@@ -178,7 +178,6 @@ export interface FileTreeNodeProps {
   expandedPaths: Set<string>
   onToggleExpand: (path: string) => void
   onFileClick: (file: SessionFile) => void
-  onFileDoubleClick: (file: SessionFile) => void
   onRevealInFileManager?: (path: string) => void
   /** Whether this item is inside an expanded folder (for stagger animation) */
   isNested?: boolean
@@ -204,7 +203,6 @@ export function FileTreeNode({
   expandedPaths,
   onToggleExpand,
   onFileClick,
-  onFileDoubleClick,
   onRevealInFileManager,
   isNested,
   isRoot,
@@ -220,18 +218,13 @@ export function FileTreeNode({
   const hasChildren = isDirectory && (isRoot === true || (file.children?.length ?? 0) > 0)
   const isSelected = !isDirectory && selectedPath === file.path
 
-  const handleClick = () => {
-    if (isRoot) {
-      onToggleExpand(file.path)
-    } else if (isDirectory && hasChildren) {
-      onToggleExpand(file.path)
+  const handleClick = (event: React.MouseEvent) => {
+    if (event.detail > 1) return
+    if (isDirectory) {
+      if (hasChildren) onToggleExpand(file.path)
     } else {
       onFileClick(file)
     }
-  }
-
-  const handleDoubleClick = () => {
-    onFileDoubleClick(file)
   }
 
   // Handle chevron click separately to toggle expand
@@ -246,11 +239,10 @@ export function FileTreeNode({
   const buttonElement = (
     <button
       onClick={handleClick}
-      onDoubleClick={handleDoubleClick}
       className={cn(
         // Base styles matching LeftSidebar exactly
         // min-w-0 and overflow-hidden required for truncation to work in grid context
-        "group relative flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-lg py-1.5 text-left text-body select-none outline-none",
+        "craft-control group relative flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-lg py-1.5 text-left text-body select-none outline-none",
         "focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
         "transition-[background-color,color,transform] hover:bg-sidebar-hover active:scale-[0.995]",
         isSelected && "bg-accent/10 text-foreground ring-1 ring-inset ring-accent/15",
@@ -380,7 +372,6 @@ export function FileTreeNode({
                         expandedPaths={expandedPaths}
                         onToggleExpand={onToggleExpand}
                         onFileClick={onFileClick}
-                        onFileDoubleClick={onFileDoubleClick}
                         onRevealInFileManager={onRevealInFileManager}
                         isNested={true}
                         iconForPath={iconForPath}

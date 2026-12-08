@@ -1,63 +1,29 @@
-/**
- * ESLint Rule: no-direct-file-open
- *
- * Prevents calling window.electronAPI.openFile() directly in renderer code.
- * All file-open calls should go through the link interceptor (via AppShellContext
- * or PlatformContext's onOpenFile) so the app can show in-app previews for
- * supported file types instead of always opening in the default external app.
- *
- * Allowed in:
- *   - App.tsx (link interceptor implementation)
- *   - useLinkInterceptor.ts (link interceptor fallback)
- *
- * Bad:
- *   window.electronAPI.openFile(path)
- *
- * Good:
- *   const { onOpenFile } = useAppShellContext()
- *   onOpenFile(path)
- */
+/** Keep read, download and native filesystem actions in the reader's host adapter. */
+const nativeMethods = new Set(['openFile', 'openFileCopy', 'showInFolder', 'openPath', 'showItemInFolder'])
+function propertyName(node) {
+  if (node.type !== 'MemberExpression') return undefined
+  if (node.computed) return node.property.type === 'Literal' ? node.property.value : undefined
+  return node.property.name
+}
 
 /** @type {import('eslint').Rule.RuleModule} */
 module.exports = {
   meta: {
     type: 'problem',
-    docs: {
-      description: 'Disallow direct window.electronAPI.openFile() calls. Use onOpenFile from context instead.',
-      category: 'Best Practices',
-      recommended: true,
-    },
-    messages: {
-      noDirectFileOpen:
-        'Use onOpenFile from AppShellContext or PlatformContext instead of calling window.electronAPI.openFile() directly. This ensures the link interceptor can show in-app previews for supported file types.',
-    },
+    docs: { description: 'Use the reader or its platform adapter for file actions.', recommended: true },
+    messages: { noDirectFileOpen: 'Use the file reader for reading and the file-actions adapter for system operations.' },
     schema: [],
   },
-
   create(context) {
-    // Allow direct calls in the interceptor implementation files
-    const filename = context.filename || context.getFilename()
-    const basename = filename.split(/[\\/]/).pop() || ''
-    if (basename === 'App.tsx' || basename === 'useLinkInterceptor.ts') {
-      return {}
-    }
-
+    const file = context.filename.replaceAll('\\', '/')
+    if (!file.includes('/renderer/') || file.endsWith('/renderer/platform/file-actions.ts') ||
+      file.endsWith('/renderer/platform/client.ts')) return {}
     return {
-      // Match: window.electronAPI.openFile(...)
-      CallExpression(node) {
-        const callee = node.callee
-        if (
-          callee.type === 'MemberExpression' &&
-          callee.property.type === 'Identifier' &&
-          callee.property.name === 'openFile' &&
-          callee.object.type === 'MemberExpression' &&
-          callee.object.property.type === 'Identifier' &&
-          callee.object.property.name === 'electronAPI'
-        ) {
-          context.report({
-            node,
-            messageId: 'noDirectFileOpen',
-          })
+      MemberExpression(node) {
+        if (!nativeMethods.has(propertyName(node))) return
+        if (['electronAPI', 'files', 'shell', 'platform'].includes(propertyName(node.object)) ||
+          (node.object.type === 'Identifier' && ['electronAPI', 'shell', 'platform'].includes(node.object.name))) {
+          context.report({ node, messageId: 'noDirectFileOpen' })
         }
       },
     }

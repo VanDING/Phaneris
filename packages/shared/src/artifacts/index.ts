@@ -46,6 +46,7 @@ export {
   listArtifacts,
   releaseArtifactLease,
   registerCurrentArtifact,
+  findArtifactRevisionByPath,
   putArtifactTextPreview,
   reviseArtifact,
   saveArtifactCopy,

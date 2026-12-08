@@ -13,7 +13,6 @@ export interface PanelOutput {
   at: number
   status: 'pending' | 'accepted' | 'delivered'
 }
-export interface PanelPreview { artifact: ResolvedArtifact; entry: PanelOutput }
 
 export function sourceKey(source: OutputSource): string {
   if (source.kind === 'task') return 'task:' + source.taskId

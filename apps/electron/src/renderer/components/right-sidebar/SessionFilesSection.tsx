@@ -19,6 +19,8 @@ import * as storage from '@/lib/local-storage'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { getFileManagerName } from '@/lib/platform'
 import { getClientPlatform } from '@/platform/client'
+import { revealCurrentFile } from '@/platform/file-actions'
+import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
 import { toast } from '@phaneris/ui/ui/toast'
 import { cn } from '@/lib/utils'
 import {
@@ -42,7 +44,8 @@ export function SessionFilesSection({
   filterQuery = '',
 }: SessionFilesSectionProps) {
   const { t } = useTranslation()
-  const nativeFiles = getClientPlatform().hasCapability('native-file')
+  const transport = useTransportConnectionState()
+  const nativeFiles = getClientPlatform().hasCapability('native-file') && transport?.mode !== 'remote'
   const [files, setFiles] = useState<SessionFile[]>([])
   const expansionStorageKey = `${sessionId ?? 'none'}:${fileScope}:${rootPath ?? 'default'}`
 
@@ -163,33 +166,19 @@ export function SessionFilesSection({
     }
   }, [sessionId, fileScope, rootPath, loadFiles])
 
-  // Use the link interceptor (via context) so file clicks show in-app previews
-  // instead of always opening in the file manager / default app.
   const { onOpenFile } = useAppShellContext()
   const fileManagerName = getFileManagerName()
 
   // Reveal a file/folder in the system file manager
   const handleRevealInFileManager = useCallback((path: string) => {
     if (!nativeFiles) return
-    void getClientPlatform().files.showInFolder(path).catch(() => toast.error(t('toast.failedToReveal', { fileManager: fileManagerName })))
+    void revealCurrentFile(path).catch(() => toast.error(t('toast.failedToReveal', { fileManager: fileManagerName })))
   }, [nativeFiles, t, fileManagerName])
 
-  // Handle file click — preview in-app if possible, open directory in file manager
   const handleFileClick = useCallback((file: SessionFile) => {
-    if (file.type === 'directory') {
-      if (nativeFiles) void getClientPlatform().files.openFile(file.path).catch(() => toast.error(t('toast.failedToOpenFile')))
-    } else {
-      setSelectedPath(file.path)
-      onOpenFile(file.path, sessionId)
-    }
-  }, [onOpenFile, sessionId, nativeFiles, t])
-
-  // Handle double-click — open in the system default app (distinct from the
-  // in-app preview on single click; directories go to the file manager).
-  const handleFileDoubleClick = useCallback((file: SessionFile) => {
-    if (!nativeFiles) { if (file.type !== 'directory') onOpenFile(file.path, sessionId); return }
-    void getClientPlatform().files.openFile(file.path).catch(() => toast.error(t('toast.failedToOpenFile')))
-  }, [nativeFiles, onOpenFile, sessionId, t])
+    setSelectedPath(file.path)
+    onOpenFile(file.path, sessionId)
+  }, [onOpenFile, sessionId])
 
   // Toggle folder expanded state
   const handleToggleExpand = useCallback((path: string) => {
@@ -265,7 +254,6 @@ export function SessionFilesSection({
                 expandedPaths={expandedPaths}
                 onToggleExpand={handleToggleExpand}
                 onFileClick={handleFileClick}
-                onFileDoubleClick={handleFileDoubleClick}
                 onRevealInFileManager={nativeFiles ? handleRevealInFileManager : undefined}
               />
             ))}

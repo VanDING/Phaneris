@@ -29,7 +29,7 @@ await verificationWorkflow('markdown-file-links', async run => {
       ['file-url', '[open](file:///E:/%E9%A1%B9%E7%9B%AE/%E6%8A%A5%E5%91%8A%20final.pdf)', 'E:/项目/报告 final.pdf'],
       ['literal-percent', '[open](file:///E:/report%2520literal.txt)', 'E:/report%20literal.txt'],
       ['relative-unicode', '[open](./%E8%BE%93%E5%87%BA/%E6%8A%A5%E5%91%8A.md)', './输出/报告.md'],
-      ['source-location', '[open](E:/Phaneris/src/main.ts:120:7)', 'E:/Phaneris/src/main.ts'],
+      ['source-location', '[open](E:/Phaneris/src/main.ts:120:7)', 'E:/Phaneris/src/main.ts#L120C7'],
       ['unix-root', '[open](/tmp/report.md)', '/tmp/report.md'],
       ['raw-html-file', '<a href="file:///E:/report.txt">open</a>', 'E:/report.txt'],
     ] as const

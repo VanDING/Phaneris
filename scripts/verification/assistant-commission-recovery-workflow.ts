@@ -285,7 +285,7 @@ await verificationWorkflow('assistant-commission-recovery', async run => {
     assert(received?.content.includes('Write delivery-proof-file with seven folders.'))
     assert.equal(transcript.find(message => message.content === '八条边。')?.assistantTaskDispatches, undefined)
     ids.push('confirmed-worker-handoff-follows-its-own-final-response-with-an-attributed-worker-input')
-    const deliveries=transcript.filter(m => m.id.startsWith('commission-delivery:') && m.content.includes('inventory.md'))
+    const deliveries=transcript.filter(m => m.id.startsWith('commission-delivery:') && m.commission?.outputs?.some(output => output.title.includes('inventory.md')))
     ids.push('foreground-answers-in-its-own-run-while-private-review-is-held-and-original-review-resumes')
     ids.push('new-topic-can-use-public-history-without-inheriting-the-prior-task-or-review')
     ids.push('private-result-provider-receives-only-inspect-and-review')
@@ -407,7 +407,10 @@ await verificationWorkflow('assistant-commission-recovery', async run => {
     assert(safe?.deliverablesOnly && safe.files.length===0 && safe.artifacts.length===0)
     assert.equal(await recoveredWorkerFiles([dispatch],worker.messages),undefined)
     ids.push('settled-local-edit-error-can-only-report-and-unsettled-edit-cannot-replay')
-    const pinnedPath=/\]\(<([^>]+)>\)/.exec(delivery.content)?.[1]
+    const pinned = delivery.commission?.outputs?.[0]
+    assert(pinned)
+    const { getArtifact } = await import('../../packages/shared/src/artifacts')
+    const pinnedPath = getArtifact({ workspaceRootPath: host.root }, pinned.artifactId, pinned.revision, pinned.sessionId).activePath
     assert(pinnedPath && readFileSync(pinnedPath,'utf8').includes('Seven folders.'))
     const originalEvent=inventory.assignments[0]!.delegationId+':result_ready:'+inventory.verification!.result!.source.messageId
     const retiredEvent=inventory.assignments[0]!.delegationId+':result_ready:earlier-file'

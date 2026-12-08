@@ -334,7 +334,6 @@ export const CHANNEL_MAP = {
   // Artifacts (revisioned agent/user deliverables)
   listArtifacts: invoke(RPC_CHANNELS.artifacts.LIST),
   getArtifact: invoke(RPC_CHANNELS.artifacts.GET),
-  registerCurrentArtifact: invoke(RPC_CHANNELS.artifacts.REGISTER_CURRENT),
   createArtifact: invoke(RPC_CHANNELS.artifacts.CREATE),
   applyArtifact: invoke(RPC_CHANNELS.artifacts.APPLY),
   inspectArtifact: invoke(RPC_CHANNELS.artifacts.INSPECT),

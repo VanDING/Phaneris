@@ -1,3 +1,4 @@
+import { FileReadingScope } from '@/components/content-panels/FileReadingScope'
 import { getMessageStructureSource } from '@phaneris/core/utils'
 import { useSessionCacheReader } from '@/hooks/useSessionCacheReader'
 import { useInputPreferences } from '@/hooks/useInputPreferences'
@@ -20,7 +21,6 @@ import { MOTION_DURATION, MOTION_EASE } from '@phaneris/ui/motion'
 import { useScrollBehavior } from '@phaneris/ui/scroll-intent'
 import { toast } from '@phaneris/ui/ui/toast'
 import { useAtom, useSetAtom, useStore } from "jotai"
-import { workbenchStateAtom } from '@/atoms/workbench'
 
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Button } from "@/components/ui/button"
@@ -92,8 +92,8 @@ import {
 } from './transcript-highlights'
 import { MemoizedMessageBubble } from './ChatMessageBubble'
 import { nextMatchIndex, previousMatchIndex } from './search-navigation'
-import { openMarkdownPopoutAtom, type MarkdownPopout } from "@/atoms/preview"
-import { chatFocusRequestAtom, filesPanelFocusRequestAtom } from "@/atoms/content-panel-ui"
+import { openReaderAtom, type ReadingSnapshot } from "@/atoms/file-reader"
+import { chatFocusRequestAtom } from "@/atoms/content-panel-ui"
 import { residentNavigationAtom } from "@/components/resident-assistant/resident-navigation"
 import { usePanelTriggerOpener } from "@/lib/panel-triggers"
 import { useArtifacts } from "@/hooks/useArtifacts"
@@ -778,45 +778,30 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // ============================================================================
 
   const openTriggeredPanel = usePanelTriggerOpener()
-  const openMarkdownPopout = useSetAtom(openMarkdownPopoutAtom)
-  const setFilesPanelFocusRequest = useSetAtom(filesPanelFocusRequestAtom)
+  const openReader = useSetAtom(openReaderAtom)
   const artifactStore = useArtifacts(workspaceId ?? session?.workspaceId ?? null, session?.id)
 
-  const restoreArtifactFocus = React.useRef<(() => void) | undefined>(undefined)
-  useEffect(() => () => restoreArtifactFocus.current?.(), [])
-  const openArtifact = useCallback((event: ArtifactEventSnapshot, trigger: HTMLButtonElement) => {
-    restoreArtifactFocus.current?.()
-    const route = routes.view.artifact(event.artifactId, event.revision ?? undefined, event.sessionId)
-    let opened = false
-    restoreArtifactFocus.current = store.sub(workbenchStateAtom, () => {
-      const state = store.get(workbenchStateAtom)
-      if (state.open && state.items.some(item => item.route === route)) {
-        opened = true
-      } else if (opened) {
-        restoreArtifactFocus.current?.()
-        requestAnimationFrame(() => { if (trigger.isConnected) trigger.focus({ preventScroll: true }) })
-      }
+  const readerWorkspaceId = workspaceId ?? session?.workspaceId
+  const openArtifact = useCallback((event: Pick<ArtifactEventSnapshot, 'artifactId' | 'revision' | 'sessionId'>) => {
+    if (readerWorkspaceId) openReader(readerWorkspaceId, {
+      type: 'artifact', artifactId: event.artifactId, revision: event.revision ?? undefined, sessionId: event.sessionId,
     })
-    navigate(route)
-  }, [navigate, store])
+  }, [openReader, readerWorkspaceId])
 
-  // Show a chat pop-out as a read-only document in the shared preview overlay.
-  // Files panels stay single-purpose; pop-outs no longer open a second browser.
-  const openPreviewEntry = useCallback((entry: Omit<MarkdownPopout, 'sessionId'>) => {
-    if (!session) return
-    openMarkdownPopout({ ...entry, sessionId: session.id })
-  }, [session, openMarkdownPopout])
+  const openPreviewEntry = useCallback((entry: Omit<ReadingSnapshot, 'sessionId'>) => {
+    if (readerWorkspaceId && session) openReader(readerWorkspaceId, { ...entry, sessionId: session.id, type: 'snapshot' })
+  }, [session, openReader, readerWorkspaceId])
 
   // Pop-out handler - a message shown read-only (read-only markdown preview)
   const handlePopOut = useCallback((message: Message) => {
     openPreviewEntry({ content: message.content, title: t('contentPanel.preview.message'), id: `msg:${message.id}` })
   }, [openPreviewEntry, t])
 
-  // Open Files > Changed, optionally scrolling to a specific change.
-  const openDiffPanel = useCallback((focusedChangeId?: string) => {
-    if (session?.id) setFilesPanelFocusRequest({ sessionId: session.id, view: 'changed', changeId: focusedChangeId, nonce: Date.now() })
-    openTriggeredPanel('files')
-  }, [openTriggeredPanel, session?.id, setFilesPanelFocusRequest])
+  const openDiff = useCallback((changes: ReturnType<typeof collectFileChangesFromActivities>, focusedChangeId?: string) => {
+    if (readerWorkspaceId && session && changes.length) openReader(readerWorkspaceId, {
+      type: 'diff', changes, focusedChangeId, sessionId: session.id,
+    })
+  }, [readerWorkspaceId, openReader, session])
 
 
   // Latest message metadata (for commit-time auto-scroll)
@@ -1420,6 +1405,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   }, [onSourcesChange, t])
 
   return (
+    <FileReadingScope sessionId={session?.id}>
     <div ref={zoneRef} className="flex h-full flex-col min-w-0" data-focus-zone="chat">
       {session ? (
         <div className="flex flex-1 flex-col min-h-0 min-w-0 relative">
@@ -1602,8 +1588,13 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                       )
                     }
 
-                    // System turns (error, status, info, warning) - render with MemoizedMessageBubble
+                    // System turns share the conversation's file actions.
                     if (turn.type === 'system') {
+                      const commission = turn.message.commission
+                      if (commission?.kind === 'waiting' && session?.messages.some(message =>
+                        message.commission?.kind === 'delivery' && message.commission.inputId === commission.inputId)) return null
+                      const waiting = commission?.kind === 'delivery' ? session?.messages.filter(message =>
+                        message.commission?.kind === 'waiting' && message.commission.inputId === commission.inputId) : undefined
                       return (
                         <div
                           key={turnKey}
@@ -1620,6 +1611,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                         >
                           <MemoizedMessageBubble
                             message={turn.message}
+                            onOpenArtifact={openArtifact}
+                            commissionHistory={waiting}
                             onOpenFile={onOpenFile}
                             onOpenUrl={onOpenUrl}
                             sessionId={session?.id}
@@ -1845,7 +1838,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             const changes = collectFileChangesFromActivities(turn.activities)
                             const focusedChangeId = getFirstFileChangeIdForActivity(activity.id, changes)
                             if (changes.length > 0) {
-                              openDiffPanel(focusedChangeId)
+                              openDiff(changes, focusedChangeId)
                             }
                           } else {
                             // All other tools → preview panel markdown entry (formatted activity)
@@ -1862,7 +1855,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                         onOpenMultiFileDiff={() => {
                           const changes = collectFileChangesFromActivities(turn.activities)
                           if (changes.length > 0) {
-                            openDiffPanel()
+                            openDiff(changes)
                           }
                         }}
                       />
@@ -1973,6 +1966,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       ) : null}
 
     </div>
+    </FileReadingScope>
   )
 })
 

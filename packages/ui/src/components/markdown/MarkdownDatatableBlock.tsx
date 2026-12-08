@@ -283,7 +283,7 @@ export interface MarkdownDatatableBlockProps {
 
 export function MarkdownDatatableBlock({ code, className }: MarkdownDatatableBlockProps) {
   const { t } = useTranslation()
-  const { onReadFile } = usePlatform()
+  const { onReadFile, onOpenFile } = usePlatform()
 
   // Parse the inline JSON spec (may have src field for file-backed data)
   const spec = React.useMemo<DatatableSpec | null>(() => {
@@ -659,7 +659,7 @@ export function MarkdownDatatableBlock({ code, className }: MarkdownDatatableBlo
 
         {/* Expand button */}
         <button
-          onClick={() => setIsFullscreen(true)}
+          onClick={() => { const path = spec?.src; if (path && onOpenFile) onOpenFile(path); else setIsFullscreen(true) }}
           className={cn(
             "craft-icon-button craft-row-actions inline-flex items-center justify-center motion-interactive absolute top-[7px] right-2 p-1 rounded-shape-md transition-[color,background-color,box-shadow,opacity,transform] z-component-chrome select-none",
             "bg-background shadow-minimal",

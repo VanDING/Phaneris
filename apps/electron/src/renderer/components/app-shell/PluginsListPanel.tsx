@@ -1,3 +1,4 @@
+import { revealCurrentFile } from '@/platform/file-actions'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Shapes } from 'lucide-react'
@@ -107,7 +108,7 @@ export function PluginsListPanel({
   const revealPlugin = React.useCallback(async (pluginPath: string) => {
     if (!canRevealLocally) return
     try {
-      await window.electronAPI.showInFolder(pluginPath)
+      await revealCurrentFile(pluginPath)
     } catch (error) {
       toast.error(t('toast.failedToReveal', { fileManager: getFileManagerName() }), {
         description: errorMessage(error),

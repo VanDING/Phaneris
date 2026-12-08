@@ -23,6 +23,8 @@ import { ErrorMessage } from './ChatErrorMessage'
 
 interface MessageBubbleProps {
   message: Message
+  onOpenArtifact?: (output: NonNullable<NonNullable<Message['commission']>['outputs']>[number]) => void
+  commissionHistory?: readonly Message[]
   onOpenFile: (path: string) => void
   onOpenUrl: (url: string) => void
   sessionId?: string
@@ -78,6 +80,8 @@ function WorkspaceDelegatedInputCard({ message, onFileClick }: Pick<MessageBubbl
 export function MessageBubble({
   message,
   onOpenFile,
+  onOpenArtifact,
+  commissionHistory,
   onOpenUrl,
   sessionId,
   renderMode = 'minimal',
@@ -181,6 +185,26 @@ export function MessageBubble({
 
   // === INFO MESSAGE: Icon and color based on level ===
   if (message.role === 'info') {
+    if (message.commission?.kind === 'delivery') {
+      const outputs = message.commission.outputs ?? []
+      return <section data-testid="commission-delivery" className="space-y-3 rounded-shape-lg border border-border px-4 py-3">
+        <div className="font-medium text-body">{t('fileReader.deliveryComplete')}</div>
+        {message.content && <Markdown mode={renderMode} onUrlClick={onOpenUrl} onFileClick={onOpenFile}>{message.content}</Markdown>}
+        {outputs.length > 0 && <ul className="divide-y divide-border rounded-shape-md border border-border">
+          {outputs.map(output => <li key={output.artifactId + ':' + output.revision}>
+            <button type="button" disabled={!onOpenArtifact} onClick={() => onOpenArtifact?.(output)}
+              className="craft-control flex w-full items-center justify-between gap-3 rounded-shape-sm px-3 py-2 text-start hover:bg-muted">
+              <span className="min-w-0 break-words">{output.title}</span>
+              <span className="shrink-0 text-meta text-muted-foreground">{output.revision.slice(0, 8)}</span>
+            </button>
+          </li>)}
+        </ul>}
+        {!!commissionHistory?.length && <details className="text-meta text-muted-foreground">
+          <summary className="cursor-pointer">{t('fileReader.taskHistory')}</summary>
+          <ul className="space-y-1 px-2 py-2">{commissionHistory.map(item => <li key={item.id}>{item.content}</li>)}</ul>
+        </details>}
+      </section>
+    }
     if (message.id.startsWith('commission-delivery:')) {
       return <div data-testid="commission-delivery" className="text-reading">
         <Markdown mode={renderMode} onUrlClick={onOpenUrl} onFileClick={onOpenFile} id={message.id}>{message.content}</Markdown>
@@ -257,6 +281,8 @@ export const MemoizedMessageBubble = React.memo(MessageBubble, (prev, next) => {
     prev.message.inputSource === next.message.inputSource &&
     prev.message.delegationInput === next.message.delegationInput &&
     prev.message.timestamp === next.message.timestamp &&
+    prev.message.commission === next.message.commission &&
+    prev.commissionHistory === next.commissionHistory &&
     prev.message.inputReception === next.message.inputReception &&
     prev.message.isQueued === next.message.isQueued &&
     prev.foldUserMessage === next.foldUserMessage &&

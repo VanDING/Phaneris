@@ -103,6 +103,7 @@ export function createWebApi(options: WebApiOptions): {
       }
       return Promise.resolve()
     },
+    openFileCopy: () => unavailableClientCapability('native-file'),
     openFile: () => unavailableClientCapability('native-file'),
     showInFolder: () => unavailableClientCapability('native-file'),
 

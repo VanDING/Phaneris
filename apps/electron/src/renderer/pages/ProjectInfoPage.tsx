@@ -5,6 +5,7 @@
  * v1 scope only — no memory tab, no provider selection, no plugin marketplace.
  */
 
+import { revealCurrentFile } from '@/platform/file-actions'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState, useCallback, useMemo } from 'react'
@@ -310,7 +311,8 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                   {assets.map((a) => (
                     <li key={a.filename} className="px-4 py-2 flex items-center gap-3">
                       <div className="flex-1 min-w-0">
-                        <div className="text-body truncate">{a.filename}</div>
+                        <button type="button" className="craft-control block max-w-full truncate text-start text-body hover:underline"
+                          onClick={() => onOpenFile(a.absolutePath)}>{a.filename}</button>
                         <div className="text-meta text-text-secondary">
                           {(a.sizeBytes / 1024).toFixed(1)} KB · {a.mimeType}
                         </div>
@@ -414,8 +416,8 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
                     <TooltipTrigger asChild>
                       <button
                         type="button"
-                        onClick={() => onOpenFile(project.folderPath)}
-                        className="shrink-0 inline-flex h-6 w-6 items-center justify-center rounded text-text-secondary hover:text-foreground hover:bg-foreground/5 transition-colors"
+                        onClick={() => void revealCurrentFile(project.folderPath).catch(error => toast.error(String(error)))}
+                        className="craft-control shrink-0 inline-flex h-6 w-6 items-center justify-center rounded text-text-secondary hover:text-foreground hover:bg-foreground/5 transition-colors"
                         aria-label={t('projectInfo.openLocation')}
                       >
                         <FolderOpen className="h-3.5 w-3.5" />

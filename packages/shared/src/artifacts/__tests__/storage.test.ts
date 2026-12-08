@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -14,6 +14,7 @@ import {
   putArtifactTextPreview,
   releaseArtifactLease,
   registerCurrentArtifact,
+  findArtifactRevisionByPath,
   submitArtifact,
 } from '../storage.ts';
 import { parseArtifactEvent, serializeArtifactEvent } from '../events.ts';
@@ -222,7 +223,44 @@ describe('artifact revision storage', () => {
     }
   });
 
-  it('adapts an ordinary file preview to one durable current Artifact', () => {
+  it('publishes a valid matching PDF only with the exact source revision', () => {
+    const target = join(workspaceRoot, 'meeting.md')
+    const pdf = join(workspaceRoot, 'meeting.pdf')
+    writeFileSync(pdf, '%PDF-1.7\n%%EOF')
+    const draft = createArtifactDraft(scope, {
+      sessionId: 'session-1', kind: 'text', sourcePath: target, initialText: '# Minutes',
+    })
+    const id = draft.artifact.id
+    const revision = draft.artifact.draftRevision!
+    expect(() => submitArtifact(scope, id, { matchingPdfPath: pdf })).toThrow('explicit revision')
+    expect(() => submitArtifact(scope, id, { matchingPdfPath: pdf, expectedRevision: 'stale' })).toThrow('revision conflict')
+    expect(getArtifact(scope, id).artifact.status).toBe('draft')
+    const ready = submitArtifact(scope, id, { matchingPdfPath: pdf, expectedRevision: revision })
+    const preview = ready.artifact.previews.find(item => item.kind === 'pdf' && item.revision === revision)
+    expect(preview?.path).toBeDefined()
+    writeFileSync(pdf, '%PDF-1.4\nOther version')
+    expect(readFileSync(preview!.path!, 'utf8')).toBe('%PDF-1.7\n%%EOF')
+    expect(existsSync(target)).toBe(false)
+  })
+
+  it('recovers a historic revision by the owning snapshot path without creating an Artifact', () => {
+    const sourcePath = join(workspaceRoot, 'history.md')
+    writeFileSync(sourcePath, '# History')
+    const original = registerCurrentArtifact(scope, { sessionId: 'session-a', sourcePath })
+    const snapshot = original.activePath!
+    const shadow = registerCurrentArtifact(scope, {
+      sessionId: 'other-session', sourcePath: snapshot,
+    })
+    expect(shadow.artifact.id).not.toBe(original.artifact.id)
+    expect(findArtifactRevisionByPath(workspaceRoot, snapshot)).toEqual({
+      artifactId: original.artifact.id, revision: original.artifact.currentRevision!, sessionId: 'session-a',
+    })
+    expect(findArtifactRevisionByPath(workspaceRoot, sourcePath)).toBeUndefined()
+    expect(listArtifacts(scope, { sessionId: 'other-session' })).toEqual([])
+    expect(getArtifact(scope, shadow.artifact.id).artifact.id).toBe(shadow.artifact.id)
+  })
+
+  it('records a deliberately registered current deliverable', () => {
     const target = join(contentRoot, 'notes.md');
     writeFileSync(target, '# First');
     const first = registerCurrentArtifact(scope, {

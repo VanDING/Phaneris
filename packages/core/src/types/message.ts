@@ -388,6 +388,12 @@ export interface Message {
     errorMessage?: string;
   };
   // Info level for info messages (determines icon/color)
+  /** Immutable outputs declared by a completed commissioned task. */
+  commission?: {
+    inputId: string
+    kind: 'waiting' | 'delivery'
+    outputs?: { artifactId: string; revision: string; sessionId: string; title: string; mimeType?: string }[]
+  };
   infoLevel?: 'info' | 'warning' | 'error' | 'success';
   // Error-specific fields (for typed errors with diagnostics)
   errorCode?: string;
@@ -433,6 +439,7 @@ export interface Message {
  * Excludes transient runtime-only fields (isStreaming, isPending)
  */
 export interface StoredMessage {
+  commission?: Message['commission'];
   id: string;
   type: MessageRole;
   content: string;

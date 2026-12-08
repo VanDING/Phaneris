@@ -1,3 +1,5 @@
+import { useAtomValue } from 'jotai'
+import { fileReaderAtom } from '@/atoms/file-reader'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { createInstance } from 'i18next'
@@ -8,7 +10,7 @@ import type { TaskDeliverable } from '@phaneris/session-tools-core/task-result-c
 import type { ResolvedArtifact } from '@phaneris/shared/artifacts'
 import en from '../../../packages/shared/src/i18n/locales/en.json'
 import { FocusBoard } from '@/components/resident-assistant/FocusBoard'
-import type { OutputSource, PanelPreview } from '@/components/resident-assistant/task-panel-outputs'
+import type { OutputSource } from '@/components/resident-assistant/task-panel-outputs'
 import '@/index.css'
 
 type Surface = 'peek' | 'dock'
@@ -22,7 +24,7 @@ declare global {
     focusBoardEmpty(empty: boolean): void
     focusBoardMode(dark: boolean): void
     focusBoardChannel(ws: string, name: string, status: Runtime): void
-    focusBoardLastPreview?: { revision: string; source: OutputSource }
+    focusBoardLastPreview?: { revision: string; artifactId: string }
     focusBoardLastSource?: OutputSource
     focusBoardPair?: { session: string; platform: string }
   }
@@ -83,7 +85,13 @@ let generation = 0
 const root = createRoot(document.getElementById('root')!)
 function Demo() {
   const [selected, setSelected] = React.useState<{ taskId?: string; tab?: Tab }>({})
-  const preview = ({ entry, artifact }: PanelPreview) => { window.focusBoardLastPreview = { revision: artifact.viewedRevision!, source: entry.source } }
+  const reader = useAtomValue(fileReaderAtom)
+  React.useEffect(() => {
+    const target = reader?.pages.at(-1)?.target
+    if (target?.type === 'artifact' && target.revision) {
+      window.focusBoardLastPreview = { revision: target.revision, artifactId: target.artifactId }
+    }
+  }, [reader])
   const open = (taskId?: string) => { surface = 'dock'; setSelected({ taskId, tab: 'tasks' }); render() }
   return <div className={dark ? 'dark h-screen bg-background' : 'h-screen bg-background'} data-surface={surface}
     style={{ display: 'flex', justifyContent: surface === 'dock' ? 'flex-end' : 'center',
@@ -91,9 +99,9 @@ function Demo() {
     <div style={{ width: surface === 'dock' ? 'min(384px, 100%)' : 'min(420px, 100%)', display: 'flex',
       borderRadius: 'var(--shape-xl)', overflow: 'hidden', boxShadow: '0 0 0 1px var(--border)' }}>
       {surface === 'peek'
-        ? <FocusBoard workspaceId="fixture" sessionId={sessionId} surface="peek" onOpenTask={open} onPreview={preview} />
-        : <FocusBoard workspaceId="fixture" sessionId={sessionId} surface="dock" onPreview={preview}
-          selection={{ ...selected, onChange: (taskId, tab) => setSelected({ taskId, tab }) }} onOpenSession={source => { window.focusBoardLastSource = source }} />}
+        ? <FocusBoard workspaceId="fixture" sessionId={sessionId} surface="peek" onOpenTask={open} />
+        : <FocusBoard workspaceId="fixture" sessionId={sessionId} surface="dock"
+          selection={{ ...selected, onChange: (taskId, tab) => setSelected({ taskId, tab }) }} onOpenSource={source => { window.focusBoardLastSource = source }} />}
     </div>
   </div>
 }

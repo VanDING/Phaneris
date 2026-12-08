@@ -78,6 +78,8 @@ export interface SurfaceRestoreState {
   foregroundSessionIds?: string[]
   workbenchRoutes: ViewRoute[]
   activeWorkbenchRoute: ViewRoute | null
+  /** Former Artifact tab decoded as a request for the window reader. */
+  readerRoute?: ViewRoute
   workbenchOpen: boolean
   workbenchExpanded?: boolean
   sessionDock?: { open: boolean; activeRoute: ViewRoute | null }
@@ -115,7 +117,7 @@ export function classifySurfaceRoute(route: ViewRoute): SurfaceRouteClassificati
     case 'pages':
       return { role: 'primary', kind: 'management' }
     case 'other':
-      return { role: 'workbench', kind: navState.panel }
+      return navState.panel === 'artifact' ? null : { role: 'workbench', kind: navState.panel }
   }
 }
 
@@ -171,11 +173,6 @@ function canonicalWorkbenchRoute(route: ViewRoute): ViewRoute {
   return route
 }
 
-/** Singleton utility panels dedupe by kind; each Artifact keeps its own route/tab. */
-function workbenchIdentity(route: ViewRoute, kind: BoundPanelType): string {
-  return kind === 'artifact' ? route : kind
-}
-
 /**
  * Convert a legacy peer-panel list into the v2 surface contract.
  *
@@ -204,7 +201,7 @@ export function deriveSurfaceRestoreState(
     const canonicalRoute = canonicalWorkbenchRoute(route)
     const classification = classifySurfaceRoute(canonicalRoute)
     if (classification?.role !== 'workbench') continue
-    const identity = workbenchIdentity(canonicalRoute, classification.kind)
+    const identity = classification.kind
     if (seenItems.has(identity)) continue
     seenItems.add(identity)
     workbenchRoutes.push(canonicalRoute)
@@ -227,6 +224,7 @@ export function deriveSurfaceRestoreState(
     primaryRoute,
     workbenchRoutes,
     activeWorkbenchRoute: focusedWorkbenchRoute ?? workbenchRoutes.at(-1) ?? null,
+    readerRoute: focusedRoute?.startsWith('artifact/') ? focusedRoute : routes.find(route => route.startsWith('artifact/')),
     workbenchOpen: workbenchRoutes.length > 0,
     ...(filesView ? { filesView } : {}),
   }
@@ -511,8 +509,8 @@ export const openWorkbenchItemAtom = atom(
     }
 
     const current = get(workbenchStateAtom)
-    const identity = workbenchIdentity(candidate.route, candidate.kind)
-    const existing = current.items.find((item) => workbenchIdentity(item.route, item.kind) === identity)
+    const identity = candidate.kind
+    const existing = current.items.find((item) => item.kind === identity)
     const item = existing ?? candidate
     set(workbenchStateAtom, {
       ...current,
@@ -649,10 +647,10 @@ export const hydrateSurfaceStateAtom = atom(
       const canonicalRoute = canonicalWorkbenchRoute(route)
       const classification = classifySurfaceRoute(canonicalRoute)
       if (classification?.role !== 'workbench') continue
-      const identity = workbenchIdentity(canonicalRoute, classification.kind)
+      const identity = classification.kind
       if (seenItems.has(identity)) continue
       seenItems.add(identity)
-      const existing = current.items.find((item) => workbenchIdentity(item.route, item.kind) === identity)
+      const existing = current.items.find((item) => item.kind === identity)
       const item = createWorkbenchItem(canonicalRoute, existing?.id)
       const aliases = restore.workbenchRoutes.filter((candidate) => canonicalWorkbenchRoute(candidate) === canonicalRoute)
       const preferredAlias = restore.activeWorkbenchRoute
@@ -687,8 +685,8 @@ export const hydrateSurfaceStateAtom = atom(
       ? classifySurfaceRoute(canonicalActiveRoute)
       : null
     const activeItem = activeClassification?.role === 'workbench' && canonicalActiveRoute
-      ? items.find((item) => workbenchIdentity(item.route, item.kind)
-        === workbenchIdentity(canonicalActiveRoute, activeClassification.kind))
+      ? items.find((item) => item.kind
+        === activeClassification.kind)
       : null
     const activeItemId = activeItem?.id ?? items.at(-1)?.id ?? null
     // Historical management + dock combinations restore as a single page.

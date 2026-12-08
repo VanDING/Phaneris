@@ -336,13 +336,6 @@ export {
   type ActivityCardsOverlayProps,
 } from './components/overlay'
 
-// File classification (for link interceptor)
-export {
-  classifyFile,
-  type FilePreviewType,
-  type FileClassification,
-} from './lib/file-classification'
-
 // Utilities
 export { cn } from './lib/utils'
 export { useInitialFocus } from './lib/use-initial-focus'
@@ -423,3 +416,5 @@ export {
 } from './components/icons'
 
 
+
+export { FileReadingSurface } from './components/overlay/FileReadingSurface'

@@ -541,6 +541,7 @@ export interface ElectronAPI {
 
   // Shell operations
   openUrl(url: string): Promise<void>
+  openFileCopy(name: string, bytes: Uint8Array): Promise<void>
   openFile(path: string): Promise<void>
   showInFolder(path: string): Promise<void>
 
@@ -736,7 +737,6 @@ export interface ElectronAPI {
   // Artifacts (workspace-scoped revisioned deliverables)
   listArtifacts(workspaceId: string, filter?: import('@phaneris/shared/artifacts').ArtifactListFilter): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact[]>
   getArtifact(workspaceId: string, artifactId: string, revision?: string, sessionId?: string): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact>
-  registerCurrentArtifact(workspaceId: string, input: import('@phaneris/shared/artifacts').RegisterCurrentArtifactInput): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact>
   createArtifact(workspaceId: string, input: import('@phaneris/shared/artifacts').CreateArtifactDraftInput): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact>
   applyArtifact(workspaceId: string, artifactId: string, input: import('@phaneris/shared/artifacts').ApplyArtifactDraftInput): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact>
   inspectArtifact(workspaceId: string, artifactId: string, leaseId?: string): Promise<import('@phaneris/shared/artifacts').ResolvedArtifact>
@@ -1235,7 +1235,7 @@ export interface ProjectsNavigationState {
  * session and carry no session id in their route — the route is a single
  * segment constant. Legacy Context/Preview/Review entries resolve to Run/Files.
  */
-export type BoundPanelType = 'files' | 'trajectory' | 'terminal' | 'artifact'
+export type BoundPanelType = 'files' | 'trajectory' | 'terminal'
 
 /**
  * Content-workbench panel navigation state.
@@ -1246,7 +1246,7 @@ export type BoundPanelType = 'files' | 'trajectory' | 'terminal' | 'artifact'
  */
 export interface OtherNavigationState {
   navigator: 'other'
-  panel: BoundPanelType
+  panel: BoundPanelType | 'artifact'
   /** Required only for the artifact workbench route. */
   artifactId?: string
   artifactRevision?: string

@@ -47,6 +47,14 @@ describe('artifactEventsForTurn', () => {
     ])).toEqual([snapshot])
   })
 
+  it('recognizes the wrapped MCP result without treating a failed tool as a delivery', () => {
+    const ready = event({ kind: 'document', status: 'ready' })
+    const tool = activity('mcp__session__artifact_submit', ready)
+    const content = [{ type: 'text', text: tool.content }]
+    expect(artifactEventsForTurn([{ ...tool, content: JSON.stringify({ content }) }])).toEqual([ready])
+    expect(artifactEventsForTurn([{ ...tool, content: JSON.stringify({ content, isError: true }) }])).toEqual([])
+  })
+
   it('keeps the latest event and ordering for each artifact in one turn', () => {
     const first = event({ artifactId: 'a', timestamp: 1, status: 'draft' })
     const second = event({ artifactId: 'b', timestamp: 2 })

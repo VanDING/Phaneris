@@ -1,5 +1,3 @@
-.resident-deliverable-preview { display: flex; flex-direction: column; height: 80dvh; }
-.resident-deliverable-preview > :last-child:not(button) { min-height: 0; flex: 1; overflow: auto; }
 
 /* WorkspaceSwitcher owns the bar's control height, including scale and touch. */
 .resident-topbar { --resident-entry-width: 360px; --resident-entry-height: calc(var(--control-height-md) * var(--ui-scale)); }

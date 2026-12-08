@@ -428,7 +428,7 @@ export interface SessionToolContext {
   /** Refresh the engine-independent preview metadata for an artifact. */
 
   /** Validate and move a draft to ready-for-user-review. */
-  artifactSubmit?(artifactId: string, expectedRevision?: string): Promise<ArtifactToolResult>;
+  artifactSubmit?(artifactId: string, expectedRevision?: string, matchingPdfPath?: string): Promise<ArtifactToolResult>;
 
   /** Generate one image and return it as a ready-for-review Artifact. */
   imageGenerate?(input: ImageGenerateInput): Promise<ArtifactToolResult>;

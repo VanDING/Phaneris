@@ -55,7 +55,6 @@ export type ChatFocusRequest = {
 export const chatFocusRequestAtom = atom<ChatFocusRequest | null>(null)
 
 /** Files > Changed: currently expanded file section key per session. */
-export const changedFilesSelectedKeyBySessionAtom = atom<Record<string, string | null>>({})
 
 /**
  * Any evidence view → Files scroll/focus request.

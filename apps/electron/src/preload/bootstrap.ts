@@ -212,6 +212,7 @@ client.handleCapability(CLIENT_BROWSER_INVOKE, async (req: BrowserCapabilityRequ
 // ---------------------------------------------------------------------------
 
 const api = buildClientApi(client, CHANNEL_MAP, (ch) => client.isChannelAvailable(ch))
+api.openFileCopy = (name, bytes) => ipcRenderer.invoke('__fileReader:openCopy', name, bytes)
 api.getPersonalUsage = refresh => ipcRenderer.invoke('__preferences:usage', refresh)
 api.completeStartup = () => ipcRenderer.invoke('__startup:ready')
 api.startupManaged = ipcRenderer.sendSync('__startup:managed')

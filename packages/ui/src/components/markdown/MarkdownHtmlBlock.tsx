@@ -96,7 +96,7 @@ export interface MarkdownHtmlBlockProps {
 
 export function MarkdownHtmlBlock({ code, className }: MarkdownHtmlBlockProps) {
   const { t } = useTranslation()
-  const { onReadFile } = usePlatform()
+  const { onReadFile, onOpenFile } = usePlatform()
 
   // Parse the JSON spec — supports single src or items array
   const spec = React.useMemo<HtmlPreviewSpec | null>(() => {
@@ -192,7 +192,7 @@ export function MarkdownHtmlBlock({ code, className }: MarkdownHtmlBlockProps) {
           <div className="flex items-center gap-1">
             <ItemNavigator items={items} activeIndex={activeIndex} onSelect={setActiveIndex} />
             <button
-              onClick={() => setIsFullscreen(true)}
+              onClick={() => { const path = activeItem!.src; if (path && onOpenFile) onOpenFile(path); else setIsFullscreen(true) }}
               className={`craft-row-actions ${cn(
                 "motion-interactive p-1 rounded-shape-md transition-[color,background-color,box-shadow,opacity,transform] select-none",
                 "bg-background shadow-minimal",

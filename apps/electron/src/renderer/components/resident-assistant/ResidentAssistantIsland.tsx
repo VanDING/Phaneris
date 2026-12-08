@@ -1,9 +1,10 @@
+import { fileReaderAtom } from '@/atoms/file-reader'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue, useStore } from 'jotai'
 import { ChevronDown } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
-import type { OutputSource, PanelPreview } from './task-panel-outputs'
+import type { OutputSource } from './task-panel-outputs'
 import { chatFocusRequestAtom } from '@/atoms/content-panel-ui'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { upsertSessionMetadataAtom } from '@/atoms/sessions'
@@ -11,7 +12,6 @@ import { useTheme } from '@/context/ThemeContext'
 import { navigate, routes } from '@/lib/navigate'
 import { ResidentPixelField } from './ResidentPixelField'
 import { FocusBoard } from './FocusBoard'
-import { ResidentArtifactPreview } from './ResidentAssistantControls'
 import { residentNavigationAtom, residentOriginAtom, residentReturnFocusAtom, residentTaskPanelsAtom } from './resident-navigation'
 import { useResidentSnapshot } from './useResidentSnapshot'
 import './resident-assistant.css'
@@ -23,7 +23,6 @@ export function ResidentAssistantIsland() {
   const [expanded, setExpanded] = React.useState(false)
   const [hovered, setHovered] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
-  const [preview, setPreview] = React.useState<PanelPreview>()
   const snapshot = useResidentSnapshot(expanded)
   const presentation = useAtomValue(residentNavigationAtom)
   const surfaceOpen = !!presentation?.open && presentation.workspaceId === snapshot.workspaceId
@@ -55,6 +54,7 @@ export function ResidentAssistantIsland() {
     if (next instanceof Node && (button.current?.contains(next) || card.current?.contains(next))) return
     clearTimeout(close.current)
     close.current = setTimeout(() => {
+      if (store.get(fileReaderAtom)?.pages.length) return
       if (button.current === document.activeElement || card.current?.contains(document.activeElement)) return
       setExpanded(false)
     }, 180)
@@ -124,13 +124,12 @@ export function ResidentAssistantIsland() {
     await open()
   }
   const openSource = async (source: OutputSource) => {
-    setPreview(undefined)
     if (source.kind === 'task') { await open({ taskId: source.taskId }); return }
     await openConversation(source.sessionId)
     if (latestWorkspace.current === snapshot.workspaceId) store.set(chatFocusRequestAtom, { sessionId: source.sessionId, nonce: Date.now(),
       ...(source.kind === 'assistant' ? { turnId: source.turnId } : { messageId: source.messageId }) })
   }
-  return <><Popover open={expanded} onOpenChange={open => { if (!open) dismiss() }}>
+  return <><Popover open={expanded} onOpenChange={open => { if (!open && !store.get(fileReaderAtom)?.pages.length) dismiss() }}>
     <div className="resident-entry titlebar-no-drag" data-resident-mode={isDark ? 'dark' : 'light'} data-peeking={expanded || hovered}>
       <PopoverAnchor asChild>
         <button ref={button} type="button" className="craft-control resident-island" data-testid="resident-brand-entry"
@@ -198,13 +197,12 @@ export function ResidentAssistantIsland() {
               status: snapshot.pendingCount ? pending : t('residentAssistant.summary.running'),
               open: () => { if (snapshot.activitySession) void openConversation(snapshot.activitySession) },
             } : undefined}
-            onOpenTask={taskId => void open({ taskId })} onPreview={value => { dismiss(); setPreview(value) }} />
+            onOpenTask={taskId => void open({ taskId })} onOpenSource={source => void openSource(source)} />
           : <dl className="resident-peek-rows text-label">
             <div><dt>{t('residentAssistant.currentWork')}</dt><dd data-testid="resident-current-work">{snapshot.loading ? t('residentAssistant.loading') : snapshot.error ? t('residentAssistant.status.unavailable') : snapshot.current ?? t('residentAssistant.noCurrentWork')}</dd></div>
             <div><dt>{t('residentAssistant.recentDelivery')}</dt><dd data-testid="resident-recent-delivery">{snapshot.loading ? t('residentAssistant.loading') : snapshot.error ? t('residentAssistant.status.unavailable') : snapshot.recent ?? t('residentAssistant.noWork')}</dd></div>
           </dl>}
       </div>
     </PopoverContent>
-  </Popover><ResidentArtifactPreview preview={preview?.artifact.artifact.workspaceId === snapshot.workspaceId ? preview : undefined}
-    onOpenSource={openSource} onClose={() => setPreview(undefined)} /></>
+  </Popover></>
 }

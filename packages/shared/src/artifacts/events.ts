@@ -26,8 +26,33 @@ export function serializeArtifactEvent(resolved: ResolvedArtifact): string {
   return `${ARTIFACT_EVENT_PREFIX}${JSON.stringify(createArtifactEventSnapshot(resolved))}`;
 }
 
+type ToolEnvelope = { content: { type: string; text?: string }[]; isError?: boolean };
+
+function toolEnvelope(text: string): ToolEnvelope | undefined {
+  if (!text.trimStart().startsWith('{')) return undefined;
+  try {
+    const envelope = JSON.parse(text) as ToolEnvelope;
+    return Array.isArray(envelope?.content) ? envelope : undefined;
+  } catch { return undefined; }
+}
+
+function artifactTextBlock(item: ToolEnvelope['content'][number]): item is { type: 'text'; text: string } {
+  return item?.type === 'text' && typeof item.text === 'string' && item.text.trimStart().startsWith(ARTIFACT_EVENT_PREFIX);
+}
+
 export function parseArtifactEvent(text: string | undefined): ArtifactEventSnapshot | null {
   if (!text) return null;
+  // MCP may serialize a text content block as a JSON tool-result envelope.
+  // Decode only a top-level MCP result, not arbitrary JSON strings containing a marker.
+  const envelope = toolEnvelope(text);
+  if (envelope) {
+    if (envelope.isError) return null;
+    for (const item of envelope.content) if (artifactTextBlock(item)) {
+      const event = parseArtifactEvent(item.text);
+      if (event) return event;
+    }
+    return null;
+  }
   const index = text.indexOf(ARTIFACT_EVENT_PREFIX);
   if (index < 0) return null;
   const payload = text.slice(index + ARTIFACT_EVENT_PREFIX.length).trim().split('\n')[0];
@@ -51,6 +76,19 @@ export function parseArtifactEvent(text: string | undefined): ArtifactEventSnaps
 
 /** Only rewrite actual artifact cards; arbitrary user text and other IDs remain untouched. */
 export function rebindArtifactEvent(text: string | undefined, identities: ReadonlyMap<string, string>, sessionId: string): string | undefined {
+  const envelope = text ? toolEnvelope(text) : undefined;
+  if (envelope) {
+    if (envelope.isError) return text;
+    let changed = false;
+    const content = envelope.content.map(item => {
+      if (!artifactTextBlock(item)) return item;
+      const rebound = rebindArtifactEvent(item.text, identities, sessionId);
+      if (!rebound || rebound === item.text) return item;
+      changed = true;
+      return { ...item, text: rebound };
+    });
+    return changed ? JSON.stringify({ ...envelope, content }) : text;
+  }
   const event = parseArtifactEvent(text);
   const artifactId = event ? identities.get(event.artifactId) : undefined;
   if (!text || !event || !artifactId) return text;

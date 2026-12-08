@@ -60,13 +60,13 @@ export function getEditConfig(key: EditContextKey, location: string): EditConfig
 }
 
 /**
- * Optional secondary action button displayed on the left side of the popover footer.
- * Styled as plain text with underline on hover - typically used for "Edit File" actions.
+ * File referenced by the configuration being edited.
+ * The file opens in the same reader as other workspace files.
  */
 export interface SecondaryAction {
   /** Button label (e.g., "Edit File") */
   label: string
-  /** File path to open directly in the system editor (bypasses link interceptor) */
+  /** Path of the referenced configuration file */
   filePath: string
 }
 
@@ -530,7 +530,7 @@ export function EditPopover({
             {/* Container */}
             <div
               ref={popoverRef}
-              className="relative bg-foreground-2 overflow-hidden w-full h-full shadow-modal-small"
+              className="relative flex flex-col bg-foreground-2 overflow-hidden w-full h-full shadow-modal-small"
               style={{
                 transform: `translate(${dragOffset.x}px, ${dragOffset.y}px)`,
                 borderRadius: 16,
@@ -547,8 +547,14 @@ export function EditPopover({
                 <GripHorizontal className="w-4 h-4 text-text-secondary" />
               </div>
 
+              {secondaryAction && onOpenFile && <div className="border-b border-border px-3 pb-1 pt-5">
+                <Button type="button" variant="ghost" size="sm" onClick={() => onOpenFile(secondaryAction.filePath)}>
+                  {t('fileReader.viewConfiguration')}
+                </Button>
+              </div>}
+
               {/* Content area - always uses compact ChatDisplay */}
-              <div className="flex-1 flex flex-col bg-foreground-2" style={{ height: '100%' }}>
+              <div className="flex h-full min-h-0 flex-col bg-foreground-2">
                 <ChatDisplay
                   session={displaySession}
                   onSendMessage={inlineExecution ? handleInlineSendMessage : handleLegacySendMessage}

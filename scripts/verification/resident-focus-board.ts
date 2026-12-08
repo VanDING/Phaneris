@@ -90,7 +90,7 @@ await verificationWorkflow('resident-focus-board', async run => {
     assert.equal(await board.getByTestId('focus-channels').count(), 0)
     assert.equal(await board.getByTestId('focus-task-artifact').count(), 1)
     await board.getByTestId('focus-task-artifact').click()
-    assert.deepEqual(await page.evaluate(() => window.focusBoardLastPreview), { revision: file.revision, source: { kind: 'task', taskId: 'task-0', title: items[0]!.task.title } })
+    assert.deepEqual(await page.evaluate(() => window.focusBoardLastPreview), { revision: file.revision, artifactId: file.artifactId })
     await page.screenshot({ path: join(run.directory, 'focus-board-peek.png') })
     scenes.push('FB01-peek-prioritizes-review-and-bounds-the-summary')
 

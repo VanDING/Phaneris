@@ -84,17 +84,20 @@ function resolveFileUrlPath(target: string): string | null {
  * - Explicit file:// URLs are normalized to filesystem paths and also routed through onFileClick
  * - Everything else is treated as a URL and routed through onUrlClick
  */
-export function resolveMarkdownLinkTarget(target: string): ResolvedMarkdownLinkTarget {
+export function resolveMarkdownLinkTarget(target: string, preserveLocation = false): ResolvedMarkdownLinkTarget {
   const trimmed = target.trim()
+  const location = preserveLocation ? decodeFilePath(trimmed).match(/(#L\d+(?:C\d+)?|#page=\d+|:\d+(?::\d+)?)$/i)?.[0] : undefined
+  const suffix = location === undefined ? '' : location.startsWith(':')
+    ? '#L' + location.slice(1).replace(':', 'C') : location
 
   const fileUrlPath = resolveFileUrlPath(trimmed)
   if (fileUrlPath) {
-    return { kind: 'file', path: fileUrlPath }
+    return { kind: 'file', path: fileUrlPath + suffix }
   }
 
-  const bareFilePath = resolveBareFilePath(trimmed)
+  const bareFilePath = resolveBareFilePath(preserveLocation ? trimmed.replace(/#page=\d+$/i, '') : trimmed)
   if (bareFilePath) {
-    return { kind: 'file', path: bareFilePath }
+    return { kind: 'file', path: bareFilePath + suffix }
   }
 
   return { kind: 'url', url: trimmed }

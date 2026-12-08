@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { Tabs } from '@base-ui/react/tabs'
 import { LayoutGroup, motion, useReducedMotionConfig } from 'motion/react'
-import { ChevronRight, Link2, Maximize2, Minimize2, PackageOpen, Pin, PinOff, X } from '@phaneris/ui/icons'
+import { ChevronRight, Link2, Maximize2, Minimize2, Pin, PinOff, X } from '@phaneris/ui/icons'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@phaneris/ui'
 import { motionSpring } from '@phaneris/ui/motion'
@@ -79,11 +79,9 @@ export function ContextWorkbenchTabs({ state }: ContextWorkbenchTabsProps) {
       <LayoutGroup id="context-workbench-tabs">
         <Tabs.List activateOnFocus aria-label={t('contentPanel.workbench')} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {state.items.map((item, index) => {
-            const Icon = item.kind === 'artifact' ? PackageOpen : SURFACE_LAUNCHER_ICONS[item.kind]
+            const Icon = SURFACE_LAUNCHER_ICONS[item.kind]
             const active = item.id === state.activeItemId
-            const label = item.kind === 'artifact'
-              ? t('artifact.workbench')
-              : t(surfaceLauncherLabelKey(item.kind))
+            const label = t(surfaceLauncherLabelKey(item.kind))
             return (
               <div
                 key={item.id}
@@ -125,7 +123,7 @@ export function ContextWorkbenchTabs({ state }: ContextWorkbenchTabsProps) {
         </Tabs.List>
       </LayoutGroup>
 
-      {activeSessionName && activeItem?.kind !== 'artifact' && activeItem?.kind !== 'terminal' && (
+      {activeSessionName && activeItem?.kind !== 'terminal' && (
         <span
           className="@max-[700px]/panel:hidden flex min-w-0 max-w-44 shrink items-center gap-1 rounded-full border border-border/50 bg-foreground/[0.02] px-2 py-0.5 text-meta text-muted-foreground"
           title={activeSessionName}
@@ -135,7 +133,7 @@ export function ContextWorkbenchTabs({ state }: ContextWorkbenchTabsProps) {
         </span>
       )}
 
-      {activeItem && activeItem.kind !== 'artifact' && activeItem.kind !== 'terminal' && activeSessionId && (
+      {activeItem && activeItem.kind !== 'terminal' && activeSessionId && (
         <Tooltip>
           <TooltipTrigger asChild>
             <button
@@ -147,7 +145,7 @@ export function ContextWorkbenchTabs({ state }: ContextWorkbenchTabsProps) {
                   : { type: 'session', sessionId: activeSessionId },
               })}
               className={cn(
-                'craft-focus flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+                'craft-control craft-focus flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
                 isPinned ? 'text-foreground' : 'text-muted-foreground',
               )}
               aria-pressed={isPinned}

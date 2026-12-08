@@ -2,7 +2,7 @@
  * BoundPanelContent - Central dispatcher for bound content-workbench panels.
  *
  * SurfaceSlot routes the active workbench item by `entry.panelType`. Bound items
- * (files/trajectory/terminal/artifact) render here; all other panel types flow through
+ * (files/trajectory/terminal) render here; all other panel types flow through
  * the existing MainContentPanel path.
  *
  * This is the single landing point for the per-panel branches (each bound
@@ -23,14 +23,13 @@ import type { SurfaceRenderEntry } from '@/atoms/workbench'
 import { PanelEmptyState } from './PanelEmptyState'
 import { FilesPanel } from './FilesPanel'
 import { TrajectoryPanel } from './TrajectoryPanel'
-import { ArtifactWorkbench } from './ArtifactWorkbench'
 const TerminalPanel = lazy(() =>
   import('./TerminalPanel').then((module) => ({ default: module.TerminalPanel })),
 )
 
 /** True for panel types that are rendered by this dispatcher (bound panels). */
 export function isBoundPanelType(panelType: SurfaceRenderEntry['panelType']): boolean {
-  return panelType === 'files' || panelType === 'trajectory' || panelType === 'terminal' || panelType === 'artifact'
+  return panelType === 'files' || panelType === 'trajectory' || panelType === 'terminal'
 }
 
 export function BoundPanelContent({ entry }: { entry: SurfaceRenderEntry }) {
@@ -50,10 +49,6 @@ export function BoundPanelContent({ entry }: { entry: SurfaceRenderEntry }) {
       return <TrajectoryPanel sessionId={entry.sessionId} />
     case 'terminal':
       return <TerminalPanel />
-    case 'artifact':
-      return navState.artifactId
-        ? <ArtifactWorkbench key={entry.route} artifactId={navState.artifactId} revision={navState.artifactRevision} sessionId={navState.artifactSessionId} />
-        : <PanelEmptyState title={t('contentPanel.panelUnavailable')} />
     default:
       return <PanelEmptyState title={t('contentPanel.panelUnavailable')} />
   }

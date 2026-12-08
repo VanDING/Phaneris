@@ -10,6 +10,7 @@ import { spawnSync } from 'child_process'
 import { hostname, homedir } from 'os'
 import { join, resolve } from 'path'
 import { registerShareImageIpc } from './share-image'
+import { disposeFileCopies, openFileCopy } from './file-reader-copy'
 
 // Product identity — single source of truth is phaneris.identity.json at the
 // repository root; these constants are generated from it. Never inline the app
@@ -846,6 +847,11 @@ app.whenReady().then(async () => {
       if (response >= 0) return { response }
       // Renderer never answered — keep the prompt rather than dropping it.
       return nativeFallback()
+    })
+    app.once('will-quit', disposeFileCopies)
+    ipcMain.handle('__fileReader:openCopy', async (event, name: string, bytes: Uint8Array) => {
+      if (!isTrustedWindowSender(event)) throw new Error('File copy requires a trusted Phaneris window')
+      return openFileCopy(name, bytes)
     })
     ipcMain.handle('__dialog:showOpenDialog', async (event, spec) => {
       if (!isTrustedWindowSender(event)) {

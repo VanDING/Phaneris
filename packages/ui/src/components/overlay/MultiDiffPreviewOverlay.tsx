@@ -152,7 +152,7 @@ export function MultiDiffPreviewOverlay({
   diffViewerSettings,
   onDiffViewerSettingsChange,
 }: MultiDiffPreviewOverlayProps) {
-  const { onOpenFileExternal } = usePlatform()
+  const { onOpenFile } = usePlatform()
 
   // Ref map for scroll-to-focused-change support
   const changeRefs = useRef<Map<string, HTMLDivElement>>(new Map())
@@ -366,7 +366,7 @@ export function MultiDiffPreviewOverlay({
                         diffStyle={diffStyle}
                         disableBackground={disableBackground}
                         disableFileHeader={false}
-                        onFileHeaderClick={onOpenFileExternal}
+                        onFileHeaderClick={onOpenFile}
                         theme={theme}
                         onReady={handleDiffReady}
                       />
@@ -379,7 +379,7 @@ export function MultiDiffPreviewOverlay({
                         diffStyle={diffStyle}
                         disableBackground={disableBackground}
                         disableFileHeader={false}
-                        onFileHeaderClick={onOpenFileExternal}
+                        onFileHeaderClick={onOpenFile}
                         theme={theme}
                         onReady={handleDiffReady}
                       />

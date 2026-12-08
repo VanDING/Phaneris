@@ -52,7 +52,7 @@ export interface ParsedCompoundRoute {
   /** Active projection inside the Project Management surface. */
   projectView?: ProjectManagementView
   /** Bound workbench panel kind (only for 'other' navigator) */
-  panel?: BoundPanelType
+  panel?: BoundPanelType | 'artifact'
   artifactRevision?: string
   artifactSessionId?: string
   /** Details page info (null for empty state) */

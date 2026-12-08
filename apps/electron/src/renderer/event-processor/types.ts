@@ -298,6 +298,7 @@ export interface StatusEvent {
  * Info event
  */
 export interface InfoEvent {
+  commission?: Message['commission']
   type: 'info'
   sessionId: string
   message: string

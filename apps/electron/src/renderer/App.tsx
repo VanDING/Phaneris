@@ -1,9 +1,4 @@
-import { resolveFileFormat } from '@phaneris/shared/artifacts/browser'
 import { flushSync } from 'react-dom'
-import { FileText } from 'lucide-react'
-import { FilePreviewContent } from '@/components/content-panels/FilePreviewContent'
-import { MarkdownPopoutOverlay } from '@/components/content-panels/MarkdownPopoutOverlay'
-import { PreviewOverlay } from '@phaneris/ui'
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from '@/context/ThemeContext'
@@ -66,7 +61,6 @@ import {
 import { sourcesAtom } from '@/atoms/sources'
 import { DocsOverlay } from '@/components/docs/DocsOverlay'
 import { useTitlebarControlsInset } from '@/hooks/useTitlebarControlsInset'
-import { activeSessionIdAtom } from '@/atoms/active-session'
 import { skillsAtom } from '@/atoms/skills'
 import {
   showBackgroundFinishedChipAtom,
@@ -80,7 +74,9 @@ import {
   ShikiThemeProvider,
   PlatformProvider,
 } from '@phaneris/ui'
-import { useLinkInterceptor, type FilePreviewState } from '@/hooks/useLinkInterceptor'
+import { openReaderAtom, fileReaderAtom } from '@/atoms/file-reader'
+import { FileReader } from '@/components/content-panels/FileReader'
+import { revealCurrentFile } from '@/platform/file-actions'
 import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
 import { useStaleSessionRecovery } from '@/hooks/useStaleSessionRecovery'
 import { TransportConnectionBanner, shouldShowTransportConnectionBanner } from '@/components/app-shell/TransportConnectionBanner'
@@ -1840,39 +1836,6 @@ export default function App({ onReady }: { onReady?: () => void }) {
     } catch (error) { toast.error(String(error)) }
   }, [resolvePendingInput])
 
-  // Shared fallback panel state and explicit external-open actions.
-  const linkInterceptor = useLinkInterceptor({
-    openFileExternal: async (path) => {
-      try {
-        await window.electronAPI.openFile(path)
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error'
-        console.error('Failed to open file:', error)
-        toast.error(t('toast.failedToOpenFile'), {
-          description: message,
-        })
-      }
-    },
-    openUrl: async (url) => {
-      try {
-        await window.electronAPI.openUrl(url)
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error'
-        console.error('Failed to open URL:', error)
-        // The blocked-URL classifier already explains WHY and (for file:)
-        // points the user at preview blocks. Don't append the generic
-        // "use Open File instead" hint when the message already carries
-        // that guidance.
-        const hasRichGuidance = /URL blocked/.test(message)
-        const tail = hasRichGuidance ? '' : '. If this is a local path, use Open File instead.'
-        toast.error(t('toast.failedToOpenLink'), {
-          description: `${message}${tail}`,
-        })
-      }
-    },
-
-  })
-
   const connectionState = useTransportConnectionState()
   const showTransportConnectionBanner = shouldShowTransportConnectionBanner(connectionState)
 
@@ -1883,51 +1846,18 @@ export default function App({ onReady }: { onReady?: () => void }) {
     })
   }, [t])
 
-  // Existing files enter the same durable Artifact/Workbench model as Agent
-  // drafts. Markdown turn/activity pop-outs still use the lightweight Preview
-  // panel; ordinary files no longer accumulate an unbounded sibling tab stack.
-  const activeSessionId = useAtomValue(activeSessionIdAtom)
-
-  const fileOpenRequest = useRef(0)
-  const handleOpenFile = useCallback((path: string, sessionId?: string) => {
-    const request = ++fileOpenRequest.current
-    const targetSessionId = sessionId ?? activeSessionId
-    void (async () => {
-      try {
-        const target = await window.electronAPI.resolveFileTarget(path, targetSessionId ?? undefined)
-        if (request !== fileOpenRequest.current) return
-        if (target.type === 'directory') {
-          linkInterceptor.openFileExternal(target.path)
-          return
-        }
-        const format = resolveFileFormat(target.path, target.mimeType)
-        const previewable = format.preview !== 'external' || ['audio', 'video'].includes(format.artifactKind)
-        // Do not snapshot arbitrarily large binaries just to open a metadata view.
-        if (previewable && target.size <= 50 * 1024 * 1024 && targetSessionId && windowWorkspaceId) {
-          try {
-            const artifact = await window.electronAPI.registerCurrentArtifact(windowWorkspaceId, {
-              sessionId: targetSessionId, sourcePath: target.path,
-            })
-            if (request === fileOpenRequest.current) {
-              linkInterceptor.closePreview()
-              navigate(routes.view.artifact(artifact.artifact.id))
-            }
-            return
-          } catch (error) {
-            console.warn('Artifact registration unavailable; opening validated file directly:', error)
-          }
-        }
-        if (request === fileOpenRequest.current) linkInterceptor.handleOpenFile(target.path, target.mimeType, target.size)
-      } catch (error) {
-        if (request === fileOpenRequest.current) {
-          toast.error(t('toast.failedToOpenFile'), { description: error instanceof Error ? error.message : String(error) })
-        }
-      }
-    })()
-  }, [activeSessionId, linkInterceptor, windowWorkspaceId, t])
-
-  const handleOpenUrl = linkInterceptor.handleOpenUrl
-
+  const openReader = useSetAtom(openReaderAtom)
+  useEffect(() => {
+    return () => { store.set(fileReaderAtom, undefined) }
+  }, [store, windowWorkspaceId])
+  const handleOpenFile = useCallback((path: string, sessionId?: string, relativeTo?: string) => {
+    if (windowWorkspaceId) openReader(windowWorkspaceId, { type: 'file', path, sessionId, relativeTo })
+  }, [openReader, windowWorkspaceId])
+  const handleOpenUrl = useCallback((url: string) => {
+    void window.electronAPI.openUrl(url).catch(error => {
+      toast.error(t('toast.failedToOpenLink'), { description: error instanceof Error ? error.message : String(error) })
+    })
+  }, [t])
   const handleOpenSettings = useCallback(() => {
     navigate(routes.view.settings())
   }, [])
@@ -2153,9 +2083,6 @@ export default function App({ onReady }: { onReady?: () => void }) {
   const platformActions = useMemo(() => ({
     onOpenFile: handleOpenFile,
     onOpenUrl: handleOpenUrl,
-    // Bypass link interceptor — opens file directly in system editor.
-    // Used by overlay header badges (when already viewing a file, "Open" should launch editor).
-    onOpenFileExternal: linkInterceptor.openFileExternal,
     // Read file contents as UTF-8 string (used by datatable/spreadsheet/html-preview src fields)
     onReadFile: (path: string) => window.electronAPI.readFile(path),
     // Read file as data URL (used by image-preview blocks)
@@ -2163,16 +2090,16 @@ export default function App({ onReady }: { onReady?: () => void }) {
     // Read file as binary Uint8Array (used by PDF preview blocks)
     onReadFileBinary: (path: string) => window.electronAPI.readFileBinary(path),
     // Reveal a file in the system file manager (Finder on macOS, Explorer on Windows, etc.)
-    onRevealInFinder: (path: string) => {
-      window.electronAPI.showInFolder(path).catch(() => {})
-    },
+    onRevealInFinder: window.electronAPI.getRuntimeEnvironment() === 'electron' && connectionState?.mode === 'local' ? (path: string) => {
+      void revealCurrentFile(path).catch(error => toast.error(t('toast.failedToOpenFile'), { description: String(error) }))
+    } : undefined,
     // Platform-specific file manager name for UI labels
     fileManagerName: getFileManagerName(),
     // Hide/show macOS traffic lights when fullscreen overlays are open
     onSetTrafficLightsVisible: (visible: boolean) => {
       window.electronAPI.setTrafficLightsVisible(visible)
     },
-  }), [handleOpenFile, handleOpenUrl, linkInterceptor.openFileExternal])
+  }), [handleOpenFile, handleOpenUrl, t, connectionState?.mode])
 
   // Loading state - show splash screen
   if (appState === 'loading') {
@@ -2304,19 +2231,8 @@ export default function App({ onReady }: { onReady?: () => void }) {
             />
           </div>
 
-          {/* File preview overlay — rendered by the link interceptor when a previewable file is clicked */}
-          {linkInterceptor.previewState && (
-            <FilePreviewRenderer
-              state={linkInterceptor.previewState}
-              onClose={linkInterceptor.closePreview}
-              isDark={isDark}
-              onOpenFile={handleOpenFile}
-              onOpenUrl={handleOpenUrl}
-            />
-          )}
+          <FileReader workspaceId={windowWorkspaceId} onOpenFile={handleOpenFile} onOpenUrl={handleOpenUrl} />
 
-          {/* Chat pop-outs (message / response / turn details) — read-only documents */}
-          <MarkdownPopoutOverlay isDark={isDark} onOpenUrl={handleOpenUrl} onOpenFile={handleOpenFile} />
 
           {/* Documentation overlay — the target of every in-app help link */}
           <DocsOverlay />
@@ -2362,21 +2278,4 @@ export default function App({ onReady }: { onReady?: () => void }) {
 function WindowCloseHandler() {
   useWindowCloseHandler()
   return null
-}
-
-/** Global fallback uses exactly the same renderer and actions as Workbench. */
-function FilePreviewRenderer({ state, onClose, isDark, onOpenFile, onOpenUrl }: {
-  state: FilePreviewState
-  onClose: () => void
-  isDark: boolean
-  onOpenFile: (path: string) => void
-  onOpenUrl: (url: string) => void
-}) {
-  const { t } = useTranslation()
-  return (
-    <PreviewOverlay isOpen onClose={onClose} filePath={state.filePath} theme={isDark ? 'dark' : 'light'}
-      typeBadge={{ icon: FileText, label: t('filePreview.preview'), variant: 'default' }}>
-      <FilePreviewContent {...state} onFileClick={onOpenFile} onOpenUrl={onOpenUrl} />
-    </PreviewOverlay>
-  )
 }

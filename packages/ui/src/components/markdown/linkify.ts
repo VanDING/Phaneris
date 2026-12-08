@@ -1,5 +1,5 @@
 import { LinkifyIt } from 'linkify-it'
-import { FILE_EXTENSIONS_PATTERN } from '../../lib/file-classification'
+import { FILE_EXTENSIONS_PATTERN } from '../../lib/file-extensions'
 
 /**
  * Linkify - URL and file path detection for markdown preprocessing
@@ -13,7 +13,7 @@ const linkify = new LinkifyIt()
 
 // File path regex - detects absolute/home/explicit-relative/bare-relative paths with common extensions
 // Examples: /Users/foo.ts, ~/src/app.tsx, ./README.md, ../guide.md, apps/electron/src/main.ts
-// Extensions derived from file-classification.ts to stay in sync with preview support
+// Extensions derived from the shared format registry to stay in sync with preview support
 const PATH_CHARS = String.raw`[\p{L}\p{N}\p{M}_./@%+\\~-]`
 const ROOTED_FILE = String.raw`(?:/|~/|\.\.?/|[A-Za-z]:[\\/]|\\\\)${PATH_CHARS}+\.[\p{L}\p{N}_-]+`
 const RELATIVE_FILE = String.raw`[\p{L}\p{N}_]${PATH_CHARS}*\.(?:${FILE_EXTENSIONS_PATTERN})`

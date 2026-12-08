@@ -9,12 +9,12 @@ import zh from '../../../packages/shared/src/i18n/locales/zh-Hans.json'
 import { ShikiThemeProvider } from '@phaneris/ui'
 import { DEFAULT_THEME_FILE } from '../../../packages/shared/src/config/theme'
 import { ThemeProvider, useTheme } from '../../../apps/electron/src/renderer/context/ThemeContext'
-import { MarkdownPopoutOverlay } from '../../../apps/electron/src/renderer/components/content-panels/MarkdownPopoutOverlay'
-import { openMarkdownPopoutAtom, type MarkdownPopout } from '../../../apps/electron/src/renderer/atoms/preview'
+import { FileReader } from '../../../apps/electron/src/renderer/components/content-panels/FileReader'
+import { openReaderAtom, type ReadingSnapshot } from '../../../apps/electron/src/renderer/atoms/file-reader'
 import { Button } from '../../../apps/electron/src/renderer/components/ui/button'
 import '../../../apps/electron/src/renderer/index.css'
 
-type Input = MarkdownPopout & { renderMode?: 'formatted' | 'source' }
+type Input = ReadingSnapshot & { renderMode?: 'formatted' | 'source' }
 const source = '# 你好！我是 Phaneris 👋\n\n**保留源码标记** · Keep **Markdown** source.\n\n- 查看文件 / Read\n- 结构化展示 / Preview\n\n`const answer = 42`\n\n请问今天想先做什么？'
 const content = {
   message: '你好！有什么我可以帮你的？',
@@ -45,11 +45,11 @@ await i18n.init({ lng: 'zh-Hans', keySeparator: false, resources: { en: { transl
 
 function Fixture() {
   const theme = useTheme()
-  const open = useSetAtom(openMarkdownPopoutAtom)
+  const open = useSetAtom(openReaderAtom)
   const show = React.useCallback((kind: Kind) => {
     const input: Input = { id: kind, sessionId: 'fixture', title: kind === 'source' || kind === 'long-source' ? 'Response Preview' : kind,
       content: content[kind], renderMode: kind === 'source' || kind === 'long-source' ? 'source' : 'formatted' }
-    open(input)
+    open('fixture', { ...input, type: 'snapshot' })
   }, [open])
   React.useEffect(() => {
     window.popoutFixture = { ready: theme.themeLoadStatus === 'ready', callbacks, setMode: theme.setMode, replace: show }
@@ -58,7 +58,7 @@ function Fixture() {
     <main className="p-8 flex flex-wrap gap-3">
       {Object.keys(content).map(kind => <Button key={kind} data-testid={`open-${kind}`} onClick={() => show(kind as Kind)}>{kind}</Button>)}
     </main>
-    <MarkdownPopoutOverlay isDark={theme.isDark} onOpenUrl={value => callbacks.push({ type: 'url', value })} onOpenFile={value => callbacks.push({ type: 'file', value })} />
+    <FileReader workspaceId="fixture" onOpenUrl={value => callbacks.push({ type: 'url', value })} onOpenFile={value => callbacks.push({ type: 'file', value })} />
   </ShikiThemeProvider>
 }
 createRoot(document.getElementById('root')!).render(<Provider><I18nextProvider i18n={i18n}><ThemeProvider defaultMode="light"><Fixture /></ThemeProvider></I18nextProvider></Provider>)

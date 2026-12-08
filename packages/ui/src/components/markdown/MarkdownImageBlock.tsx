@@ -82,7 +82,7 @@ function detectImageRatio(src: string): Promise<number | null> {
 export function MarkdownImageBlock({ code, className, onCreateRegionAnnotation: _onCreateRegionAnnotation }: MarkdownImageBlockProps) {
   const staticRender = React.useContext(StaticMarkdownContext)
   const { t } = useTranslation()
-  const { onReadFileDataUrl } = usePlatform()
+  const { onReadFileDataUrl, onOpenFile } = usePlatform()
 
   const spec = React.useMemo<ImagePreviewSpec | null>(() => {
     try {
@@ -237,7 +237,7 @@ export function MarkdownImageBlock({ code, className, onCreateRegionAnnotation: 
       <div className={cn('relative group rounded-shape-lg overflow-visible', className)}>
         <div className="relative h-[320px] overflow-visible flex items-center justify-center p-3">
           <button
-            onClick={() => setIsFullscreen(true)}
+            onClick={() => { const path = safeActiveItem.src; if (path && onOpenFile) onOpenFile(path); else setIsFullscreen(true) }}
             className={cn(
               'craft-icon-button craft-row-actions inline-flex items-center justify-center motion-interactive absolute right-2 top-2 z-component-chrome p-1 rounded-shape-md transition-[color,background-color,box-shadow,opacity,transform] select-none',
               'bg-background/90 shadow-minimal',
@@ -254,7 +254,7 @@ export function MarkdownImageBlock({ code, className, onCreateRegionAnnotation: 
               items={stackItems}
               currentIndex={activeIndex}
               onIndexChange={setActiveIndex}
-              onTopCardTap={() => setIsFullscreen(true)}
+              onTopCardTap={() => { const path = safeActiveItem.src; if (path && onOpenFile) onOpenFile(path); else setIsFullscreen(true) }}
               className="max-w-full max-h-full"
             />
           )}
@@ -264,7 +264,7 @@ export function MarkdownImageBlock({ code, className, onCreateRegionAnnotation: 
             // <img> is invisible to the keyboard and to the accessibility tree.
             <button
               type="button"
-              onClick={() => setIsFullscreen(true)}
+              onClick={() => { const path = safeActiveItem.src; if (path && onOpenFile) onOpenFile(path); else setIsFullscreen(true) }}
               className="max-w-full max-h-full cursor-zoom-in rounded-shape-sm craft-focus"
               aria-label={t('common.viewFullscreen')}
             >

@@ -1,3 +1,4 @@
+import { findArtifactRevisionByPath } from '@phaneris/shared/artifacts'
 import { resolveFileTarget } from '../../services/file-target'
 import { readFile, writeFile, unlink, mkdir, readdir, stat } from 'fs/promises'
 import { isAbsolute, join, resolve, dirname, parse as parsePath } from 'path'
@@ -59,7 +60,10 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
       baseDirectory = resolveSessionWorkingDirectory(workspace.rootPath, sessionId, session.workingDirectory)
       allowedDirectories.push(baseDirectory)
     }
-    return resolveFileTarget(path, { baseDirectory, allowedDirectories, relativeTo })
+    const target = await resolveFileTarget(path, { baseDirectory, allowedDirectories, relativeTo })
+    const workspace = workspaceId ? getWorkspaceByNameOrId(workspaceId) : undefined
+    const artifact = target.type === 'file' && workspace ? findArtifactRevisionByPath(workspace.rootPath, target.path) : undefined
+    return artifact ? { ...target, artifact } : target
   })
 
   // Read a file (with path validation to prevent traversal attacks)

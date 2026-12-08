@@ -72,12 +72,12 @@ exports.verifyConversation = async function verifyConversation(page, fixture, ou
         const close = page.getByRole('button', { name, exact: true })
         while (await close.count()) await close.first().click()
       }
-      await page.getByTestId('artifact-workbench').waitFor({ state: 'hidden' })
+      await page.getByTestId('artifact-review').waitFor({ state: 'hidden' })
     }
     const verifyFileView = async label => {
       await closeFileViews()
       await page.getByRole('link', { name: label, exact: true }).click()
-      await page.getByTestId('artifact-workbench').getByText('GOVERNANCE_WRITE_EVIDENCE', { exact: true }).first().waitFor()
+      await page.getByTestId('artifact-review').getByText('GOVERNANCE_WRITE_EVIDENCE', { exact: true }).first().waitFor()
       assert.equal(await page.getByText('Failed to open file', { exact: true }).count(), 0, `${label} must not report an open failure`)
     }
     await verifyFileView('Preview governance file')

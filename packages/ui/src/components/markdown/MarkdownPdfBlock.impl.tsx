@@ -84,7 +84,7 @@ export interface MarkdownPdfBlockProps {
 
 export function MarkdownPdfBlock({ code, className, onCreateRegionAnnotation: _onCreateRegionAnnotation }: MarkdownPdfBlockProps) {
   const { t } = useTranslation()
-  const { onReadFileBinary } = usePlatform()
+  const { onReadFileBinary, onOpenFile } = usePlatform()
 
   // Parse the JSON spec — supports single src or items array
   const spec = React.useMemo<PdfPreviewSpec | null>(() => {
@@ -180,7 +180,7 @@ export function MarkdownPdfBlock({ code, className, onCreateRegionAnnotation: _o
           <div className="flex items-center gap-1">
             <ItemNavigator items={items} activeIndex={activeIndex} onSelect={setActiveIndex} />
             <button
-              onClick={() => setIsFullscreen(true)}
+              onClick={() => { const path = activeItem!.src; if (path && onOpenFile) onOpenFile(path); else setIsFullscreen(true) }}
               className={`craft-row-actions ${cn(
                 "motion-interactive p-1 rounded-shape-md transition-[color,background-color,box-shadow,opacity,transform] select-none",
                 "bg-background shadow-minimal",

@@ -1,3 +1,4 @@
+import { usePlatform } from '@phaneris/ui'
 import * as React from "react"
 import { Image as ImageIcon } from "lucide-react"
 import { X } from "@phaneris/ui/icons"
@@ -61,6 +62,7 @@ interface AttachmentBubbleProps {
 }
 
 function AttachmentBubble({ attachment, onRemove, disabled }: AttachmentBubbleProps) {
+  const { onOpenFile } = usePlatform()
   const isImage = attachment.type === 'image'
   const hasThumbnail = !!attachment.thumbnailBase64
   // Image MIME types Chromium can decode in an <img>. HEIC/HEIF/TIFF are absent:
@@ -99,6 +101,10 @@ function AttachmentBubble({ attachment, onRemove, disabled }: AttachmentBubblePr
           <X className="h-3 w-3" />
         </button>
       )}
+
+      {attachment.path && onOpenFile && <button type="button" aria-label={attachment.name}
+        className="craft-control craft-focus absolute inset-0 z-component-header rounded-shape-lg"
+        onClick={() => onOpenFile(attachment.path!)} />}
 
       {isImage ? (
         /* IMAGE: Square thumbnail only */

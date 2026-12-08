@@ -1,3 +1,4 @@
+import { revealCurrentFile } from '@/platform/file-actions'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Zap } from 'lucide-react'
@@ -101,7 +102,7 @@ export function SkillsListPanel({
             onShowInFinder={async () => {
               if (!canRevealLocally) return
               try {
-                await window.electronAPI.showInFolder(skill.path)
+                await revealCurrentFile(skill.path)
               } catch (err) {
                 const message = err instanceof Error ? err.message : String(err)
                 toast.error(t('toast.failedToReveal', { fileManager: getFileManagerName() }), {
