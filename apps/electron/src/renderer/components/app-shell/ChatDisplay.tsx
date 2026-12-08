@@ -1768,6 +1768,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             toast.error(t('toast.couldNotRemoveHighlight'), {
                               description: error instanceof Error ? error.message : 'Unknown error',
                             })
+                            throw error
                           }
                         }}
                         onUpdateAnnotation={async (messageId, annotationId, patch) => {

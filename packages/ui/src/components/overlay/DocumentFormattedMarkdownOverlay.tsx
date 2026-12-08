@@ -14,6 +14,7 @@
 import { ListTodo } from 'lucide-react'
 import { Markdown } from '../markdown'
 import type { AnnotationV1 } from '@phaneris/core'
+import type { AnnotationMutationHandlers } from '../annotations/use-annotation-mutations'
 import type { ExternalOpenAnnotationRequest } from '../annotations/use-annotation-interaction-controller'
 import { FullscreenOverlayBase } from './FullscreenOverlayBase'
 import type { OverlayTypeBadge } from './FullscreenOverlayBaseHeader'
@@ -45,11 +46,11 @@ export interface DocumentFormattedMarkdownOverlayProps {
   /** Persisted annotations for the message */
   annotations?: AnnotationV1[]
   /** Callback to add annotation */
-  onAddAnnotation?: (messageId: string, annotation: AnnotationV1) => void
+  onAddAnnotation?: AnnotationMutationHandlers['onAddAnnotation']
   /** Callback to remove annotation */
-  onRemoveAnnotation?: (messageId: string, annotationId: string) => void
+  onRemoveAnnotation?: AnnotationMutationHandlers['onRemoveAnnotation']
   /** Callback to update annotation */
-  onUpdateAnnotation?: (messageId: string, annotationId: string, patch: Partial<AnnotationV1>) => void
+  onUpdateAnnotation?: AnnotationMutationHandlers['onUpdateAnnotation']
   /** Input send key behavior used by follow-up editor */
   sendMessageKey?: 'enter' | 'cmd-enter'
   /** Whether source content is currently streaming (affects annotation eligibility parity) */

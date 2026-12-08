@@ -57,7 +57,6 @@ import { parseDiffFromFile, type FileContents } from '@pierre/diffs'
 import { getDiffStats, getUnifiedDiffStats } from '../code-viewer'
 import { TurnCardActionsMenu } from './TurnCardActionsMenu'
 import { groupActivitiesByParent, isActivityGroup, formatDuration, formatTokens, deriveTurnPhase, isVisibleActivity, shouldShowThinkingIndicator, type ActivityGroup, type AssistantTurn } from './turn-utils'
-import { extractAnnotationSelectedText } from './follow-up-helpers'
 import { canBranchFromTurn } from './recovery-policy'
 import {
   formatAnnotationFollowUpTooltipText,
@@ -69,7 +68,6 @@ import {
   clamp,
   hasExistingTextRangeAnnotation,
   createSelectionPreviewAnnotation,
-  createTextSelectionAnnotation,
   collectTextSegments,
   getCanonicalText,
   resolveNodeOffset,
@@ -99,6 +97,7 @@ import { useAnnotationInteractionController } from '../annotations/use-annotatio
 import { useAnnotationIslandPresentation } from '../annotations/use-annotation-island-presentation'
 import { useAnnotationIslandEvents } from '../annotations/use-annotation-island-events'
 import { useAnnotationCancelRestore } from '../annotations/use-annotation-cancel-restore'
+import { useAnnotationMutations, type AnnotationMutationHandlers } from '../annotations/use-annotation-mutations'
 import { DocumentFormattedMarkdownOverlay } from '../overlay'
 import { AcceptPlanDropdown } from './AcceptPlanDropdown'
 import { CompactAcceptPlanDrawer } from './CompactAcceptPlanDrawer'
@@ -341,11 +340,11 @@ export interface TurnCardProps {
   /** Open trusted evidence review for an unresolved durable tool operation. */
   onReviewRecovery?: (activity: ActivityItem) => void
   /** Callback to add an annotation to a response message */
-  onAddAnnotation?: (messageId: string, annotation: AnnotationV1) => void
+  onAddAnnotation?: AnnotationMutationHandlers['onAddAnnotation']
   /** Callback to remove a persisted annotation from a response message */
-  onRemoveAnnotation?: (messageId: string, annotationId: string) => void
+  onRemoveAnnotation?: AnnotationMutationHandlers['onRemoveAnnotation']
   /** Callback to update a persisted annotation */
-  onUpdateAnnotation?: (messageId: string, annotationId: string, patch: Partial<AnnotationV1>) => void
+  onUpdateAnnotation?: AnnotationMutationHandlers['onUpdateAnnotation']
   /** Input send key behavior used by follow-up editor */
   sendMessageKey?: 'enter' | 'cmd-enter'
   /** Callback when follow-up is saved via "Save & Send" action */
@@ -1051,11 +1050,11 @@ export interface ResponseCardProps {
   onBranch?: (options?: { newPanel?: boolean }) => void
   onShare?: () => void
   /** Callback to add annotation from selected text */
-  onAddAnnotation?: (messageId: string, annotation: AnnotationV1) => void
+  onAddAnnotation?: AnnotationMutationHandlers['onAddAnnotation']
   /** Callback to remove persisted annotation */
-  onRemoveAnnotation?: (messageId: string, annotationId: string) => void
+  onRemoveAnnotation?: AnnotationMutationHandlers['onRemoveAnnotation']
   /** Callback to update persisted annotation */
-  onUpdateAnnotation?: (messageId: string, annotationId: string, patch: Partial<AnnotationV1>) => void
+  onUpdateAnnotation?: AnnotationMutationHandlers['onUpdateAnnotation']
   /** Input send key behavior used by follow-up editor */
   sendMessageKey?: 'enter' | 'cmd-enter'
   /** Callback when follow-up is saved via "Save & Send" action */
@@ -1548,102 +1547,21 @@ export function ResponseCard({
     requestEdit()
   }, [requestEdit])
 
-  const saveFollowUp = useCallback(async (note: string): Promise<{
-    messageId: string
-    annotationId: string
-    note: string
-    selectedText: string
-  } | null> => {
-    const normalizedNote = note.trim()
-
-    if (!messageId) return null
-
-    if (activeAnnotationDetail) {
-      if (!onUpdateAnnotation || !activeAnnotation) {
-        closeSelectionMenu()
-        return null
-      }
-
-      const existingOtherBodies = activeAnnotation.body.filter(body => body.type !== 'highlight' && body.type !== 'note')
-      const nextBody: AnnotationV1['body'] = [
-        { type: 'highlight' },
-        ...(normalizedNote.length > 0 ? [{ type: 'note', text: normalizedNote, format: 'plain' } as const] : []),
-        ...existingOtherBodies,
-      ]
-
-      const nextMeta = { ...(activeAnnotation.meta ?? {}) }
-      delete nextMeta.followUp
-
-      try {
-        await Promise.resolve(onUpdateAnnotation(messageId, activeAnnotationDetail.annotationId, {
-          body: nextBody,
-          intent: normalizedNote.length > 0 ? 'comment' : 'highlight',
-          updatedAt: Date.now(),
-          meta: normalizedNote.length > 0
-            ? {
-                ...nextMeta,
-                followUp: {
-                  text: normalizedNote,
-                  updatedAt: Date.now(),
-                },
-              }
-            : (Object.keys(nextMeta).length > 0 ? nextMeta : undefined),
-        }))
-      } catch {
-        return null
-      }
-
-      markSubmitSuccess()
-
-      if (normalizedNote.length === 0) return null
-
-      return {
-        messageId,
-        annotationId: activeAnnotationDetail.annotationId,
-        note: normalizedNote,
-        selectedText: extractAnnotationSelectedText(activeAnnotation, text),
-      }
-    }
-
-    if (!onAddAnnotation || !pendingSelection) return null
-
-    if (hasExistingTextRangeAnnotation(annotations, pendingSelection.start, pendingSelection.end)) {
-      closeSelectionMenu()
-      return null
-    }
-
-    const annotation = createTextSelectionAnnotation(messageId, pendingSelection, normalizedNote, sessionId ?? '')
-
-    try {
-      await Promise.resolve(onAddAnnotation(messageId, annotation))
-    } catch {
-      return null
-    }
-
-    markSubmitSuccess()
-    clearDomSelection()
-
-    if (normalizedNote.length === 0) return null
-
-    return {
-      messageId,
-      annotationId: annotation.id,
-      note: normalizedNote,
-      selectedText: pendingSelection.selectedText,
-    }
-  }, [
+  const { saveFollowUp, handleDeleteActiveAnnotation, addBlockHighlight } = useAnnotationMutations({
     messageId,
-    activeAnnotationDetail,
-    activeAnnotation,
-    onUpdateAnnotation,
-    onAddAnnotation,
-    pendingSelection,
-    annotations,
-    closeSelectionMenu,
     sessionId,
+    content: text,
+    annotations,
+    canAnnotate,
+    pendingSelection,
+    activeAnnotationDetail,
     markSubmitSuccess,
-    text,
-  ])
+    markDeleteSuccess,
+    closeSelectionMenu,
+    onAddAnnotation,
+    onUpdateAnnotation,
+    onRemoveAnnotation,
+  })
 
   const handleSubmitFollowUp = useCallback((note: string) => {
     void saveFollowUp(note)
@@ -1708,13 +1626,6 @@ export function ResponseCard({
     consumeExternalOpenRequest,
     triggerSelectionMenuEntryReplay,
   ])
-
-  const handleDeleteActiveAnnotation = useCallback(() => {
-    if (!onRemoveAnnotation || !messageId || !activeAnnotationDetail) return
-
-    onRemoveAnnotation(messageId, activeAnnotationDetail.annotationId)
-    markDeleteSuccess()
-  }, [onRemoveAnnotation, messageId, activeAnnotationDetail, markDeleteSuccess])
 
   const handleSelectionPointerDown = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
     selectionStartedInContentRef.current = true
@@ -1860,51 +1771,7 @@ export function ResponseCard({
 
     // Block annotation gesture: Shift+click on a block wrapper
     if (event.shiftKey) {
-      const targetElement = event.target instanceof Element ? event.target : null
-      const blockElement = targetElement?.closest<HTMLElement>('[data-ca-block-path]')
-      if (blockElement) {
-        const blockPath = blockElement.getAttribute('data-ca-block-path') || ''
-        const blockType = blockElement.getAttribute('data-ca-block-type') || 'paragraph'
-        const blockId = blockElement.getAttribute('data-ca-block-id') || undefined
-
-        if (blockPath) {
-          const alreadyExists = (annotations ?? []).some(annotation => {
-            const blockSelector = annotation.target.selectors.find(s => s.type === 'block') as Extract<
-              AnnotationV1['target']['selectors'][number],
-              { type: 'block' }
-            > | undefined
-            if (!blockSelector) return false
-            if (blockId && blockSelector.blockId) return blockSelector.blockId === blockId
-            return blockSelector.path === blockPath
-          })
-
-          if (!alreadyExists) {
-            const annotation: AnnotationV1 = {
-              id: `ann-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-              schemaVersion: 1,
-              createdAt: Date.now(),
-              intent: 'highlight',
-              body: [{ type: 'highlight' }],
-              target: {
-                source: {
-                  sessionId: '',
-                  messageId,
-                },
-                selectors: [
-                  {
-                    type: 'block',
-                    blockType: blockType as Extract<AnnotationV1['target']['selectors'][number], { type: 'block' }>['blockType'],
-                    path: blockPath,
-                    ...(blockId ? { blockId } : {}),
-                  },
-                ],
-              },
-              style: { color: 'yellow' },
-            }
-            onAddAnnotation(messageId, annotation)
-          }
-        }
-      }
+      void addBlockHighlight(event.target)
       selectionStartedInContentRef.current = false
       closeSelectionMenu()
       return
@@ -1912,7 +1779,7 @@ export function ResponseCard({
 
     selectionStartedInContentRef.current = false
     showSelectionMenuFromCurrentSelection()
-  }, [canAnnotate, onAddAnnotation, messageId, annotations, showSelectionMenuFromCurrentSelection, closeSelectionMenu])
+  }, [addBlockHighlight, canAnnotate, onAddAnnotation, messageId, showSelectionMenuFromCurrentSelection, closeSelectionMenu])
 
   useEffect(() => {
     if (!canAnnotate || !onAddAnnotation || !messageId) return

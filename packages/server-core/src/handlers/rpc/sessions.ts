@@ -505,11 +505,9 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
       case 'clearPendingPlanExecution':
         return sessionManager.clearPendingPlanExecution(sessionId)
       case 'addAnnotation':
-        return sessionManager.addMessageAnnotation(sessionId, command.messageId, command.annotation)
       case 'removeAnnotation':
-        return sessionManager.removeMessageAnnotation(sessionId, command.messageId, command.annotationId)
       case 'updateAnnotation':
-        return sessionManager.updateMessageAnnotation(sessionId, command.messageId, command.annotationId, command.patch)
+        return sessionManager.applyMessageAnnotation(sessionId, command)
       default: {
         const _exhaustive: never = command
         throw new Error(`Unknown session command: ${JSON.stringify(command)}`)

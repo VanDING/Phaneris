@@ -9,7 +9,6 @@ import {
   clamp,
   hasExistingTextRangeAnnotation,
   createSelectionPreviewAnnotation,
-  createTextSelectionAnnotation,
   getCanonicalText,
   resolveNodeOffset,
   type AnnotationOverlayRect,
@@ -40,6 +39,7 @@ import { useAnnotationInteractionController, type ExternalOpenAnnotationRequest 
 import { useAnnotationIslandPresentation } from '../annotations/use-annotation-island-presentation'
 import { useAnnotationIslandEvents } from '../annotations/use-annotation-island-events'
 import { useAnnotationCancelRestore } from '../annotations/use-annotation-cancel-restore'
+import { useAnnotationMutations, type AnnotationMutationHandlers } from '../annotations/use-annotation-mutations'
 import { canAnnotateMessage, shouldRenderAnnotationIslandInPortal } from '../annotations/annotation-host-config'
 import { clearDomSelection } from '../annotations/selection-restore'
 import { applyBlockAnnotationMarker, clearBlockAnnotationMarkers } from '../annotations/block-markers'
@@ -49,9 +49,9 @@ export interface AnnotatableMarkdownDocumentProps {
   messageId: string
   sessionId?: string
   annotations?: AnnotationV1[]
-  onAddAnnotation?: (messageId: string, annotation: AnnotationV1) => void
-  onRemoveAnnotation?: (messageId: string, annotationId: string) => void
-  onUpdateAnnotation?: (messageId: string, annotationId: string, patch: Partial<AnnotationV1>) => void
+  onAddAnnotation?: AnnotationMutationHandlers['onAddAnnotation']
+  onRemoveAnnotation?: AnnotationMutationHandlers['onRemoveAnnotation']
+  onUpdateAnnotation?: AnnotationMutationHandlers['onUpdateAnnotation']
   onOpenUrl?: (url: string) => void
   onOpenFile?: (path: string) => void
   sendMessageKey?: 'enter' | 'cmd-enter'
@@ -159,11 +159,6 @@ export function AnnotatableMarkdownDocument({
     ]
   }, [annotations, pendingSelection, selectionMenuView, messageId, sessionId])
 
-  const activeAnnotation = React.useMemo(() => {
-    if (!activeAnnotationDetail) return null
-    return (annotations ?? []).find(annotation => annotation.id === activeAnnotationDetail.annotationId) ?? null
-  }, [annotations, activeAnnotationDetail])
-
   React.useEffect(() => {
     const root = contentLayerRef.current
     if (!root) {
@@ -242,65 +237,30 @@ export function AnnotatableMarkdownDocument({
     requestEdit()
   }, [requestEdit])
 
+  const { saveFollowUp, handleDeleteActiveAnnotation, addBlockHighlight } = useAnnotationMutations({
+    messageId,
+    sessionId,
+    content,
+    annotations,
+    canAnnotate,
+    pendingSelection,
+    activeAnnotationDetail,
+    markSubmitSuccess,
+    markDeleteSuccess,
+    closeSelectionMenu,
+    onAddAnnotation,
+    onUpdateAnnotation,
+    onRemoveAnnotation,
+  })
+
   const handleSubmitFollowUp = React.useCallback((note: string) => {
-    const normalizedNote = note.trim()
-
-    if (activeAnnotationDetail) {
-      if (!onUpdateAnnotation || !activeAnnotation) {
-        closeSelectionMenu()
-        return
-      }
-
-      const existingOtherBodies = activeAnnotation.body.filter(body => body.type !== 'highlight' && body.type !== 'note')
-      const nextBody: AnnotationV1['body'] = [
-        { type: 'highlight' },
-        ...(normalizedNote.length > 0 ? [{ type: 'note', text: normalizedNote, format: 'plain' } as const] : []),
-        ...existingOtherBodies,
-      ]
-
-      const nextMeta = { ...(activeAnnotation.meta ?? {}) }
-      delete nextMeta.followUp
-
-      onUpdateAnnotation(messageId, activeAnnotationDetail.annotationId, {
-        body: nextBody,
-        intent: normalizedNote.length > 0 ? 'comment' : 'highlight',
-        updatedAt: Date.now(),
-        meta: normalizedNote.length > 0
-          ? {
-              ...nextMeta,
-              followUp: {
-                text: normalizedNote,
-                updatedAt: Date.now(),
-              },
-            }
-          : (Object.keys(nextMeta).length > 0 ? nextMeta : undefined),
-      })
-
-      markSubmitSuccess()
-      return
-    }
-
-    if (!pendingSelection || !canAnnotate || !onAddAnnotation) {
-      closeSelectionMenu()
-      return
-    }
-
-    const annotation = createTextSelectionAnnotation(messageId, pendingSelection, normalizedNote, sessionId ?? '')
-    onAddAnnotation(messageId, annotation)
-    markSubmitSuccess()
-    clearDomSelection()
-  }, [activeAnnotationDetail, onUpdateAnnotation, activeAnnotation, closeSelectionMenu, pendingSelection, canAnnotate, onAddAnnotation, messageId, sessionId, markSubmitSuccess])
+    void saveFollowUp(note)
+  }, [saveFollowUp])
 
   const handleCancelFollowUp = useAnnotationCancelRestore({
     contentRootRef: contentLayerRef,
     cancelFollowUp,
   })
-
-  const handleDeleteActiveAnnotation = React.useCallback(() => {
-    if (!onRemoveAnnotation || !activeAnnotationDetail) return
-    onRemoveAnnotation(messageId, activeAnnotationDetail.annotationId)
-    markDeleteSuccess()
-  }, [onRemoveAnnotation, activeAnnotationDetail, messageId, markDeleteSuccess])
 
   const handleOpenAnnotationDetail = React.useCallback((
     annotationId: string,
@@ -476,58 +436,14 @@ export function AnnotatableMarkdownDocument({
     lastPointerRef.current = { x: event.clientX, y: event.clientY, ts: Date.now() }
 
     if (event.shiftKey) {
-      const targetElement = event.target instanceof Element ? event.target : null
-      const blockElement = targetElement?.closest<HTMLElement>('[data-ca-block-path]')
-      if (blockElement && onAddAnnotation) {
-        const blockPath = blockElement.getAttribute('data-ca-block-path') || ''
-        const blockType = blockElement.getAttribute('data-ca-block-type') || 'paragraph'
-        const blockId = blockElement.getAttribute('data-ca-block-id') || undefined
-
-        if (blockPath) {
-          const alreadyExists = (annotations ?? []).some(annotation => {
-            const blockSelector = annotation.target.selectors.find(s => s.type === 'block') as Extract<
-              AnnotationV1['target']['selectors'][number],
-              { type: 'block' }
-            > | undefined
-            if (!blockSelector) return false
-            if (blockId && blockSelector.blockId) return blockSelector.blockId === blockId
-            return blockSelector.path === blockPath
-          })
-
-          if (!alreadyExists) {
-            const annotation: AnnotationV1 = {
-              id: `ann-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-              schemaVersion: 1,
-              createdAt: Date.now(),
-              intent: 'highlight',
-              body: [{ type: 'highlight' }],
-              target: {
-                source: {
-                  sessionId: sessionId ?? '',
-                  messageId,
-                },
-                selectors: [
-                  {
-                    type: 'block',
-                    blockType: blockType as Extract<AnnotationV1['target']['selectors'][number], { type: 'block' }>['blockType'],
-                    path: blockPath,
-                    ...(blockId ? { blockId } : {}),
-                  },
-                ],
-              },
-              style: { color: 'yellow' },
-            }
-            onAddAnnotation(messageId, annotation)
-          }
-        }
-      }
+      void addBlockHighlight(event.target)
       selectionStartedInContentRef.current = false
       return
     }
 
     selectionStartedInContentRef.current = false
     showSelectionMenuFromCurrentSelection()
-  }, [annotations, canAnnotate, messageId, onAddAnnotation, sessionId, showSelectionMenuFromCurrentSelection])
+  }, [addBlockHighlight, canAnnotate, showSelectionMenuFromCurrentSelection])
 
   React.useEffect(() => {
     if (!canAnnotate) return

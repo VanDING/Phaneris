@@ -590,6 +590,10 @@ export type SessionCommand =
   | { type: 'removeAnnotation'; messageId: string; annotationId: string }
   | { type: 'updateAnnotation'; messageId: string; annotationId: string; patch: Partial<AnnotationV1> }
 
+export type MessageAnnotationCommand = Extract<SessionCommand, {
+  type: 'addAnnotation' | 'removeAnnotation' | 'updateAnnotation'
+}>
+
 export interface NewChatActionParams {
   input?: string
   name?: string

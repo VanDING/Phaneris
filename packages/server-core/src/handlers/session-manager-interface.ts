@@ -7,7 +7,7 @@
  */
 
 import type { Workspace, WorkspaceInfo, ActiveSessionInfo, AutomationRunTrigger } from '@phaneris/core/types'
-import type { StoredAttachment, AnnotationV1 } from '@phaneris/core/types'
+import type { StoredAttachment } from '@phaneris/core/types'
 import type { PermissionMode } from '@phaneris/shared/agent/mode-types'
 import type { ThinkingLevel } from '@phaneris/shared/agent/thinking-levels'
 import type { AuthResult } from '@phaneris/shared/agent'
@@ -23,6 +23,7 @@ import type {
   PermissionModeState,
   UnreadSummary,
   MarkAllReadResult,
+  MessageAnnotationCommand,
   ShareResult,
 } from '@phaneris/shared/protocol'
 import type { SessionBundle, DispatchMode } from '@phaneris/shared/sessions'
@@ -211,14 +212,7 @@ export interface ISessionManager {
   onSessionActivity(sessionId: string, listener: () => void): () => void
   /** Read a session's final assistant message text (Conductor output reader). */
   getSessionFinalText(sessionId: string): string | undefined
-  addMessageAnnotation(sessionId: string, messageId: string, annotation: AnnotationV1): void
-  removeMessageAnnotation(sessionId: string, messageId: string, annotationId: string): void
-  updateMessageAnnotation(
-    sessionId: string,
-    messageId: string,
-    annotationId: string,
-    patch: Partial<AnnotationV1>,
-  ): void
+  applyMessageAnnotation(sessionId: string, command: MessageAnnotationCommand): Promise<void>
 
   // ---------------------------------------------------------------------------
   // Permissions & credentials

@@ -31,6 +31,7 @@ import { hasAssistantStorage } from '../resident-assistant/storage-migration'
 import { copyAssignmentAttachments, assignmentAttachmentsValid } from '../resident-assistant/assignment-attachments'
 import { createObservationVerifier } from '../resident-assistant/source-observation'
 import { SessionProductRepository } from './product-repository'
+import { changeMessageAnnotations } from './message-annotations'
 import { clearThinkingStream, hasThinkingStream, rememberThinkingDelta, takeInterruptedThinking } from './thinking-stream'
 import { projectWorkExecution } from '../resident-assistant/work-projection'
 import { isContextPolicy, validateHandoffDocument, buildHandoffSeed, HANDOFF_INSTRUCTION, CONTEXT_HANDOFF_ACTIVE_PHASES, type ContextPolicy, type ContextHandoffState } from '@phaneris/shared/agent/context-policy'
@@ -171,7 +172,7 @@ import { isParentTaskTool } from '@phaneris/shared/utils/toolNames'
 import { archiveLegacySessionDraft } from '@phaneris/shared/config/drafts'
 import { getCredentialManager } from '@phaneris/shared/credentials'
 import { CraftMcpClient, McpClientPool, McpPoolServer } from '@phaneris/shared/mcp'
-import { type Session, type SessionEvent, type FileAttachment, type SendMessageOptions, type UnreadSummary, type MarkAllReadResult, type RemoteSessionTransferPayload, type ImportRemoteSessionTransferResult, RPC_CHANNELS, generateMessageId } from '@phaneris/shared/protocol'
+import { type Session, type SessionEvent, type FileAttachment, type SendMessageOptions, type UnreadSummary, type MarkAllReadResult, type MessageAnnotationCommand, type RemoteSessionTransferPayload, type ImportRemoteSessionTransferResult, RPC_CHANNELS, generateMessageId } from '@phaneris/shared/protocol'
 import { storedToMessage, type AgentEvent, type Message, type StoredAttachment, type ToolDisplayMeta, type TokenUsage, type PiUsage } from '@phaneris/core/types'
 import { formatPathsToRelative, formatToolInputPaths, perf, encodeIconToDataUrlAsync, getEmojiIcon, resolveToolIcon, readFileAttachment, selectSpreadMessages, normalizePath, isPathWithin } from '@phaneris/shared/utils'
 import { loadAllSkills, loadSkillBySlug, invalidateSkillsCache, type LoadedSkill } from '@phaneris/shared/skills'
@@ -282,8 +283,6 @@ export const AGENT_FLAGS = {
 } as const
 
 const MAX_ADMIN_REMEMBER_MINUTES = 60
-const MAX_ANNOTATIONS_PER_MESSAGE = 200
-const MAX_ANNOTATION_JSON_BYTES = 32 * 1024
 
 // Window during which fs.watch metadata-revert events from our own atomic write
 // are ignored, so the watcher does not roll back the in-memory mutation we
@@ -1213,6 +1212,7 @@ export class SessionManager implements ISessionManager {
   private readonly readPersonalUsage = createPersonalUsageReader(join(CONFIG_DIR, 'personal-usage.json'))
   private readonly activatedSessions = new WeakSet<ManagedSession>()
   private readonly productRepository = new SessionProductRepository()
+  private readonly annotationWrites = new Map<string, Promise<void>>()
   private readonly residentAssistantCreations = new Map<string, Promise<Session>>()
   private readonly residentServices = new Map<string, ResidentAssistantService>()
   private readonly residentStorageErrors = new Map<string, Error>()
@@ -8633,171 +8633,38 @@ initialSources: {
     sessionLog.info(`Updated message ${messageId} content in session ${sessionId}`)
   }
 
-  /**
-   * Add an annotation to a message and persist the session.
-   */
-  addMessageAnnotation(sessionId: string, messageId: string, annotation: NonNullable<Message['annotations']>[number]): void {
-    const managed = this.sessions.get(sessionId)
-    if (!managed) {
-      sessionLog.warn(`Cannot add annotation: session ${sessionId} not found`)
-      return
+  async applyMessageAnnotation(sessionId: string, command: MessageAnnotationCommand): Promise<void> {
+    const { messageId } = command
+    const previousWrite = this.annotationWrites.get(sessionId)
+    const write = (previousWrite?.catch(() => undefined) ?? Promise.resolve()).then(async () => {
+      const managed = this.sessions.get(sessionId)
+      if (!managed) throw new Error('Chat no longer exists')
+      await this.ensureMessagesLoaded(managed)
+      const message = this.sessions.get(sessionId) === managed && managed.messages.find(item => item.id === messageId)
+      if (!message) throw new Error('Message no longer exists')
+
+      const previous = message.annotations
+      const annotations = changeMessageAnnotations(previous ?? [], sessionId, command)
+      if (!annotations) return
+
+      message.annotations = annotations
+      try {
+        this.persistSession(managed)
+        await this.flushSession(sessionId)
+      } catch (error) {
+        message.annotations = previous
+        throw error
+      }
+      if (this.sessions.get(sessionId) === managed) {
+        this.sendEvent({ type: 'message_annotations_updated', sessionId, messageId, annotations }, managed.workspace.id)
+      }
+    })
+    this.annotationWrites.set(sessionId, write)
+    try {
+      await write
+    } finally {
+      if (this.annotationWrites.get(sessionId) === write) this.annotationWrites.delete(sessionId)
     }
-
-    const message = managed.messages.find(m => m.id === messageId)
-    if (!message) {
-      sessionLog.warn(`Cannot add annotation: message ${messageId} not found in session ${sessionId}`)
-      return
-    }
-
-    if (!annotation?.id || !annotation?.target?.selectors?.length) {
-      sessionLog.warn(`Cannot add annotation: invalid annotation payload for message ${messageId}`)
-      return
-    }
-
-    if (annotation.target.source.messageId !== messageId) {
-      sessionLog.warn(`Cannot add annotation: target source.messageId mismatch (${annotation.target.source.messageId} !== ${messageId})`)
-      return
-    }
-
-    const safeAnnotation: NonNullable<Message['annotations']>[number] = {
-      ...annotation,
-      schemaVersion: 1,
-      target: {
-        ...annotation.target,
-        source: {
-          ...annotation.target.source,
-          sessionId,
-          messageId,
-        },
-      },
-    }
-
-    const annotationBytes = Buffer.byteLength(JSON.stringify(safeAnnotation), 'utf8')
-    if (annotationBytes > MAX_ANNOTATION_JSON_BYTES) {
-      sessionLog.warn(`Cannot add annotation: payload too large (${annotationBytes} bytes > ${MAX_ANNOTATION_JSON_BYTES}) on message ${messageId}`)
-      return
-    }
-
-    const existing = message.annotations ?? []
-    if (existing.some(a => a.id === safeAnnotation.id)) {
-      sessionLog.warn(`Cannot add annotation: duplicate annotation id ${safeAnnotation.id} on message ${messageId}`)
-      return
-    }
-
-    if (existing.length >= MAX_ANNOTATIONS_PER_MESSAGE) {
-      sessionLog.warn(`Cannot add annotation: per-message limit reached (${MAX_ANNOTATIONS_PER_MESSAGE}) on message ${messageId}`)
-      return
-    }
-
-    message.annotations = [...existing, safeAnnotation]
-    this.persistSession(managed)
-    this.sendEvent({ type: 'message_annotations_updated', sessionId, messageId, annotations: message.annotations }, managed.workspace.id)
-  }
-
-  /**
-   * Patch an existing annotation on a message.
-   */
-  updateMessageAnnotation(
-    sessionId: string,
-    messageId: string,
-    annotationId: string,
-    patch: Partial<NonNullable<Message['annotations']>[number]>
-  ): void {
-    const managed = this.sessions.get(sessionId)
-    if (!managed) {
-      sessionLog.warn(`Cannot update annotation: session ${sessionId} not found`)
-      return
-    }
-
-    const message = managed.messages.find(m => m.id === messageId)
-    if (!message) {
-      sessionLog.warn(`Cannot update annotation: message ${messageId} not found in session ${sessionId}`)
-      return
-    }
-
-    const existing = message.annotations ?? []
-    const idx = existing.findIndex(a => a.id === annotationId)
-    if (idx === -1) {
-      sessionLog.warn(`Cannot update annotation: annotation ${annotationId} not found on message ${messageId}`)
-      return
-    }
-
-    if (patch.target?.source?.messageId && patch.target.source.messageId !== messageId) {
-      sessionLog.warn(`Cannot update annotation: target source.messageId mismatch in patch (${patch.target.source.messageId} !== ${messageId})`)
-      return
-    }
-
-    if (patch.target?.selectors && patch.target.selectors.length === 0) {
-      sessionLog.warn(`Cannot update annotation: empty selectors patch for annotation ${annotationId} on message ${messageId}`)
-      return
-    }
-
-    const current = existing[idx]!
-    const updated = {
-      ...current,
-      ...patch,
-      id: current.id,
-      schemaVersion: current.schemaVersion,
-      target: patch.target
-        ? {
-            ...current.target,
-            ...patch.target,
-            source: {
-              ...current.target.source,
-              ...(patch.target.source ?? {}),
-              sessionId,
-              messageId,
-            },
-          }
-        : {
-            ...current.target,
-            source: {
-              ...current.target.source,
-              sessionId,
-              messageId,
-            },
-          },
-      updatedAt: Date.now(),
-    }
-
-    const updatedBytes = Buffer.byteLength(JSON.stringify(updated), 'utf8')
-    if (updatedBytes > MAX_ANNOTATION_JSON_BYTES) {
-      sessionLog.warn(`Cannot update annotation: payload too large (${updatedBytes} bytes > ${MAX_ANNOTATION_JSON_BYTES}) for annotation ${annotationId} on message ${messageId}`)
-      return
-    }
-
-    const next = [...existing]
-    next[idx] = updated
-    message.annotations = next
-    this.persistSession(managed)
-    this.sendEvent({ type: 'message_annotations_updated', sessionId, messageId, annotations: message.annotations }, managed.workspace.id)
-  }
-
-  /**
-   * Remove an annotation from a message and persist the session.
-   */
-  removeMessageAnnotation(sessionId: string, messageId: string, annotationId: string): void {
-    const managed = this.sessions.get(sessionId)
-    if (!managed) {
-      sessionLog.warn(`Cannot remove annotation: session ${sessionId} not found`)
-      return
-    }
-
-    const message = managed.messages.find(m => m.id === messageId)
-    if (!message) {
-      sessionLog.warn(`Cannot remove annotation: message ${messageId} not found in session ${sessionId}`)
-      return
-    }
-
-    const existing = message.annotations ?? []
-    if (!existing.some(a => a.id === annotationId)) {
-      sessionLog.warn(`Cannot remove annotation: annotation ${annotationId} not found on message ${messageId}`)
-      return
-    }
-
-    message.annotations = existing.filter(a => a.id !== annotationId)
-    this.persistSession(managed)
-    this.sendEvent({ type: 'message_annotations_updated', sessionId, messageId, annotations: message.annotations }, managed.workspace.id)
   }
 
   async deleteSession(sessionId: string): Promise<void> {
