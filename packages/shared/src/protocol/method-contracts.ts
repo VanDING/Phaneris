@@ -120,6 +120,7 @@ export interface RpcMethodResults {
   [c.assistantMemory.READ_SOURCE]: import('./assistant-memory').MemorySourcePage
   [c.sources.GET]: LoadedSource[]
   [c.sources.CREATE]: FolderSourceConfig
+  [c.settings.SETUP_LLM_CONNECTION]: { success: boolean; error?: string }
   [c.automations.GET]: import('../automations/types').AutomationRuleSnapshot
   [c.automations.CHANGE]: number
   [c.automations.TEST]: TestAutomationResult

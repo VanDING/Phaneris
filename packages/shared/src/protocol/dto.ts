@@ -708,6 +708,10 @@ export interface ClaudeOAuthIdentityDto {
 
 export interface LlmConnectionSetup {
   slug: string
+  /** Creation details for a client-generated slug outside the built-in templates. */
+  create?: { name: string }
+  /** Set the default in the same commit as a successful setup. */
+  makeDefault?: boolean
   credential?: string
   baseUrl?: string | null
   brandId?: string

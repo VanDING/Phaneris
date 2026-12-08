@@ -14,11 +14,12 @@ import { debug } from '../utils/debug.ts';
 export class CredentialManager {
   private readonly backend = new SecureStorageBackend();
 
-  async get(id: CredentialId): Promise<StoredCredential | null> {
+  async get(id: CredentialId, options: { throwOnError?: boolean } = {}): Promise<StoredCredential | null> {
     try {
       return await this.backend.get(id);
     } catch (err) {
       debug('[CredentialManager] Error reading credentials:', err);
+      if (options.throwOnError) throw err;
       return null;
     }
   }

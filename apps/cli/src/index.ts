@@ -9,7 +9,7 @@
 
 import { resolve } from 'path'
 import { CliRpcClient } from './client.ts'
-import type { SessionEvent, SendMessageOptions } from '@phaneris/shared/protocol'
+import type { LlmConnectionSetup, SessionEvent, SendMessageOptions } from '@phaneris/shared/protocol'
 
 /** Boundary values stay unknown until the required shape is checked. */
 function recordOf(value: unknown): Record<string, unknown> | undefined {
@@ -614,70 +614,42 @@ export function shouldSetupLlmConnection(existingConnectionCount: number, args: 
 }
 
 async function setupLlmConnection(
-  client: CliRpcClient,
-  args: CliArgs,
+  client: Pick<CliRpcClient, 'invoke'>,
+  input: { provider: string; baseUrl?: string; apiKey?: string; model?: string },
 ): Promise<{ connectionSlug: string }> {
-  const { provider, baseUrl } = args
-  const key = resolveApiKey(provider, args.apiKey)
-  const connectionSlug = `${provider}-cli`
-
-  let providerType: string
-  let authType: string
-  const setupPayload: Record<string, unknown> = { slug: connectionSlug, credential: key }
-
+  const { provider, baseUrl } = input
+  const setup: LlmConnectionSetup = {
+    slug: provider + '-cli',
+    create: { name: getProviderDisplayName(provider) + (baseUrl ? ' (Custom Endpoint)' : '') },
+    makeDefault: true,
+  }
   if (baseUrl) {
-    // Custom endpoint — send the same payload shape as the desktop UI.
-    // The server handler (llm-connections.ts:102-110) detects customEndpoint + baseUrl
-    // and sets providerType='pi_compat', piAuthProvider, etc.
-    providerType = 'pi_compat'
-    authType = 'api_key_with_endpoint'
-    setupPayload.baseUrl = baseUrl
-    setupPayload.customEndpoint = {
-      api: provider === 'anthropic' ? 'anthropic-messages' : 'openai-completions',
+    setup.credential = resolveApiKey(provider, input.apiKey ?? '')
+    setup.baseUrl = baseUrl
+    setup.customEndpoint = { api: provider === 'anthropic' ? 'anthropic-messages' : 'openai-completions' }
+    if (input.model) {
+      setup.models = [input.model]
+      setup.defaultModel = input.model
+      setup.modelSelectionMode = 'userDefined3Tier'
     }
-    setupPayload.defaultModel = provider === 'anthropic' ? 'claude-sonnet-4-6' : 'gpt-4o'
-  } else if (provider === 'anthropic') {
-    providerType = 'anthropic'
-    authType = 'api_key'
   } else if (provider === 'amazon-bedrock') {
-    // Bedrock uses IAM credentials, not a single API key
     const accessKeyId = process.env.AWS_ACCESS_KEY_ID
     const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY
-    const region = process.env.AWS_REGION || 'us-east-1'
-    const sessionToken = process.env.AWS_SESSION_TOKEN
     if (!accessKeyId || !secretAccessKey) {
-      throw new Error(
-        'Amazon Bedrock requires AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY environment variables',
-      )
+      throw new Error('Amazon Bedrock requires AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY environment variables')
     }
-    providerType = 'pi'
-    authType = 'iam_credentials'
-    setupPayload.piAuthProvider = 'amazon-bedrock'
-    setupPayload.bedrockAuthMethod = 'iam_credentials'
-    setupPayload.iamCredentials = { accessKeyId, secretAccessKey, sessionToken }
-    setupPayload.awsRegion = region
-    delete setupPayload.credential // IAM credentials go through iamCredentials field
+    setup.piAuthProvider = provider
+    setup.bedrockAuthMethod = 'iam_credentials'
+    setup.awsRegion = process.env.AWS_REGION || 'us-east-1'
+    setup.iamCredentials = { accessKeyId, secretAccessKey, sessionToken: process.env.AWS_SESSION_TOKEN }
   } else {
-    providerType = 'pi'
-    authType = 'api_key'
-    setupPayload.piAuthProvider = provider
+    setup.credential = resolveApiKey(provider, input.apiKey ?? '')
+    setup.piAuthProvider = provider
   }
 
-  await client.invoke('LLM_Connection:save', {
-    slug: connectionSlug,
-    name: getProviderDisplayName(provider),
-    providerType,
-    authType,
-    createdAt: Date.now(),
-  })
-  const setupResult = await client.invoke('settings:setupLlmConnection', setupPayload) as { success: boolean; error?: string }
-  if (!setupResult?.success) {
-    throw new Error(`LLM connection setup failed: ${setupResult?.error ?? 'unknown error'}`)
-  }
-  await client.invoke('LLM_Connection:setDefault', connectionSlug)
-  process.stderr.write(`LLM connection configured: ${provider}${baseUrl ? ` (${baseUrl})` : ''}\n`)
-
-  return { connectionSlug }
+  const result = await client.invoke('settings:setupLlmConnection', setup)
+  if (!result.success) throw new Error(result.error ?? 'Unknown setup error')
+  return { connectionSlug: setup.slug }
 }
 
 async function cmdRun(args: CliArgs): Promise<void> {
@@ -731,6 +703,7 @@ async function cmdRun(args: CliArgs): Promise<void> {
     let connectionSlug: string | undefined
     if (shouldSetupLlmConnection(connections?.length ?? 0, args)) {
       const result = await setupLlmConnection(client, args)
+      process.stderr.write('LLM connection configured: ' + args.provider + '\n')
       connectionSlug = result.connectionSlug
     }
 
@@ -793,6 +766,7 @@ async function cmdValidate(args: CliArgs): Promise<void> {
       baseUrl: args.baseUrl,
       apiKey: args.apiKey,
       provider: args.provider,
+      model: args.model,
     })
     client.destroy()
     if (server) await server.stop()
@@ -877,6 +851,7 @@ export interface ValidateContext {
   apiKey?: string
   /** Provider hint (from --provider, default 'anthropic') */
   provider?: string
+  model?: string
   workspaceId?: string
   workspaceRootPath?: string
   createdWorkspace?: boolean
@@ -1128,96 +1103,17 @@ export function getValidateSteps(): ValidateStep[] {
     {
       name: 'LLM_Connection:list',
       fn: async (client, ctx) => {
-        const r = (await client.invoke('LLM_Connection:list'))
-
-        // Custom endpoint: always create/update when --base-url is provided
-        if (ctx.baseUrl) {
-          const provider = ctx.provider || 'anthropic'
-          let key = ''
-          try {
-            key = resolveApiKey(provider, ctx.apiKey || '')
-          } catch (error) {
-            return `0 connections (${error instanceof Error ? error.message : 'missing API key'})`
-          }
-          const slug = `${provider}-cli`
-          const isAnthropicApi = provider === 'anthropic'
-          await client.invoke('LLM_Connection:save', {
-            slug,
-            name: `${getProviderDisplayName(provider)} (Custom Endpoint)`,
-            providerType: 'pi_compat',
-            authType: 'api_key_with_endpoint',
-            createdAt: Date.now(),
-          })
-          const result = await client.invoke('settings:setupLlmConnection', {
-            slug,
-            credential: key,
-            baseUrl: ctx.baseUrl,
-            customEndpoint: { api: isAnthropicApi ? 'anthropic-messages' : 'openai-completions' },
-            defaultModel: isAnthropicApi ? 'claude-sonnet-4-6' : 'gpt-4o',
-          }) as { success: boolean; error?: string }
-          if (!result?.success) return `setup failed: ${result?.error ?? 'unknown'}`
-          await client.invoke('LLM_Connection:setDefault', slug)
-          return `${r?.length ?? 0} existing + custom endpoint via ${ctx.baseUrl}`
-        }
-
-        // Amazon Bedrock: IAM credential setup
-        if (ctx.provider === 'amazon-bedrock') {
-          const accessKeyId = process.env.AWS_ACCESS_KEY_ID
-          const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY
-          const region = process.env.AWS_REGION || 'us-east-1'
-          const sessionToken = process.env.AWS_SESSION_TOKEN
-          if (!accessKeyId || !secretAccessKey) {
-            return '0 connections (missing AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY)'
-          }
-          const slug = 'amazon-bedrock-cli'
-          await client.invoke('LLM_Connection:save', {
-            slug,
-            name: 'Amazon Bedrock',
-            providerType: 'pi',
-            authType: 'iam_credentials',
-            piAuthProvider: 'amazon-bedrock',
-            createdAt: Date.now(),
-          })
-          const result = await client.invoke('settings:setupLlmConnection', {
-            slug,
-            piAuthProvider: 'amazon-bedrock',
-            bedrockAuthMethod: 'iam_credentials',
-            iamCredentials: { accessKeyId, secretAccessKey, sessionToken },
-            awsRegion: region,
-          }) as { success: boolean; error?: string }
-          if (!result?.success) return `setup failed: ${result?.error ?? 'unknown'}`
-          await client.invoke('LLM_Connection:setDefault', slug)
-          return `${r?.length ?? 0} existing + Bedrock IAM (${region})`
-        }
-
+        const connections = await client.invoke('LLM_Connection:list') as unknown[]
         const provider = ctx.provider || 'anthropic'
-        if (!shouldSetupLlmConnection(r?.length ?? 0, { provider, baseUrl: ctx.baseUrl ?? '' })) {
-          return `${r.length} connections`
+        if (!shouldSetupLlmConnection(connections.length, { provider, baseUrl: ctx.baseUrl ?? '' })) {
+          return connections.length + ' connections'
         }
-        // Auto-setup from env / flags for the requested provider.
-        let key = ''
         try {
-          key = resolveApiKey(provider, ctx.apiKey || '')
+          const result = await setupLlmConnection(client, { ...ctx, provider })
+          return connections.length + ' existing · configured ' + result.connectionSlug
         } catch (error) {
-          return `0 connections (${error instanceof Error ? error.message : 'missing API key'})`
+          return 'setup failed: ' + (error instanceof Error ? error.message : String(error))
         }
-        const slug = `${provider}-cli`
-        const providerType = 'pi'
-        const authType = 'api_key'
-        await client.invoke('LLM_Connection:save', {
-          slug,
-          name: getProviderDisplayName(provider),
-          providerType,
-          authType,
-          createdAt: Date.now(),
-        })
-        const setupPayload = provider === 'anthropic'
-          ? { slug, credential: key }
-          : { slug, credential: key, piAuthProvider: provider }
-        const result = await client.invoke('settings:setupLlmConnection', setupPayload) as { success: boolean; error?: string }
-        if (!result?.success) return `setup failed: ${result?.error ?? 'unknown'}`
-        await client.invoke('LLM_Connection:setDefault', slug)
-        return `0 found → created ${provider} connection`
       },
     },
     {
@@ -1771,15 +1667,13 @@ export async function runValidation(
   jsonMode: boolean,
   noSpinner?: boolean,
   workspaceDir?: string,
-  validateOptions?: { baseUrl?: string; apiKey?: string; provider?: string },
+  validateOptions?: Pick<ValidateContext, 'baseUrl' | 'apiKey' | 'provider' | 'model'>,
 ): Promise<number> {
   const steps = getValidateSteps()
   const total = steps.length
   const ctx: ValidateContext = {
     workspaceDir,
-    baseUrl: validateOptions?.baseUrl,
-    apiKey: validateOptions?.apiKey,
-    provider: validateOptions?.provider,
+    ...validateOptions,
   }
   let passed = 0
   let failed = 0

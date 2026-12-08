@@ -2,7 +2,8 @@ import { RPC_CHANNELS, type LlmConnectionSetup } from '@phaneris/shared/protocol
 import { getLlmConnections, getLlmConnection, addLlmConnection, updateLlmConnection, deleteLlmConnection, getDefaultLlmConnection, setDefaultLlmConnection, touchLlmConnection } from '@phaneris/shared/config/connections';
 import { isCompatProvider, getDefaultModelsForConnection, getDefaultModelForConnection, type LlmConnection, type LlmConnectionWithStatus, toBedrockNativeId, deriveBedrockRegionPrefix } from '@phaneris/shared/config';
 import { getCredentialManager } from '@phaneris/shared/credentials'
-import { setSetupDeferred } from '@phaneris/shared/config/appearance';
+import { commitConnectionSetup } from '../../domain/commit-connection-setup'
+import type { CredentialId, StoredCredential } from '@phaneris/shared/credentials'
 import {
   resolveSetupTestConnectionHint,
   fetchBackendModels,
@@ -85,7 +86,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
   }
 
   // Unified handler for LLM connection setup
-  server.handle(RPC_CHANNELS.settings.SETUP_LLM_CONNECTION, async (_ctx, setup: LlmConnectionSetup): Promise<{ success: boolean; error?: string }> => {
+  async function setupConnection(setup: LlmConnectionSetup): Promise<{ success: boolean; error?: string }> {
     try {
       if (setup.customEndpoint?.api === 'openai-responses') {
         return {
@@ -117,11 +118,19 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
           return { success: false, error: 'Connection not found. Cannot re-authenticate a non-existent connection.' }
         }
         // Create connection with appropriate defaults based on slug
-        connection = createBuiltInConnection(setup.slug, transport?.providerType)
+        if (setup.create) {
+          const name = setup.create.name.trim()
+          if (!name || !/^[a-z0-9][a-z0-9-]*$/.test(setup.slug)) return { success: false, error: 'A valid connection name and slug are required.' }
+          connection = { slug: setup.slug, name, providerType: transport?.providerType ?? 'pi',
+            authType: transport?.authType ?? 'api_key', createdAt: Date.now() }
+        } else {
+          connection = createBuiltInConnection(setup.slug, transport?.providerType)
+        }
         isNewConnection = true
       }
 
       const updates: Partial<LlmConnection> = {}
+      if (setup.piAuthProvider && setup.create && !transport) updates.providerType = 'pi'
       const modelSourceChanged = !!existing && (
         (transport && transport.providerType !== existing.providerType)
         || (setup.piAuthProvider !== undefined && setup.piAuthProvider !== existing.piAuthProvider)
@@ -152,7 +161,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         if (transport.name !== undefined) updates.name = transport.name
 
         // Brand-name override on first setup only (user-renamed connections aren't clobbered on re-save).
-        if (isNewConnection && transport.providerType === 'pi_compat' && updates.name === undefined) {
+        if (isNewConnection && !setup.create && transport.providerType === 'pi_compat' && updates.name === undefined) {
           if (setup.baseUrl?.toLowerCase().includes('manifest.build')) {
             updates.name = 'Manifest'
           } else if (setup.defaultModel) {
@@ -184,7 +193,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         updates.piAuthProvider = setup.piAuthProvider
         // Update connection name to show the actual provider (e.g. "Phaneris Backend (Google AI Studio)")
         const providerName = piAuthProviderDisplayName(setup.piAuthProvider)
-        if (providerName) {
+        if (providerName && !setup.create) {
           updates.name = `Phaneris Backend (${providerName})`
         }
         // Seed the provider's own catalog when the user didn't pick models.
@@ -256,7 +265,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       // Custom endpoints may expose OpenAI/Anthropic/Ollama model-list APIs.
       // Direct setup callers may omit discovery. An explicit list (including
       // an empty one) is the wizard's discovery result or the user's choice.
-      if (isCompatProvider(pendingConnection.providerType) && !pendingConnection.defaultModel && setup.models == null) {
+      if (isCompatProvider(pendingConnection.providerType) && (!pendingConnection.defaultModel || setup.create) && setup.models == null) {
         const isMaskedCredential = isMaskedApiKey(setup.credential)
         const apiKey = setup.credential && !isMaskedCredential
           ? setup.credential
@@ -315,49 +324,23 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         }
       }
 
-      if (isNewConnection) {
-        const added = addLlmConnection(pendingConnection)
-        if (!added) {
-          deps.platform.logger?.error(`Failed to persist LLM connection: ${setup.slug} (config may be inaccessible)`)
-          return { success: false, error: 'Failed to save connection. Check server logs for details.' }
-        }
-        deps.platform.logger?.info(`Created LLM connection: ${setup.slug}`)
-      } else if (Object.keys(updates).length > 0) {
-        const updated = updateLlmConnection(setup.slug, updates)
-        if (!updated) {
-          deps.platform.logger?.error(`Failed to update LLM connection: ${setup.slug}`)
-          return { success: false, error: 'Failed to update connection. Check server logs for details.' }
-        }
-        deps.platform.logger?.info(`Updated LLM connection settings: ${setup.slug}`)
+      const credentialWrites: { id: CredentialId; value: StoredCredential }[] = []
+      const connectionSlug = setup.slug
+      if (setup.credential && !isMaskedApiKey(setup.credential)) {
+        const type = pendingConnection.authType === 'oauth' ? 'llm_oauth' : 'llm_api_key'
+        credentialWrites.push({ id: { type, connectionSlug }, value: { value: setup.credential } })
       }
-
-      // Store credential if provided (skip masked placeholders from GET_API_KEY)
-      const isMasked = isMaskedApiKey(setup.credential)
-      if (setup.credential && !isMasked) {
-        const authType = pendingConnection.authType
-        if (authType === 'oauth') {
-          await manager.setLlmOAuth(setup.slug, { accessToken: setup.credential })
-          deps.platform.logger?.info('Saved OAuth access token to LLM connection')
-        } else {
-          await manager.setLlmApiKey(setup.slug, setup.credential)
-          deps.platform.logger?.info('Saved API key to LLM connection')
-        }
-      }
-
-      // Pi+Bedrock IAM credentials — stored separately from API keys
       if (setup.iamCredentials) {
-        await manager.setLlmIamCredentials(setup.slug, {
-          ...setup.iamCredentials,
-          region: setup.awsRegion,
+        credentialWrites.push({
+          id: { type: 'llm_iam', connectionSlug },
+          value: { value: setup.iamCredentials.secretAccessKey, awsAccessKeyId: setup.iamCredentials.accessKeyId,
+            awsRegion: setup.awsRegion, awsSessionToken: setup.iamCredentials.sessionToken },
         })
-        deps.platform.logger?.info('Saved IAM credentials to LLM connection')
       }
 
-      // Set as default only if no default exists yet (first connection)
-      if (!getDefaultLlmConnection()) {
-        setDefaultLlmConnection(setup.slug)
-        deps.platform.logger?.info(`Set default LLM connection: ${setup.slug}`)
-      }
+      await commitConnectionSetup(credentialWrites, () =>
+        isNewConnection ? addLlmConnection(pendingConnection, { makeDefault: setup.makeDefault })
+          : updateLlmConnection(setup.slug, updates, { makeDefault: setup.makeDefault }))
 
       // Fetch available models before returning to the UI.
       // Always refresh for auto-synced connections (e.g. Copilot, Bedrock) — the static
@@ -378,11 +361,8 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
 
       // Reinitialize auth for the connection that was just created/updated,
       // not the global default (which may be a different connection).
-      await sessionManager.reinitializeAuth(setup.slug)
-      deps.platform.logger?.info('Reinitialized auth after LLM connection setup')
-
-      // Clear "Setup later" flag now that user has configured a provider
-      setSetupDeferred(false)
+      await sessionManager.reinitializeAuth(setup.slug).catch(error =>
+        deps.platform.logger?.warn('Connection was saved; runtime refresh can retry:', error))
 
       return { success: true }
     } catch (error) {
@@ -390,7 +370,22 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       deps.platform.logger?.error('Failed to setup LLM connection:', message)
       return { success: false, error: message }
     }
-  })
+  }
+
+  const pendingMutations = new Map<string, Promise<unknown>>()
+  async function mutateConnection<T>(slug: string, mutate: () => Promise<T>): Promise<T> {
+    const previous = pendingMutations.get(slug) ?? Promise.resolve()
+    const result = previous.then(mutate, mutate)
+    pendingMutations.set(slug, result)
+    try {
+      return await result
+    } finally {
+      if (pendingMutations.get(slug) === result) pendingMutations.delete(slug)
+    }
+  }
+
+  server.handle(RPC_CHANNELS.settings.SETUP_LLM_CONNECTION, (_ctx, setup: LlmConnectionSetup) =>
+    mutateConnection(setup.slug, () => setupConnection(setup)))
 
   // Prefer catalog discovery for automatic setup. Explicit manual models and
   // providers without a credential-aware catalog retain the runtime probe.
@@ -553,9 +548,8 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
     return maskApiKey(key)
   })
 
-  // Save (create or update) an LLM connection
-  // If connection.slug exists and is found, updates it; otherwise creates new
-  server.handle(RPC_CHANNELS.llmConnections.SAVE, async (_ctx, connection: LlmConnection): Promise<{ success: boolean; error?: string }> => {
+  // Edit an existing connection. New connections are published by setupConnection.
+  server.handle(RPC_CHANNELS.llmConnections.SAVE, (_ctx, connection: LlmConnection) => mutateConnection(connection.slug, async () => {
     try {
       if (connection.customEndpoint?.api === 'openai-responses') {
         return {
@@ -563,21 +557,9 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
           error: 'OpenAI Responses is no longer available for custom endpoints. Choose OpenAI Compatible instead.',
         }
       }
-      // Check if this is an update or create
-      const existing = getLlmConnection(connection.slug)
-      if (existing) {
-        // Update existing connection (can't change slug)
-        const { slug: _slug, ...updates } = connection
-        const success = updateLlmConnection(connection.slug, updates)
-        if (!success) {
-          return { success: false, error: 'Failed to update connection' }
-        }
-      } else {
-        // Create new connection
-        const success = addLlmConnection(connection)
-        if (!success) {
-          return { success: false, error: 'Connection with this slug already exists' }
-        }
+      const { slug, ...updates } = connection
+      if (!updateLlmConnection(slug, updates)) {
+        return { success: false, error: 'Connection not found. Run connection setup to create it.' }
       }
       deps.platform.logger?.info(`LLM connection saved: ${connection.slug}`)
       // Push runtime updates (e.g. supportsImages toggle) to live sessions on
@@ -602,10 +584,10 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       deps.platform.logger?.error('Failed to save LLM connection:', error)
       return { success: false, error: error instanceof Error ? error.message : 'Unknown error' }
     }
-  })
+  }))
 
   // Delete an LLM connection (at least one connection must remain)
-  server.handle(RPC_CHANNELS.llmConnections.DELETE, async (_ctx, slug: string): Promise<{ success: boolean; error?: string }> => {
+  server.handle(RPC_CHANNELS.llmConnections.DELETE, (_ctx, slug: string) => mutateConnection(slug, async () => {
     try {
       const connection = getLlmConnection(slug)
       if (!connection) {
@@ -626,7 +608,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       deps.platform.logger?.error('Failed to delete LLM connection:', error)
       return { success: false, error: error instanceof Error ? error.message : 'Unknown error' }
     }
-  })
+  }))
 
   // Test an LLM connection (validate credentials and connectivity with actual API call)
   server.handle(RPC_CHANNELS.llmConnections.TEST, async (_ctx, slug: string): Promise<{ success: boolean; error?: string }> => {

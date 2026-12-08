@@ -10,6 +10,7 @@ import { type ThinkingLevel, normalizeThinkingLevel } from '../agent/thinking-le
 
 import { type LlmConnection } from './llm-connections.ts';
 
+import type { StoredConfig } from './persisted-types.ts';
 import { loadStoredConfig, saveConfig } from './repository.ts';
 
 import { ensureDefaultLlmConnection, modelSetEquals } from './connection-normalize.ts';
@@ -52,7 +53,18 @@ export function getLlmConnection(slug: string): LlmConnection | null {
  * @param connection - Connection to add (slug must be unique)
  * @returns true if added, false if slug already exists
  */
-export function addLlmConnection(connection: LlmConnection): boolean {
+interface ConnectionSetupCommit {
+  makeDefault?: boolean
+}
+
+function saveConnectionSettings(config: StoredConfig, slug: string, setup?: ConnectionSetupCommit): void {
+  if (setup?.makeDefault) config.defaultLlmConnection = slug
+  if (setup) delete config.setupDeferred
+  ensureDefaultLlmConnection(config)
+  saveConfig(config)
+}
+
+export function addLlmConnection(connection: LlmConnection, setup?: ConnectionSetupCommit): boolean {
   const config = loadStoredConfig();
   if (!config) return false;
 
@@ -72,10 +84,7 @@ export function addLlmConnection(connection: LlmConnection): boolean {
     createdAt: connection.createdAt || Date.now(),
   });
 
-  // Ensure default is set after adding first connection
-  ensureDefaultLlmConnection(config);
-
-  saveConfig(config);
+  saveConnectionSettings(config, connection.slug, setup);
   return true;
 }
 
@@ -85,7 +94,11 @@ export function addLlmConnection(connection: LlmConnection): boolean {
  * @param updates - Partial updates to apply (slug is ignored)
  * @returns true if updated, false if not found
  */
-export function updateLlmConnection(slug: string, updates: Partial<Omit<LlmConnection, 'slug'>>): boolean {
+export function updateLlmConnection(
+  slug: string,
+  updates: Partial<Omit<LlmConnection, 'slug'>>,
+  setup?: ConnectionSetupCommit,
+): boolean {
   const config = loadStoredConfig();
   if (!config) return false;
 
@@ -174,7 +187,7 @@ export function updateLlmConnection(slug: string, updates: Partial<Omit<LlmConne
     }
   }
 
-  saveConfig(config);
+  saveConnectionSettings(config, slug, setup);
   return true;
 }
 
