@@ -20,6 +20,7 @@
  */
 import { z } from 'zod';
 import type { PermissionMode } from '../agent/mode-types.ts';
+import { MAX_REPAIR_ATTEMPTS_CAP } from './repair-limits.ts';
 
 // ---------------------------------------------------------------------------
 // Enumerations (exported so validators / UI can reuse them)
@@ -46,18 +47,6 @@ export const OUTPUT_KINDS = ['param', 'artifact'] as const;
 export const RETRY_WHEN = ['error', 'empty', 'invalid'] as const;
 export const CACHE_MODES = ['pure', 'off'] as const;
 export const TASK_RUNNERS = ['conduct', 'orchestrate'] as const;
-
-// ---------------------------------------------------------------------------
-// Repair (verification-loop) bounds — SINGLE SOURCE OF TRUTH.
-// `max_iterations` caps how many times a FAIL verdict re-runs the repair frontier.
-// Referenced by the schema (`max_iterations.max`), the runner (cap clamp + default),
-// and the editor UI control so the three never drift.
-// ---------------------------------------------------------------------------
-
-/** Repair attempts allowed when a task omits `max_iterations`. */
-export const DEFAULT_REPAIR_ATTEMPTS = 3;
-/** Hard upper bound on `max_iterations` — a guardrail against runaway verify→repair loops. */
-export const MAX_REPAIR_ATTEMPTS_CAP = 10;
 
 // ---------------------------------------------------------------------------
 // Primitive validators

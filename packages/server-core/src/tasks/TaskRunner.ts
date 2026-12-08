@@ -40,8 +40,7 @@ import {
   readRunLog,
   loadTaskSpec,
   writeRunSpecSnapshot,
-  DEFAULT_REPAIR_ATTEMPTS,
-  MAX_REPAIR_ATTEMPTS_CAP,
+  getRepairAttemptLimit,
 } from '@phaneris/shared/tasks';
 import type { DecisionRequest, DecisionResult, DecisionPointTrace } from '@phaneris/shared/decisions';
 import { DecisionCapture } from '../decisions/decision-point';
@@ -326,7 +325,7 @@ class ActiveRun {
     this.maxParallel = spec.max_parallel ?? deps.defaultMaxParallel ?? DEFAULT_MAX_PARALLEL;
     // Runner-side clamp (belt-and-suspenders: the schema already caps `max_iterations` at the same
     // bound, so a parsed spec can't exceed it — but a programmatically built spec might).
-    this.maxRepairs = Math.min(spec.max_iterations ?? DEFAULT_REPAIR_ATTEMPTS, MAX_REPAIR_ATTEMPTS_CAP);
+    this.maxRepairs = getRepairAttemptLimit(spec.max_iterations);
     for (const node of spec.nodes) this.state.set(node.id, { state: 'pending', attempt: 0 });
   }
 

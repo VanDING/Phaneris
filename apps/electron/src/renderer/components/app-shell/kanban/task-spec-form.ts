@@ -9,12 +9,7 @@
  * otherwise those references dangle and `tasks:create` rejects the spec.
  */
 
-// Repair-attempt caps. The canonical source is `DEFAULT_REPAIR_ATTEMPTS` / `MAX_REPAIR_ATTEMPTS_CAP`
-// in `packages/shared/src/tasks/schema.ts` (used by the runner + schema validation). The renderer
-// can't import that module — its barrel pulls `storage.ts`, which uses `fs` — so these mirror the
-// backend values for the editor's numeric control. Keep the two in sync if the backend caps change.
-export const DEFAULT_REPAIR_ATTEMPTS = 3
-export const MAX_REPAIR_ATTEMPTS_CAP = 10
+import { getRepairAttemptLimit } from '@phaneris/shared/tasks/repair-limits'
 
 let _uid = 0
 /** Monotonic local row id (not the task node id). Shared so editor + conversions never collide. */
@@ -194,9 +189,9 @@ export function buildSpec(form: SpecForm, modelToConnection: Map<string, string>
     title: form.title.trim() || 'Untitled task',
     goal: form.goal.trim() || form.title.trim() || 'Untitled task',
     ...(acceptanceCriteria ? { acceptance_criteria: acceptanceCriteria } : {}),
-    // Persist max_iterations only when set to a non-default; omit lets the runner use its default.
+    // Persist max_iterations when explicitly set; omit lets the runner use its default.
     ...(form.maxRepairs !== undefined && Number.isFinite(form.maxRepairs)
-      ? { max_iterations: Math.min(MAX_REPAIR_ATTEMPTS_CAP, Math.max(0, Math.floor(form.maxRepairs))) }
+      ? { max_iterations: getRepairAttemptLimit(form.maxRepairs) }
       : {}),
     ...(project ? { project } : {}),
     ...(cwd ? { cwd } : {}),

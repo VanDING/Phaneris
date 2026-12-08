@@ -1,3 +1,4 @@
+import { MAX_REPAIR_ATTEMPTS_CAP } from '@phaneris/shared/tasks/repair-limits'
 import { describe, it, expect } from 'bun:test'
 import {
   buildSpec,
@@ -6,7 +7,6 @@ import {
   quickAddNodeId,
   quickAddSessionId,
   quickAddChildToSubtask,
-  MAX_REPAIR_ATTEMPTS_CAP,
   type EditorSubtask,
   type SpecNode,
 } from '../task-spec-form'

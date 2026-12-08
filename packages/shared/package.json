@@ -108,6 +108,7 @@
     "./statuses": "./src/statuses/index.ts",
     "./statuses/storage": "./src/statuses/storage.ts",
     "./tasks": "./src/tasks/index.ts",
+    "./tasks/repair-limits": "./src/tasks/repair-limits.ts",
     "./tools": "./src/tools/index.ts",
     "./utils": "./src/utils/index.ts",
     "./utils/bundle-files": "./src/utils/bundle-files.ts",

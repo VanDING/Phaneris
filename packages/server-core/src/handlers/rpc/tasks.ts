@@ -39,8 +39,7 @@ import {
   readNodeOutput,
   readRunSpecSnapshot,
   nodeTitle,
-  DEFAULT_REPAIR_ATTEMPTS,
-  MAX_REPAIR_ATTEMPTS_CAP,
+  getRepairAttemptLimit,
 } from '@phaneris/shared/tasks'
 import { createLogger } from '@phaneris/shared/utils'
 import { pushTyped, type RpcServer } from '@phaneris/server-core/transport'
@@ -409,7 +408,7 @@ export function registerTasksHandlers(server: RpcServer, deps: HandlerDeps): voi
     // Repair accounting: each FAIL verdict consumed one repair attempt; the cap is the per-run
     // snapshot's max_iterations clamped to the shared bound (default when omitted).
     const repairUsed = verdicts.filter((v) => v.result === 'fail').length
-    const repairMax = Math.min(snapshot?.max_iterations ?? DEFAULT_REPAIR_ATTEMPTS, MAX_REPAIR_ATTEMPTS_CAP)
+    const repairMax = getRepairAttemptLimit(snapshot?.max_iterations)
 
     return {
       slug,
