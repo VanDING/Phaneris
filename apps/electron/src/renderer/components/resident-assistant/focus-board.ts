@@ -1,4 +1,4 @@
-import type { TaskProjectionView, TaskStage } from '@phaneris/session-tools-core/task-delegation-contracts'
+import type { AssistantWorkspaceTaskSummary, TaskProjectionView, TaskStage } from '@phaneris/session-tools-core/task-delegation-contracts'
 
 /**
  * Which task the focus board shows, and what the user may do to it.
@@ -21,13 +21,19 @@ export type FocusGroup = (typeof FOCUS_GROUPS)[number]
  */
 export function focusGroupOf(stage: TaskStage): FocusGroup {
   if (stage === 'accepted' || stage === 'cancelled' || stage === 'failed') return 'settled'
-  if (stage === 'needs_user' || stage === 'candidate_result' || stage === 'rework') return 'needs'
+  if (needsDecision(stage)) return 'needs'
   return 'active'
 }
 
 /** A task the user must act on before the work can move. */
 export function needsDecision(stage: TaskStage): boolean {
   return stage === 'needs_user' || stage === 'candidate_result' || stage === 'rework'
+}
+
+/** The most pressing workspace task stage to surface beside assistant availability. */
+export function workspaceTaskStatus(summary?: AssistantWorkspaceTaskSummary): TaskStage | undefined {
+  const stages: TaskStage[] = ['needs_user', 'candidate_result', 'rework', 'running', 'stopping', 'queued', 'paused']
+  return stages.find(stage => (summary?.counts[stage] ?? 0) > 0)
 }
 
 /**
@@ -96,7 +102,7 @@ export type FocusTone = 'needs' | 'active' | 'idle' | 'failed' | 'settled'
  * tone splits the active group by whether the work is actually moving.
  */
 export function focusToneOf(stage: TaskStage): FocusTone {
-  if (stage === 'needs_user' || stage === 'candidate_result' || stage === 'rework') return 'needs'
+  if (needsDecision(stage)) return 'needs'
   if (stage === 'running' || stage === 'stopping') return 'active'
   if (stage === 'failed') return 'failed'
   if (stage === 'accepted' || stage === 'cancelled') return 'settled'

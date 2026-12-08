@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { verificationWorkflow } from './verification-artifacts'
-import { actionsFor, focusGroupOf, initialFocus, reasonOf, segmentsFor } from '../../apps/electron/src/renderer/components/resident-assistant/focus-board'
+import { actionsFor, focusGroupOf, initialFocus, reasonOf, segmentsFor, workspaceTaskStatus } from '../../apps/electron/src/renderer/components/resident-assistant/focus-board'
 import type { TaskProjectionView, TaskStage } from '@phaneris/session-tools-core/task-delegation-contracts'
 
 /**
@@ -36,6 +36,8 @@ await verificationWorkflow('assistant-task-board', async run => {
   assert.equal(opening, 'task-candidate_result', 'the board opens on the task waiting for the user')
   assert.equal(initialFocus([projection('running'), projection('queued')]), 'task-running', 'with nothing waiting, the board opens on the active task')
   assert.equal(initialFocus([]), undefined, 'an empty board has no selection')
+  assert.equal(workspaceTaskStatus({ counts: { running: 3, needs_user: 1 }, currentWorkerSessionIds: [] }), 'needs_user')
+  assert.equal(workspaceTaskStatus({ counts: { accepted: 2, cancelled: 1 }, currentWorkerSessionIds: [] }), undefined)
   scenes.push('F01-opens-on-the-task-that-needs-the-user')
 
   // 2 · Termination outranks execution: a terminated task never offers an action.

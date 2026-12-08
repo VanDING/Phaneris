@@ -35,3 +35,36 @@ test('the workspace panel pages by task identity and keeps ended watches across 
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('the workspace summary counts older tasks and uses the same stage as their task cards', () => {
+  const root = mkdtempSync(join(tmpdir(), 'phaneris-workspace-task-summary-'))
+  const store = new AssistantTaskStore({ id: 'workspace', rootPath: root })
+  try {
+    const create = (title: string) => store.create({ requestId: title, goalTitle: 'Research', title }).task.id
+    const awaiting = create('Older task with a recovery decision')
+    const running = create('Running task')
+    store.recordAssignment({
+      id: 'needs-review', taskId: awaiting, state: 'failed', recoveryRequired: true, sessionId: 'worker-review',
+      definitionVersion: 1, requirementIds: [], createdAt: 1, updatedAt: 1,
+    })
+    store.recordAssignment({
+      id: 'working', taskId: running, state: 'running', sessionId: 'worker-running',
+      definitionVersion: 1, requirementIds: [], createdAt: 1, updatedAt: 1,
+    })
+    for (let i = 0; i < 55; i++) create('New task ' + i)
+
+    expect(store.list({ limit: 50 }).items.every(task => task.stage === 'intake')).toBe(true)
+    expect(store.projection(awaiting)?.stage).toBe('needs_user')
+    expect(store.workspaceTaskSummary()).toEqual({
+      counts: { intake: 55, running: 1, needs_user: 1 },
+      currentWorkerSessionIds: expect.arrayContaining(['worker-review', 'worker-running']),
+    })
+    const before = store.workspaceProjectionRevision()
+    store.control({ requestId: 'terminate-older', taskIds: [awaiting], action: 'terminate' })
+    expect(store.workspaceProjectionRevision()).not.toBe(before)
+    expect(store.workspaceTaskSummary().counts).toEqual({ intake: 55, running: 1, cancelled: 1 })
+  } finally {
+    store.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})

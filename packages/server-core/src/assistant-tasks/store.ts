@@ -6,14 +6,14 @@ import { canonicalJson } from '@phaneris/shared/durable-runtime/identity'
 import type {
   DelegationTaskAmend, AssignmentResultView, AssignmentView, ChangeView, DelegationTaskCreate, GoalView, ReadyView, RequirementInput, RequirementView,
   TaskControlAction, DelegationTaskControl, TaskControlResult, TaskPageView, TaskProjectionView, DelegationTaskQuery, TaskRecordView,
-  DelegationTaskVerify, VerificationView, CommissionIntake, CommissionItem, CommissionDisposition,
+  DelegationTaskVerify, VerificationView, CommissionIntake, CommissionItem, CommissionDisposition, AssistantWorkspaceTaskSummary,
 } from '@phaneris/session-tools-core/task-delegation-contracts'
-import { countStages, projectTask } from './stage'
+import { countStages, deriveStage, projectTask } from './stage'
 import { checkPreservedOutput, requiredSourceChanges, sourceForNewOutput } from './commission-revision'
 import { reviewSynthesis, type CheckedText, type SynthesisCoverage } from './synthesis'
 import { decisionBeforeWork, requiresEarlyDecision, reservesPersonalReview } from '../resident-assistant/clarification'
 import type { ApprovalInput, ApprovalRecord, MandateInput, MandateRecord } from './authority'
-import { openSqliteDatabase, type SqliteDatabase } from '../runtime/sqlite'
+import { openSqliteDatabase, sqliteChangeToken, type SqliteDatabase } from '../runtime/sqlite'
 
 import { readAssistantMemoryPolicy } from '@phaneris/shared/workspaces'
 
@@ -845,6 +845,50 @@ export class AssistantTaskStore {
     const items = (more ? rows.slice(0, limit) : rows).map(row => this.projection(row.id)).filter((item): item is TaskProjectionView => !!item)
     return { observedAt: Date.now(), items, counts: countStages(items), total: items.length,
       ...(more ? { nextBeforeTaskId: rows[limit - 1]!.id } : {}) }
+  }
+
+  workspaceProjectionRevision(): string { return sqliteChangeToken(this.db) }
+
+  workspaceAssignments(): AssignmentView[] {
+    return (this.db.prepare('SELECT body FROM assignments ORDER BY rowid').all() as Array<{ body: string }>)
+      .map(row => JSON.parse(row.body) as AssignmentView)
+  }
+
+  /** Aggregate using the same stage derivation as each task row, without loading its transcript or requirements. */
+  workspaceTaskSummary(assignments = this.workspaceAssignments()): AssistantWorkspaceTaskSummary {
+    const byTask = new Map<string, AssignmentView[]>()
+    for (const assignment of assignments) {
+      const items = byTask.get(assignment.taskId)
+      if (items) items.push(assignment)
+      else byTask.set(assignment.taskId, [assignment])
+    }
+
+    const rows = this.db.prepare(`SELECT t.id, t.definition_version AS version, r.body AS ready, c.body AS control,
+      (SELECT v.body FROM verifications v WHERE v.task_id=t.id ORDER BY v.rowid DESC LIMIT 1) AS verification
+      FROM tasks t JOIN goals g ON g.id=t.goal_id
+      LEFT JOIN ready r ON r.task_id=t.id LEFT JOIN controls c ON c.task_id=t.id`).all() as Array<{
+        id: string; version: number; ready: string | null; control: string | null; verification: string | null
+      }>
+    const counts: AssistantWorkspaceTaskSummary['counts'] = {}
+    const sessionIds = new Set<string>()
+    for (const row of rows) {
+      const assigned = byTask.get(row.id) ?? []
+      const stage = deriveStage({
+        assignments: assigned,
+        definitionVersion: row.version,
+        ready: row.ready ? JSON.parse(row.ready) as ReadyView : undefined,
+        control: row.control ? JSON.parse(row.control) as { action: TaskControlAction } : undefined,
+        verification: row.verification ? JSON.parse(row.verification) as VerificationView : undefined,
+      })
+      counts[stage] = (counts[stage] ?? 0) + 1
+      if (stage === 'accepted' || stage === 'cancelled') continue
+      for (const assignment of assigned) {
+        if (assignment.sessionId && (assignment.recoveryRequired || ['admitted', 'queued', 'running', 'stopping'].includes(assignment.state))) {
+          sessionIds.add(assignment.sessionId)
+        }
+      }
+    }
+    return { counts, currentWorkerSessionIds: [...sessionIds] }
   }
 
   panelWatches(): NonNullable<TaskPageView['watches']> {

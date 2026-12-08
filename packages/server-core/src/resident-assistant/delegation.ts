@@ -5,7 +5,7 @@ import { canonicalJson } from '@phaneris/shared/durable-runtime/identity'
 import type { SessionDelegationInput } from '@phaneris/core/types'
 import type { AssistantDispatch, AssistantWork, AssistantWorkPage, AssistantWorkQuery, AssistantDelegationReceipt, AssistantTaskOverview, DelegationWaitBlocker, EffectiveWorkerConfig } from '@phaneris/session-tools-core/delegation-contracts'
 import type { SessionCompletionEvent } from '../domain/session-completion'
-import { openSqliteDatabase, type SqliteDatabase } from '../runtime/sqlite'
+import { openSqliteDatabase, sqliteChangeToken, type SqliteDatabase } from '../runtime/sqlite'
 import type { ResidentInboxEvent, ResidentEventsPage } from '@phaneris/session-tools-core/resident-context-contracts'
 
 import type { LegacyDelegation } from './delegation-migration'
@@ -234,6 +234,11 @@ export class AssistantDelegation {
     const receipt = row ? JSON.parse(row.body) as AssistantDelegationReceipt : undefined
     return receipt && (assignment.delegationId || receipt.taskBinding?.assignmentId === assignment.id) ? receipt : undefined
   }
+  taskProjectionRevision(): string {
+    const held = [...(this.host.heldSessionIds?.() ?? [])].sort()
+    return sqliteChangeToken(this.db) + JSON.stringify(held)
+  }
+
   requiresRecovery(receipt: AssistantDelegationReceipt): boolean {
     return receipt.state === 'needs_attention' && !!receipt.sessionId && this.host.heldSessionIds?.().includes(receipt.sessionId) === true
   }

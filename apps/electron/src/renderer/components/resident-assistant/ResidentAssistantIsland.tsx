@@ -112,8 +112,13 @@ export function ResidentAssistantIsland() {
     finally { opening.current = false; setBusy(false) }
   }
 
-  const status = snapshot.statusLabel || t(`residentAssistant.status.${snapshot.status}`)
+  const availability = t(`residentAssistant.status.${snapshot.availability}`)
+  const taskStatus = !snapshot.error && snapshot.taskStage ? t(`residentAssistant.tasks.stage.${snapshot.taskStage}`) : undefined
+  const status = !snapshot.connected || !snapshot.workspaceId ? availability
+    : snapshot.pendingCount ? t('residentAssistant.status.needsDecision')
+    : taskStatus ?? (snapshot.error ? t('residentAssistant.status.unavailable') : availability)
   const pending = t('residentAssistant.pendingCount', { count: snapshot.pendingCount })
+  const statusDetails = [...new Set([availability, status, ...(snapshot.pendingCount ? [pending] : [])])].join(' · ')
   const openConversation = async (sessionId: string) => {
     dismiss()
     if (sessionId !== snapshot.resident?.id) { navigate(routes.view.allSessions(sessionId)); return }
@@ -133,7 +138,7 @@ export function ResidentAssistantIsland() {
     <div className="resident-entry titlebar-no-drag" data-resident-mode={isDark ? 'dark' : 'light'} data-peeking={expanded || hovered}>
       <PopoverAnchor asChild>
         <button ref={button} type="button" className="craft-control resident-island" data-testid="resident-brand-entry"
-          aria-label={`${t(surfaceOpen ? 'residentAssistant.backToWork' : 'residentAssistant.open')} · Phaneris ${status} ${pending}`} aria-busy={busy}
+          aria-label={`${t(surfaceOpen ? 'residentAssistant.backToWork' : 'residentAssistant.open')} · Phaneris ${statusDetails}`} aria-busy={busy}
           aria-disabled={!snapshot.workspaceId || (!snapshot.connected && !surfaceOpen) || busy} aria-haspopup="dialog" aria-expanded={expanded || surfaceOpen} aria-controls={surfaceOpen ? 'resident-assistant-surface' : expanded ? peekId : undefined}
           onClick={() => void open()}
           onPointerEnter={event => { if (event.pointerType !== 'touch') { setHovered(true); reveal(120) } }}
@@ -161,7 +166,7 @@ export function ResidentAssistantIsland() {
           <ResidentPixelField isDark={isDark} lifted={expanded || hovered} />
           <span className="resident-island-copy">
             <span className="resident-island-name text-label font-semibold">Phaneris<span className="resident-online" aria-hidden="true" /></span>
-            <span className="resident-island-status text-meta">{busy ? t('residentAssistant.loading') : status}</span>
+            <span className="resident-island-status text-meta" title={statusDetails}>{busy ? t('residentAssistant.loading') : status}</span>
           </span>
           {snapshot.pendingCount > 0 && <span className="resident-island-pending text-micro tabular-nums" data-pending>
             <span className="resident-pending-label">{t('residentAssistant.pending')}</span><b>{snapshot.pendingCount}</b>
@@ -200,7 +205,7 @@ export function ResidentAssistantIsland() {
             onOpenTask={taskId => void open({ taskId })} onOpenSource={source => void openSource(source)} />
           : <dl className="resident-peek-rows text-label">
             <div><dt>{t('residentAssistant.currentWork')}</dt><dd data-testid="resident-current-work">{snapshot.loading ? t('residentAssistant.loading') : snapshot.error ? t('residentAssistant.status.unavailable') : snapshot.current ?? t('residentAssistant.noCurrentWork')}</dd></div>
-            <div><dt>{t('residentAssistant.recentDelivery')}</dt><dd data-testid="resident-recent-delivery">{snapshot.loading ? t('residentAssistant.loading') : snapshot.error ? t('residentAssistant.status.unavailable') : snapshot.recent ?? t('residentAssistant.noWork')}</dd></div>
+            <div><dt>{t('residentAssistant.recentDelivery')}</dt><dd data-testid="resident-recent-delivery">{snapshot.loading ? t('residentAssistant.loading') : snapshot.error ? t('residentAssistant.status.unavailable') : t('residentAssistant.noWork')}</dd></div>
           </dl>}
       </div>
     </PopoverContent>

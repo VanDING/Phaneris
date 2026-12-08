@@ -17,6 +17,13 @@ export interface SqliteDatabase {
   close(): void
 }
 
+/** Changes from this connection and commits made by other connections. */
+export function sqliteChangeToken(db: SqliteDatabase): string {
+  const local = db.prepare('SELECT total_changes() AS writes').get() as { writes: number }
+  const external = db.prepare('PRAGMA data_version').get() as { data_version: number }
+  return `${local.writes}:${external.data_version}`
+}
+
 interface NativeStatement {
   run(...params: unknown[]): { changes: number; lastInsertRowid: number | bigint }
   get(...params: unknown[]): unknown

@@ -335,7 +335,14 @@ export interface TaskProjectionView {
   definitionAheadOfExecution: boolean
 }
 
+export interface AssistantWorkspaceTaskSummary {
+  counts: Partial<Record<TaskStage, number>>
+  currentWorkerSessionIds: string[]
+}
+
 export interface TaskPageView {
+  /** All tasks, independent of this page's limit and cursor. Present on the workspace overview. */
+  workspaceSummary?: AssistantWorkspaceTaskSummary
   nextBeforeTaskId?: string
   watches?: Array<{ inputId: string; position: number; goalId: string; purpose: string; state: 'active' | 'expired' | 'revoked' | 'delivered'; expiresAt: number | null }>
   goals?: Array<{ id: string; title: string; outstanding: CommissionDisposition[]; assessment?: string; waitingFor?: string; ready: boolean }>

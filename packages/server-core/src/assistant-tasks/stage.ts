@@ -15,7 +15,9 @@ export function deriveStage(input: {
   verification?: VerificationView
   ready?: ReadyView
 }): TaskStage {
-  const { assignments, control, verification } = input
+  const { assignments, control, definitionVersion } = input
+  const verification = currentDefinitionFact(input.verification, definitionVersion)
+  const ready = currentDefinitionFact(input.ready, definitionVersion)
   const active = assignments.filter(assignment => !['completed', 'failed', 'cancelled', 'stopped'].includes(assignment.state))
   if (control?.action === 'terminate') return active.length ? 'stopping' : 'cancelled'
   if (assignments.some(assignment => assignment.recoveryRequired)) return 'needs_user'
@@ -38,7 +40,11 @@ export function deriveStage(input: {
   })
   if (finished.some(assignment => assignment.state === 'completed')) return 'candidate_result'
   if (finished.some(assignment => assignment.state === 'failed')) return 'failed'
-  return input.ready?.ready ? 'ready' : 'intake'
+  return ready?.ready ? 'ready' : 'intake'
+}
+
+function currentDefinitionFact<T extends { definitionVersion: number }>(fact: T | undefined, definitionVersion?: number): T | undefined {
+  return definitionVersion === undefined || fact?.definitionVersion === definitionVersion ? fact : undefined
 }
 
 function appliedVersion(assignment: AssignmentView): number {
@@ -49,9 +55,9 @@ type ProjectionFacts = Omit<TaskProjectionView, 'stage' | 'executedVersion' | 'd
 
 /** Unify every read path (tool, RPC, tests) onto one derivation. */
 export function projectTask(facts: ProjectionFacts): TaskProjectionView {
-  const verification = facts.verification?.definitionVersion === facts.definitionVersion ? facts.verification : undefined
-  const ready = facts.ready?.definitionVersion === facts.definitionVersion ? facts.ready : undefined
-  const stage = deriveStage({ assignments: facts.assignments, definitionVersion: facts.definitionVersion, control: facts.control, verification, ready })
+  const verification = currentDefinitionFact(facts.verification, facts.definitionVersion)
+  const ready = currentDefinitionFact(facts.ready, facts.definitionVersion)
+  const stage = deriveStage(facts)
   const executedVersion = facts.assignments.reduce<number | undefined>((highest, assignment) => {
     const version = appliedVersion(assignment)
     return highest === undefined || version > highest ? version : highest

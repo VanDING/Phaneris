@@ -4462,10 +4462,12 @@ export class SessionManager implements ISessionManager {
     const service = this.residentService(managed.workspace), tasks = service.tasks(this.taskServiceHost(managed))
     // The first panel read after a restart may race recovery of an interrupted Worker.
     await this.residentWork(workspaceId)
+    const overview = !query.taskId && !query.goalId && !query.beforeTaskId
+    const workspaceSummary = overview ? service.workspaceTaskSummary(tasks) : undefined
     service.refreshTaskAssignments(tasks, query)
     const page = await tasks.query(query)
+    if (workspaceSummary) page.workspaceSummary = workspaceSummary
     if (!query.taskId) {
-      const overview = !query.goalId && !query.beforeTaskId
       if (overview) page.watches = tasks.store.panelWatches()
       const candidates = query.goalId ? [query.goalId] : [...new Set([
         ...(overview ? tasks.store.openCommissionGoalsWithoutTask(managed.projectId, query.limit ?? 20) : []),

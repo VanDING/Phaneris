@@ -39,9 +39,14 @@ export function useAssistantTasks(workspaceId: string) {
       taskPages.current = pages
       const items = [...new Map(pages.flatMap(p => p.items.map(item => [item.task.id, item] as const))).values()]
       const goals = [...new Map(pages.flatMap(p => (p.goals ?? []).map(goal => [goal.id, goal] as const))).values()]
-      const counts: TaskPageView['counts'] = {}
-      for (const item of items) counts[item.stage] = (counts[item.stage] ?? 0) + 1
-      setPage({ observedAt: pages[0]!.observedAt, watches: pages[0]!.watches, items, goals, counts, total: items.length })
+      const overview = pages[0]!
+      setPage({
+        ...overview,
+        items,
+        goals,
+        counts: overview.workspaceSummary?.counts ?? overview.counts,
+        total: items.length,
+      })
     }
     const readFiles = async () => {
       const pages = [await window.electronAPI.getAssistantWork(workspaceId, { view: 'deliverables', limit: 20 })]

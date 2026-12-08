@@ -16,7 +16,7 @@ import { clampPermissionMode } from '@phaneris/shared/agent/mode-types'
 import type { SessionScopedToolCallbacks } from '@phaneris/shared/agent'
 import type { AssistantDelegationReceipt, AssistantDispatch, AssistantWork } from '@phaneris/session-tools-core/delegation-contracts'
 import { transcriptionGap, userSpecifiedWording } from '../assistant-tasks/transcription'
-import type { AssignmentView, CommissionDisposition, CommissionItem, DelegationTaskControl, DelegationTaskQuery, TaskControlReceipt } from '@phaneris/session-tools-core/task-delegation-contracts'
+import type { AssistantWorkspaceTaskSummary, AssignmentView, CommissionDisposition, CommissionItem, DelegationTaskControl, DelegationTaskQuery, TaskControlReceipt } from '@phaneris/session-tools-core/task-delegation-contracts'
 import type { ModelContextPolicy } from '../runtime-adapters/pi-driver'
 import { AssistantContextStore } from './context-store'
 import { AssistantMemoryStore } from './memory-store'
@@ -111,6 +111,7 @@ function foregroundInstruction(session: ResidentSessionPort): Message | undefine
 export class ResidentAssistantService {
   private memoryStore?: AssistantMemoryStore
   private taskStore?: AssistantTaskService
+  private taskSummary?: { tasks: AssistantTaskService; taskRevision: string; workerRevision?: string; value: AssistantWorkspaceTaskSummary }
   private readonly contexts = new Map<string, AssistantContextStore>()
   delegation?: AssistantDelegation
   private wakeup?: ReturnType<typeof setTimeout>
@@ -1403,12 +1404,31 @@ export class ResidentAssistantService {
   }
 
   refreshTaskAssignments(tasks: AssistantTaskService, query: DelegationTaskQuery & { taskIds?: readonly string[] }): void {
+    if (!this.delegation) return
+    this.refreshAssignments(tasks, tasks.store.list(query).items.flatMap(item => item.assignments), true)
+  }
+
+  workspaceTaskSummary(tasks: AssistantTaskService): AssistantWorkspaceTaskSummary {
+    const taskRevision = tasks.store.workspaceProjectionRevision()
+    const workerRevision = this.delegation?.taskProjectionRevision()
+    const cached = this.taskSummary
+    if (cached?.tasks === tasks && cached.taskRevision === taskRevision && cached.workerRevision === workerRevision) return cached.value
+
+    const assignments = this.refreshAssignments(tasks, tasks.store.workspaceAssignments())
+    const value = tasks.store.workspaceTaskSummary(assignments)
+    this.taskSummary = { tasks, taskRevision: tasks.store.workspaceProjectionRevision(), workerRevision, value }
+    return value
+  }
+
+  private refreshAssignments(tasks: AssistantTaskService, assignments: AssignmentView[], bindMethods = false): AssignmentView[] {
     const work = this.delegation
-    if (!work) return
-    for (const item of tasks.store.list(query).items) for (const assignment of item.assignments) {
-      if (assignment.learnedMethods?.length) this.memory.methods.bind(assignment.id, item.task.id, assignment.definitionVersion, assignment.learnedMethods)
+    if (!work) return assignments
+    return assignments.map(assignment => {
+      if (bindMethods && assignment.learnedMethods?.length) {
+        this.memory.methods.bind(assignment.id, assignment.taskId, assignment.definitionVersion, assignment.learnedMethods)
+      }
       const receipt = work.assignmentReceipt(assignment)
-      if (!receipt) continue
+      if (!receipt) return assignment
       let delivery = assignment.definitionDelivery
       const command = delivery?.commandId ? work.controls.get(delivery.commandId) : undefined
       if (delivery && command) delivery = { ...delivery, input: command.input,
@@ -1427,11 +1447,12 @@ export class ResidentAssistantService {
         || JSON.stringify(assignment.definitionDelivery) !== JSON.stringify(delivery) || JSON.stringify(assignment.result) !== JSON.stringify(result)
         || assignment.recoveryRequired !== recoveryRequired
         || JSON.stringify(assignment.waitingFor) !== JSON.stringify(receipt.waitingFor)
-        || JSON.stringify(assignment.resultNotification) !== JSON.stringify(resultNotification)) tasks.store.recordAssignment({ ...assignment, state,
+        || JSON.stringify(assignment.resultNotification) !== JSON.stringify(resultNotification)) return tasks.store.recordAssignment({ ...assignment, state,
         delegationId: receipt.id, workerState: receipt.state, sessionId: receipt.sessionId, inputMessageId: receipt.inputMessageId, error: receipt.error,
         definitionDelivery: delivery, result, resultNotification, waitingFor: receipt.waitingFor, recoveryRequired,
         updatedAt: Math.max(receipt.updatedAt, delivery?.at ?? 0, resultNotification?.lastAttemptAt ?? 0) })
-    }
+      return assignment
+    })
   }
 
   private taskHost(session: ResidentSessionPort): TaskServiceHost {
