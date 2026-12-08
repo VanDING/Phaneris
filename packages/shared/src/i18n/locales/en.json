@@ -2652,6 +2652,7 @@
   "toast.failedToSwitchWorkspace": "Failed to switch workspace",
   "toast.failedToToggleAutomation": "Failed to toggle automation",
   "toast.failedToUpdateProject": "Failed to update session project",
+  "toast.failedToUpdateReadStatus": "Could not update read status",
   "toast.installingUpdate": "Installing update...",
   "toast.invalidLink": "Invalid link",
   "toast.invalidLinkDesc": "The content may have been moved or deleted.",

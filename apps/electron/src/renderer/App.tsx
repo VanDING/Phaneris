@@ -1443,32 +1443,16 @@ export default function App({ onReady }: { onReady?: () => void }) {
    * whether to mark new assistant messages as unread.
    */
   const handleSetActiveViewingSession = useCallback((sessionId: string) => {
-    // Optimistic UI update: clear hasUnread immediately
-    updateSessionById(sessionId, { hasUnread: false })
-    // Tell main process user is viewing this session
-    window.electronAPI.sessionCommand(sessionId, { type: 'setActiveViewing', workspaceId: windowWorkspaceId ?? '' })
-  }, [updateSessionById, windowWorkspaceId])
+    void window.electronAPI.sessionCommand(sessionId, { type: 'setActiveViewing', workspaceId: windowWorkspaceId ?? '' })
+      .catch(error => console.warn('Could not set active viewing session', error))
+  }, [windowWorkspaceId])
 
-  const handleMarkSessionRead = useCallback((sessionId: string) => {
-    // Update hasUnread flag (primary source of truth for NEW badge)
-    // Also update lastReadMessageId for backwards compatibility
-    updateSessionById(sessionId, (s) => {
-      const lastFinalId = s.messages.findLast(
-        m => (m.role === 'assistant' || m.role === 'plan') && !m.isIntermediate
-      )?.id
-      return {
-        hasUnread: false,
-        ...(lastFinalId ? { lastReadMessageId: lastFinalId } : {}),
-      }
-    })
-    window.electronAPI.sessionCommand(sessionId, { type: 'markRead' })
-  }, [updateSessionById])
-
-  const handleMarkSessionUnread = useCallback((sessionId: string) => {
-    // Set hasUnread flag (primary source of truth for NEW badge)
-    updateSessionById(sessionId, { hasUnread: true, lastReadMessageId: undefined })
-    window.electronAPI.sessionCommand(sessionId, { type: 'markUnread' })
-  }, [updateSessionById])
+  const changeSessionReadStatus = useCallback((sessionId: string, type: 'markRead' | 'markUnread') => {
+    void window.electronAPI.sessionCommand(sessionId, { type })
+      .catch(() => toast.error(t('toast.failedToUpdateReadStatus')))
+  }, [t])
+  const handleMarkSessionRead = useCallback((id: string) => changeSessionReadStatus(id, 'markRead'), [changeSessionReadStatus])
+  const handleMarkSessionUnread = useCallback((id: string) => changeSessionReadStatus(id, 'markUnread'), [changeSessionReadStatus])
 
   const handleSessionStatusChange = useCallback((sessionId: string, state: SessionStatus) => {
     updateSessionById(sessionId, { sessionStatus: state })

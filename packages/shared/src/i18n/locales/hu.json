@@ -2652,6 +2652,7 @@
   "toast.failedToSwitchWorkspace": "Nem sikerült váltani a munkaterületet",
   "toast.failedToToggleAutomation": "Nem sikerült váltani az automatizáción",
   "toast.failedToUpdateProject": "A munkamenet projektjének frissítése nem sikerült",
+  "toast.failedToUpdateReadStatus": "Nem sikerült frissíteni az olvasási állapotot",
   "toast.installingUpdate": "Frissítés telepítése...",
   "toast.invalidLink": "Érvénytelen hivatkozás",
   "toast.invalidLinkDesc": "A tartalom esetleg át lett helyezve vagy törölve lett.",

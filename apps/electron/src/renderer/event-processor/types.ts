@@ -219,11 +219,7 @@ export interface SessionStatusChangedEvent {
  * Session metadata changed event — generic live push for programmatic metadata writes
  * (taskNodeCount, kanbanColumn) that don't ride the header-signature file-watch path.
  */
-export interface SessionMetadataChangedEvent {
-  type: 'session_metadata_changed'
-  sessionId: string
-  changes: Partial<Pick<Session, 'assistantTurn' | 'workerPermissionMode' | 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'thinkingLevel' | 'contextPolicy' | 'contextHandoff'>>
-}
+export type SessionMetadataChangedEvent = Extract<SessionEvent, { type: 'session_metadata_changed' }>
 
 /**
  * Session flagged/unflagged events (external metadata change)

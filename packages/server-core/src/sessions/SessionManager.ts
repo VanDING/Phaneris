@@ -171,7 +171,7 @@ import { isParentTaskTool } from '@phaneris/shared/utils/toolNames'
 import { archiveLegacySessionDraft } from '@phaneris/shared/config/drafts'
 import { getCredentialManager } from '@phaneris/shared/credentials'
 import { CraftMcpClient, McpClientPool, McpPoolServer } from '@phaneris/shared/mcp'
-import { type Session, type SessionEvent, type FileAttachment, type SendMessageOptions, type UnreadSummary, type RemoteSessionTransferPayload, type ImportRemoteSessionTransferResult, RPC_CHANNELS, generateMessageId } from '@phaneris/shared/protocol'
+import { type Session, type SessionEvent, type FileAttachment, type SendMessageOptions, type UnreadSummary, type MarkAllReadResult, type RemoteSessionTransferPayload, type ImportRemoteSessionTransferResult, RPC_CHANNELS, generateMessageId } from '@phaneris/shared/protocol'
 import { storedToMessage, type AgentEvent, type Message, type StoredAttachment, type ToolDisplayMeta, type TokenUsage, type PiUsage } from '@phaneris/core/types'
 import { formatPathsToRelative, formatToolInputPaths, perf, encodeIconToDataUrlAsync, getEmojiIcon, resolveToolIcon, readFileAttachment, selectSpreadMessages, normalizePath, isPathWithin } from '@phaneris/shared/utils'
 import { loadAllSkills, loadSkillBySlug, invalidateSkillsCache, type LoadedSkill } from '@phaneris/shared/skills'
@@ -2769,6 +2769,10 @@ export class SessionManager implements ISessionManager {
    * Aggregate unread state across all workspaces.
    * Excludes hidden and archived sessions from counts/indicators.
    */
+  private isVisibleUnreadSession(session: ManagedSession): boolean {
+    return !!session.hasUnread && !session.hidden && !session.isArchived
+  }
+
   getUnreadSummary(): UnreadSummary {
     const byWorkspace: Record<string, number> = {}
     const hasUnreadByWorkspace: Record<string, boolean> = {}
@@ -2779,8 +2783,7 @@ export class SessionManager implements ISessionManager {
     }
 
     for (const session of this.sessions.values()) {
-      if (session.hidden || session.isArchived) continue
-      if (!session.hasUnread) continue
+      if (!this.isVisibleUnreadSession(session)) continue
 
       const workspaceId = session.workspace.id
       byWorkspace[workspaceId] = (byWorkspace[workspaceId] ?? 0) + 1
@@ -8267,61 +8270,69 @@ initialSources: {
     return false
   }
 
-  /**
-   * Mark a session as read by setting lastReadMessageId and clearing hasUnread.
-   * Called when user navigates to a session (and it's not processing).
-   */
-  async markSessionRead(sessionId: string): Promise<void> {
-    const managed = this.sessions.get(sessionId)
-    if (!managed) return
+  private async commitSessionReadState(managed: ManagedSession, hasUnread: boolean, lastReadMessageId?: string): Promise<void> {
+    const { id, workspace } = managed
+    await this.productRepository.commitMetadata(workspace.rootPath, id, managed, { hasUnread, lastReadMessageId })
+    if (this.sessions.get(id) === managed) {
+      this.sendEvent({
+        type: 'session_metadata_changed',
+        sessionId: id,
+        changes: { hasUnread: managed.hasUnread, lastReadMessageId: managed.lastReadMessageId },
+      }, workspace.id)
+    }
+  }
 
-    // Only mark as read if not currently processing
-    // (user is viewing but we want to wait for processing to complete)
-    if (managed.runtime.isProcessing) return
+  private async clearSessionUnread(managed: ManagedSession, visibleOnly = false): Promise<boolean> {
+    const canMarkRead = () => this.sessions.get(managed.id) === managed && !managed.runtime.isProcessing
+      && (!visibleOnly || this.isVisibleUnreadSession(managed))
+    if (!canMarkRead()) return false
 
     if (!managed.messagesLoaded && !managed.lastFinalMessageId && (managed.messageCount ?? 0) > 0) {
       await this.ensureMessagesLoaded(managed)
-      if (managed.runtime.isProcessing || this.sessions.get(sessionId) !== managed) return
+      if (!canMarkRead()) return false
     }
     const lastReadMessageId = (managed.messagesLoaded
       ? this.getLastFinalAssistantMessageId(managed.messages)
       : managed.lastFinalMessageId) ?? managed.lastReadMessageId
     if (!managed.hasUnread && managed.lastReadMessageId === lastReadMessageId
-      && !this.productRepository.hasUncommittedWrites(sessionId)) return
-    await this.productRepository.commitMetadata(managed.workspace.rootPath, sessionId, managed, {
-      lastReadMessageId, hasUnread: false,
-    })
+      && !this.productRepository.hasUncommittedWrites(managed.id)) return false
+
+    await this.commitSessionReadState(managed, false, lastReadMessageId)
+    return true
+  }
+
+  async markSessionRead(sessionId: string): Promise<void> {
+    const managed = this.sessions.get(sessionId)
+    if (managed && await this.clearSessionUnread(managed)) this.emitUnreadSummaryChanged()
+  }
+
+  async markSessionUnread(sessionId: string): Promise<void> {
+    const managed = this.sessions.get(sessionId)
+    if (!managed) return
+
+    await this.commitSessionReadState(managed, true)
     this.emitUnreadSummaryChanged()
   }
 
-  /**
-   * Mark a session as unread by setting hasUnread flag.
-   * Called when user manually marks a session as unread via context menu.
-   */
-  async markSessionUnread(sessionId: string): Promise<void> {
-    const managed = this.sessions.get(sessionId)
-    if (managed) {
-      await this.productRepository.commitMetadata(managed.workspace.rootPath, sessionId, managed, {
-        lastReadMessageId: undefined, hasUnread: true,
-      })
-      this.emitUnreadSummaryChanged()
-    }
-  }
-
-  /**
-   * Mark all non-hidden, non-archived sessions in a workspace as read.
-   * Called from "Mark All Read" context menu on "All Sessions".
-   */
-  async markAllSessionsRead(workspaceId: string): Promise<void> {
+  async markAllSessionsRead(workspaceId: string): Promise<MarkAllReadResult> {
     const unread = [...this.sessions.values()].filter(managed =>
-      managed.workspace.id === workspaceId && !managed.hidden && !managed.isArchived && managed.hasUnread)
+      managed.workspace.id === workspaceId && this.isVisibleUnreadSession(managed))
+    const result: MarkAllReadResult = { changedIds: [], failedIds: [] }
     for (let offset = 0; offset < unread.length; offset += 4) {
-      await Promise.all(unread.slice(offset, offset + 4).map(async managed => {
-        if (this.sessions.get(managed.id) !== managed || managed.runtime.isProcessing || !managed.hasUnread) return
-        await this.productRepository.commitMetadata(managed.workspace.rootPath, managed.id, managed, { hasUnread: false })
-      }))
+      const batch = unread.slice(offset, offset + 4)
+      const outcomes = await Promise.allSettled(batch.map(managed => this.clearSessionUnread(managed, true)))
+      for (const [index, outcome] of outcomes.entries()) {
+        const id = batch[index]!.id
+        if (outcome.status === 'rejected') {
+          result.failedIds.push(id)
+          sessionLog.warn('Could not mark session read', { sessionId: id, error: outcome.reason })
+        } else if (outcome.value) {
+          result.changedIds.push(id)
+        }
+      }
     }
-    if (unread.length) this.emitUnreadSummaryChanged()
+    if (result.changedIds.length) this.emitUnreadSummaryChanged()
+    return result
   }
 
   async renameSession(sessionId: string, name: string): Promise<void> {

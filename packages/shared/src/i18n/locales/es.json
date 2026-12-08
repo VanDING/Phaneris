@@ -2652,6 +2652,7 @@
   "toast.failedToSwitchWorkspace": "No se pudo cambiar de espacio de trabajo",
   "toast.failedToToggleAutomation": "No se pudo activar/desactivar la automatización",
   "toast.failedToUpdateProject": "Error al actualizar el proyecto de la sesión",
+  "toast.failedToUpdateReadStatus": "No se pudo actualizar el estado de lectura",
   "toast.installingUpdate": "Instalando actualización...",
   "toast.invalidLink": "Enlace no válido",
   "toast.invalidLinkDesc": "El contenido puede haber sido movido o eliminado.",

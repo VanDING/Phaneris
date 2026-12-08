@@ -498,7 +498,7 @@ export type SessionEvent =
   | { type: 'name_changed'; sessionId: string; name?: string }
   | { type: 'session_model_changed'; sessionId: string; model: string | null }
   | { type: 'session_status_changed'; sessionId: string; sessionStatus: SessionStatus }
-  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'assistantTurn' | 'workerPermissionMode' | 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'thinkingLevel' | 'activePlugin' | 'contextPolicy' | 'contextHandoff' | 'handoffRootSessionId' | 'handoffFromSessionId' | 'handoffSequence' | 'description' | 'acceptanceCriteria' | 'startAt' | 'dueAt' | 'progress' | 'dependencySessionIds' | 'isMilestone' | 'parentSessionId'>> }
+  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'hasUnread' | 'lastReadMessageId' | 'assistantTurn' | 'workerPermissionMode' | 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'thinkingLevel' | 'activePlugin' | 'contextPolicy' | 'contextHandoff' | 'handoffRootSessionId' | 'handoffFromSessionId' | 'handoffSequence' | 'description' | 'acceptanceCriteria' | 'startAt' | 'dueAt' | 'progress' | 'dependencySessionIds' | 'isMilestone' | 'parentSessionId'>> }
   | { type: 'session_deleted'; sessionId: string }
   | { type: 'session_created'; sessionId: string }
   | { type: 'session_shared'; sessionId: string; sharedUrl: string }
@@ -826,6 +826,11 @@ export interface UnreadSummary {
   totalUnreadSessions: number
   byWorkspace: Record<string, number>
   hasUnreadByWorkspace: Record<string, boolean>
+}
+
+export interface MarkAllReadResult {
+  changedIds: string[]
+  failedIds: string[]
 }
 
 export interface ShareResult {

@@ -2652,6 +2652,7 @@
   "toast.failedToSwitchWorkspace": "切换工作区失败",
   "toast.failedToToggleAutomation": "无法切换自动化",
   "toast.failedToUpdateProject": "更新会话项目失败",
+  "toast.failedToUpdateReadStatus": "无法更新已读状态",
   "toast.installingUpdate": "正在安装更新...",
   "toast.invalidLink": "无效链接",
   "toast.invalidLinkDesc": "内容可能已被移动或删除。",

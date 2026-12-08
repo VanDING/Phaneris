@@ -9,6 +9,7 @@ import {
   type StoredSession,
 } from '@phaneris/shared/sessions'
 import type { StoredMessage } from '@phaneris/core/types'
+import type { SessionEvent } from '@phaneris/shared/protocol'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 
 // Regression test for the silent-drop bug in persistSession:
@@ -42,9 +43,10 @@ describe('cold-session metadata persistence', () => {
     return {
       id: 'ws_test',
       name: 'Test Workspace',
+      slug: 'ws_test',
       rootPath: tmpRoot,
       createdAt: Date.now(),
-    } as never
+    }
   }
 
   // Seed a session JSONL on disk to simulate a session present from a
@@ -57,6 +59,7 @@ describe('cold-session metadata persistence', () => {
       sessionStatus?: string
       labels?: string[]
       messages?: StoredMessage[]
+      unread?: boolean
     } = {},
   ) {
     const filePath = getSessionFilePath(tmpRoot, sessionId)
@@ -70,6 +73,7 @@ describe('cold-session metadata persistence', () => {
       createdAt: Date.now(),
       lastUsedAt: Date.now(),
       messages: opts.messages ?? [],
+      hasUnread: opts.unread,
     } as StoredSession
     writeSessionJsonl(filePath, stored)
 
@@ -80,11 +84,14 @@ describe('cold-session metadata persistence', () => {
         sessionStatus: stored.sessionStatus,
         labels: stored.labels,
         createdAt: stored.createdAt,
+        hasUnread: stored.hasUnread,
+        messageCount: stored.messages.length,
       },
       buildWorkspace(),
       // messagesLoaded defaults to false — this is the cold-session state.
     )
-    ;(sm as any).registerManagedSession(managed)
+    sm['registerManagedSession'](managed)
+    return managed
   }
 
   function readDiskHeader(sessionId: string): Record<string, unknown> {
@@ -206,5 +213,40 @@ describe('cold-session metadata persistence', () => {
     await sm.flushSession(sessionId)
 
     expect(readDiskHeader(sessionId).sessionStatus).toBe('cancelled')
+  })
+  it('marks only committed, visible and idle chats read, and broadcasts their metadata', async () => {
+    seedColdSession('eligible', {
+      unread: true,
+      messages: [{ id: 'reply', type: 'assistant', content: 'Done', timestamp: 1 }],
+    })
+    seedColdSession('archived', { unread: true }).isArchived = true
+    seedColdSession('hidden', { unread: true }).hidden = true
+    seedColdSession('other-workspace', { unread: true }).workspace = { ...buildWorkspace(), id: 'other' }
+    const active = seedColdSession('processing', { unread: true })
+    active.runtime = { ...active.runtime, isProcessing: true }
+    seedColdSession('failed', { unread: true })
+    const repository = sm['productRepository']
+    const commitMetadata = repository.commitMetadata.bind(repository)
+    repository.commitMetadata = (...args) => args[1] === 'failed'
+      ? Promise.reject(new Error('Injected write failure'))
+      : commitMetadata(...args)
+
+    const changes: SessionEvent[] = []
+    sm.setEventSink((_channel, _target, payload) => {
+      const event = payload as SessionEvent
+      if (event.type === 'session_metadata_changed') changes.push(event)
+    })
+
+    expect(await sm.markAllSessionsRead('ws_test')).toEqual({ changedIds: ['eligible'], failedIds: ['failed'] })
+    expect(changes).toEqual([expect.objectContaining({
+      sessionId: 'eligible',
+      changes: { hasUnread: false, lastReadMessageId: 'reply' },
+    })])
+    expect(readDiskHeader('eligible')).toMatchObject({ hasUnread: false, lastReadMessageId: 'reply' })
+    expect(readDiskMessageIds('eligible')).toEqual(['reply'])
+    expect(sm.getUnreadSummary().byWorkspace.ws_test).toBe(2)
+    for (const id of ['archived', 'hidden', 'other-workspace', 'processing', 'failed']) {
+      expect(readDiskHeader(id).hasUnread).toBe(true)
+    }
   })
 })

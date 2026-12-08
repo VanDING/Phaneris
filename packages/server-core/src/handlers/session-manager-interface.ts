@@ -22,6 +22,7 @@ import type {
   AskUserResponse,
   PermissionModeState,
   UnreadSummary,
+  MarkAllReadResult,
   ShareResult,
 } from '@phaneris/shared/protocol'
 import type { SessionBundle, DispatchMode } from '@phaneris/shared/sessions'
@@ -119,7 +120,7 @@ export interface ISessionManager {
   setSessionStatus(sessionId: string, status: SessionStatus): Promise<void>
   markSessionRead(sessionId: string): Promise<void>
   markSessionUnread(sessionId: string): Promise<void>
-  markAllSessionsRead(workspaceId: string): Promise<void>
+  markAllSessionsRead(workspaceId: string): Promise<MarkAllReadResult>
   setActiveViewingSession(sessionId: string | null, workspaceId: string, clientId?: string): void
   clearActiveViewingSession(workspaceId: string): void
 

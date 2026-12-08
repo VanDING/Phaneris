@@ -2652,6 +2652,7 @@
   "toast.failedToSwitchWorkspace": "Arbeitsbereich konnte nicht gewechselt werden",
   "toast.failedToToggleAutomation": "Automatisierung konnte nicht umgeschaltet werden",
   "toast.failedToUpdateProject": "Projektzuordnung der Sitzung konnte nicht aktualisiert werden",
+  "toast.failedToUpdateReadStatus": "Lesestatus konnte nicht aktualisiert werden",
   "toast.installingUpdate": "Update wird installiert...",
   "toast.invalidLink": "Ungültiger Link",
   "toast.invalidLinkDesc": "Der Inhalt wurde möglicherweise verschoben oder gelöscht.",

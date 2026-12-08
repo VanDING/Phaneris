@@ -1180,7 +1180,6 @@ function AppShellContent({
   // Use session metadata from Jotai atom (lightweight, no messages)
   // This prevents closures from retaining full message arrays
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
-  const setSessionMetaMap = useSetAtom(sessionMetaMapAtom)
 
   const hasPendingPrompt = React.useCallback((sessionId: string) => {
     return (pendingPermissions.get(sessionId)?.length ?? 0) > 0
@@ -2247,19 +2246,14 @@ function AppShellContent({
                       contextMenu: {
                         type: 'allSessions',
                         onConfigureStatuses: openConfigureStatuses,
-                        onMarkAllRead: () => {
+                        onMarkAllRead: async () => {
                           if (!activeWorkspaceId) return
-                          // Optimistic: clear hasUnread on all workspace session metas
-                          setSessionMetaMap(prev => {
-                            const next = new Map(prev)
-                            for (const [id, meta] of next) {
-                              if (meta.workspaceId === activeWorkspaceId && meta.hasUnread) {
-                                next.set(id, { ...meta, hasUnread: false })
-                              }
-                            }
-                            return next
-                          })
-                          window.electronAPI.markAllSessionsRead(activeWorkspaceId)
+                          try {
+                            const result = await window.electronAPI.markAllSessionsRead(activeWorkspaceId)
+                            if (result?.failedIds.length) toast.error(t('toast.failedToUpdateReadStatus'))
+                          } catch {
+                            toast.error(t('toast.failedToUpdateReadStatus'))
+                          }
                         },
                       },
                       // Enable flat DnD reorder for status items

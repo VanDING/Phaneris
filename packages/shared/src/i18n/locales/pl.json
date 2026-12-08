@@ -2652,6 +2652,7 @@
   "toast.failedToSwitchWorkspace": "Nie udało się przełączyć obszaru roboczego",
   "toast.failedToToggleAutomation": "Nie udało się przełączyć automatyzacji",
   "toast.failedToUpdateProject": "Nie udało się zaktualizować projektu sesji",
+  "toast.failedToUpdateReadStatus": "Nie udało się zaktualizować stanu przeczytania",
   "toast.installingUpdate": "Instalowanie aktualizacji...",
   "toast.invalidLink": "Nieprawidłowe łącze",
   "toast.invalidLinkDesc": "Treść mogła zostać przeniesiona lub usunięta.",

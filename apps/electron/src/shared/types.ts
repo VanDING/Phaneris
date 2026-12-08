@@ -217,6 +217,7 @@ import type { WorkspaceInfo, Workspace, SessionMetadata, StoredAttachment as Sto
 import type {
   Session,
   UnreadSummary,
+  MarkAllReadResult,
   CreateSessionOptions,
   TaskValidationResultDto,
   TaskCreateRequest,
@@ -325,7 +326,7 @@ export interface ElectronAPI {
   // Session management
   getSessions(): Promise<Session[]>
   getUnreadSummary(): Promise<UnreadSummary>
-  markAllSessionsRead(workspaceId: string): Promise<void>
+  markAllSessionsRead(workspaceId: string): Promise<MarkAllReadResult>
   getSessionMessages(sessionId: string): Promise<Session | null>
   getSessionHistoryPage?(sessionId: string, before?: import('@phaneris/shared/protocol').SessionHistoryCursor):
     Promise<import('@phaneris/shared/protocol').SessionHistoryPage | null>

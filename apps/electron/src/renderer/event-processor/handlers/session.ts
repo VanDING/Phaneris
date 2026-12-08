@@ -783,7 +783,12 @@ export function handleSessionMetadataChanged(
     : []
   return {
     state: {
-      session: { ...session, ...event.changes, ...(event.changes.assistantTurn ? { isProcessing: true } : {}) },
+      session: {
+        ...session,
+        ...event.changes,
+        ...(event.changes.hasUnread === true && { lastReadMessageId: undefined }),
+        ...(event.changes.assistantTurn && { isProcessing: true }),
+      },
       streaming,
     },
     effects,
