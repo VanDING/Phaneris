@@ -10,7 +10,7 @@
 
 让 AI Agent 在文件、工具、服务和文档之间完成真正的工作，并让每个关键动作都可以检查、理解和确认。
 
-[![版本](https://img.shields.io/badge/版本-0.6.18-6d5bd0?style=flat-square)](apps/electron/resources/release-notes/0.6.18.md)
+[![版本](https://img.shields.io/badge/版本-0.6.19-6d5bd0?style=flat-square)](apps/electron/resources/release-notes/0.6.19.md)
 [![Pi SDK](https://img.shields.io/badge/Pi%20SDK-1.8.0-5b7cfa?style=flat-square)](docs/guides/pi-kernel.md)
 [![Bun](https://img.shields.io/badge/Bun-1.4.5-f9f1e1?style=flat-square&logo=bun&logoColor=000)](https://bun.sh/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-2f80ed?style=flat-square)](LICENSE)
@@ -22,7 +22,7 @@ Phaneris 是一个面向严肃 Agent 工作的开源桌面与服务端工作空�
 
 它最重要的差异是可信度：一次运行不只是一段逐字出现的回答。Phaneris 会记录执行边界、工具结果、上下文增长、Token、成本和恢复状态，让你知道发生了什么，也能决定接下来应该发生什么。
 
-0.6.18 的新对话页加入了线条标志和随应用语言切换的问候。自动化运行现在可以在聊天中显示为卡片。[版本说明](apps/electron/resources/release-notes/0.6.18.md)
+0.6.19 中，助手派发的任务会显示为聊天卡片。待办会话在最终回复完成且队列清空后会自动转为待审查。[版本说明](apps/electron/resources/release-notes/0.6.19.md)
 
 ## 它是工作空间，不是聊天窗口
 

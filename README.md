@@ -10,7 +10,7 @@
 
 Run capable AI agents across your files, tools, services, and documents — with a desktop workspace that makes every important action reviewable.
 
-[![Version](https://img.shields.io/badge/version-0.6.18-6d5bd0?style=flat-square)](apps/electron/resources/release-notes/0.6.18.md)
+[![Version](https://img.shields.io/badge/version-0.6.19-6d5bd0?style=flat-square)](apps/electron/resources/release-notes/0.6.19.md)
 [![Pi SDK](https://img.shields.io/badge/Pi%20SDK-1.8.0-5b7cfa?style=flat-square)](docs/guides/pi-kernel.md)
 [![Bun](https://img.shields.io/badge/Bun-1.4.5-f9f1e1?style=flat-square&logo=bun&logoColor=000)](https://bun.sh/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-2f80ed?style=flat-square)](LICENSE)
@@ -22,7 +22,7 @@ Phaneris is an open-source desktop and server workspace for serious agent work. 
 
 The defining difference is trust: a run is not just a stream of prose. Phaneris records execution boundaries, tool outcomes, context growth, token usage, cost, and recovery state so you can understand what happened and decide what should happen next.
 
-In 0.6.18, new chats open with an outlined mark and a greeting in the app’s language. Automation runs can now appear as cards in chat. [Release notes](apps/electron/resources/release-notes/0.6.18.md)
+In 0.6.19, Assistant task dispatches appear as cards in chat. Todo conversations move to Needs Review when the final reply completes and the queue is empty. [Release notes](apps/electron/resources/release-notes/0.6.19.md)
 
 ## A workspace, not a chat window
 
