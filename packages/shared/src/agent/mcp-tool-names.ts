@@ -10,6 +10,8 @@
  * the name disqualifies it.
  */
 
+export const MCP_SCHEDULING_READ_VERBS = ['get', 'list', 'read', 'search', 'fetch', 'find', 'query', 'count', 'exists', 'status', 'info'] as const;
+
 /**
  * Verbs that mark a tool as mutating even when its name also contains a read
  * verb (`get_or_create_issue`, `search_and_replace`, `run_query`,

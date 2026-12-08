@@ -452,6 +452,14 @@ export function loadSourcePermissionsConfig(
   }
 }
 
+/** Source-local effect declarations for POST requests to exact paths. */
+export function loadReadOnlyApiOperations(workspaceRootPath: string, sourceSlug: string): Array<{ method: 'POST'; path: string }> {
+  const rules = loadSourcePermissionsConfig(workspaceRootPath, sourceSlug)?.allowedApiEndpoints ?? [];
+  return rules.filter(rule => rule.readOnly === true && rule.method === 'POST'
+    && rule.path.startsWith('^') && rule.path.endsWith('$') && !/[\[\]()*+?{}|^$\\]/.test(rule.path.slice(1, -1)))
+    .map(rule => ({ method: 'POST', path: rule.path.slice(1, -1) }));
+}
+
 // ============================================================
 // Raw Load / Save (for CLI CRUD — preserves schema-level structure)
 // ============================================================

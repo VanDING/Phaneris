@@ -1,19 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { atomicWriteFileSync, readJsonFileSync } from '../utils/files.ts';
 /**
  * Centralized MCP Client Pool
  *
- * Owns all MCP source connections in the main Electron process.
+ * Owns MCP source connections in the Host process.
  * All backends (Claude, Pi) receive proxy tool definitions
  * and route tool calls through this pool instead of managing MCP connections
  * themselves.
  *
  * Benefits:
  * - One MCP code path for all backends
- * - Shared clients across sessions (e.g., same Linear connection)
+ * - Shared call scheduling across session pools
  * - No credential cache files — main process has direct access
  * - Runtime source switching without session restart
  */
@@ -22,6 +23,8 @@ import { CraftMcpClient, type McpClientConfig, type PoolCallToolOptions, type Po
 import { ApiSourcePoolClient } from './api-source-pool-client.ts';
 import { proxyToolName } from './proxy-tool-name.ts';
 import type { AgentMcpServerConfig } from '../agent/backend/types.ts';
+import { isReadOnlyMcpToolName, MCP_SCHEDULING_READ_VERBS } from '../agent/mcp-tool-names.ts';
+import { loadReadOnlyApiOperations } from '../agent/permissions-config.ts';
 import { createMcpToolName, normalizeMcpInputSchema, toMcpModelContent, type CallToolResult, type Tool, type Resource, type ResourceTemplate } from '@earendil-works/pi-mcp';
 import type { Prompt, ContentBlock } from '@modelcontextprotocol/client';
 import type { PoolRequestOptions } from './client.ts';
@@ -29,6 +32,8 @@ import type { PiProxyToolDefinition, PiProxyToolResult } from '../agent/backend/
 import type { McpServer } from '@modelcontextprotocol/server';
 import { isLocalMcpEnabled } from '../workspaces/storage.ts';
 import { guardLargeResult } from '../utils/large-response.ts';
+import { normalizePathForComparison, resolveCanonicalPath } from '../utils/paths.ts';
+import { ResourceScheduler } from '../utils/resource-scheduler.ts';
 import {
   saveBinaryResponse,
   detectExtensionFromMagic,
@@ -106,6 +111,34 @@ const nameOwnersSchema = z.object({
   model: z.array(z.tuple([z.string(), z.string()])), host: z.array(z.tuple([z.string(), z.string()])),
 });
 
+type SourceAccess = 'read' | 'write';
+
+interface SourceCallResource {
+  workspace: string | symbol;
+  slug: string;
+  access: SourceAccess;
+}
+
+// Each Worker connects independently. Only actual calls to the same workspace
+// source contend here, and an exclusive caller waits for earlier readers.
+const sourceCalls = new ResourceScheduler<SourceCallResource>((left, right) =>
+  left.workspace === right.workspace && left.slug === right.slug
+  && (left.access === 'write' || right.access === 'write'));
+
+function apiSourceAccess(workspace: string | undefined, slug: string, { method, path }: Record<string, unknown>): SourceAccess {
+  if (method === 'GET') return 'read';
+  return method === 'POST' && workspace && loadReadOnlyApiOperations(workspace, slug).some(operation => operation.path === path)
+    ? 'read' : 'write';
+}
+
+function mcpToolAccess(slug: string, tool: Tool): SourceAccess {
+  // A server can flag a possible write. Only the Host classifier can admit
+  // concurrent readers, including older MCP servers without annotations.
+  const readOnly = tool.annotations?.readOnlyHint !== false && tool.annotations?.destructiveHint !== true
+    && isReadOnlyMcpToolName(proxyToolName(slug, tool.name), MCP_SCHEDULING_READ_VERBS);
+  return readOnly ? 'read' : 'write';
+}
+
 export class McpClientPool {
   /** Active MCP clients keyed by source slug */
   private clients = new Map<string, PoolClient>();
@@ -136,6 +169,7 @@ export class McpClientPool {
 
   /** Workspace root path for local MCP filtering */
   private workspaceRootPath?: string;
+  private readonly sourceScope: string | symbol;
 
   /** Session storage path for saving large responses */
   private sessionPath?: string;
@@ -155,6 +189,9 @@ export class McpClientPool {
   constructor(options?: { debug?: (msg: string) => void; workspaceRootPath?: string; sessionPath?: string }) {
     this.debugFn = options?.debug;
     this.workspaceRootPath = options?.workspaceRootPath;
+    this.sourceScope = this.workspaceRootPath
+      ? normalizePathForComparison(resolveCanonicalPath(this.workspaceRootPath))
+      : Symbol();
     this.sessionPath = options?.sessionPath;
     if (this.sessionPath) {
       this.namesPath = join(this.sessionPath, '.pi-sessions', 'mcp-tool-names.json');
@@ -510,6 +547,13 @@ export class McpClientPool {
   // Tool Execution
   // ============================================================
 
+  private runSourceCall<T>(slug: string, client: PoolClient, access: SourceAccess, signal: AbortSignal | undefined, execute: () => Promise<T>): Promise<T> {
+    return sourceCalls.run([{ workspace: this.sourceScope, slug, access }], signal, () => {
+      if (this.clients.get(slug) !== client) throw new Error(`Source "${slug}" connection changed while this request was waiting.`);
+      return execute();
+    });
+  }
+
   /**
    * Execute an MCP tool by its proxy name (mcp__{slug}__{toolName}).
    * Returns a result matching the subprocess protocol format.
@@ -535,7 +579,20 @@ export class McpClientPool {
     }
 
     try {
-      const result = await client.callTool(originalName, args, options) as CallToolResult;
+      const callArgs = { ...args };
+      const api = client instanceof ApiSourcePoolClient;
+      const access = api ? apiSourceAccess(this.workspaceRootPath, slug, callArgs) : mcpToolAccess(slug, info.tool);
+      const result = await this.runSourceCall(slug, client, access, options?.signal, () => {
+        const current = this.proxyTools.get(proxyName);
+        if (current !== info && (!current || current.slug !== slug || current.originalName !== originalName
+          || !isDeepStrictEqual(current.tool, info.tool))) {
+          throw new Error(`Tool "${originalName}" changed while this request was waiting. Refresh its definition before retrying.`);
+        }
+        if (api && access === 'read' && apiSourceAccess(this.workspaceRootPath, slug, callArgs) === 'write') {
+          throw new Error(`Source "${slug}" read-only API policy changed while this request was waiting.`);
+        }
+        return client.callTool(originalName, callArgs, options);
+      }) as CallToolResult;
       const contentBlocks = Array.isArray(result.content) ? result.content : [];
       const savedMedia: string[] = [];
       const blocks = contentBlocks.map(block => {
@@ -573,7 +630,7 @@ export class McpClientPool {
         const guarded = await guardLargeResult(text, {
           sessionPath: this.sessionPath,
           toolName: proxyName,
-          input: args,
+          input: callArgs,
           intent: options?.intent,
           signal: options?.signal,
           summarize: this.summarizeCallback,
@@ -659,10 +716,10 @@ export class McpClientPool {
 
   async listResources(slug: string, options?: PoolRequestOptions): Promise<McpResourceListing> {
     const client = this.requireFeature(slug, 'resources');
-    const [resources, templates] = await Promise.allSettled([
+    const [resources, templates] = await this.runSourceCall(slug, client, 'read', options?.signal, () => Promise.allSettled([
       readAllPages(resourcePages(client, options)),
       readAllPages(resourceTemplatePages(client, options)),
-    ]);
+    ]));
     options?.signal?.throwIfAborted();
     if (resources.status === 'rejected') throw resources.reason;
     if (templates.status === 'rejected') {
@@ -678,7 +735,8 @@ export class McpClientPool {
 
   async readResource(slug: string, uri: string, options?: PoolRequestOptions & { onTargetContent?: () => void }): Promise<string> {
     const client = this.requireFeature(slug, 'resources');
-    const { contents = [] } = await client.readResource!(uri, options);
+    const { contents = [] } = await this.runSourceCall(slug, client, 'read', options?.signal,
+      () => client.readResource!(uri, options));
     options?.signal?.throwIfAborted();
     const parts = contents.map(item => {
       const content = 'text' in item && typeof item.text === 'string'
@@ -696,13 +754,15 @@ export class McpClientPool {
 
   async listPrompts(slug: string, options?: PoolRequestOptions): Promise<McpPromptListing> {
     const client = this.requireFeature(slug, 'prompts');
-    const { items, truncated } = await readAllPages(promptPages(client, options));
+    const { items, truncated } = await this.runSourceCall(slug, client, 'read', options?.signal,
+      () => readAllPages(promptPages(client, options)));
     return { prompts: items, truncated };
   }
 
   async getPrompt(slug: string, name: string, args?: Record<string, string>, options?: PoolRequestOptions): Promise<string> {
     const client = this.requireFeature(slug, 'prompts');
-    const result = await client.getPrompt!(name, args, options);
+    const result = await this.runSourceCall(slug, client, 'read', options?.signal,
+      () => client.getPrompt!(name, args, options));
     options?.signal?.throwIfAborted();
     const sections = (result.messages ?? []).map(message => `[${message.role}]\n${this.renderPromptContent(slug, message.content)}`);
     if (sections.length === 0) return `Prompt "${name}" returned no messages.`;

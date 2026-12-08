@@ -1,6 +1,6 @@
 import type { PiProxyToolDefinition } from './backend/pi/protocol.ts';
 import { loadSource, isSourceUsable } from '../sources/index.ts';
-import { loadSourcePermissionsConfig } from './permissions-config.ts';
+import { loadReadOnlyApiOperations, loadSourcePermissionsConfig } from './permissions-config.ts';
 import { validateRegex } from './permissions-validation.ts';
 import { proxyToolName } from '../mcp/proxy-tool-name.ts';
 
@@ -12,9 +12,7 @@ function sourcePolicy(root: string, tool: PiProxyToolDefinition) {
   const source = loadSource(root, slug);
   if (!source || !isSourceUsable(source)) return { readOnly: false, httpGet: false };
   if (source.config.type === 'api') {
-    const operations = loadSourcePermissionsConfig(root, slug)?.allowedApiEndpoints.filter(rule => rule.readOnly === true && rule.method === 'POST'
-      && rule.path.startsWith('^') && rule.path.endsWith('$') && !/[\[\]()*+?{}|^$\\]/.test(rule.path.slice(1, -1)))
-      .map(rule => ({ method: rule.method, path: rule.path.slice(1, -1) })) ?? [];
+    const operations = loadReadOnlyApiOperations(root, slug);
     return { readOnly: tool.name === proxyToolName(slug, `api_${slug}`), httpGet: true, operations };
   }
   const policy = loadSourcePermissionsConfig(root, slug);

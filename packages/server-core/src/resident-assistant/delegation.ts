@@ -660,6 +660,7 @@ export class AssistantDelegation {
     // freeze unrelated queued work. Recovery retries from the durable receipt.
     await this.host.settled?.(receipt).catch(error => this.host.reportError(error))
   }
+  // Shared sources are scheduled per call by the Host's MCP pools.
   private async sharesWaitingResources(receipt: AssistantDelegationReceipt, waiting: AssistantDelegationReceipt[], active = false): Promise<DelegationWaitBlocker | undefined> {
     if (!waiting.length) return
     const input = await this.host.snapshot(receipt)
@@ -671,10 +672,6 @@ export class AssistantDelegation {
       if (!previous) return { ...owner, reason: 'configuration', detail: 'An unsettled assignment is missing its execution snapshot' }
       if ((!active || held.state === 'cancel_requested') && this.resources.conflictsWithUncertain(input, receipt.sessionId!, previous, held.sessionId!))
         return { ...owner, reason: 'file_scope', detail: 'An interrupted assignment retains this file scope until its original effects are inspected' }
-      const left = input.effectiveConfig, right = previous.effectiveConfig
-      const sourceSlug = left.enabledSourceSlugs.find(slug => right.enabledSourceSlugs.includes(slug))
-      if (sourceSlug && (!active || left.permissionMode !== 'safe' || right.permissionMode !== 'safe'))
-        return { ...owner, sourceSlug, reason: 'source', detail: 'An exclusive source is held by another assignment' }
     }
   }
   private recordWait(receipt: AssistantDelegationReceipt, blocker: DelegationWaitBlocker): void {

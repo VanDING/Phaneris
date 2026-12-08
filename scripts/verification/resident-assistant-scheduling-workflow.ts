@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { verificationWorkflow } from './verification-artifacts'
-import { createResidentTaskHost, taskModelResponse } from './fixtures/resident-task-host'
+import { createResidentTaskHost, fixtureToolDiscovery, taskModelResponse } from './fixtures/resident-task-host'
 
 // TM11–TM14: written before replacing the serial admission gate.
 await verificationWorkflow('resident-assistant-scheduling', async run => {
@@ -10,6 +10,10 @@ await verificationWorkflow('resident-assistant-scheduling', async run => {
   const intervals: Array<{ tag: string; start: number; end?: number }> = []
   const foregroundEntered = Promise.withResolvers<void>()
   const releaseForeground = Promise.withResolvers<void>()
+  const releaseSourceReads = Promise.withResolvers<void>()
+  const releaseSourceWrite = Promise.withResolvers<void>()
+  const sourceCalls: Array<{ tag: string; method: string }> = []
+  const sourceTool = 'mcp__records__api_records'
   let heldForeground = false
   const hold = (tag: string) => { const gate = Promise.withResolvers<void>(); gates.set(tag, gate); return gate }
   const fixture = await createResidentTaskHost(run.directory, async (body, request) => {
@@ -20,6 +24,12 @@ await verificationWorkflow('resident-assistant-scheduling', async run => {
       await releaseForeground.promise
     }
     const tag = !main ? text.match(/RUN_[A-Z0-9]+/)?.[0] : undefined
+    if (tag?.startsWith('RUN_SOURCE') && !text.includes('SOURCE_FIXTURE_RESPONSE')) {
+      const readViaPost = tag === 'RUN_SOURCE2' || tag === 'RUN_SOURCE4'
+      const args = readViaPost ? { method: 'POST', path: 'query', params: { tag } }
+        : { method: tag === 'RUN_SOURCEWRITE' ? 'POST' : 'GET', path: tag }
+      return taskModelResponse(body, '', fixtureToolDiscovery(body, sourceTool) ?? { name: sourceTool, args })
+    }
     const interval = tag ? { tag, start: Date.now(), end: undefined as number | undefined } : undefined
     if (interval) intervals.push(interval)
     if (tag && gates.has(tag)) await Promise.race([gates.get(tag)!.promise, new Promise<void>(resolve => {
@@ -32,6 +42,13 @@ await verificationWorkflow('resident-assistant-scheduling', async run => {
   const started = (tag: string) => intervals.some(item => item.tag === tag)
   const settled = async (id: string) => until(async () => (await fixture.work(id)).state === 'result_ready')
   const control = async (id: string, action: string, extra = {}) => fixture.control({ commandId: crypto.randomUUID(), id, expectedSeq: (await fixture.work(id)).seq, action, ...extra })
+  const records = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
+    const path = new URL(request.url).pathname.slice(1)
+    const tag = path === 'query' ? (await request.json() as { tag: string }).tag : path
+    sourceCalls.push({ tag, method: request.method })
+    await (tag === 'RUN_SOURCEWRITE' ? releaseSourceWrite.promise : releaseSourceReads.promise)
+    return Response.json({ evidence: 'SOURCE_FIXTURE_RESPONSE' })
+  } })
   try {
     const origin = { kind: 'direct_user' as const, channel: 'host' as const }
     const main = fixture.manager.submitInput(fixture.assistant.id, { text: 'FOREGROUND_CLOCK_SENTINEL' }, origin)
@@ -55,6 +72,57 @@ await verificationWorkflow('resident-assistant-scheduling', async run => {
     })
     snapshots.push({ foreground: clockStart })
     scenes.push('TM10a-assistant-clock-is-bound-to-the-current-foreground-input')
+
+    const recordsFolder = join(fixture.root, 'sources', 'records')
+    mkdirSync(recordsFolder, { recursive: true })
+    writeFileSync(join(recordsFolder, 'config.json'), JSON.stringify({
+      id: 'records', slug: 'records', name: 'Records fixture', type: 'api', provider: 'fixture', enabled: true,
+      api: { baseUrl: records.url.href, authType: 'none' }, createdAt: 1, updatedAt: 1,
+    }))
+    writeFileSync(join(recordsFolder, 'guide.md'), '# Records fixture\nUse GET or POST to query. POST to other paths updates records.')
+    writeFileSync(join(recordsFolder, 'permissions.json'), JSON.stringify({ allowedApiEndpoints: [
+      { method: 'POST', path: '^query$', readOnly: true },
+      { method: 'POST', path: '^RUN_SOURCE.*$', readOnly: true },
+    ] }))
+    const dispatchSource = (tag: string, permissionMode: 'safe' | 'ask' | 'allow-all') => fixture.dispatch(tag, {
+      config: { permissionMode, workingDirectory: 'none', enabledSourceSlugs: ['records'] },
+    })
+    const analysisGate = hold('RUN_SOURCE0')
+    const readers = []
+    for (const [index, mode] of (['allow-all', 'ask', 'safe', 'allow-all', 'allow-all', 'allow-all'] as const).entries()) {
+      readers.push(await dispatchSource(`RUN_SOURCE${index}`, mode))
+    }
+    await until(() => sourceCalls.length === readers.length)
+    assert.deepEqual([...sourceCalls].sort((a, b) => a.tag.localeCompare(b.tag)),
+      readers.map((_, index) => ({ tag: `RUN_SOURCE${index}`, method: index === 2 || index === 4 ? 'POST' : 'GET' })),
+      'GET and exact read-only POST queries reach the source together')
+    assert.deepEqual((await Promise.all(readers.map(work => fixture.manager.getSession(work.sessionId!)))).map(session => session?.permissionMode),
+      ['allow-all', 'ask', 'safe', 'allow-all', 'allow-all', 'allow-all'])
+    scenes.push('six-workers-share-a-source-across-permission-modes')
+
+    const toolPrepared = (sessionId: string) => fixture.durableRuntime.queries.events(fixture.root, { sessionId }).some(event =>
+      event.type === 'tool_dispatch_committed' && (event.payload as { toolName?: string }).toolName === sourceTool)
+    const sourceWriter = await dispatchSource('RUN_SOURCEWRITE', 'allow-all')
+    await until(() => toolPrepared(sourceWriter.sessionId!))
+    assert.equal(sourceCalls.length, readers.length, 'The write waits for the readers at the request boundary')
+
+    releaseSourceReads.resolve()
+    await until(() => sourceCalls.some(call => call.tag === 'RUN_SOURCEWRITE'))
+    await until(() => started('RUN_SOURCE0'))
+    assert.equal((await fixture.work(readers[0]!.id)).state, 'submitted', 'The source is available while the first Worker continues its analysis')
+    analysisGate.resolve()
+    await Promise.all(readers.map(work => settled(work.id)))
+
+    const later = await dispatchSource('RUN_SOURCELATER', 'allow-all')
+    await until(() => toolPrepared(later.sessionId!))
+    assert(!sourceCalls.some(call => call.tag === 'RUN_SOURCELATER'), 'A later read waits for the in-flight write')
+    releaseSourceWrite.resolve()
+    await Promise.all([settled(sourceWriter.id), settled(later.id)])
+    assert.deepEqual(sourceCalls.slice(-2), [
+      { tag: 'RUN_SOURCEWRITE', method: 'POST' },
+      { tag: 'RUN_SOURCELATER', method: 'GET' },
+    ])
+    scenes.push('source-reads-and-writes-conflict-only-while-calls-are-active')
 
     // TM11 · Every admitted slot fills, and the request past the ceiling waits
     // for capacity instead of starting. The count comes from the Host's own
@@ -193,8 +261,11 @@ await verificationWorkflow('resident-assistant-scheduling', async run => {
     run.complete(scenes, ['Paid model management quality (separate live workflow)', 'Operating-system sandboxing; file scopes are scheduling contracts'])
   } finally {
     releaseForeground.resolve()
+    releaseSourceReads.resolve()
+    releaseSourceWrite.resolve()
+    records.stop(true)
     for (const gate of gates.values()) gate.resolve()
-    run.json('scheduling-evidence.json', { scenes, intervals, snapshots })
+    run.json('scheduling-evidence.json', { scenes, intervals, sourceCalls, snapshots })
     await fixture.close()
   }
 })

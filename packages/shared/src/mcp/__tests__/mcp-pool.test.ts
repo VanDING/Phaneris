@@ -5,6 +5,8 @@
  */
 
 import { describe, test, expect } from 'bun:test';
+import { resolve } from 'node:path';
+import type { Tool } from '@earendil-works/pi-mcp';
 import { McpClientPool } from '../mcp-pool.ts';
 import type { McpClientConfig, PoolClient } from '../client.ts';
 import type { AgentMcpServerConfig } from '../../agent/backend/types.ts';
@@ -74,6 +76,115 @@ describe('McpClientPool.ensureConnected', () => {
     } finally {
       if (prev === undefined) delete process.env.PHANERIS_LOCAL_MCP_ENABLED;
       else process.env.PHANERIS_LOCAL_MCP_ENABLED = prev;
+    }
+  });
+});
+
+const sourceTools: Tool[] = [
+  { name: 'get_record', inputSchema: { type: 'object' } },
+  { name: 'update_record', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } },
+  { name: 'process_record', inputSchema: { type: 'object' } },
+];
+
+class SourceCallPool extends McpClientPool {
+  constructor(workspaceRootPath: string, private readonly call: PoolClient['callTool']) {
+    super({ workspaceRootPath });
+  }
+
+  protected override createRemoteClient(): PoolClient {
+    return { listTools: async () => sourceTools, callTool: this.call, close: async () => {} };
+  }
+}
+
+describe('McpClientPool source calls across sessions', () => {
+  test('shares queries and queues writes or unknown effects fairly on the same source', async () => {
+    const workspace = resolve('source-call-fixture');
+    const firstRead = Promise.withResolvers<void>();
+    const write = Promise.withResolvers<void>();
+    const unknown = Promise.withResolvers<void>();
+    const gates = new Map([['first', firstRead], ['write', write], ['unknown', unknown]]);
+    const started: string[] = [];
+    const call: PoolClient['callTool'] = async (_name, args) => {
+      const id = String(args.id);
+      started.push(id);
+      await gates.get(id)?.promise;
+      if (id === 'unknown') throw new Error('fixture failure');
+      return { content: [{ type: 'text', text: id }] };
+    };
+    const a = new SourceCallPool(workspace, call);
+    const b = new SourceCallPool(workspace, call);
+    const otherWorkspace = new SourceCallPool(resolve('other-source-call-fixture'), call);
+    await Promise.all([a, b, otherWorkspace].map(pool => pool.connect('records', httpConfig('a'))));
+    await b.connect('other', httpConfig('b'));
+    const first = a.callTool('mcp__records__get_record', { id: 'first' });
+    const second = b.callTool('mcp__records__get_record', { id: 'second' });
+    const pending = [first, second];
+    try {
+      await Bun.sleep(0);
+      expect(started).toEqual(['first', 'second']);
+
+      const writer = b.callTool('mcp__records__update_record', { id: 'write' });
+      const uncertain = a.callTool('mcp__records__process_record', { id: 'unknown' });
+      const last = b.callTool('mcp__records__get_record', { id: 'last' });
+      const differentSource = b.callTool('mcp__other__update_record', { id: 'other source' });
+      const differentWorkspace = otherWorkspace.callTool('mcp__records__update_record', { id: 'other workspace' });
+      pending.push(writer, uncertain, last, differentSource, differentWorkspace);
+      await Bun.sleep(0);
+      expect(started).toEqual(['first', 'second', 'other source', 'other workspace']);
+
+      firstRead.resolve();
+      await first;
+      await Bun.sleep(0);
+      expect(started.at(-1)).toBe('write');
+
+      write.resolve();
+      expect((await writer).isError).toBe(false);
+      await Bun.sleep(0);
+      expect(started.at(-1)).toBe('unknown');
+
+      unknown.resolve();
+      expect(await uncertain).toMatchObject({ isError: true, content: expect.stringContaining('fixture failure') });
+      expect(await last).toMatchObject({ isError: false, content: 'last' });
+      expect(started.slice(-3)).toEqual(['write', 'unknown', 'last']);
+    } finally {
+      for (const gate of gates.values()) gate.resolve();
+      await Promise.allSettled(pending);
+      await Promise.all([a, b, otherWorkspace].map(pool => pool.disconnectAll()));
+    }
+  });
+
+  test('skips cancelled calls and calls queued on a replaced connection', async () => {
+    const workspace = resolve('source-call-cancellation-fixture');
+    const releaseWrite = Promise.withResolvers<void>();
+    const started: string[] = [];
+    const call: PoolClient['callTool'] = async (_name, args) => {
+      const id = String(args.id);
+      started.push(id);
+      if (id === 'write') await releaseWrite.promise;
+      return { content: [{ type: 'text', text: id }] };
+    };
+    const a = new SourceCallPool(workspace, call);
+    const b = new SourceCallPool(workspace, call);
+    await Promise.all([a, b].map(pool => pool.connect('records', httpConfig('a'))));
+    const writer = a.callTool('mcp__records__update_record', { id: 'write' });
+    const controller = new AbortController();
+    const cancelled = b.callTool('mcp__records__get_record', { id: 'cancelled' }, { signal: controller.signal });
+    const stale = b.callTool('mcp__records__get_record', { id: 'stale' });
+    try {
+      controller.abort(new Error('fixture cancellation'));
+      expect(await cancelled).toMatchObject({ isError: true, content: expect.stringContaining('fixture cancellation') });
+      await b.ensureConnected('records', httpConfig('b'));
+      expect(started).toEqual(['write']);
+
+      releaseWrite.resolve();
+      expect(await stale).toMatchObject({ isError: true, content: expect.stringContaining('connection changed') });
+      const fresh = await b.callTool('mcp__records__get_record', { id: 'fresh' });
+      expect(fresh).toMatchObject({ isError: false, content: 'fresh' });
+      expect(started).toEqual(['write', 'fresh']);
+    } finally {
+      releaseWrite.resolve();
+      await Promise.allSettled([writer, cancelled, stale]);
+      await Promise.all([a, b].map(pool => pool.disconnectAll()));
     }
   });
 });
