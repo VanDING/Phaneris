@@ -39,6 +39,8 @@ import {
   parseGlobResult,
   type ActivityItem,
 } from "@phaneris/ui"
+import { AssistantDispatchReceipt } from '@phaneris/ui/chat'
+import type { AssistantTaskDispatch } from '@phaneris/core/types'
 import { useFocusZone } from "@/hooks/keyboard"
 import { useTheme } from "@/hooks/useTheme"
 import type { Session, Message, FileAttachment, StoredAttachment, PermissionRequest, CredentialRequest, CredentialResponse, AskUserRequest, AskUserResponse, LoadedSource, LoadedSkill } from "../../../shared/types"
@@ -430,6 +432,10 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
   // Navigation for session branching
   const { navigate } = useNavigation()
+  const openDispatchedSession = useCallback((task: AssistantTaskDispatch) => {
+    setChatFocusRequest({ sessionId: task.sessionId, messageId: task.inputMessageId, nonce: Date.now() })
+    navigate(routes.view.allSessions(task.sessionId))
+  }, [navigate, setChatFocusRequest])
 
   // Get isDark from useTheme hook for overlay theme
   // This accounts for scenic themes (like Haze) that force dark mode
@@ -1201,7 +1207,14 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     const reveal = () => {
       const element = turnRefs.current.get(turnKey)
       if (!element) return false
-      element.scrollIntoView({ behavior: scrollBehavior('reveal'), block: 'center' })
+      const receipt = chatFocusRequest.dispatchId ? element.querySelector<HTMLElement>('[data-assistant-dispatch-receipt]') : null
+      const target = receipt ?? element
+      target.scrollIntoView({ behavior: scrollBehavior('reveal'), block: 'center' })
+      if (receipt) {
+        const workerButton = Array.from(receipt.querySelectorAll<HTMLButtonElement>('[data-dispatch-id]'))
+          .find(button => button.dataset.dispatchId === chatFocusRequest.dispatchId)
+        workerButton?.focus({ preventScroll: true })
+      }
       setFocusedTrajectoryTurnKey(turnKey)
       window.setTimeout(() => setFocusedTrajectoryTurnKey(current => current === turnKey ? null : current), 1800)
       return true
@@ -1853,6 +1866,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           }
                         }}
                       />
+                      {turn.assistantTaskDispatches && <AssistantDispatchReceipt tasks={turn.assistantTaskDispatches} onOpenWorker={openDispatchedSession} />}
                       </div>
                     )
                   })}

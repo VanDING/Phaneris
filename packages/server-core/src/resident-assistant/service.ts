@@ -14,7 +14,7 @@ import type { DurableCanonicalModelContext, RuntimeEvent } from '@phaneris/share
 import type { PermissionMode } from '@phaneris/shared/agent/mode-types'
 import { clampPermissionMode } from '@phaneris/shared/agent/mode-types'
 import type { SessionScopedToolCallbacks } from '@phaneris/shared/agent'
-import type { AssistantDispatch, AssistantWork } from '@phaneris/session-tools-core/delegation-contracts'
+import type { AssistantDelegationReceipt, AssistantDispatch, AssistantWork } from '@phaneris/session-tools-core/delegation-contracts'
 import { transcriptionGap, userSpecifiedWording } from '../assistant-tasks/transcription'
 import type { AssignmentView, CommissionDisposition, CommissionItem, DelegationTaskControl, DelegationTaskQuery, TaskControlReceipt } from '@phaneris/session-tools-core/task-delegation-contracts'
 import type { ModelContextPolicy } from '../runtime-adapters/pi-driver'
@@ -190,7 +190,8 @@ export class ResidentAssistantService {
       },
     })
   }
-  async dispatch(sessionId: string, messages: readonly Message[], request: AssistantDispatch, originMessageId?: string): Promise<AssistantWork> {
+  async dispatch(sessionId: string, messages: readonly Message[], request: AssistantDispatch, originMessageId?: string,
+    onDispatched?: (receipt: AssistantDelegationReceipt) => void): Promise<AssistantWork> {
     if (request.config.learnedMethods?.length && !request.taskBinding) throw new Error('A learned method requires a versioned Task assignment')
     const identityRequest = request, prior = await this.delegation!.existingDispatch(sessionId, request)
     if (prior) return prior
@@ -223,17 +224,18 @@ export class ResidentAssistantService {
     }
     selectedInputAttachments(origin, request.attachmentIds)
     const tasks = this.taskStore!, work = this.delegation!
-    if (request.taskBinding) return work.dispatch(sessionId, origin.id, request, identityRequest)
+    const dispatch = (bound: AssistantDispatch) => work.dispatch(sessionId, origin.id, bound, identityRequest, onDispatched)
+    if (request.taskBinding) return dispatch(request)
     const taskId = request.taskId ?? continuation?.receipt.taskBinding?.taskId
     if (taskId) {
       if (continuation && taskId !== continuation.receipt.taskBinding?.taskId) throw new Error('A continuation cannot change its Task')
       return this.dispatchRecordedTask({ id: sessionId, input: () => origin, projectId: () => request.config.projectId,
-        taskChanged: id => tasks.changed(id), dispatch: bound => work.dispatch(sessionId, origin.id, bound, identityRequest) }, tasks, work, taskId, request)
+        taskChanged: id => tasks.changed(id), dispatch }, tasks, work, taskId, request)
     }
     const taskBinding = tasks.ownWorker({ originMessageId: origin.id, requestId: request.requestId, createdAt: Date.now(),
       fingerprint: dispatchFingerprint(sessionId, identityRequest) }, request.title, request)
     try {
-      return await work.dispatch(sessionId, origin.id, { ...request, taskBinding }, identityRequest)
+      return await dispatch({ ...request, taskBinding })
     } catch (error) {
       const assignment = tasks.store.projection(taskBinding.taskId)?.assignments.find(item => item.id === taskBinding.assignmentId)
       if (assignment && !work.assignmentReceipt(assignment)) tasks.store.recordAssignment({ ...assignment, state: 'failed',

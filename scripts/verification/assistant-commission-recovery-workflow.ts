@@ -272,7 +272,20 @@ await verificationWorkflow('assistant-commission-recovery', async run => {
       const session=await host.manager.getSession(host.assistant.id)
       return !session?.isProcessing && !!session?.messages.some(m => m.hidden && m.content==='Review finished.')
     })
-    const deliveries=(await host.manager.getSession(host.assistant.id))!.messages.filter(m => m.id.startsWith('commission-delivery:') && m.content.includes('inventory.md'))
+    const transcript = (await host.manager.getSession(host.assistant.id))!.messages
+    const acknowledgement = transcript.find(message => message.content === 'Work admitted.')
+    assert(acknowledgement?.role === 'assistant' && !acknowledgement.isIntermediate && acknowledgement.assistantTaskDispatches)
+    assert.deepEqual(acknowledgement.assistantTaskDispatches.map(task => task.title), ['Inventory receipt'])
+    const [handoff] = acknowledgement.assistantTaskDispatches
+    assert(handoff)
+    const received = (await host.manager.getSession(handoff.sessionId))?.messages.find(message => message.id === handoff.inputMessageId)
+    assert.equal(received?.inputSource?.kind, 'delegation')
+    assert.equal(received?.delegationInput?.dispatchBrief?.dispatchedAt, handoff.dispatchedAt)
+    assert.equal(received?.delegationInput?.dispatchBrief?.goal, 'Hand back the inventory')
+    assert(received?.content.includes('Write delivery-proof-file with seven folders.'))
+    assert.equal(transcript.find(message => message.content === '八条边。')?.assistantTaskDispatches, undefined)
+    ids.push('confirmed-worker-handoff-follows-its-own-final-response-with-an-attributed-worker-input')
+    const deliveries=transcript.filter(m => m.id.startsWith('commission-delivery:') && m.content.includes('inventory.md'))
     ids.push('foreground-answers-in-its-own-run-while-private-review-is-held-and-original-review-resumes')
     ids.push('new-topic-can-use-public-history-without-inheriting-the-prior-task-or-review')
     ids.push('private-result-provider-receives-only-inspect-and-review')
@@ -331,7 +344,13 @@ await verificationWorkflow('assistant-commission-recovery', async run => {
       return !session?.isProcessing && !!session?.messages.some(message => message.id.startsWith('commission-delivery:') && message.content==='There are eleven parcels.')
     })
     await host.restart()
-    const corrections=(await host.manager.getSession(host.assistant.id))!.messages.filter(m => !m.hidden && m.content==='There are eleven parcels.')
+    const restoredTranscript = (await host.manager.getSession(host.assistant.id))!.messages
+    assert.deepEqual(restoredTranscript.find(message => message.id === acknowledgement.id)?.assistantTaskDispatches,
+      acknowledgement.assistantTaskDispatches)
+    const restoredInput = (await host.manager.getSession(handoff.sessionId))?.messages.find(message => message.id === handoff.inputMessageId)
+    assert.deepEqual(restoredInput?.delegationInput?.dispatchBrief, received?.delegationInput?.dispatchBrief)
+    ids.push('dispatch-receipt-and-worker-brief-survive-restart')
+    const corrections=restoredTranscript.filter(m => !m.hidden && m.content==='There are eleven parcels.')
     assert.deepEqual(corrections.map(m => m.role),['info'])
     ids.push('a-missing-answer-is-published-once-from-the-saved-assessment')
 

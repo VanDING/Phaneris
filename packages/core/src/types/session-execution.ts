@@ -42,7 +42,22 @@ export interface KnowledgeMaterialReference { sourceSlug: string; version: strin
 export interface RequiredSourceResource { sourceSlug: string; uri: string }
 export interface ContextReadMetrics { bytesRead: number; indexScanBytes: number; decodedRecords: number; selectedCharacters: number; rebuilds: number }
 
+/** Display fields captured when the delegated input was written. */
+export interface AssistantDispatchBrief {
+  dispatchedAt: number
+  goal?: string
+  deliverable?: string
+}
+
+export interface AssistantTaskDispatch extends AssistantDispatchBrief {
+  delegationId: string
+  sessionId: string
+  inputMessageId: string
+  title: string
+}
+
 export interface SessionDelegationInput {
+  dispatchBrief?: AssistantDispatchBrief
   /** After an interruption, finish from recorded effects and publish owned documents only. */
   recoveryMode?: 'deliverables_only'
   invalidation?: { code: 'task_requirements_changed' | 'attachments_changed' | 'materials_withdrawn' | 'permission_ceiling_tightened' | 'configuration_changed' | 'capability_changed' | 'management_pending'; detail: string; action: 'configure' | 'refresh_materials' | 'inspect_effects'; at: number; boundary: 'prepare' | 'tool' | 'response'; providerRequestId?: string; runOperationId?: string }

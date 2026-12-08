@@ -49,7 +49,7 @@ export const clearWorkbenchFocusAtom = atom(null, (get, set, sessionId: string) 
 export type ChatFocusRequest = {
   sessionId: string
   nonce: number
-} & ({ messageId: string; turnId?: never } | { turnId: string; messageId?: never })
+} & ({ messageId: string; turnId?: never; dispatchId?: string } | { turnId: string; messageId?: never; dispatchId?: never })
 
 /** Run inspector → Chat one-shot scroll request. */
 export const chatFocusRequestAtom = atom<ChatFocusRequest | null>(null)

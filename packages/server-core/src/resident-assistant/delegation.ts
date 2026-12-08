@@ -291,7 +291,8 @@ export class AssistantDelegation {
     const prior = this.replay(request.requestId, dispatchFingerprint(assistantSessionId, request))
     return prior ? this.view(prior) : undefined
   }
-  async dispatch(assistantSessionId: string, originMessageId: string, request: AssistantDispatch, identityRequest = request): Promise<AssistantWork> {
+  async dispatch(assistantSessionId: string, originMessageId: string, request: AssistantDispatch, identityRequest = request,
+    onDispatched?: (receipt: AssistantDelegationReceipt) => void): Promise<AssistantWork> {
     await this.ready
     const fingerprint = dispatchFingerprint(assistantSessionId, identityRequest)
     const prior = this.replay(request.requestId, fingerprint)
@@ -317,6 +318,9 @@ export class AssistantDelegation {
       if (saved.state === 'cancelled') await this.host.rejectStaged(saved, 'Delegation cancelled before submission')
       await this.syncSessionStatus(saved)
       this.kick()
+      if (saved.state !== 'cancelled') {
+        try { onDispatched?.(saved) } catch (error) { this.host.reportError(error) }
+      }
       return this.view(saved)
     } catch (error) {
       const current = this.get(receipt.id)

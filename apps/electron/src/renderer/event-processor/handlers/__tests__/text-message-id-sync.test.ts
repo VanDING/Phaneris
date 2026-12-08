@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { groupMessagesByTurn } from '@phaneris/ui/chat/turn-utils'
 import type { Message } from '../../../../shared/types'
 import { processEvent } from '../../processor'
 import { handleTextComplete } from '../text'
@@ -24,6 +25,32 @@ describe('handleTextComplete messageId synchronization', () => {
     isIntermediate: false,
     timestamp: 100,
   } satisfies Message
+
+  it('keeps the dispatch receipts on their final response through subsequent streaming', () => {
+    const pending = processEvent(makeState([historicalReply]), {
+      type: 'text_delta', sessionId: 'session-1', turnId: 'dispatch-turn', delta: 'I sent the notes.',
+    }).state
+    expect(pending.session.messages.every(message => !message.assistantTaskDispatches)).toBe(true)
+
+    const tasks = ['notes', 'references'].map(key => ({
+      delegationId: key, sessionId: 'worker-' + key, inputMessageId: 'assignment-' + key, title: key, dispatchedAt: 150,
+    }))
+    const final = processEvent(pending, {
+      type: 'text_complete', sessionId: 'session-1', turnId: 'dispatch-turn', messageId: 'dispatch-reply',
+      text: 'I sent the notes and references.', timestamp: 200, assistantTaskDispatches: tasks,
+    }).state
+    const next = processEvent(final, {
+      type: 'text_delta', sessionId: 'session-1', turnId: 'next-turn', delta: 'A new answer',
+    }).state
+    const turns = groupMessagesByTurn(next.session.messages, { isSessionProcessing: true })
+    const receipts = turns.filter(turn => turn.type === 'assistant' && turn.assistantTaskDispatches)
+    expect(receipts).toHaveLength(1)
+    expect(receipts[0]).toMatchObject({
+      response: { text: 'I sent the notes and references.', isStreaming: false },
+      assistantTaskDispatches: tasks,
+    })
+    expect(next.session.messages[0]).toBe(historicalReply)
+  })
 
   it('keeps tool-only output empty when a historical reply has the same turnId', () => {
     const state = makeState([historicalReply])

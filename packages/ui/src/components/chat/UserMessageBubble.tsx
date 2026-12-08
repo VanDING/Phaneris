@@ -302,6 +302,71 @@ export interface UserMessageBubbleProps {
  * actually read it. */
 const QUEUED_MIN_VISIBLE_MS = 2500
 
+export function UserMessageAttachments({ attachments, onFileClick, className }: Pick<UserMessageBubbleProps, 'attachments' | 'onFileClick' | 'className'>) {
+  const { t } = useTranslation()
+  if (!attachments?.length) return null
+
+  return (
+    <div className={cn('flex flex-wrap gap-2', className)}>
+      {attachments.map((att, i) => {
+        const isImage = att.type === 'image'
+        const hasThumbnail = !!att.thumbnailBase64
+
+        return (
+          <button
+            type="button"
+            key={att.id || i}
+            className="craft-control shrink-0 cursor-pointer rounded-shape-lg transition-opacity hover:opacity-80 disabled:cursor-default"
+            onClick={() => att.storedPath && onFileClick?.(att.storedPath)}
+            disabled={!att.storedPath || !onFileClick}
+            aria-label={t('chat.clickToOpen', { name: att.name })}
+          >
+            {isImage ? (
+              /* IMAGE: Square thumbnail only */
+              <div className="h-14 w-14 rounded-shape-lg overflow-hidden bg-background shadow-minimal">
+                {hasThumbnail ? (
+                  <img
+                    src={`data:image/png;base64,${att.thumbnailBase64}`}
+                    alt={att.name}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="h-full w-full flex items-center justify-center">
+                    <FileTypeIcon type={att.type} mimeType={att.mimeType} className="h-5 w-5" />
+                  </div>
+                )}
+              </div>
+            ) : (
+              /* DOCUMENT: Bubble with thumbnail/icon + 2-line text */
+              <div className="flex items-center gap-2.5 rounded-shape-lg bg-user-message-bubble pl-1.5 pr-3 py-1.5">
+                <div className="h-11 w-8 rounded-shape-md overflow-hidden bg-background shadow-minimal flex items-center justify-center shrink-0">
+                  {hasThumbnail ? (
+                    <img
+                      src={`data:image/png;base64,${att.thumbnailBase64}`}
+                      alt={att.name}
+                      className="h-full w-full object-cover object-top"
+                    />
+                  ) : (
+                    <FileTypeIcon type={att.type} mimeType={att.mimeType} className="h-5 w-5" />
+                  )}
+                </div>
+                <div className="flex flex-col min-w-0 max-w-[120px]">
+                  <span className="text-meta font-medium line-clamp-2 break-all" title={att.name}>
+                    {att.name}
+                  </span>
+                  <span className="text-micro text-muted-foreground">
+                    {getFileTypeLabel(att.type, att.mimeType, att.name)}
+                  </span>
+                </div>
+              </div>
+            )}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 export function UserMessageBubble({
   messageId,
   content,
@@ -320,7 +385,6 @@ export function UserMessageBubble({
     saved: t('chat.inputSaved'), started: t('chat.inputStarted'), queued: t('chat.inputQueued'),
     handled: t('chat.inputHandled'), rejected: t('chat.inputRejected'), unknown: t('chat.inputUnknown'),
   }
-  const hasAttachments = attachments && attachments.length > 0
 
   // Show the queued chip while `isQueued` is true AND for at least
   // QUEUED_MIN_VISIBLE_MS after it first became true — even if the backend
@@ -392,66 +456,7 @@ export function UserMessageBubble({
 
   return (
     <div className={cn("flex flex-col items-end gap-3 w-full", className)}>
-      {/* Attachment preview row - stored attachments with thumbnails */}
-      {hasAttachments && (
-        <div className="flex gap-2 justify-end max-w-[80%] flex-wrap">
-          {attachments!.map((att, i) => {
-            const isImage = att.type === 'image'
-            const hasThumbnail = !!att.thumbnailBase64
-
-            return (
-              <button
-                type="button"
-                key={att.id || i}
-                className="craft-control shrink-0 cursor-pointer rounded-shape-lg transition-opacity hover:opacity-80 disabled:cursor-default"
-                onClick={() => att.storedPath && onFileClick?.(att.storedPath)}
-                disabled={!att.storedPath || !onFileClick}
-                aria-label={t('chat.clickToOpen', { name: att.name })}
-              >
-                {isImage ? (
-                  /* IMAGE: Square thumbnail only */
-                  <div className="h-14 w-14 rounded-shape-lg overflow-hidden bg-background shadow-minimal">
-                    {hasThumbnail ? (
-                      <img
-                        src={`data:image/png;base64,${att.thumbnailBase64}`}
-                        alt={att.name}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="h-full w-full flex items-center justify-center">
-                        <FileTypeIcon type={att.type} mimeType={att.mimeType} className="h-5 w-5" />
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  /* DOCUMENT: Bubble with thumbnail/icon + 2-line text */
-                  <div className="flex items-center gap-2.5 rounded-shape-lg bg-user-message-bubble pl-1.5 pr-3 py-1.5">
-                    <div className="h-11 w-8 rounded-shape-md overflow-hidden bg-background shadow-minimal flex items-center justify-center shrink-0">
-                      {hasThumbnail ? (
-                        <img
-                          src={`data:image/png;base64,${att.thumbnailBase64}`}
-                          alt={att.name}
-                          className="h-full w-full object-cover object-top"
-                        />
-                      ) : (
-                        <FileTypeIcon type={att.type} mimeType={att.mimeType} className="h-5 w-5" />
-                      )}
-                    </div>
-                    <div className="flex flex-col min-w-0 max-w-[120px]">
-                      <span className="text-meta font-medium line-clamp-2 break-all" title={att.name}>
-                        {att.name}
-                      </span>
-                      <span className="text-micro text-muted-foreground">
-                        {getFileTypeLabel(att.type, att.mimeType, att.name)}
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </button>
-            )
-          })}
-        </div>
-      )}
+      <UserMessageAttachments attachments={attachments} onFileClick={onFileClick} className="max-w-[80%] justify-end" />
 
       {/* Badges row - edit request badges above text bubble */}
       {hasEditRequestBadges && (

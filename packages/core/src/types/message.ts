@@ -349,6 +349,8 @@ export interface Message {
     | { kind: 'memory_maintenance'; jobId: string; sourceSessionId: string }
     | { kind: 'runtime_continuation'; reason: 'source_activation' | 'commission_check' | 'commission_review' | 'memory_refresh' | 'worker_control' | 'context_handoff' | 'background_task' | 'plan' | 'decision'; inputMessageIds: string[] };
   delegationInput?: import('./session-execution').SessionDelegationInput;
+  /** Confirmed dispatches displayed after this final assistant response. */
+  assistantTaskDispatches?: import('./session-execution').AssistantTaskDispatch[];
   /** Host-captured turn ownership. Explicit null remains unassigned after later project switches. */
   projectScope?: { projectId: string | null };
   delegationRefresh?: { originalInputId: string; retiredRunOperationId: string; materialDependencies: NonNullable<import('./session-execution').SessionDelegationInput['materialDependencies']> };
@@ -476,6 +478,7 @@ export interface StoredMessage {
   skillSlugs?: string[];
   inputSource?: Message['inputSource'];
   delegationInput?: Message['delegationInput'];
+  assistantTaskDispatches?: Message['assistantTaskDispatches'];
   projectScope?: Message['projectScope'];
   delegationRefresh?: Message['delegationRefresh'];
   /** Annotations persisted at message level */

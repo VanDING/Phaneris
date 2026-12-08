@@ -71,6 +71,7 @@ export interface TextCompleteEvent {
   assistantMetrics?: AssistantMetrics
   /** Structured content blocks in model order (trajectory details panel). */
   outputBlocks?: TrajectorySourceBlock[]
+  assistantTaskDispatches?: Message['assistantTaskDispatches']
   durableOperationId?: string
   durableSeq?: number
 }

@@ -73,6 +73,7 @@ export function reuseStableTurns(previous: readonly Turn[] | undefined, next: Tu
     if (!candidate || candidate === turn) return turn
     // User rows may receive canonical provenance or a delivery receipt after the first render.
     if (candidate.type === 'user' && turn.type === 'user' && candidate.message !== turn.message) return turn
+    if (candidate.type === 'assistant' && turn.type === 'assistant' && candidate.assistantTaskDispatches !== turn.assistantTaskDispatches) return turn
     replaced = true
     return candidate
   })
@@ -129,6 +130,7 @@ export interface AssistantTurn {
   turnId: string
   activities: ActivityItem[]
   response?: ResponseContent
+  assistantTaskDispatches?: Message['assistantTaskDispatches']
   intent?: string
   isStreaming: boolean
   isComplete: boolean
@@ -766,6 +768,7 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
         messageId: message.id,
         annotations: message.annotations,
       }
+      if (!message.isStreaming && message.assistantTaskDispatches?.length) currentTurn.assistantTaskDispatches = message.assistantTaskDispatches
       currentTurn.isStreaming = !!message.isStreaming
       currentTurn.isComplete = !message.isStreaming
 

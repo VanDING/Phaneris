@@ -132,6 +132,7 @@ export function handleTextComplete(
       ...(event.contextSnapshot !== undefined ? { contextSnapshot: event.contextSnapshot } : {}),
       ...(event.assistantMetrics !== undefined ? { assistantMetrics: event.assistantMetrics } : {}),
       ...(event.outputBlocks !== undefined ? { outputBlocks: event.outputBlocks } : {}),
+      ...(event.assistantTaskDispatches ? { assistantTaskDispatches: event.assistantTaskDispatches } : {}),
       durableOperationId: event.durableOperationId,
       durableSeq: event.durableSeq,
     }, shouldUpdateTimestamp)
@@ -157,6 +158,7 @@ export function handleTextComplete(
     contextSnapshot: event.contextSnapshot,
     assistantMetrics: event.assistantMetrics,
     outputBlocks: event.outputBlocks,
+    ...(event.assistantTaskDispatches ? { assistantTaskDispatches: event.assistantTaskDispatches } : {}),
     durableOperationId: event.durableOperationId,
     durableSeq: event.durableSeq,
   }

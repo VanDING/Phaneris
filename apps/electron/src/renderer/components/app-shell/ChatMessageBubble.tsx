@@ -6,11 +6,14 @@
  */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useAtomValue } from 'jotai'
+import { useAtomValue, useStore } from 'jotai'
 import type { AutomationInputSource } from '@phaneris/core/types'
-import type { Message } from '../../../shared/types'
+import type { Message, Session } from '../../../shared/types'
 import { AutomationRunCard, UserMessageBubble } from '@phaneris/ui'
+import { DelegatedTaskInputCard } from '@phaneris/ui/chat'
 import { automationsAtom } from '@/atoms/automations'
+import { chatFocusRequestAtom } from '@/atoms/content-panel-ui'
+import { ensureSessionMessagesLoadedAtom, sessionAtomFamily } from '@/atoms/sessions'
 import { navigate, routes } from '@/lib/navigate'
 import { AlertTriangle, CheckCircle2, CircleAlert, ExternalLink, Info } from '@phaneris/ui/icons'
 import { cn } from '@/lib/utils'
@@ -53,6 +56,25 @@ function WorkspaceAutomationCard({ message, source }: { message: Message; source
   )
 }
 
+function WorkspaceDelegatedInputCard({ message, onFileClick }: Pick<MessageBubbleProps, 'message'> & {
+  onFileClick: MessageBubbleProps['onOpenFile']
+}) {
+  const store = useStore()
+  const source = message.inputSource
+  if (source?.kind !== 'delegation') return null
+  const openOrigin = async () => {
+    const { assistantSessionId, delegationId, originMessageId } = source
+    const findReply = (session: Session | null) => session?.messages.findLast(reply => !reply.hidden
+      && reply.assistantTaskDispatches?.some(task => task.delegationId === delegationId))
+    const cached = findReply(store.get(sessionAtomFamily(assistantSessionId)))
+    const reply = cached ?? findReply(await store.set(ensureSessionMessagesLoadedAtom, assistantSessionId).catch(() => null))
+    store.set(chatFocusRequestAtom, { sessionId: assistantSessionId, messageId: reply?.id ?? originMessageId,
+      dispatchId: reply ? delegationId : undefined, nonce: Date.now() })
+    navigate(routes.view.allSessions(assistantSessionId))
+  }
+  return <DelegatedTaskInputCard message={message} onFileClick={onFileClick} onOpenOrigin={() => void openOrigin()} />
+}
+
 export function MessageBubble({
   message,
   onOpenFile,
@@ -71,6 +93,8 @@ export function MessageBubble({
       <>
         {message.inputSource?.kind === 'automation' ? (
           <WorkspaceAutomationCard message={message} source={message.inputSource} />
+        ) : message.inputSource?.kind === 'delegation' ? (
+          <WorkspaceDelegatedInputCard message={message} onFileClick={onOpenFile} />
         ) : (
           <UserMessageBubble
             messageId={message.id}
@@ -231,6 +255,7 @@ export const MemoizedMessageBubble = React.memo(MessageBubble, (prev, next) => {
     prev.message.content === next.message.content &&
     prev.message.role === next.message.role &&
     prev.message.inputSource === next.message.inputSource &&
+    prev.message.delegationInput === next.message.delegationInput &&
     prev.message.timestamp === next.message.timestamp &&
     prev.message.inputReception === next.message.inputReception &&
     prev.message.isQueued === next.message.isQueued &&

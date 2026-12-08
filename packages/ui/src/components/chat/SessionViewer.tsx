@@ -17,6 +17,7 @@ import { PlatformProvider, type PlatformActions } from '../../context'
 import { TurnCard } from './TurnCard'
 import { UserMessageBubble } from './UserMessageBubble'
 import { AutomationRunCard } from './AutomationRunCard'
+import { AssistantDispatchReceipt, DelegatedTaskInputCard } from './AssistantDispatchCards'
 import { SystemMessage } from './SystemMessage'
 import {
   groupMessagesByTurn,
@@ -265,6 +266,8 @@ export function SessionViewer({
         <div key={turn.message.id} className={cn(CHAT_LAYOUT.userMessagePadding, deferredClass)}>
           {turn.message.inputSource?.kind === 'automation' ? (
             <AutomationRunCard message={turn.message} source={turn.message.inputSource} />
+          ) : turn.message.inputSource?.kind === 'delegation' ? (
+            <DelegatedTaskInputCard message={turn.message} onFileClick={platformActions.onOpenFile} />
           ) : (
             <UserMessageBubble
               content={turn.message.content}
@@ -311,6 +314,7 @@ export function SessionViewer({
             onExpandedActivityGroupsChange={handleExpandedActivityGroupsChange}
             onOpenMultiFileDiff={platformActions.onOpenMultiFileDiff ? handleOpenMultiFileDiff : undefined}
           />
+          {turn.assistantTaskDispatches && <AssistantDispatchReceipt tasks={turn.assistantTaskDispatches} />}
         </div>
       )
     }

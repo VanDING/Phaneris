@@ -86,7 +86,7 @@ import { loadConfigDefaults } from '@phaneris/shared/config/defaults';
 import { loadPreferences, MODEL_REGISTRY, type Workspace, type WorkspaceInfo } from '@phaneris/shared/config';
 import { migrateLegacyCredentials, migrateLegacyLlmConnectionsConfig, migrateOrphanedDefaultConnections } from '@phaneris/shared/config/migrations';
 import { initializeThemeStorage } from '@phaneris/shared/config/appearance';
-import type { ActiveSessionInfo, ContextUsageSnapshot, SessionProcessingStatus } from '@phaneris/core/types'
+import type { ActiveSessionInfo, AssistantDispatchBrief, AssistantTaskDispatch, ContextUsageSnapshot, SessionProcessingStatus } from '@phaneris/core/types'
 import { loadWorkspaceConfig, readAssistantMemoryPolicy } from '@phaneris/shared/workspaces'
 import {
   // Session persistence functions
@@ -725,6 +725,7 @@ interface ManagedSession extends SessionPlanningFields {
   sessionFolderPath: string
   runtime: SessionRuntimeView
   assistantTurn?: Session['assistantTurn']
+  pendingAssistantDispatches?: AssistantTaskDispatch[]
   messages: Message[]
   lastMessageAt: number
   streamingText: string
@@ -3963,12 +3964,24 @@ export class SessionManager implements ISessionManager {
         + (request.acceptanceCriteria?.length ? `\n\nAcceptance criteria:\n${request.acceptanceCriteria.join('\n')}` : '')
         + (request.commissionInputId ? '\n\nFor a requested Markdown or text file you are composing, return its complete text directly with mcp__session__report_task_result: outputs:[{key:"document",role:"final",document:{filename:"result.md",content:"complete document"}}]. The Host writes a real immutable artifact and returns the revision. You can then send your final response. No workspace discovery, shell commands or additional write are needed for supplied facts. For other formats use the normal artifact tools.' : '')
         + '\n\nBefore your final response, call report_task_result with a stable requestId, a concise summary, and explicit output roles. Mark only requested finished results as final; supporting files must name their final parentKey. Mark verification scripts, temporary configuration and other process material as intermediate unless they are themselves requested results. Use outputs:[] for a text-only result. The Host validates ownership and versions; reporting does not imply user acceptance.'
-      const input: Message = { id: inputMessageId, role: 'user', timestamp: this.monotonic(), content,
+      const dispatchedAt = this.monotonic()
+      const dispatchBrief: AssistantDispatchBrief = { dispatchedAt }
+      if (receipt.taskBinding) {
+        try {
+          const task = this.residentService(assistant.workspace).tasks(this.taskServiceHost(assistant)).store.projection(receipt.taskBinding.taskId)
+          const goal = task?.goal.title.trim()
+          const deliverable = task?.task.deliverable?.trim()
+          if (goal) dispatchBrief.goal = goal
+          if (deliverable) dispatchBrief.deliverable = deliverable
+        } catch (error) { sessionLog.warn('Could not read task brief for the dispatch card:', error) }
+      }
+      const input: Message = { id: inputMessageId, role: 'user', timestamp: dispatchedAt, content,
         projectScope: { projectId: plan.config.projectId ?? null },
         attachments: files.attachments.length ? files.attachments : undefined,
         skillSlugs: plan.config.skillSlugs, inputReception: { disposition: 'saved', reason: 'Delegation queued before model submission' },
         inputSource: { kind: 'delegation', delegationId: receipt.id, assistantSessionId: assistant.id, originMessageId: receipt.originMessageId },
         delegationInput: { requestId: request.requestId, fingerprint: receipt.fingerprint, title: request.title,
+          dispatchBrief,
           completionPolicy: request.completionPolicy,
           fileScope: request.fileScope,
           statusControl: { expectedStatus: target.sessionStatus ?? 'todo' },
@@ -6297,8 +6310,16 @@ export class SessionManager implements ISessionManager {
         canonical: () => this.durableRuntime.queries.getCanonicalModelContext(managed.workspace.rootPath, managed.id),
         work: () => this.residentWork(managed.workspace.id),
         dispatch: async (request, originMessageId) => {
+          const generation = managed.runtime.processingGeneration
           await this.residentWork(managed.workspace.id)
-          return this.residentService(managed.workspace).dispatch(managed.id, managed.messages, request, originMessageId)
+          return this.residentService(managed.workspace).dispatch(managed.id, managed.messages, request, originMessageId, receipt => {
+            if (!managed.runtime.isProcessing || managed.runtime.processingGeneration !== generation || !receipt.sessionId || !receipt.inputMessageId) return
+            const input = this.sessions.get(receipt.sessionId)?.messages.findLast(message => message.id === receipt.inputMessageId)
+            if (!input?.delegationInput?.dispatchBrief) return
+            managed.pendingAssistantDispatches ??= []
+            managed.pendingAssistantDispatches.push({ ...input.delegationInput.dispatchBrief,
+              delegationId: receipt.id, sessionId: receipt.sessionId, inputMessageId: receipt.inputMessageId, title: input.delegationInput.title })
+          })
         },
         taskChanged: taskId => this.broadcastAssistantTasksChanged(managed.workspace.id, taskId),
         publishGoal: (goalId: string) => this.publishCommissionGoal(managed,goalId),
@@ -9579,6 +9600,7 @@ initialSources: {
       clearThinkingStream(managed)
       managed.streamingTurnId = undefined
       managed.turnStartFinalMessageId = this.getLastFinalAssistantMessageId(managed.messages)
+      managed.pendingAssistantDispatches = undefined
       managed.turnSteers = []
 
       // Reset auth retry flag for this new message (allows one retry per message)
@@ -10329,6 +10351,7 @@ initialSources: {
     const sessionId = event.handle.sessionId
     const managed = this.sessions.get(sessionId)
     if (!managed || !this.execution.isCurrent(event.handle)) return
+    managed.pendingAssistantDispatches = undefined
     if (managed.assistantTurn) {
       managed.assistantTurn = null
       this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { assistantTurn: null } }, managed.workspace.id)
@@ -12015,6 +12038,10 @@ initialSources: {
         const repairReply = promiseCheck && !event.isIntermediate && source.inputMessageIds.some(id =>
           this.residentService(managed.workspace).tasks(this.taskServiceHost(managed)).store.commissionSteps({inputId:id}).length)
         const hidden = maintenance || internalTurn && !repairReply
+        // Attach confirmed handoffs to the final visible reply, outside its model-visible text.
+        const assistantTaskDispatches = !hidden && !event.isIntermediate && !event.parentToolUseId
+          ? managed.pendingAssistantDispatches : undefined
+        if (assistantTaskDispatches) managed.pendingAssistantDispatches = undefined
         const assistantMessage: Message = {
           id: committedModelId ?? generateMessageId(),
           role: 'assistant',
@@ -12031,6 +12058,7 @@ initialSources: {
           contextSnapshot: event.contextSnapshot,
           assistantMetrics: event.assistantMetrics,
           outputBlocks: event.outputBlocks,
+          ...(assistantTaskDispatches ? { assistantTaskDispatches } : {}),
         }
         if (managed.runtime.activeDurableRunOperationId && (!event.isIntermediate || event.usage)) {
           const modelUsageAlreadyCommitted = event.durableOperationId?.startsWith('modelop_') ?? false
@@ -12099,7 +12127,8 @@ initialSources: {
           }
         }
 
-        if (!hidden) this.sendEvent({ type: 'text_complete', sessionId, text: event.text, isIntermediate: event.isIntermediate, turnId: event.turnId, parentToolUseId: event.parentToolUseId, timestamp: assistantMessage.timestamp, messageId: assistantMessage.id, usage: event.usage, requestSeq: event.requestSeq, promptSnapshot: event.promptSnapshot, contextSnapshot: event.contextSnapshot, assistantMetrics: event.assistantMetrics, outputBlocks: event.outputBlocks, durableOperationId: assistantMessage.durableOperationId, durableSeq: assistantMessage.durableSeq }, workspaceId)
+        if (!hidden) this.sendEvent({ type: 'text_complete', sessionId, text: event.text, isIntermediate: event.isIntermediate, turnId: event.turnId, parentToolUseId: event.parentToolUseId, timestamp: assistantMessage.timestamp, messageId: assistantMessage.id, usage: event.usage, requestSeq: event.requestSeq, promptSnapshot: event.promptSnapshot, contextSnapshot: event.contextSnapshot, assistantMetrics: event.assistantMetrics, outputBlocks: event.outputBlocks, durableOperationId: assistantMessage.durableOperationId, durableSeq: assistantMessage.durableSeq,
+          ...(assistantTaskDispatches ? { assistantTaskDispatches } : {}) }, workspaceId)
 
         // Persist session after complete message to prevent data loss on quit
         this.persistSession(managed)

@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>助手任务派发 · 方案 A 派发回执 · Phaneris</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --canvas: #f7f8fb;
+      --paper: #fff;
+      --well: #f7f8fb;
+      --secondary: #f2f3f8;
+      --bubble: #f3f3f3;
+      --ink: #222630;
+      --quiet: #626b7b;
+      --line: #e2e6ed;
+      --accent: #7851a9;
+      --shadow: 0 3px 12px rgb(34 38 48 / 4%);
+      --tint: color-mix(in srgb, var(--accent) 8%, var(--paper));
+      --accent-line: color-mix(in srgb, var(--accent) 38%, var(--line));
+      font: 14px/1.55 "Inter Variable", Inter, "Segoe UI", "Noto Sans SC", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+      color: var(--ink);
+      background: var(--canvas);
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --canvas: #08090a;
+      --paper: #0f1011;
+      --well: #161719;
+      --secondary: #202124;
+      --bubble: #232429;
+      --ink: #f5f5f7;
+      --quiet: #a5a5ae;
+      --line: #303136;
+      --accent: #b194df;
+      --shadow: none;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    [hidden] { display: none !important; }
+    h1, h2, h3, p, dl, dd { margin: 0; }
+    button, select { font: inherit; color: inherit; }
+    button, a, select { -webkit-tap-highlight-color: transparent; }
+    button, a { touch-action: manipulation; }
+    a { color: inherit; text-decoration: none; }
+    button { background: none; border: 0; padding: 0; cursor: pointer; }
+    button, a, select { outline-offset: 3px; }
+    :focus-visible { outline: 2px solid var(--accent); }
+    [tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
+    .ico { width: 17px; height: 17px; flex: none; display: inline-block; vertical-align: middle; }
+    .sprite { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+    main { padding-bottom: 36px; }
+    .wrap { width: min(1080px, 100%); margin-inline: auto; padding-inline: clamp(18px, 4.2vw, 64px); }
+    time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .mast { background: var(--paper); border-bottom: 1px solid var(--line); }
+    .mast-inner, .mast-identity, .brand, .button-icon, .pane-name, .file-name, .text-action { display: inline-flex; align-items: center; }
+    .mast-inner { display: flex; justify-content: space-between; min-height: 54px; }
+    .brand { gap: 8px; font-size: 17px; font-weight: 650; letter-spacing: -.035em; }
+    .brand .ico { width: 25px; height: 25px; }
+    .mast-identity { gap: 16px; }
+    .mast-note { border-left: 1px solid var(--line); padding-left: 16px; color: var(--quiet); font-size: 12px; }
+    .button-icon { justify-content: center; width: 32px; height: 32px; border-radius: 6px; color: var(--quiet); }
+    .button-icon:hover, .text-action:hover { background: var(--secondary); color: var(--ink); }
+    .intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding-block: 28px 22px; }
+    h1 { font-size: clamp(25px, 2.4vw, 32px); font-weight: 650; letter-spacing: -.045em; line-height: 1.35; }
+    .intro p { color: var(--quiet); margin-top: 5px; }
+    .scope-switch { display: inline-flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+    .scope-switch a { padding: 5px 12px; border-radius: 5px; color: var(--quiet); font-size: 12px; white-space: nowrap; }
+    .scope-switch a:hover { background: var(--well); color: var(--ink); }
+    .scope-switch [aria-current="page"] { color: var(--accent); background: var(--tint); font-weight: 600; }
+    .worker-picker { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--quiet); }
+    .select-wrap { position: relative; }
+    .select-wrap .ico { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); pointer-events: none; width: 14px; height: 14px; }
+    select { appearance: none; border: 1px solid var(--line); padding: 5px 26px 5px 8px; border-radius: 5px; color: var(--ink); background: var(--paper); cursor: pointer; }
+    .session { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+    .pane-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px;
+      padding: 13px clamp(16px, 2.5vw, 27px); border-bottom: 1px solid var(--line); }
+    .pane-name { gap: 9px; min-width: 0; }
+    .pane-name .ico { width: 21px; height: 21px; }
+    .pane-name h2 { font-size: 14px; font-weight: 630; overflow-wrap: anywhere; }
+    .workspace-name { font-size: 12px; color: var(--quiet); }
+    .transcript { min-width: 0; margin-inline: auto; width: min(100%, 730px); padding: 22px clamp(20px, 4vw, 46px) 30px; }
+    .day-line { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--quiet); font-size: 11px; margin: 0 auto 15px; }
+    .day-line::before, .day-line::after { content: ""; width: 22px; height: 1px; background: var(--line); }
+    .user-bubble { width: fit-content; max-width: 82%; margin: 0 0 22px auto; padding: 10px 14px; border-radius: 12px 12px 4px 12px; background: var(--bubble); line-height: 1.7; }
+    .receipt { display: grid; grid-template-columns: 86px minmax(0, 1fr); overflow: hidden;
+      border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+    .receipt-stub { display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 4px; padding: 12px 4px; background: var(--tint); color: var(--accent); border-right: 1px dashed var(--accent-line); }
+    .receipt-stub .ico { width: 25px; height: 25px; }
+    .receipt-stub strong { font-size: 12px; font-weight: 600; }
+    .receipt-stub time { font-size: 11px; color: var(--quiet); }
+    .receipt-main { min-width: 0; padding: 13px 16px 9px; align-self: center; }
+    .receipt-goal, .batch-count { margin-top: 4px; font-size: 12px; color: var(--quiet); }
+    .delivery { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+    .receipt-main .delivery { border-top: 1px solid var(--line); margin-top: 11px; padding-top: 6px; }
+    .expected-file { display: inline-flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: 3px 7px; font-size: 12px; }
+    .delivery .open-worker { color: var(--accent); font-weight: 550; }
+    .open-worker:hover, .open-worker[data-located]:focus { background: var(--tint); }
+    .batch-receipt .receipt-stub { padding-block: 8px; gap: 1px; }
+    .batch-receipt .receipt-stub .ico { width: 20px; height: 20px; }
+    .receipt-items { grid-column: 1 / -1; list-style: none; padding: 0; margin: 0; }
+    .receipt-row { border-top: 1px solid var(--line); padding: 9px 14px 7px; }
+    .receipt-row h4 { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+    .receipt-row .delivery { margin-top: 2px; }
+    .task-title { font-size: 16px; line-height: 1.45; font-weight: 630; overflow-wrap: anywhere; }
+    .text-action { gap: 5px; width: fit-content; color: var(--quiet); font-size: 12px; line-height: 1.6; border-radius: 4px; padding: 4px 6px; }
+    .text-action .ico { width: 15px; height: 15px; }
+    .brief { display: grid; gap: 6px; font-size: 12px; }
+    .brief div { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); gap: 6px; align-items: baseline; }
+    .brief dt, .field-label { color: var(--quiet); }
+    .field-label { font-size: 11px; font-weight: 500; }
+    .file-name { gap: 5px; overflow-wrap: anywhere; }
+    .file-name .ico { color: var(--quiet); width: 15px; height: 15px; }
+    .run-card { border: 1px solid var(--line); border-radius: 8px; }
+    .run-head { display: flex; gap: 10px; align-items: center; padding: 14px 16px 10px; }
+    .run-identity { flex: 1; min-width: 0; }
+    .run-icon { flex: none; width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center; background: var(--tint); color: var(--accent); }
+    .run-icon .ico { width: 21px; height: 21px; }
+    .run-meta { display: flex; gap: 3px 10px; flex-wrap: wrap; color: var(--quiet); font-size: 12px; margin-top: 2px; }
+    .run-card .brief { margin: 1px 16px 14px; }
+    .run-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 4px 9px; background: var(--well); border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; }
+    .run-actions .text-action { min-height: 28px; }
+    .run-actions button[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+    .run-card:has(.raw-instruction:not([hidden])) .run-actions { border-radius: 0; }
+    .raw-instruction { padding: 12px 16px; border-top: 1px solid var(--line); }
+    .raw-instruction pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.75; margin: 4px 0 0; }
+    @media (max-width: 580px) {
+      .wrap { padding-inline: 14px; }
+      .mast-inner { min-height: 44px; }
+      .mast-identity { gap: 10px; }
+      .mast-note { padding-left: 10px; }
+      .intro { gap: 12px; padding-block: 20px 16px; }
+      .intro p { font-size: 12px; }
+      .pane-head { padding: 10px 13px; }
+      .transcript { padding: 16px 13px 22px; }
+      .user-bubble { max-width: 92%; margin-bottom: 18px; }
+      .receipt { grid-template-columns: 59px minmax(0, 1fr); }
+      .receipt-main { padding: 10px; }
+      .receipt-row { padding-inline: 10px; }
+      .delivery .open-worker { min-height: 32px; }
+      .run-head { padding-inline: 12px; }
+      .run-card .brief { margin-inline: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <!-- MIT License
+
+Copyright (c) 2026 Kryston Schwarze
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE. -->
+    <symbol id="i-brand" viewBox="77.5 90 785 785">
+<defs>
+  <linearGradient id="gTopL" x1="0" y1="1" x2="1" y2="0">
+    <stop offset="0%" stop-color="#2A0E92"/>
+    <stop offset="55%" stop-color="#5420F3"/>
+    <stop offset="100%" stop-color="#8F63FF"/>
+  </linearGradient>
+  <linearGradient id="gStem" x1="0" y1="0" x2="0.8" y2="1">
+    <stop offset="0%" stop-color="#1E0B68"/>
+    <stop offset="100%" stop-color="#6C2DFF"/>
+  </linearGradient>
+  <linearGradient id="gTopR" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#8E57FF"/>
+    <stop offset="100%" stop-color="#D4BCFF"/>
+  </linearGradient>
+  <linearGradient id="gRight" x1="0" y1="0" x2="0.4" y2="1">
+    <stop offset="0%" stop-color="#5A22EE"/>
+    <stop offset="100%" stop-color="#9D6BFF"/>
+  </linearGradient>
+  <linearGradient id="gInner" x1="0" y1="0.2" x2="1" y2="0.8">
+    <stop offset="0%" stop-color="#4B16E8"/>
+    <stop offset="100%" stop-color="#B58BFF"/>
+  </linearGradient>
+</defs>
+<polygon points="180,270 500,90 500,270 330,365" fill="url(#gTopL)"/>
+<polygon points="180,270 330,365 330,790 180,875" fill="url(#gStem)"/>
+<polygon points="500,90 760,235 610,320 500,270" fill="url(#gTopR)"/>
+<polygon points="610,320 760,235 760,510 610,595" fill="url(#gRight)"/>
+<polygon points="380,555 610,425 610,595 380,725" fill="url(#gInner)"/>
+</symbol>
+    <symbol id="i-GitBranch" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M5 16a4 4 0 0 1 4-4h6a4 4 0 0 0 4-4"/>
+    <path d="M3 6a2 2 0 1 0 4 0a2 2 0 0 0-4 0m0 12a2 2 0 1 0 4 0a2 2 0 0 0-4 0M17 6a2 2 0 1 0 4 0a2 2 0 0 0-4 0M5 8v8"/>
+  </g></symbol>
+    <symbol id="i-ChevronDown" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m8 10l4 4l4-4"/></symbol>
+    <symbol id="i-ArrowUpRight" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M10 7h7v7m0-7L7 17"/></symbol>
+    <symbol id="i-ArrowLeft" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="m10 7l-5 5l5 5m-5-5h14"/></symbol>
+    <symbol id="i-Send" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="m11 13l3-3"/>
+    <path d="M12 6L6 8c-1.107.369-.476 2.262 1 3l2 1a6.7 6.7 0 0 1 3 3l1 2c.738 1.476 2.631 2.107 3 1l4-12c.412-1.236-.764-2.412-2-2z"/>
+  </g></symbol>
+    <symbol id="i-FileText" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M9 13h6m-6 4h6"/>
+    <path d="M13 3H9a4 4 0 0 0-4 4v10a4 4 0 0 0 4 4h6a4 4 0 0 0 4-4V9m-6-6l6 6m-6-6v4a2 2 0 0 0 2 2h4"/>
+  </g></symbol>
+    <symbol id="i-Sun" viewBox="0 0 24 24" stroke-width="1.7"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-opacity=".4" d="M19 12h2m-4.05 4.95l1.414 1.414M12 19v2m-4.95-4.05l-1.414 1.414M5 12H3m4.05-4.95L5.636 5.636M12 5V3m4.95 4.05l1.414-1.414"/>
+    <path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0-6 0"/>
+  </g></symbol>
+    <symbol id="i-Moon" viewBox="0 0 24 24" stroke-width="1.7"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 1 1-9-9a6.403 6.403 0 1 0 9 9"/></symbol>
+  </svg>
+  <header class="mast">
+    <div class="wrap mast-inner">
+      <div class="mast-identity"><span class="brand"><svg class="ico" aria-hidden="true"><use href="#i-brand"/></svg>Phaneris</span><span class="mast-note">派发回执原型</span></div>
+      <button type="button" id="theme" class="button-icon" aria-label="切换外观"></button>
+    </div>
+  </header>
+  <main class="wrap">
+    <header class="intro">
+      <div><h1>助手任务派发</h1><p>从回执打开执行会话。任务进度在右侧任务面板查看。</p></div>
+      <nav class="scope-switch" aria-label="派发示例"><a id="scope-single" href="#a/assistant/single">单任务</a><a id="scope-multi" href="#a/assistant/multi">多任务</a></nav>
+    </header>
+    <div id="preview"></div>
+    <noscript>请启用 JavaScript 以预览派发回执和执行会话。</noscript>
+  </main>
+  <script>
+    'use strict';
+
+    // These are snapshots of one dispatch turn. Each destination opens its own brief.
+    const dispatches = {
+      single: {
+        issuedAt: '14:32',
+        request: '把三家书店访谈里的六条引文和录音核一遍，给我一份带时间码的核对表。',
+        destinations: ['quotes'],
+      },
+      multi: {
+        title: '独立书店专题',
+        issuedAt: '14:32',
+        request: '独立书店专题需要三份材料。请核对六条引文、整理三家书店的访谈摘要，并编一份录音和访谈稿的素材索引。',
+        destinations: ['quotes', 'summary', 'index'],
+      },
+    };
+    const tasks = [
+      {
+        id: 'quotes', title: '核对书店专题引文', file: '引文核对表.csv',
+        goal: '核对三家书店的六条引文，标出每条引文的录音位置。',
+        acceptance: '六条引文均附录音时间码，文字差异逐条标出。',
+        instruction: [
+          '逐条对照岸上书店、微光书房和松间书店的访谈稿与原始录音，核验专题稿选用的六条引文。',
+          '生成「引文核对表.csv」。每条引文占一行，列出书店、稿件引文、录音原话、起始时间码和措辞差异。',
+          '遇到缺失的录音片段，注明书店和待补范围。保留原稿，把核对结果交回助手验收。',
+        ],
+      },
+      {
+        id: 'summary', title: '整理书店访谈摘要', file: '书店访谈摘要.md',
+        goal: '把三份访谈稿分别整理成摘要，提炼每家书店的一项观察。',
+        acceptance: '三家书店各有一段摘要，每项观察都能定位到访谈稿。',
+        instruction: [
+          '阅读三家书店的访谈稿，按岸上书店、微光书房、松间书店分节整理。',
+          '每节写一段摘要和一项具体观察，并附访谈稿的段落位置。把三节写入「书店访谈摘要.md」，交回助手验收。',
+        ],
+      },
+      {
+        id: 'index', title: '编制访谈素材索引', file: '访谈素材索引.csv',
+        goal: '按书店归档录音与访谈稿，给每份素材保留原文件路径。',
+        acceptance: '三家书店各有录音和访谈稿条目，六条路径均可打开。',
+        instruction: [
+          '清点三家书店的访谈素材，按书店、素材类型、文件名和原文件路径编排索引。',
+          '逐条检查路径，录音和访谈稿各占一行。将六行索引保存为「访谈素材索引.csv」，交回助手验收。',
+        ],
+      },
+    ];
+
+    const get = id => document.getElementById(id);
+    const taskById = id => tasks.find(task => task.id === id);
+    const icon = (name, extra = '') => `<svg class="ico ${extra}" aria-hidden="true" focusable="false"><use href="#i-${name}"/></svg>`;
+    const stamp = (clock, label = clock) => `<time datetime="2026-12-08T${clock}:00+08:00" title="12 月 8 日 ${clock} 派发">${label}</time>`;
+    const dayLine = '<div class="day-line"><time datetime="2026-12-08">12 月 8 日</time></div>';
+    const field = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+    const fileName = task => `<span class="file-name">${icon('FileText')}${task.file}</span>`;
+    const assistantUrl = scope => `#a/assistant/${scope}`;
+    const workerUrl = (scope, job) => `#a/worker/${scope}/${job}`;
+
+    function readRoute() {
+      const parts = location.hash.slice(1).split('/');
+      const [, view, scale] = parts;
+      // The earliest single-task links had three segments. The later comparison
+      // links carried an extra snapshot segment before the destination ID.
+      const oldSingle = parts.length === 3 && scale !== 'multi' && scale !== 'single';
+      const scope = scale === 'single' || oldSingle ? 'single' : 'multi';
+      const ids = dispatches[scope].destinations;
+      const destination = parts.at(-1);
+      const job = ids.includes(destination) ? destination : ids[0];
+      return { scope, job: view === 'worker' ? job : null };
+    }
+
+    function delivery(task, scope) {
+      return `<div class="delivery"><span class="expected-file"><span class="field-label">预期交付</span>${fileName(task)}</span>
+        <a class="text-action open-worker" id="entry-${task.id}" href="${workerUrl(scope, task.id)}" aria-label="打开执行会话，${task.title}">
+          打开执行会话${icon('ArrowUpRight')}</a></div>`;
+    }
+    function dispatchReceipt(record, scope) {
+      const items = record.destinations.map(taskById);
+      const stub = `<div class="receipt-stub">${icon('Send')}<strong>助手派发</strong>${stamp(record.issuedAt)}</div>`;
+      if (items.length === 1) {
+        const [task] = items;
+        return `<article class="receipt" aria-label="派发回执，${task.title}">${stub}
+          <div class="receipt-main"><h3 class="task-title">${task.title}</h3><p class="receipt-goal">${task.goal}</p>
+          ${delivery(task, scope)}</div></article>`;
+      }
+      const rows = items.map(task => `<li class="receipt-row"><h4>${task.title}</h4>${delivery(task, scope)}</li>`).join('');
+      return `<article class="receipt batch-receipt" aria-label="同批派发回执">${stub}
+        <header class="receipt-main"><h3 class="task-title">${record.title}</h3>
+          <p class="batch-count">已派发 ${items.length} 项任务</p></header>
+        <ul class="receipt-items" aria-label="本次派发的任务">${rows}</ul></article>`;
+    }
+    function paneHeader(title, glyph, trailing) {
+      return `<header class="pane-head"><div class="pane-name">${icon(glyph)}<h2 id="session-title" tabindex="-1">${title}</h2></div>${trailing}</header>`;
+    }
+    function assistantSession(record, scope) {
+      return `<section class="session" aria-label="助手会话">
+        ${paneHeader('Phaneris 助手', 'brand', '<span class="workspace-name">编辑工作区</span>')}
+        <div class="transcript">${dayLine}<p class="user-bubble">${record.request}</p>${dispatchReceipt(record, scope)}</div>
+      </section>`;
+    }
+    function workerPicker(record, selectedId) {
+      if (record.destinations.length === 1) return '<span class="workspace-name">执行会话</span>';
+      const options = record.destinations.map(id => `<option value="${id}"${id === selectedId ? ' selected' : ''}>${taskById(id).title}</option>`).join('');
+      return `<label class="worker-picker">同批会话<span class="select-wrap"><select id="worker-select">${options}</select>${icon('ChevronDown')}</span></label>`;
+    }
+    function workerSession(record, scope, task) {
+      return `<section class="session" aria-label="执行会话">${paneHeader(task.title, 'GitBranch', workerPicker(record, task.id))}
+        <div class="transcript">${dayLine}<article class="run-card" data-job="${task.id}" aria-label="收到助手派发的任务">
+          <header class="run-head"><span class="run-icon">${icon('Send')}</span><div class="run-identity">
+            <h3 class="task-title">${task.title}</h3>
+            <div class="run-meta"><span>Phaneris 助手派发</span>${stamp(record.issuedAt, `12 月 8 日 ${record.issuedAt}`)}</div>
+          </div></header>
+          <dl class="brief">${field('任务目标', task.goal)}${field('预期交付', fileName(task))}${field('验收要求', task.acceptance)}</dl>
+          <div class="run-actions"><button type="button" id="toggle-prompt" class="text-action" aria-expanded="false" aria-controls="instruction">
+            <span>本次指令</span>${icon('ChevronDown', 'chevron')}</button>
+            <a class="text-action" href="${assistantUrl(scope)}">${icon('ArrowLeft')}返回派发回执</a></div>
+          <div id="instruction" class="raw-instruction" hidden><p class="field-label">派发指令原文</p><pre></pre></div>
+        </article></div></section>`;
+    }
+
+    let current;
+    function render() {
+      const next = readRoute();
+      const canonical = next.job ? workerUrl(next.scope, next.job) : assistantUrl(next.scope);
+      if (location.hash && location.hash !== canonical) history.replaceState(null, '', canonical);
+      const previous = current;
+      if (previous?.scope === next.scope && previous.job === next.job) return;
+      current = next;
+      for (const scope of ['single', 'multi']) {
+        const link = get(`scope-${scope}`);
+        if (scope === next.scope) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      }
+      const record = dispatches[next.scope];
+      get('preview').innerHTML = next.job ? workerSession(record, next.scope, taskById(next.job)) : assistantSession(record, next.scope);
+      if (!previous) return;
+      if (next.job) {
+        const picker = previous.job && previous.scope === next.scope ? get('worker-select') : null;
+        (picker || get('session-title')).focus({ preventScroll: true });
+      } else if (previous.job && previous.scope === next.scope) {
+        const origin = get(`entry-${previous.job}`);
+        origin.setAttribute('data-located', '');
+        origin.focus({ preventScroll: true });
+        origin.scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    get('preview').addEventListener('click', event => {
+      const prompt = event.target.closest('#toggle-prompt');
+      if (!prompt) return;
+      const instruction = get('instruction');
+      const open = instruction.hidden;
+      instruction.querySelector('pre').textContent = open ? taskById(current.job).instruction.join('\n\n') : '';
+      instruction.hidden = !open;
+      prompt.setAttribute('aria-expanded', String(open));
+      prompt.querySelector('span').textContent = open ? '收起指令' : '本次指令';
+    });
+    get('preview').addEventListener('change', event => {
+      if (event.target.id === 'worker-select') location.hash = workerUrl(current.scope, event.target.value);
+    });
+
+    const themeKey = 'phaneris.prototype.assistant-dispatch.theme';
+    let savedTheme;
+    try { savedTheme = localStorage.getItem(themeKey); } catch { /* Storage may be unavailable for local files. */ }
+    function applyTheme(theme) {
+      document.documentElement.dataset.theme = theme;
+      const label = theme === 'dark' ? '切换到浅色外观' : '切换到深色外观';
+      const button = get('theme');
+      button.innerHTML = icon(theme === 'dark' ? 'Sun' : 'Moon');
+      button.setAttribute('aria-label', label);
+      button.title = label;
+    }
+    get('theme').addEventListener('click', () => {
+      const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      applyTheme(theme);
+      try { localStorage.setItem(themeKey, theme); } catch { /* The current document retains its appearance. */ }
+    });
+    window.addEventListener('hashchange', render);
+    applyTheme(savedTheme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+    render();
+  </script>
+</body>
+</html>
