@@ -1,3 +1,4 @@
+import type { SessionActionResult } from '@/hooks/useCommitSessionAction'
 import { useState, useCallback, useEffect, useMemo, useRef } from "react"
 import { AnimatePresence, motion, useReducedMotionConfig, useIsPresent } from 'motion/react'
 import { motionTween } from '@phaneris/ui/motion'
@@ -53,10 +54,10 @@ export type ChatGroupingMode = 'date' | 'status' | 'unread' | 'project'
 interface SessionListProps {
   items: SessionMeta[]
   onDelete: (sessionId: string) => Promise<boolean>
-  onFlag?: (sessionId: string) => void
-  onUnflag?: (sessionId: string) => void
-  onArchive?: (sessionId: string) => void
-  onUnarchive?: (sessionId: string) => void
+  onFlag?: (sessionId: string) => SessionActionResult
+  onUnflag?: (sessionId: string) => SessionActionResult
+  onArchive?: (sessionId: string) => SessionActionResult
+  onUnarchive?: (sessionId: string) => SessionActionResult
   onMarkUnread: (sessionId: string) => void
   onSessionStatusChange: (sessionId: string, state: SessionStatusId) => void
   onRename: (sessionId: string, name: string) => void

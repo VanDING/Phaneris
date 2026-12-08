@@ -7726,75 +7726,45 @@ initialSources: {
     return managed.runtime.agent
   }
 
-  async flagSession(sessionId: string): Promise<void> {
-    const managed = this.sessions.get(sessionId)
-    if (managed) {
-      managed.isFlagged = true
-      // Persist in-memory state directly to avoid race with pending queue writes
-      this.persistSession(managed)
-      await this.flushSession(managed.id)
-      // Notify all windows for this workspace
-      this.sendEvent({ type: 'session_flagged', sessionId }, managed.workspace.id)
-      // Workaround: Bun's fs.watch({ recursive: true }) on Linux doesn't track
-      // directories created after the watcher started.
-      // https://github.com/oven-sh/bun/issues/15939
-      const watcher = this.configWatchers.get(managed.workspace.rootPath)
-      watcher?.notifyFileChange(`sessions/${sessionId}/session.jsonl`)
-    }
+  flagSession(sessionId: string): Promise<void> {
+    return this.setSessionFlagged(sessionId, true)
   }
 
-  async unflagSession(sessionId: string): Promise<void> {
-    const managed = this.sessions.get(sessionId)
-    if (managed) {
-      managed.isFlagged = false
-      // Persist in-memory state directly to avoid race with pending queue writes
-      this.persistSession(managed)
-      await this.flushSession(managed.id)
-      // Notify all windows for this workspace
-      this.sendEvent({ type: 'session_unflagged', sessionId }, managed.workspace.id)
-      // Workaround: Bun's fs.watch({ recursive: true }) on Linux doesn't track
-      // directories created after the watcher started.
-      // https://github.com/oven-sh/bun/issues/15939
-      const watcher = this.configWatchers.get(managed.workspace.rootPath)
-      watcher?.notifyFileChange(`sessions/${sessionId}/session.jsonl`)
-    }
+  unflagSession(sessionId: string): Promise<void> {
+    return this.setSessionFlagged(sessionId, false)
   }
 
-  async archiveSession(sessionId: string): Promise<void> {
+  private async setSessionFlagged(sessionId: string, isFlagged: boolean): Promise<void> {
     const managed = this.sessions.get(sessionId)
-    if (managed?.sessionKind === 'resident_assistant') throw new Error('The resident assistant cannot be archived')
-    if (!managed) {
-      sessionLog.warn(`archiveSession: unknown session ${sessionId} — no-op`)
-    }
-    if (managed) {
-      managed.isArchived = true
-      managed.archivedAt = Date.now()
-      // Persist in-memory state directly to avoid race with pending queue writes
-      this.persistSession(managed)
-      await this.flushSession(managed.id)
-      // Notify all windows for this workspace
-      this.sendEvent({ type: 'session_archived', sessionId }, managed.workspace.id)
-      this.broadcastPlanningChanged(managed.workspace.id)
-      this.emitUnreadSummaryChanged()
-    }
+    if (!managed) throw new Error('Chat no longer exists')
+    await this.productRepository.commitMetadata(managed.workspace.rootPath, sessionId, managed, { isFlagged })
+    this.sendEvent({ type: isFlagged ? 'session_flagged' : 'session_unflagged', sessionId }, managed.workspace.id)
+    this.configWatchers.get(managed.workspace.rootPath)?.notifyFileChange(
+      `sessions/${sessionId}/session.jsonl`,
+    )
   }
 
-  async unarchiveSession(sessionId: string): Promise<void> {
+  archiveSession(sessionId: string): Promise<void> {
+    return this.setSessionArchived(sessionId, true)
+  }
+
+  unarchiveSession(sessionId: string): Promise<void> {
+    return this.setSessionArchived(sessionId, false)
+  }
+
+  private async setSessionArchived(sessionId: string, isArchived: boolean): Promise<void> {
     const managed = this.sessions.get(sessionId)
-    if (!managed) {
-      sessionLog.warn(`unarchiveSession: unknown session ${sessionId} — no-op`)
-    }
-    if (managed) {
-      managed.isArchived = false
-      managed.archivedAt = undefined
-      // Persist in-memory state directly to avoid race with pending queue writes
-      this.persistSession(managed)
-      await this.flushSession(managed.id)
-      // Notify all windows for this workspace
-      this.sendEvent({ type: 'session_unarchived', sessionId }, managed.workspace.id)
-      this.broadcastPlanningChanged(managed.workspace.id)
-      this.emitUnreadSummaryChanged()
-    }
+    if (!managed) throw new Error('Chat no longer exists')
+    if (isArchived && managed.sessionKind === 'resident_assistant') throw new Error('The resident assistant cannot be archived')
+    if (managed.isArchived === isArchived && !this.productRepository.hasUncommittedWrites(sessionId)) return
+
+    await this.productRepository.commitMetadata(managed.workspace.rootPath, sessionId, managed, {
+      isArchived,
+      archivedAt: isArchived ? Date.now() : undefined,
+    })
+    this.sendEvent({ type: isArchived ? 'session_archived' : 'session_unarchived', sessionId }, managed.workspace.id)
+    this.broadcastPlanningChanged(managed.workspace.id)
+    this.emitUnreadSummaryChanged()
   }
 
   async setSessionStatus(sessionId: string, sessionStatus: SessionStatus, options?: { automatic: true }): Promise<void> {
@@ -10776,25 +10746,16 @@ initialSources: {
    */
   async setSessionLabels(sessionId: string, labels: string[]): Promise<void> {
     const managed = this.sessions.get(sessionId)
-    if (managed) managed.manualLabelsRevision = (managed.manualLabelsRevision ?? 0) + 1
-    if (managed) {
-      managed.labels = labels
-      this.setMetadataWriteGuard(managed)
-
-      this.sendEvent({
-        type: 'labels_changed',
-        sessionId: managed.id,
-        labels: managed.labels,
-      }, managed.workspace.id)
-      // Persist in-memory state directly to avoid race with pending queue writes
-      this.persistSession(managed)
-      await this.flushSession(managed.id)
-      // Workaround: Bun's fs.watch({ recursive: true }) on Linux doesn't track
-      // directories created after the watcher started.
-      // https://github.com/oven-sh/bun/issues/15939
-      const watcher = this.configWatchers.get(managed.workspace.rootPath)
-      watcher?.notifyFileChange(`sessions/${sessionId}/session.jsonl`)
-    }
+    if (!managed) throw new Error('Chat no longer exists')
+    managed.manualLabelsRevision = (managed.manualLabelsRevision ?? 0) + 1
+    await this.productRepository.commitMetadata(managed.workspace.rootPath, sessionId, managed, { labels })
+    this.setMetadataWriteGuard(managed)
+    this.sendEvent({ type: 'labels_changed', sessionId, labels: managed.labels ?? [] }, managed.workspace.id)
+    // Workaround: Bun's fs.watch({ recursive: true }) on Linux doesn't track
+    // directories created after the watcher started.
+    // https://github.com/oven-sh/bun/issues/15939
+    const watcher = this.configWatchers.get(managed.workspace.rootPath)
+    watcher?.notifyFileChange(`sessions/${sessionId}/session.jsonl`)
   }
 
   /**

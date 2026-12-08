@@ -16,7 +16,7 @@
  */
 
 import * as React from 'react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { Panel } from './Panel'
@@ -29,7 +29,7 @@ import { getDocSlug } from '@phaneris/shared/docs/doc-links'
 import { EditPopover, getEditConfig } from '@/components/ui/EditPopover'
 import { MessagesSquare, Shapes } from '@phaneris/ui/icons'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { sessionMetaMapAtom, type SessionMeta } from '@/atoms/sessions'
+import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { sourcesAtom } from '@/atoms/sources'
 import { skillsAtom } from '@/atoms/skills'
 import { StoplightProvider } from '@/context/StoplightContext'
@@ -44,10 +44,8 @@ import {
   isProjectsNavigation,
   isPagesNavigation,
 } from '@/context/NavigationContext'
-import { useSessionSelection, useIsMultiSelectActive, useSelectedIds, useSelectionCount } from '@/hooks/useSession'
+import { useSessionBatchActions } from '@/hooks/useSessionBatchActions'
 import { sourceSelection, skillSelection, automationSelection } from '@/hooks/useEntitySelection'
-import { extractLabelId } from '@phaneris/shared/labels'
-import type { SessionStatusId } from '@/config/session-status-config'
 const SourceInfoPage = React.lazy(() => import('@/pages/SourceInfoPage'))
 import ChatPage from '@/pages/ChatPage'
 const SkillInfoPage = React.lazy(() => import('@/pages/SkillInfoPage'))
@@ -96,9 +94,6 @@ export function MainContentPanel({
     sourcesReady,
     automationsReady,
     isCompactMode,
-    onSessionStatusChange,
-    onArchiveSession,
-    onSessionLabelsChange,
     sessionStatuses,
     labels,
     onTestAutomation,
@@ -111,11 +106,10 @@ export function MainContentPanel({
     activeSessionWorkingDirectory,
   } = useAppShellContext()
 
-  // Session multi-select state
-  const isMultiSelectActive = useIsMultiSelectActive()
-  const selectedIds = useSelectedIds()
-  const selectionCount = useSelectionCount()
-  const { clearMultiSelect } = useSessionSelection()
+  const {
+    selectedIds, activeStatusId, appliedLabelIds, handleBatchSetStatus, handleBatchToggleLabel,
+    handleBatchArchive, clearMultiSelect,
+  } = useSessionBatchActions()
   const workspaceRoot = workspaces.find(workspace => workspace.id === activeWorkspaceId)?.rootPath
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
   const automations = useAtomValue(automationsAtom)
@@ -186,67 +180,6 @@ export function MainContentPanel({
     setSendResourceLabel(`${count} ${type}${count !== 1 ? 's' : ''}`)
     setSendDialogOpen(true)
   }, [])
-
-  const selectedMetas = useMemo(() => {
-    const metas: SessionMeta[] = []
-    selectedIds.forEach((id) => {
-      const meta = sessionMetaMap.get(id)
-      if (meta) metas.push(meta)
-    })
-    return metas
-  }, [selectedIds, sessionMetaMap])
-
-  const activeStatusId = useMemo((): SessionStatusId | null => {
-    if (selectedMetas.length === 0) return null
-    const first = (selectedMetas[0].sessionStatus || 'todo') as SessionStatusId
-    const allSame = selectedMetas.every(meta => (meta.sessionStatus || 'todo') === first)
-    return allSame ? first : null
-  }, [selectedMetas])
-
-  const appliedLabelIds = useMemo(() => {
-    if (selectedMetas.length === 0) return new Set<string>()
-    const toLabelSet = (meta: SessionMeta) =>
-      new Set((meta.labels || []).map(entry => extractLabelId(entry)))
-    const [first, ...rest] = selectedMetas.map(toLabelSet)
-    const intersection = new Set(first)
-    for (const labelSet of rest) {
-      for (const id of [...intersection]) {
-        if (!labelSet.has(id)) intersection.delete(id)
-      }
-    }
-    return intersection
-  }, [selectedMetas])
-
-  // Batch operations for multi-select
-  const handleBatchSetStatus = useCallback((status: SessionStatusId) => {
-    selectedIds.forEach(sessionId => {
-      onSessionStatusChange(sessionId, status)
-    })
-  }, [selectedIds, onSessionStatusChange])
-
-  const handleBatchArchive = useCallback(() => {
-    selectedIds.forEach(sessionId => {
-      onArchiveSession(sessionId)
-    })
-    clearMultiSelect()
-  }, [selectedIds, onArchiveSession, clearMultiSelect])
-
-  const handleBatchToggleLabel = useCallback((labelId: string) => {
-    if (!onSessionLabelsChange) return
-    const allHaveLabel = selectedMetas.every(meta =>
-      (meta.labels || []).some(entry => extractLabelId(entry) === labelId)
-    )
-
-    selectedMetas.forEach(meta => {
-      const labels = meta.labels || []
-      const hasLabel = labels.some(entry => extractLabelId(entry) === labelId)
-      const filtered = labels.filter(entry => extractLabelId(entry) !== labelId)
-      const nextLabels = allHaveLabel
-        ? filtered
-        : (hasLabel ? labels : [...labels, labelId])
-      onSessionLabelsChange(meta.id, nextLabels)
-    })
-  }, [selectedMetas, onSessionLabelsChange])
 
   // Wrap content with StoplightProvider so PanelHeaders auto-compensate in focused mode.
   // Also renders the Send to Workspace dialog (portal-based, so it overlays regardless of position).
@@ -461,7 +394,7 @@ export function MainContentPanel({
   // Chats navigator - show chat, multi-select panel, or empty state
   if (isSessionsNavigation(navState)) {
     // Multi-select mode: show batch actions panel
-    if (isMultiSelectActive) {
+    if (selectedIds.size > 1) {
       return wrapWithStoplight(
         <Panel variant="grow" className={className}>
           {/* PanelHeader gives the slot-injected close/expand buttons a home and
@@ -469,7 +402,7 @@ export function MainContentPanel({
           <div className="flex h-full min-h-0 flex-col">
             <PanelHeader title={t('contentPanel.button.sessions')} />
             <MultiSelectPanel
-              count={selectionCount}
+              count={selectedIds.size}
               sessionStatuses={sessionStatuses}
               activeStatusId={activeStatusId}
               onSetStatus={handleBatchSetStatus}

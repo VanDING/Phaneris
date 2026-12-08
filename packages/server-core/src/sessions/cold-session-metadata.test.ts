@@ -214,6 +214,19 @@ describe('cold-session metadata persistence', () => {
 
     expect(readDiskHeader(sessionId).sessionStatus).toBe('cancelled')
   })
+  it('archives a cold session without rewriting its conversation', async () => {
+    const chat = seedColdSession('cold-archive', { unread: true, messages: [makeUserMessage('input', 'Keep this')] })
+    await sm.archiveSession(chat.id)
+    expect(chat.messagesLoaded).toBe(false)
+    expect(chat.isArchived).toBe(true)
+    expect(readDiskHeader(chat.id)).toMatchObject({ isArchived: true })
+    expect(readDiskMessageIds(chat.id)).toEqual(['input'])
+
+    await sm.unarchiveSession(chat.id)
+    expect(readDiskHeader(chat.id)).toMatchObject({ isArchived: false })
+    expect(readDiskHeader(chat.id).archivedAt).toBeUndefined()
+  })
+
   it('marks only committed, visible and idle chats read, and broadcasts their metadata', async () => {
     seedColdSession('eligible', {
       unread: true,

@@ -1,3 +1,4 @@
+import type { SessionActionOptions, SessionActionResult } from '@/hooks/useCommitSessionAction'
 /**
  * AppShellContext
  *
@@ -78,7 +79,7 @@ export interface AppShellContextType {
   /** All label configs (tree) for label menu and badge display */
   labels?: import('@phaneris/shared/labels').LabelConfig[]
   /** Callback when session labels change */
-  onSessionLabelsChange?: (sessionId: string, labels: string[]) => void
+  onSessionLabelsChange?: (sessionId: string, labels: string[], options?: SessionActionOptions) => SessionActionResult
   /**
    * Open All Sessions scoped to a task: replaces the view's label filter (and project
    * filter when given) with the task's scope — the same user-clearable header-chip
@@ -100,15 +101,15 @@ export interface AppShellContextType {
   onCreateSession: (workspaceId: string, options?: import('../../shared/types').CreateSessionOptions) => Promise<Session>
   onSendMessage: (sessionId: string, message: string, attachments?: FileAttachment[], skillSlugs?: string[], badges?: import('@phaneris/core').ContentBadge[], inputId?: string) => void | Promise<boolean | void>
   onRenameSession: (sessionId: string, name: string) => void
-  onFlagSession: (sessionId: string) => void
-  onUnflagSession: (sessionId: string) => void
-  onArchiveSession: (sessionId: string) => void
-  onUnarchiveSession: (sessionId: string) => void
+  onFlagSession: (sessionId: string, options?: SessionActionOptions) => SessionActionResult
+  onUnflagSession: (sessionId: string, options?: SessionActionOptions) => SessionActionResult
+  onArchiveSession: (sessionId: string, options?: SessionActionOptions) => SessionActionResult
+  onUnarchiveSession: (sessionId: string, options?: SessionActionOptions) => SessionActionResult
   onMarkSessionRead: (sessionId: string) => void
   onMarkSessionUnread: (sessionId: string) => void
   /** Track which session user is viewing (for unread state machine) */
   onSetActiveViewingSession: (sessionId: string) => void
-  onSessionStatusChange: (sessionId: string, state: SessionStatus) => void
+  onSessionStatusChange: (sessionId: string, state: SessionStatus, options?: SessionActionOptions) => SessionActionResult
   onDeleteSession: (sessionId: string) => Promise<boolean>
   onDeleteSessions: (ids: string[]) => Promise<boolean>
 

@@ -1,12 +1,13 @@
+import type { SessionActionResult } from '@/hooks/useCommitSessionAction'
 import { useCallback } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from '@phaneris/ui/ui/toast'
 
 interface UseSessionActionsOptions {
-  onFlag?: (sessionId: string) => void
-  onUnflag?: (sessionId: string) => void
-  onArchive?: (sessionId: string) => void
-  onUnarchive?: (sessionId: string) => void
+  onFlag?: (sessionId: string) => SessionActionResult
+  onUnflag?: (sessionId: string) => SessionActionResult
+  onArchive?: (sessionId: string) => SessionActionResult
+  onUnarchive?: (sessionId: string) => SessionActionResult
   onDelete: (sessionId: string, skipConfirmation?: boolean) => Promise<boolean>
 }
 
@@ -19,9 +20,8 @@ export function useSessionActions({
 }: UseSessionActionsOptions) {
   const { t } = useTranslation()
 
-  const handleFlagWithToast = useCallback((sessionId: string) => {
-    if (!onFlag) return
-    onFlag(sessionId)
+  const handleFlagWithToast = useCallback(async (sessionId: string) => {
+    if (!onFlag || await onFlag(sessionId) === false) return
     toast(t('toast.sessionFlagged'), {
       description: t('toast.sessionFlaggedDesc'),
       action: onUnflag ? {
@@ -31,9 +31,8 @@ export function useSessionActions({
     })
   }, [onFlag, onUnflag, t])
 
-  const handleUnflagWithToast = useCallback((sessionId: string) => {
-    if (!onUnflag) return
-    onUnflag(sessionId)
+  const handleUnflagWithToast = useCallback(async (sessionId: string) => {
+    if (!onUnflag || await onUnflag(sessionId) === false) return
     toast(t('toast.sessionFlagRemoved'), {
       description: t('toast.sessionFlagRemovedDesc'),
       action: onFlag ? {
@@ -43,9 +42,8 @@ export function useSessionActions({
     })
   }, [onFlag, onUnflag, t])
 
-  const handleArchiveWithToast = useCallback((sessionId: string) => {
-    if (!onArchive) return
-    onArchive(sessionId)
+  const handleArchiveWithToast = useCallback(async (sessionId: string) => {
+    if (!onArchive || await onArchive(sessionId) === false) return
     toast(t('toast.sessionArchived'), {
       description: t('toast.sessionArchivedDesc'),
       action: onUnarchive ? {
@@ -55,9 +53,8 @@ export function useSessionActions({
     })
   }, [onArchive, onUnarchive, t])
 
-  const handleUnarchiveWithToast = useCallback((sessionId: string) => {
-    if (!onUnarchive) return
-    onUnarchive(sessionId)
+  const handleUnarchiveWithToast = useCallback(async (sessionId: string) => {
+    if (!onUnarchive || await onUnarchive(sessionId) === false) return
     toast(t('toast.sessionRestored'), {
       description: t('toast.sessionRestoredDesc'),
       action: onArchive ? {

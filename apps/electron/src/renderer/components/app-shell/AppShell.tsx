@@ -99,6 +99,7 @@ import { getSessionTitle } from "@/utils/session"
 import { useSetAtom } from "jotai"
 import type { Session, Workspace, FileAttachment, PermissionRequest, LoadedSource, LoadedSkill, PermissionMode, SourceFilter, AutomationFilter, PluginSummary, PluginLoadError, PluginsListResult } from "../../../shared/types"
 import { sessionMetaMapAtom, sendToWorkspaceAtom, type SessionMeta } from "@/atoms/sessions"
+import { useCommitSessionAction, type SessionActionOptions } from "@/hooks/useCommitSessionAction"
 import { sourcesAtom } from "@/atoms/sources"
 import { skillsAtom } from "@/atoms/skills"
 import { pluginsAtom, pluginLoadErrorsAtom } from "@/atoms/plugins"
@@ -787,15 +788,9 @@ function AppShellContent({
     }
   }, [])
 
-  // Handle session label changes (add/remove via # menu or badge X)
-  const handleSessionLabelsChange = React.useCallback(async (sessionId: string, labels: string[]) => {
-    try {
-      await window.electronAPI.sessionCommand(sessionId, { type: 'setLabels', labels })
-      // Session will emit a 'labels_changed' event that updates the session state
-    } catch (err) {
-      console.error('[Chat] Failed to set session labels:', err)
-    }
-  }, [])
+  const commitSessionAction = useCommitSessionAction()
+  const handleSessionLabelsChange = React.useCallback((sessionId: string, labels: string[], options?: SessionActionOptions) =>
+    commitSessionAction(sessionId, { type: 'setLabels', labels }, options), [commitSessionAction])
 
 
   // Load dynamic statuses from workspace config

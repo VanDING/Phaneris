@@ -1,6 +1,7 @@
 import { flushSync } from 'react-dom'
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCommitSessionAction, type SessionActionOptions } from '@/hooks/useCommitSessionAction'
 import { useTheme } from '@/context/ThemeContext'
 import { useSetAtom, useStore, useAtomValue, useAtom } from 'jotai'
 import type { Session, Workspace, SessionEvent, Message, FileAttachment, StoredAttachment, PermissionRequest, CredentialRequest, CredentialResponse, AskUserRequest, AskUserResponse, SetupNeeds, SessionStatus, NewChatActionParams, ContentBadge, LlmConnectionWithStatus, PermissionModeState } from '../shared/types'
@@ -1417,25 +1418,15 @@ export default function App({ onReady }: { onReady?: () => void }) {
     removeSession(sessionId)
   }, [removeSession])
 
-  const handleFlagSession = useCallback((sessionId: string) => {
-    updateSessionById(sessionId, { isFlagged: true })
-    window.electronAPI.sessionCommand(sessionId, { type: 'flag' })
-  }, [updateSessionById])
-
-  const handleUnflagSession = useCallback((sessionId: string) => {
-    updateSessionById(sessionId, { isFlagged: false })
-    window.electronAPI.sessionCommand(sessionId, { type: 'unflag' })
-  }, [updateSessionById])
-
-  const handleArchiveSession = useCallback((sessionId: string) => {
-    updateSessionById(sessionId, { isArchived: true, archivedAt: Date.now() })
-    window.electronAPI.sessionCommand(sessionId, { type: 'archive' })
-  }, [updateSessionById])
-
-  const handleUnarchiveSession = useCallback((sessionId: string) => {
-    updateSessionById(sessionId, { isArchived: false, archivedAt: undefined })
-    window.electronAPI.sessionCommand(sessionId, { type: 'unarchive' })
-  }, [updateSessionById])
+  const commitSessionAction = useCommitSessionAction()
+  const handleFlagSession = useCallback((sessionId: string, options?: SessionActionOptions) =>
+    commitSessionAction(sessionId, { type: 'flag' }, options), [commitSessionAction])
+  const handleUnflagSession = useCallback((sessionId: string, options?: SessionActionOptions) =>
+    commitSessionAction(sessionId, { type: 'unflag' }, options), [commitSessionAction])
+  const handleArchiveSession = useCallback((sessionId: string, options?: SessionActionOptions) =>
+    commitSessionAction(sessionId, { type: 'archive' }, options), [commitSessionAction])
+  const handleUnarchiveSession = useCallback((sessionId: string, options?: SessionActionOptions) =>
+    commitSessionAction(sessionId, { type: 'unarchive' }, options), [commitSessionAction])
 
   /**
    * Set which session user is actively viewing (for unread state machine).
@@ -1454,10 +1445,8 @@ export default function App({ onReady }: { onReady?: () => void }) {
   const handleMarkSessionRead = useCallback((id: string) => changeSessionReadStatus(id, 'markRead'), [changeSessionReadStatus])
   const handleMarkSessionUnread = useCallback((id: string) => changeSessionReadStatus(id, 'markUnread'), [changeSessionReadStatus])
 
-  const handleSessionStatusChange = useCallback((sessionId: string, state: SessionStatus) => {
-    updateSessionById(sessionId, { sessionStatus: state })
-    window.electronAPI.sessionCommand(sessionId, { type: 'setSessionStatus', state })
-  }, [updateSessionById])
+  const handleSessionStatusChange = useCallback((sessionId: string, state: SessionStatus, options?: SessionActionOptions) =>
+    commitSessionAction(sessionId, { type: 'setSessionStatus', state }, options), [commitSessionAction])
 
   const handleRenameSession = useCallback((sessionId: string, name: string) => {
     updateSessionById(sessionId, { name })
