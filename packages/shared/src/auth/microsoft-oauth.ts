@@ -15,7 +15,7 @@
  */
 
 import { URL } from 'url';
-import { randomBytes, createHash } from 'crypto';
+import { generatePKCE, generateState } from './pkce.ts';
 import { openUrl } from '../utils/open-url.ts';
 import { createCallbackServer, type AppType } from './callback-server.ts';
 import { type MicrosoftService } from '../sources/types.ts';
@@ -105,22 +105,6 @@ export interface MicrosoftOAuthResult {
   expiresAt?: number;
   email?: string;
   error?: string;
-}
-
-/**
- * Generate PKCE code verifier and challenge
- */
-function generatePKCE(): { verifier: string; challenge: string } {
-  const verifier = randomBytes(32).toString('base64url');
-  const challenge = createHash('sha256').update(verifier).digest('base64url');
-  return { verifier, challenge };
-}
-
-/**
- * Generate random state for CSRF protection
- */
-function generateState(): string {
-  return randomBytes(16).toString('hex');
 }
 
 /**
@@ -285,7 +269,7 @@ export function prepareMicrosoftOAuth(options: PrepareMicrosoftOAuthOptions): Pr
 
   const scopes = getMicrosoftScopes(options);
   const pkce = generatePKCE();
-  const state = generateState();
+  const state = generateState({ encoding: 'hex' });
   const redirectUri = options.callbackUrl
     ?? `http://localhost:${options.callbackPort}/callback`;
 
@@ -295,7 +279,7 @@ export function prepareMicrosoftOAuth(options: PrepareMicrosoftOAuthOptions): Pr
   authUrl.searchParams.set('response_type', 'code');
   authUrl.searchParams.set('scope', scopes.join(' '));
   authUrl.searchParams.set('state', state);
-  authUrl.searchParams.set('code_challenge', pkce.challenge);
+  authUrl.searchParams.set('code_challenge', pkce.codeChallenge);
   authUrl.searchParams.set('code_challenge_method', 'S256');
   authUrl.searchParams.set('response_mode', 'query');
   authUrl.searchParams.set('prompt', 'select_account');
@@ -303,7 +287,7 @@ export function prepareMicrosoftOAuth(options: PrepareMicrosoftOAuthOptions): Pr
   return {
     authUrl: authUrl.toString(),
     state,
-    codeVerifier: pkce.verifier,
+    codeVerifier: pkce.codeVerifier,
     tokenEndpoint: MICROSOFT_TOKEN_URL,
     clientId: MICROSOFT_CLIENT_ID,
     redirectUri,
@@ -374,7 +358,7 @@ export async function startMicrosoftOAuth(
 
     // Generate PKCE and state
     const pkce = generatePKCE();
-    const state = generateState();
+    const state = generateState({ encoding: 'hex' });
 
     // Start callback server with deeplink for returning to chat session
     const appType = options.appType || 'electron';
@@ -389,7 +373,7 @@ export async function startMicrosoftOAuth(
     authUrl.searchParams.set('response_type', 'code');
     authUrl.searchParams.set('scope', scopes.join(' '));
     authUrl.searchParams.set('state', state);
-    authUrl.searchParams.set('code_challenge', pkce.challenge);
+    authUrl.searchParams.set('code_challenge', pkce.codeChallenge);
     authUrl.searchParams.set('code_challenge_method', 'S256');
     // Response mode 'query' returns code in URL query params (default for authorization_code)
     authUrl.searchParams.set('response_mode', 'query');
@@ -428,7 +412,7 @@ export async function startMicrosoftOAuth(
     }
 
     // Exchange code for tokens
-    const tokens = await exchangeCodeForTokens(code, pkce.verifier, redirectUri);
+    const tokens = await exchangeCodeForTokens(code, pkce.codeVerifier, redirectUri);
 
     // Get user email
     const email = await getUserEmail(tokens.accessToken);

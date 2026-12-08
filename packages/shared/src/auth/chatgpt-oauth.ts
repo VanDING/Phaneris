@@ -11,7 +11,7 @@
  *   - refreshChatGptTokens() — server refreshes expired tokens
  *   - exchangeIdTokenForApiKey() — converts idToken to OpenAI API key
  */
-import { randomBytes, createHash } from 'node:crypto';
+import { generatePKCE, generateState } from './pkce.ts';
 import { CHATGPT_OAUTH_CONFIG } from './chatgpt-oauth-config.ts';
 
 // OAuth configuration from shared config
@@ -32,25 +32,6 @@ export interface ChatGptTokens {
   expiresAt?: number;
 }
 
-/**
- * Generate a secure random state parameter
- */
-function generateState(): string {
-  return randomBytes(32).toString('hex');
-}
-
-/**
- * Generate PKCE code verifier and challenge
- */
-function generatePKCE(): { codeVerifier: string; codeChallenge: string } {
-  // Use URL-safe base64 encoding for PKCE (43-128 characters)
-  const codeVerifier = randomBytes(32).toString('base64url');
-  const codeChallenge = createHash('sha256')
-    .update(codeVerifier)
-    .digest('base64url');
-  return { codeVerifier, codeChallenge };
-}
-
 // ---------------------------------------------------------------------------
 // Prepare / Exchange (server-owned flow)
 // ---------------------------------------------------------------------------
@@ -67,7 +48,7 @@ export interface ChatGptPreparedFlow {
  * Used by the server-owned flow where the client handles browser + callback.
  */
 export function prepareChatGptOAuth(): ChatGptPreparedFlow {
-  const state = generateState();
+  const state = generateState({ bytes: 32, encoding: 'hex' });
   const { codeVerifier, codeChallenge } = generatePKCE();
 
   const params = new URLSearchParams({

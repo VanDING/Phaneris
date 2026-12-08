@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'http';
 import { URL } from 'url';
-import { randomBytes, createHash } from 'crypto';
+import { generatePKCE, generateState } from './pkce.ts';
 import { openUrl } from '../utils/open-url.ts';
 import { PRODUCT_NAME, PRODUCT_SLUG } from '../identity.generated.ts';
 
@@ -37,18 +37,6 @@ const CALLBACK_PORT_START = 8914;
 const CALLBACK_PORT_END = 8924;
 const CALLBACK_PATH = '/oauth/callback';
 const CLIENT_NAME = PRODUCT_NAME;
-
-// Generate PKCE code verifier and challenge
-function generatePKCE(): { verifier: string; challenge: string } {
-  const verifier = randomBytes(32).toString('base64url');
-  const challenge = createHash('sha256').update(verifier).digest('base64url');
-  return { verifier, challenge };
-}
-
-// Generate random state for CSRF protection
-function generateState(): string {
-  return randomBytes(16).toString('hex');
-}
 
 export class CraftOAuth {
   private config: OAuthConfig;
@@ -242,7 +230,7 @@ export class CraftOAuth {
 
     // 2. Generate PKCE and state — no dependencies
     const pkce = generatePKCE();
-    const state = generateState();
+    const state = generateState({ encoding: 'hex' });
     this.callbacks.onStatus('Generated PKCE challenge and state');
 
     // 3. Start callback server — binds directly with retry, returns the bound port.
@@ -293,7 +281,7 @@ export class CraftOAuth {
     authUrl.searchParams.set('client_id', clientId);
     authUrl.searchParams.set('redirect_uri', redirectUri);
     authUrl.searchParams.set('state', state);
-    authUrl.searchParams.set('code_challenge', pkce.challenge);
+    authUrl.searchParams.set('code_challenge', pkce.codeChallenge);
     authUrl.searchParams.set('code_challenge_method', 'S256');
 
     // RFC 8707 resource indicator — required by resource-bound MCP servers so the
@@ -320,7 +308,7 @@ export class CraftOAuth {
     const tokens = await this.exchangeCodeForTokens(
       metadata.token_endpoint,
       authCode,
-      pkce.verifier,
+      pkce.codeVerifier,
       clientId,
       port,
       resource
@@ -587,7 +575,7 @@ export async function prepareMcpOAuth(
   }
 
   const pkce = generatePKCE();
-  const state = generateState();
+  const state = generateState({ encoding: 'hex' });
   const redirectUri = options.callbackUrl
     ?? `http://localhost:${options.callbackPort}${CALLBACK_PATH}`;
 
@@ -623,7 +611,7 @@ export async function prepareMcpOAuth(
   authUrl.searchParams.set('client_id', clientId);
   authUrl.searchParams.set('redirect_uri', redirectUri);
   authUrl.searchParams.set('state', state);
-  authUrl.searchParams.set('code_challenge', pkce.challenge);
+  authUrl.searchParams.set('code_challenge', pkce.codeChallenge);
   authUrl.searchParams.set('code_challenge_method', 'S256');
   if (resource) {
     authUrl.searchParams.set('resource', resource);
@@ -632,7 +620,7 @@ export async function prepareMcpOAuth(
   return {
     authUrl: authUrl.toString(),
     state,
-    codeVerifier: pkce.verifier,
+    codeVerifier: pkce.codeVerifier,
     tokenEndpoint: metadata.token_endpoint,
     clientId,
     clientSecret,

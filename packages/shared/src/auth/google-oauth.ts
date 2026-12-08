@@ -12,7 +12,7 @@
  */
 
 import { URL } from 'url';
-import { randomBytes, createHash } from 'crypto';
+import { generatePKCE, generateState } from './pkce.ts';
 import { openUrl } from '../utils/open-url.ts';
 import { createCallbackServer, type AppType } from './callback-server.ts';
 import { type GoogleService } from '../sources/types.ts';
@@ -102,22 +102,6 @@ export interface GoogleOAuthResult {
   clientId?: string;
   /** OAuth client secret used (for storage alongside tokens - needed for refresh) */
   clientSecret?: string;
-}
-
-/**
- * Generate PKCE code verifier and challenge
- */
-function generatePKCE(): { verifier: string; challenge: string } {
-  const verifier = randomBytes(32).toString('base64url');
-  const challenge = createHash('sha256').update(verifier).digest('base64url');
-  return { verifier, challenge };
-}
-
-/**
- * Generate random state for CSRF protection
- */
-function generateState(): string {
-  return randomBytes(16).toString('hex');
 }
 
 /**
@@ -299,7 +283,7 @@ export function prepareGoogleOAuth(options: PrepareGoogleOAuthOptions): Prepared
 
   const scopes = getGoogleScopes(options);
   const pkce = generatePKCE();
-  const state = generateState();
+  const state = generateState({ encoding: 'hex' });
   const redirectUri = options.callbackUrl
     ?? `http://localhost:${options.callbackPort}/callback`;
 
@@ -309,7 +293,7 @@ export function prepareGoogleOAuth(options: PrepareGoogleOAuthOptions): Prepared
   authUrl.searchParams.set('response_type', 'code');
   authUrl.searchParams.set('scope', scopes.join(' '));
   authUrl.searchParams.set('state', state);
-  authUrl.searchParams.set('code_challenge', pkce.challenge);
+  authUrl.searchParams.set('code_challenge', pkce.codeChallenge);
   authUrl.searchParams.set('code_challenge_method', 'S256');
   authUrl.searchParams.set('access_type', 'offline');
   authUrl.searchParams.set('prompt', 'consent');
@@ -317,7 +301,7 @@ export function prepareGoogleOAuth(options: PrepareGoogleOAuthOptions): Prepared
   return {
     authUrl: authUrl.toString(),
     state,
-    codeVerifier: pkce.verifier,
+    codeVerifier: pkce.codeVerifier,
     tokenEndpoint: GOOGLE_TOKEN_URL,
     clientId,
     clientSecret,
@@ -402,7 +386,7 @@ export async function startGoogleOAuth(
 
     // Generate PKCE and state
     const pkce = generatePKCE();
-    const state = generateState();
+    const state = generateState({ encoding: 'hex' });
 
     // Start callback server with deeplink for returning to chat session
     const appType = options.appType || 'electron';
@@ -417,7 +401,7 @@ export async function startGoogleOAuth(
     authUrl.searchParams.set('response_type', 'code');
     authUrl.searchParams.set('scope', scopes.join(' '));
     authUrl.searchParams.set('state', state);
-    authUrl.searchParams.set('code_challenge', pkce.challenge);
+    authUrl.searchParams.set('code_challenge', pkce.codeChallenge);
     authUrl.searchParams.set('code_challenge_method', 'S256');
     authUrl.searchParams.set('access_type', 'offline'); // Request refresh token
     authUrl.searchParams.set('prompt', 'consent'); // Always show consent to get refresh token
@@ -461,7 +445,7 @@ export async function startGoogleOAuth(
     }
 
     // Exchange code for tokens (pass credentials for token exchange)
-    const tokens = await exchangeCodeForTokens(code, pkce.verifier, redirectUri, clientId, clientSecret);
+    const tokens = await exchangeCodeForTokens(code, pkce.codeVerifier, redirectUri, clientId, clientSecret);
 
     // Get user email
     const email = await getUserEmail(tokens.accessToken);

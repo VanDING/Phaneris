@@ -4,7 +4,7 @@
  * Implements RFC 7636 for secure authorization code exchange.
  */
 
-import crypto from 'crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 export interface PKCEChallenge {
   codeVerifier: string;
@@ -20,9 +20,8 @@ export interface PKCEChallenge {
  * @returns PKCE challenge pair
  */
 export function generatePKCE(): PKCEChallenge {
-  const codeVerifier = crypto.randomBytes(32).toString('base64url');
-  const codeChallenge = crypto
-    .createHash('sha256')
+  const codeVerifier = randomBytes(32).toString('base64url');
+  const codeChallenge = createHash('sha256')
     .update(codeVerifier)
     .digest('base64url');
   return { codeVerifier, codeChallenge };
@@ -33,6 +32,9 @@ export function generatePKCE(): PKCEChallenge {
  *
  * @returns Random state string
  */
-export function generateState(): string {
-  return crypto.randomBytes(16).toString('base64url');
+export function generateState({ bytes = 16, encoding = 'base64url' }: {
+  bytes?: 16 | 32;
+  encoding?: 'base64url' | 'hex';
+} = {}): string {
+  return randomBytes(bytes).toString(encoding);
 }

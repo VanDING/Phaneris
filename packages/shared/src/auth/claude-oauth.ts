@@ -7,7 +7,7 @@
  *
  * Based on: https://github.com/grll/claude-code-login
  */
-import { randomBytes, createHash } from 'node:crypto'
+import { generatePKCE, generateState } from './pkce.ts'
 import { CLAUDE_OAUTH_CONFIG } from './claude-oauth-config'
 import { openUrl } from '../utils/open-url.ts'
 import { APP_VERSION } from '../version/index.ts'
@@ -88,24 +88,6 @@ export interface ClaudeOAuthState {
 let currentOAuthState: ClaudeOAuthState | null = null
 
 /**
- * Generate a secure random state parameter
- */
-function generateState(): string {
-  return randomBytes(32).toString('hex')
-}
-
-/**
- * Generate PKCE code verifier and challenge
- */
-function generatePKCE(): { codeVerifier: string; codeChallenge: string } {
-  const codeVerifier = randomBytes(32).toString('base64url')
-  const codeChallenge = createHash('sha256')
-    .update(codeVerifier)
-    .digest('base64url')
-  return { codeVerifier, codeChallenge }
-}
-
-/**
  * Prepare the OAuth flow by generating PKCE, state, and the auth URL.
  * Does NOT open the browser — the caller is responsible for that.
  *
@@ -113,7 +95,7 @@ function generatePKCE(): { codeVerifier: string; codeChallenge: string } {
  * machine (client-side), not on the server.
  */
 export function prepareClaudeOAuth(): string {
-  const state = generateState()
+  const state = generateState({ bytes: 32, encoding: 'hex' })
   const { codeVerifier, codeChallenge } = generatePKCE()
 
   const now = Date.now()

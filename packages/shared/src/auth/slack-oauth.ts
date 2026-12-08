@@ -12,7 +12,7 @@
  */
 
 import { URL } from 'url';
-import { randomBytes } from 'crypto';
+import { generateState } from './pkce.ts';
 import { openUrl } from '../utils/open-url.ts';
 import { createCallbackServer, type AppType } from './callback-server.ts';
 import type { SlackService } from '../sources/types.ts';
@@ -144,13 +144,6 @@ export interface SlackOAuthResult {
   userId?: string;
   /** Error message if failed */
   error?: string;
-}
-
-/**
- * Generate random state for CSRF protection
- */
-function generateState(): string {
-  return randomBytes(16).toString('hex');
 }
 
 /**
@@ -314,7 +307,7 @@ export function prepareSlackOAuth(options: PrepareSlackOAuthOptions): PreparedOA
   }
 
   const userScopes = getSlackScopes(options);
-  const state = generateState();
+  const state = generateState({ encoding: 'hex' });
 
   // A callback URL wins over a bare port, matching the previous precedence, but a
   // loopback HTTP target is the desktop callback server: Slack can only reach it
@@ -414,7 +407,7 @@ export async function startSlackOAuth(options: SlackOAuthOptions = {}): Promise<
     const userScopes = getSlackScopes(options);
 
     // Generate state for CSRF protection
-    const state = generateState();
+    const state = generateState({ encoding: 'hex' });
 
     // Fail before starting a listener when no owned HTTPS relay is configured.
     getSlackRelayCallbackUrl(0);
