@@ -198,7 +198,7 @@ import { setGuardedModeActiveResolver } from '@phaneris/shared/agent'
 import { listLabels, loadLabelConfig } from '@phaneris/shared/labels/storage'
 import { extractLabelId, resolveSessionLabels, findTaskItemLabelId } from '@phaneris/shared/labels'
 import { ensureLabelsExist, ensureTaskItemLabel } from '@phaneris/shared/labels/crud'
-import { loadStatusConfig } from '@phaneris/shared/statuses/storage'
+import { getStatusCategory, loadStatusConfig } from '@phaneris/shared/statuses/storage'
 import { AutomationSystem, createPromptHistoryEntry, appendAutomationHistoryEntry, type AutomationSystemMetadataSnapshot, type PendingPrompt } from '@phaneris/shared/automations'
 import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from './runtime-config'
 import { prepareAttachmentsForModelInput } from './model-image-input'
@@ -10394,7 +10394,7 @@ initialSources: {
 
     // 2. Handle unread state based on whether user is viewing this session
     if (!this.execution.isCurrent(event.handle) || this.sessions.get(sessionId) !== managed) return
-    //    This is the explicit state machine for NEW badge:
+    //    Track unread replies for filters and counts:
     //    - If user is viewing: mark as read (they saw it complete)
     //    - If user is NOT viewing: mark as unread (they have new content)
     //    IMPORTANT: only apply this when the turn produced a NEW final assistant message.
@@ -10407,7 +10407,7 @@ initialSources: {
         // User is watching - mark as read immediately
         await this.markSessionRead(sessionId)
       } else {
-        // User is not watching - mark as unread for NEW badge
+        // User is not watching - mark the reply as unread
         if (!managed.hasUnread) {
           managed.hasUnread = true
           this.persistSession(managed)
@@ -10456,6 +10456,10 @@ initialSources: {
 
       // No queue - emit complete to UI (include tokenUsage and hasUnread for state updates)
       if (!this.execution.isCurrent(event.handle) || this.sessions.get(sessionId) !== managed) return
+      if (reason === 'complete' && didReceiveNewFinalMessage) {
+        await this.updateStatusAfterReply(managed, currentFinalMessageId)
+        if (!this.execution.isCurrent(event.handle) || this.sessions.get(sessionId) !== managed) return
+      }
       this.sendEvent({
         type: 'complete',
         sessionId,
@@ -10469,12 +10473,9 @@ initialSources: {
         fullUsage: managed.lastFullUsage,
       }, managed.workspace.id)
 
-      // Tasks Conductor seam: signal true completion (queue empty) with the stop
-      // reason + this turn's final assistant message, so the Conductor can advance
-      // the corresponding node. In-process only; never sent to the renderer/agents.
-      if (reason === 'complete' && currentFinalMessageId && !managed.hidden && managed.systemPromptPreset !== 'mini') {
-        if (this.decisionFeatureActive('turnOutcome') && !managed.taskRunId && !managed.taskSlug) void this.applyTurnOutcome(managed, currentFinalMessageId)
-        if (this.decisionFeatureActive('smartTitles') && !managed.triggeredBy) void this.refreshTitleIfDrifted(managed)
+      if (reason === 'complete' && currentFinalMessageId && !managed.hidden && managed.systemPromptPreset !== 'mini'
+        && !managed.triggeredBy && this.decisionFeatureActive('smartTitles')) {
+        void this.refreshTitleIfDrifted(managed)
       }
       if (!managed.autoRetryPending || managed.autoRetryPending.committed) {
         this.finishSuggestionTrace(managed)
@@ -13719,6 +13720,27 @@ resources: {
     } catch (e) {
       sessionLog.warn('[Automations] Semantic condition check failed, running the automation:', e)
       return { run: true }
+    }
+  }
+
+  private async updateStatusAfterReply(managed: ManagedSession, finalMessageId: string): Promise<void> {
+    const status = managed.sessionStatus || 'todo'
+    // Mini agents, task runs and delegated inputs have their own status lifecycle.
+    if (status === TURN_OUTCOME_ATTENTION_STATUS || managed.hidden || managed.isArchived
+      || managed.sessionKind === 'resident_assistant' || managed.systemPromptPreset === 'mini'
+      || managed.taskRunId || managed.taskSlug || (managed.autoRetryPending && !managed.autoRetryPending.committed)
+      || this.activeDelegationInput(managed)) return
+
+    if (status === 'todo') {
+      try {
+        if (getStatusCategory(managed.workspace.rootPath, TURN_OUTCOME_ATTENTION_STATUS) === 'open') {
+          await this.setSessionStatus(managed.id, TURN_OUTCOME_ATTENTION_STATUS, { automatic: true })
+        }
+      } catch (error) {
+        sessionLog.warn(`Could not move completed session ${managed.id} to review:`, error)
+      }
+    } else if (this.decisionFeatureActive('turnOutcome')) {
+      void this.applyTurnOutcome(managed, finalMessageId)
     }
   }
 

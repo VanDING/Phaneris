@@ -2,7 +2,7 @@ import { formatDistanceToNowStrict } from "date-fns"
 import type { Locale } from "date-fns"
 import { useTranslation } from 'react-i18next'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@phaneris/ui'
-import { ChevronRight, Flag, ShieldAlert, CornerDownRight, MessageSquareMore, Send } from "@phaneris/ui/icons"
+import { ChevronRight, Flag, ShieldAlert, CornerDownRight, Send } from "@phaneris/ui/icons"
 import { useActionLabel } from "@/actions"
 import { cn } from "@/lib/utils"
 import { rendererPerf } from "@/lib/perf"
@@ -17,7 +17,7 @@ import { SessionBadges } from "./SessionBadges"
 import { SessionProjectColorWrapper } from "./SessionProjectColorWrapper"
 import { hasTransferTargets } from "./transfer-targets"
 import { useProjectColorTreatment } from "@/hooks/useProjectColorTreatment"
-import { getSessionTitle, getSessionPreviewText, highlightMatch, hasUnreadMeta, shortTimeLocale } from "@/utils/session"
+import { getSessionTitle, getSessionPreviewText, highlightMatch, shortTimeLocale } from "@/utils/session"
 import { useSessionListContext } from "@/context/SessionListContext"
 import { useAppShellContext } from "@/context/AppShellContext"
 import type { SessionMeta } from "@/atoms/sessions"
@@ -91,7 +91,6 @@ export function SessionItem({
     return ctx.flatLabels.some(l => l.id === labelId)
   }))
   const hasPendingPrompt = ctx.hasPendingPrompt?.(item.id) ?? false
-  const hasUnread = hasUnreadMeta(item)
   const previewText = isCompactMode ? getSessionPreviewText(item) : null
   const messagingBindingsBySession = useAtomValue(messagingBindingsBySessionAtom)
   const sessionBindings = messagingBindingsBySession.get(item.id) ?? []
@@ -241,11 +240,8 @@ export function SessionItem({
           onDelete={() => ctx.onDelete(item.id)}
         />
       )}
-      icon={(hasUnread || item.lastMessageRole === 'plan' || hasPendingPrompt || handoffContinues) ? (
+      icon={(item.lastMessageRole === 'plan' || hasPendingPrompt || handoffContinues) ? (
           <div className="flex items-center gap-1">
-            {hasUnread && (
-              <MessageSquareMore className="h-3.5 w-3.5" />
-            )}
             {item.lastMessageRole === 'plan' && (
               <Send className="h-3.5 w-3.5" />
             )}

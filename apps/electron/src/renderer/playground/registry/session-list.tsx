@@ -397,7 +397,7 @@ export const sessionListComponents: ComponentEntry[] = [
     props: [
       {
         name: 'state',
-        description: 'Indicator state shown next to status icon',
+        description: 'Session row state',
         control: {
           type: 'select',
           options: [
@@ -461,7 +461,7 @@ export const sessionListComponents: ComponentEntry[] = [
       },
       {
         name: 'New / Unread',
-        description: 'Session has unread messages (shows accent dot)',
+        description: 'Session has an unread reply',
         props: {
           item: sampleSessions[0],
           state: 'new',
