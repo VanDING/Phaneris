@@ -14,19 +14,20 @@
  *   - `progress` (default): one evolving message per run. Posts
  *     "💭 thinking…" on first activity, edits to "🔧 <tool>…" on each
  *     `tool_start`, back to "💭 thinking…" on `tool_result`, and replaces
- *     the whole bubble with the final text on `complete`. Intermediate
+ *     the whole bubble with the final text on `turn_settled`. Intermediate
  *     assistant text (`text_complete` with `isIntermediate`) is dropped.
  *     On adapters without `messageEditing`, degrades to a single
  *     send-on-complete (identical to `final_only`).
  *
- *   - `final_only`: silent until `complete`, then sends one message with
- *     the accumulated final text. Nothing is sent for empty completions.
+ *   - `final_only`: silent until `turn_settled`, then sends one message with
+ *     the final reply declared by the Host. Empty completions stay silent.
  *
  * Permissions and errors are orthogonal: when the session requests a
  * permission or an error fires, the renderer flushes current mode state
  * and emits the prompt/error as a distinct message regardless of mode.
  */
 
+import type { AssistantTurnResult } from '@phaneris/core'
 import type {
   PlatformAdapter,
   ChannelBinding,
@@ -51,6 +52,7 @@ import type { PlanTokenRegistry } from './plan-tokens'
 export interface SessionEvent {
   type: string
   sessionId: string
+  turnResult?: AssistantTurnResult
   [key: string]: unknown
 }
 
@@ -82,17 +84,7 @@ interface RenderState {
   /** Current effective edit interval (may increase on 429). */
   currentEditIntervalMs: number
 
-  // --- progress / final_only modes -------------------------------------
-  /** Progress/final_only: non-intermediate assistant text accumulated this run. */
-  finalBuffer: string
-  /**
-   * Progress/final_only: the most recent non-empty assistant text seen this
-   * run, regardless of `isIntermediate`. Used as a fallback on `complete`
-   * when the run never produced a clean non-intermediate final turn (common
-   * for automations whose last action is a tool call) so we still deliver
-   * the agent's message instead of stranding the user on "thinking…".
-   */
-  lastAssistantText: string
+  // --- Progress mode ---------------------------------------------------
   /** Progress: id of the single evolving message for this run (null before first activity). */
   progressMessageId: string | null
   /** Progress: last status label written to the bubble, to avoid redundant edits. */
@@ -140,6 +132,7 @@ export type PermissionMessageRecorder = (
 export class Renderer {
   /** Per-binding render state. Keyed by binding.id */
   private states = new Map<string, RenderState>()
+  private pending = new Map<string, Promise<void>>()
   private readonly planTokens: PlanTokenRegistry | undefined
   private readonly recordPlanMessage: PlanMessageRecorder | undefined
   private readonly recordPermissionMessage: PermissionMessageRecorder | undefined
@@ -166,8 +159,6 @@ export class Renderer {
         editTimer: null,
         lastEditedLength: 0,
         currentEditIntervalMs: DEFAULT_EDIT_INTERVAL_MS,
-        finalBuffer: '',
-        lastAssistantText: '',
         progressMessageId: null,
         progressStatus: null,
       }
@@ -182,6 +173,15 @@ export class Renderer {
     binding: ChannelBinding,
     adapter: PlatformAdapter,
   ): Promise<void> {
+    const previous = this.pending.get(binding.id) ?? Promise.resolve()
+    const render = () => this.render(event, binding, adapter)
+    const current = previous.then(render, render)
+    this.pending.set(binding.id, current)
+    try { await current }
+    finally { if (this.pending.get(binding.id) === current) this.pending.delete(binding.id) }
+  }
+
+  private async render(event: SessionEvent, binding: ChannelBinding, adapter: PlatformAdapter): Promise<void> {
     // Permission / error prompts are mode-agnostic — handle first so they
     // can't be swallowed by mode state.
     if (event.type === 'permission_request') {
@@ -216,14 +216,9 @@ export class Renderer {
     }
 
     const mode = resolveResponseMode(binding.config.responseMode, binding.config.streamResponses)
-    switch (mode) {
-      case 'streaming':
-        return this.handleStreaming(event, binding, adapter)
-      case 'progress':
-        return this.handleProgress(event, binding, adapter)
-      case 'final_only':
-        return this.handleFinalOnly(event, binding, adapter)
-    }
+    return mode === 'streaming'
+      ? this.handleStreaming(event, binding, adapter)
+      : this.handleBuffered(event, binding, adapter, mode === 'progress')
   }
 
   // ---------------------------------------------------------------------------
@@ -357,14 +352,24 @@ export class Renderer {
         break
       }
 
-      case 'complete': {
+      case 'turn_settled': {
         this.cancelEditTimer(state)
-        if (state.textBuffer.trim() && !state.streamingMessageId) {
-          await this.sendText(adapter, binding, state.textBuffer.trim())
+        const finalText = event.turnResult?.final?.text.trim()
+        if (state.textBuffer.trim()) {
+          if (state.streamingMessageId && adapter.capabilities.messageEditing) {
+            await this.tryEditMessage(adapter, binding, state.streamingMessageId,
+              finalText ? truncateForAdapter(finalText, adapter) : DISCARDED_RESPONSE_LABEL, state)
+          } else if (finalText) {
+            await this.sendText(adapter, binding, finalText)
+          }
         }
         this.resetRun(state)
         break
       }
+
+      case 'complete':
+        this.resetRun(state)
+        break
 
       case 'tool_start': {
         // WeChat accepts only one reply per turn — never post an intermediate
@@ -451,80 +456,34 @@ export class Renderer {
   // Mode: progress (new default — single evolving message per run)
   // ---------------------------------------------------------------------------
 
-  private async handleProgress(
+  private async handleBuffered(
     event: SessionEvent,
     binding: ChannelBinding,
     adapter: PlatformAdapter,
+    showProgress: boolean,
   ): Promise<void> {
     const state = this.getState(binding.id)
-
-    switch (event.type) {
-      case 'text_delta':
-        // Tokens are not shown in progress mode — we wait for text_complete.
-        return
-
-      case 'text_complete': {
-        const isIntermediate = Boolean(event.isIntermediate)
-        const text = typeof event.text === 'string' ? event.text : ''
-        if (text.trim()) {
-          if (!isIntermediate) {
-            // Last assistant text of the run — keep it for the final edit.
-            state.finalBuffer = appendFinal(state.finalBuffer, text)
-          }
-          // Always remember the latest assistant text so `complete` can fall
-          // back to it if the run never produces a non-intermediate final.
-          state.lastAssistantText = text
-        }
-        // Intermediate text is dropped from the bubble. Make sure it exists and shows
-        // thinking status so the user knows the run is alive.
-        await this.ensureProgressBubble(state, binding, adapter, THINKING_LABEL)
-        return
+    if (event.type === 'turn_settled') {
+      const result = event.turnResult
+      const finalText = result?.final?.text.trim()
+      if (state.progressMessageId && adapter.capabilities.messageEditing) {
+        const status = result?.planMessageId ? 'Plan ready for review.'
+          : result?.reason === 'interrupted' ? 'Response interrupted.'
+          : result?.reason === 'error' || result?.reason === 'timeout' ? 'Run ended before a final reply.'
+          : 'Run finished without a final reply.'
+        await this.tryEditMessage(adapter, binding, state.progressMessageId, truncateForAdapter(finalText || status, adapter), state)
+      } else if (finalText) {
+        await this.sendText(adapter, binding, finalText)
       }
-
-      case 'tool_start': {
-        const toolName = typeof event.toolName === 'string' ? event.toolName : 'tool'
-        const displayName =
-          typeof event.toolDisplayName === 'string' && event.toolDisplayName.length > 0
-            ? event.toolDisplayName
-            : toolName
-        await this.ensureProgressBubble(state, binding, adapter, `🔧 ${displayName}…`)
-        return
-      }
-
-      case 'tool_result': {
-        // Tool finished — revert the indicator to thinking until the next
-        // tool_start or text_complete. Skip if we haven't posted yet (unlikely).
-        if (state.progressMessageId) {
-          await this.ensureProgressBubble(state, binding, adapter, THINKING_LABEL)
-        }
-        return
-      }
-
-      case 'complete': {
-        // Prefer the clean non-intermediate final; fall back to the last
-        // assistant text so a tool-terminated run still delivers a message
-        // instead of freezing the bubble on "thinking…".
-        const finalText = (state.finalBuffer.trim() || state.lastAssistantText.trim())
-        if (state.progressMessageId && adapter.capabilities.messageEditing) {
-          if (finalText) {
-            await this.tryEditMessage(
-              adapter,
-              binding,
-              state.progressMessageId,
-              truncateForAdapter(finalText, adapter),
-              state,
-            )
-          }
-          // If the run produced no assistant text at all, leave the last
-          // status in place rather than editing to an empty string — avoids
-          // Telegram "message is not modified" errors and keeps a trace.
-        } else if (finalText) {
-          // Adapter can't edit (WhatsApp) — send one message at the end.
-          await this.sendText(adapter, binding, finalText)
-        }
-        this.resetRun(state)
-        return
-      }
+      this.resetRun(state)
+      return
+    }
+    if (!showProgress || !adapter.capabilities.messageEditing) return
+    if (event.type === 'text_complete' || (event.type === 'tool_result' && state.progressMessageId)) {
+      await this.ensureProgressBubble(state, binding, adapter, THINKING_LABEL)
+    } else if (event.type === 'tool_start') {
+      const toolName = event.toolDisplayName || event.toolName || 'tool'
+      await this.ensureProgressBubble(state, binding, adapter, '🔧 ' + toolName + '…')
     }
   }
 
@@ -562,49 +521,6 @@ export class Renderer {
     if (state.progressStatus === status) return
     await this.tryEditMessage(adapter, binding, state.progressMessageId, status, state)
     state.progressStatus = status
-  }
-
-  // ---------------------------------------------------------------------------
-  // Mode: final_only (silent → single send on complete)
-  // ---------------------------------------------------------------------------
-
-  private async handleFinalOnly(
-    event: SessionEvent,
-    binding: ChannelBinding,
-    adapter: PlatformAdapter,
-  ): Promise<void> {
-    const state = this.getState(binding.id)
-
-    switch (event.type) {
-      case 'text_complete': {
-        // Only keep non-intermediate text. `isIntermediate` is a hint; when
-        // absent (older events or non-Claude backends), we include the text
-        // because it's the only thing we might ever see.
-        const isIntermediate = Boolean(event.isIntermediate)
-        const text = typeof event.text === 'string' ? event.text : ''
-        if (text.trim()) {
-          if (!isIntermediate) {
-            state.finalBuffer = appendFinal(state.finalBuffer, text)
-          }
-          // Fallback for runs that never emit a non-intermediate final turn.
-          state.lastAssistantText = text
-        }
-        return
-      }
-
-      case 'complete': {
-        // Prefer the clean non-intermediate final; fall back to the last
-        // assistant text so final_only still delivers something rather than
-        // staying silent when the run ends on a tool call.
-        const finalText = (state.finalBuffer.trim() || state.lastAssistantText.trim())
-        if (finalText) {
-          await this.sendText(adapter, binding, finalText)
-        }
-        this.resetRun(state)
-        return
-      }
-    }
-    // text_delta, tool_start, tool_result — all deliberately ignored.
   }
 
   // ---------------------------------------------------------------------------
@@ -792,8 +708,6 @@ Approve in the desktop app to continue.`,
     state.streamingRetryPlaceholder = false
     state.lastEditedLength = 0
     state.processing = false
-    state.finalBuffer = ''
-    state.lastAssistantText = ''
     state.progressMessageId = null
     state.progressStatus = null
   }
@@ -839,11 +753,6 @@ function resolveResponseMode(
   if (responseMode) return responseMode
   // Legacy configs (pre-responseMode field): honour explicit streamResponses.
   return streamResponses === false ? 'final_only' : 'streaming'
-}
-
-function appendFinal(existing: string, next: string): string {
-  if (!existing) return next
-  return existing.endsWith('\n') ? existing + next : existing + '\n\n' + next
 }
 
 function truncateForAdapter(text: string, adapter: PlatformAdapter): string {

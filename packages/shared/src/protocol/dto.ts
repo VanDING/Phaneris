@@ -445,8 +445,9 @@ export interface PermissionModeState {
 
 // turnId: Correlation ID from the API's message.id, groups all events in an assistant turn
 export type SessionEvent =
+  | { type: 'turn_settled'; sessionId: string; turnResult: import('@phaneris/core').AssistantTurnResult }
   | { type: 'input_started'; sessionId: string; inputMessageIds: string[] }
-  | { type: 'input_settled'; sessionId: string; inputMessageIds: string[]; reason: 'complete' | 'interrupted' | 'error' | 'timeout'; finalText?: string }
+  | { type: 'input_settled'; sessionId: string; inputMessageIds: string[]; reason: 'complete' | 'interrupted' | 'error' | 'timeout'; finalText?: string; turnResult?: import('@phaneris/core').AssistantTurnResult }
   | { type: 'text_discard'; sessionId: string; turnId: string }
   | { type: 'retry'; sessionId: string; phase: 'backoff'; message: string }
   | { type: 'retry'; sessionId: string; phase: 'active' | 'end' }

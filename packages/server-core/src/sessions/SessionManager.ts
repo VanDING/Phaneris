@@ -1,3 +1,4 @@
+import { describeAssistantTurn, isFinalAssistantMessage, type AssistantTurnResult } from '@phaneris/core/utils'
 import { createWorkspaceTaskPublisher, type WorkspaceTaskPublisher, type PreparedTaskPlanning } from '../tasks/workspace-task-publisher'
 import { createWorkspacePlanning, type PlanningCreate, type PlanningUpdate } from '../planning/workspace-planning'
 import { isDirectUserSource, hasDirectUserAuthority, isPrivateResidentReview, type InputOrigin, type InputTurn, type SessionInputIntent } from './input-contracts'
@@ -824,7 +825,7 @@ interface ManagedSession extends SessionPlanningFields {
   // ID of the last final (non-intermediate) assistant message - pre-computed for unread detection
   lastFinalMessageId?: string
   // Turn baseline: last final assistant message ID at turn start (runtime-only, not persisted)
-  turnStartFinalMessageId?: string
+  turnStartMessageCount?: number
   // External session metadata updates seen while processing (applied after turn stop)
   pendingExternalMetadata?: SessionHeader
   // Guard: suppress external metadata revert after programmatic writes (setSessionStatus/setSessionLabels).
@@ -1454,10 +1455,9 @@ export class SessionManager implements ISessionManager {
     for (const toolName of ['mcp__session__send_agent_message', 'send_agent_message']) {
       this.durableRuntime.evidence.registerReconciliationAdapter(toolName, messageDelivery, managed.workspace.rootPath)
     }
-    this.execution.subscribe(managed.id, { settled: event => this.notifyRuntimeCompletion(event) })
     this.execution.subscribe(managed.id, {
       state: processing => processing ? sessionRuntimeHooks.onSessionStarted() : sessionRuntimeHooks.onSessionStopped(),
-      settled: event => this.applyRuntimeSettlement(event),
+      settled: event => this.projectCompletedTurn(event),
       error: error => {
         sessionLog.error(`Runtime execution/projection failed for ${managed.id}:`, error)
         sessionRuntimeHooks.captureException(error, { errorSource: 'runtime', sessionId: managed.id })
@@ -8196,36 +8196,12 @@ initialSources: {
     return managed?.enabledSourceSlugs ?? []
   }
 
-  /**
-   * Get the last final assistant message ID from a list of messages
-   * A "final" message is one where:
-   * - role === 'assistant' AND
-   * - isIntermediate !== true (not commentary between tool calls)
-   * Returns undefined if no final assistant message exists
-   */
   private getLastFinalAssistantMessageId(messages: Message[]): string | undefined {
-    // Iterate backwards to find the most recent final assistant message
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const msg = messages[i]
-      if (msg.role === 'assistant' && !msg.isIntermediate && !msg.hidden) {
-        return msg.id
-      }
-    }
-    return undefined
+    return messages.findLast(isFinalAssistantMessage)?.id
   }
 
-  /**
-   * Read a session's final assistant message TEXT (in-process output reader for
-   * the Tasks Conductor). `getLastFinalAssistantMessageId` is private and returns
-   * an id; this wraps it to return the message content. Never exposed to agents —
-   * child node output is read here, not via any tool/RPC.
-   */
   getSessionFinalText(sessionId: string): string | undefined {
-    const managed = this.sessions.get(sessionId)
-    if (!managed) return undefined
-    const id = this.getLastFinalAssistantMessageId(managed.messages)
-    if (!id) return undefined
-    return managed.messages.find(m => m.id === id)?.content
+    return this.sessions.get(sessionId)?.messages.findLast(isFinalAssistantMessage)?.content
   }
 
   async findTaskNodeSession(input: {
@@ -8239,7 +8215,7 @@ initialSources: {
     if (!managed) return undefined
     await this.ensureMessagesLoaded(managed)
     const lastUser = managed.messages.findLastIndex(message => message.role === 'user')
-    const lastFinal = managed.messages.findLastIndex(message => message.role === 'assistant' && !message.isIntermediate && !message.isError)
+    const lastFinal = managed.messages.findLastIndex(isFinalAssistantMessage)
     return { id: managed.id, hasInput: lastUser >= 0, processing: managed.runtime.isProcessing,
       ...(!managed.runtime.isProcessing && lastFinal > lastUser && lastUser >= 0 ? { finalText: managed.messages[lastFinal]!.content } : {}) }
   }
@@ -9492,7 +9468,7 @@ initialSources: {
       managed.streamingText = ''
       clearThinkingStream(managed)
       managed.streamingTurnId = undefined
-      managed.turnStartFinalMessageId = this.getLastFinalAssistantMessageId(managed.messages)
+      managed.turnStartMessageCount = managed.messages.length
       managed.pendingAssistantDispatches = undefined
       managed.turnSteers = []
 
@@ -10088,23 +10064,30 @@ initialSources: {
     return attributedRuntimeInputIds(messages, managed.lastSentMessageIds).filter(id => id.startsWith('client-input:'))
   }
 
-  private notifyRuntimeCompletion(event: RuntimeSettled): void {
+  private projectCompletedTurn(event: RuntimeSettled): Promise<void> | undefined {
+    const managed = this.sessions.get(event.handle.sessionId)
+    if (this.shuttingDown || !managed) return
+    const reason = event.result.kind === 'parked' || event.result.kind === 'commit_failed' ? 'error' : event.reason
+    const turnResult = describeAssistantTurn(managed.messages.slice(managed.turnStartMessageCount ?? managed.messages.length), reason)
+    try { this.notifyRuntimeCompletion(event, turnResult) }
+    catch (error) { sessionLog.error('Turn completion notification failed:', error) }
+    return this.applyRuntimeSettlement(event, turnResult)
+  }
+
+  private notifyRuntimeCompletion(event: RuntimeSettled, turnResult: AssistantTurnResult): void {
     if (this.shuttingDown) return
     const managed = this.sessions.get(event.handle.sessionId)
     if (!managed) return
     if (event.drained || event.result.kind === 'parked') {
       try { this.applyDurableUsageProjection(managed) } catch (error) { sessionLog.warn('Completion usage projection failed:', error) }
     }
-    const latestFinalMessageId = this.getLastFinalAssistantMessageId(managed.messages)
-    const finalMessageId = latestFinalMessageId !== managed.turnStartFinalMessageId ? latestFinalMessageId : undefined
     const origin = managed.handoffRootSessionId ? this.sessions.get(managed.handoffRootSessionId) : managed
     const sourceContinuing = !!managed.autoRetryPending && !managed.autoRetryPending.committed
     const completion: SessionCompletionEvent = {
       sessionId: managed.handoffRootSessionId ?? managed.id, workspaceId: managed.workspace.id,
       resultSessionId: managed.id,
       inputMessageIds: origin ? attributedRuntimeInputIds(origin.messages, origin.lastSentMessageIds) : undefined,
-      reason: event.reason, finalMessageId,
-      finalText: finalMessageId ? managed.messages.find(message => message.id === finalMessageId)?.content : undefined,
+      reason: event.reason, finalMessageId: turnResult.final?.messageId, finalText: turnResult.final?.text,
       tokenUsage: managed.tokenUsage,
     }
     const service = this.residentServices.get(managed.workspace.id)
@@ -10113,6 +10096,7 @@ initialSources: {
     const handoffContinuing = managed.contextHandoff && CONTEXT_HANDOFF_ACTIVE_PHASES[managed.contextHandoff.phase]
     if (!sourceContinuing && !materialContinuing && !handoffContinuing) {
       this.flushDelta(managed.id, managed.workspace.id)
+      this.sendEvent({ type: 'turn_settled', sessionId: completion.sessionId, turnResult }, managed.workspace.id)
       const ids = new Set(this.correlatedInputIds(managed))
       const pendingSteers = new Set<string>()
       if (event.result.kind === 'terminal' || event.result.kind === 'parked') {
@@ -10131,6 +10115,7 @@ initialSources: {
         const inputMessageIds = [...inputs].filter(id => id.startsWith('client-input:') && (inputs === ids || !ids.has(id)))
         if (inputMessageIds.length) this.sendEvent({ type: 'input_settled', sessionId: managed.id,
           inputMessageIds, reason: terminalReason,
+          turnResult: inputs === ids ? turnResult : { reason: terminalReason },
           ...(terminalReason === 'complete' && completion.finalText ? { finalText: completion.finalText } : {}),
         }, managed.workspace.id)
       }
@@ -10202,7 +10187,7 @@ initialSources: {
     timer.unref?.()
   }
 
-  private async applyRuntimeSettlement(event: RuntimeSettled): Promise<void> {
+  private async applyRuntimeSettlement(event: RuntimeSettled, turnResult: AssistantTurnResult): Promise<void> {
     if (this.shuttingDown) return
     const sessionId = event.handle.sessionId
     const managed = this.sessions.get(sessionId)
@@ -10231,8 +10216,7 @@ initialSources: {
     // when WS2 keep-alive keeps the query alive across turns.
     this.markOrphanedBackgroundTasks(sessionId)
 
-    const turnStartFinalMessageId = managed.turnStartFinalMessageId
-    managed.turnStartFinalMessageId = undefined
+    managed.turnStartMessageCount = undefined
 
     // Clear agent control overlay between turns. The session keeps browser
     // ownership (boundSessionId) — only the visual overlay is removed.
@@ -10255,10 +10239,9 @@ initialSources: {
     //    - If user is NOT viewing: mark as unread (they have new content)
     //    IMPORTANT: only apply this when the turn produced a NEW final assistant message.
     const isViewing = this.isSessionBeingViewed(sessionId, managed.workspace.id)
-    const currentFinalMessageId = this.getLastFinalAssistantMessageId(managed.messages)
-    const didReceiveNewFinalMessage = !!currentFinalMessageId && currentFinalMessageId !== turnStartFinalMessageId
+    const currentFinalMessageId = turnResult.final?.messageId
 
-    if (reason === 'complete' && didReceiveNewFinalMessage) {
+    if (reason === 'complete' && currentFinalMessageId) {
       if (isViewing) {
         // User is watching - mark as read immediately
         await this.markSessionRead(sessionId)
@@ -10312,7 +10295,7 @@ initialSources: {
 
       // No queue - emit complete to UI (include tokenUsage and hasUnread for state updates)
       if (!this.execution.isCurrent(event.handle) || this.sessions.get(sessionId) !== managed) return
-      if (reason === 'complete' && didReceiveNewFinalMessage) {
+      if (reason === 'complete' && currentFinalMessageId) {
         await this.updateStatusAfterReply(managed, currentFinalMessageId)
         if (!this.execution.isCurrent(event.handle) || this.sessions.get(sessionId) !== managed) return
       }

@@ -11,7 +11,8 @@ async function run(events: Record<string, unknown>[], format?: string) {
       listener({ type: 'input_started', sessionId: 'test', inputMessageIds: ['fixture-input'] })
       for (const event of events) listener(event.type === 'complete'
         ? { type: 'input_settled', sessionId: 'test', inputMessageIds: ['fixture-input'],
-          reason: events.some(item => item.type === 'typed_error') ? 'error' : 'complete' }
+          reason: events.some(item => item.type === 'typed_error') ? 'error' : 'complete',
+          ...(event.turnResult ? { turnResult: event.turnResult } : {}) }
         : { sessionId: 'test', ...event })
       return { accepted: true, messageId: 'fixture-input' }
     },
@@ -54,6 +55,14 @@ describe('CLI retry streaming', () => {
       ...events.slice(0, -1).map(event => ({ sessionId: 'test', ...event })),
       { type: 'complete', sessionId: 'test', inputMessageIds: ['fixture-input'], reason: 'complete' },
     ])
+  })
+
+  it('prints the Host reply when no stream text arrived, and describes a progress-only run separately', async () => {
+    const reply = await run([{ type: 'complete', turnResult: { reason: 'complete', final: { messageId: 'final', text: 'Confirmed' } } }])
+    expect(reply.output).toBe('Confirmed\n')
+    const progress = await run([{ type: 'complete', turnResult: { reason: 'complete', recentProgressMessageId: 'progress' } }])
+    expect(progress.output).toBe('\n')
+    expect(progress.errors).toContain('Run finished without a final reply.')
   })
 
   it('returns a failure exit code for typed retry exhaustion errors', async () => {

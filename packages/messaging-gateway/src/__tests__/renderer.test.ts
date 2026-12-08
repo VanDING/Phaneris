@@ -170,6 +170,11 @@ const ev = {
     result: 'ok',
   }),
   complete: (): SessionEvent => ({ type: 'complete', sessionId: 's' }),
+  settled: (text?: string): SessionEvent => ({
+    type: 'turn_settled', sessionId: 's', turnResult: {
+      reason: 'complete', ...(text ? { final: { messageId: 'final-reply', text } } : {}),
+    },
+  }),
 }
 
 // ---------------------------------------------------------------------------
@@ -189,7 +194,7 @@ describe('Renderer — progress mode (default)', () => {
       ev.toolStart('Read'),
       ev.toolResult(),
       ev.final('The answer is 42.'),
-      ev.complete(),
+      ev.settled('The answer is 42.'),
     ])
 
     // Exactly one send (the initial bubble) + edits for status transitions + final.
@@ -209,7 +214,7 @@ describe('Renderer — progress mode (default)', () => {
       ev.delta('hello '),
       ev.delta('world'),
       ev.final('hello world'),
-      ev.complete(),
+      ev.settled('hello world'),
     ])
 
     const sends = adapter.calls.filter((c) => c.kind === 'sendText')
@@ -228,7 +233,7 @@ describe('Renderer — progress mode (default)', () => {
       ev.toolStart('Read'),
       ev.toolResult(),
       ev.final('Final: 42'),
-      ev.complete(),
+      ev.settled('Final: 42'),
     ])
 
     const all = adapter.calls
@@ -245,17 +250,16 @@ describe('Renderer — progress mode (default)', () => {
       ev.toolStart('Read'),
       ev.toolResult(),
       ev.final('The answer is 42.'),
-      ev.complete(),
+      ev.settled('The answer is 42.'),
     ])
 
     const sends = adapter.calls.filter((c) => c.kind === 'sendText')
     const edits = adapter.calls.filter((c) => c.kind === 'editMessage')
-    // Bubble is posted (status only, cannot edit) + one final send via complete.
     expect(edits.length).toBe(0)
-    expect(sends.map((s) => s.text)).toEqual(['🔧 Read…', 'The answer is 42.'])
+    expect(sends.map((s) => s.text)).toEqual(['The answer is 42.'])
   })
 
-  it('tool-terminated run with no non-intermediate final → falls back to last assistant text', async () => {
+  it('a tool-terminated run closes the progress bubble without presenting progress as an answer', async () => {
     const adapter = makeAdapter()
     const binding = makeBinding()
     // Automation pattern: agent narrates, calls a tool to deliver its result,
@@ -264,28 +268,27 @@ describe('Renderer — progress mode (default)', () => {
       ev.intermediate('Sending the report now.'),
       ev.toolStart('SendTelegram'),
       ev.toolResult(),
-      ev.complete(),
+      ev.settled(),
     ])
 
     const edits = adapter.calls.filter((c) => c.kind === 'editMessage')
-    // Must NOT be left frozen on a status label; the last assistant text wins.
-    expect(edits.at(-1)!.text).toBe('Sending the report now.')
+    expect(edits.at(-1)!.text).toBe('Run finished without a final reply.')
+    expect(edits.some(edit => edit.text === 'Sending the report now.')).toBe(false)
     expect(edits.some((e) => e.text === '💭 thinking…')).toBe(true)
   })
 
-  it('still leaves status in place when the run produced no assistant text at all', async () => {
+  it('ends the status when the run produced no assistant text', async () => {
     const adapter = makeAdapter()
     const binding = makeBinding()
     await play(renderer, binding, adapter, [
       ev.toolStart('Read'),
       ev.toolResult(),
-      ev.complete(),
+      ev.settled(),
     ])
     const all = adapter.calls
       .filter((c) => c.kind === 'sendText' || c.kind === 'editMessage')
       .map((c) => c.text ?? '')
-    // No empty-string edit on complete (would trip Telegram "not modified").
-    expect(all.every((t) => t.length > 0)).toBe(true)
+    expect(all.at(-1)).toBe('Run finished without a final reply.')
   })
 
   it('collapses redundant status edits (same status twice = one edit total)', async () => {
@@ -296,7 +299,7 @@ describe('Renderer — progress mode (default)', () => {
       ev.toolResult(),
       ev.toolResult(), // duplicate → should NOT emit a second edit to thinking
       ev.final('done'),
-      ev.complete(),
+      ev.settled('done'),
     ])
 
     const edits = adapter.calls.filter((c) => c.kind === 'editMessage')
@@ -317,7 +320,7 @@ describe('Renderer — final_only mode', () => {
     renderer = new Renderer()
   })
 
-  it('happy path: silent until complete, one send with concatenated final text', async () => {
+  it('is silent until complete, then sends only the Host-declared reply', async () => {
     const adapter = makeAdapter()
     const binding = makeBinding({ responseMode: 'final_only' as ResponseMode })
     await play(renderer, binding, adapter, [
@@ -325,36 +328,35 @@ describe('Renderer — final_only mode', () => {
       ev.toolResult(),
       ev.final('Part 1.'),
       ev.final('Part 2.'),
-      ev.complete(),
+      ev.settled('Part 2.'),
     ])
 
     const sends = adapter.calls.filter((c) => c.kind === 'sendText')
     const edits = adapter.calls.filter((c) => c.kind === 'editMessage')
     expect(edits.length).toBe(0)
     expect(sends.length).toBe(1)
-    expect(sends[0]!.text).toBe('Part 1.\n\nPart 2.')
+    expect(sends[0]!.text).toBe('Part 2.')
   })
 
   it('empty completion: no send at all', async () => {
     const adapter = makeAdapter()
     const binding = makeBinding({ responseMode: 'final_only' as ResponseMode })
-    await play(renderer, binding, adapter, [ev.toolStart('Read'), ev.toolResult(), ev.complete()])
+    await play(renderer, binding, adapter, [ev.toolStart('Read'), ev.toolResult(), ev.settled()])
     expect(adapter.calls.length).toBe(0)
   })
 
-  it('tool-terminated run with only intermediate text → still sends the last assistant text', async () => {
+  it('a tool-terminated run with only intermediate text stays silent', async () => {
     const adapter = makeAdapter()
     const binding = makeBinding({ responseMode: 'final_only' as ResponseMode })
     await play(renderer, binding, adapter, [
       ev.intermediate('Here is the summary you asked for.'),
       ev.toolStart('SendTelegram'),
       ev.toolResult(),
-      ev.complete(),
+      ev.settled(),
     ])
 
     const sends = adapter.calls.filter((c) => c.kind === 'sendText')
-    expect(sends.length).toBe(1)
-    expect(sends[0]!.text).toBe('Here is the summary you asked for.')
+    expect(sends).toHaveLength(0)
   })
 
   it('non-intermediate final is preferred over earlier intermediate text', async () => {
@@ -363,7 +365,7 @@ describe('Renderer — final_only mode', () => {
     await play(renderer, binding, adapter, [
       ev.intermediate('thinking out loud'),
       ev.final('The real answer.'),
-      ev.complete(),
+      ev.settled('The real answer.'),
     ])
 
     const sends = adapter.calls.filter((c) => c.kind === 'sendText')
@@ -371,14 +373,14 @@ describe('Renderer — final_only mode', () => {
     expect(sends[0]!.text).toBe('The real answer.')
   })
 
-  it('treats text_complete without isIntermediate as final (backwards compat)', async () => {
+  it('uses the explicit result when earlier text events have no classification', async () => {
     const adapter = makeAdapter()
     const binding = makeBinding({ responseMode: 'final_only' as ResponseMode })
-    await play(renderer, binding, adapter, [ev.completeText('legacy-shape-text'), ev.complete()])
+    await play(renderer, binding, adapter, [ev.completeText('legacy-shape-text'), ev.settled('Confirmed answer')])
 
     const sends = adapter.calls.filter((c) => c.kind === 'sendText')
     expect(sends.length).toBe(1)
-    expect(sends[0]!.text).toBe('legacy-shape-text')
+    expect(sends[0]!.text).toBe('Confirmed answer')
   })
 })
 
@@ -569,7 +571,7 @@ describe('Renderer — legacy config coercion', () => {
       ev.toolStart('Read'),
       ev.toolResult(),
       ev.final('done'),
-      ev.complete(),
+      ev.settled('done'),
     ])
 
     const sends = adapter.calls.filter((c) => c.kind === 'sendText')

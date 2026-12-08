@@ -84,7 +84,9 @@ const ev = {
     toolDisplayName: name,
   }),
   toolResult: (): SessionEvent => ({ type: 'tool_result', sessionId: 's' }),
-  complete: (): SessionEvent => ({ type: 'complete', sessionId: 's' }),
+  settled: (text: string): SessionEvent => ({
+    type: 'turn_settled', sessionId: 's', turnResult: { reason: 'complete', final: { messageId: 'reply', text } },
+  }),
 }
 
 async function play(
@@ -99,7 +101,7 @@ async function play(
 describe('WeChat renderer is silent until the final answer', () => {
   it('fast no-tool reply sends exactly one FINISH', async () => {
     const a = makeWechatAdapter()
-    await play(new Renderer(), wechatBinding(), a, [ev.final('hello'), ev.complete()])
+    await play(new Renderer(), wechatBinding(), a, [ev.final('hello'), ev.settled('hello')])
     expect(a.sends).toEqual([{ text: 'hello' }])
   })
 
@@ -109,7 +111,7 @@ describe('WeChat renderer is silent until the final answer', () => {
       ev.toolStart('web_search'),
       ev.toolResult(),
       ev.final('今日要闻…'),
-      ev.complete(),
+      ev.settled('今日要闻…'),
     ])
     expect(a.sends).toEqual([{ text: '今日要闻…' }])
   })
@@ -120,7 +122,7 @@ describe('WeChat renderer is silent until the final answer', () => {
       ev.intermediate('let me check'),
       ev.toolStart('web_search'),
       ev.final('done'),
-      ev.complete(),
+      ev.settled('done'),
     ])
     expect(a.sends).toEqual([{ text: 'done' }])
   })

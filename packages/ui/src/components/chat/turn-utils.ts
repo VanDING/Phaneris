@@ -5,7 +5,7 @@
  * Converts the flat Message[] array into grouped turns for email-like display.
  */
 
-import { getMessageTextUpdate } from '@phaneris/core/utils'
+import { getMessageTextUpdate, isAssistantResponseMessage } from '@phaneris/core/utils'
 import type { Message, StoredMessage, MessageRole } from '@phaneris/core'
 import { isParentTaskTool } from '@phaneris/shared/utils/toolNames'
 import { storedToMessage as convertStoredMessage } from '@phaneris/core'
@@ -420,16 +420,7 @@ function extractTodosFromActivities(activities: ActivityItem[]): TodoItem[] | un
 // ============================================================================
 
 export interface GroupTurnsOptions {
-  /**
-   * Whether the session is still actively processing.
-   *
-   * When `false`, the open turn (if any has activities) is marked complete
-   * before the final flush, so the existing "promote last intermediate text
-   * to response" branch fires and the chat doesn't sit on "Thinking…" forever
-   * when a turn ends on a tool call with no non-intermediate `text_complete`.
-   *
-   * Mirrors the messaging-gateway/renderer.ts lastAssistantText fallback.
-   */
+  /** A stopped session closes its open turn, even without a final reply. */
   isSessionProcessing?: boolean
 }
 
@@ -544,26 +535,6 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
         }
         currentTurn.isStreaming = false
         currentTurn.isComplete = true
-      }
-
-      // If no response but we have intermediate text, promote the last one to response
-      // Don't do this for interrupted turns - respect user interruptions
-      // Don't do this for turns with plans - the plan is the final output
-      // Only promote when turn is complete (processing indicator hidden)
-      const hasPlan = currentTurn.activities.some(a => a.type === 'plan')
-      if (!interrupted && !hasPlan && !currentTurn.response && currentTurn.isComplete && currentTurn.activities.length > 0) {
-        // Find the last intermediate text activity (reverse to get most recent)
-        const lastTextActivity = [...currentTurn.activities]
-          .reverse()
-          .find(a => a.type === 'intermediate' && a.content)
-
-        if (lastTextActivity?.content) {
-          currentTurn.response = {
-            text: lastTextActivity.content,
-            isStreaming: false,
-            messageId: lastTextActivity.id,
-          }
-        }
       }
 
       turns.push(currentTurn)
@@ -729,7 +700,7 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
       // Intermediate messages OR pending messages (don't know yet) are activities, not responses
       // Pending: streaming text where we don't yet know if it's intermediate - treat as intermediate
       // until text_complete arrives with the definitive isIntermediate flag
-      if (message.isIntermediate || message.isPending) {
+      if (!isAssistantResponseMessage(message)) {
         // Always add to current turn as activity (ignoring turnId differences)
         // Pending messages show as 'running' until we know they're complete
         // Include parentId for intermediate messages to support nesting within subagents
@@ -780,17 +751,15 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
     }
   }
 
-  // Session-complete fallback (mirrors messaging-gateway/renderer.ts lastAssistantText fallback).
-  // When the session has stopped processing and the open turn has activities but never received
-  // a non-intermediate assistant final, mark it complete so the existing "promote last
-  // intermediate to response" branch in flushCurrentTurn fires. Without this the chat sits on
-  // "Thinking…" forever when a turn ends on a tool call.
+  // Finish an open turn without promoting any progress message to a reply.
   if (
     options.isSessionProcessing === false
     && currentTurn
     && (currentTurn as AssistantTurn).activities.length > 0
   ) {
-    (currentTurn as AssistantTurn).isComplete = true
+    const settled = currentTurn as AssistantTurn
+    settled.isComplete = true
+    settled.isStreaming = false
   }
 
   // Flush any remaining turn

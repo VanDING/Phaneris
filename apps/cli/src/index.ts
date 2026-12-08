@@ -425,7 +425,7 @@ export async function sendAndStream(
   const options: SendMessageOptions = { clientInputId: crypto.randomUUID() }
 
   const consume = (event: SessionEvent) => {
-    if (exitCode !== undefined) return
+    if (exitCode !== undefined || event.type === 'turn_settled') return
     if (event.type === 'input_started' && event.inputMessageIds.includes(inputId!)) owner = event.sessionId
     if (event.type === 'input_started' && event.sessionId === owner) ownsStream = event.inputMessageIds.includes(inputId!)
     if (event.type === 'input_settled') {
@@ -435,7 +435,13 @@ export async function sendAndStream(
         process.stdout.write(JSON.stringify({ ...event, type }) + '\n')
       }
       if (event.reason === 'complete') {
-        if (!streamJson) process.stdout.write((!output && event.finalText ? event.finalText : '') + '\n')
+        if (!streamJson) {
+          const finalText = event.turnResult?.final?.text ?? event.finalText
+          process.stdout.write((!output && finalText ? finalText : '') + '\n')
+          if (event.turnResult && !event.turnResult.final && !event.turnResult.planMessageId) {
+            process.stderr.write('Run finished without a final reply.\n')
+          }
+        }
         exitCode = 0
       } else if (event.reason === 'interrupted') {
         if (!streamJson) process.stdout.write('\n[interrupted]\n')

@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { AssistantTurnResult } from '@phaneris/core'
+import type { SessionEvent } from '@phaneris/shared/protocol'
 import { loadSession } from '@phaneris/shared/sessions/storage'
 import { getDefaultStatusConfig, saveStatusConfig } from '@phaneris/shared/statuses/storage'
 import type { DurableRunStopReason } from '../durable-runtime/coordinator'
@@ -27,15 +29,21 @@ describe('session status after a reply', () => {
     const session = createManagedSession({ id: 'chat', sessionStatus }, workspace, { messagesLoaded: true })
     manager['registerManagedSession'](session)
     const events: string[] = []
-    manager.setEventSink((_channel, _target, event) => events.push((event as { type: string }).type))
+    const outcomes: AssistantTurnResult[] = []
+    manager.setEventSink((_channel, _target, event) => {
+      const status = event as SessionEvent
+      events.push(status.type)
+      if (status.type === 'turn_settled') outcomes.push(status.turnResult)
+    })
     const runtime = manager['execution']
     const handle = runtime.begin({ sessionId: session.id, workspaceRootPath: rootPath })
+    session.turnStartMessageCount = session.messages.length
     runtime.accept(handle, { operationId: 'run', userMessageId: 'input', userMessage: 'Hello' })
     // Runtime observers run asynchronously after the durable commit.
     const project = mock(manager['applyRuntimeSettlement'].bind(manager))
     manager['applyRuntimeSettlement'] = project
     return {
-      session, events,
+      session, events, outcomes,
       reply: (isIntermediate = false) => manager['processEvent'](session, {
         type: 'text_complete', text: 'Reply', turnId: 'input', isIntermediate,
       }),
@@ -72,10 +80,12 @@ describe('session status after a reply', () => {
   it('keeps Todo when only an intermediate reply follows a previous final reply', async () => {
     const turn = start('todo')
     turn.session.messages.push({ id: 'old', role: 'assistant', content: 'Previous reply', timestamp: 1 })
-    turn.session.turnStartFinalMessageId = 'old'
+    turn.session.turnStartMessageCount = turn.session.messages.length
     await turn.reply(true)
     await turn.finish()
     expect(turn.session.sessionStatus).toBe('todo')
+    expect(turn.outcomes[0]?.final).toBeUndefined()
+    expect(turn.outcomes[0]?.recentProgressMessageId).toBeTruthy()
   })
 
   it('waits for queued work to finish', async () => {
@@ -84,6 +94,7 @@ describe('session status after a reply', () => {
     await turn.reply()
     await turn.finish()
     expect(turn.session.sessionStatus).toBe('todo')
+    expect(turn.outcomes[0]?.final?.text).toBe('Reply')
   })
 
   it('respects a status selected during execution', async () => {
