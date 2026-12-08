@@ -1,13 +1,9 @@
-import * as React from "react"
 import { useTranslation } from "react-i18next"
-import { useState, useCallback, useRef } from "react"
+import { useState } from "react"
 import { Check, FolderPlus, ExternalLink, ChevronDown, Cloud, CloudOff, Trash2 } from "@phaneris/ui/icons"
 import { AnimatePresence } from "motion/react"
-import { useSetAtom } from "jotai"
-import { toast } from '@phaneris/ui/ui/toast'
 
 import { cn } from "@/lib/utils"
-import { fullscreenOverlayOpenAtom } from "@/atoms/overlay"
 import {
   Drawer,
   DrawerTrigger,
@@ -18,19 +14,8 @@ import {
 } from "@/components/ui/drawer"
 import { WorkspaceAvatar } from "@/components/ui/workspace-avatar"
 import { WorkspaceCreationScreen } from "@/components/workspace"
-import { waitForTransportConnected } from '@/lib/transport-wait'
-import { useWorkspaceIcons } from "@/hooks/useWorkspaceIcon"
-import { useTransportConnectionState } from "@/hooks/useTransportConnectionState"
-import type { Workspace } from "../../../shared/types"
+import { useWorkspaceSwitcher, type WorkspaceSwitcherOptions } from "@/hooks/useWorkspaceSwitcher"
 
-interface CompactWorkspaceSwitcherProps {
-  workspaces: Workspace[]
-  activeWorkspaceId: string | null
-  onSelect: (workspaceId: string, openInNewWindow?: boolean) => void | Promise<void>
-  onWorkspaceCreated?: (workspace: Workspace) => void
-  onWorkspaceRemoved?: () => void
-  workspaceUnreadMap?: Record<string, boolean>
-}
 
 /**
  * CompactWorkspaceSwitcher — bottom-sheet workspace picker for compact/touch mode.
@@ -39,145 +24,30 @@ interface CompactWorkspaceSwitcherProps {
  * but opens a Drawer instead of a Radix DropdownMenu so the picker is
  * touch-friendly and avoids the awkward popover anchoring on narrow viewports.
  */
-export function CompactWorkspaceSwitcher({
-  workspaces,
-  activeWorkspaceId,
-  onSelect,
-  onWorkspaceCreated,
-  onWorkspaceRemoved,
-  workspaceUnreadMap,
-}: CompactWorkspaceSwitcherProps) {
+export function CompactWorkspaceSwitcher(options: WorkspaceSwitcherOptions) {
+  const { workspaces, activeWorkspaceId, workspaceUnreadMap } = options
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const [showCreationScreen, setShowCreationScreen] = useState(false)
-  const [reconnectTarget, setReconnectTarget] = useState<Workspace | null>(null)
-  const setFullscreenOverlayOpen = useSetAtom(fullscreenOverlayOpenAtom)
-  const selectedWorkspace = workspaces.find(w => w.id === activeWorkspaceId)
-  const workspaceIconMap = useWorkspaceIcons(workspaces)
-  const connectionState = useTransportConnectionState()
-  const isRemote = connectionState?.mode === 'remote'
-
-  // Health check results for non-active remote workspaces (checked on drawer open)
-  const [remoteHealthMap, setRemoteHealthMap] = useState<Map<string, 'ok' | 'error' | 'checking'>>(new Map())
-  const healthCheckAbort = useRef<AbortController | null>(null)
-
-  const checkRemoteHealth = useCallback(() => {
-    healthCheckAbort.current?.abort()
-    const abort = new AbortController()
-    healthCheckAbort.current = abort
-
-    const remoteWorkspaces = workspaces.filter(w => w.remoteServer && w.id !== activeWorkspaceId)
-    if (remoteWorkspaces.length === 0) return
-
-    setRemoteHealthMap(prev => {
-      const next = new Map(prev)
-      for (const ws of remoteWorkspaces) next.set(ws.id, 'checking')
-      return next
-    })
-
-    for (const ws of remoteWorkspaces) {
-      window.electronAPI.testRemoteConnection(
-          ws.remoteServer!.url,
-          undefined,
-          ws.remoteServer!.allowInsecureTls,
-          ws.id,
-        )
-        .then(result => {
-          if (abort.signal.aborted) return
-          setRemoteHealthMap(prev => new Map(prev).set(ws.id, result.ok ? 'ok' : 'error'))
-        })
-        .catch(() => {
-          if (abort.signal.aborted) return
-          setRemoteHealthMap(prev => new Map(prev).set(ws.id, 'error'))
-        })
-    }
-  }, [workspaces, activeWorkspaceId])
-
-  const getDisconnectTooltip = (workspaceId: string): string => {
-    if (workspaceId === activeWorkspaceId && connectionState?.lastError) {
-      const { kind } = connectionState.lastError
-      if (kind === 'auth') return t('toast.authenticationFailed')
-      if (kind === 'timeout') return t('toast.serverUnreachable')
-      if (kind === 'network') return t('toast.serverUnreachable')
-    }
-    return t('toast.disconnected')
-  }
-
-  const isRemoteDisconnected = (workspaceId: string) => {
-    if (workspaceId === activeWorkspaceId) {
-      if (!isRemote || !connectionState) return false
-      const { status } = connectionState
-      return status !== 'connected' && status !== 'connecting' && status !== 'idle'
-    }
-    return remoteHealthMap.get(workspaceId) === 'error'
-  }
-
-  const hasUnreadInOtherWorkspaces = React.useMemo(() => {
-    if (!activeWorkspaceId || !workspaceUnreadMap) return false
-    return workspaces.some((workspace) => workspace.id !== activeWorkspaceId && workspaceUnreadMap[workspace.id])
-  }, [workspaces, activeWorkspaceId, workspaceUnreadMap])
-
-  const handleNewWorkspace = () => {
-    setShowCreationScreen(true)
-    setFullscreenOverlayOpen(true)
-    setOpen(false)
-  }
-
-  const handleWorkspaceCreated = (workspace: Workspace) => {
-    setShowCreationScreen(false)
-    setFullscreenOverlayOpen(false)
-    toast.success(t('toast.createdWorkspace', { name: workspace.name }))
-    onWorkspaceCreated?.(workspace)
-    onSelect(workspace.id)
-  }
-
-  const handleRemoveWorkspace = useCallback(async (workspace: Workspace) => {
-    if (workspace.id === activeWorkspaceId) {
-      toast.error(t('toast.cannotRemoveActiveWorkspace'))
-      return
-    }
-    const removed = await window.electronAPI.removeWorkspace(workspace.id)
-    if (removed) {
-      toast.success(t('toast.removedWorkspace', { name: workspace.name }))
-      onWorkspaceRemoved?.()
-    }
-  }, [activeWorkspaceId, onWorkspaceRemoved, t])
-
-  const handleCloseCreationScreen = useCallback(() => {
-    setShowCreationScreen(false)
-    setReconnectTarget(null)
-    setFullscreenOverlayOpen(false)
-  }, [setFullscreenOverlayOpen])
-
-  const handleReconnectWorkspace = useCallback(async (workspaceId: string, remoteServer: { url: string; token?: string; remoteWorkspaceId: string; allowInsecureTls?: boolean }) => {
-    await window.electronAPI.updateWorkspaceRemoteServer(workspaceId, remoteServer)
-
-    if (workspaceId === activeWorkspaceId) {
-      await window.electronAPI.reconnectTransport()
-      await waitForTransportConnected(window.electronAPI)
-    } else {
-      await Promise.resolve(onSelect(workspaceId))
-      await waitForTransportConnected(window.electronAPI)
-    }
-
-    handleCloseCreationScreen()
-    toast.success(t('toast.workspaceReconnected'))
-  }, [activeWorkspaceId, handleCloseCreationScreen, onSelect, t])
+  const {
+    creation, showCreation, closeCreation, selectedWorkspace, isRemoteDisconnected, getDisconnectTooltip,
+    workspaceIconMap, hasUnreadInOtherWorkspaces, handleWorkspaceCreated, handleRemoveWorkspace,
+    handleReconnectWorkspace, selectWorkspace,
+  } = useWorkspaceSwitcher(options, open)
 
   return (
     <>
       <AnimatePresence>
-        {showCreationScreen && (
+        {creation && (
           <WorkspaceCreationScreen
             onWorkspaceCreated={handleWorkspaceCreated}
-            onClose={handleCloseCreationScreen}
-            reconnectWorkspace={reconnectTarget ?? undefined}
+            onClose={closeCreation}
+            reconnectWorkspace={creation.reconnectTarget}
             onReconnectWorkspace={handleReconnectWorkspace}
           />
         )}
       </AnimatePresence>
 
-      <Drawer open={open} onOpenChange={(next) => { setOpen(next); if (next) checkRemoteHealth() }}>
+      <Drawer open={open} onOpenChange={setOpen}>
         <DrawerTrigger asChild>
           <button
             type="button"
@@ -213,16 +83,8 @@ export function CompactWorkspaceSwitcher({
               const disconnected = isRemoteDisconnected(workspace.id)
               const isActive = activeWorkspaceId === workspace.id
               const handleSelect = () => {
-                if (disconnected && workspace.remoteServer) {
-                  setReconnectTarget(workspace)
-                  setShowCreationScreen(true)
-                  setFullscreenOverlayOpen(true)
-                  setOpen(false)
-                  return
-                }
-                if (disconnected) return
-                onSelect(workspace.id)
                 setOpen(false)
+                selectWorkspace(workspace)
               }
               return (
                 <div
@@ -273,7 +135,7 @@ export function CompactWorkspaceSwitcher({
                   {!isActive && !disconnected && (
                     <button
                       type="button"
-                      onClick={() => { onSelect(workspace.id, true); setOpen(false) }}
+                      onClick={() => { setOpen(false); selectWorkspace(workspace, true) }}
                       className="shrink-0 h-9 w-9 rounded-shape-lg flex items-center justify-center text-text-secondary hover:text-foreground hover:bg-foreground/10 transition-colors"
                       aria-label={t("sidebarMenu.openInNewWindow")}
                     >
@@ -290,7 +152,7 @@ export function CompactWorkspaceSwitcher({
             <DrawerClose asChild>
               <button
                 type="button"
-                onClick={handleNewWorkspace}
+                onClick={() => { setOpen(false); showCreation() }}
                 className="mt-1 flex items-center gap-3 px-3 py-3 rounded-shape-xl hover:bg-foreground/5 transition-colors text-left"
               >
                 <div className="h-7 w-7 rounded-full bg-foreground/5 flex items-center justify-center shrink-0">

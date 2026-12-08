@@ -27,6 +27,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { WorkspaceAvatar } from '@/components/ui/workspace-avatar'
 import { useWorkspaceIcons } from '@/hooks/useWorkspaceIcon'
+import { useRemoteWorkspaceHealth } from '@/hooks/useRemoteWorkspaceHealth'
 import { cn } from '@/lib/utils'
 import type { Workspace } from '../../../shared/types'
 import { getTransferTargets } from './transfer-targets'
@@ -75,59 +76,8 @@ export function SendToWorkspaceDialog({
     return cleanup
   }, [isTransferring])
 
-  // Health check results for remote workspaces (checked on dialog open)
-  const [remoteHealthMap, setRemoteHealthMap] = useState<Map<string, 'ok' | 'error' | 'checking'>>(new Map())
-  const healthCheckAbort = useRef<AbortController | null>(null)
-
-  // Every other workspace is a valid target; only remote ones need a health check
   const targetWorkspaces = getTransferTargets(workspaces, activeWorkspaceId)
-  const remoteTargets = targetWorkspaces.filter(w => w.remoteServer)
-
-  // Check connectivity for remote targets when dialog opens (locals are always reachable)
-  // One stable value for the dependency array: the effect re-runs when
-  // the set of target workspaces changes, not on every render.
-  const remoteTargetIds = remoteTargets.map(w => w.id).join(',')
-
-  useEffect(() => {
-    if (!open) {
-      healthCheckAbort.current?.abort()
-      return
-    }
-
-    // Cancel any in-flight checks
-    healthCheckAbort.current?.abort()
-    const abort = new AbortController()
-    healthCheckAbort.current = abort
-
-    if (remoteTargets.length === 0) return
-
-    // Mark all as checking
-    setRemoteHealthMap(() => {
-      const next = new Map<string, 'ok' | 'error' | 'checking'>()
-      for (const ws of remoteTargets) next.set(ws.id, 'checking')
-      return next
-    })
-
-    // Fire parallel checks
-    for (const ws of remoteTargets) {
-      window.electronAPI.testRemoteConnection(
-          ws.remoteServer!.url,
-          undefined,
-          ws.remoteServer!.allowInsecureTls,
-          ws.id,
-        )
-        .then(result => {
-          if (abort.signal.aborted) return
-          setRemoteHealthMap(prev => new Map(prev).set(ws.id, result.ok ? 'ok' : 'error'))
-        })
-        .catch(() => {
-          if (abort.signal.aborted) return
-          setRemoteHealthMap(prev => new Map(prev).set(ws.id, 'error'))
-        })
-    }
-
-    return () => abort.abort()
-  }, [open, remoteTargets])
+  const remoteHealthMap = useRemoteWorkspaceHealth(workspaces, activeWorkspaceId, open)
 
   const handleTransfer = useCallback(async () => {
     if (!selectedWorkspaceId || sessionIds.length === 0) return

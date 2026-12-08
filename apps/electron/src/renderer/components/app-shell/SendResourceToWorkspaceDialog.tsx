@@ -11,7 +11,7 @@
  */
 
 import * as React from 'react'
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback } from 'react'
 import { Cloud, CloudOff, Monitor, Send } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import {
@@ -25,8 +25,10 @@ import {
 import { Button } from '@/components/ui/button'
 import { WorkspaceAvatar } from '@/components/ui/workspace-avatar'
 import { useWorkspaceIcons } from '@/hooks/useWorkspaceIcon'
+import { useRemoteWorkspaceHealth } from '@/hooks/useRemoteWorkspaceHealth'
 import { cn } from '@/lib/utils'
 import type { Workspace, ExportResourcesOptions, ResourceImportMode } from '../../../shared/types'
+import { getTransferTargets } from './transfer-targets'
 
 export type SendResourceType = 'source' | 'skill' | 'automation' | 'plugin'
 
@@ -70,58 +72,8 @@ export function SendResourceToWorkspaceDialog({
   const [isSending, setIsSending] = useState(false)
   const workspaceIconMap = useWorkspaceIcons(workspaces)
 
-  // Health check results for remote workspaces
-  const [remoteHealthMap, setRemoteHealthMap] = useState<Map<string, 'ok' | 'error' | 'checking'>>(new Map())
-  const healthCheckAbort = useRef<AbortController | null>(null)
-
-  // All workspaces except current (both local and remote)
-  const targetWorkspaces = workspaces.filter(w => w.id !== activeWorkspaceId)
-
-  // Health-check remote workspaces when dialog opens
-  // One stable value for the dependency array: the effect re-runs when
-  // the set of target workspaces changes, not on every render.
-  const targetWorkspaceIds = targetWorkspaces.map(w => w.id).join(',')
-
-  useEffect(() => {
-    if (!open) {
-      healthCheckAbort.current?.abort()
-      return
-    }
-
-    healthCheckAbort.current?.abort()
-    const abort = new AbortController()
-    healthCheckAbort.current = abort
-
-    const remoteTargets = targetWorkspaces.filter(w => w.remoteServer)
-    if (remoteTargets.length === 0) return
-
-    // Mark all remote as checking
-    setRemoteHealthMap(() => {
-      const next = new Map<string, 'ok' | 'error' | 'checking'>()
-      for (const ws of remoteTargets) next.set(ws.id, 'checking')
-      return next
-    })
-
-    // Fire parallel checks
-    for (const ws of remoteTargets) {
-      window.electronAPI.testRemoteConnection(
-          ws.remoteServer!.url,
-          undefined,
-          ws.remoteServer!.allowInsecureTls,
-          ws.id,
-        )
-        .then(result => {
-          if (abort.signal.aborted) return
-          setRemoteHealthMap(prev => new Map(prev).set(ws.id, result.ok ? 'ok' : 'error'))
-        })
-        .catch(() => {
-          if (abort.signal.aborted) return
-          setRemoteHealthMap(prev => new Map(prev).set(ws.id, 'error'))
-        })
-    }
-
-    return () => abort.abort()
-  }, [open, targetWorkspaces])
+  const targetWorkspaces = getTransferTargets(workspaces, activeWorkspaceId)
+  const remoteHealthMap = useRemoteWorkspaceHealth(workspaces, activeWorkspaceId, open)
 
   const handleSend = useCallback(async () => {
     if (!selectedWorkspaceId || !activeWorkspaceId || resourceIds.length === 0) return

@@ -1,13 +1,9 @@
-import * as React from "react"
 import { useTranslation } from "react-i18next"
-import { useState, useCallback, useRef } from "react"
+import { useState } from "react"
 import { Check, FolderPlus, ExternalLink, ChevronDown, Cloud, CloudOff, Trash2 } from "@phaneris/ui/icons"
 import { AnimatePresence } from "motion/react"
-import { useSetAtom } from "jotai"
-import { toast } from '@phaneris/ui/ui/toast'
 
 import { cn } from "@/lib/utils"
-import { fullscreenOverlayOpenAtom } from "@/atoms/overlay"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -18,21 +14,11 @@ import {
 import { WorkspaceAvatar } from "@/components/ui/workspace-avatar"
 import { FadingText } from "@/components/ui/fading-text"
 import { WorkspaceCreationScreen } from "@/components/workspace"
-import { waitForTransportConnected } from '@/lib/transport-wait'
-import { useWorkspaceIcons } from "@/hooks/useWorkspaceIcon"
-import { useTransportConnectionState } from "@/hooks/useTransportConnectionState"
-import type { Workspace } from "../../../shared/types"
+import { useWorkspaceSwitcher, type WorkspaceSwitcherOptions } from "@/hooks/useWorkspaceSwitcher"
 
-interface WorkspaceSwitcherProps {
+interface WorkspaceSwitcherProps extends WorkspaceSwitcherOptions {
   variant?: 'sidebar' | 'topbar'
   isCollapsed?: boolean
-  workspaces: Workspace[]
-  activeWorkspaceId: string | null
-  onSelect: (workspaceId: string, openInNewWindow?: boolean) => void | Promise<void>
-  onWorkspaceCreated?: (workspace: Workspace) => void
-  onWorkspaceRemoved?: () => void
-  /** workspaceId -> has unread */
-  workspaceUnreadMap?: Record<string, boolean>
 }
 
 /**
@@ -42,154 +28,31 @@ interface WorkspaceSwitcherProps {
  * - sidebar: bottom-left selector trigger
  * - topbar: center top-bar selector trigger
  */
-export function WorkspaceSwitcher({
-  variant = 'sidebar',
-  isCollapsed = false,
-  workspaces,
-  activeWorkspaceId,
-  onSelect,
-  onWorkspaceCreated,
-  onWorkspaceRemoved,
-  workspaceUnreadMap,
-}: WorkspaceSwitcherProps) {
+export function WorkspaceSwitcher({ variant = 'sidebar', isCollapsed = false, ...options }: WorkspaceSwitcherProps) {
+  const { workspaces, activeWorkspaceId, workspaceUnreadMap } = options
   const { t } = useTranslation()
-  const [showCreationScreen, setShowCreationScreen] = useState(false)
-  const [reconnectTarget, setReconnectTarget] = useState<Workspace | null>(null)
-  const setFullscreenOverlayOpen = useSetAtom(fullscreenOverlayOpenAtom)
-  const selectedWorkspace = workspaces.find(w => w.id === activeWorkspaceId)
-  const workspaceIconMap = useWorkspaceIcons(workspaces)
-  const connectionState = useTransportConnectionState()
-  const isRemote = connectionState?.mode === 'remote'
-
-  // Health check results for non-active remote workspaces (checked on dropdown open)
-  const [remoteHealthMap, setRemoteHealthMap] = useState<Map<string, 'ok' | 'error' | 'checking'>>(new Map())
-  const healthCheckAbort = useRef<AbortController | null>(null)
-
-  /** Check connectivity for all non-active remote workspaces when dropdown opens. */
-  const checkRemoteHealth = useCallback(() => {
-    // Cancel any in-flight checks
-    healthCheckAbort.current?.abort()
-    const abort = new AbortController()
-    healthCheckAbort.current = abort
-
-    const remoteWorkspaces = workspaces.filter(w => w.remoteServer && w.id !== activeWorkspaceId)
-    if (remoteWorkspaces.length === 0) return
-
-    // Mark all as checking
-    setRemoteHealthMap(prev => {
-      const next = new Map(prev)
-      for (const ws of remoteWorkspaces) next.set(ws.id, 'checking')
-      return next
-    })
-
-    // Fire parallel checks
-    for (const ws of remoteWorkspaces) {
-      window.electronAPI.testRemoteConnection(
-          ws.remoteServer!.url,
-          undefined,
-          ws.remoteServer!.allowInsecureTls,
-          ws.id,
-        )
-        .then(result => {
-          if (abort.signal.aborted) return
-          setRemoteHealthMap(prev => new Map(prev).set(ws.id, result.ok ? 'ok' : 'error'))
-        })
-        .catch(() => {
-          if (abort.signal.aborted) return
-          setRemoteHealthMap(prev => new Map(prev).set(ws.id, 'error'))
-        })
-    }
-  }, [workspaces, activeWorkspaceId])
-
-  /** Tooltip for disconnected remote workspaces — shows error kind. */
-  const getDisconnectTooltip = (workspaceId: string): string => {
-    if (workspaceId === activeWorkspaceId && connectionState?.lastError) {
-      const { kind } = connectionState.lastError
-      if (kind === 'auth') return t('toast.authenticationFailed')
-      if (kind === 'timeout') return t('toast.serverUnreachable')
-      if (kind === 'network') return t('toast.serverUnreachable')
-    }
-    return t('toast.disconnected')
-  }
-
-  /** True when we know a remote workspace is unreachable. */
-  const isRemoteDisconnected = (workspaceId: string) => {
-    // Active workspace: use live transport state
-    if (workspaceId === activeWorkspaceId) {
-      if (!isRemote || !connectionState) return false
-      const { status } = connectionState
-      return status !== 'connected' && status !== 'connecting' && status !== 'idle'
-    }
-    // Non-active: use health check result
-    return remoteHealthMap.get(workspaceId) === 'error'
-  }
-
-  const hasUnreadInOtherWorkspaces = React.useMemo(() => {
-    if (!activeWorkspaceId || !workspaceUnreadMap) return false
-    return workspaces.some((workspace) => workspace.id !== activeWorkspaceId && workspaceUnreadMap[workspace.id])
-  }, [workspaces, activeWorkspaceId, workspaceUnreadMap])
-
-  const handleNewWorkspace = () => {
-    setShowCreationScreen(true)
-    setFullscreenOverlayOpen(true)
-  }
-
-  const handleWorkspaceCreated = (workspace: Workspace) => {
-    setShowCreationScreen(false)
-    setFullscreenOverlayOpen(false)
-    toast.success(t('toast.createdWorkspace', { name: workspace.name }))
-    onWorkspaceCreated?.(workspace)
-    onSelect(workspace.id)
-  }
-
-  const handleRemoveWorkspace = useCallback(async (workspace: Workspace) => {
-    if (workspace.id === activeWorkspaceId) {
-      toast.error(t('toast.cannotRemoveActiveWorkspace'))
-      return
-    }
-    const removed = await window.electronAPI.removeWorkspace(workspace.id)
-    if (removed) {
-      toast.success(t('toast.removedWorkspace', { name: workspace.name }))
-      onWorkspaceRemoved?.()
-    }
-  }, [activeWorkspaceId, onWorkspaceRemoved, t])
-
-  const handleCloseCreationScreen = useCallback(() => {
-    setShowCreationScreen(false)
-    setReconnectTarget(null)
-    setFullscreenOverlayOpen(false)
-  }, [setFullscreenOverlayOpen])
-
-  const handleReconnectWorkspace = useCallback(async (workspaceId: string, remoteServer: { url: string; token?: string; remoteWorkspaceId: string; allowInsecureTls?: boolean }) => {
-    await window.electronAPI.updateWorkspaceRemoteServer(workspaceId, remoteServer)
-
-    if (workspaceId === activeWorkspaceId) {
-      await window.electronAPI.reconnectTransport()
-      await waitForTransportConnected(window.electronAPI)
-    } else {
-      await Promise.resolve(onSelect(workspaceId))
-      await waitForTransportConnected(window.electronAPI)
-    }
-
-    handleCloseCreationScreen()
-    toast.success(t('toast.workspaceReconnected'))
-  }, [activeWorkspaceId, handleCloseCreationScreen, onSelect, t])
+  const [open, setOpen] = useState(false)
+  const {
+    creation, showCreation, closeCreation, selectedWorkspace, isRemoteDisconnected, getDisconnectTooltip,
+    workspaceIconMap, hasUnreadInOtherWorkspaces, handleWorkspaceCreated, handleRemoveWorkspace,
+    handleReconnectWorkspace, selectWorkspace,
+  } = useWorkspaceSwitcher(options, open)
 
   return (
     <>
       {/* Full-screen workspace creation overlay */}
       <AnimatePresence>
-        {showCreationScreen && (
+        {creation && (
           <WorkspaceCreationScreen
             onWorkspaceCreated={handleWorkspaceCreated}
-            onClose={handleCloseCreationScreen}
-            reconnectWorkspace={reconnectTarget ?? undefined}
+            onClose={closeCreation}
+            reconnectWorkspace={creation.reconnectTarget}
             onReconnectWorkspace={handleReconnectWorkspace}
           />
         )}
       </AnimatePresence>
 
-      <DropdownMenu onOpenChange={(open) => { if (open) checkRemoteHealth() }}>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
           {variant === 'topbar' ? (
             <button
@@ -276,17 +139,7 @@ export function WorkspaceSwitcher({
             return (
               <StyledDropdownMenuItem
                 key={workspace.id}
-                onClick={(e) => {
-                  if (disconnected && workspace.remoteServer) {
-                    setReconnectTarget(workspace)
-                    setShowCreationScreen(true)
-                    setFullscreenOverlayOpen(true)
-                    return
-                  }
-                  if (disconnected) return
-                  const openInNewWindow = e.metaKey || e.ctrlKey
-                  onSelect(workspace.id, openInNewWindow)
-                }}
+                onClick={(e) => selectWorkspace(workspace, e.metaKey || e.ctrlKey)}
                 className={cn(
                   "justify-between group",
                   activeWorkspaceId === workspace.id && "bg-foreground/10",
@@ -330,7 +183,7 @@ export function WorkspaceSwitcher({
                       className="craft-row-actions opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-foreground/10 transition-opacity"
                       onClick={(e) => {
                         e.stopPropagation()
-                        onSelect(workspace.id, true)
+                        selectWorkspace(workspace, true)
                       }}
                       title={t("sidebarMenu.openInNewWindow")}
                     >
@@ -348,7 +201,7 @@ export function WorkspaceSwitcher({
           {/* Separator and New Workspace option */}
           <StyledDropdownMenuSeparator />
           <StyledDropdownMenuItem
-            onClick={handleNewWorkspace}
+            onClick={() => showCreation()}
             className="font-sans"
           >
             <FolderPlus className="h-4 w-4" />
@@ -359,9 +212,3 @@ export function WorkspaceSwitcher({
     </>
   )
 }
-
-
-
-
-
-

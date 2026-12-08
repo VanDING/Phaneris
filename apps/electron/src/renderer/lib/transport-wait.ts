@@ -16,37 +16,40 @@ export async function waitForTransportConnected(
   options?: { timeoutMs?: number },
 ): Promise<TransportConnectionState> {
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  const current = await api.getTransportConnectionState()
-  if (current.status === 'connected') {
-    return current
-  }
-
   return await new Promise<TransportConnectionState>((resolve, reject) => {
     let settled = false
-    let unsubscribe: (() => void) | null = null
-    let timeout: ReturnType<typeof setTimeout> | null = null
-
-    const finish = (fn: (value: any) => void, value: any) => {
-      if (settled) return
-      settled = true
-      if (unsubscribe) unsubscribe()
-      if (timeout) clearTimeout(timeout)
-      fn(value)
-    }
-
-    timeout = setTimeout(() => {
-      finish(reject, new Error(`Timed out waiting for workspace connection after ${timeoutMs}ms`))
+    let unsubscribe: (() => void) | undefined
+    let latestEventTime = -Infinity
+    const timeout = setTimeout(() => {
+      if (finish()) reject(new Error(`Timed out waiting for workspace connection after ${timeoutMs}ms`))
     }, timeoutMs)
 
-    unsubscribe = api.onTransportConnectionStateChanged((state) => {
-      if (state.status === 'connected') {
-        finish(resolve, state)
-        return
-      }
+    function finish(): boolean {
+      if (settled) return false
+      settled = true
+      clearTimeout(timeout)
+      unsubscribe?.()
+      return true
+    }
 
-      if (state.status === 'failed') {
-        finish(reject, new Error(formatTransportFailure(state)))
-      }
+    function inspect(state: TransportConnectionState) {
+      if (state.status === 'connected' && finish()) resolve(state)
+      if (state.status === 'failed' && finish()) reject(new Error(formatTransportFailure(state)))
+    }
+
+    const stop = api.onTransportConnectionStateChanged(state => {
+      latestEventTime = state.updatedAt
+      inspect(state)
+    })
+    if (settled) {
+      stop()
+      return
+    }
+    unsubscribe = stop
+    void api.getTransportConnectionState().then(state => {
+      if (state.updatedAt >= latestEventTime) inspect(state)
+    }, error => {
+      if (finish()) reject(error)
     })
   })
 }

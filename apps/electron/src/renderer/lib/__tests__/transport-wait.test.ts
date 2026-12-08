@@ -16,11 +16,13 @@ function createState(overrides?: Partial<TransportConnectionState>): TransportCo
 function createApi(initialState: TransportConnectionState): {
   api: Pick<ElectronAPI, 'getTransportConnectionState' | 'onTransportConnectionStateChanged'>
   emit: (state: TransportConnectionState) => void
+  listeners: Set<(state: TransportConnectionState) => void>
 } {
   let state = initialState
   const listeners = new Set<(state: TransportConnectionState) => void>()
 
   return {
+    listeners,
     api: {
       getTransportConnectionState: async () => state,
       onTransportConnectionStateChanged: (callback) => {
@@ -39,9 +41,10 @@ function createApi(initialState: TransportConnectionState): {
 describe('waitForTransportConnected', () => {
   it('returns immediately when transport is already connected', async () => {
     const connected = createState({ status: 'connected' })
-    const { api } = createApi(connected)
+    const { api, listeners } = createApi(connected)
 
     await expect(waitForTransportConnected(api)).resolves.toEqual(connected)
+    expect(listeners.size).toBe(0)
   })
 
   it('resolves when the transport later becomes connected', async () => {
