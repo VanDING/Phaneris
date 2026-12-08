@@ -492,3 +492,16 @@ Content here.
     expect(result!.valid).toBe(false);
   });
 });
+
+it('preserves an existing hyphenated skill slug and validates required sources as a list', () => {
+  const content = '---\nname: Fixture\ndescription: Sample\nrequiredSources: invalid\n---\nBody'
+  expect(validateSkillContent(content, 'sample-').errors.some(issue => issue.path === 'requiredSources')).toBe(true)
+  expect(validateSkillContent(content.replace('invalid', '[sample]'), 'sample-').valid).toBe(true)
+})
+
+it('accepts existing HTTP sources that declare credential headers without a separate auth mode', () => {
+  const source = { id: 'id', slug: 'sample-', name: 'Fixture', enabled: true, provider: 'fixture', type: 'mcp',
+    mcp: { transport: 'http', url: 'https://example.invalid', headerNames: ['X-Fixture'] } }
+  expect(validateSourceConfigContent(JSON.stringify(source)).valid).toBe(true)
+  expect(validateSourceConfigContent(JSON.stringify({ slug: 'sample-', name: 'Fixture', type: 'local' })).valid).toBe(false)
+})

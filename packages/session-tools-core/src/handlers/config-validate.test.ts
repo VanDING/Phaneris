@@ -1,57 +1,18 @@
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
-import { mkdtempSync, writeFileSync, rmSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { expect, it, mock } from 'bun:test';
+import type { SessionToolContext } from '../context.ts';
 import { handleConfigValidate } from './config-validate.ts';
 
-function createCtx(workspacePath: string) {
-  return {
-    sessionId: 'test-session',
-    workspacePath,
-    get sourcesPath() { return join(workspacePath, 'sources'); },
-    get skillsPath() { return join(workspacePath, 'skills'); },
-    plansFolderPath: join(workspacePath, 'plans'),
-    callbacks: {
-      onPlanSubmitted: () => {},
-      onAuthRequest: () => {},
-    },
-    fs: {
-      exists: (path: string) => existsSync(path),
-      readFile: (path: string) => readFileSync(path, 'utf-8'),
-      readFileBuffer: (path: string) => readFileSync(path),
-      writeFile: (path: string, content: string) => writeFileSync(path, content),
-      isDirectory: (path: string) => existsSync(path) && statSync(path).isDirectory(),
-      readdir: (path: string) => readdirSync(path),
-      stat: (path: string) => {
-        const s = statSync(path);
-        return { size: s.size, isDirectory: () => s.isDirectory() };
-      },
-    },
-    validators: undefined,
-    loadSourceConfig: () => null,
-  } as const;
-}
+it('uses the host configuration validator and forwards its diagnostics', async () => {
+  const validateAutomations = mock(() => ({
+    valid: false, errors: [{ path: 'cron', message: 'Invalid cron' }], warnings: [],
+  }));
+  const ctx = { workspacePath: 'fixture', validators: { validateAutomations } } as unknown as SessionToolContext;
+  const result = await handleConfigValidate(ctx, { target: 'automations' });
+  expect(validateAutomations).toHaveBeenCalledWith('fixture');
+  expect(result.content[0]?.text).toContain('Invalid cron');
+});
 
-describe('config-validate automations target', () => {
-  let tempDir: string;
-
-  beforeEach(() => {
-    tempDir = mkdtempSync(join(tmpdir(), 'config-validate-automations-test-'));
-  });
-
-  afterEach(() => {
-    rmSync(tempDir, { recursive: true, force: true });
-  });
-
-  it('validates automations.json when present', async () => {
-    writeFileSync(join(tempDir, 'automations.json'), JSON.stringify({ version: 2, automations: {} }));
-
-    const result = await handleConfigValidate(createCtx(tempDir), { target: 'automations' });
-    expect(result.content[0]?.text).toContain('Validation passed');
-  });
-
-  it('returns no-config message when automations.json does not exist', async () => {
-    const result = await handleConfigValidate(createCtx(tempDir), { target: 'automations' });
-    expect(result.content[0]?.text).toContain('No automations.json');
-  });
+it('reports an unavailable validator when its host has not installed it', async () => {
+  const result = await handleConfigValidate({} as SessionToolContext, { target: 'sources' });
+  expect(result.isError).toBe(true);
 });

@@ -35,7 +35,8 @@ import {
   validateStatuses,
   validatePreferences,
   validateAll,
-  validateSkill,
+  validateSkillContent,
+  validateSourceConfigContent,
   validateWorkspacePermissions,
   validateSourcePermissions,
   validateAllPermissions,
@@ -143,7 +144,8 @@ export function createSessionContext(options: SessionContextOptions): SessionToo
     validateAutomations: (wsPath: string) => validateAutomations(wsPath),
     validateToolIcons: () => validateToolIcons(),
     validateAll: (wsPath: string) => validateAll(wsPath),
-    validateSkill: (wsPath: string, slug: string) => validateSkill(wsPath, slug),
+    validateSkillContent,
+    validateSourceConfigContent,
     validatePlugins: (wsPath: string) => validatePlugins(wsPath),
   };
 
@@ -252,7 +254,6 @@ export function createSessionContext(options: SessionContextOptions): SessionToo
     dataPath: getSessionDataPath(workspacePath, sessionId),
     // Application config root, resolved centrally (config/paths.ts) — injected
     // here because session-tools-core cannot import @phaneris/shared.
-    appConfigDir: CONFIG_DIR,
     callbacks,
     fs,
     validators,

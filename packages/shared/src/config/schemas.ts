@@ -1,5 +1,6 @@
 /** Pure configuration schemas, safe to import in a browser. */
 import { z } from 'zod';
+import { RESOURCE_SLUG_PATTERN } from '@phaneris/session-tools-core/resource-slug';
 import { EntityColorSchema } from '../colors/validate.ts';
 import { THINKING_LEVEL_IDS } from '../agent/thinking-levels.ts';
 import { SUPPORTED_LANGUAGE_CODES, type LanguageCode } from '../i18n/languages.ts';
@@ -121,7 +122,7 @@ export const UserPreferencesSchema = z.object({
 export const SourceTypeSchema = z.enum(['mcp', 'api', 'local']);
 
 // MCP source supports two transport types:
-// - HTTP/SSE: requires url and authType
+// - HTTP/SSE: requires a URL and an auth mode or explicit headers
 // - Stdio: requires command (and optional args, env)
 export const McpSourceConfigSchema = z.object({
   protocol: z.enum(['auto', '2026-07-28']).optional(),
@@ -146,13 +147,11 @@ export const McpSourceConfigSchema = z.object({
     if (data.transport === 'stdio') {
       // Stdio transport requires command
       return !!data.command;
-    } else {
-      // HTTP/SSE transport (default) requires url and authType
-      return !!data.url && !!data.authType;
     }
+    return !!data.url && (!!data.authType || !!data.headerNames?.length || Object.keys(data.headers ?? {}).length > 0);
   },
   {
-    message: 'MCP config requires either (url + authType) for HTTP/SSE or (command) for stdio transport',
+    message: 'MCP config requires a URL and auth mode or headers for HTTP/SSE, or a command for stdio',
   }
 );
 
@@ -208,7 +207,7 @@ export const FolderSourceConfigSchema = z.object({
   knowledge: SourceKnowledgeSchema.optional(),
   id: z.string().min(1),
   name: z.string().min(1),
-  slug: z.string().regex(/^[a-z0-9-]+$/, 'Slug must be lowercase alphanumeric with hyphens'),
+  slug: z.string().regex(RESOURCE_SLUG_PATTERN, 'Slug must be lowercase alphanumeric with hyphens'),
   enabled: z.boolean(),
   provider: z.string().min(1),
   type: SourceTypeSchema,
@@ -246,6 +245,9 @@ export const SkillMetadataSchema = z.object({
   description: z.string().min(1, "Add a 'description' field explaining what this skill does and when to use it (1-2 sentences)"),
   globs: z.array(z.string()).optional(),
   alwaysAllow: z.array(z.string()).optional(),
+  icon: z.string().optional(),
+  requiredSources: z.array(z.string()).optional(),
+  requiredCapabilities: z.array(z.string()).optional(),
 });
 
 /**

@@ -137,12 +137,12 @@ export interface CredentialManagerInterface {
 
 /**
  * Config validation interface.
- * Claude uses full Zod validators from packages/shared.
- * Codex uses simplified validators from session-tools-core.
+ * The host provides the same validators used by config writes and workspace reloads.
  */
 export interface ValidatorInterface {
   validateConfig(): import('./types.js').ValidationResult;
   validateSource(workspaceRootPath: string, sourceSlug: string): import('./types.js').ValidationResult;
+  validateSourceConfigContent(content: string): import('./types.js').ValidationResult;
   validateAllSources(workspaceRootPath: string): import('./types.js').ValidationResult;
   validateStatuses(workspaceRootPath: string): import('./types.js').ValidationResult;
   validatePreferences(): import('./types.js').ValidationResult;
@@ -150,7 +150,7 @@ export interface ValidatorInterface {
   validateAutomations(workspaceRootPath: string): import('./types.js').ValidationResult;
   validateToolIcons(): import('./types.js').ValidationResult;
   validateAll(workspaceRootPath: string): import('./types.js').ValidationResult;
-  validateSkill(workspaceRootPath: string, skillSlug: string): import('./types.js').ValidationResult;
+  validateSkillContent(content: string, skillSlug: string): import('./types.js').ValidationResult;
   /** Validate every installed plugin bundle in the workspace. */
   validatePlugins(workspaceRootPath: string): import('./types.js').ValidationResult;
 }
@@ -217,13 +217,6 @@ export interface SessionToolContext {
   /** Working directory (project root) for the session, if set */
   workingDirectory?: string;
 
-  /**
-   * Absolute application config/state root — where app-level files such as
-   * `config.json`, `preferences.json` and `tool-icons/` live. Optional because
-   * it is injected by the host: this package stays dependency-free of
-   * `@phaneris/shared`, which owns the single path resolver.
-   */
-  appConfigDir?: string;
 
   // ============================================================
   // Callbacks (transport-agnostic)

@@ -17,14 +17,17 @@ export interface AssistantTurnResult {
 }
 
 export function describeAssistantTurn(messages: readonly Message[], reason: AssistantTurnResult['reason']): AssistantTurnResult {
-  const final = reason === 'complete' ? messages.findLast(isFinalAssistantMessage) : undefined
-  const progress = messages.findLast(message => message.role === 'assistant' && !message.hidden
-    && !message.parentToolUseId && message.isIntermediate && message.content.trim())
-  const plan = messages.findLast(message => message.role === 'plan' && !message.hidden)
-  return {
-    reason,
-    ...(final ? { final: { messageId: final.id, text: final.content } } : {}),
-    ...(progress ? { recentProgressMessageId: progress.id } : {}),
-    ...(plan ? { planMessageId: plan.id } : {}),
+  const turn: AssistantTurnResult = { reason }
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]!
+    if (!turn.final && reason === 'complete' && isFinalAssistantMessage(message)) {
+      turn.final = { messageId: message.id, text: message.content }
+    } else if (!turn.recentProgressMessageId && message.role === 'assistant' && !message.hidden
+      && !message.parentToolUseId && message.isIntermediate && message.content.trim()) {
+      turn.recentProgressMessageId = message.id
+    } else if (!turn.planMessageId && message.role === 'plan' && !message.hidden) {
+      turn.planMessageId = message.id
+    }
   }
+  return turn
 }

@@ -17,7 +17,6 @@ import { errorResponse } from '../response.ts';
 import { resolveSessionWorkingDirectory } from '../source-helpers.ts';
 import {
   validateSlug,
-  validateSkillContent,
   formatValidationResult,
 } from '../validation.ts';
 
@@ -71,6 +70,8 @@ export async function handleSkillValidate(
   args: SkillValidateArgs
 ): Promise<ToolResult> {
   const { skillSlug } = args;
+  const validators = ctx.validators;
+  if (!validators) return errorResponse('Skill validation is unavailable on this host.');
 
   // Validate slug format first
   const slugResult = validateSlug(skillSlug);
@@ -113,7 +114,7 @@ export async function handleSkillValidate(
     );
   }
 
-  const result = validateSkillContent(content, skillSlug);
+  const result = validators.validateSkillContent(content, skillSlug);
   const tierInfo = `Validated from ${resolved.tier} tier: ${resolved.path}`;
   const formatted = formatValidationResult(result);
 

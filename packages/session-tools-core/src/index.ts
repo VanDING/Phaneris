@@ -118,28 +118,11 @@ export {
   // Result helpers
   validResult,
   invalidResult,
-  mergeResults,
 
   // Formatting
   formatValidationResult,
 
-  // JSON utilities
-  readJsonFile,
-  validateJsonFileHasFields,
-  zodErrorToIssues,
-
-  // Slug validation
-  SLUG_REGEX,
   validateSlug,
-
-  // Skill validation
-  SkillMetadataSchema,
-  validateSkillContent,
-
-  // Source validation
-  SOURCE_CONFIG_REQUIRED_FIELDS,
-  SOURCE_TYPES,
-  validateSourceConfigBasic,
 } from './validation.ts';
 
 // Context interface

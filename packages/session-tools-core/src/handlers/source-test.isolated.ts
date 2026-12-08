@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { mock, describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import {
   mkdtempSync,
   mkdirSync,
@@ -24,6 +24,7 @@ interface CtxOverrides {
   validateStdioMcpConnection?: SessionToolContext['validateStdioMcpConnection'];
   validateMcpConnection?: SessionToolContext['validateMcpConnection'];
   credentialManager?: SessionToolContext['credentialManager'];
+  validateSourceConfigContent?: NonNullable<SessionToolContext['validators']>['validateSourceConfigContent'];
 }
 
 function createCtx(workspacePath: string, overrides: CtxOverrides = {}): SessionToolContext {
@@ -54,6 +55,7 @@ function createCtx(workspacePath: string, overrides: CtxOverrides = {}): Session
         return { size: s.size, isDirectory: () => s.isDirectory() };
       },
     },
+    validators: { validateSourceConfigContent: overrides.validateSourceConfigContent ?? (() => ({ valid: true, errors: [], warnings: [] })) },
     loadSourceConfig: (slug: string) => {
       const configPath = join(workspacePath, 'sources', slug, 'config.json');
       if (!existsSync(configPath)) return null;
@@ -846,3 +848,20 @@ describe('source_test forwards the plugin root to the stdio validator', () => {
     expect(captured.seen!.pluginRoot).toBeUndefined();
   });
 });
+
+
+it('skips the connection probe when the host rejects source content', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'source-test-host-validation-'));
+  try {
+    writeSource(root, 'sample-');
+    const validate = mock(() => ({ valid: false, errors: [{ path: 'id', message: 'Missing id' }], warnings: [] }));
+    const probe = mock(stubMcpOk());
+    const ctx = createCtx(root, { validateSourceConfigContent: validate, validateStdioMcpConnection: probe });
+    const result = await handleSourceTest(ctx, { sourceSlug: 'sample-' });
+    expect(result.isError).toBe(true);
+    expect(validate).toHaveBeenCalledTimes(1);
+    expect(probe).not.toHaveBeenCalled();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+})

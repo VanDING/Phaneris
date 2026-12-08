@@ -1,7 +1,8 @@
+import { RESOURCE_SLUG_PATTERN, suggestResourceSlug } from '@phaneris/session-tools-core/resource-slug';
 import { validatePermissionsContent } from '../agent/permissions-validation.ts';
 export { validatePermissionsContent } from '../agent/permissions-validation.ts';
 export { isValidPermissionsFile } from './permissions-file-validation.ts';
-import { zodErrorToIssues, validateSourceConfig, validateSourceConfigContent } from './source-validation.ts';
+import { zodErrorToIssues, validateSourceConfigContent } from './source-validation.ts';
 export { validateSourceConfig, validateSourceConfigContent } from './source-validation.ts';
 import { type ValidationIssue, type ValidationResult, StoredConfigSchema, UserPreferencesSchema, FolderSourceConfigSchema, SkillMetadataSchema, WorkspaceStatusConfigSchema, WorkspaceLabelConfigSchema, ThemeOverrideSchema, PresetThemeSchema, ToolIconsConfigSchema } from './schemas.ts';
 export { type ValidationIssue, type ValidationResult, StoredConfigSchema, UserPreferencesSchema, FolderSourceConfigSchema, SkillMetadataSchema, ThemeOverrideSchema, PresetThemeSchema } from './schemas.ts';
@@ -293,24 +294,12 @@ export function validateSource(workspaceId: string, slug: string): ValidationRes
     };
   }
 
-  let content: unknown;
+  let result: ValidationResult;
   try {
-    const raw = readFileSync(configPath, 'utf-8');
-    content = safeJsonParse(raw);
-  } catch (e) {
-    return {
-      valid: false,
-      errors: [{
-        file,
-        path: '',
-        message: `Invalid JSON: ${e instanceof Error ? e.message : 'Unknown error'}`,
-        severity: 'error',
-      }],
-      warnings: [],
-    };
+    result = validateSourceConfigContent(readFileSync(configPath, 'utf-8'));
+  } catch (error) {
+    return { valid: false, errors: [{ file, path: '', message: 'Cannot read config: ' + String(error), severity: 'error' }], warnings: [] };
   }
-
-  const result = validateSourceConfig(content);
 
   // Add warnings for missing guide.md
   const guidePath = join(sourcesDir, slug, 'guide.md');
@@ -503,18 +492,14 @@ export function validateSkillContent(markdownContent: string, slug: string): Val
   const errors: ValidationIssue[] = [];
 
   // 1. Validate slug format
-  if (!/^[a-z0-9-]+$/.test(slug)) {
-    const suggestedSlug = slug
-      .toLowerCase()
-      .replace(/[^a-z0-9-]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .replace(/-+/g, '-');
+  if (!RESOURCE_SLUG_PATTERN.test(slug)) {
+    const suggestedSlug = suggestResourceSlug(slug);
     errors.push({
       file: `skills/${slug}`,
       path: 'slug',
       message: 'Slug must be lowercase alphanumeric with hyphens',
       severity: 'error',
-      suggestion: `Rename folder to '${suggestedSlug || 'valid-slug-name'}'`,
+      suggestion: `Rename folder to '${suggestedSlug}'`,
     });
   }
 

@@ -8,6 +8,7 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./resource-slug": "./src/resource-slug.ts",
     "./api-auth": "./src/api-auth.ts",
     "./delegation-contracts": "./src/delegation-contracts.ts",
     "./method-contracts": "./src/method-contracts.ts",
@@ -29,8 +30,7 @@
   },
   "dependencies": {
     "beautiful-mermaid": "^1.1.3",
-    "zod": "^4.6.7",
-    "gray-matter": "^4.0.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "typescript": "7.0.2"

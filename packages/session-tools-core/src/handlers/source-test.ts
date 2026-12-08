@@ -11,8 +11,6 @@ import type { SessionToolContext } from '../context.ts';
 import type { ToolResult, SourceConfig, ConnectionStatus } from '../types.ts';
 import { errorResponse } from '../response.ts';
 import {
-  validateJsonFileHasFields,
-  validateSourceConfigBasic,
   validateSlug,
   formatValidationResult,
 } from '../validation.ts';
@@ -88,35 +86,19 @@ export async function handleSourceTest(
     return errorResponse(`Source '${sourceSlug}' not found in workspace.`);
   }
 
-  // 2. Schema validation
-  lines.push('## Schema Validation');
+  const validators = ctx.validators;
+  if (!validators) return errorResponse('Source validation is unavailable on this host.');
   const configPath = getSourceConfigPath(ctx.workspacePath, sourceSlug);
-  const schemaResult = validateJsonFileHasFields(configPath, ['slug', 'name', 'type']);
-
-  if (schemaResult.valid) {
-    lines.push('✓ Config schema valid');
-  } else {
-    hasErrors = true;
-    lines.push('✗ Config schema invalid:');
-    for (const error of schemaResult.errors) {
-      lines.push(`  - ${error.message}`);
-    }
+  try {
+    const validation = validators.validateSourceConfigContent(ctx.fs.readFile(configPath));
+    if (!validation.valid) return errorResponse(formatValidationResult(validation));
+  } catch (error) {
+    return errorResponse('Cannot read source configuration: ' + String(error));
   }
+  lines.push('## Schema Validation', '✓ Config schema valid');
 
-  // 3. Load config for further checks
   const source = ctx.loadSourceConfig(sourceSlug);
-  if (!source) {
-    return errorResponse(`Failed to load source config for '${sourceSlug}'.`);
-  }
-
-  // Validate loaded config with basic validator
-  const configValidation = validateSourceConfigBasic(source);
-  if (!configValidation.valid) {
-    hasErrors = true;
-    for (const error of configValidation.errors) {
-      lines.push(`  - ${error.path}: ${error.message}`);
-    }
-  }
+  if (!source) return errorResponse('Failed to load source config for ' + sourceSlug);
 
   // 4. Icon handling
   lines.push('\n## Icon Status');
