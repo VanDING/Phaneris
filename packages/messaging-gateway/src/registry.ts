@@ -14,8 +14,7 @@
 
 import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { RPC_CHANNELS } from '@phaneris/shared/protocol'
-import type { PushTarget } from '@phaneris/shared/protocol'
+import { CodedError, RPC_CHANNELS, type PushTarget } from '@phaneris/shared/protocol'
 import type { CredentialManager } from '@phaneris/shared/credentials'
 import type {
   ISessionManager,
@@ -427,7 +426,7 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
     }
     const state = this.workspaces.get(workspaceId) ?? this.bootstrapWorkspace(workspaceId)
     if (!state.gateway.hasConnectedAdapter(platform)) {
-      throw new Error(`${capitalize(platform)} is not connected`)
+      throw new CodedError('MESSAGING_NOT_CONNECTED', `${capitalize(platform)} is not connected`)
     }
     const gen = this.pairing.generate(workspaceId, sessionId, platform)
     this.log.info('pairing code generated', {
@@ -462,7 +461,7 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
     }
     const state = this.workspaces.get(workspaceId) ?? this.bootstrapWorkspace(workspaceId)
     if (!state.gateway.hasConnectedAdapter(platform)) {
-      throw new Error(`${capitalize(platform)} is not connected`)
+      throw new CodedError('MESSAGING_NOT_CONNECTED', `${capitalize(platform)} is not connected`)
     }
     const gen = this.pairing.generateForSupergroup(workspaceId, platform)
     this.log.info('supergroup pairing code generated', {

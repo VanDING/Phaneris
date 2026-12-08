@@ -8,6 +8,7 @@ import * as React from 'react'
 import { Copy, ExternalLink } from '@phaneris/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@phaneris/ui/ui/toast'
+import type { MessagingPlatform } from '@/atoms/messaging'
 import {
   Dialog,
   DialogContent,
@@ -19,7 +20,7 @@ import {
 interface PairingCodeDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  platform: 'telegram' | 'whatsapp' | 'lark' | 'wechat' | 'wecom'
+  platform: MessagingPlatform
   code: string | null
   expiresAt: number | null
   /** Bot username (without @) — enables the "Open bot" deep link. */

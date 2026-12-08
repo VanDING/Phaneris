@@ -10,6 +10,7 @@
  * called by incoming chat messages which are their own side-channel).
  */
 
+import { CodedError } from '@phaneris/shared/protocol'
 import { randomInt } from 'node:crypto'
 import type { PlatformType } from './types'
 
@@ -177,9 +178,7 @@ export class PairingCodeManager {
       return
     }
     if (bucket.count >= this.ratePerMinute) {
-      const err = new Error('Pairing code rate limit exceeded')
-      ;(err as Error & { code?: string }).code = 'RATE_LIMIT'
-      throw err
+      throw new CodedError('RATE_LIMIT', 'Pairing code rate limit exceeded')
     }
     bucket.count += 1
   }

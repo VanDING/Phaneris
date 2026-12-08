@@ -8,7 +8,7 @@
  *  - If the target platform isn't connected yet, route the user to the right
  *    setup entry point (WhatsApp opens the connect dialog; Telegram defaults
  *    to navigating to messaging settings + toasting — callers can override
- *    that via `onTelegramNotConfigured`).
+ *    that via `onSetupRequired`).
  *  - If the platform is connected, dispatch `messagingDialogAtom` with a
  *    pairing-code dialog and kick off `generateMessagingPairingCode`.
  *
@@ -19,32 +19,19 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSetAtom } from 'jotai'
+import { useSetAtom, useStore } from 'jotai'
 import { MessageSquare } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
-import type { TFunction } from 'i18next'
 import { navigate, routes } from '@/lib/navigate'
 import { useMenuComponents } from '@/components/ui/menu-context'
-import { messagingDialogAtom } from '@/atoms/messaging'
+import { messagingDialogAtom, messagingPlatformNames, requestMessagingPairingAtom, type MessagingPlatform } from '@/atoms/messaging'
 import { MenuIcon } from '@/components/ui/MenuIcon'
-
-export type MessagingPlatform = 'telegram' | 'whatsapp' | 'lark' | 'wechat' | 'wecom'
 
 export interface UseMessagingConnectOptions {
   /** Session to bind the pairing code to. */
   sessionId: string
-  /**
-   * Called when the user clicks Telegram or Lark but the platform isn't
-   * connected yet. Default: navigate to messaging settings + toast.
-   * Playground overrides this to toast only (it has no router).
-   */
-  onTelegramNotConfigured?: () => void
-  /**
-   * Override the error classifier used when pairing-code generation fails.
-   * Default: {@link classifyMessagingError} — matches "not connected" and
-   * "rate limit" messages into i18n keys.
-   */
-  classifyError?: (err: unknown, t: TFunction) => string
+  /** Manually handle setup for channels that require the Settings page. */
+  onSetupRequired?: (platform: MessagingPlatform) => void
 }
 
 /**
@@ -53,18 +40,21 @@ export interface UseMessagingConnectOptions {
  */
 export function useMessagingConnect({
   sessionId,
-  onTelegramNotConfigured,
-  classifyError = classifyMessagingError,
+  onSetupRequired,
 }: UseMessagingConnectOptions) {
   const { t } = useTranslation()
   const setMessagingDialog = useSetAtom(messagingDialogAtom)
+  const requestPairing = useSetAtom(requestMessagingPairingAtom)
+  const store = useStore()
 
   return React.useCallback(async (platform: MessagingPlatform) => {
+    const currentDialog = store.get(messagingDialogAtom)
     // First-run check — avoid hitting the server if the platform is not
     // connected. Failure to read config is treated as "unknown" and falls
     // through to attempting pairing so the server surfaces a real error.
     try {
       const cfg = await window.electronAPI.getMessagingConfig()
+      if (store.get(messagingDialogAtom) !== currentDialog) return
       const runtime = cfg?.runtime?.[platform]
       const isConnected = Boolean(runtime?.connected)
       if (!isConnected) {
@@ -72,13 +62,13 @@ export function useMessagingConnect({
           setMessagingDialog({ kind: 'wa_connect', continueToPairingSessionId: sessionId })
         } else if (platform === 'wechat') {
           setMessagingDialog({ kind: 'wechat_connect', continueToPairingSessionId: sessionId })
-        } else if (onTelegramNotConfigured) {
-          onTelegramNotConfigured()
+        } else if (onSetupRequired) {
+          onSetupRequired(platform)
         } else {
           // Telegram + Lark share the "open Settings" path — both use
           // a Settings dialog rather than an inline connect flow.
           navigate(routes.view.settings('messaging'))
-          toast.info(t('toast.telegramNotConfiguredOpenSettings'))
+          toast.info(t('toast.messagingNotConfigured', { platform: messagingPlatformNames[platform] }))
         }
         return
       }
@@ -86,34 +76,8 @@ export function useMessagingConnect({
       // Fall through to attempting pairing code generation.
     }
 
-    setMessagingDialog({
-      kind: 'pairing',
-      platform,
-      sessionId,
-      code: null,
-      expiresAt: null,
-    })
-    try {
-      const result = await window.electronAPI.generateMessagingPairingCode(sessionId, platform)
-      setMessagingDialog({
-        kind: 'pairing',
-        platform,
-        sessionId,
-        code: result.code,
-        expiresAt: result.expiresAt,
-        botUsername: result.botUsername,
-      })
-    } catch (err) {
-      setMessagingDialog({
-        kind: 'pairing',
-        platform,
-        sessionId,
-        code: null,
-        expiresAt: null,
-        error: classifyError(err, t),
-      })
-    }
-  }, [sessionId, onTelegramNotConfigured, classifyError, setMessagingDialog, t])
+    if (store.get(messagingDialogAtom) === currentDialog) await requestPairing(sessionId, platform)
+  }, [sessionId, onSetupRequired, setMessagingDialog, requestPairing, store, t])
 }
 
 export interface MessagingSessionMenuItemProps extends UseMessagingConnectOptions {}
@@ -148,20 +112,4 @@ export function MessagingSessionMenuItem(props: MessagingSessionMenuItemProps) {
       </SubContent>
     </Sub>
   )
-}
-
-/**
- * Translate raw errors from the pairing-code RPC into user-facing text.
- * Narrow on purpose — only classifies well-known failure modes; anything else
- * is surfaced verbatim so real errors aren't hidden.
- */
-export function classifyMessagingError(err: unknown, t: TFunction): string {
-  const msg = err instanceof Error ? err.message : String(err)
-  if (/platform not connected|no adapter|not configured/i.test(msg)) {
-    return t('toast.messagingNotConfigured')
-  }
-  if (/rate.?limit/i.test(msg)) {
-    return t('toast.messagingRateLimited')
-  }
-  return msg
 }

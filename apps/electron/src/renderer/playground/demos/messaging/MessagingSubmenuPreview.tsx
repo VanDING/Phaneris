@@ -14,6 +14,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@phaneris/ui/ui/toast'
+import { messagingPlatformNames } from '@/atoms/messaging'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -66,7 +67,7 @@ export function MessagingSubmenuPreview({
         <StyledDropdownMenuContent align="start">
           <MessagingSessionMenuItem
             sessionId={PLAYGROUND_SESSION_ID}
-            onTelegramNotConfigured={() => toast.info(t('toast.telegramNotConfiguredOpenSettings'))}
+            onSetupRequired={(platform) => toast.info(t('toast.messagingNotConfigured', { platform: messagingPlatformNames[platform] }))}
           />
         </StyledDropdownMenuContent>
       </DropdownMenu>

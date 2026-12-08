@@ -16,7 +16,7 @@ import larkIcon from '@/assets/messaging-icons/lark.svg'
 import weixinIcon from '@/assets/messaging-icons/weixin.svg'
 import wecomIcon from '@/assets/messaging-icons/wecom.png'
 
-type MessagingPlatform = 'telegram' | 'whatsapp' | 'lark' | 'wechat' | 'wecom'
+import type { MessagingPlatform } from '@/atoms/messaging'
 
 const platformIcons: Record<string, string> = {
   telegram: telegramIcon,

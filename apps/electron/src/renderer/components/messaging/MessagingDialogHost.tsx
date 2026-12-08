@@ -12,31 +12,29 @@
  */
 
 import * as React from 'react'
-import { useAtom } from 'jotai'
+import { useAtomValue, useSetAtom, useStore } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@phaneris/ui/ui/toast'
-import { messagingDialogAtom } from '@/atoms/messaging'
+import { messagingDialogAtom, messagingPlatformNames, requestMessagingPairingAtom } from '@/atoms/messaging'
 import { PairingCodeDialog } from './PairingCodeDialog'
 import { WhatsAppConnectDialog } from './WhatsAppConnectDialog'
 import { WeChatConnectDialog } from './WeChatConnectDialog'
 
 export function MessagingDialogHost() {
-  const [state, setState] = useAtom(messagingDialogAtom)
+  const state = useAtomValue(messagingDialogAtom)
+  const store = useStore()
+  const requestPairing = useSetAtom(requestMessagingPairingAtom)
   const { t } = useTranslation()
 
-  const close = () => setState({ kind: 'closed' })
-
-  // Subscribe to binding-changed pushes only while the user is waiting on
-  // a pairing code. The check needs the *latest* state values, so we capture
-  // them via a ref to keep the subscription effect stable.
-  const stateRef = React.useRef(state)
-  stateRef.current = state
+  const close = () => {
+    if (store.get(messagingDialogAtom) === state) store.set(messagingDialogAtom, { kind: 'closed' })
+  }
 
   const isWaitingForPair = state.kind === 'pairing' && state.code !== null
   React.useEffect(() => {
     if (!isWaitingForPair) return
     const off = window.electronAPI.onMessagingBindingChanged(async () => {
-      const current = stateRef.current
+      const current = store.get(messagingDialogAtom)
       if (current.kind !== 'pairing' || current.code === null) return
       try {
         const bindings = await window.electronAPI.getMessagingBindings()
@@ -46,100 +44,59 @@ export function MessagingDialogHost() {
             b.sessionId === current.sessionId &&
             b.platform === current.platform,
         )
-        if (bound) {
+        if (bound && store.get(messagingDialogAtom) === current) {
           toast.success(t('toast.messagingPaired'))
-          setState({ kind: 'closed' })
+          store.set(messagingDialogAtom, { kind: 'closed' })
         }
       } catch {
         // If we can't verify, leave the dialog open — user can still close it.
       }
     })
     return off
-  }, [isWaitingForPair, setState, t])
+  }, [isWaitingForPair, store, t])
 
-  const openPairing = async (sessionId: string, platform: 'telegram' | 'whatsapp' | 'lark' | 'wechat' | 'wecom') => {
-    setState({
-      kind: 'pairing',
-      platform,
-      sessionId,
-      code: null,
-      expiresAt: null,
-    })
-    try {
-      const result = await window.electronAPI.generateMessagingPairingCode(sessionId, platform)
-      setState({
-        kind: 'pairing',
-        platform,
-        sessionId,
-        code: result.code,
-        expiresAt: result.expiresAt,
-        botUsername: result.botUsername,
-      })
-    } catch (err) {
-      setState({
-        kind: 'pairing',
-        platform,
-        sessionId,
-        code: null,
-        expiresAt: null,
-        error: classifyMessagingError(err),
-      })
+  const handleConnected = () => {
+    if (store.get(messagingDialogAtom) !== state) return
+    if ((state.kind === 'wa_connect' || state.kind === 'wechat_connect') && state.continueToPairingSessionId) {
+      void requestPairing(state.continueToPairingSessionId, state.kind === 'wa_connect' ? 'whatsapp' : 'wechat')
+    } else {
+      close()
     }
   }
-
-  const handleWhatsAppConnected = () => {
-    if (state.kind === 'wa_connect' && state.continueToPairingSessionId) {
-      void openPairing(state.continueToPairingSessionId, 'whatsapp')
-      return
-    }
-    close()
-  }
-
-  const handleWeChatConnected = () => {
-    if (state.kind === 'wechat_connect' && state.continueToPairingSessionId) {
-      void openPairing(state.continueToPairingSessionId, 'wechat')
-      return
-    }
-    close()
-  }
+  const onClosePairing = (open: boolean) => { if (!open && state.kind === 'pairing') close() }
+  const error = state.kind === 'pairing' ? state.error : undefined
+  const errorText = error?.kind === 'unknown' ? error.message
+    : error?.kind === 'rate_limited' ? t('toast.messagingRateLimited')
+    : error?.kind === 'not_connected' && state.kind === 'pairing'
+      ? t('toast.messagingNotConfigured', { platform: messagingPlatformNames[state.platform] })
+      : undefined
 
   return (
     <>
       <PairingCodeDialog
         open={state.kind === 'pairing'}
-        onOpenChange={(o) => { if (!o) close() }}
+        onOpenChange={onClosePairing}
         platform={state.kind === 'pairing' ? state.platform : 'telegram'}
         code={state.kind === 'pairing' ? state.code : null}
         expiresAt={state.kind === 'pairing' ? state.expiresAt : null}
         botUsername={state.kind === 'pairing' ? state.botUsername : undefined}
-        error={state.kind === 'pairing' ? state.error : undefined}
+        error={errorText}
       />
       <WhatsAppConnectDialog
         open={state.kind === 'wa_connect'}
-        onOpenChange={(o) => { if (!o) close() }}
-        onConnected={handleWhatsAppConnected}
+        onOpenChange={(open) => { if (!open && state.kind === 'wa_connect') close() }}
+        onConnected={handleConnected}
       />
       <WeChatConnectDialog
         open={state.kind === 'wechat_connect'}
         onOpenChange={(o) => {
-          if (!o) {
+          if (!o && state.kind === 'wechat_connect' && store.get(messagingDialogAtom) === state) {
             window.electronAPI.cancelWeChatConnect().catch(() => {})
             close()
           }
         }}
-        onConnected={handleWeChatConnected}
+        onConnected={handleConnected}
       />
     </>
   )
-}
-
-function classifyMessagingError(err: unknown): string {
-  const msg = err instanceof Error ? err.message : String(err)
-  if (/not connected/i.test(msg)) {
-    return 'WhatsApp is not connected yet. Reconnect it in Settings → Messaging and try again.'
-  }
-  if (/rate.?limit/i.test(msg)) {
-    return 'Too many pairing code requests. Please wait a moment and try again.'
-  }
-  return msg
 }
