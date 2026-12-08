@@ -19,6 +19,8 @@ import type {
   ProjectManagementView,
 } from './types'
 import { isProjectManagementView } from './types'
+import { projectViewRoutes, isCompoundRoute } from '@phaneris/shared/navigation'
+export { isCompoundRoute } from '@phaneris/shared/navigation'
 import { isValidSettingsSubpage, type SettingsSubpage } from './settings-registry'
 
 // =============================================================================
@@ -66,20 +68,12 @@ export interface ParsedCompoundRoute {
 // Compound Route Parsing
 // =============================================================================
 
-/**
- * Known prefixes that indicate a compound route
- */
-const COMPOUND_ROUTE_PREFIXES = [
-  'allSessions', 'flagged', 'archived', 'state', 'label', 'view', 'kanban', 'board', 'calendar', 'gantt', 'sources', 'skills', 'plugins', 'automations', 'projects', 'pages', 'settings', 'diff', 'files', 'context', 'preview', 'trajectory', 'terminal', 'artifact'
-]
-
-/**
- * Check if a route is a compound route (new format)
- */
-export function isCompoundRoute(route: string): boolean {
-  const firstSegment = route.split('?')[0].split('/')[0]
-  return COMPOUND_ROUTE_PREFIXES.includes(firstSegment)
-}
+const directProjectViews = {
+  [projectViewRoutes.board]: 'board',
+  [projectViewRoutes.calendar]: 'calendar',
+  [projectViewRoutes.gantt]: 'gantt',
+  board: 'board',
+} as const
 
 /**
  * Parse a compound route into structured navigation
@@ -106,34 +100,9 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
 
   const first = segments[0]
 
-  // Direct application-level projections. `board` remains a compatibility
-  // alias, while builders emit the canonical `kanban` route.
-  if (first === 'kanban' || first === 'board') {
+  if (Object.hasOwn(directProjectViews, first)) {
     if (segments.length !== 1) return null
-    return {
-      navigator: 'projects',
-      projectView: 'board',
-      details: null,
-    }
-  }
-
-  if (first === 'calendar') {
-    if (segments.length !== 1) return null
-    return {
-      navigator: 'projects',
-      projectView: 'calendar',
-      details: null,
-    }
-  }
-
-  // Timeline projection — a direct application-level route like kanban/calendar.
-  if (first === 'gantt') {
-    if (segments.length !== 1) return null
-    return {
-      navigator: 'projects',
-      projectView: 'gantt',
-      details: null,
-    }
+    return { navigator: 'projects', projectView: directProjectViews[first as keyof typeof directProjectViews], details: null }
   }
 
   // Bound content-workbench panels — standalone single-segment routes that
@@ -433,11 +402,7 @@ export function buildCompoundRoute(parsed: ParsedCompoundRoute): string {
 
   if (parsed.navigator === 'projects') {
     if (!parsed.details) {
-      if (parsed.projectView === 'board') return 'kanban'
-      if (parsed.projectView === 'calendar') return 'calendar'
-      if (parsed.projectView === 'gantt') return 'gantt'
-      if (parsed.projectView === 'list') return 'projects/list'
-      return 'projects'
+      return projectViewRoutes[parsed.projectView ?? 'overview']
     }
     return `projects/project/${parsed.details.id}`
   }

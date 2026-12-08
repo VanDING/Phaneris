@@ -3,7 +3,7 @@ import { join } from 'path'
 import { homedir } from 'os'
 import { execFile, execSync } from 'child_process'
 import { RPC_CHANNELS } from '@phaneris/shared/protocol'
-import { DEEPLINK_PROTOCOL } from '@phaneris/shared'
+import { parseAppDeepLink } from '@phaneris/shared/navigation'
 import { getWorkspaceByNameOrId } from '@phaneris/shared/config/workspace-selection';
 import { getGitBashPath, setGitBashPath, clearGitBashPath } from '@phaneris/shared/config/appearance';
 import { classifyExternalUrl, formatBlockedUrlError } from '@phaneris/shared/utils/url-safety'
@@ -34,111 +34,6 @@ export const CORE_HANDLED_CHANNELS = [
   RPC_CHANNELS.gitbash.BROWSE,
   RPC_CHANNELS.gitbash.SET_PATH,
 ] as const
-
-interface ParsedInternalDeepLink {
-  navigation?: {
-    view?: string
-    action?: string
-    actionParams?: Record<string, string>
-  }
-  workspaceId?: string
-  /** Use client shell.openExternal fallback (e.g. window=focused links). */
-  requiresExternalOpen?: boolean
-  /** True when URL is intentionally consumed without navigation (auth callbacks). */
-  handledNoop?: boolean
-}
-
-const COMPOUND_ROUTE_PREFIXES = new Set([
-  'allSessions',
-  'flagged',
-  'state',
-  'sources',
-  'settings',
-  'skills',
-  // Documentation links are routed to the renderer like any other internal
-  // deep link, but the renderer opens an overlay for them instead of
-  // navigating. Excluding `docs` here would make `openUrl` treat the app's own
-  // help links as external and hand them to the OS.
-  'docs',
-])
-
-function collectDeepLinkParams(parsed: URL, pathId?: string): Record<string, string> | undefined {
-  const params: Record<string, string> = {}
-  if (pathId) params.id = pathId
-
-  parsed.searchParams.forEach((value, key) => {
-    if (key === 'window' || key === 'sidebar') return
-    params[key] = value
-  })
-
-  return Object.keys(params).length > 0 ? params : undefined
-}
-
-function parseInternalDeepLink(parsed: URL): ParsedInternalDeepLink | null {
-  if (parsed.protocol !== DEEPLINK_PROTOCOL) return null
-
-  const host = parsed.hostname
-  const pathParts = parsed.pathname.split('/').filter(Boolean)
-  const windowMode = parsed.searchParams.get('window')
-
-  // Preserve window-specific behavior via OS protocol path.
-  if (windowMode === 'focused' || windowMode === 'full') {
-    return { requiresExternalOpen: true }
-  }
-
-  // OAuth callback links are handled by auth flow code paths.
-  if (host === 'auth-callback') {
-    return { handledNoop: true }
-  }
-
-  if (COMPOUND_ROUTE_PREFIXES.has(host)) {
-    const viewRoute = pathParts.length > 0 ? `${host}/${pathParts.join('/')}` : host
-    return { navigation: { view: viewRoute } }
-  }
-
-  if (host === 'action') {
-    const action = pathParts[0]
-    if (!action) return null
-
-    const actionParams = collectDeepLinkParams(parsed, pathParts[1])
-    return {
-      navigation: {
-        action,
-        actionParams,
-      },
-    }
-  }
-
-  if (host === 'workspace') {
-    const workspaceId = pathParts[0]
-    if (!workspaceId) return null
-
-    const routeType = pathParts[1]
-    if (!routeType) return null
-
-    if (COMPOUND_ROUTE_PREFIXES.has(routeType)) {
-      return {
-        workspaceId,
-        navigation: { view: pathParts.slice(1).join('/') },
-      }
-    }
-
-    if (routeType === 'action') {
-      const action = pathParts[2]
-      if (!action) return null
-
-      return {
-        workspaceId,
-        navigation: {
-          action,
-          actionParams: collectDeepLinkParams(parsed, pathParts[3]),
-        },
-      }
-    }
-  }
-
-  return null
-}
 
 /** Guard: reject filesystem-path actions on remote workspaces where local paths are meaningless. */
 function assertLocalWorkspace(ctx: { workspaceId: string | null }, action: string): void {
@@ -287,17 +182,16 @@ export function registerSystemCoreHandlers(server: RpcServer, deps: HandlerDeps)
         throw new Error(formatBlockedUrlError(classification))
       }
 
-      const parsed = new URL(url)
-
       if (classification.kind === 'internal-deeplink') {
-        const deepLink = parseInternalDeepLink(parsed)
+        const deepLink = parseAppDeepLink(url, 'app')
 
-        if (deepLink?.handledNoop) {
+        if (deepLink?.kind === 'auth-callback') {
           deps.platform.logger.info('[OPEN_URL] Ignoring auth-callback deep link in OPEN_URL handler')
           return
         }
 
-        if (deepLink?.navigation?.view || deepLink?.navigation?.action) {
+        if (deepLink?.kind === 'navigation' && !deepLink.windowMode
+          && (deepLink.navigation.view || deepLink.navigation.action)) {
           const target = deepLink.workspaceId && deepLink.workspaceId !== ctx.workspaceId
             ? { to: 'workspace' as const, workspaceId: deepLink.workspaceId }
             : { to: 'client' as const, clientId: ctx.clientId }

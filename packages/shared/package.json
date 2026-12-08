@@ -16,6 +16,7 @@
     ".": "./src/index.ts",
     "./config/edit-contexts": "./src/config/edit-contexts.ts",
     "./config/settings-pages": "./src/config/settings-pages.ts",
+    "./navigation": "./src/navigation.ts",
     "./agent": "./src/agent/index.ts",
     "./agent/backend": "./src/agent/backend/index.ts",
     "./agent/context-policy": "./src/agent/context-policy.ts",

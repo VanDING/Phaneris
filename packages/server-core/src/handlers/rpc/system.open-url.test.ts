@@ -123,6 +123,17 @@ describe('registerSystemCoreHandlers OPEN_URL', () => {
     })
   })
 
+  it('routes canonical Project Management links without handing them to the operating system', async () => {
+    const { openUrl, ctx, invokeClientCalls, pushCalls } = createTestHarness()
+    await openUrl(ctx, 'phaneris://kanban')
+    await openUrl(ctx, 'phaneris://workspace/ws-2/gantt')
+    expect(invokeClientCalls).toHaveLength(0)
+    expect(pushCalls.map(({ target, args }) => [target, args])).toEqual([
+      [{ to: 'client', clientId: 'client-1' }, [{ view: 'kanban' }]],
+      [{ to: 'workspace', workspaceId: 'ws-2' }, [{ view: 'gantt' }]],
+    ])
+  })
+
   it('falls back to client openExternal for product window-mode links', async () => {
     const { openUrl, ctx, invokeClientCalls, pushCalls } = createTestHarness()
 

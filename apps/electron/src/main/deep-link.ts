@@ -41,7 +41,7 @@ import { mainLog } from './logger'
 import type { WindowManager } from './window-manager'
 import { RPC_CHANNELS, type DeepLinkNavigation } from '../shared/types'
 import type { EventSink } from '@phaneris/server-core/transport'
-import { DEEPLINK_PROTOCOL } from '@phaneris/shared'
+import { parseAppDeepLink } from '@phaneris/shared/navigation'
 
 export interface DeepLinkTarget {
   /** Workspace ID - undefined means use active window */
@@ -63,158 +63,11 @@ export interface DeepLinkResult {
   windowId?: number
 }
 
-/**
- * Parse window mode from URL search params
- */
-function parseWindowMode(parsed: URL): 'focused' | 'full' | undefined {
-  const windowParam = parsed.searchParams.get('window')
-  if (windowParam === 'focused' || windowParam === 'full') {
-    return windowParam
-  }
-  return undefined
-}
-
-/**
- * Parse the legacy sidebar param from URL search params.
- */
-function parseRightSidebar(parsed: URL): string | undefined {
-  return parsed.searchParams.get('sidebar') || undefined
-}
-
-/**
- * Parse a deep link URL into structured target
- */
+/** Resolve a target from an OS protocol invocation. */
 export function parseDeepLink(url: string): DeepLinkTarget | null {
-  try {
-    const parsed = new URL(url)
-
-    if (parsed.protocol !== DEEPLINK_PROTOCOL) {
-      return null
-    }
-
-    // For custom protocols, the hostname contains the first path segment
-    // e.g., phaneris://workspace/ws123 → hostname='workspace', pathname='/ws123'
-    // e.g., phaneris://allSessions/chat/abc → hostname='allSessions', pathname='/chat/abc'
-    const host = parsed.hostname
-    const pathParts = parsed.pathname.split('/').filter(Boolean)
-    const windowMode = parseWindowMode(parsed)
-    const rightSidebar = parseRightSidebar(parsed)
-
-    // phaneris://auth-callback?... (OAuth callbacks - return null to let existing handler process)
-    if (host === 'auth-callback') {
-      return null
-    }
-
-// Audit L-12: only these query params may flow into the renderer's deep-link
-// navigation payload. `id` is handled via the path segment; `send` drives the
-// new-chat auto-send flag.
-const DEEP_LINK_ALLOWED_PARAMS: ReadonlySet<string> = new Set(['send'])
-
-// Compound route prefixes
-    const COMPOUND_ROUTE_PREFIXES = [
-      'allSessions',
-      'flagged',
-      'state',
-      'sources',
-      'settings',
-      'skills',
-      'automations',
-      'projects',
-      'artifact',
-      // Documentation. Not a navigation route — it is listed only so
-      // `phaneris://docs/<slug>` survives parsing and reaches the renderer,
-      // which opens the docs overlay. Without it, the Help menu's own deep link
-      // comes back as "Invalid deep link URL".
-      'docs',
-      // Legacy aliases accepted for the same migration window as renderer URLs.
-      'board',
-      'calendar',
-    ]
-
-    // phaneris://allSessions/..., phaneris://settings/..., etc. (compound routes)
-    if (COMPOUND_ROUTE_PREFIXES.includes(host)) {
-      // Reconstruct the full compound route from host + pathname
-      const viewRoute = pathParts.length > 0 ? `${host}/${pathParts.join('/')}` : host
-      return {
-        workspaceId: undefined,
-        view: viewRoute,
-        windowMode,
-        rightSidebar,
-      }
-    }
-
-    // phaneris://workspace/{workspaceId}/... (with workspace targeting)
-    if (host === 'workspace') {
-      const workspaceId = pathParts[0]
-      if (!workspaceId) return null
-
-      const result: DeepLinkTarget = { workspaceId, windowMode, rightSidebar }
-
-      // Check what type of route follows the workspace ID
-      const routeType = pathParts[1]
-
-      // Parse compound routes: /workspace/{id}/{compoundRoute}
-      // e.g., /workspace/ws123/allSessions/session/abc123
-      if (routeType && COMPOUND_ROUTE_PREFIXES.includes(routeType)) {
-        const viewRoute = pathParts.slice(1).join('/')
-        result.view = viewRoute
-        return result
-      }
-
-      // Parse /action/{actionName}/...
-      if (routeType === 'action') {
-        result.action = pathParts[2]
-        result.actionParams = {}
-        // Handle path-based ID (e.g., /action/delete-session/{sessionId})
-        if (pathParts[3]) {
-          result.actionParams.id = pathParts[3]
-        }
-        parsed.searchParams.forEach((value, key) => {
-          // Skip the window and sidebar params - they're handled separately
-          if (key !== 'window' && key !== 'sidebar') {
-            result.actionParams![key] = value
-          }
-        })
-        return result
-      }
-
-      return result
-    }
-
-    // phaneris://action/... (no workspace - uses active window)
-    if (host === 'action') {
-      const result: DeepLinkTarget = {
-        workspaceId: undefined,
-        action: pathParts[0],
-        actionParams: {},
-        windowMode,
-        rightSidebar,
-      }
-
-      if (pathParts[1]) {
-        result.actionParams!.id = pathParts[1]
-      }
-
-      parsed.searchParams.forEach((value, key) => {
-        // Skip the window and sidebar params - they're handled separately
-        if (key !== 'window' && key !== 'sidebar') {
-          // Audit L-12: only forward known, bounded params. Arbitrary query
-          // params previously flowed straight into the renderer's deep-link
-          // navigation payload.
-          if (DEEP_LINK_ALLOWED_PARAMS.has(key) && value.length <= 500) {
-            result.actionParams![key] = value
-          }
-        }
-      })
-
-      return result
-    }
-
-    return null
-  } catch (error) {
-    mainLog.error('[DeepLink] Failed to parse URL:', url, error)
-    return null
-  }
+  const parsed = parseAppDeepLink(url, 'system')
+  if (parsed?.kind !== 'navigation') return null
+  return { workspaceId: parsed.workspaceId, windowMode: parsed.windowMode, ...parsed.navigation }
 }
 
 /**
@@ -261,7 +114,7 @@ export async function handleDeepLink(
 
   if (!target) {
     // Return success for null targets (like auth-callback) - they're handled elsewhere
-    if (url.includes('auth-callback')) {
+    if (parseAppDeepLink(url, 'system')?.kind === 'auth-callback') {
       return { success: true }
     }
     return { success: false, error: 'Invalid deep link URL' }

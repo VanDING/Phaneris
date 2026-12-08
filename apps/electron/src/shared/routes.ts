@@ -18,6 +18,7 @@
 import type { SettingsSubpage } from './settings-registry'
 import type { PermissionMode } from '@phaneris/shared/agent/mode-types'
 import type { ProjectManagementView } from './types'
+import { projectViewRoutes } from '@phaneris/shared/navigation'
 
 // Helper to build query strings from params
 function toQueryString(params?: Record<string, string | undefined>): string {
@@ -201,16 +202,7 @@ export const routes = {
         : 'projects' as const,
 
     /** Project Management surface projection (workspace scope). */
-    projectManagement: (view: ProjectManagementView = 'overview') =>
-      view === 'overview'
-        ? 'projects' as const
-        : view === 'board'
-          ? 'kanban' as const
-          : view === 'calendar'
-            ? 'calendar' as const
-            : view === 'gantt'
-              ? 'gantt' as const
-            : 'projects/list' as const,
+    projectManagement: (view: ProjectManagementView = 'overview') => projectViewRoutes[view],
 
     /*
      * The `kanban|calendar|gantt/work-item/:id` and `calendar/schedule/:id` routes are
@@ -220,13 +212,8 @@ export const routes = {
      */
 
     /** Direct Kanban application surface. */
-    kanban: () => 'kanban' as const,
-
-    /** @deprecated Compatibility builder. Use kanban(). */
-    board: () => 'kanban' as const,
-
-    /** Direct Calendar application surface. */
-    calendar: () => 'calendar' as const,
+    kanban: () => projectViewRoutes.board,
+    calendar: () => projectViewRoutes.calendar,
 
     // ─────────────────────────────────────────────
     // Bound content-workbench panels
