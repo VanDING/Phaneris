@@ -4,6 +4,7 @@ import { join } from 'node:path'
 /** Required loose subprocess resources in a standalone production distribution. */
 export function assertProductionRuntimeResources(resources: string, appRoot: string, workerPath?: string): void {
   const required = [
+    join(appRoot, 'packages', 'server-core', 'src', 'services', 'office-text-worker.cjs'),
     join(resources, 'pi-agent-server', 'index.js'),
     join(resources, 'pi-agent-server', 'bundle.js'),
     join(resources, 'pi-agent-server', 'worker.js'),

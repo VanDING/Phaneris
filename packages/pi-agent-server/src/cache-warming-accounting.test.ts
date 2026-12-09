@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Type } from '@sinclair/typebox';
+import { Type } from 'typebox';
 import { createAgentSession, SessionManager, type ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { createAssistantMessageEventStream, type AssistantMessage, type SimpleStreamOptions } from '@earendil-works/pi-ai';
 import { installCacheWarmingAccounting } from './cache-warming-accounting.ts';

@@ -14,6 +14,7 @@
  *   --platform       Target platform: darwin, linux (default: current)
  *   --arch           Target architecture: x64, arm64 (default: current)
  *   --output         Output directory (default: dist/server)
+ *   --stage-only     Assemble the runtime layout for a pre-provisioned host
  *   --compress       Create .tar.gz archive after assembly
  *   --skip-download  Skip Bun/uv downloads (use existing if present)
  *   --help           Show help
@@ -30,7 +31,7 @@ process.on('unhandledRejection', (reason) => {
 });
 
 import { parseArgs } from 'util';
-import { dirname, join, resolve } from 'path';
+import { dirname, join, relative, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import {
   existsSync,
@@ -54,18 +55,19 @@ import {
   UV_VERSION,
   downloadBun,
   downloadUv,
-  buildMcpServers,
   getPlatformKey,
 } from './build/common';
+import { copyServerRuntimeDeps, serverWorkspaces, type ServerTarget } from './build/server-runtime-deps';
+import { buildOfficeTextWorker } from './build/office-text-worker';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-type ServerPlatform = 'darwin' | 'linux';
+
 
 interface ServerBuildConfig {
-  platform: ServerPlatform;
+  platform: ServerTarget['platform'];
   arch: Arch;
   rootDir: string;
   electronDir: string;  // Source of resources
@@ -92,6 +94,7 @@ Options:
   --arch=<arch>          Target architecture: x64, arm64
                          (default: ${process.arch === 'arm64' ? 'arm64' : 'x64'})
   --output=<path>        Output directory (default: dist/server)
+  --stage-only           Assemble for a pre-provisioned host (also supports win32)
   --compress             Create .tar.gz after assembly
   --skip-download        Reuse existing Bun/uv binaries
   --help                 Show this help message
@@ -121,8 +124,8 @@ function assembleResources(config: ServerBuildConfig): void {
   // native codemode worker and its QuickJS WASM dependency.
   cpSync(join(config.rootDir, 'packages', 'pi-agent-server', 'dist'), join(destResources, 'pi-agent-server'), { recursive: true });
 
-  console.log('  Copying docs, themes, permissions, tool-icons...');
-  for (const dir of ['docs', 'themes', 'permissions', 'tool-icons']) {
+  console.log('  Copying docs, themes, permissions, tool-icons and licenses...');
+  for (const dir of ['docs', 'themes', 'permissions', 'tool-icons', 'licenses']) {
     const src = join(srcResources, dir);
     if (existsSync(src)) {
       cpSync(src, join(destResources, dir), { recursive: true });
@@ -248,185 +251,6 @@ async function downloadBunForServer(config: ServerBuildConfig): Promise<void> {
   console.log(`  Bun runtime installed (${(lstatSync(bunDest).size / 1024 / 1024).toFixed(1)} MB)`);
 }
 
-// ---------------------------------------------------------------------------
-// Production node_modules
-// ---------------------------------------------------------------------------
-
-/**
- * Recursively resolve and copy a package and its entire dependency tree.
- * Reads each package's package.json to discover transitive deps.
- */
-function copyDependencyTree(
-  dep: string,
-  srcModules: string,
-  destModules: string,
-  visited: Set<string>,
-): void {
-  if (visited.has(dep)) return;
-  visited.add(dep);
-
-  const src = join(srcModules, dep);
-  if (!existsSync(src)) return;
-
-  // Ensure scope directory exists
-  if (dep.startsWith('@')) {
-    const scope = dep.split('/')[0]!;
-    mkdirSync(join(destModules, scope), { recursive: true });
-  }
-
-  const dest = join(destModules, dep);
-  mkdirSync(dirname(dest), { recursive: true });
-  cpSync(src, dest, { recursive: true, dereference: true });
-
-  // Copy keeps each package's installed nested versions. Their manifests must
-  // also contribute hoisted dependencies: root ajv v6 cannot describe the
-  // fast-uri dependency of the SDK's nested ajv v8.
-  const visitInstalledManifest = (directory: string): void => {
-    const manifest = join(directory, 'package.json');
-    if (existsSync(manifest)) {
-      const pkg = JSON.parse(readFileSync(manifest, 'utf-8'));
-      for (const childDep of Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies, ...pkg.peerDependencies })) {
-        copyDependencyTree(childDep, srcModules, destModules, visited);
-      }
-    }
-    const nested = join(directory, 'node_modules');
-    if (!existsSync(nested)) return;
-    for (const entry of readdirSync(nested, { withFileTypes: true })) {
-      if (entry.name.startsWith('.')) continue;
-      const path = join(nested, entry.name);
-      if (entry.name.startsWith('@')) {
-        for (const scoped of readdirSync(path)) visitInstalledManifest(join(path, scoped));
-      } else visitInstalledManifest(path);
-    }
-  };
-  visitInstalledManifest(src);
-}
-
-/**
- * Scan all .ts files in a directory tree for import/require statements
- * and return the set of external npm package names (not relative paths,
- * not node: builtins, not workspace @phaneris/* packages).
- */
-function scanImports(dir: string): Set<string> {
-  const packages = new Set<string>();
-  // Match: import ... from 'pkg', require('pkg'), import('pkg')
-  const importRe = /(?:from\s+['"]|require\s*\(\s*['"]|import\s*\(\s*['"])([^'"]+)['"]/g;
-
-  function walk(d: string): void {
-    if (!existsSync(d)) return;
-    for (const entry of readdirSync(d, { withFileTypes: true })) {
-      const full = join(d, entry.name);
-      if (entry.isDirectory() && entry.name !== 'node_modules' && entry.name !== 'tests' && entry.name !== '__tests__') {
-        walk(full);
-      } else if (entry.isFile() && (entry.name.endsWith('.ts') || entry.name.endsWith('.js'))) {
-        const content = readFileSync(full, 'utf-8');
-        let match: RegExpExecArray | null;
-        while ((match = importRe.exec(content)) !== null) {
-          const spec = match[1]!;
-          // Skip relative imports, node: builtins, workspace packages
-          if (spec.startsWith('.') || spec.startsWith('node:') || spec.startsWith('@phaneris/')) continue;
-          // Extract package name (handle scoped: @scope/name)
-          const parts = spec.split('/');
-          const pkgName = spec.startsWith('@') ? `${parts[0]}/${parts[1]}` : parts[0]!;
-          packages.add(pkgName);
-        }
-      }
-    }
-  }
-
-  walk(dir);
-  return packages;
-}
-
-function copyProductionDeps(config: ServerBuildConfig): void {
-  const { rootDir, outputDir, platform, arch } = config;
-  const srcModules = join(rootDir, 'node_modules');
-  const destModules = join(outputDir, 'node_modules');
-
-  // Track all copied packages to avoid duplicates
-  const copied = new Set<string>();
-
-  // -------------------------------------------------------------------------
-  // 1. Scan source code for ALL external imports across server packages
-  //    This catches everything — declared deps, undeclared deps, transitive
-  //    imports that happen to work due to hoisting. No more whack-a-mole.
-  // -------------------------------------------------------------------------
-  // messaging-gateway is included so its runtime deps (grammy, etc.) land in node_modules.
-  // messaging-whatsapp-worker is intentionally OMITTED: Baileys and its transitive deps
-  // are bundled directly into packages/messaging-whatsapp-worker/dist/worker.cjs by
-  // scripts/build-wa-worker.ts — pulling them into node_modules would duplicate the tree.
-  const SERVER_PACKAGES = [
-    'server',
-    'server-core',
-    'shared',
-    'core',
-    'session-tools-core',
-    'pi-agent-server',
-    'messaging-gateway',
-  ];
-
-  const allImports = new Set<string>();
-  for (const pkg of SERVER_PACKAGES) {
-    const pkgSrc = join(rootDir, 'packages', pkg, 'src');
-    const imports = scanImports(pkgSrc);
-    for (const imp of imports) allImports.add(imp);
-  }
-  console.log(`  Found ${allImports.size} external packages referenced in source`);
-
-  // Also include declared dependencies (catches deps used only at runtime / dynamically)
-  for (const pkg of SERVER_PACKAGES) {
-    const pkgJsonPath = join(rootDir, 'packages', pkg, 'package.json');
-    if (!existsSync(pkgJsonPath)) continue;
-    try {
-      const pkgJson = JSON.parse(readFileSync(pkgJsonPath, 'utf-8'));
-      for (const [dep, version] of Object.entries(pkgJson.dependencies || {}) as [string, string][]) {
-        if (typeof version === 'string' && version.startsWith('workspace:')) continue;
-        allImports.add(dep);
-      }
-      // Also peer dependencies (they're real runtime deps)
-      for (const dep of Object.keys(pkgJson.peerDependencies || {})) {
-        allImports.add(dep);
-      }
-    } catch { /* skip */ }
-  }
-
-  // Copy each discovered package and its full transitive dependency tree
-  for (const dep of allImports) {
-    copyDependencyTree(dep, srcModules, destModules, copied);
-  }
-  console.log(`  Source imports + declared deps: ${copied.size} packages`);
-
-  // -------------------------------------------------------------------------
-  // 2. Platform-specific native binaries (optionalDependencies, not in dep trees)
-  // -------------------------------------------------------------------------
-  // Note: the @anthropic-ai/claude-agent-sdk-* native packages were removed
-  // with the single-Pi-backend migration — nothing references them anymore.
-  const PLATFORM_DEPS = [
-    `@img/sharp-${platform === 'darwin' ? 'darwin' : 'linux'}-${arch}`,
-    `@img/sharp-libvips-${platform === 'darwin' ? 'darwin' : 'linux'}-${arch}`,
-    '@img/colour',
-    '@vscode/ripgrep',
-  ];
-
-  for (const dep of PLATFORM_DEPS) {
-    if (copied.has(dep)) continue;
-    const src = join(srcModules, dep);
-    if (!existsSync(src)) {
-      console.log(`  Skipping ${dep} (not installed for current platform)`);
-      continue;
-    }
-    if (dep.startsWith('@')) {
-      const scope = dep.split('/')[0]!;
-      mkdirSync(join(destModules, scope), { recursive: true });
-    }
-    mkdirSync(dirname(join(destModules, dep)), { recursive: true });
-    cpSync(src, join(destModules, dep), { recursive: true, dereference: true });
-    copied.add(dep);
-  }
-
-  console.log(`  Total: ${copied.size} packages copied to node_modules`);
-}
-
 function getDirSize(dir: string): number {
   let size = 0;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -447,49 +271,27 @@ function getDirSize(dir: string): number {
 function copyWorkspacePackages(config: ServerBuildConfig): void {
   const { rootDir, outputDir } = config;
 
-  // messaging-whatsapp-worker is included so dist/worker.cjs (built in step 4) ships.
-  // The worker is spawned as a Node subprocess against that file at runtime; see
-  // PHANERIS_MESSAGING_WA_WORKER env resolution in packages/server/src/index.ts.
-  const packages = [
-    'server',
-    'server-core',
-    'shared',
-    'core',
-    'session-tools-core',
-    'messaging-gateway',
-    'messaging-whatsapp-worker',
-  ];
-
-  for (const pkg of packages) {
+  for (const pkg of serverWorkspaces) {
     const src = join(rootDir, 'packages', pkg);
     const dest = join(outputDir, 'packages', pkg);
-
-    if (!existsSync(src)) {
-      console.warn(`  Warning: package ${pkg} not found`);
-      continue;
-    }
 
     mkdirSync(dest, { recursive: true });
 
     // Copy package.json
     copyFileSync(join(src, 'package.json'), join(dest, 'package.json'));
 
-    // Copy tsconfig.json if present
-    const tsconfig = join(src, 'tsconfig.json');
-    if (existsSync(tsconfig)) {
-      copyFileSync(tsconfig, join(dest, 'tsconfig.json'));
-    }
-
     // Copy src/ directory
     const srcDir = join(src, 'src');
     if (existsSync(srcDir)) {
-      cpSync(srcDir, join(dest, 'src'), { recursive: true });
+      cpSync(srcDir, join(dest, 'src'), {
+        recursive: true,
+        filter: entry => !/(?:^|[\\/])(?:__tests__|tests|__fixtures__)(?:[\\/]|$)|\.(?:test|spec|isolated)\.[cm]?[jt]sx?$/.test(relative(srcDir, entry)),
+      });
     }
 
-    // Copy dist/ directory if present (built artifacts)
-    const distDir = join(src, 'dist');
-    if (existsSync(distDir)) {
-      cpSync(distDir, join(dest, 'dist'), { recursive: true });
+    if (pkg === 'messaging-whatsapp-worker') {
+      mkdirSync(join(dest, 'dist'), { recursive: true });
+      copyFileSync(join(src, 'dist', 'worker.cjs'), join(dest, 'dist', 'worker.cjs'));
     }
   }
 }
@@ -545,7 +347,7 @@ function createRootConfig(config: ServerBuildConfig): void {
           const linkPath = join(scopeDir, shortName);
           const target = join('..', '..', 'packages', pkg);
           if (!existsSync(linkPath)) {
-            symlinkSync(target, linkPath, 'dir');
+            symlinkSync(process.platform === 'win32' ? join(packagesDir, pkg) : target, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
             console.log(`  Symlink: ${name} -> packages/${pkg}`);
           }
         }
@@ -772,6 +574,7 @@ async function main(): Promise<void> {
       output: { type: 'string', default: 'dist/server' },
       compress: { type: 'boolean', default: false },
       'skip-download': { type: 'boolean', default: false },
+      'stage-only': { type: 'boolean', default: false },
       help: { type: 'boolean', default: false },
     },
     allowPositionals: true,
@@ -782,8 +585,9 @@ async function main(): Promise<void> {
     process.exit(0);
   }
 
-  const platform = values.platform as ServerPlatform;
-  if (platform !== 'darwin' && platform !== 'linux') {
+  const platform = values.platform as ServerTarget['platform'];
+  const stageOnly = values['stage-only'];
+  if (platform !== 'darwin' && platform !== 'linux' && !(stageOnly && platform === 'win32')) {
     console.error(`Unsupported platform: ${platform}. Use darwin or linux.`);
     process.exit(1);
   }
@@ -823,54 +627,35 @@ async function main(): Promise<void> {
   console.log(`=== Building Phaneris Server ${version} for ${platform}-${arch} ===`);
   console.log(`  Output: ${outputDir}`);
 
-  // Step 1: Clean
-  console.log('\n[1/8] Cleaning output directory...');
+  if (stageOnly && config.compress) throw new Error('--compress requires bundled runtimes');
+
+  console.log('\nPreparing output directory...');
   if (existsSync(outputDir)) {
     rmSync(outputDir, { recursive: true, force: true });
   }
   mkdirSync(outputDir, { recursive: true });
 
-  // Step 2: Download Bun runtime
-  console.log(`\n[2/8] Downloading Bun ${BUN_VERSION}...`);
-  await downloadBunForServer(config);
+  if (!stageOnly) {
+    console.log('  Provisioning Bun and uv...');
+    await downloadBunForServer(config);
+    await downloadUvForServer(config);
+  }
 
-  // Step 3: Download uv
-  console.log(`\n[3/8] Downloading uv ${UV_VERSION}...`);
-  await downloadUvForServer(config);
-
-  // Step 4: Build MCP servers
-  console.log('\n[4/8] Building MCP servers...');
-  const buildConfig: BuildConfig = {
-    platform,
-    arch,
-    upload: false,
-    uploadLatest: false,
-    uploadScript: false,
-    rootDir,
-    electronDir,
-  };
-  buildMcpServers(buildConfig);
-
-  // Build both production subprocesses through the same command as Docker and development.
+  console.log('  Building and staging server resources...');
   await $`bun run build:runtime`.cwd(rootDir);
-
-  // Step 5: Assemble resources
-  console.log('\n[5/8] Assembling resources...');
   assembleResources(config);
-
-  // Step 6: Copy production node_modules
-  console.log('\n[6/8] Copying production dependencies...');
-  copyProductionDeps(config);
-
-  // Step 7: Copy workspace packages
-  console.log('\n[7/8] Copying workspace packages...');
   copyWorkspacePackages(config);
-  createRootConfig(config);
+  await buildOfficeTextWorker(rootDir, join(outputDir, 'packages/server-core/src/services/office-text-worker.cjs'));
 
-  // Step 8: Create entry scripts + Docker files
-  console.log('\n[8/8] Creating entry scripts...');
-  createEntryScripts(config);
-  createDockerFiles(config);
+  const dependencies = copyServerRuntimeDeps(rootDir, outputDir, { platform, arch });
+  createRootConfig(config);
+  writeFileSync(join(outputDir, 'runtime-dependencies.json'), JSON.stringify({ target: { platform, arch }, dependencies }, null, 2) + '\n');
+  console.log(`  Staged ${dependencies.length} runtime package paths`);
+
+  if (!stageOnly) {
+    createEntryScripts(config);
+    createDockerFiles(config);
+  }
 
   // Calculate total size
   const totalSize = getDirSize(outputDir);
@@ -888,8 +673,7 @@ async function main(): Promise<void> {
   }
 
   console.log('\n  Build completed successfully!');
-  console.log(`\nQuick start:`);
-  console.log(`  PHANERIS_SERVER_TOKEN=<secret> ${outputDir}/start.sh`);
+  if (!stageOnly) console.log(`\nQuick start: PHANERIS_SERVER_TOKEN=<secret> ${outputDir}/start.sh`);
 }
 
 main();

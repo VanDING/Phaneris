@@ -1,12 +1,10 @@
 #!/usr/bin/env node
-// Real loopback HTTP/cache and OCR child-process checks. Failure modes were
-// recorded before implementing the local cache patch. No credentials used.
+// Loopback HTTP/cache checks and the retired OCR dependency guard.
 const http = require('node:http')
 const fs = require('node:fs')
 const path = require('node:path')
 const assert = require('node:assert/strict')
 const CachePolicy = require('http-cache-semantics')
-const tesseract = require('node-tesseract-ocr')
 
 const output = path.resolve(process.env.PHANERIS_UPGRADE_ARTIFACTS || '.cache/dependency-upgrade-20261003')
 fs.mkdirSync(output, { recursive: true })
@@ -86,21 +84,11 @@ async function cacheChecks() {
     }
   } finally { await close(proxy); await close(origin) }
 }
-async function ocrCheck() {
-  const fixture = path.join(output, 'ocr-argv-fixture.cjs')
-  fs.writeFileSync(fixture, 'process.stdout.write(JSON.stringify(process.argv.slice(1)))\n')
-  const text = await tesseract.recognize(fixture, {
-    binary: process.execPath, lang: 'eng & echo SECURITY_SENTINEL', psm: '3 && echo SECURITY_SENTINEL',
-  })
-  const argv = JSON.parse(text)
-  assert.ok(argv.includes('eng & echo SECURITY_SENTINEL'))
-  assert.ok(argv.includes('3 && echo SECURITY_SENTINEL'))
-  results.push({ check: 'ocr-execFile-literal-arguments', passed: true })
-}
 async function main() {
   await cacheChecks()
-  try { await ocrCheck() }
-  catch (error) { results.push({ check: 'ocr-execFile-literal-arguments', passed: false, error: error.message }) }
+  const lock = fs.readFileSync(path.join(__dirname, '../../bun.lock'), 'utf8')
+  assert(!lock.includes('node-tesseract-ocr@'), 'Retired OCR dependency returned to the lockfile')
+  results.push({ check: 'retired-ocr-absent', passed: true })
   fs.writeFileSync(path.join(output, 'security-e2e.json'), JSON.stringify({ node: process.version, results }, null, 2) + '\n')
   const failed = results.filter(x => !x.passed)
   console.log(JSON.stringify({ total: results.length, passed: results.length - failed.length, failed }))

@@ -19,7 +19,7 @@
 
 **实施条件。** 先提交产品入口的 `tar`、`ws`，再单独处理构建链。当前 `app-builder-lib 26.18.1` 和更新的 `node-gyp 13.1.0` 仍请求 tar 7。7.x 的最高稳定版 7.5.24 也低于多条公告的修复线。定向覆盖已证实能消除扫描命中，仍需用实际原生模块构建、Electron 安装包和干净安装验收。DOMPurify 的两个父范围及 glob 对 minimatch 的范围均已允许目标，优先在这些范围内更新锁实例。若需要复现试算，`verification.p0.over` 记录全部选择器。保留 Pi 自己精确锁定的 minimatch 11.0.9。[builder 依赖](https://registry.npmjs.org/app-builder-lib/26.18.1) · [node-gyp 依赖](https://registry.npmjs.org/node-gyp/13.1.0) · [DOMPurify 公告](https://github.com/advisories/GHSA-hrxw-jjj6-2g2j) · [minimatch 公告](https://github.com/advisories/GHSA-cf2h-pxjq-68xw)
 
-剩余 critical 来自 `node-tesseract-ocr 2.2.1`，该包暂无更高稳定版。仓库补丁和本机安装源码均使用 `execFile`，发版前复跑现有 OCR/缓存验证。其余公告按父链继续清理，重点是 `hono 4.13.11 → 4.13.23`、`@hono/node-server 2.1.3 → 2.1.11`、自有 `glob 14.0.4 → 15.0.0`，以及旧 minimatch 和 KaTeX 副本。保留现有安全基线，逐项记录剩余来源。[OCR 补丁](../../patches/node-tesseract-ocr@2.2.1.patch) · [现有验证](../../scripts/verification/verify-dependency-upgrade-security.cjs)
+当时剩余 critical 来自 `node-tesseract-ocr 2.2.1`。当时的仓库补丁和本机安装源码均使用 `execFile`。其余公告按父链继续清理，重点是 `hono 4.13.11 → 4.13.23`、`@hono/node-server 2.1.3 → 2.1.11`、自有 `glob 14.0.4 → 15.0.0`，以及旧 minimatch 和 KaTeX 副本。OCR 父包与补丁随后在 12 月 9 日退役。[退役记录](dependency-retirement-2026-12-09.md#实施结果) · [缓存及依赖检查](../../scripts/verification/verify-dependency-upgrade-security.cjs)
 
 ## 二、升级顺序与验收
 

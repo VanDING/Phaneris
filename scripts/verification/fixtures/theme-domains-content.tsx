@@ -1,6 +1,6 @@
 /** Real feature surfaces and content adapters; data is isolated and deterministic. */
 import * as React from 'react'
-import { DndContext } from '@dnd-kit/core'
+import { DragDropProvider } from '@dnd-kit/react'
 import { EntityRow } from '@/components/ui/entity-row'
 import { KanbanColumn } from '@/components/app-shell/kanban/KanbanColumn'
 import { DecisionBoard } from '@/components/content-panels/session-decisions/DecisionBoard'
@@ -48,9 +48,9 @@ export function ThemeDomainsContent() {
   return <section data-domains-ready data-domain-state={state} className="space-y-4 min-w-0">
     <div data-testid="domain-list"><EntityRow title="中文长会话标题与知识库项目资料" subtitle="E:/项目资料/主题系统/审计与优化/说明.md" isSelected={selected}
       onClick={() => { setSelected(value => !value); harness.clicks++ }} buttonProps={{ 'data-testid': 'entity', role: 'option', tabIndex: 0, 'aria-selected': selected }} /></div>
-    <div data-testid="domain-kanban" className="h-80 min-w-0"><DndContext><KanbanColumn column={{ id: 'todo', name: '主题治理' }}
+    <div data-testid="domain-kanban" className="h-80 min-w-0"><DragDropProvider><KanbanColumn column={{ id: 'todo', name: '主题治理' }}
       tasks={state === 'empty' ? [] : [{ id: 'theme-task', title: '中文任务与主题边界', column: 'todo', statusId: 'todo', subtasks: [], isProcessing: state === 'loading' }]}
-      projectsById={new Map()} statusesById={new Map()} treatment="stripe" expandedTaskIds={new Set()} onTaskClick={() => { harness.clicks++ }} onEditTask={() => { harness.clicks++ }} /></DndContext></div>
+      projectsById={new Map()} statusesById={new Map()} treatment="stripe" expandedTaskIds={new Set()} onTaskClick={() => { harness.clicks++ }} onEditTask={() => { harness.clicks++ }} /></DragDropProvider></div>
     <div data-testid="domain-decision" className="h-[480px] min-w-0"><DecisionBoard sessionId="roles" workspaceId="fixture" data={data} onOpenChat={() => {}} onConfigure={() => {}} /></div>
     <div data-testid="domain-trajectory" className="h-[480px] min-w-0"><TrajectoryView snapshot={EMPTY_TRAJECTORY_SNAPSHOT} isProcessing={state === 'loading'}
       contextSummary={{ name: '主题治理 · 中文长路径', workingDirectory: 'E:/项目资料/主题系统/审计与优化', model: 'gpt-4.1' }} /></div>

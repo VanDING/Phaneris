@@ -1,10 +1,6 @@
 import * as React from 'react'
-import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import JsonView from '@uiw/react-json-view'
-import { vscodeTheme } from '@uiw/react-json-view/vscode'
-import { githubLightTheme } from '@uiw/react-json-view/githubLight'
-import { Layers, Check, Copy } from '@phaneris/ui/icons'
+import { Layers } from '@phaneris/ui/icons'
 import { PreviewOverlay } from './PreviewOverlay'
 import { ContentFrame } from './ContentFrame'
 import { ShikiCodeViewer } from '../code-viewer/ShikiCodeViewer'
@@ -24,17 +20,7 @@ export interface ActivityCardsOverlayProps {
   onOpenFile?: (path: string) => void
 }
 
-const phanerisDarkTheme = {
-  ...vscodeTheme,
-  '--w-rjv-font-family': 'var(--font-mono, ui-monospace, monospace)',
-  '--w-rjv-background-color': 'transparent',
-}
-
-const phanerisLightTheme = {
-  ...githubLightTheme,
-  '--w-rjv-font-family': 'var(--font-mono, ui-monospace, monospace)',
-  '--w-rjv-background-color': 'transparent',
-}
+const JsonTree = React.lazy(() => import('./JsonTree'))
 
 function deepParseJson(value: unknown): unknown {
   if (value === null || value === undefined) return value
@@ -68,7 +54,6 @@ export function ActivityCardsOverlay({
   onOpenFile,
 }: ActivityCardsOverlayProps) {
   const { t } = useTranslation()
-  const jsonTheme = useMemo(() => (theme === 'dark' ? phanerisDarkTheme : phanerisLightTheme), [theme])
 
   const renderMarkdownCard = (card: OverlayCard, content: string) => {
     return (
@@ -114,18 +99,9 @@ export function ActivityCardsOverlay({
                 <div className="text-meta font-semibold text-text-secondary mb-2 px-1">{t('activity.inputParams')}</div>
               )}
               <div className="p-4">
-                <JsonView value={processedData} style={jsonTheme} collapsed={false} enableClipboard displayDataTypes={false} shortenTextAfterLength={100}>
-                  <JsonView.Copied
-                    render={(props) => {
-                      const isCopied = (props as Record<string, unknown>)['data-copied']
-                      return isCopied ? (
-                        <Check className="ml-1.5 inline-flex cursor-pointer text-success" size={10} onClick={props.onClick} />
-                      ) : (
-                        <Copy className="ml-1.5 inline-flex cursor-pointer text-muted-foreground hover:text-foreground" size={10} onClick={props.onClick} />
-                      )
-                    }}
-                  />
-                </JsonView>
+                <React.Suspense fallback={null}>
+                  <JsonTree value={processedData} theme={theme} collapsed={false} />
+                </React.Suspense>
               </div>
             </div>
           </div>

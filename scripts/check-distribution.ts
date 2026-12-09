@@ -25,10 +25,10 @@ for (const member of members) {
   if (docker.indexOf(`COPY ${manifest} ${member}/`) < 0 || docker.indexOf(`COPY ${manifest} ${member}/`) > install) failures.push(`Workspace install input missing: ${manifest}`)
 }
 if (metadata.scripts['build:runtime'] !== 'bun run server:build:subprocess && bun run build:wa-worker') failures.push('Pi/worker build command must remain shared')
-if (!docker.includes('RUN bun run build:runtime')) failures.push('Docker must use the shared Pi/worker build command')
+if (!docker.includes('RUN bun run scripts/build-server.ts --stage-only') || !docker.includes('COPY --from=build /runtime/ /app/')) failures.push('Docker must use the standalone server runtime layout')
 if (!docker.includes('ENV PHANERIS_IS_PACKAGED=true')) failures.push('Docker must validate production resources before listening')
-if (!docker.includes('cp -R packages/pi-agent-server/dist/. apps/electron/resources/pi-agent-server/')) failures.push('Docker must stage the complete Pi production resources')
 const serverBuild = readFileSync(join(root, 'scripts/build-server.ts'), 'utf8')
+if (!serverBuild.includes('bun run build:runtime') || !serverBuild.includes("'packages', 'pi-agent-server', 'dist'")) failures.push('The shared layout must build and stage the complete Pi runtime')
 const desktopBuild = readFileSync(join(root, 'scripts/electron-build-main.ts'), 'utf8')
 const runtimeConstants = readFileSync(join(root, 'scripts/build/common.ts'), 'utf8')
 if (!serverBuild.includes("FROM oven/bun:${BUN_VERSION.replace('bun-v', '')}-slim")) failures.push('Standalone Docker must use the shared Bun pin')
@@ -39,7 +39,8 @@ if (!metadata.scripts['server:prod']?.startsWith('bun run build:runtime &&')) fa
 const ignored = readFileSync(join(root, '.dockerignore'), 'utf8')
 if (!ignored.split('\n').includes('.cache/')) failures.push('Verification caches must not enter the production image')
 const files = ['package.json', 'bun.lock', 'bunfig.toml', 'Dockerfile.server', '.dockerignore',
-  'scripts/build-server.ts', 'scripts/electron-build-main.ts', 'scripts/build/common.ts',
+  'scripts/build-server.ts', 'scripts/build/server-runtime-deps.ts', 'scripts/build/office-text-worker.ts',
+  'scripts/electron-build-main.ts', 'scripts/build/common.ts',
   ...members.map(member => `${member}/package.json`), ...Object.values(metadata.patchedDependencies)]
 const inputs = files.map(path => {
   if (!existsSync(join(root, path))) { failures.push(`Missing distribution input: ${path}`); return { path, sha256: null } }

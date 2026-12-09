@@ -25,49 +25,7 @@ import { Copy, Check } from '@phaneris/ui/icons'
 import { cn } from '../../lib/utils'
 import { CodeBlock } from './CodeBlock'
 
-// ── Lazy JSON viewer ───────────────────────────────────────────────────────
-// Transparent background so the container's bg-muted/30 shows through, and a
-// CSS variable font so it matches the app's monospace font.
-
-const JSON_THEME_FONT = 'var(--font-mono, ui-monospace, monospace)'
-
-interface JsonViewModule {
-  View: React.ComponentType<Record<string, unknown>>
-  Copied: React.ComponentType<{ render?: (props: Record<string, unknown>) => React.ReactNode }>
-  darkTheme: Record<string, string>
-  lightTheme: Record<string, string>
-}
-
-let cachedJsonView: JsonViewModule | null = null
-let loadingJsonView: Promise<JsonViewModule> | null = null
-
-function loadJsonView(): Promise<JsonViewModule> {
-  if (cachedJsonView) return Promise.resolve(cachedJsonView)
-  loadingJsonView ??= (async () => {
-    const [module, vscode, github] = await Promise.all([
-      import('@uiw/react-json-view'),
-      import('@uiw/react-json-view/vscode'),
-      import('@uiw/react-json-view/githubLight'),
-    ])
-    const View = module.default as unknown as JsonViewModule['View'] & { Copied: JsonViewModule['Copied'] }
-    cachedJsonView = {
-      View,
-      Copied: View.Copied,
-      darkTheme: {
-        ...(vscode.vscodeTheme as unknown as Record<string, string>),
-        '--w-rjv-font-family': JSON_THEME_FONT,
-        '--w-rjv-background-color': 'transparent',
-      },
-      lightTheme: {
-        ...(github.githubLightTheme as unknown as Record<string, string>),
-        '--w-rjv-font-family': JSON_THEME_FONT,
-        '--w-rjv-background-color': 'transparent',
-      },
-    }
-    return cachedJsonView
-  })()
-  return loadingJsonView
-}
+const JsonTree = React.lazy(() => import('../overlay/JsonTree'))
 
 // ── Deep parse helper (same as JSONPreviewOverlay) ─────────────────────────
 // Recursively parse stringified JSON within JSON values so nested objects
@@ -154,7 +112,6 @@ export interface MarkdownJsonBlockProps {
 export function MarkdownJsonBlock({ code, className }: MarkdownJsonBlockProps) {
   const { t } = useTranslation()
   const [copied, setCopied] = React.useState(false)
-  const [jsonView, setJsonView] = React.useState<JsonViewModule | null>(cachedJsonView)
 
   // Try to parse – fall back to syntax-highlighted CodeBlock if invalid JSON
   const parsed = React.useMemo(() => {
@@ -165,15 +122,6 @@ export function MarkdownJsonBlock({ code, className }: MarkdownJsonBlockProps) {
       return null
     }
   }, [code])
-
-  React.useEffect(() => {
-    if (jsonView) return
-    let active = true
-    // A rejected import must not surface as an unhandled rejection; the
-    // CodeBlock fallback stays rendered instead.
-    void loadJsonView().then(module => { if (active) setJsonView(module) }).catch(() => undefined)
-    return () => { active = false }
-  }, [jsonView])
 
   const handleCopy = React.useCallback(async () => {
     try {
@@ -188,62 +136,32 @@ export function MarkdownJsonBlock({ code, className }: MarkdownJsonBlockProps) {
   const fallback = <CodeBlock code={code} language="json" mode="full" className={className} />
 
   if (parsed === null) return fallback
-  if (!jsonView) return fallback
-
-  const { View, Copied, darkTheme, lightTheme } = jsonView
-  const jsonTheme = isDarkMode() ? darkTheme : lightTheme
-
   return (
     <JsonErrorBoundary fallback={fallback}>
-      <div className={cn('relative group rounded-shape-lg overflow-hidden border bg-muted/30', className)}>
-        {/* Header — matches CodeBlock full mode (label + copy on hover) */}
-        <div className="flex items-center justify-between px-3 py-1.5 bg-muted/50 border-b text-meta">
-          <span className="text-muted-foreground font-medium uppercase tracking-wide">json</span>
-          <button
-            onClick={handleCopy}
-            className="opacity-0 group-hover:opacity-50 hover:!opacity-100 transition-opacity text-muted-foreground hover:text-foreground"
-            aria-label={t('common.copyJson')}
-          >
-            {copied ? (
-              <Check className="w-3.5 h-3.5 text-success" />
-            ) : (
-              <Copy className="w-3.5 h-3.5" />
-            )}
-          </button>
-        </div>
+      <React.Suspense fallback={fallback}>
+        <div className={cn('relative group rounded-shape-lg overflow-hidden border bg-muted/30', className)}>
+          {/* Header — matches CodeBlock full mode (label + copy on hover) */}
+          <div className="flex items-center justify-between px-3 py-1.5 bg-muted/50 border-b text-meta">
+            <span className="text-muted-foreground font-medium uppercase tracking-wide">json</span>
+            <button
+              onClick={handleCopy}
+              className="opacity-0 group-hover:opacity-50 hover:!opacity-100 transition-opacity text-muted-foreground hover:text-foreground"
+              aria-label={t('common.copyJson')}
+            >
+              {copied ? (
+                <Check className="w-3.5 h-3.5 text-success" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </div>
 
-        {/* Interactive tree viewer */}
-        <div className="p-3 overflow-x-auto text-body">
-          <View
-            value={parsed}
-            style={jsonTheme}
-            collapsed={2}
-            enableClipboard={true}
-            displayDataTypes={false}
-            shortenTextAfterLength={100}
-          >
-            {/* Custom copy icon — same as JSONPreviewOverlay */}
-            <Copied
-              render={(props) => {
-                const isCopied = props['data-copied']
-                return isCopied ? (
-                  <Check
-                    className="ml-1.5 inline-flex cursor-pointer text-success"
-                    size={10}
-                    onClick={props.onClick as React.MouseEventHandler}
-                  />
-                ) : (
-                  <Copy
-                    className="ml-1.5 inline-flex cursor-pointer text-muted-foreground hover:text-foreground"
-                    size={10}
-                    onClick={props.onClick as React.MouseEventHandler}
-                  />
-                )
-              }}
-            />
-          </View>
+          {/* Interactive tree viewer */}
+          <div className="p-3 overflow-x-auto text-body">
+            <JsonTree value={parsed} theme={isDarkMode() ? 'dark' : 'light'} collapsed={2} />
+          </div>
         </div>
-      </div>
+      </React.Suspense>
     </JsonErrorBoundary>
   )
 }

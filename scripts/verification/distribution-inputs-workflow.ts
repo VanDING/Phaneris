@@ -16,10 +16,10 @@ await verificationWorkflow('distribution-inputs', async run => {
     ['floating-bun', docker.replace(/FROM oven\/bun:[^\s]+/, 'FROM oven/bun:1.4-slim'), undefined, false],
     ['missing-patch-copy', docker.replace(/^COPY patches\/ patches\/\s*$/m, ''), undefined, false],
     ['missing-patch-file', docker, Object.values(metadata.patchedDependencies)[0], false],
-    ['missing-pi-command', docker.replace('RUN bun run build:runtime', 'RUN true'), undefined, false],
+    ['missing-shared-runtime-command', docker.replace('RUN bun run scripts/build-server.ts --stage-only --output=/runtime', 'RUN true'), undefined, false],
     ['missing-workspace-manifest', docker.replace(/^COPY packages\/core\/package.json packages\/core\/\s*$/m, ''), undefined, false],
     ['disabled-production-mode', docker.replace('ENV PHANERIS_IS_PACKAGED=true', 'ENV PHANERIS_IS_PACKAGED=false'), undefined, false],
-    ['missing-pi-staging', docker.replace('cp -R packages/pi-agent-server/dist/. apps/electron/resources/pi-agent-server/', 'true'), undefined, false],
+    ['missing-runtime-layout', docker.replace('COPY --from=build /runtime/ /app/', ''), undefined, false],
     ['floating-standalone-bun', docker, undefined, false],
     ['desktop-worker-fork', docker, undefined, false],
   ] as const
@@ -27,7 +27,8 @@ await verificationWorkflow('distribution-inputs', async run => {
   for (const [id, text, missing, success] of cases) {
     const root = join(run.directory, id); mkdirSync(root, { recursive: true })
     for (const file of ['package.json', 'bun.lock', 'bunfig.toml', '.dockerignore',
-      'scripts/build-server.ts', 'scripts/electron-build-main.ts', 'scripts/build/common.ts',
+      'scripts/build-server.ts', 'scripts/build/server-runtime-deps.ts', 'scripts/build/office-text-worker.ts',
+      'scripts/electron-build-main.ts', 'scripts/build/common.ts',
       ...manifests, ...Object.values(metadata.patchedDependencies)]) {
       if (file === missing) continue
       const target = join(root, file); mkdirSync(join(target, '..'), { recursive: true }); copyFileSync(file, target)

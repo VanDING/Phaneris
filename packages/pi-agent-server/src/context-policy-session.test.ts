@@ -10,7 +10,7 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Type } from '@sinclair/typebox';
+import { Type } from 'typebox';
 import { createAgentSession, SessionManager, type ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { createAssistantMessageEventStream, getCurrentTools, type AssistantMessage, type SimpleStreamOptions, type TranscriptContext } from '@earendil-works/pi-ai';
 import { createContextPolicyStream, type HandoffSignal } from './context-policy-stream.ts';

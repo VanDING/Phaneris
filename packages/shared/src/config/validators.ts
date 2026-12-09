@@ -14,7 +14,7 @@ import { safeJsonParse } from '../utils/files.ts';
 import { isValidProviderAuthCombination } from './llm-connections.ts';
 import { ToolCallRulesSchema } from '../agent/core/tool-call-rules.ts';
 import { getWorkspaceSourcesPath, getWorkspaceSkillsPath, getWorkspacePluginsPath } from '../workspaces/storage.ts';
-import matter from 'gray-matter';
+import { parseFrontMatter } from '../utils/front-matter';
 import { loadAllPlugins } from '../plugins/storage.ts';
 import { validateAutoLabelRule, validateSemanticAutoLabelRule } from '../labels/auto/validation.ts';
 import { getWorkspacePermissionsPath, getSourcePermissionsPath, getAppPermissionsDir } from '../agent/permissions-config.ts';
@@ -507,7 +507,7 @@ export function validateSkillContent(markdownContent: string, slug: string): Val
   let frontmatter: unknown;
   let body: string;
   try {
-    const parsed = matter(markdownContent);
+    const parsed = parseFrontMatter(markdownContent);
     frontmatter = parsed.data;
     body = parsed.content;
   } catch (e) {

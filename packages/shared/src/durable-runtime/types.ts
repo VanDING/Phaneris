@@ -1,7 +1,9 @@
+import type { WorkPreparationBinding } from '@phaneris/core/types'
+export type { WorkPreparationBinding } from '@phaneris/core/types'
+
 export const DURABLE_TOOL_BOUNDARY_PROTOCOL = 't1_after_preflight_v1' as const
 
 export type DurableToolBoundaryProtocol = typeof DURABLE_TOOL_BOUNDARY_PROTOCOL
-export interface WorkPreparationBinding { commandId: string; generation: number; requirementsHash: string; materialsHash: string }
 
 export type ToolRecoveryMode =
   | 'safe_replay'

@@ -1,5 +1,6 @@
 import { findArtifactRevisionByPath } from '@phaneris/shared/artifacts'
 import { resolveFileTarget } from '../../services/file-target'
+import { extractOfficeMarkdown } from '../../services/office-text'
 import { readFile, writeFile, unlink, mkdir, readdir, stat } from 'fs/promises'
 import { isAbsolute, join, resolve, dirname, parse as parsePath } from 'path'
 import { homedir } from 'os'
@@ -498,13 +499,11 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
         const mdFileName = `${id}_${safeName}.md`
         const mdPath = join(attachmentsDir, mdFileName)
         try {
-          const { MarkItDown } = await import('markitdown-js')
-          const markitdown = new MarkItDown()
-          const result = await markitdown.convert(storedPath)
-          if (!result || !result.textContent) {
+          const markdown = await extractOfficeMarkdown(storedPath)
+          if (!markdown) {
             throw new Error('Conversion returned empty result')
           }
-          await writeFile(mdPath, result.textContent, 'utf-8')
+          await writeFile(mdPath, markdown, 'utf-8')
           markdownPath = mdPath
           filesToCleanup.push(mdPath)
           deps.platform.logger.info(`Converted Office file to markdown: ${mdPath}`)

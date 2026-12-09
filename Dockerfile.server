@@ -23,28 +23,25 @@
 #     phaneris-server
 # =============================================================================
 
-FROM oven/bun:1.4.5-slim
+FROM oven/bun:1.4.5-slim AS runtime-base
 
 LABEL org.opencontainers.image.source="https://github.com/VanDING/Phaneris"
 LABEL org.opencontainers.image.description="Phaneris Server — headless AI workflow server"
 LABEL org.opencontainers.image.licenses="Apache-2.0"
 
-# Install system deps + Node.js (required by the WhatsApp worker subprocess;
-# Bun cannot run Baileys' crypto deps). Pin Node to a major via NodeSource so
-# upgrades are explicit — must match the --target in scripts/build-wa-worker.ts.
-# Node 20 reached end-of-life on 2026-04-30 and the Pi 1.0.0 SDK requires
-# >=22.19.0, so the container tracks the Node 24 LTS line.
+# Keep the Node worker on the existing Node 24 release line.
 ARG NODE_MAJOR=24
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends ca-certificates git ripgrep curl gnupg python3 make g++ && \
+    apt-get install -y --no-install-recommends ca-certificates git curl gnupg && \
     curl -fsSL https://deb.nodesource.com/setup_${NODE_MAJOR}.x | bash - && \
     apt-get install -y --no-install-recommends nodejs && \
+    apt-get purge -y gnupg && apt-get autoremove -y && \
     rm -rf /var/lib/apt/lists/*
 
-# Create non-root user (Claude Code SDK refuses to run as root).
-# At runtime, override with --user $(id -u):$(id -g) to match host permissions.
-RUN groupadd -r phaneris && \
-    useradd -r -g phaneris -m -d /home/phaneris -s /bin/bash phaneris
+FROM runtime-base AS build
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends python3 make g++ && \
+    rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
@@ -75,9 +72,8 @@ RUN bun install --frozen-lockfile
 # Copy source
 COPY . .
 
-# The same Pi launcher and Node worker commands are used by standalone and desktop builds.
-RUN bun run build:runtime && mkdir -p apps/electron/resources/pi-agent-server && \
-    cp -R packages/pi-agent-server/dist/. apps/electron/resources/pi-agent-server/
+# Reuse the standalone server's runtime closure.
+RUN bun run scripts/build-server.ts --stage-only --output=/runtime
 
 # Build web UI assets (served by the server on the RPC port).
 # vite's bundler runs under Node (via shebang in vite's bin) and hits V8's
@@ -85,14 +81,20 @@ RUN bun run build:runtime && mkdir -p apps/electron/resources/pi-agent-server &&
 # so low-RAM build hosts (e.g. 4GB VPS) can complete the build.
 RUN NODE_OPTIONS="--max-old-space-size=4096" bunx vite build --config apps/webui/vite.config.ts
 
-# Pre-create .phaneris so Docker named volumes inherit the correct permissions.
-RUN mkdir -p /home/phaneris/.phaneris
+FROM ghcr.io/astral-sh/uv:0.13.12 AS uv
+FROM runtime-base AS runtime
+WORKDIR /app
+COPY --from=uv /uv /usr/local/bin/uv
+COPY --from=build /runtime/ /app/
+COPY --from=build /app/apps/webui/dist/ /app/webui/
 
-# Make app world-readable so any --user can run it. Home dir is writable for .phaneris.
-# Use find to only touch files/dirs missing the read bit — much faster than chmod -R on the
-# entire tree (node_modules alone has hundreds of thousands of entries).
-RUN find /app -not -perm -o=r -exec chmod o+r {} + && \
+RUN groupadd -r phaneris && \
+    useradd -r -g phaneris -m -d /home/phaneris -s /bin/bash phaneris && \
+    mkdir -p /home/phaneris/.phaneris && \
+    find /app -not -perm -o=r -exec chmod o+r {} + && \
     find /app -type d -not -perm -o=x -exec chmod o+x {} + && \
+    chmod +x /app/resources/bin/* && \
+    ln -s "/app/node_modules/@vscode/ripgrep-linux-$(bun -p process.arch)/bin/rg" /usr/local/bin/rg && \
     chmod -R 777 /home/phaneris
 
 USER phaneris
@@ -100,14 +102,15 @@ USER phaneris
 ENV PHANERIS_RPC_HOST=0.0.0.0
 ENV PHANERIS_IS_PACKAGED=true
 ENV PHANERIS_RPC_PORT=9100
-ENV PHANERIS_WEBUI_DIR=/app/apps/webui/dist
-ENV PHANERIS_BUNDLED_ASSETS_ROOT=/app/apps/electron
-ENV PHANERIS_RESOURCES_PATH=/app/apps/electron/resources
-# WhatsApp worker — Bun cannot run the CJS worker, so we point the adapter at
-# system `node` (installed above). If PHANERIS_BUNDLED_ASSETS_ROOT changes, update
-# PHANERIS_MESSAGING_WA_WORKER to match; the default in packages/server resolves
-# against PHANERIS_BUNDLED_ASSETS_ROOT, but the layout above flattens to /app.
-ENV PHANERIS_MESSAGING_WA_WORKER=/app/packages/messaging-whatsapp-worker/dist/worker.cjs
+ENV PHANERIS_WEBUI_DIR=/app/webui
+ENV PHANERIS_APP_ROOT=/app
+ENV PHANERIS_BUNDLED_ASSETS_ROOT=/app
+ENV PHANERIS_RESOURCES_PATH=/app/resources
+ENV PHANERIS_UV=/usr/local/bin/uv
+ENV PHANERIS_BUN=/usr/local/bin/bun
+ENV PHANERIS_NODE=/usr/bin/node
+ENV PHANERIS_SCRIPTS=/app/resources/scripts
+ENV PATH="/app/resources/bin:${PATH}"
 ENV PHANERIS_MESSAGING_NODE_BIN=node
 
 EXPOSE 9100

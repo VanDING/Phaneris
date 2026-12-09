@@ -14,7 +14,7 @@ import { writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { randomBytes } from 'node:crypto'
-import * as lark from '@larksuiteoapi/node-sdk'
+import type * as LarkSdk from '@larksuiteoapi/node-sdk'
 import type {
   PlatformAdapter,
   PlatformConfig,
@@ -103,9 +103,6 @@ export function parseLarkCredentials(token: string | undefined): LarkCredentials
 /**
  * Map our `'lark' | 'feishu'` selector to the SDK's `Domain` enum.
  */
-function resolveLarkDomain(domain: 'lark' | 'feishu'): lark.Domain {
-  return domain === 'feishu' ? lark.Domain.Feishu : lark.Domain.Lark
-}
 
 /**
  * Strip a leading `<at user_id="...">…</at> ` prefix from a Lark text message
@@ -205,7 +202,7 @@ export class LarkAdapter implements PlatformAdapter {
   }
 
   private client: LarkClient | null = null
-  private wsClient: lark.WSClient | null = null
+  private wsClient: LarkSdk.WSClient | null = null
   private messageHandler: ((msg: IncomingMessage) => Promise<void>) | null = null
   private buttonHandler: ((press: ButtonPress) => Promise<void>) | null = null
   private connected = false
@@ -223,7 +220,7 @@ export class LarkAdapter implements PlatformAdapter {
    * (one per workspace) — closing a sibling's socket would kill a live
    * connection.
    */
-  private startedWsClients = new Set<lark.WSClient>()
+  private startedWsClients = new Set<LarkSdk.WSClient>()
   private log: MessagingLogger = NOOP_LOGGER
   /**
    * Track each outbound message's wire `msg_type` so `editMessage` can dispatch
@@ -253,7 +250,8 @@ export class LarkAdapter implements PlatformAdapter {
     this.log = config.logger ?? NOOP_LOGGER
     this.destroyed = false
     const creds = parseLarkCredentials(config.token)
-    const sdkDomain = resolveLarkDomain(creds.domain)
+    const lark = await import('@larksuiteoapi/node-sdk')
+    const sdkDomain = creds.domain === 'feishu' ? lark.Domain.Feishu : lark.Domain.Lark
 
     // Construct REST client (sends + lookups go through this).
     this.client = new lark.Client({
@@ -306,7 +304,7 @@ export class LarkAdapter implements PlatformAdapter {
         // visual cleanup async via the binding's existing post-press flow.
         return {}
       },
-    } as unknown as Parameters<lark.EventDispatcher['register']>[0])
+    } as unknown as Parameters<LarkSdk.EventDispatcher['register']>[0])
 
     await this.wsClient.start({ eventDispatcher })
     this.connected = true

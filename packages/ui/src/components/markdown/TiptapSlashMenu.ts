@@ -509,7 +509,7 @@ export const TiptapSlashMenu = Extension.create({
         allow: ({ editor, state }) => {
           const { selection } = state
 
-          if (!selection.empty) return false
+          if (!editor.isEditable || !selection.empty) return false
           if (selection instanceof NodeSelection) return false
           if (editor.isActive('codeBlock')) return false
           if (editor.isActive('code')) return false

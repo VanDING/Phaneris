@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #   "pypdfium2==5.15.2",
-#   "pypdf==7.2.0",
+#   "pypdf==7.3.1",
 #   "img2pdf==0.6.3",
 #   "Pillow==13.0.0",
 #   "click==8.5.1",

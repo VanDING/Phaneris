@@ -2001,7 +2001,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/files.ts",
-          "line": 261,
+          "line": 262,
           "args": [
             "base64: string",
             "_mimeType: string"
@@ -2023,7 +2023,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/files.ts",
-          "line": 159,
+          "line": 160,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "validated file target / existing path policy"
@@ -2042,7 +2042,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/files.ts",
-          "line": 70,
+          "line": 71,
           "args": [
             "path: string"
           ],
@@ -2063,7 +2063,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/files.ts",
-          "line": 174,
+          "line": 175,
           "args": [
             "path: string"
           ],
@@ -2084,7 +2084,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/files.ts",
-          "line": 143,
+          "line": 144,
           "args": [
             "path: string"
           ],
@@ -2105,7 +2105,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/files.ts",
-          "line": 90,
+          "line": 91,
           "args": [
             "path: string"
           ],
@@ -2126,7 +2126,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/files.ts",
-          "line": 123,
+          "line": 124,
           "args": [
             "path: string",
             "maxSize: number = 64"
@@ -2148,7 +2148,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/files.ts",
-          "line": 213,
+          "line": 214,
           "args": [
             "path: string"
           ],
@@ -2169,7 +2169,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/files.ts",
-          "line": 50,
+          "line": 51,
           "args": [
             "path: string",
             "sessionId?: string",
@@ -2192,7 +2192,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/files.ts",
-          "line": 277,
+          "line": 278,
           "args": [
             "sessionId: string",
             "attachment: FileAttachment"
@@ -2214,7 +2214,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/files.ts",
-          "line": 642,
+          "line": 641,
           "args": [
             "dirPath: string"
           ],
@@ -2235,7 +2235,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/files.ts",
-          "line": 557,
+          "line": 556,
           "args": [
             "basePath: string",
             "query: string"
@@ -6840,7 +6840,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/index.ts",
-          "line": 1351,
+          "line": 1347,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -6859,7 +6859,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/index.ts",
-          "line": 1373,
+          "line": 1369,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -6941,7 +6941,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/index.ts",
-          "line": 1356,
+          "line": 1352,
           "args": [
             "config: unknown"
           ],

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { load as loadYaml } from 'js-yaml'
+import { parse as loadYaml } from 'yaml'
 import { UV_VERSION } from './build/common'
 import { criticalWorkflows, criticalTestGroups, nativeWorkflows } from './critical-scenarios'
 

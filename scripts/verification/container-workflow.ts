@@ -54,7 +54,7 @@ await verificationWorkflow('container', async run => {
     assert((await fetch(url.replace('ws:', 'http:'))).ok)
     checks.push('production-image-serves-built-webui')
     await command(['exec', name, 'mkdir', '-p', '/tmp/governance-workspace/sessions/fixture'], 'pi-workspace')
-    const pi = spawn('docker', ['exec', '-i', name, 'bun', 'packages/pi-agent-server/dist/index.js'], { stdio: 'pipe' })
+    const pi = spawn('docker', ['exec', '-i', name, 'bun', 'resources/pi-agent-server/index.js'], { stdio: 'pipe' })
     const messages: Record<string, unknown>[] = [], exited = new Promise<number | null>(resolve => pi.once('exit', resolve))
     let buffered = '', stderr = ''
     pi.stdout.on('data', data => {

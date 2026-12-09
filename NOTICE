@@ -7,6 +7,10 @@ https://craft.do
 Third-party dependencies are listed in package.json files and are subject
 to their respective licenses.
 
+Office text conversion: MdGate, Copyright (c) 2026 mdgate (MIT).
+https://github.com/mdgate/converters
+Full license: resources/licenses/mdgate-LICENSE.txt.
+
 The agent runtime is built on the Pi SDK packages published by
 earendil-works. Individual model providers may have separate service terms.
 

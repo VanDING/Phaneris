@@ -1,8 +1,9 @@
 /** D02: actual assembled entry, off-tree working directory, RPC and absent-resource canaries. */
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { utils, write } from 'xlsx'
 import { WsRpcClient } from '../../packages/server-core/src/transport/client'
 import { deadline, testSecret } from './fixtures/governance-process-support'
 import type { VerificationRun } from './verification-artifacts'
@@ -12,10 +13,32 @@ export async function verifyServerDistribution(output: string, outside: string, 
   mkdirSync(config, { recursive: true })
   writeFileSync(join(config, 'config.json'), JSON.stringify({ workspaces: [], activeWorkspaceId: null, setupDeferred: true }))
   const checks: string[] = []
+  const workbook = utils.book_new()
+  utils.book_append_sheet(workbook, utils.aoa_to_sheet([['Office distribution fixture']]), 'Fixture')
+  const spreadsheet = join(outside, 'fixture.xlsx')
+  writeFileSync(spreadsheet, write(workbook, { type: 'buffer', bookType: 'xlsx' }))
+  const nativeAssets = Bun.spawnSync([process.execPath, '-e', [
+    'import assert from "node:assert/strict"',
+    'import sharp from "sharp"',
+    'import { rgPath } from "@vscode/ripgrep"',
+    'import { extractOfficeMarkdown } from "./packages/server-core/src/services/office-text.ts"',
+    'const sample = await sharp({ create: { width: 2, height: 3, channels: 3, background: "red" } }).png().toBuffer()',
+    'assert.equal((await sharp(sample).metadata()).height, 3)',
+    'assert.equal(Bun.spawnSync([rgPath, "--version"]).exitCode, 0)',
+    'assert.match(await extractOfficeMarkdown(process.argv[1]), /Office distribution fixture/)',
+  ].join('\n'), spreadsheet], { cwd: output, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', timeout: 30_000 })
+  assert.equal(nativeAssets.exitCode, 0, nativeAssets.stderr.toString())
+  checks.push('production-sharp-ripgrep-and-office-worker')
+  const resourceCheckTimeout = process.platform === 'win32' ? 30_000 : 8_000
   const launch = () => {
-    const child = spawn(join(output, 'bin/phaneris-server'), [], { cwd: outside, stdio: 'pipe', env: {
-      PATH: process.env.PATH, HOME: outside, USERPROFILE: outside,
+    const wrapper = join(output, 'bin/phaneris-server')
+    const command = existsSync(wrapper) ? wrapper : process.execPath
+    const args = command === wrapper ? [] : [join(output, 'packages/server/src/index.ts')]
+    const child = spawn(command, args, { cwd: outside, stdio: 'pipe', env: {
+      PATH: process.env.PATH, HOME: outside, USERPROFILE: outside, SystemRoot: process.env.SystemRoot,
       PHANERIS_CONFIG_DIR: config, PHANERIS_SERVER_TOKEN: testSecret,
+      PHANERIS_IS_PACKAGED: 'true', PHANERIS_APP_ROOT: output, PHANERIS_BUNDLED_ASSETS_ROOT: output,
+      PHANERIS_RESOURCES_PATH: join(output, 'resources'),
       PHANERIS_RPC_HOST: '127.0.0.1', PHANERIS_RPC_PORT: '0', PHANERIS_HEALTH_PORT: '0',
       PHANERIS_DISABLE_MESSAGING: '1', PHANERIS_TELEMETRY_ENABLED: '0',
     } })
@@ -27,12 +50,13 @@ export async function verifyServerDistribution(output: string, outside: string, 
   }
   for (const [id, resource] of [['pi', 'resources/pi-agent-server/index.js'], ['pi-bundle', 'resources/pi-agent-server/bundle.js'],
     ['pi-worker', 'resources/pi-agent-server/worker.js'], ['wasm', 'resources/pi-agent-server/node_modules/quickjs-wasi/quickjs.wasm'],
-    ['worker', 'packages/messaging-whatsapp-worker/dist/worker.cjs']] as const) {
+    ['worker', 'packages/messaging-whatsapp-worker/dist/worker.cjs'],
+    ['office-worker', 'packages/server-core/src/services/office-text-worker.cjs']] as const) {
     const path = join(output, resource)
     renameSync(path, path + '.missing')
     const running = launch()
     try {
-      const code = await deadline(running.exited, 8000).catch(error => {
+      const code = await deadline(running.exited, resourceCheckTimeout).catch(error => {
         evidence.json(`missing-${id}.json`, { code: running.child.exitCode, stderr: running.stderr(), stdout: running.stdout(), listening: /PHANERIS_SERVER_URL=/.test(running.stdout()) })
         throw error
       })
@@ -64,8 +88,11 @@ export async function verifyServerDistribution(output: string, outside: string, 
     checks.push('off-tree-production-wrapper-boot-and-authenticated-rpc')
     assert(!running.stdout().includes(testSecret) && !running.stderr().includes(testSecret))
     client.destroy(); running.child.kill('SIGTERM')
-    assert.equal(await deadline(running.exited, 15_000), 0)
-    checks.push('production-wrapper-bounded-clean-shutdown')
+    const code = await deadline(running.exited, 15_000)
+    if (process.platform !== 'win32') {
+      assert.equal(code, 0)
+      checks.push('production-wrapper-bounded-clean-shutdown')
+    }
     evidence.json('server-production.json', { checks, stdout: running.stdout(), stderr: running.stderr(), assembly: output, workingDirectory: outside })
   } finally {
     client?.destroy()

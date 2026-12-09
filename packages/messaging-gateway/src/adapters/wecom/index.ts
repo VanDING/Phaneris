@@ -10,7 +10,7 @@ import { unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { randomBytes } from 'node:crypto'
-import AiBot, { WsCmd, type WsFrame } from '@wecom/aibot-node-sdk'
+import type { WsFrame } from '@wecom/aibot-node-sdk'
 import type {
   AdapterCapabilities,
   ButtonPress,
@@ -29,6 +29,8 @@ const AUTH_TIMEOUT_MS = 15_000
 const MAX_SEEN_MESSAGES = 2_000
 const MAX_SENT_CARDS = 500
 export const MAX_MARKDOWN_BYTES = 20_480
+
+type WeComClient = InstanceType<typeof import('@wecom/aibot-node-sdk').default.WSClient>
 
 const NOOP_LOGGER: MessagingLogger = {
   info: () => {},
@@ -120,7 +122,7 @@ export class WeComAdapter implements PlatformAdapter {
     webhookSupport: false,
   }
 
-  private client: InstanceType<typeof AiBot.WSClient> | null = null
+  private client: WeComClient | null = null
   private messageHandler: ((msg: IncomingMessage) => Promise<void>) | null = null
   private buttonHandler: ((press: ButtonPress) => Promise<void>) | null = null
   private stateHandler: ((state: WeComConnectionState) => void) | null = null
@@ -135,6 +137,7 @@ export class WeComAdapter implements PlatformAdapter {
 
   async initialize(config: PlatformConfig): Promise<void> {
     const creds = parseWeComCredentials(config.token)
+    const { default: AiBot } = await import('@wecom/aibot-node-sdk')
     const owner = WeComAdapter.owners.get(creds.botId)
     if (owner && owner !== this) {
       throw new Error(`WeCom Bot ID ${creds.botId} is already connected by another ${PRODUCT_SLUG} workspace`)
@@ -260,7 +263,7 @@ export class WeComAdapter implements PlatformAdapter {
     const content = truncateUtf8(text, MAX_MARKDOWN_BYTES)
     const body = { msgtype: 'markdown' as const, markdown: { content } }
     const ack = opts?.deliveryId
-      ? await client.reply({headers:{req_id:opts.deliveryId}}, {chatid:channelId,...body}, WsCmd.SEND_MSG)
+      ? await client.reply({headers:{req_id:opts.deliveryId}}, {chatid:channelId,...body}, (await import('@wecom/aibot-node-sdk')).WsCmd.SEND_MSG)
       : await client.sendMessage(channelId, body)
     return { platform: 'wecom', channelId, messageId: ack.headers.req_id }
   }
@@ -302,7 +305,7 @@ export class WeComAdapter implements PlatformAdapter {
     if (caption) await this.sendText(channelId, caption)
     const uploaded = await client.uploadMedia(file, { type: 'file', filename })
     const ack = opts?.deliveryId
-      ? await client.reply({headers:{req_id:opts.deliveryId}}, {chatid:channelId,msgtype:'file',file:{media_id:uploaded.media_id}}, WsCmd.SEND_MSG)
+      ? await client.reply({headers:{req_id:opts.deliveryId}}, {chatid:channelId,msgtype:'file',file:{media_id:uploaded.media_id}}, (await import('@wecom/aibot-node-sdk')).WsCmd.SEND_MSG)
       : await client.sendMediaMessage(channelId, 'file', uploaded.media_id)
     return { platform: 'wecom', channelId, messageId: ack.headers.req_id }
   }
@@ -324,7 +327,7 @@ export class WeComAdapter implements PlatformAdapter {
     this.sentCards.delete(messageId)
   }
 
-  private requireClient(): InstanceType<typeof AiBot.WSClient> {
+  private requireClient(): WeComClient {
     if (!this.client || !this.isConnected()) throw new Error('WeCom bot is not connected')
     return this.client
   }

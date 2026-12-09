@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { Type } from '@sinclair/typebox';
+import { Type } from 'typebox';
 import { getCurrentSystemPrompt, normalizeContext, type Context, type Model, type Tool } from '@earendil-works/pi-ai';
 import { prepareRequestDiagnostics } from './request-diagnostics.ts';
 

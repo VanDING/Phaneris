@@ -1,5 +1,5 @@
 import { getRenderedAttributes } from '@tiptap/core'
-import TaskItem from '@tiptap/extension-task-item'
+import { TaskItem } from '@tiptap/extension-list'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { ANIMATED_TASK_ITEM_TOKENS } from './animated-task-item.tokens'
 

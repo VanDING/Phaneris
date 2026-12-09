@@ -1,0 +1,280 @@
+{
+  "date": "2026-12-09",
+  "os": "Windows x64",
+  "sourceCommit": "09326f89dbb4ee2e5fc46afb6faf188d1dfc4b87",
+  "versions": {
+    "bun": "1.4.5",
+    "node": "24.23.0",
+    "vite": "8.4.1",
+    "baileys": "7.0.1",
+    "libsignal": "6.0.0",
+    "whatsapp-rust-bridge": "0.5.4"
+  },
+  "desktopUnpacked": {
+    "method": "扫描此已有 Windows 解包样本中的 node.exe 和 bun.exe；以 ELECTRON_RUN_AS_NODE=1 查询其可执行文件的 process.versions。",
+    "path": "apps/electron/release/local-0.6.20-2db1fb605/win-unpacked",
+    "nodeExeCount": 0,
+    "bunExeCount": 1,
+    "identity": {
+      "exit": 0,
+      "result": {
+        "node": "24.23.0",
+        "electron": "45.6.1",
+        "chrome": "156.0.8078.129"
+      }
+    }
+  },
+  "headless": {
+    "method": "Bun 启动工作区服务入口，临时用户和配置目录，回环地址、随机端口、本地 WebUI 资产及一次性测试 token。父进程 Bun.which('node') 为 null，子进程继承同一受限 PATH。",
+    "exit": 0,
+    "result": {
+      "runtime": "1.4.5",
+      "nodeOnPath": null,
+      "healthHttp": 200,
+      "healthStatus": "ok",
+      "loginHttp": 200,
+      "loginHtml": true,
+      "validHandshake": "handshake_ack",
+      "invalidHandshake": "error"
+    }
+  },
+  "piBundle": {
+    "test": "packages/pi-agent-server/src/bundle-smoke.test.ts",
+    "method": "固定 Bun 在无系统 Node 的 PATH 中运行仓库离线测试，重建 dist 并驱动 JSONL 子进程。",
+    "passed": 2,
+    "failed": 0,
+    "assertions": 9
+  },
+  "explicitScriptRuntime": {
+    "method": "在临时空资源目录以 packaged 模式解析 node；再分别指定绝对 PHANERIS_NODE、PHANERIS_BUN 并运行各自的版本查询。",
+    "missing": "Node runtime unavailable in packaged app: node was not found in env or bundled resources.",
+    "node": {
+      "source": "env",
+      "exit": 0,
+      "version": "24.23.0"
+    },
+    "bun": {
+      "source": "env",
+      "exit": 0,
+      "version": "1.4.5"
+    }
+  },
+  "whatsAppWorker": {
+    "method": "复制现有自包含 CJS 至临时目录，分别以固定 Bun 与 Node 运行。读取未连接时的协议响应，随后通过不可用的状态目录确认已越过 SDK 加载分支。",
+    "sizeBytes": 13221783,
+    "sha256": "b660d3fefedb69e08fbbd9d8a5546949acf47da25933f9b2eb1352591fb1aa0d",
+    "runs": {
+      "bun": {
+        "detached": {
+          "type": "send_result",
+          "ok": false,
+          "error": "Not connected"
+        },
+        "sdkLoad": {
+          "type": "unavailable",
+          "reason": "auth_state_error"
+        },
+        "exit": 0
+      },
+      "node": {
+        "detached": {
+          "type": "send_result",
+          "ok": false,
+          "error": "Not connected"
+        },
+        "sdkLoad": {
+          "type": "unavailable",
+          "reason": "auth_state_error"
+        },
+        "exit": 0
+      }
+    }
+  },
+  "baileysOffline": {
+    "method": "单独通过已安装的 ESM 公开 API，使用临时合成材料测试密钥协商、签名、WASM HKDF 与状态落盘。rejectsChangedMessage 为 false 表示负例失败。",
+    "runs": {
+      "bun": {
+        "exit": 0,
+        "result": {
+          "runtime": "bun",
+          "keyAgreement": true,
+          "signature": true,
+          "rejectsChangedMessage": false,
+          "wasmHkdf": true,
+          "syntheticIdentitySavedAndRead": true
+        }
+      },
+      "node": {
+        "exit": 0,
+        "result": {
+          "runtime": "node",
+          "keyAgreement": true,
+          "signature": true,
+          "rejectsChangedMessage": false,
+          "wasmHkdf": true,
+          "syntheticIdentitySavedAndRead": true
+        }
+      }
+    }
+  },
+  "productionBuilds": {
+    "method": "以各自可执行文件直接执行 Vite CLI 和三份仓库生产配置，独立临时输出目录，日志级别 error，继承相同 NODE_OPTIONS。Bun 组无系统 node 在 PATH。",
+    "hashing": "按文件相对路径排序。JS 树为路径、字节数与文件 SHA-256 组成的数组；非 map 树为路径与文件 SHA-256 组成的数组。整体 SHA-256 对紧凑 UTF-8 JSON 计算。jsCount 和 jsBytes 包含复制的静态 .js 文件。",
+    "builds": {
+      "viewer": {
+        "bun": {
+          "exit": 0,
+          "nodeOnPath": false,
+          "fileCount": 1014,
+          "nonSourceMapFiles": 601,
+          "jsCount": 421,
+          "jsBytes": 26327058,
+          "jsFileTreeSha256": "42a4551edd65b6ac5dc5a1c69a8700fb4f135aa9be6c2d0fa4018c66ee9f39fe",
+          "nonMapTreeSha256": "61df9f1685b1c64a90de9596a5db8878b31efc8bd14ba990dc52f69472e5ac00"
+        },
+        "node": {
+          "exit": 0,
+          "nodeOnPath": true,
+          "fileCount": 1014,
+          "nonSourceMapFiles": 601,
+          "jsCount": 421,
+          "jsBytes": 26327056,
+          "jsFileTreeSha256": "8cfd596441a647c6c92a1d1de440c62922da92b0fdfdd82e2ea7bbb0e1dc4cb9",
+          "nonMapTreeSha256": "3e1dc3f2d71c1c969bab52c47848360be601f660f0b574fd3cd2e98a675b7413"
+        }
+      },
+      "webui": {
+        "bun": {
+          "exit": 0,
+          "nodeOnPath": false,
+          "fileCount": 1273,
+          "nonSourceMapFiles": 733,
+          "jsCount": 543,
+          "jsBytes": 28872707,
+          "jsFileTreeSha256": "876ecdb0adcfd29631ce11c89b41a4cd67f9de05cb5a31f05c8567b0d9ceacdc",
+          "nonMapTreeSha256": "af33b12955a579e2b0d48424fce20626c3ff97755205b2666f69d6de3c8649e1"
+        },
+        "node": {
+          "exit": 0,
+          "nodeOnPath": true,
+          "fileCount": 1273,
+          "nonSourceMapFiles": 733,
+          "jsCount": 543,
+          "jsBytes": 28872705,
+          "jsFileTreeSha256": "87ff456d2cb96e1cebc585437cd6cda71563064647a2e3c12439ffcf5b00eace",
+          "nonMapTreeSha256": "8d9c69a31f404ab69f03b81c00d348d84e60a7737704da47a88ff1b0d5a0be50"
+        }
+      },
+      "electron": {
+        "bun": {
+          "exit": 0,
+          "nodeOnPath": false,
+          "fileCount": 1293,
+          "nonSourceMapFiles": 742,
+          "jsCount": 555,
+          "jsBytes": 28984485,
+          "jsFileTreeSha256": "3e376fe432cdb933561a3933f8c2c0c0330cfa5852979d317600709082329792",
+          "nonMapTreeSha256": "1ff9dcc3c9236c0f4e6a9a9039106f35b3df322ef0304c4dba00dae23409c76d"
+        },
+        "node": {
+          "exit": 0,
+          "nodeOnPath": true,
+          "fileCount": 1293,
+          "nonSourceMapFiles": 742,
+          "jsCount": 555,
+          "jsBytes": 28984483,
+          "jsFileTreeSha256": "9fc3fa6c0359b70a9065c475be6deb9aeaaae573d15af0f26e9ce446f31ca58d",
+          "nonMapTreeSha256": "9b37cf43ac51e42aa19d3ebc9e5812545cafe0c21ee62216803b90adc906128f"
+        }
+      }
+    }
+  },
+  "rendererTiming": {
+    "method": "Git Bash、pipefail 和 tee，使用同一输出目录及默认 Vite 日志级别；NODE_OPTIONS 为 --max-old-space-size=4096。各预热一次并按 Bun/Node、Node/Bun、Bun/Node 顺序计时。秒数含启动 shell、构建和日志管道，哈希计算在计时外。",
+    "runs": [
+      {
+        "runtime": "bun",
+        "warmup": true,
+        "seconds": 17.666,
+        "exit": 0,
+        "nodeOnPath": false,
+        "nonMapTreeSha256": "1ff9dcc3c9236c0f4e6a9a9039106f35b3df322ef0304c4dba00dae23409c76d"
+      },
+      {
+        "runtime": "node",
+        "warmup": true,
+        "seconds": 16.898,
+        "exit": 0,
+        "nodeOnPath": true,
+        "nonMapTreeSha256": "9b37cf43ac51e42aa19d3ebc9e5812545cafe0c21ee62216803b90adc906128f"
+      },
+      {
+        "runtime": "bun",
+        "warmup": false,
+        "seconds": 13.458,
+        "exit": 0,
+        "nodeOnPath": false,
+        "nonMapTreeSha256": "1ff9dcc3c9236c0f4e6a9a9039106f35b3df322ef0304c4dba00dae23409c76d"
+      },
+      {
+        "runtime": "node",
+        "warmup": false,
+        "seconds": 17.034,
+        "exit": 0,
+        "nodeOnPath": true,
+        "nonMapTreeSha256": "9b37cf43ac51e42aa19d3ebc9e5812545cafe0c21ee62216803b90adc906128f"
+      },
+      {
+        "runtime": "node",
+        "warmup": false,
+        "seconds": 26.133,
+        "exit": 0,
+        "nodeOnPath": true,
+        "nonMapTreeSha256": "9b37cf43ac51e42aa19d3ebc9e5812545cafe0c21ee62216803b90adc906128f"
+      },
+      {
+        "runtime": "bun",
+        "warmup": false,
+        "seconds": 30.585,
+        "exit": 0,
+        "nodeOnPath": false,
+        "nonMapTreeSha256": "1ff9dcc3c9236c0f4e6a9a9039106f35b3df322ef0304c4dba00dae23409c76d"
+      },
+      {
+        "runtime": "bun",
+        "warmup": false,
+        "seconds": 20.467,
+        "exit": 0,
+        "nodeOnPath": false,
+        "nonMapTreeSha256": "1ff9dcc3c9236c0f4e6a9a9039106f35b3df322ef0304c4dba00dae23409c76d"
+      },
+      {
+        "runtime": "node",
+        "warmup": false,
+        "seconds": 17.837,
+        "exit": 0,
+        "nodeOnPath": true,
+        "nonMapTreeSha256": "9b37cf43ac51e42aa19d3ebc9e5812545cafe0c21ee62216803b90adc906128f"
+      }
+    ],
+    "bun": {
+      "samples": 3,
+      "medianSeconds": 20.467,
+      "minSeconds": 13.458,
+      "maxSeconds": 30.585
+    },
+    "node": {
+      "samples": 3,
+      "medianSeconds": 17.837,
+      "minSeconds": 17.034,
+      "maxSeconds": 26.133
+    }
+  },
+  "unmeasured": [
+    "Linux 无头归档和 Docker 镜像的运行、压缩大小、RSS 及业务吞吐量",
+    "macOS 与 Linux 的 Vite 生产构建对照",
+    "线上 WhatsApp 配对、双向收发、媒体、断连重连及重启恢复",
+    "三端切换构建宿主后的 UI 行为全量回归、桌面安装器签名和自动更新",
+    "Electrobun 原型及其安装体积、输入延迟与内存"
+  ]
+}

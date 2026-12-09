@@ -53,13 +53,9 @@ if (process.argv.includes('--check')) {
   // paint — `@uiw/react-json-view` plus two themes is ~250 KB, shiki far more.
   // 1.2 MB freezes today's lean graph with headroom for normal growth.
   const maxRendererRaw = Number(process.env.PHANERIS_MAX_RENDERER_INITIAL_BYTES ?? 1_200_000);
-  // A ratchet, not a target. The documented 15 MB goal for main.cjs needs ESM
-  // splitting or a separate worker bundle — a build-architecture change that has
-  // not been made, so the old 25 MB ceiling let main.cjs reach 20.27 MiB
-  // (21,253,281 bytes) unnoticed. This ceiling sits just above today's size, so
-  // any real growth fails and lowering it is how the 15 MB goal gets approached.
-  // See docs/archive/performance-implementation-2026-09-10.md.
-  const maxMainRaw = Number(process.env.PHANERIS_MAX_MAIN_BYTES ?? 21_500_000);
+  // The Office worker and messaging SDKs have their own files. Preserve room
+  // for normal growth while catching these dependencies in the startup bundle.
+  const maxMainRaw = Number(process.env.PHANERIS_MAX_MAIN_BYTES ?? 13_000_000);
   const failures: string[] = [];
   for (const limit of [maxRendererRaw, maxMainRaw]) {
     if (!Number.isSafeInteger(limit) || limit <= 0) throw new Error('Bundle budgets must be positive safe integers');

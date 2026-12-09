@@ -16,7 +16,7 @@ import en from '../../../packages/shared/src/i18n/locales/en.json'
 import { DEFAULT_THEME_FILE } from '../../../packages/shared/src/config/theme'
 import { createClientPlatform, initializeClient } from '@/platform/client'
 import { FilesPanel } from '@/components/content-panels/FilesPanel'
-import { DndContext } from '@dnd-kit/core'
+import { DragDropProvider } from '@dnd-kit/react'
 import { KanbanColumn } from '@/components/app-shell/kanban/KanbanColumn'
 import { KANBAN_COLUMNS } from '@/components/app-shell/kanban/status-column'
 import { makeColumnColor, type KanbanColumnColor } from '@/hooks/useKanbanColumnColors'
@@ -126,7 +126,7 @@ const neutralColor: KanbanColumnColor = { solid: 'var(--foreground-dimmed)', tin
 
 function BoardFixture() {
   return (
-    <DndContext>
+    <DragDropProvider>
       <div data-board-fixture className="flex gap-3 p-3" style={{ width: 720, height: 520 }}>
         <KanbanColumn
           column={doneColumn}
@@ -170,7 +170,7 @@ function BoardFixture() {
           )
         })}
       </div>
-    </DndContext>
+    </DragDropProvider>
   )
 }
 

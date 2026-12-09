@@ -8,7 +8,7 @@ import { writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { randomBytes } from 'node:crypto'
-import { Bot, InputFile, type Context } from 'grammy'
+import type { Bot, Context } from 'grammy'
 import { PRODUCT_SLUG } from '@phaneris/shared/identity.generated'
 import type {
   PlatformAdapter,
@@ -254,6 +254,7 @@ export class TelegramAdapter implements PlatformAdapter {
     }
 
     this.log = config.logger ?? NOOP_LOGGER
+    const { Bot } = await import('grammy')
     this.bot = new Bot(config.token, this.apiRoot ? { client: { apiRoot: this.apiRoot } } : undefined)
     if (config.acceptedSupergroupChatId) {
       this.supergroupChatId = config.acceptedSupergroupChatId
@@ -744,6 +745,7 @@ export class TelegramAdapter implements PlatformAdapter {
   async sendFile(channelId: string, file: Buffer, filename: string, caption?: string, opts?: SendOptions): Promise<SentMessage> {
     if (!this.bot) throw new Error('Telegram adapter not initialized')
 
+    const { InputFile } = await import('grammy')
     const inputFile = new InputFile(file, filename)
     const sent = await this.bot.api.sendDocument(
       Number(channelId),

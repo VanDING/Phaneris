@@ -14,6 +14,7 @@
     "./chat/turn-utils": "./src/components/chat/turn-utils.ts",
     "./markdown": "./src/components/markdown/index.ts",
     "./markdown/editor": "./src/components/markdown/TiptapMarkdownEditor.tsx",
+    "./json-tree": "./src/components/overlay/JsonTree.tsx",
     "./annotations/follow-up-state": "./src/components/annotations/follow-up-state.ts",
     "./motion": "./src/lib/motion.ts",
     "./icons": "./src/components/icons/coolicons.tsx",
@@ -35,6 +36,9 @@
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
+    "@fontsource-variable/inter": "catalog:",
+    "@fontsource-variable/jetbrains-mono": "catalog:",
+    "@fontsource-variable/noto-sans-sc": "catalog:",
     "@phaneris/core": "workspace:*",
     "@phaneris/shared": "workspace:*",
     "@paper-design/shaders-react": "0.0.84",
@@ -52,7 +56,6 @@
     "class-variance-authority": ">=0.7.1",
     "clsx": "^2.1.1",
     "i18next": "~27.2.10",
-    "jotai": "^3.0.1",
     "katex": "0.18.10",
     "lucide-react": "^1.70.0",
     "motion": "^14.10.1",
@@ -72,8 +75,7 @@
     "@tiptap/extension-image": "^3.33.0",
     "@tiptap/extension-mathematics": "^3.33.0",
     "@tiptap/extension-placeholder": "^3.33.0",
-    "@tiptap/extension-task-item": "^3.33.0",
-    "@tiptap/extension-task-list": "^3.33.0",
+    "@tiptap/extension-list": "^3.35.1",
     "@tiptap/markdown": "^3.33.0",
     "@tiptap/react": "^3.33.0",
     "@tiptap/starter-kit": "^3.33.0",
@@ -81,15 +83,12 @@
     "linkify-it": "6.1.0",
     "rehype-sanitize": "^6.0.0",
     "tiptap-extension-code-block-shiki": "^1.2.0",
-    "tiptap-markdown": "^0.9.0",
     "@tiptap/core": "3.35.1",
     "@tiptap/pm": "3.35.1",
     "pdfjs-dist": "6.5.438"
   },
-  "peerDependenciesMeta": {
-    "jotai": {
-      "optional": true
-    }
+  "devDependencies": {
+    "remark-parse": "^11.0.0"
   }
 }
 

@@ -35,7 +35,7 @@ export function MarkdownArtifactEditor({ value, onChange, readOnly }: { value: s
       onChange={event => onChange(event.target.value)} className="craft-field-input craft-focus h-full min-h-0 w-full resize-none bg-transparent p-4 font-mono text-body leading-relaxed" />
       : <div className="min-h-0 flex-1 overflow-auto p-4"><EditorBoundary fallback={fail}>
         <React.Suspense fallback={<span role="status">{t('common.loading')}</span>}>
-          <RichEditor content={value} markdownEngine="official" editable={lossless && !readOnly} onReady={ready}
+          <RichEditor content={value} editable={lossless && !readOnly} onReady={ready}
             onUpdate={text => { if (canWrite.current) onChange(text) }} />
         </React.Suspense>
       </EditorBoundary></div>}

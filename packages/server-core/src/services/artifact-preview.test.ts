@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,30 +12,25 @@ import { renderOfficeArtifactPreview } from './artifact-preview'
 
 const roots: string[] = []
 
-// Load the real, heavy parser stack within a bounded fixture setup. Cold module
-// resolution can exceed the default test budget on Windows; conversion assertions
-// below keep their default budget and still use the production preview path.
-beforeAll(async () => {
-  await import('markitdown-js')
-}, 60_000)
-
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
 describe('Office Artifact previews', () => {
-  it('converts a real XLSX revision into an immutable local Markdown preview', async () => {
+  it.each([
+    { suffix: 'xlsx', bookType: 'xlsx', rows: [['Name', 'Score'], ['Ada', 98]], marker: 'Ada' },
+    { suffix: 'xlsx', bookType: 'xlsx', rows: [['Single cell']], marker: 'Single cell' },
+    { suffix: 'xls', bookType: 'biff8', rows: [['Legacy Excel']], marker: 'Legacy Excel' },
+    { suffix: 'ods', bookType: 'ods', rows: [['OpenDocument table']], marker: 'OpenDocument table' },
+  ] as const)('converts $bookType data into an immutable local Markdown preview', async ({ suffix, bookType, rows, marker }) => {
     const workspaceRootPath = mkdtempSync(join(tmpdir(), 'craft-office-preview-'))
     roots.push(workspaceRootPath)
     const contentRootPath = join(workspaceRootPath, 'content')
     mkdirSync(contentRootPath)
-    const sourcePath = join(contentRootPath, 'scores.xlsx')
+    const sourcePath = join(contentRootPath, 'scores.' + suffix)
     const workbook = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
-      ['Name', 'Score'],
-      ['Ada', 98],
-    ]), 'Scores')
-    writeFileSync(sourcePath, XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }))
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows.map(row => [...row])), 'Scores')
+    writeFileSync(sourcePath, XLSX.write(workbook, { type: 'buffer', bookType }))
 
     const scope: ArtifactStorageScope = {
       workspaceRootPath,
@@ -53,8 +48,8 @@ describe('Office Artifact previews', () => {
     expect(preview?.revision).toBe(registered.artifact.currentRevision!)
     expect(preview?.path).toEndWith('.md')
     const markdown = readFileSync(preview!.path!, 'utf8')
-    expect(markdown).toContain('Name')
-    expect(markdown).toContain('Ada')
+    expect(markdown).toContain(marker)
     expect(getArtifact(scope, registered.artifact.id).artifact.previews).toContainEqual(preview!)
-  })
+    expect(await renderOfficeArtifactPreview(scope, rendered)).toBe(rendered)
+  }, 25_000)
 })

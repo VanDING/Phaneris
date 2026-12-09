@@ -5,11 +5,6 @@ import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'path'
 import { reactPdfAlias } from '../../scripts/build/react-pdf-alias.ts'
 
-// NOTE: Source map upload to Sentry is intentionally disabled.
-// To re-enable, uncomment the sentryVitePlugin below and add SENTRY_AUTH_TOKEN,
-// SENTRY_ORG, SENTRY_PROJECT to CI secrets. See CLAUDE.md "Sentry Error Tracking" section.
-// import { sentryVitePlugin } from '@sentry/vite-plugin'
-
 export default defineConfig({
   worker: { format: 'es' },
   plugins: [
@@ -53,16 +48,6 @@ export default defineConfig({
         },
       },
     },
-    // Sentry source map upload — intentionally disabled. See CLAUDE.md for re-enabling instructions.
-    // sentryVitePlugin({
-    //   org: process.env.SENTRY_ORG,
-    //   project: process.env.SENTRY_PROJECT,
-    //   authToken: process.env.SENTRY_AUTH_TOKEN,
-    //   disable: !process.env.SENTRY_AUTH_TOKEN,
-    //   sourcemaps: {
-    //     filesToDeleteAfterUpload: ['**/*.map'],
-    //   },
-    // }),
   ],
   root: resolve(import.meta.dirname, 'src/renderer'),
   base: './',

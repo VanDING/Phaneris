@@ -1,0 +1,12 @@
+diff --git a/lib/Utils/crypto.js b/lib/Utils/crypto.js
+--- a/lib/Utils/crypto.js
++++ b/lib/Utils/crypto.js
+@@ -22,7 +22,6 @@ export const Curve = {
+     sign: (privateKey, buf) => curve.calculateSignature(privateKey, buf),
+     verify: (pubKey, message, signature) => {
+         try {
+-            curve.verifySignature(generateSignalPubKey(pubKey), message, signature);
+-            return true;
++            return curve.verifySignature(generateSignalPubKey(pubKey), message, signature) === true;
+         }
+         catch (error) {

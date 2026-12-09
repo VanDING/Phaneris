@@ -67,6 +67,7 @@ Historical upstream integration (October 2026): [0.15.0 / 0.15.1 non-UI implemen
 
 | Document | Status | Scope |
 | --- | --- | --- |
+| [依赖退役与架构审计](dependencies/dependency-retirement-2026-12-09.md) | 2026-12-09 评估 | 全量锁图、正式弃用项、依赖归属、无头分发、Office 与编辑器构建，以及 Bun 与 Node 的兼容性和性能对照。 |
 | [Dependency relationship analysis](dependencies/dependency-graph-2026-10-06.md) | Historical measurements; cleanup continued through governance | Workspace/subpath declarations, borrowed dependencies and lock ownership have been adjudicated. Current results are in the [governance ledger](process/governance-completion-2026-10-11.md). |
 | [Full dependency audit](dependencies/dependency-audit-2026-10-03.md) | Dated audit (2026-10-03) | Per-item version and security assessment across 186 direct controls, with evidence CSVs. |
 | [全项目依赖升级计划](dependencies/upgrade-plan-2026-12-04.md) | 2026-12-04 评估 | 最新稳定目标、兼容例外及分批验收。 |

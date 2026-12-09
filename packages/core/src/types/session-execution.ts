@@ -1,6 +1,7 @@
 /** Session execution settings shared by ordinary creation and attributed inputs. */
 export const EXECUTION_PROMPT_PRESETS = ['default', 'mini'] as const
 export type ExecutionPromptPreset = typeof EXECUTION_PROMPT_PRESETS[number]
+export interface WorkPreparationBinding { commandId: string; generation: number; requirementsHash: string; materialsHash: string }
 export interface SessionArtifactBaseline { artifactId: string; expectedRevision: string }
 export interface SessionExecutionConfig {
   learnedMethods?: Array<{ id: string; revision: number; reason: string }>

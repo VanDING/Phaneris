@@ -1,17 +1,9 @@
 import * as React from 'react'
 import { Plus } from '@phaneris/ui/icons'
 import { useTranslation } from 'react-i18next'
-import {
-  DndContext,
-  DragOverlay,
-  closestCorners,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-  type DragStartEvent,
-} from '@dnd-kit/core'
+import { DragDropProvider, DragOverlay, type DragEndEvent } from '@dnd-kit/react'
 import type { KanbanColumnDef } from '@phaneris/shared/projects/types'
-import { SmartPointerSensor } from '@/components/ui/sortable-list'
+import { dragPointerSensor } from '@/components/ui/drag-pointer-sensor'
 import type { ProjectColorTreatment } from '@/utils/project-colors'
 import type { SessionStatus } from '@/config/session-status-config'
 import { useKanbanColumnColors, makeColumnColor } from '@/hooks/useKanbanColumnColors'
@@ -24,6 +16,8 @@ import type {
   KanbanProject,
   KanbanTask,
 } from './types'
+
+const kanbanSensors = [dragPointerSensor]
 
 interface KanbanBoardProps {
   /** Ordered columns to render. Built-ins carry `labelKey`; custom columns carry `name`. */
@@ -119,38 +113,16 @@ export function KanbanBoard({
 
   const columnColors = useKanbanColumnColors()
 
-  const [activeId, setActiveId] = React.useState<string | null>(null)
-  // 5px threshold so a click-to-open isn't read as a drag; the sensor also skips
-  // elements marked data-no-dnd (chevron toggle, "Add subtask" composer).
-  const sensors = useSensors(useSensor(SmartPointerSensor, { activationConstraint: { distance: 5 } }))
-
-  const activeTask = activeId ? tasks.find(t => t.id === activeId) ?? null : null
-
-  const handleDragStart = React.useCallback((event: DragStartEvent) => {
-    setActiveId(String(event.active.id))
-  }, [])
-
-  const handleDragEnd = React.useCallback(
-    (event: DragEndEvent) => {
-      const { active, over } = event
-      setActiveId(null)
-      if (!over) return
-      const toColumn = over.id as KanbanColumnId
-      const task = tasks.find(t => t.id === String(active.id))
-      if (!task || task.column === toColumn) return
-      onMoveTask?.(String(active.id), toColumn)
-    },
-    [tasks, onMoveTask]
-  )
+  function handleDragEnd(event: DragEndEvent) {
+    const { source, target } = event.operation
+    if (event.canceled || !source || !target) return
+    const column = columns.find(candidate => candidate.id === target.id)
+    const task = tasks.find(candidate => candidate.id === source.id)
+    if (column && task && task.column !== column.id) onMoveTask?.(task.id, column.id)
+  }
 
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCorners}
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
-      onDragCancel={() => setActiveId(null)}
-    >
+    <DragDropProvider sensors={kanbanSensors} onDragEnd={handleDragEnd}>
       {/* overflow-x-auto: in narrow workbench panels (~440px) columns hold a
           usable min width and the board scrolls horizontally instead of
           crushing; at full width columns still flex-grow to fill. */}
@@ -203,18 +175,21 @@ export function KanbanBoard({
           dropAnimation is disabled: on a cross-column drop the source tile is
           gone (it re-renders into the target), so a "fly back" would be wrong. */}
       <DragOverlay dropAnimation={null} style={{ zIndex: 'var(--z-floating-menu, 400)' }}>
-        {activeTask ? (
-          <div className="cursor-grabbing rounded-lg shadow-strong" style={{ transform: 'scale(1.025)' }}>
-            <TaskTile
-              task={activeTask}
-              project={activeTask.projectId ? projectsById.get(activeTask.projectId) : undefined}
-              status={statusesById.get(activeTask.statusId)}
-              treatment={treatment}
-              expanded={expandedTaskIds.has(activeTask.id)}
-            />
-          </div>
-        ) : null}
+        {source => {
+          const activeTask = tasks.find(task => task.id === source.id)
+          return activeTask ? (
+            <div inert aria-hidden="true" className="cursor-grabbing rounded-lg shadow-strong" style={{ transform: 'scale(1.025)' }}>
+              <TaskTile
+                task={activeTask}
+                project={activeTask.projectId ? projectsById.get(activeTask.projectId) : undefined}
+                status={statusesById.get(activeTask.statusId)}
+                treatment={treatment}
+                expanded={expandedTaskIds.has(activeTask.id)}
+              />
+            </div>
+          ) : null
+        }}
       </DragOverlay>
-    </DndContext>
+    </DragDropProvider>
   )
 }

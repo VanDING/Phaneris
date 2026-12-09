@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["icalendar==7.3.2", "click==8.5.1", "python-dateutil==4.0.0"]
+# dependencies = ["icalendar==7.3.3", "click==8.5.1", "python-dateutil==4.0.0"]
 # ///
 """Calendar (.ics) file operations tool.
 

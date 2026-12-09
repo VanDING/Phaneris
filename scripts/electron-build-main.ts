@@ -5,6 +5,7 @@
 
 import { spawn } from "bun";
 import * as esbuild from "esbuild";
+import { buildOfficeTextWorker } from "./build/office-text-worker";
 import { existsSync, readFileSync, statSync, mkdirSync, copyFileSync, rmSync, cpSync } from "fs";
 import { join } from "path";
 
@@ -12,6 +13,12 @@ const ROOT_DIR = join(import.meta.dir, "..");
 const DIST_DIR = join(ROOT_DIR, "apps/electron/dist");
 const OUTPUT_FILE = join(DIST_DIR, "main.cjs");
 const MERMAID_OUTPUT = "mermaid-validator.mjs";
+const OFFICE_OUTPUT = "office-text-worker.cjs";
+const messagingCompanions = [
+  { dependency: "@larksuiteoapi/node-sdk", output: "messaging-lark.mjs", exports: "Client, WSClient, EventDispatcher, Domain, LoggerLevel" },
+  { dependency: "@wecom/aibot-node-sdk", output: "messaging-wecom.mjs", exports: "default, WsCmd" },
+  { dependency: "grammy", output: "messaging-telegram.mjs", exports: "Bot, InputFile" },
+];
 const INTERCEPTOR_SOURCE = join(ROOT_DIR, "packages/shared/src/unified-network-interceptor.ts");
 const INTERCEPTOR_OUTPUT = join(DIST_DIR, "interceptor.cjs");
 const SESSION_TOOLS_CORE_DIR = join(ROOT_DIR, "packages/session-tools-core");
@@ -283,6 +290,20 @@ async function main(): Promise<void> {
       minify: true,
       logLevel: "warning",
     });
+    await buildOfficeTextWorker(ROOT_DIR, join(DIST_DIR, OFFICE_OUTPUT));
+    for (const { dependency, output, exports } of messagingCompanions) {
+      await esbuild.build({
+        stdin: { contents: "export { " + exports + " } from " + JSON.stringify(dependency), resolveDir: ROOT_DIR },
+        outfile: join(DIST_DIR, output),
+        bundle: true, platform: "node", target: "node24", format: "esm", minify: true,
+        banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url); const __dirname = import.meta.dirname; const __filename = import.meta.filename;' },
+        // Use a matching fetch and AbortSignal implementation in grammY.
+        alias: {
+          "node-fetch": join(ROOT_DIR, "apps/electron/src/main/shims/node-fetch.cjs"),
+          "abort-controller": join(ROOT_DIR, "apps/electron/src/main/shims/abort-controller.cjs"),
+        },
+      });
+    }
     await esbuild.build({
       entryPoints: ["packages/server-core/src/resident-assistant/history-worker.ts"],
       outfile: join(DIST_DIR, "assistant-history-worker.cjs"),
@@ -306,20 +327,15 @@ async function main(): Promise<void> {
       // required from node_modules at runtime (declared in apps/electron).
       external: ["electron", "@aws-sdk/client-s3", "heic-convert"],
       plugins: [{
-        name: "mermaid-companion",
+        name: "runtime-companions",
         setup(build) {
           build.onResolve({ filter: /^beautiful-mermaid$/ }, () => ({ path: "./" + MERMAID_OUTPUT, external: true }));
+          build.onResolve({ filter: /^(?:@larksuiteoapi\/node-sdk|@wecom\/aibot-node-sdk|grammy)$/ }, ({ path }) => {
+            const companion = messagingCompanions.find(item => item.dependency === path)!;
+            return { path: "./" + companion.output, external: true };
+          });
         },
       }],
-      // Replace grammY's bundled polyfills (node-fetch@2 + abort-controller@3)
-      // with native Node globals. esbuild otherwise renames the polyfill's
-      // `class AbortSignal` to `_AbortSignal` to dodge collision with the
-      // global, which then breaks node-fetch@2's `constructor.name` check and
-      // fails every Telegram API call with a TypeError.
-      alias: {
-        "node-fetch": join(ROOT_DIR, "apps/electron/src/main/shims/node-fetch.cjs"),
-        "abort-controller": join(ROOT_DIR, "apps/electron/src/main/shims/abort-controller.cjs"),
-      },
       define: buildDefines,
       logLevel: "warning",
     });
@@ -330,7 +346,8 @@ async function main(): Promise<void> {
 
   // Verify the output
   console.log("🔍 Verifying build output...");
-  for (const file of [OUTPUT_FILE, join(DIST_DIR, MERMAID_OUTPUT), join(DIST_DIR, "assistant-history-worker.cjs")]) {
+  const companionFiles = [MERMAID_OUTPUT, OFFICE_OUTPUT, "assistant-history-worker.cjs", ...messagingCompanions.map(item => item.output)];
+  for (const file of [OUTPUT_FILE, ...companionFiles.map(file => join(DIST_DIR, file))]) {
     const verification = await verifyJsFile(file);
     if (!verification.valid) {
       console.error("Build verification failed:", verification.error);

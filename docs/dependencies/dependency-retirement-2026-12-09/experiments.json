@@ -1,0 +1,1046 @@
+{
+  "baseline": {
+    "head": "09326f89dbb4ee2e5fc46afb6faf188d1dfc4b87",
+    "lockSHA256": "c0c80f6699a927566184bf0a0e4eeeeff17087c0356ecf038a62700d5da7f7d2",
+    "esbuild": "0.28.2",
+    "vite": "8.4.1",
+    "bun": "1.4.5",
+    "mainBuildNode": "24.15.0",
+    "rendererNode": "24.23.0",
+    "platform": "Windows x64",
+    "archiveCommit": "2db1fb605",
+    "currentDistReport": {
+      "mainRawMiB": 19.35,
+      "piRawMiB": 12.87,
+      "initialRawMiB": 1.02,
+      "initialGzipMiB": 0.3,
+      "check": "pass"
+    }
+  },
+  "main": {
+    "method": "scripts/electron-build-main.ts 中 main 的入口、CJS、minify、mermaid companion、externals 和两个 Node shim。六个 define 均固定为空字符串。esbuild JS API write:false, metafile:true。gzip 按 Node zlib 统计。external 增量列于各行。",
+    "rows": [
+      {
+        "id": "current",
+        "external": [],
+        "raw": 20284295,
+        "gzip": 5228311,
+        "inputs": 4123,
+        "topInputs": [
+          [
+            "pdf-parse-tt-message-gone",
+            4118958
+          ],
+          [
+            "packages/shared",
+            2673919
+          ],
+          [
+            "@larksuiteoapi/node-sdk",
+            1555269
+          ],
+          [
+            "@earendil-works/pi-ai",
+            1273127
+          ],
+          [
+            "packages/server-core",
+            1230747
+          ],
+          [
+            "openai",
+            825762
+          ],
+          [
+            "undici",
+            745101
+          ],
+          [
+            "xlsx",
+            507807
+          ],
+          [
+            "iconv-lite",
+            492315
+          ],
+          [
+            "zod",
+            462015
+          ],
+          [
+            "@google/genai",
+            458421
+          ],
+          [
+            "@modelcontextprotocol/server",
+            311946
+          ],
+          [
+            "@modelcontextprotocol/client",
+            297559
+          ],
+          [
+            "@mixmark-io/domino",
+            238571
+          ],
+          [
+            "@anthropic-ai/sdk",
+            227160
+          ]
+        ]
+      },
+      {
+        "id": "office",
+        "external": [
+          "markitdown-js"
+        ],
+        "raw": 12845957,
+        "gzip": 2988359,
+        "inputs": 2961,
+        "topInputs": [
+          [
+            "packages/shared",
+            2671675
+          ],
+          [
+            "@larksuiteoapi/node-sdk",
+            1542886
+          ],
+          [
+            "@earendil-works/pi-ai",
+            1272973
+          ],
+          [
+            "packages/server-core",
+            1230987
+          ],
+          [
+            "openai",
+            824423
+          ],
+          [
+            "undici",
+            744696
+          ],
+          [
+            "zod",
+            461664
+          ],
+          [
+            "@google/genai",
+            455494
+          ],
+          [
+            "@modelcontextprotocol/server",
+            312605
+          ],
+          [
+            "@modelcontextprotocol/client",
+            298222
+          ],
+          [
+            "@anthropic-ai/sdk",
+            226672
+          ],
+          [
+            "apps/electron",
+            218088
+          ],
+          [
+            "packages/session-tools-core",
+            201739
+          ],
+          [
+            "packages/messaging-gateway",
+            163763
+          ],
+          [
+            "mime-db",
+            136737
+          ]
+        ]
+      },
+      {
+        "id": "lark",
+        "external": [
+          "@larksuiteoapi/node-sdk"
+        ],
+        "raw": 18634334,
+        "gzip": 5114586,
+        "inputs": 4089,
+        "topInputs": [
+          [
+            "pdf-parse-tt-message-gone",
+            4115965
+          ],
+          [
+            "packages/shared",
+            2673919
+          ],
+          [
+            "@earendil-works/pi-ai",
+            1273127
+          ],
+          [
+            "packages/server-core",
+            1230747
+          ],
+          [
+            "openai",
+            825762
+          ],
+          [
+            "undici",
+            745101
+          ],
+          [
+            "xlsx",
+            507649
+          ],
+          [
+            "iconv-lite",
+            492315
+          ],
+          [
+            "zod",
+            462015
+          ],
+          [
+            "@google/genai",
+            458421
+          ],
+          [
+            "@modelcontextprotocol/server",
+            311941
+          ],
+          [
+            "@modelcontextprotocol/client",
+            297554
+          ],
+          [
+            "@mixmark-io/domino",
+            238562
+          ],
+          [
+            "@anthropic-ai/sdk",
+            227160
+          ],
+          [
+            "apps/electron",
+            218276
+          ]
+        ]
+      },
+      {
+        "id": "messaging",
+        "external": [
+          "@larksuiteoapi/node-sdk",
+          "@wecom/aibot-node-sdk",
+          "grammy"
+        ],
+        "raw": 18413865,
+        "gzip": 5051068,
+        "inputs": 4064,
+        "topInputs": [
+          [
+            "pdf-parse-tt-message-gone",
+            4115965
+          ],
+          [
+            "packages/shared",
+            2673919
+          ],
+          [
+            "@earendil-works/pi-ai",
+            1273127
+          ],
+          [
+            "packages/server-core",
+            1230747
+          ],
+          [
+            "openai",
+            825762
+          ],
+          [
+            "undici",
+            745101
+          ],
+          [
+            "xlsx",
+            507649
+          ],
+          [
+            "iconv-lite",
+            492315
+          ],
+          [
+            "zod",
+            462015
+          ],
+          [
+            "@google/genai",
+            458421
+          ],
+          [
+            "@modelcontextprotocol/server",
+            311941
+          ],
+          [
+            "@modelcontextprotocol/client",
+            297554
+          ],
+          [
+            "@mixmark-io/domino",
+            238562
+          ],
+          [
+            "@anthropic-ai/sdk",
+            227160
+          ],
+          [
+            "apps/electron",
+            218114
+          ]
+        ]
+      },
+      {
+        "id": "office-and-messaging",
+        "external": [
+          "markitdown-js",
+          "@larksuiteoapi/node-sdk",
+          "@wecom/aibot-node-sdk",
+          "grammy"
+        ],
+        "raw": 10805541,
+        "gzip": 2776792,
+        "inputs": 2842,
+        "topInputs": [
+          [
+            "packages/shared",
+            2671641
+          ],
+          [
+            "@earendil-works/pi-ai",
+            1272854
+          ],
+          [
+            "packages/server-core",
+            1229962
+          ],
+          [
+            "openai",
+            822600
+          ],
+          [
+            "undici",
+            744596
+          ],
+          [
+            "zod",
+            461664
+          ],
+          [
+            "@google/genai",
+            455416
+          ],
+          [
+            "@modelcontextprotocol/server",
+            312182
+          ],
+          [
+            "@modelcontextprotocol/client",
+            297799
+          ],
+          [
+            "@anthropic-ai/sdk",
+            226133
+          ],
+          [
+            "apps/electron",
+            217875
+          ],
+          [
+            "packages/session-tools-core",
+            201751
+          ],
+          [
+            "packages/messaging-gateway",
+            163825
+          ],
+          [
+            "babylon",
+            128962
+          ],
+          [
+            "yaml",
+            116330
+          ]
+        ]
+      }
+    ]
+  },
+  "renderer": {
+    "method": "Node 24.23.0 调用 Vite 生产配置，两次均 write:false、sourcemap:false。候选只在内存将 legacy import 改为 configure 抛错的占位对象。closure 从入口递归跟随静态 JS imports，各 chunk gzip 字节求和；忽略 source map、CSS 与动态子图。",
+    "rows": [
+      {
+        "id": "current",
+        "changes": 0,
+        "jsChunks": 465,
+        "allJs": 24832397,
+        "initial": {
+          "chunks": 5,
+          "raw": 1069667,
+          "gzip": 307411
+        },
+        "editor": {
+          "chunks": 5,
+          "raw": 3521357,
+          "gzip": 1044064
+        },
+        "editorFile": "assets/TiptapMarkdownEditor-CThvTWQ1.js",
+        "entries": [
+          "browser-empty-state",
+          "browser-toolbar",
+          "main",
+          "startup"
+        ]
+      },
+      {
+        "id": "without-legacy",
+        "changes": 1,
+        "jsChunks": 465,
+        "allJs": 24701305,
+        "initial": {
+          "chunks": 5,
+          "raw": 1069667,
+          "gzip": 307412
+        },
+        "editor": {
+          "chunks": 5,
+          "raw": 3390265,
+          "gzip": 989736
+        },
+        "editorFile": "assets/TiptapMarkdownEditor-Cv1F1mdk.js",
+        "entries": [
+          "browser-empty-state",
+          "browser-toolbar",
+          "main",
+          "startup"
+        ]
+      }
+    ]
+  },
+  "lockTrials": {
+    "method": "每组独立复制 14 份 manifest、bun.lock、bunfig 和 patches。Bun 1.4.5 install --lockfile-only --ignore-scripts。offline 缓存不完整时使用公共 npm registry。control 不改声明。removed/added 的单位为唯一包名+版本；Keys 的单位为锁路径。",
+    "cases": {
+      "sentry": "删除根 @sentry/vite-plugin",
+      "glob": "删除 shared/glob",
+      "cleanup-declarations": "上面两项，加 Electron 的 @svar-ui/react-grid、unist-util-visit，UI 的 jotai peer/meta",
+      "cleanup": "cleanup-declarations 再删未命中 @shikijs/transformers override",
+      "legacy": "删除根及 UI 的 tiptap-markdown 声明",
+      "office": "删除根及 server-core 的 markitdown-js，以及 markitdown-js、node-tesseract-ocr 的 patchedDependencies；保留其他 override 与测试 xlsx",
+      "typebox": "Pi 子进程以显式 typebox 1.3.27 取代 @sinclair/typebox"
+    },
+    "rows": [
+      {
+        "id": "control",
+        "mode": "offline",
+        "total": 1607,
+        "versionPairs": 1532,
+        "removed": [],
+        "added": [],
+        "removedKeys": [],
+        "addedKeys": []
+      },
+      {
+        "id": "sentry",
+        "mode": "offline",
+        "total": 1599,
+        "versionPairs": 1528,
+        "removed": [
+          "@sentry/bundler-plugins@11.23.0",
+          "@sentry/vite-plugin@11.23.0",
+          "@sentry/core@11.23.0",
+          "@sentry/conventions@0.37.0"
+        ],
+        "added": [],
+        "removedKeys": [
+          "@sentry/vite-plugin",
+          "@sentry/bundler-plugins/@sentry/core",
+          "@sentry/node/@sentry/bundler-plugins",
+          "app-builder-lib/dotenv",
+          "dotenv-expand/dotenv",
+          "@sentry/bundler-plugins/@sentry/core/@sentry/conventions",
+          "@sentry/node/@sentry/bundler-plugins/glob",
+          "@sentry/node/@sentry/bundler-plugins/magic-string",
+          "@sentry/node/@sentry/bundler-plugins/glob/path-scurry"
+        ],
+        "addedKeys": [
+          "@sentry/bundler-plugins/dotenv"
+        ]
+      },
+      {
+        "id": "glob",
+        "mode": "offline",
+        "total": 1603,
+        "versionPairs": 1530,
+        "removed": [
+          "glob@15.0.0",
+          "path-scurry@4.1.0"
+        ],
+        "added": [],
+        "removedKeys": [
+          "@sentry/bundler-plugins/glob",
+          "@sentry/bundler-plugins/glob/path-scurry",
+          "@sentry/node/@sentry/bundler-plugins/glob",
+          "@sentry/node/@sentry/bundler-plugins/glob/path-scurry"
+        ],
+        "addedKeys": []
+      },
+      {
+        "id": "cleanup-declarations",
+        "mode": "offline",
+        "total": 1596,
+        "versionPairs": 1526,
+        "removed": [
+          "@sentry/bundler-plugins@11.23.0",
+          "@sentry/vite-plugin@11.23.0",
+          "glob@15.0.0",
+          "path-scurry@4.1.0",
+          "@sentry/core@11.23.0",
+          "@sentry/conventions@0.37.0"
+        ],
+        "added": [],
+        "removedKeys": [
+          "@sentry/vite-plugin",
+          "@electron/asar/glob",
+          "@sentry/bundler-plugins/@sentry/core",
+          "@sentry/node/@sentry/bundler-plugins",
+          "app-builder-lib/dotenv",
+          "dotenv-expand/dotenv",
+          "rimraf/glob",
+          "@sentry/bundler-plugins/@sentry/core/@sentry/conventions",
+          "@sentry/bundler-plugins/glob/path-scurry",
+          "@sentry/node/@sentry/bundler-plugins/glob",
+          "@sentry/node/@sentry/bundler-plugins/magic-string",
+          "rimraf/glob/minimatch",
+          "@sentry/node/@sentry/bundler-plugins/glob/path-scurry",
+          "rimraf/glob/minimatch/brace-expansion",
+          "rimraf/glob/minimatch/brace-expansion/balanced-match"
+        ],
+        "addedKeys": [
+          "@sentry/bundler-plugins/dotenv",
+          "glob/minimatch",
+          "glob/minimatch/brace-expansion",
+          "glob/minimatch/brace-expansion/balanced-match"
+        ]
+      },
+      {
+        "id": "cleanup",
+        "mode": "registry",
+        "total": 1596,
+        "versionPairs": 1526,
+        "removed": [
+          "@sentry/bundler-plugins@11.23.0",
+          "@sentry/vite-plugin@11.23.0",
+          "glob@15.0.0",
+          "path-scurry@4.1.0",
+          "@sentry/core@11.23.0",
+          "@sentry/conventions@0.37.0"
+        ],
+        "added": [],
+        "removedKeys": [
+          "@sentry/vite-plugin",
+          "@electron/asar/glob",
+          "@sentry/bundler-plugins/@sentry/core",
+          "@sentry/node/@sentry/bundler-plugins",
+          "app-builder-lib/dotenv",
+          "dotenv-expand/dotenv",
+          "rimraf/glob",
+          "@sentry/bundler-plugins/@sentry/core/@sentry/conventions",
+          "@sentry/bundler-plugins/glob/path-scurry",
+          "@sentry/node/@sentry/bundler-plugins/glob",
+          "@sentry/node/@sentry/bundler-plugins/magic-string",
+          "rimraf/glob/minimatch",
+          "@sentry/node/@sentry/bundler-plugins/glob/path-scurry",
+          "rimraf/glob/minimatch/brace-expansion",
+          "rimraf/glob/minimatch/brace-expansion/balanced-match"
+        ],
+        "addedKeys": [
+          "@sentry/bundler-plugins/dotenv",
+          "glob/minimatch",
+          "glob/minimatch/brace-expansion",
+          "glob/minimatch/brace-expansion/balanced-match"
+        ]
+      },
+      {
+        "id": "legacy",
+        "mode": "offline",
+        "total": 1592,
+        "versionPairs": 1519,
+        "removed": [
+          "@types/markdown-it@13.0.9",
+          "@types/mdurl@1.0.5",
+          "markdown-it@14.3.3",
+          "markdown-it-task-lists@2.1.1",
+          "mdurl@2.1.0",
+          "prosemirror-markdown@1.13.7",
+          "punycode.js@2.3.1",
+          "tiptap-markdown@0.9.0",
+          "@types/linkify-it@3.0.5",
+          "linkify-it@5.0.2",
+          "uc.micro@2.1.0",
+          "@types/markdown-it@14.2.0",
+          "@types/mdurl@2.0.0"
+        ],
+        "added": [],
+        "removedKeys": [
+          "@types/markdown-it",
+          "@types/mdurl",
+          "markdown-it",
+          "markdown-it-task-lists",
+          "mdurl",
+          "prosemirror-markdown",
+          "punycode.js",
+          "tiptap-markdown",
+          "@types/markdown-it/@types/linkify-it",
+          "markdown-it/argparse",
+          "markdown-it/entities",
+          "markdown-it/linkify-it",
+          "markdown-it/uc.micro",
+          "prosemirror-markdown/@types/markdown-it",
+          "prosemirror-markdown/@types/markdown-it/@types/mdurl"
+        ],
+        "addedKeys": []
+      },
+      {
+        "id": "office",
+        "mode": "offline",
+        "total": 1556,
+        "versionPairs": 1487,
+        "removed": [
+          "@azure-rest/ai-document-intelligence@1.1.0",
+          "@azure-rest/core-client@2.9.0",
+          "@azure/abort-controller@2.2.0",
+          "@azure/core-auth@1.11.0",
+          "@azure/core-client@1.11.1",
+          "@azure/core-lro@3.4.1",
+          "@azure/core-process@1.0.0",
+          "@azure/core-rest-pipeline@1.25.0",
+          "@azure/core-tracing@1.4.0",
+          "@azure/core-util@1.14.0",
+          "@azure/identity@4.14.1",
+          "@azure/logger@1.4.0",
+          "@azure/msal-browser@5.21.0",
+          "@azure/msal-common@16.14.0",
+          "@azure/msal-node@7.1.2",
+          "@photostructure/tz-lookup@11.8.0",
+          "@types/luxon@3.7.6",
+          "@typespec/ts-http-runtime@0.3.9",
+          "async@0.2.10",
+          "batch-cluster@19.6.0",
+          "exiftool-vendored@39.4.0",
+          "exiftool-vendored.exe@13.64.0",
+          "exiftool-vendored.pl@13.64.0",
+          "fluent-ffmpeg@2.1.3",
+          "he@1.2.0",
+          "jsonwebtoken@9.0.3",
+          "lodash.includes@4.3.0",
+          "lodash.isboolean@3.0.3",
+          "lodash.isinteger@4.0.4",
+          "lodash.isnumber@3.0.3",
+          "lodash.isplainobject@4.0.6",
+          "lodash.isstring@4.0.1",
+          "lodash.once@4.1.1",
+          "luxon@3.7.2",
+          "markitdown-js@0.0.14",
+          "node-ensure@0.0.0",
+          "node-pptx-parser@1.0.1",
+          "node-tesseract-ocr@2.2.1",
+          "pdf-parse-tt-message-gone@1.1.2",
+          "xml2js@0.6.2",
+          "@azure/msal-common@16.15.0",
+          "which@1.3.1",
+          "node-html-parser@6.1.13",
+          "debug@3.2.7",
+          "xmlbuilder@11.0.1"
+        ],
+        "added": [],
+        "removedKeys": [
+          "@azure-rest/ai-document-intelligence",
+          "@azure-rest/core-client",
+          "@azure/abort-controller",
+          "@azure/core-auth",
+          "@azure/core-client",
+          "@azure/core-lro",
+          "@azure/core-process",
+          "@azure/core-rest-pipeline",
+          "@azure/core-tracing",
+          "@azure/core-util",
+          "@azure/identity",
+          "@azure/logger",
+          "@azure/msal-browser",
+          "@azure/msal-common",
+          "@azure/msal-node",
+          "@photostructure/tz-lookup",
+          "@types/luxon",
+          "@typespec/ts-http-runtime",
+          "batch-cluster",
+          "exiftool-vendored",
+          "exiftool-vendored.exe",
+          "exiftool-vendored.pl",
+          "fluent-ffmpeg",
+          "he",
+          "jsonwebtoken",
+          "lodash.includes",
+          "lodash.isboolean",
+          "lodash.isinteger",
+          "lodash.isnumber",
+          "lodash.isplainobject",
+          "lodash.isstring",
+          "lodash.once",
+          "luxon",
+          "markitdown-js",
+          "node-ensure",
+          "node-pptx-parser",
+          "node-tesseract-ocr",
+          "pdf-parse-tt-message-gone",
+          "xml2js",
+          "xmldom",
+          "@azure/msal-node/@azure/msal-common",
+          "@typespec/ts-http-runtime/http-proxy-agent",
+          "@typespec/ts-http-runtime/https-proxy-agent",
+          "fluent-ffmpeg/which",
+          "jake/async",
+          "markitdown-js/node-html-parser",
+          "pdf-parse-tt-message-gone/debug",
+          "xml2js/xmlbuilder",
+          "@typespec/ts-http-runtime/http-proxy-agent/agent-base",
+          "@typespec/ts-http-runtime/https-proxy-agent/agent-base",
+          "fluent-ffmpeg/which/isexe"
+        ],
+        "addedKeys": []
+      },
+      {
+        "id": "typebox",
+        "mode": "registry",
+        "total": 1606,
+        "versionPairs": 1531,
+        "removed": [
+          "@sinclair/typebox@0.34.52"
+        ],
+        "added": [],
+        "removedKeys": [
+          "@sinclair/typebox"
+        ],
+        "addedKeys": []
+      }
+    ]
+  },
+  "schemas": [
+    {
+      "name": "web_search",
+      "file": "packages/pi-agent-server/src/tools/search/create-search-tool.ts",
+      "equal": true,
+      "old": [
+        true,
+        false
+      ],
+      "candidate": [
+        true,
+        false
+      ]
+    },
+    {
+      "name": "web_fetch",
+      "file": "packages/pi-agent-server/src/tools/web-fetch.ts",
+      "equal": true,
+      "old": [
+        true,
+        false
+      ],
+      "candidate": [
+        true,
+        false
+      ]
+    },
+    {
+      "name": "tool discovery",
+      "file": "packages/pi-agent-server/src/tool-discovery.ts",
+      "equal": true,
+      "old": [
+        true,
+        false
+      ],
+      "candidate": [
+        true,
+        false
+      ]
+    },
+    {
+      "name": "progress",
+      "file": "packages/pi-agent-server/src/index.ts",
+      "equal": true,
+      "old": [
+        true,
+        false
+      ],
+      "candidate": [
+        true,
+        false
+      ]
+    }
+  ],
+  "docxWithoutPillow": {
+    "pillowInstalled": false,
+    "imageHashesMatch": {
+      ".png": true,
+      ".jpg": true
+    }
+  },
+  "standalonePackaging": {
+    "inputsOnHost": 403,
+    "note": "Actual copyProductionDeps source, Windows installed modules, linux/x64 target flag. Copy and mkdir calls intercepted. Source package sizes include installed subdirectories. No Linux archive was produced.",
+    "sample": {
+      "electron": {
+        "copySelected": true,
+        "windowsInstalledPackageBytes": 376330213
+      },
+      "typescript": {
+        "copySelected": true,
+        "windowsInstalledPackageBytes": 2497498
+      },
+      "xlsx": {
+        "copySelected": true,
+        "windowsInstalledPackageBytes": 8076434
+      },
+      "@sinclair/typebox": {
+        "copySelected": true,
+        "windowsInstalledPackageBytes": 1907776
+      },
+      "glob": {
+        "copySelected": true,
+        "windowsInstalledPackageBytes": 1634571
+      },
+      "playwright": {
+        "copySelected": false
+      },
+      "@types/node": {
+        "copySelected": true,
+        "windowsInstalledPackageBytes": 2615153
+      },
+      "@types/react": {
+        "copySelected": false
+      },
+      "@larksuiteoapi/node-sdk": {
+        "copySelected": true,
+        "windowsInstalledPackageBytes": 30263806
+      },
+      "markitdown-js": {
+        "copySelected": true,
+        "windowsInstalledPackageBytes": 410185
+      },
+      "@whiskeysockets/baileys": {
+        "copySelected": false
+      },
+      "@vscode/ripgrep": {
+        "copySelected": true,
+        "windowsInstalledPackageBytes": 4377
+      }
+    }
+  },
+  "office": {
+    "method": "项目 12-04 的三个生成夹具，每个文件校验内容标记。在临时工作区用产品 renderOfficeArtifactPreview；另用 Bun 与 Node dynamic import。Python 工具采用固定 3.13.18 与本地 wheelhouse 离线运行。",
+    "product": [
+      {
+        "file": "report.docx",
+        "preview": true,
+        "markerFound": true
+      },
+      {
+        "file": "scores.xlsx",
+        "preview": false,
+        "markerFound": false
+      },
+      {
+        "file": "slides.pptx",
+        "preview": true,
+        "markerFound": true
+      }
+    ],
+    "bun": [
+      {
+        "file": "report.docx",
+        "marker": "Offline Office report",
+        "found": true,
+        "outputLength": 23,
+        "fileSHA256": "d53d4605b33d183f84e5c9ebc2839d90d43ecbf1845748b1b78cb2b3fec4d4a4"
+      },
+      {
+        "file": "scores.xlsx",
+        "marker": "Offline Office scores",
+        "found": false
+      },
+      {
+        "file": "slides.pptx",
+        "marker": "PPTX_MARKER",
+        "found": true,
+        "outputLength": 87,
+        "fileSHA256": "e4eaa7a5b5bf9db1656c1def3933bee1de8bc90592af226f47d86161269e3815"
+      }
+    ],
+    "node": [
+      {
+        "file": "report.docx",
+        "marker": "Offline Office report",
+        "found": true,
+        "outputLength": 23,
+        "fileSHA256": "d53d4605b33d183f84e5c9ebc2839d90d43ecbf1845748b1b78cb2b3fec4d4a4"
+      },
+      {
+        "file": "scores.xlsx",
+        "marker": "Offline Office scores",
+        "found": false
+      },
+      {
+        "file": "slides.pptx",
+        "marker": "PPTX_MARKER",
+        "found": true,
+        "outputLength": 87,
+        "fileSHA256": "e4eaa7a5b5bf9db1656c1def3933bee1de8bc90592af226f47d86161269e3815"
+      }
+    ],
+    "python": [
+      {
+        "file": "report.docx",
+        "fileSHA256": "d53d4605b33d183f84e5c9ebc2839d90d43ecbf1845748b1b78cb2b3fec4d4a4",
+        "backend": "markitdown_cli.py",
+        "code": 0,
+        "marker": "Offline Office report",
+        "found": true,
+        "outputLength": 21
+      },
+      {
+        "file": "scores.xlsx",
+        "fileSHA256": "7868d5a4fba9a3671792efcaf2b47c0cd500ddf6b289c350c224c60d3576a97c",
+        "backend": "markitdown_cli.py",
+        "code": 0,
+        "marker": "Offline Office scores",
+        "found": true,
+        "outputLength": 44
+      },
+      {
+        "file": "slides.pptx",
+        "fileSHA256": "e4eaa7a5b5bf9db1656c1def3933bee1de8bc90592af226f47d86161269e3815",
+        "backend": "markitdown_cli.py",
+        "code": 0,
+        "marker": "PPTX_MARKER",
+        "found": true,
+        "outputLength": 107
+      }
+    ],
+    "xlsxFailure": "A1:A1；SheetJS 返回空数据行数组，XlsxConverter 读取 firstRow 的 keys 抛出。仓内常规多行 XLSX 用例通过。"
+  },
+  "advisories": {
+    "registry": "https://registry.npmjs.org",
+    "rawBunExit": 1,
+    "gateExit": 0,
+    "findings": {
+      "GHSA-8j44-735h-w4w2": [
+        "node-tesseract-ocr",
+        "critical"
+      ],
+      "GHSA-c6wh-w8c3-cv3g": [
+        "glob",
+        "moderate"
+      ],
+      "GHSA-g3hv-75wg-m249": [
+        "minimatch",
+        "moderate"
+      ],
+      "GHSA-c859-jr93-m5j4": [
+        "minimatch",
+        "moderate"
+      ],
+      "GHSA-238p-pmpm-9mq7": [
+        "katex",
+        "low"
+      ]
+    }
+  },
+  "selectedTests": {
+    "files": [
+      "packages/server-core/src/services/artifact-preview.test.ts",
+      "packages/ui/src/components/markdown/__tests__/official-markdown-math-foundation.test.ts"
+    ],
+    "passed": 8,
+    "failed": 0,
+    "assertions": 43
+  },
+  "officeWarmTiming": {
+    "method": "Windows x64，Node 24.23.0 和 CPython 3.13.18 的独立常驻进程串行测量。每格式一轮预热、七轮正式读取，均检查相同内容标记。JS 每次新建 MarkItDown；Python 使用产品 click 入口，在内存接收 stdout。计时不含启动进程、加载宿主、下载、RPC 或写入预览。",
+    "node": {
+      "report.docx": {
+        "ms": [
+          42.36,
+          32.89,
+          34.99,
+          28.5,
+          32.49,
+          32.06,
+          43.81
+        ],
+        "p50ms": 32.89
+      },
+      "slides.pptx": {
+        "ms": [
+          7.92,
+          11.29,
+          9.74,
+          8.18,
+          6.05,
+          7.68,
+          6.81
+        ],
+        "p50ms": 7.92
+      }
+    },
+    "python": {
+      "report.docx": {
+        "ms": [
+          7.35,
+          8.36,
+          9.06,
+          8.28,
+          8.37,
+          7.92,
+          7.05
+        ],
+        "p50ms": 8.28
+      },
+      "slides.pptx": {
+        "ms": [
+          126.69,
+          157.47,
+          207.64,
+          234.94,
+          247.24,
+          355.62,
+          250.96
+        ],
+        "p50ms": 234.94
+      }
+    }
+  },
+  "winDistribution": {
+    "reference": "local-0.6.20-2db1fb605",
+    "installerBytes": 209796348,
+    "dmgResources": {
+      "dmg-background.tiff": 12319640,
+      "dmg-background.png": 408341,
+      "dmg-background@2x.png": 693633
+    }
+  },
+  "experimentsStatus": "实际候选发布包的冷启动、RSS、真实用户文件端到端延迟分布、三平台安装包、Docker 体积及真实账号 IM 均待测量。"
+}

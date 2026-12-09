@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { FileQuestion } from 'lucide-react'
 import { RotateCcw } from '@phaneris/ui/icons'
-import JsonView from '@uiw/react-json-view'
 import { Markdown, Spinner } from '@phaneris/ui'
 import { resolveFileFormat } from '@phaneris/shared/artifacts/browser'
 import { useTranslation } from 'react-i18next'
@@ -13,6 +12,7 @@ import { SegmentedTabs } from '@/components/ui/segmented-tabs'
 
 const PdfPreview = lazy(() => import('./PdfFilePreview'))
 const OfficeFilePreview = lazy(() => import('./OfficeFilePreview'))
+const JsonTree = lazy(() => import('@phaneris/ui/json-tree'))
 const TEXT_LIMIT = 1_000_000
 const READ_LIMIT = 50 * 1024 * 1024
 const MARKUP_POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'">`
@@ -179,7 +179,9 @@ function JsonPreview({ text }: { text: string }) {
   }, [text])
   return <div className="h-full overflow-auto p-4">
     {value.error ? <p role="alert" className="text-body text-destructive">{value.error}</p>
-      : value.data !== null && typeof value.data === 'object' ? <JsonView value={value.data} collapsed={2} style={{ background: 'transparent', color: 'inherit' }} />
+      : value.data !== null && typeof value.data === 'object' ? <Suspense fallback={<Loading />}>
+        <JsonTree value={value.data} collapsed={2} />
+      </Suspense>
         : <pre>{JSON.stringify(value.data)}</pre>}
   </div>
 }

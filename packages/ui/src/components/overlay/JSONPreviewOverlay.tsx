@@ -8,7 +8,6 @@
 import * as React from 'react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import JsonView from '@uiw/react-json-view'
 import { ContentFrame } from './ContentFrame'
 
 /**
@@ -55,10 +54,7 @@ function deepParseJson(value: unknown): unknown {
   // Primitives (number, boolean) - return as-is
   return value
 }
-import { vscodeTheme } from '@uiw/react-json-view/vscode'
-import { githubLightTheme } from '@uiw/react-json-view/githubLight'
 import { Braces } from 'lucide-react'
-import { Copy, Check } from '@phaneris/ui/icons'
 import { PreviewOverlay } from './PreviewOverlay'
 
 export interface JSONPreviewOverlayProps {
@@ -80,21 +76,7 @@ export interface JSONPreviewOverlayProps {
   embedded?: boolean
 }
 
-/**
- * Custom theme that adapts to our app's CSS variables.
- * Falls back to VS Code dark theme colors for JSON-specific styling.
- */
-const phanerisDarkTheme = {
-  ...vscodeTheme,
-  '--w-rjv-font-family': 'var(--font-mono, ui-monospace, monospace)',
-  '--w-rjv-background-color': 'transparent',
-}
-
-const phanerisLightTheme = {
-  ...githubLightTheme,
-  '--w-rjv-font-family': 'var(--font-mono, ui-monospace, monospace)',
-  '--w-rjv-background-color': 'transparent',
-}
+const JsonTree = React.lazy(() => import('./JsonTree'))
 
 export function JSONPreviewOverlay({
   isOpen,
@@ -107,11 +89,6 @@ export function JSONPreviewOverlay({
   embedded,
 }: JSONPreviewOverlayProps) {
   const { t } = useTranslation()
-  // Select theme based on mode
-  const jsonTheme = useMemo(() => {
-    return theme === 'dark' ? phanerisDarkTheme : phanerisLightTheme
-  }, [theme])
-
   // Recursively parse any stringified JSON within the data for better display.
   // Guard: @uiw/react-json-view crashes on null/undefined/primitive values — wrap them
   // in an object so the viewer can render them safely.
@@ -141,35 +118,9 @@ export function JSONPreviewOverlay({
       <ContentFrame title="JSON">
         <div className="flex-1 overflow-y-auto min-h-0 p-4">
           <div className="p-4">
-            <JsonView
-              value={processedData}
-              style={jsonTheme}
-              collapsed={false}
-              enableClipboard={true}
-              displayDataTypes={false}
-              shortenTextAfterLength={100}
-            >
-              {/* Custom copy icon using lucide-react */}
-              <JsonView.Copied
-                render={(props) => {
-                  // Type assertion needed - @uiw/react-json-view types don't include data-copied
-                  const isCopied = (props as Record<string, unknown>)['data-copied']
-                  return isCopied ? (
-                    <Check
-                      className="ml-1.5 inline-flex cursor-pointer text-success"
-                      size={10}
-                      onClick={props.onClick}
-                    />
-                  ) : (
-                    <Copy
-                      className="ml-1.5 inline-flex cursor-pointer text-muted-foreground hover:text-foreground"
-                      size={10}
-                      onClick={props.onClick}
-                    />
-                  )
-                }}
-              />
-            </JsonView>
+            {(isOpen || embedded) && <React.Suspense fallback={null}>
+              <JsonTree value={processedData} theme={theme} collapsed={false} />
+            </React.Suspense>}
           </div>
         </div>
       </ContentFrame>

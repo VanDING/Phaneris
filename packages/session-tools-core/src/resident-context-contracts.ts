@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { RequestContextSnapshot } from '@phaneris/core/types'
-import type { WorkPreparationBinding } from '@phaneris/shared/durable-runtime/types'
-export type { WorkPreparationBinding } from '@phaneris/shared/durable-runtime/types'
+import type { WorkPreparationBinding } from '@phaneris/core/types'
+export type { WorkPreparationBinding } from '@phaneris/core/types'
 
 export const ResidentSourceSchema = z.object({ sessionId: z.string().min(1).max(200), messageId: z.string().min(1).max(200),
   expectedContentHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),

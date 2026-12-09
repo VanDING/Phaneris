@@ -2,13 +2,12 @@ import * as React from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
-import TaskList from '@tiptap/extension-task-list'
+import { TaskList } from '@tiptap/extension-list'
 import TaskItem from './extensions/AnimatedTaskItem'
 import { Mathematics } from '@tiptap/extension-mathematics'
 import Image from '@tiptap/extension-image'
 import FileHandler from '@tiptap/extension-file-handler'
-import { Markdown as OfficialMarkdown } from '@tiptap/markdown'
-import { Markdown as LegacyMarkdown } from 'tiptap-markdown'
+import { Markdown } from '@tiptap/markdown'
 import { tiptapCodeBlock } from './TiptapCodeBlockView'
 import { TiptapBubbleMenus, INLINE_MATH_EDIT_EVENT } from './TiptapBubbleMenus'
 import { TiptapSlashMenu } from './TiptapSlashMenu'
@@ -21,15 +20,11 @@ import 'katex/dist/katex.min.css'
 import './tiptap-editor.css'
 import './extensions/animated-task-item.css'
 
+/** @deprecated The editor uses the official Markdown extension. */
 export type MarkdownEngine = 'legacy' | 'official'
 
-
-function getLegacyMarkdown(editor: { storage: { markdown?: { getMarkdown?: () => string } } }): string {
-  return editor.storage.markdown?.getMarkdown?.() ?? ''
-}
-
-function getOfficialMarkdown(editor: { getMarkdown?: () => string }): string {
-  return editor.getMarkdown?.() ?? ''
+function serializeMarkdown(editor: { getMarkdown(): string }): string {
+  return postprocessMarkdownFromOfficial(editor.getMarkdown())
 }
 
 function forceShikiDecorations(editor: any) {
@@ -205,11 +200,7 @@ export interface TiptapMarkdownEditorProps {
   className?: string
   /** Whether the editor is editable */
   editable?: boolean
-  /**
-   * Migration flag for markdown engine foundations.
-   * - `legacy`: tiptap-markdown (default for safe rollout)
-   * - `official`: @tiptap/markdown + mathematics extension
-   */
+  /** @deprecated Retained for callers compiled against the previous editor API. */
   markdownEngine?: MarkdownEngine
 }
 
@@ -220,7 +211,6 @@ export function TiptapMarkdownEditor({
   placeholder = 'Write something...',
   className,
   editable = true,
-  markdownEngine = 'legacy',
 }: TiptapMarkdownEditorProps) {
   const onUpdateRef = React.useRef(onUpdate)
   onUpdateRef.current = onUpdate
@@ -231,86 +221,59 @@ export function TiptapMarkdownEditor({
   // which is created at extension-configure time (before useEditor returns).
   const editorRef = React.useRef<ReturnType<typeof useEditor>>(null!)
 
-  const useOfficialMarkdown = markdownEngine === 'official'
-
-  const extensions = React.useMemo(() => {
-    const base = [
-      StarterKit.configure({
-        codeBlock: false,
-        heading: { levels: [1, 2, 3] },
-      }),
-      TaskList,
-      TaskItem.configure({
-        nested: true,
-      }),
-      tiptapCodeBlock.configure({
-        themes: { light: 'github-light', dark: 'github-dark' },
-      }),
-      MermaidBlock,
-      LatexBlock,
-      Placeholder.configure({ placeholder }),
-      Image.configure({
-        inline: false,
-        allowBase64: true,
-      }),
-      FileHandler.configure({
-        onPaste: async (editor, files) => {
-          if (!editor.isEditable || files.length === 0) return
-          await handleDroppedOrPastedFiles(editor as NonNullable<ReturnType<typeof useEditor>>, files)
+  const extensions = React.useMemo(() => [
+    StarterKit.configure({
+      codeBlock: false,
+      heading: { levels: [1, 2, 3] },
+    }),
+    TaskList,
+    TaskItem.configure({
+      nested: true,
+    }),
+    tiptapCodeBlock.configure({
+      themes: { light: 'github-light', dark: 'github-dark' },
+    }),
+    MermaidBlock,
+    LatexBlock,
+    Placeholder.configure({ placeholder }),
+    Image.configure({
+      inline: false,
+      allowBase64: true,
+    }),
+    FileHandler.configure({
+      onPaste: async (editor, files) => {
+        if (!editor.isEditable || files.length === 0) return
+        await handleDroppedOrPastedFiles(editor as NonNullable<ReturnType<typeof useEditor>>, files)
+      },
+      onDrop: async (editor, files, pos) => {
+        if (!editor.isEditable || files.length === 0) return
+        await handleDroppedOrPastedFiles(editor as NonNullable<ReturnType<typeof useEditor>>, files, pos)
+      },
+    }),
+    RichBlockInteractions,
+    TiptapSlashMenu,
+    Mathematics.configure({
+        inlineOptions: {
+          onClick: (_node, pos) => {
+            const e = editorRef.current
+            if (!e) return
+            e.chain().focus().setNodeSelection(pos).run()
+            // Emit after selection so BubbleMenu mounts, then the event activates the input
+            queueMicrotask(() => (e as any).emit(INLINE_MATH_EDIT_EVENT))
+          },
         },
-        onDrop: async (editor, files, pos) => {
-          if (!editor.isEditable || files.length === 0) return
-          await handleDroppedOrPastedFiles(editor as NonNullable<ReturnType<typeof useEditor>>, files, pos)
+        katexOptions: {
+          throwOnError: false,
+          strict: false,
         },
-      }),
-      RichBlockInteractions,
-      ...(editable ? [TiptapSlashMenu] : []),
-    ]
-
-    if (useOfficialMarkdown) {
-      return [
-        ...base,
-        Mathematics.configure({
-          inlineOptions: {
-            onClick: (_node, pos) => {
-              const e = editorRef.current
-              if (!e) return
-              e.chain().focus().setNodeSelection(pos).run()
-              // Emit after selection so BubbleMenu mounts, then the event activates the input
-              queueMicrotask(() => (e as any).emit(INLINE_MATH_EDIT_EVENT))
-            },
-          },
-          katexOptions: {
-            throwOnError: false,
-            strict: false,
-          },
-        }),
-        OfficialMarkdown.configure({
-          markedOptions: {
-            gfm: true,
-          },
-        }),
-      ]
-    }
-
-    return [
-      ...base,
-      LegacyMarkdown.configure({
-        html: false,
-        transformPastedText: true,
-        transformCopiedText: true,
-      }),
-    ]
-  }, [placeholder, useOfficialMarkdown])
-
-  const initialContent = useOfficialMarkdown
-    ? preprocessMarkdownForOfficial(content)
-    : content
+    }),
+    Markdown.configure({ markedOptions: { gfm: true } }),
+  ], [placeholder])
 
   const editor = useEditor({
     extensions,
-    content: initialContent,
-    ...(useOfficialMarkdown ? { contentType: 'markdown' as const } : {}),
+    content: preprocessMarkdownForOfficial(content),
+    contentType: 'markdown',
     editable,
     editorProps: {
       attributes: {
@@ -345,8 +308,7 @@ export function TiptapMarkdownEditor({
       },
     },
     onCreate: ({ editor }) => {
-      onReadyRef.current?.(useOfficialMarkdown ? postprocessMarkdownFromOfficial(getOfficialMarkdown(editor))
-        : getLegacyMarkdown(editor as { storage: { markdown?: { getMarkdown?: () => string } } }))
+      onReadyRef.current?.(serializeMarkdown(editor))
       queueMicrotask(() => {
         scheduleShikiRefresh(editor)
       })
@@ -354,12 +316,9 @@ export function TiptapMarkdownEditor({
     onUpdate: ({ editor, transaction }) => {
       // Read-only initialization and setEditable notifications are not user edits.
       if (!editor.isEditable || !transaction.docChanged) return
-      const md = useOfficialMarkdown
-        ? postprocessMarkdownFromOfficial(getOfficialMarkdown(editor as { getMarkdown?: () => string }))
-        : getLegacyMarkdown(editor as { storage: { markdown?: { getMarkdown?: () => string } } })
-      onUpdateRef.current?.(md)
+      onUpdateRef.current?.(serializeMarkdown(editor))
     },
-  }, [useOfficialMarkdown, extensions])
+  }, [extensions])
 
   // Keep editorRef in sync for the Mathematics onClick callback
   editorRef.current = editor
@@ -384,17 +343,9 @@ export function TiptapMarkdownEditor({
       // block states (e.g. slash-inserted code blocks) and jump selection.
       if (editor.isFocused) return
 
-      const currentMd = useOfficialMarkdown
-        ? postprocessMarkdownFromOfficial(getOfficialMarkdown(editor as { getMarkdown?: () => string }))
-        : getLegacyMarkdown(editor as { storage: { markdown?: { getMarkdown?: () => string } } })
-
-      if (currentMd !== content) {
-        if (useOfficialMarkdown) {
-          const normalized = preprocessMarkdownForOfficial(content)
-          editor.commands.setContent(normalized, { contentType: 'markdown' } as never)
-        } else {
-          editor.commands.setContent(content)
-        }
+      if (serializeMarkdown(editor) !== content) {
+        editor.commands.setContent(preprocessMarkdownForOfficial(content), { contentType: 'markdown', emitUpdate: false })
+        onReadyRef.current?.(serializeMarkdown(editor))
 
         queueMicrotask(() => {
           if (!editor.isDestroyed) {
@@ -403,7 +354,7 @@ export function TiptapMarkdownEditor({
         })
       }
     }
-  }, [editor, content, useOfficialMarkdown])
+  }, [editor, content])
 
   return (
     <div className={cn('tiptap-editor', className)}>

@@ -34,7 +34,7 @@ const MODULE_DIR: string | null = typeof __dirname === 'string' ? __dirname : nu
 export function sourceCheckoutRoot(moduleDir: string | null = MODULE_DIR): string | null {
   if (!moduleDir) return null
   const root = resolve(moduleDir, '..', '..', '..', '..')
-  return existsSync(join(root, 'packages', 'server-core', 'package.json')) ? root : null
+  return existsSync(join(root, 'bun.lock')) && existsSync(join(root, 'packages', 'server-core', 'package.json')) ? root : null
 }
 
 export function isPathInside(path: string, root: string): boolean {

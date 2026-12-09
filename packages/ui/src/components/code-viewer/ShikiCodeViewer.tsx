@@ -10,7 +10,8 @@
 
 import * as React from 'react'
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { codeToHtml, bundledLanguages, type BundledLanguage } from 'shiki'
+import type { BundledLanguage } from 'shiki'
+import { codeHighlightKey, requestCodeHighlight } from '../markdown/code-highlight'
 import { cn } from '../../lib/utils'
 import { LANGUAGE_MAP } from './language-map'
 import { useShikiThemeState } from '../../context/ShikiThemeContext'
@@ -49,11 +50,6 @@ const LANGUAGE_ALIASES: Record<string, BundledLanguage> = {
   'objc': 'objc',
 }
 
-function isValidLanguage(lang: string): lang is BundledLanguage {
-  const normalized = LANGUAGE_ALIASES[lang] || lang
-  return normalized in bundledLanguages
-}
-
 function getLanguageFromPath(filePath: string, explicit?: string): string {
   if (explicit) return explicit
   const ext = filePath.split('.').pop()?.toLowerCase() || ''
@@ -85,56 +81,22 @@ export function ShikiCodeViewer({
     const lowered = lang.toLowerCase()
     return LANGUAGE_ALIASES[lowered] || lowered
   }, [language, filePath])
-  const key = JSON.stringify([code, resolvedLang, resolvedShikiTheme, context.revision])
+  const key = codeHighlightKey(code, resolvedLang, resolvedShikiTheme, context.revision)
   const highlighted = highlight?.key === key ? highlight.html : null
 
   // Split code into lines for line numbers
   const lines = useMemo(() => code.split('\n'), [code])
 
-  // Highlight code with Shiki
   useEffect(() => {
-    let cancelled = false
-
-    async function highlight() {
-      // Use provided shikiTheme or fall back to github theme based on mode
-      const lang = isValidLanguage(resolvedLang) ? resolvedLang : 'text'
-
-      try {
-        const html = await codeToHtml(code, {
-          lang,
-          theme: resolvedShikiTheme,
-        })
-
-        if (!cancelled) {
-          setHighlight({ key, html })
-          setIsLoading(false)
-
-          // Call onReady once
-          if (!hasCalledReady.current && onReady) {
-            hasCalledReady.current = true
-            requestAnimationFrame(() => onReady())
-          }
-        }
-      } catch (error) {
-        console.warn(`Shiki highlighting failed for language "${resolvedLang}":`, error)
-        if (!cancelled) {
-          setHighlight(null)
-          setIsLoading(false)
-
-          if (!hasCalledReady.current && onReady) {
-            hasCalledReady.current = true
-            requestAnimationFrame(() => onReady())
-          }
-        }
+    return requestCodeHighlight(code, resolvedLang, resolvedShikiTheme, html => {
+      setHighlight(html === null ? null : { key, html })
+      setIsLoading(false)
+      if (!hasCalledReady.current && onReady) {
+        hasCalledReady.current = true
+        requestAnimationFrame(onReady)
       }
-    }
-
-    highlight()
-
-    return () => {
-      cancelled = true
-    }
-  }, [code, resolvedLang, resolvedShikiTheme, key, onReady])
+    }, context.revision)
+  }, [code, resolvedLang, resolvedShikiTheme, key, context.revision, onReady])
 
   // Use CSS variables so custom themes are respected
   const backgroundColor = 'var(--background)'

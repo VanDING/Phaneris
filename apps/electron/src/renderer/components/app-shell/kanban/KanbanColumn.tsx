@@ -1,5 +1,6 @@
 import * as React from 'react'
-import { useDraggable, useDroppable } from '@dnd-kit/core'
+import { closestCorners } from '@dnd-kit/collision'
+import { useDraggable, useDroppable } from '@dnd-kit/react'
 import { useTranslation } from 'react-i18next'
 import { Check, ChevronDown, Trash2 } from '@phaneris/ui/icons'
 import { PROJECT_COLOR_PALETTE, type ProjectColorTreatment } from '@/utils/project-colors'
@@ -84,10 +85,10 @@ export function KanbanColumn({
   // Built-in columns carry an i18n key; custom (per-project) columns a verbatim name.
   const label = column.labelKey ? t(column.labelKey) : (column.name ?? '')
   const editable = !!onRename || !!onSetColor || !!onRemove
-  // The column's scroll area is the drop target; `isOver` highlights it while a
-  // tile is dragged over. The DndContext lives in KanbanBoard, so these hooks are
+  // The column's scroll area is the drop target; `isDropTarget` highlights it while a
+  // tile is dragged over. The DragDropProvider lives in KanbanBoard, so these hooks are
   // only ever mounted under a provider (the playground board mounts it too).
-  const { setNodeRef, isOver } = useDroppable({ id: column.id })
+  const { ref, isDropTarget } = useDroppable({ id: column.id, collisionDetector: closestCorners })
 
   return (
     <div className="flex min-w-[260px] flex-1 flex-col">
@@ -109,11 +110,11 @@ export function KanbanColumn({
       </div>
 
       <div
-        ref={setNodeRef}
+        ref={ref}
         className="flex flex-1 flex-col gap-2 overflow-y-auto rounded-lg p-2 transition-shadow"
         style={{
           backgroundColor: color?.tint,
-          outline: isOver && color ? `2px solid ${color.solid}` : undefined,
+          outline: isDropTarget && color ? `2px solid ${color.solid}` : undefined,
         }}
       >
         {onCreateTask && <NewTaskComposer onCreate={onCreateTask} />}
@@ -345,17 +346,11 @@ function ColumnHeader({
   )
 }
 
-/**
- * Pointer-drag wrapper for a tile. Only `listeners` are spread (not `attributes`)
- * so the wrapper doesn't add a competing `role="button"`/tab stop on top of the
- * TaskTile card, which already owns click/keyboard "open" semantics. The dragged
- * tile is hidden (the DragOverlay clone follows the cursor instead), avoiding the
- * column's `overflow-y-auto` clipping.
- */
+/** A separate pointer surface keeps the tile's own buttons usable. */
 function DraggableTile({ taskId, children }: { taskId: string; children: React.ReactNode }) {
-  const { setNodeRef, listeners, isDragging } = useDraggable({ id: taskId })
+  const { ref, isDragSource } = useDraggable({ id: taskId })
   return (
-    <div ref={setNodeRef} style={{ opacity: isDragging ? 0 : 1 }} {...listeners}>
+    <div ref={ref} style={{ opacity: isDragSource ? 0 : 1 }}>
       {children}
     </div>
   )

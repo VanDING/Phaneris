@@ -12,13 +12,17 @@
  */
 
 import { cpSync, copyFileSync, rmSync } from 'fs';
-import { join } from 'path';
+import { basename, join } from 'path';
 
 // Copy all resources (icons, themes, docs, permissions, tool-icons, etc.)
 // Remove the previous copy first so deleted source assets cannot survive as
 // stale files in packaged builds.
 rmSync('dist/resources', { recursive: true, force: true });
-cpSync('resources', 'dist/resources', { recursive: true });
+cpSync('resources', 'dist/resources', {
+  recursive: true,
+  // DMG artwork is consumed by electron-builder from the source resources.
+  filter: source => !/^dmg-background(?:@2x)?\.(?:png|tiff)$/.test(basename(source)),
+});
 
 // CLI tools (wrappers, python scripts, platform uv binary) are staged by
 // electron-builder via extraResources → <resources>/app/resources/{bin,scripts}

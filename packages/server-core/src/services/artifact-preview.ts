@@ -6,6 +6,7 @@ import {
   type ResolvedArtifact,
 } from '@phaneris/shared/artifacts'
 import { existsSync } from 'node:fs'
+import { extractOfficeMarkdown } from './office-text'
 
 /** Current product projection; the store remains the sole artifact owner. */
 export function sessionArtifactContext(workspaceRootPath: string, sessionId: string) {
@@ -16,11 +17,7 @@ export function sessionArtifactContext(workspaceRootPath: string, sessionId: str
   })
 }
 
-/**
- * Create a distributable, dependency-local human preview for standard Office
- * artifacts. MarkItDown is already shipped with PiAgent and does not require
- * LibreOffice/ONLYOFFICE or a network service.
- */
+/** Extract text locally from the artifact revision and cache its Markdown preview. */
 export async function renderOfficeArtifactPreview(
   scope: ArtifactStorageScope,
   resolved: ResolvedArtifact,
@@ -32,12 +29,7 @@ export async function renderOfficeArtifactPreview(
     throw new Error(`Office artifact ${resolved.artifact.id} has no renderable revision`)
   }
   if (resolved.artifact.previews.some(preview => preview.revision === revision && preview.kind === 'markdown' && preview.path && existsSync(preview.path))) return resolved
-  // markitdown-js and its parser stack are heavy; load them only when an
-  // Office artifact is actually previewed.
-  const { MarkItDown } = await import('markitdown-js')
-  const converter = new MarkItDown()
-  const result = await converter.convert(resolved.activePath)
-  const markdown = result?.textContent?.trim() || '_No previewable text content._'
+  const markdown = await extractOfficeMarkdown(resolved.activePath) || '_No previewable text content._'
   return putArtifactTextPreview(scope, resolved.artifact.id, {
     revision,
     text: `${markdown}\n`,
