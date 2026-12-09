@@ -95,7 +95,7 @@ import { nextMatchIndex, previousMatchIndex } from './search-navigation'
 import { openReaderAtom, type ReadingSnapshot } from "@/atoms/file-reader"
 import { chatFocusRequestAtom } from "@/atoms/content-panel-ui"
 import { residentNavigationAtom } from "@/components/resident-assistant/resident-navigation"
-import { usePanelTriggerOpener } from "@/lib/panel-triggers"
+import { useOpenFileChanges } from "@/lib/panel-triggers"
 import { useArtifacts } from "@/hooks/useArtifacts"
 import type { ArtifactEventSnapshot } from '@phaneris/shared/artifacts/browser'
 import { ArtifactTurnCards } from "@/components/artifacts/ArtifactTurnCards"
@@ -774,14 +774,14 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   }, [validMatches.length, currentMatchIndex, isHighlighting, session?.id, onMatchInfoChange])
 
   // ============================================================================
-  // Pop-out / changed-files triggers (Files workbench + shared preview overlay)
+  // Reader and inline file changes
   // ============================================================================
 
-  const openTriggeredPanel = usePanelTriggerOpener()
   const openReader = useSetAtom(openReaderAtom)
   const artifactStore = useArtifacts(workspaceId ?? session?.workspaceId ?? null, session?.id)
 
   const readerWorkspaceId = workspaceId ?? session?.workspaceId
+  const openDiff = useOpenFileChanges(readerWorkspaceId, session?.id)
   const openArtifact = useCallback((event: Pick<ArtifactEventSnapshot, 'artifactId' | 'revision' | 'sessionId'>) => {
     if (readerWorkspaceId) openReader(readerWorkspaceId, {
       type: 'artifact', artifactId: event.artifactId, revision: event.revision ?? undefined, sessionId: event.sessionId,
@@ -796,13 +796,6 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const handlePopOut = useCallback((message: Message) => {
     openPreviewEntry({ content: message.content, title: t('contentPanel.preview.message'), id: `msg:${message.id}` })
   }, [openPreviewEntry, t])
-
-  const openDiff = useCallback((changes: ReturnType<typeof collectFileChangesFromActivities>, focusedChangeId?: string) => {
-    if (readerWorkspaceId && session && changes.length) openReader(readerWorkspaceId, {
-      type: 'diff', changes, focusedChangeId, sessionId: session.id,
-    })
-  }, [readerWorkspaceId, openReader, session])
-
 
   // Latest message metadata (for commit-time auto-scroll)
   const messageCount = session?.messages.length ?? 0

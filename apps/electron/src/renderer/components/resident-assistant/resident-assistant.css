@@ -131,44 +131,12 @@
   .resident-peek.craft-float-motion[data-state] { animation: none !important; }
 }
 
-/* Match the focus view frame without unmounting the previous workspace. */
+/* Only the solo assistant has a focus halo. With a dock, the two workspace
+   SurfaceFrames paint their own edges on the window canvas. */
 .resident-workspace-background[inert] { visibility: hidden; }
-.resident-surface { display: flex; position: fixed; inset: var(--topbar-height) var(--resident-surface-inset) var(--resident-surface-inset); overflow: hidden; border-radius: var(--shape-xl); background: var(--paper); color: var(--foreground); }
-.resident-surface::after { content: ""; position: absolute; inset: 0; z-index: var(--z-component-overlay); border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), inset 0 0 22px color-mix(in srgb, var(--accent) 16%, transparent), inset 0 0 48px color-mix(in srgb, var(--accent) 8%, transparent); }
-.resident-surface-chat { position: relative; flex: 1; height: 100%; min-width: 0; }
+.resident-surface { display: flex; position: fixed; inset: var(--topbar-height) var(--resident-surface-inset) var(--resident-surface-inset); color: var(--foreground); }
+.resident-surface:not([data-docked]) { overflow: hidden; border-radius: var(--shape-xl); background: var(--paper); }
+.resident-surface:not([data-docked])::after { content: ""; position: absolute; inset: 0; z-index: var(--z-component-overlay); border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), inset 0 0 22px color-mix(in srgb, var(--accent) 16%, transparent), inset 0 0 48px color-mix(in srgb, var(--accent) 8%, transparent); }
 .resident-conversation-actions { position: absolute; top: 4px; right: 8px; z-index: var(--z-component-header); display: flex; align-items: center; }
 [data-resident-presentation="true"] [data-focus-zone="chat"] { padding-top: max(36px, calc(var(--control-height-md) * var(--ui-scale) + 8px)); }
 @media (pointer: coarse) { [data-resident-presentation="true"] [data-focus-zone="chat"] { padding-top: max(52px, calc(var(--control-height-md) * var(--ui-scale) + 8px)); } }
-
-.resident-sheet-scrim { display: none; }
-.resident-task-panel {
-  --resident-task-panel-top-shadow: 0 -3px 9px color-mix(in srgb, var(--theme-shadow-color) 14%, transparent);
-  position: relative;
-  z-index: var(--z-component-panel);
-  display: flex;
-  flex: 0 0 384px;
-  min-width: 0;
-  min-height: 0;
-  margin: 8px 8px 8px 0;
-  overflow: hidden;
-  border-radius: var(--shape-xl);
-  background: var(--popover-solid);
-  box-shadow: var(--resident-task-panel-top-shadow), 0 0 0 var(--edge-hairline) var(--border);
-}
-
-@media (max-width: 899px) {
-  .resident-sheet-scrim {
-    display: block;
-    position: absolute;
-    inset: 0;
-    z-index: var(--z-component-scrim);
-    background: color-mix(in srgb, var(--foreground) 22%, transparent);
-  }
-  .resident-task-panel {
-    position: absolute;
-    inset: 8px 8px 8px auto;
-    width: min(384px, calc(100% - 16px));
-    margin: 0;
-    box-shadow: var(--resident-task-panel-top-shadow), var(--shadow-modal-small);
-  }
-}

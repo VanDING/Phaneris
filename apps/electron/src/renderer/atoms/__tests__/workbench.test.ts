@@ -26,6 +26,7 @@ import {
   setExpandedWorkbenchItemAtom,
 } from '../workbench'
 import { filesPanelViewAtom } from '../content-panel-ui'
+import { fileReaderAtom, type ReaderStack } from '../file-reader'
 
 describe('Primary Surface classification', () => {
   it('separates Primary navigation from Context Workbench tools', () => {
@@ -52,6 +53,39 @@ describe('Primary Surface classification', () => {
 })
 
 describe('Context Workbench state', () => {
+  const reader: ReaderStack = { workspaceId: 'workspace', pages: [{ key: 1, target: { type: 'file', path: 'report.md' } }] }
+  for (const route of ['allSessions/session/s1', 'projects'] as const) {
+    it(`docks a file beside ${route} and restores the previous expanded tool on close`, () => {
+      const store = createStore()
+      store.set(setPrimarySurfaceRouteAtom, route)
+      const run = store.set(openWorkbenchItemAtom, 'trajectory')!
+      store.set(setExpandedWorkbenchItemAtom, run)
+      const before = store.get(workbenchStateAtom)
+      store.set(fileReaderAtom, reader)
+      const files = store.get(workbenchStateAtom).activeItemId!
+      expect(store.get(workbenchFullWidthAtom)).toBe(false)
+      expect(store.get(renderedSurfaceEntriesAtom).at(-1)?.reader?.pages).toEqual(reader.pages)
+      store.set(setExpandedWorkbenchItemAtom, files)
+      expect(store.get(workbenchFullWidthAtom)).toBe(true)
+      store.set(setExpandedWorkbenchItemAtom, null)
+      expect(store.get(fileReaderAtom)?.pages).toEqual(reader.pages)
+      store.set(fileReaderAtom, undefined)
+      expect(store.get(workbenchStateAtom)).toEqual(before)
+    })
+  }
+
+  it('returns to an existing Files list and honors an explicit Changed request while reading', () => {
+    const store = createStore()
+    const files = store.set(openWorkbenchItemAtom, 'files')
+    store.set(fileReaderAtom, reader)
+    store.set(fileReaderAtom, undefined)
+    expect(store.get(workbenchStateAtom)).toMatchObject({ open: true, activeItemId: files })
+    store.set(fileReaderAtom, reader)
+    store.set(openWorkbenchItemAtom, 'diff')
+    expect(store.get(fileReaderAtom)).toBeUndefined()
+    expect(store.get(filesPanelViewAtom)).toBe('changed')
+  })
+
   it('keeps exactly one Primary and folds the legacy diff surface into Files', () => {
     const store = createStore()
     store.set(setPrimarySurfaceRouteAtom, 'allSessions/session/s1')

@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSetAtom } from 'jotai'
 import {
   DEFAULT_COMPANION_PRIMARY_WIDTH,
   MAX_COMPANION_PRIMARY_WIDTH,
   MIN_COMPANION_PRIMARY_WIDTH,
-  setCompanionPrimaryWidthAtom,
 } from '@/atoms/workbench'
 import { useResizeGradient } from '@/hooks/useResizeGradient'
 import {
@@ -18,6 +16,7 @@ import {
 
 interface WorkbenchResizeSashProps {
   primaryWidth: number
+  onResize(width: number, maximum: number): void
   /**
    * Row-aware ceiling: the widest the Primary may become without pushing the
    * Workbench below its own minimum. The constant is only a fallback, because a
@@ -34,12 +33,10 @@ interface WorkbenchResizeSashProps {
 }
 
 /** Divider between the reading-width Primary Surface and flexible Workbench. */
-export function WorkbenchResizeSash({ primaryWidth, maxWidth, onDraggingChange }: WorkbenchResizeSashProps) {
+export function WorkbenchResizeSash({ primaryWidth, maxWidth, onResize, onDraggingChange }: WorkbenchResizeSashProps) {
   const ceiling = Math.max(MIN_COMPANION_PRIMARY_WIDTH, maxWidth ?? MAX_COMPANION_PRIMARY_WIDTH)
   const { t } = useTranslation()
-  const setPrimaryWidth = useSetAtom(setCompanionPrimaryWidthAtom)
-  // The measured row is authoritative even beyond the legacy fallback ceiling.
-  const setWidth = useCallback((width: number) => setPrimaryWidth(width, ceiling), [setPrimaryWidth, ceiling])
+  const setWidth = useCallback((width: number) => onResize(width, ceiling), [onResize, ceiling])
   const { ref, handlers, gradientStyle } = useResizeGradient()
   const startXRef = useRef(0)
   const startWidthRef = useRef(0)

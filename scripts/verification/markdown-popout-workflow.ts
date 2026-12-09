@@ -20,7 +20,8 @@ await verificationWorkflow('markdown-popout', async run => {
       await reader.waitFor()
       await page.waitForFunction(() => {
         const bounds = document.querySelector('[data-testid="file-reader"]')?.getBoundingClientRect()
-        return bounds && Math.abs(bounds.left) < 1 && Math.abs(bounds.width - document.documentElement.clientWidth) < 2
+        const chat = document.querySelector('[data-testid="conversation"]')?.getBoundingClientRect()
+        return bounds && chat && chat.width === 380 && chat.right <= bounds.left && bounds.width > 360
       })
       if (kind === 'source') {
         await reader.locator('.shiki').waitFor()
@@ -43,27 +44,40 @@ await verificationWorkflow('markdown-popout', async run => {
       { type: 'url', value: 'https://example.test/audit' }, { type: 'file', value: '/fixture/response.md' },
     ])
     assert.equal(await reader.count(), 1)
-    await page.keyboard.press('Escape')
+    await reader.getByRole('button', { name: '关闭', exact: true }).click()
     await page.setViewportSize({ width: 390, height: 844 })
     await page.getByTestId('open-long').click()
-    assert.equal(await reader.getByRole('button', { name: '并排阅读' }).count(), 0)
+    assert.equal(await reader.getByRole('button', { name: '展开至全宽' }).count(), 0)
+    await page.waitForFunction(() => {
+      const bounds = document.querySelector('[data-testid="file-reader"]')?.getBoundingClientRect()
+      return bounds && Math.abs(bounds.width - document.documentElement.clientWidth) < 2
+    })
     assert(await reader.evaluate(node => node.scrollWidth <= node.clientWidth))
     await page.screenshot({ path: join(run.directory, 'reader-narrow.png') })
     await page.keyboard.press('Escape')
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.getByTestId('open-response').click()
-    await reader.getByRole('button', { name: '并排阅读' }).click()
+    const draft = page.getByRole('textbox', { name: 'Conversation draft' })
+    await draft.fill('Keep this draft')
+    await reader.getByRole('tab', { name: '源码' }).click()
+    await reader.locator('.shiki').waitFor()
+    await page.screenshot({ path: join(run.directory, 'reader-docked.png') })
+    await reader.getByRole('button', { name: '展开至全宽' }).click()
     await page.waitForFunction(() => {
-      const split = document.querySelector('[data-testid="file-reader"]')?.getBoundingClientRect()
-      return split && split.x > 500 && split.width < 1000
+      const full = document.querySelector('[data-testid="file-reader"]')?.getBoundingClientRect()
+      return full && Math.abs(full.width - document.documentElement.clientWidth) < 2
     })
-    await reader.getByRole('button', { name: '全窗阅读' }).click()
     await page.screenshot({ path: join(run.directory, 'reader-full.png') })
+    await reader.getByRole('button', { name: '还原布局' }).click()
+    assert.equal(await reader.getByRole('tab', { name: '源码' }).getAttribute('aria-selected'), 'true')
+    assert.equal(await draft.inputValue(), 'Keep this draft')
+    await reader.getByRole('button', { name: '关闭' }).click()
+    await reader.waitFor({ state: 'detached' })
     assert.deepEqual(errors, [])
-    run.complete(['all-snapshots-use-one-reader', 'format-and-scroll', 'return-focus', 'links', 'narrow-and-split'])
+    run.complete(['all-snapshots-use-one-reader', 'format-and-scroll', 'return-focus', 'links', 'narrow-and-split', 'interactive-chat-and-width-restore'])
   } finally {
     await context.close()
-    await launched.browser.close()
+    await launched.close()
     await fixture.close()
   }
 })

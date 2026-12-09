@@ -19,7 +19,10 @@ import { Suspense, lazy } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isOtherNavigation } from '../../../shared/types'
 import { parseRouteToNavigationState } from '../../../shared/route-parser'
-import type { SurfaceRenderEntry } from '@/atoms/workbench'
+import { useAtomValue, useSetAtom } from 'jotai'
+import { setExpandedWorkbenchItemAtom, workbenchFullWidthAtom, type SurfaceRenderEntry } from '@/atoms/workbench'
+import { useAppShellContext } from '@/context/AppShellContext'
+import { FileReader } from './FileReader'
 import { PanelEmptyState } from './PanelEmptyState'
 import { FilesPanel } from './FilesPanel'
 import { TrajectoryPanel } from './TrajectoryPanel'
@@ -30,6 +33,21 @@ const TerminalPanel = lazy(() =>
 /** True for panel types that are rendered by this dispatcher (bound panels). */
 export function isBoundPanelType(panelType: SurfaceRenderEntry['panelType']): boolean {
   return panelType === 'files' || panelType === 'trajectory' || panelType === 'terminal'
+}
+
+function FilesWorkbench({ entry }: { entry: SurfaceRenderEntry }) {
+  const { activeWorkspaceId, onOpenFile, onOpenUrl, isCompactMode } = useAppShellContext()
+  const expanded = useAtomValue(workbenchFullWidthAtom)
+  const setExpanded = useSetAtom(setExpandedWorkbenchItemAtom)
+  const reader = entry.reader?.workspaceId === activeWorkspaceId ? entry.reader : undefined
+  // Returning from a file opened in Browse/Artifacts reveals its original row and scroll position.
+  const keepList = !reader || (reader.returnDock?.open && reader.returnDock.activeItemId === entry.id)
+  return <>
+    {keepList && <div hidden={!!reader} className="h-full"><FilesPanel sessionId={entry.sessionId} /></div>}
+    {reader && <FileReader stack={reader} expanded={expanded}
+      onToggleExpand={isCompactMode ? undefined : () => setExpanded(expanded ? null : entry.id)}
+      onOpenFile={onOpenFile} onOpenUrl={onOpenUrl} />}
+  </>
 }
 
 export function BoundPanelContent({ entry }: { entry: SurfaceRenderEntry }) {
@@ -44,7 +62,7 @@ export function BoundPanelContent({ entry }: { entry: SurfaceRenderEntry }) {
 
   switch (entry.panelType) {
     case 'files':
-      return <FilesPanel sessionId={entry.sessionId} />
+      return <FilesWorkbench entry={entry} />
     case 'trajectory':
       return <TrajectoryPanel sessionId={entry.sessionId} />
     case 'terminal':

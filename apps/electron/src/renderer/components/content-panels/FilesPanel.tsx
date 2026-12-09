@@ -34,7 +34,7 @@ const FILE_VIEWS: ReadonlyArray<{ id: FilesPanelView; key: string }> = [
   { id: 'changed', key: 'contentPanel.files.view.changed' },
 ]
 
-export function FilesPanel({ sessionId }: { sessionId?: string }) {
+export function FilesPanel({ sessionId, viewAtom = filesPanelViewAtom }: { sessionId?: string; viewAtom?: typeof filesPanelViewAtom }) {
   const { t } = useTranslation()
   const currentActiveSessionId = useAtomValue(activeSessionIdAtom)
   const activeSessionId = sessionId ?? currentActiveSessionId
@@ -42,7 +42,7 @@ export function FilesPanel({ sessionId }: { sessionId?: string }) {
   const loadedSessions = useAtomValue(loadedSessionsAtom)
   const session = useAtomValue(sessionAtomFamily(activeSessionId ?? 'missing'))
   const ensureMessagesLoaded = useSetAtom(ensureSessionMessagesLoadedAtom)
-  const [view, setView] = useAtom(filesPanelViewAtom)
+  const [view, setView] = useAtom(viewAtom)
   useSessionCacheReader(view === 'artifacts' ? null : activeSessionId)
   const [query, setQuery] = useState('')
   const [loadError, setLoadError] = useState(false)

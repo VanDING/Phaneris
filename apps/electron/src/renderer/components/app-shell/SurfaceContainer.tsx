@@ -17,20 +17,19 @@ import { motionSpring, motionTween } from '@phaneris/ui/motion'
 import { cn } from '@/lib/utils'
 import {
   collapseWorkbenchAtom,
-  MIN_COMPANION_PRIMARY_WIDTH,
   focusedSurfaceEntryIdAtom,
   primarySurfaceAtom,
   renderedSurfaceEntriesAtom,
   workbenchStateAtom,
   workbenchFullWidthAtom,
   setExpandedWorkbenchItemAtom,
+  setCompanionPrimaryWidthAtom,
 } from '@/atoms/workbench'
 import { parseRouteToNavigationState } from '../../../shared/route-parser'
 import { buildNavigatorRootRoute, isDetailNavState } from '@/lib/nav-helpers'
 import { navigate } from '@/lib/navigate'
 import { hasOpenOverlay } from '@/lib/overlay-detection'
 import { SurfaceSlot } from './SurfaceSlot'
-import { WorkbenchResizeSash } from './WorkbenchResizeSash'
 import { WorkbenchLayout } from './WorkbenchLayout'
 import { ContextWorkbenchTabs } from './ContextWorkbenchTabs'
 import { CompactPanelTransition } from './CompactPanelTransition'
@@ -70,6 +69,7 @@ export function SurfaceContainer({
   isResizing,
 }: SurfaceContainerProps) {
   const { t } = useTranslation()
+  const resizePrimary = useSetAtom(setCompanionPrimaryWidthAtom)
   const surfaceEntries = useAtomValue(renderedSurfaceEntriesAtom)
   const focusedSurfaceId = useAtomValue(focusedSurfaceEntryIdAtom)
   const primarySurface = useAtomValue(primarySurfaceAtom)
@@ -108,7 +108,7 @@ export function SurfaceContainer({
   const compactWorkbenchActive = workbench.open && !!workbenchEntry
   const hasSelectedContent = isCompact && (compactWorkbenchActive || primaryDetailActive)
 
-  const hasSidebar = sidebarWidth > 0
+  const hasSidebar = sidebarWidth > 0 && !(fullWidth && workbenchEntry?.reader)
   const hasNavigator = navigatorWidth > 0 && (!fullWidth || isCompact)
   const isLeftEdge = !hasSidebar && !hasNavigator
   const transition = (panelsResizing || isCompact) ? { duration: 0 } : motionSpring(reduceMotion, 'responsive')
@@ -128,8 +128,12 @@ export function SurfaceContainer({
       const panel = workbenchEntryId
         ? root?.querySelector(`[data-surface-id="${workbenchEntryId}"]`)
         : root?.querySelector('[data-panel-role="content"]:not([inert])')
-      const target = panel?.querySelector<HTMLElement>('button:not([disabled]), textarea, [tabindex="0"]')
-      target?.focus({ preventScroll: true })
+      // An expand/restore button stays in the same pane. Moving its focus to
+      // the first tab would activate Preview and discard the user's Code view.
+      if (hiddenFocus || !active || !panel?.contains(active)) {
+        const target = panel?.querySelector<HTMLElement>('button:not([disabled], [tabindex="-1"]), textarea, [tabindex="0"]')
+        target?.focus({ preventScroll: true })
+      }
     }
     wasFullWidth.current = fullWidth
   }, [fullWidth, hasSidebar, hasNavigator, workbenchEntryId])
@@ -283,6 +287,8 @@ export function SurfaceContainer({
           fullWidth={fullWidth}
           primaryWidth={workbench.primaryWidth}
           isResizing={panelsResizing}
+          onResize={resizePrimary}
+          onDraggingChange={setIsSashDragging}
           primary={primaryEntries.length > 0 ? (
             primaryEntries.map((entry, index) => (
               <SurfaceSlot
@@ -300,7 +306,7 @@ export function SurfaceContainer({
           ) : (
             <div className="flex-1" />
           )}
-          renderWorkbench={(entry, renderedPrimaryWidth, maximum) => (
+          renderWorkbench={entry => (
             <SurfaceSlot
               key={entry.id}
               entry={entry}
@@ -309,13 +315,6 @@ export function SurfaceContainer({
               isSidebarAndNavigatorHidden={isSidebarAndNavigatorHidden}
               isAtLeftEdge={isLeftEdge}
               isAtRightEdge
-              sash={maximum > MIN_COMPANION_PRIMARY_WIDTH ? (
-                <WorkbenchResizeSash
-                  primaryWidth={renderedPrimaryWidth}
-                  maxWidth={maximum}
-                  onDraggingChange={setIsSashDragging}
-                />
-              ) : undefined}
               topSlot={<ContextWorkbenchTabs state={workbench} />}
             />
           )}

@@ -43,7 +43,7 @@ import {
 import { SourceAvatar } from "@/components/ui/source-avatar"
 import { TopBar } from "./TopBar"
 import { ResidentAssistantSurface } from '../resident-assistant/ResidentAssistantSurface'
-import { residentNavigationAtom } from '../resident-assistant/resident-navigation'
+import { openResidentFilesAtom, residentNavigationAtom, residentTaskPanelsAtom, updateResidentDockAtom } from '../resident-assistant/resident-navigation'
 import { SquarePenRounded } from "../icons/SquarePenRounded"
 import { McpIcon } from "../icons/McpIcon"
 import { cn } from "@/lib/utils"
@@ -104,7 +104,7 @@ import { sourcesAtom } from "@/atoms/sources"
 import { skillsAtom } from "@/atoms/skills"
 import { pluginsAtom, pluginLoadErrorsAtom } from "@/atoms/plugins"
 import { activeSessionIdAtom } from "@/atoms/active-session"
-import { filesPanelViewAtom } from "@/atoms/content-panel-ui"
+import { filesPanelViewAtom, type FilesPanelView } from "@/atoms/content-panel-ui"
 import {
   addForegroundSessionAtom,
   collapseWorkbenchAtom,
@@ -115,6 +115,7 @@ import {
   openWorkbenchItemAtom,
   activateForegroundSessionAtom,
   primarySessionIdAtom,
+  renderedWorkbenchItemAtom,
   renderedSurfaceCountAtom,
   workbenchStateAtom,
   workbenchFullWidthAtom,
@@ -183,6 +184,7 @@ import {
   PANEL_GAP,
   SIDEBAR_GAP,
   SIDEBAR_DEFAULT_WIDTH,
+  COMPACT_SHELL_WIDTH,
   SIDEBAR_RAIL_WIDTH,
   SIDEBAR_TOUCH_RAIL_WIDTH,
   PANEL_EDGE_INSET,
@@ -305,17 +307,28 @@ function AppShellContent({
   // desktop (narrow window or small screen).
   const shellRef = useRef<HTMLDivElement>(null)
   const shellWidth = useContainerWidth(shellRef)
-  const MOBILE_THRESHOLD = 768
-  const isAutoCompact = shellWidth > 0 && shellWidth < MOBILE_THRESHOLD
+  const isAutoCompact = shellWidth > 0 && shellWidth < COMPACT_SHELL_WIDTH
+  const primarySessionId = useAtomValue(primarySessionIdAtom)
+  const workbenchItem = useAtomValue(renderedWorkbenchItemAtom)
+  const besideSession = !!primarySessionId && !!workbenchItem && !isAutoCompact
+  const [dockNavigation, setDockNavigation] = useState<{ sidebar?: boolean; list?: boolean; focusMode?: boolean }>({})
+  useEffect(() => {
+    if (!besideSession) setDockNavigation(current => Object.keys(current).length ? {} : current)
+  }, [besideSession])
 
-  const effectiveSidebarAndNavigatorHidden = isSidebarAndNavigatorHidden || isAutoCompact
+  const focusMode = besideSession ? dockNavigation.focusMode ?? isSidebarAndNavigatorHidden : isSidebarAndNavigatorHidden
+  const effectiveSidebarAndNavigatorHidden = focusMode || isAutoCompact
+  const toggleFocusMode = useCallback(() => {
+    if (besideSession) setDockNavigation(current => ({ ...current, focusMode: !focusMode }))
+    else setIsSidebarAndNavigatorHidden(value => !value)
+  }, [besideSession, focusMode])
   const coarsePointer = useCoarsePointer()
   const sidebarRailWidth = coarsePointer ? SIDEBAR_TOUCH_RAIL_WIDTH : SIDEBAR_RAIL_WIDTH
   // Content never yields; the sidebar falls back to its rail, navigator narrows first.
   const columns = fitColumns(shellWidth, sidebarWidth, sidebarRailWidth, sessionListWidth)
   const maxNavigatorWidth = fitColumns(shellWidth, sidebarWidth, sidebarRailWidth, 480).navigator
   const minNavigatorWidth = Math.min(240, maxNavigatorWidth)
-  const isSidebarExpanded = isSidebarVisible && !columns.sidebarRail
+  const isSidebarExpanded = (besideSession ? !!dockNavigation.sidebar : isSidebarVisible) && !columns.sidebarRail
   const effectiveSidebarWidth = effectiveSidebarAndNavigatorHidden ? 0 : isSidebarExpanded ? sidebarWidth : sidebarRailWidth
   const reduceSidebarMotion = useReducedMotionConfig()
   const sidebarSashTransition = reduceSidebarMotion ? undefined : 'left 280ms cubic-bezier(0.2, 0, 0, 1)'
@@ -344,7 +357,6 @@ function AppShellContent({
 
   const store = useStore()
   const surfaceCount = useAtomValue(renderedSurfaceCountAtom)
-  const primarySessionId = useAtomValue(primarySessionIdAtom)
   const residentPresentation = useAtomValue(residentNavigationAtom)
   const isWorkbenchFullWidth = useAtomValue(workbenchFullWidthAtom)
   const navigatorRevealRequest = useAtomValue(navigatorRevealRequestAtom)
@@ -357,7 +369,7 @@ function AppShellContent({
   // Pages behaves the same way: both the library grid and an open page render
   // full-width in the content area — there is no pages navigator list.
   const isPagesView = isPagesNavigation(navState)
-  const isCurrentNavigatorVisible = isSessionsListVisible ? isNavigatorVisible : isManagementNavigatorVisible
+  const isCurrentNavigatorVisible = besideSession ? !!dockNavigation.list : isSessionsListVisible ? isNavigatorVisible : isManagementNavigatorVisible
   const showDesktopNavigator = !effectiveSidebarAndNavigatorHidden && !isFullWidthView && !isPagesView && !isWorkbenchFullWidth && isCurrentNavigatorVisible
   const navigatorWidth = isAutoCompact ? sessionListWidth : showDesktopNavigator ? columns.navigator : 0
   const navigatorRoot = buildNavigatorRootRoute(navState)
@@ -910,16 +922,22 @@ function AppShellContent({
 
   // Zone navigation - explicit keyboard intent, always move DOM focus
   useAction('nav.focusSidebar', () => {
-    setIsSidebarAndNavigatorHidden(false)
-    setIsSidebarVisible(true)
+    if (besideSession) setDockNavigation(current => ({ ...current, focusMode: false, sidebar: true }))
+    else {
+      setIsSidebarAndNavigatorHidden(false)
+      setIsSidebarVisible(true)
+    }
     requestAnimationFrame(() => focusZone('sidebar', { intent: 'keyboard' }))
   }, { enabled: () => !isAutoCompact })
   useAction('nav.focusNavigator', () => {
     if (!hasNavigator(navState)) return
     store.set(setExpandedWorkbenchItemAtom, null)
-    setIsSidebarAndNavigatorHidden(false)
-    if (isSessionsListVisible) setIsNavigatorVisible(true)
-    else setIsManagementNavigatorVisible(true)
+    if (besideSession) setDockNavigation(current => ({ ...current, focusMode: false, list: true }))
+    else {
+      setIsSidebarAndNavigatorHidden(false)
+      if (isSessionsListVisible) setIsNavigatorVisible(true)
+      else setIsManagementNavigatorVisible(true)
+    }
     requestAnimationFrame(() => focusZone('navigator', { intent: 'keyboard' }))
   }, { enabled: () => !isAutoCompact })
   useAction('nav.focusChat', () => {
@@ -968,19 +986,23 @@ function AppShellContent({
   })
 
   const handleToggleSidebar = useCallback(() => {
+    if (besideSession) {
+      setDockNavigation(current => ({ ...current, focusMode: false, sidebar: focusMode || !current.sidebar }))
+      return
+    }
     if (isSidebarAndNavigatorHidden) {
       setIsSidebarAndNavigatorHidden(false)
       setIsSidebarVisible(true)
       return
     }
     setIsSidebarVisible(v => !v)
-  }, [isSidebarAndNavigatorHidden])
+  }, [besideSession, focusMode, isSidebarAndNavigatorHidden])
 
   // Sidebar toggle (CMD+B)
   useAction('view.toggleSidebar', handleToggleSidebar)
 
   // Focus mode toggle (CMD+.) - hides both sidebars
-  useAction('view.toggleFocusMode', () => setIsSidebarAndNavigatorHidden(v => !v))
+  useAction('view.toggleFocusMode', toggleFocusMode)
 
   // Panel focus navigation (CMD+SHIFT+[ / ])
   const focusNextSurface = useSetAtom(focusNextSurfaceAtom)
@@ -1746,12 +1768,14 @@ function AppShellContent({
 
   /** Primary launchers navigate; bound launchers activate a Workbench tab. */
   const lastWorkbenchKindRef = useRef<SurfaceLauncherKind>('files')
-  const openSurfaceLauncher = useCallback((kind: SurfaceLauncherKind) => {
+  const openSurfaceLauncher = useCallback((kind: SurfaceLauncherKind, filesView?: FilesPanelView) => {
     if (isPrimarySurfaceKind(kind)) {
       navigate(SURFACE_LAUNCHER_ROUTES[kind])
       return
     }
 
+    if (kind === 'files' && store.set(openResidentFilesAtom, filesView)) return
+    if (filesView) store.set(filesPanelViewAtom, filesView)
     lastWorkbenchKindRef.current = kind
     store.set(openWorkbenchItemAtom, SURFACE_LAUNCHER_ROUTES[kind])
   }, [store])
@@ -1768,15 +1792,25 @@ function AppShellContent({
 
   // Toggle the current navigator without changing routes or other pages' preferences.
   const handleToggleSessionList = useCallback(() => {
+    if (besideSession) {
+      setDockNavigation(current => ({ ...current, focusMode: false, list: focusMode || !current.list }))
+      return
+    }
     const next = isSidebarAndNavigatorHidden || !isCurrentNavigatorVisible
     setIsSidebarAndNavigatorHidden(false)
     if (isSessionsListVisible) setIsNavigatorVisible(next)
     else setIsManagementNavigatorVisible(next)
-  }, [isSidebarAndNavigatorHidden, isCurrentNavigatorVisible, isSessionsListVisible])
+  }, [besideSession, focusMode, isSidebarAndNavigatorHidden, isCurrentNavigatorVisible, isSessionsListVisible])
 
   // panel.toggle collapses the dock without destroying its tabs; when closed,
   // it activates the last bound kind.
   const toggleWorkbench = useCallback(() => {
+    const assistant = store.get(residentNavigationAtom)
+    if (assistant?.open) {
+      const dock = store.get(residentTaskPanelsAtom)[assistant.workspaceId]
+      store.set(updateResidentDockAtom, assistant.workspaceId, { open: !dock?.open, expanded: false })
+      return
+    }
     const workbench = store.get(workbenchStateAtom)
     if (workbench.open) {
       store.set(collapseWorkbenchAtom)
@@ -1786,19 +1820,10 @@ function AppShellContent({
   }, [store, openSurfaceLauncher])
 
   // Workbench panel hotkeys (definitions in actions/definitions.ts).
-  useAction('panel.diff', () => {
-    store.set(filesPanelViewAtom, 'changed')
-    openSurfaceLauncher('files')
-  })
-  useAction('panel.files', () => {
-    store.set(filesPanelViewAtom, 'browse')
-    openSurfaceLauncher('files')
-  })
+  useAction('panel.diff', () => openSurfaceLauncher('files', 'changed'))
+  useAction('panel.files', () => openSurfaceLauncher('files', 'browse'))
   useAction('panel.context', () => openSurfaceLauncher('trajectory'))
-  useAction('panel.artifacts', () => {
-    store.set(filesPanelViewAtom, 'artifacts')
-    openSurfaceLauncher('files')
-  })
+  useAction('panel.artifacts', () => openSurfaceLauncher('files', 'artifacts'))
   useAction('panel.toggle', toggleWorkbench)
 
   const handleDeleteSource = useCallback(async (sourceSlug: string) => {
@@ -2152,7 +2177,7 @@ function AppShellContent({
           canGoBack={canGoBack}
           canGoForward={canGoForward}
           onToggleSidebar={handleToggleSidebar}
-          onToggleFocusMode={() => setIsSidebarAndNavigatorHidden(prev => !prev)}
+          onToggleFocusMode={toggleFocusMode}
           onNewSessionFromToolbar={() => handleNewChat(true)}
           isCompact={isAutoCompact}
           onOpenLauncher={openSurfaceLauncher}

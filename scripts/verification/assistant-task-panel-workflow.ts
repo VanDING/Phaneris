@@ -50,7 +50,7 @@ await verificationWorkflow('assistant-task-panel', async run => {
     baseUrl: provider.url.href, customEndpoint: { api: 'openai-completions' }, defaultModel: 'fixture',
     models: [{ id: 'fixture', name: 'Fixture', shortName: 'Fixture', description: 'Test-only loopback', provider: 'pi',
       contextWindow: 64000, maxTokens: 4096, supportsThinking: false }] }
-  writeFileSync(join(config, 'config.json'), JSON.stringify({ workspaces: [workspace], activeWorkspaceId: 'alpha', setupDeferred: true,
+  writeFileSync(join(config, 'config.json'), JSON.stringify({ workspaces: [workspace], activeWorkspaceId: 'alpha', setupDeferred: true, notificationsEnabled: false,
     defaultLlmConnection: 'fixture', llmConnections: [connection], appearance: { mode: 'light', colorTheme: 'default', font: 'inter' } }))
   writeFileSync(join(root, 'config.json'), JSON.stringify({ ...workspace,
     defaults: { permissionMode: 'guarded', defaultLlmConnection: 'fixture', model: 'fixture', workingDirectory: 'none' } }))

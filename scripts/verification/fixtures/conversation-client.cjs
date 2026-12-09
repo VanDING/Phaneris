@@ -68,16 +68,14 @@ exports.verifyConversation = async function verifyConversation(page, fixture, ou
     assert.equal(readFileSync(fixture.filePath, 'utf8'), 'GOVERNANCE_WRITE_EVIDENCE\n')
     checks.push(`${host} permission approval completes real Pi write`)
     const closeFileViews = async () => {
-      for (const name of ['Close Artifact', 'Close Preview']) {
-        const close = page.getByRole('button', { name, exact: true })
-        while (await close.count()) await close.first().click()
-      }
-      await page.getByTestId('artifact-review').waitFor({ state: 'hidden' })
+      const reader = page.getByTestId('file-reader')
+      if (await reader.isVisible()) await reader.getByRole('button', { name: 'Close', exact: true }).click()
+      await reader.waitFor({ state: 'hidden' })
     }
     const verifyFileView = async label => {
       await closeFileViews()
       await page.getByRole('link', { name: label, exact: true }).click()
-      await page.getByTestId('artifact-review').getByText('GOVERNANCE_WRITE_EVIDENCE', { exact: true }).first().waitFor()
+      await page.getByTestId('file-reader').getByText('GOVERNANCE_WRITE_EVIDENCE', { exact: true }).filter({ visible: true }).first().waitFor()
       assert.equal(await page.getByText('Failed to open file', { exact: true }).count(), 0, `${label} must not report an open failure`)
     }
     await verifyFileView('Preview governance file')
@@ -116,13 +114,18 @@ exports.verifyConversation = async function verifyConversation(page, fixture, ou
     assert.equal(await page.getByText('GOVERNANCE_THINKING_DONE', { exact: true }).count(), 0)
     assert.match(await thinking.innerText(), /GOVERNANCE_THINKING_CONTENT/)
     await thinking.getByRole('button').click()
-    await page.getByRole('dialog').waitFor()
-    assert.match(await page.getByRole('dialog').innerText(), /GOVERNANCE_THINKING_CONTENT/)
+    const thinkingReader = page.getByTestId('file-reader')
+    await thinkingReader.getByText(/GOVERNANCE_THINKING_CONTENT/).waitFor()
+    await thinkingReader.getByRole('button', { name: 'Expand to full width', exact: true }).click()
+    await thinkingReader.getByRole('button', { name: 'Restore layout', exact: true }).waitFor()
     await page.screenshot({ path: join(output, `${host}-thinking-fullscreen.png`) })
-    await page.keyboard.press('Escape')
+    await thinkingReader.press('Escape')
+    await thinkingReader.getByRole('button', { name: 'Expand to full width', exact: true }).waitFor()
+    await thinkingReader.press('Escape')
+    await thinkingReader.waitFor({ state: 'hidden' })
     await page.getByText('GOVERNANCE_THINKING_DONE', { exact: true }).waitFor({ timeout: 60000 })
     await idle()
-    checks.push(`${host} real Pi thinking arrives before text and opens the shared fullscreen preview`)
+    checks.push(`${host} real Pi thinking arrives before text and opens a docked preview that expands and restores`)
     await send('GOVERNANCE_THINKING_CANCEL: stop while thinking.')
     await page.getByRole('button', { name: /GOVERNANCE_THINKING_CONTENT/ }).last().click({ timeout: 60000 })
     await thinking.waitFor({ timeout: 60000 })

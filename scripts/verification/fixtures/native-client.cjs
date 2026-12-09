@@ -37,6 +37,14 @@ async function waitForCondition(page, predicate, argument) {
   let tracing = false
   try {
     page = await firstBusinessWindow(app, { timeout: 60000 })
+    const nativeWindow = await app.browserWindow(page)
+    await nativeWindow.evaluate(window => {
+      window.webContents.setBackgroundThrottling(false)
+      window.setIgnoreMouseEvents(true)
+      window.setFocusable(false)
+      window.setOpacity(0)
+      window.showInactive()
+    })
     assert(!app.windows().some(candidate => /\/startup\.html(?:[?#]|$)/.test(candidate.url())), 'Startup feedback must close before workspace interaction')
     checks.push('startup feedback hands off to the workspace without a residual window')
     await page.context().tracing.start({ screenshots: true, snapshots: true }); tracing = true
@@ -82,12 +90,13 @@ async function waitForCondition(page, predicate, argument) {
     await page.getByRole('tab', { name: /^(Changed|已更改)$/ }).click()
     const netChanges = page.getByRole('region', { name: /^(Recorded net changes|已记录写入的净变更)$/ })
     await netChanges.getByRole('button', { name: new RegExp(fixture.netFile.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).click()
-    const changesReader = page.getByTestId('file-reader')
-    await changesReader.getByText('Native old revision', { exact: true }).waitFor({ state: 'visible' })
-    await changesReader.getByText('Native new revision', { exact: true }).waitFor({ state: 'visible' })
+    await netChanges.getByText('Native old revision', { exact: true }).waitFor({ state: 'visible' })
+    await netChanges.getByText('Native new revision', { exact: true }).waitFor({ state: 'visible' })
+    assert.equal(await page.getByTestId('file-reader').count(), 0)
     await page.screenshot({ path: join(fixture.output, 'native-recorded-net-change.png') })
-    await page.keyboard.press('Escape')
-    await changesReader.waitFor({ state: 'hidden' })
+    await netChanges.getByRole('tab', { name: /^(Split|并排)$/ }).click()
+    await netChanges.getByRole('button', { expanded: true }).click()
+    assert.equal(await netChanges.getByText('Native new revision', { exact: true }).count(), 0)
     await page.getByRole('button', { name: /^(Close Files|关闭 文件)$/ }).click()
     checks.push('native Changed renders both recorded file revisions through production preload and RPC')
     const input = page.locator('[contenteditable="true"]').first()
@@ -178,8 +187,9 @@ async function waitForCondition(page, predicate, argument) {
     assert.equal(readFileSync(join(fixture.recovery.workspace, 'restored-report.txt'), 'utf8'), 'NATIVE_RESTORED_ARTIFACT_ACCEPTED')
     await page.screenshot({ path: join(fixture.output, 'native-restored-artifact.png') })
     checks.push('restored Artifact checkout saves submits and accepts through production UI')
-    await page.keyboard.press('Escape')
+    await page.getByTestId('file-reader').press('Escape')
     await page.getByTestId('file-reader').waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: 'Close Run', exact: true }).click()
     await openRoute('plugins/plugin/native-readiness')
     await page.getByText('Executable missing', { exact: false }).first().waitFor()
     await page.getByText('Connection not verified', { exact: false }).first().waitFor()
@@ -193,7 +203,6 @@ async function waitForCondition(page, predicate, argument) {
     checks.push(...await verifyConversation(page, fixture.conversation, fixture.output, 'electron'))
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const layouts = []
-    const nativeWindow = await app.browserWindow(page)
     const originalMinimum = await nativeWindow.evaluate(window => window.getMinimumSize())
     // The desktop window normally enforces a minimum width. Override only the
     // disposable fixture window so the 420px diagnostic measures that width.

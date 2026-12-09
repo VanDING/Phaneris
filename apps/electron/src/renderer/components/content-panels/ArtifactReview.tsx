@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { AlertTriangle, ArrowLeftRight, ChevronDown, MoreHorizontal } from '@phaneris/ui/icons'
+import { ArrowLeftRight, ChevronDown, ExternalLink } from '@phaneris/ui/icons'
 import { useInitialFocus } from '@phaneris/ui'
 import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'
@@ -11,24 +11,27 @@ import { ReaderFileActions } from './ReaderFileActions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ShikiDiffViewer } from '@/components/shiki/ShikiDiffViewer'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { confirmDialog } from '@/components/ConfirmDialogHost'
 import { PanelEmptyState } from './PanelEmptyState'
-import { FilePreviewContent } from './FilePreviewContent'
+import { FilePreviewContent, FilePreviewModes, type FilePreviewMode } from './FilePreviewContent'
+import { ReaderHeader } from './ReaderHeader'
 import { MarkdownArtifactEditor } from './MarkdownArtifactEditor'
 
-export function ArtifactReview({ workspaceId: activeWorkspaceId, artifactId, revision, sessionId, onOpenFile, onOpenUrl, onOpenRevision, onOpenSource }: {
+export function ArtifactReview({ workspaceId: activeWorkspaceId, artifactId, revision, sessionId, onOpenFile, onOpenUrl, onOpenRevision, onOpenSource, sourceKind }: {
   workspaceId: string
   onOpenFile(path: string, sessionId?: string, relativeTo?: string): void
   onOpenUrl(url: string): void
   onOpenRevision(artifactId: string, revision?: string, sessionId?: string): void
   onOpenSource?(sessionId: string, turnId?: string): void
+  sourceKind?: 'task' | 'chat'
   artifactId: string
   revision?: string
   sessionId?: string
 }) {
   const { t } = useTranslation()
   const [showPdf, setShowPdf] = React.useState(false)
+  const [mode, setMode] = React.useState<FilePreviewMode>('preview')
   const [reviewedRevision, setReviewedRevision] = React.useState(revision)
   const artifactStore = useArtifacts(activeWorkspaceId ?? null, sessionId, artifactId, reviewedRevision)
   const resolved = artifactStore.artifacts[0]
@@ -54,7 +57,6 @@ export function ArtifactReview({ workspaceId: activeWorkspaceId, artifactId, rev
   const recoveryWrite = React.useRef(Promise.resolve())
   const [recoveryUnavailable, setRecoveryUnavailable] = React.useState(false)
   const mounted = React.useRef(false)
-  const focus = useInitialFocus<HTMLSpanElement>()
   const focusCopy = useInitialFocus<HTMLInputElement>()
   const copyNameId = React.useId()
 
@@ -195,7 +197,7 @@ export function ArtifactReview({ workspaceId: activeWorkspaceId, artifactId, rev
 
   if (!resolved || !artifact) {
     return <section className="flex h-full min-h-0 flex-col" data-testid="artifact-review">
-      <h2 className="border-b border-border px-4 py-3 text-title font-semibold">{t('artifact.review')}</h2>
+      <ReaderHeader title={t('artifact.review')} />
       <PanelEmptyState title={artifactStore.isLoading ? t('artifact.loading')
         : reviewedRevision ? t('artifact.versionUnavailable') : t('artifact.notFound')} />
       {!artifactStore.isLoading && <Button className="mx-auto my-3" variant="outline" size="sm"
@@ -225,9 +227,8 @@ export function ArtifactReview({ workspaceId: activeWorkspaceId, artifactId, rev
   const validation = artifact.validation?.revision === activeRevision ? artifact.validation : undefined
   const hasDiagnostics = Boolean(validation?.errors.length || validation?.warnings.length)
   const canDiscard = !editing && !leaseActive && (draft || reviewing || conflict)
-  const canOpenDisk = accepted || (!historical && status === 'current')
-  const showFileActions = reviewing || canDiscard || canOpenDisk || Boolean(artifact.provenance || validation)
   const fullPath = showTarget ? target?.path : previewPath
+  const previewMime = showTarget ? target?.mimeType : pdfPath ? 'application/pdf' : extracted ? undefined : artifact.mimeType
 
   const compare = () => run(async () => {
     if (showTarget) { setShowTarget(false); return }
@@ -267,40 +268,26 @@ export function ArtifactReview({ workspaceId: activeWorkspaceId, artifactId, rev
 
   return (
     <section className="flex h-full min-h-0 flex-col" aria-busy={busy} data-testid="artifact-review">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <h2 ref={focus} tabIndex={-1} className="truncate text-title font-semibold" title={artifact.title}>{artifact.title}</h2>
-          <p className="truncate text-meta text-muted-foreground">{t(`artifact.status.${status}`)}{activeRevision ? ' · ' + activeRevision.slice(0, 8) : ''}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {pdf && !editing && !showTarget && <Button type="button" size="sm" variant="ghost" onClick={() => setShowPdf(value => !value)} aria-pressed={showPdf}>
+      <ReaderHeader title={artifact.title} subtitle={t(`artifact.status.${status}`) + (activeRevision ? ' · ' + activeRevision.slice(0, 8) : '')}>
+        {!editing && !(showTarget && diff) && fullPath && <FilePreviewModes path={fullPath} mimeType={previewMime} mode={mode} onChange={setMode} />}
+        <ReaderFileActions sourcePath={artifact.sourcePath} onCopyFailure={() => setExpandedPath(true)}
+          revealPath={showTarget || accepted || status === 'current' ? artifact.sourcePath : undefined}
+          file={!editing && transferPath ? { path: transferPath, name: transferName, mimeType: pdfPath ? 'application/pdf' : artifact.mimeType,
+            size: showTarget ? target?.size : pdfPath ? undefined : activeSize, copy: !showTarget } : undefined}>
+          {onOpenSource && <DropdownMenuItem onSelect={() => onOpenSource(artifact.sessionId, artifact.turnId)}>
+            <ExternalLink />{t(sourceKind === 'task' ? 'residentAssistant.board.details' : 'trajectory.inspector.openChat')}
+          </DropdownMenuItem>}
+          {pdf && !editing && !showTarget && <DropdownMenuItem onSelect={() => setShowPdf(value => !value)}>
             {t(showPdf ? 'fileReader.showOriginal' : 'fileReader.matchingPdf')}
-          </Button>}
-          {onOpenSource && <Button type="button" size="sm" variant="ghost" onClick={() => onOpenSource(artifact.sessionId, artifact.turnId)}>{t('fileReader.source')}</Button>}
-          {!editing && transferPath && <ReaderFileActions
-            file={{ path: transferPath, name: transferName, mimeType: pdfPath ? 'application/pdf' : artifact.mimeType, copy: !showTarget }} />}
-          {showFileActions ? <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button size="compact" variant="ghost" aria-label={t('artifact.details')}>
-            <MoreHorizontal className="size-4" />
-          </Button></DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {reviewing && <DropdownMenuItem disabled={busy} onSelect={() => void run(async () => { await artifactStore.revise(artifactId) })}>
-              {t('artifact.revise')}
-            </DropdownMenuItem>}
-            {conflict && <DropdownMenuItem disabled={busy} onSelect={() => void rebase()}>{t('artifact.newDraftFromDisk')}</DropdownMenuItem>}
-            {canOpenDisk && <DropdownMenuItem onSelect={() => onOpenFile(artifact.sourcePath, artifact.sessionId)}>{t('fileReader.openCurrent')}</DropdownMenuItem>}
-            <DropdownMenuItem onSelect={() => {
-              if (navigator.clipboard) void navigator.clipboard.writeText(artifact.sourcePath).catch(() => setExpandedPath(true))
-              else setExpandedPath(true)
-            }}>
-              {t('artifact.copyPath')}
-            </DropdownMenuItem>
-            {canDiscard && <DropdownMenuItem disabled={busy} onSelect={() => void discard()} className="text-destructive-text">
-              {t('artifact.discard')}
-            </DropdownMenuItem>}
-          </DropdownMenuContent>
-        </DropdownMenu> : null}</div>
-      </header>
+          </DropdownMenuItem>}
+          {(reviewing || conflict || canDiscard) && <DropdownMenuSeparator />}
+          {reviewing && <DropdownMenuItem disabled={busy} onSelect={() => void run(async () => { await artifactStore.revise(artifactId) })}>
+            {t('artifact.revise')}
+          </DropdownMenuItem>}
+          {conflict && <DropdownMenuItem disabled={busy} onSelect={() => void rebase()}>{t('artifact.newDraftFromDisk')}</DropdownMenuItem>}
+          {canDiscard && <DropdownMenuItem disabled={busy} onSelect={() => void discard()} variant="destructive">{t('artifact.discard')}</DropdownMenuItem>}
+        </ReaderFileActions>
+      </ReaderHeader>
 
       {(conflict || leaseActive || hasDiagnostics || extracted) && <div className="shrink-0 border-b border-border/60 px-3 py-2 text-meta text-text-secondary">
         {conflict && <p className="text-info-text">{t('artifact.conflictHelp')}</p>}
@@ -332,20 +319,20 @@ export function ArtifactReview({ workspaceId: activeWorkspaceId, artifactId, rev
             <section className="hidden min-h-0 min-w-0 flex-col @min-[640px]/review:flex">
               <h3 className="border-b border-border/60 px-3 py-2 text-meta text-text-secondary">{t('artifact.status.draft')}</h3>
               <div className="min-h-0 flex-1">
-                <FilePreviewContent filePath={previewPath} mimeType={artifact.mimeType} fileSize={activeSize} />
+                <FilePreviewContent filePath={previewPath} mode={mode} mimeType={artifact.mimeType} fileSize={activeSize} />
               </div>
             </section>
             <section className="flex min-h-0 min-w-0 flex-col">
               <h3 className="border-b border-border/60 px-3 py-2 text-meta text-text-secondary">{t('artifact.diskFile')}</h3>
               <div className="min-h-0 flex-1">
-                <FilePreviewContent filePath={target.path} mimeType={target.mimeType} fileSize={target.size} />
+                <FilePreviewContent filePath={target.path} mode={mode} mimeType={target.mimeType} fileSize={target.size} />
               </div>
             </section>
           </div>
         ) : fullPath ? (
-          <FilePreviewContent filePath={fullPath} sourcePath={artifact.sourcePath} sessionId={artifact.sessionId}
+          <FilePreviewContent filePath={fullPath} mode={mode} sourcePath={artifact.sourcePath} sessionId={artifact.sessionId}
             onFileClick={path => onOpenFile(path, artifact.sessionId, artifact.sourcePath)} onOpenUrl={onOpenUrl}
-            mimeType={showTarget ? target?.mimeType : pdfPath ? 'application/pdf' : extracted ? undefined : artifact.mimeType}
+            mimeType={previewMime}
             fileSize={showTarget ? target?.size : pdfPath || extracted ? undefined : activeSize}
             onPreviewSettled={() => setPreviewReady(fullPath)} />
         ) : <PanelEmptyState title={t('artifact.previewUnavailable')} />}

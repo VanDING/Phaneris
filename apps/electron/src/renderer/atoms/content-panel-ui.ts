@@ -54,7 +54,8 @@ export type ChatFocusRequest = {
 /** Run inspector → Chat one-shot scroll request. */
 export const chatFocusRequestAtom = atom<ChatFocusRequest | null>(null)
 
-/** Files > Changed: currently expanded file section key per session. */
+/** Keep inline diffs open when revisiting a session's Files tab. */
+export const expandedChangesBySessionAtom = atom<Record<string, readonly string[]>>({})
 
 /**
  * Any evidence view → Files scroll/focus request.

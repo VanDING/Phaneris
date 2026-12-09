@@ -1,4 +1,3 @@
-import { fileReaderAtom } from '@/atoms/file-reader'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue, useStore } from 'jotai'
@@ -12,6 +11,7 @@ import { useTheme } from '@/context/ThemeContext'
 import { navigate, routes } from '@/lib/navigate'
 import { ResidentPixelField } from './ResidentPixelField'
 import { FocusBoard } from './FocusBoard'
+import { COMPACT_SHELL_WIDTH } from '@/components/app-shell/panel-constants'
 import { residentNavigationAtom, residentOriginAtom, residentReturnFocusAtom, residentTaskPanelsAtom } from './resident-navigation'
 import { useResidentSnapshot } from './useResidentSnapshot'
 import './resident-assistant.css'
@@ -54,7 +54,6 @@ export function ResidentAssistantIsland() {
     if (next instanceof Node && (button.current?.contains(next) || card.current?.contains(next))) return
     clearTimeout(close.current)
     close.current = setTimeout(() => {
-      if (store.get(fileReaderAtom)?.pages.length) return
       if (button.current === document.activeElement || card.current?.contains(document.activeElement)) return
       setExpanded(false)
     }, 180)
@@ -123,7 +122,7 @@ export function ResidentAssistantIsland() {
     dismiss()
     if (sessionId !== snapshot.resident?.id) { navigate(routes.view.allSessions(sessionId)); return }
     const workspaceId = snapshot.workspaceId
-    if (workspaceId && window.matchMedia('(max-width: 899px)').matches) {
+    if (workspaceId && window.innerWidth < COMPACT_SHELL_WIDTH) {
       store.set(residentTaskPanelsAtom, current => ({ ...current, [workspaceId]: { ...current[workspaceId], open: false } }))
     }
     await open()
@@ -134,7 +133,7 @@ export function ResidentAssistantIsland() {
     if (latestWorkspace.current === snapshot.workspaceId) store.set(chatFocusRequestAtom, { sessionId: source.sessionId, nonce: Date.now(),
       ...(source.kind === 'assistant' ? { turnId: source.turnId } : { messageId: source.messageId }) })
   }
-  return <><Popover open={expanded} onOpenChange={open => { if (!open && !store.get(fileReaderAtom)?.pages.length) dismiss() }}>
+  return <><Popover open={expanded} onOpenChange={open => { if (!open) dismiss() }}>
     <div className="resident-entry titlebar-no-drag" data-resident-mode={isDark ? 'dark' : 'light'} data-peeking={expanded || hovered}>
       <PopoverAnchor asChild>
         <button ref={button} type="button" className="craft-control resident-island" data-testid="resident-brand-entry"

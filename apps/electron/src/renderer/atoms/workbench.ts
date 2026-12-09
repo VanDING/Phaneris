@@ -15,12 +15,13 @@ import { parseRouteToNavigationState } from '../../shared/route-parser'
 import type { ViewRoute } from '../../shared/routes'
 import type { BoundPanelType } from '../../shared/types'
 import { filesPanelViewAtom, type FilesPanelView } from './content-panel-ui'
+import type { ReaderStack } from './file-reader'
 
 export const PRIMARY_SURFACE_ID = 'primary-surface'
 
 export const MIN_WORKBENCH_WIDTH = 360
-export const DEFAULT_COMPANION_PRIMARY_WIDTH = 600
 export const MIN_COMPANION_PRIMARY_WIDTH = 380
+export const DEFAULT_COMPANION_PRIMARY_WIDTH = MIN_COMPANION_PRIMARY_WIDTH
 export const MAX_COMPANION_PRIMARY_WIDTH = 1600
 export const MAX_FOREGROUND_CONVERSATIONS = 3
 
@@ -51,6 +52,8 @@ export interface WorkbenchItem {
   route: ViewRoute
   kind: BoundPanelType
   binding: WorkbenchBinding
+  /** Transient detail of the Files tab. Only its route and binding are persisted. */
+  reader?: ReaderStack
 }
 
 export interface WorkbenchState {
@@ -67,6 +70,7 @@ export interface SurfaceRenderEntry {
   panelType: SurfacePanelType
   surfaceRole: 'primary' | 'workbench'
   sessionId?: string
+  reader?: ReaderStack
 }
 
 export type SurfaceRouteClassification =
@@ -267,7 +271,7 @@ export const renderedWorkbenchItemAtom = atom<WorkbenchItem | null>((get) => {
 
 export const workbenchFullWidthAtom = atom((get) => {
   const item = get(renderedWorkbenchItemAtom)
-  return !!item && (get(primarySurfaceAtom).kind !== 'session' || get(workbenchStateAtom).expandedItemId === item.id)
+  return !!item && ((!item.reader && get(primarySurfaceAtom).kind !== 'session') || get(workbenchStateAtom).expandedItemId === item.id)
 })
 
 export const renderedSurfaceEntriesAtom = atom<SurfaceRenderEntry[]>((get) => {
@@ -308,6 +312,7 @@ export const renderedSurfaceEntriesAtom = atom<SurfaceRenderEntry[]>((get) => {
       panelType: workbench.kind,
       surfaceRole: 'workbench',
       sessionId: workbenchSessionId,
+      ...(workbench.reader && { reader: workbench.reader }),
     },
   ]
 })
@@ -512,12 +517,16 @@ export const openWorkbenchItemAtom = atom(
     const identity = candidate.kind
     const existing = current.items.find((item) => item.kind === identity)
     const item = existing ?? candidate
+    const besideChat = get(primarySurfaceAtom).kind === 'session'
     set(workbenchStateAtom, {
       ...current,
       open: true,
       activeItemId: item.id,
-      expandedItemId: current.expandedItemId || get(primarySurfaceAtom).kind !== 'session' ? item.id : null,
-      items: existing ? current.items : [...current.items, item],
+      primaryWidth: !current.open && besideChat ? DEFAULT_COMPANION_PRIMARY_WIDTH : current.primaryWidth,
+      expandedItemId: current.expandedItemId || !besideChat ? item.id : null,
+      // Launching Files explicitly returns to its list, including Changed deep links.
+      items: existing?.reader ? current.items.map(tab => tab.id === item.id ? { ...tab, reader: undefined } : tab)
+        : existing ? current.items : [...current.items, item],
     })
     set(focusedSurfaceAtom, 'workbench')
     return item.id
@@ -621,7 +630,7 @@ export const setExpandedWorkbenchItemAtom = atom(
   (get, set, id: string | null) => {
     const current = get(workbenchStateAtom)
     if (id !== null && !current.items.some((item) => item.id === id)) return false
-    if (id === null && get(primarySurfaceAtom).kind !== 'session') {
+    if (id === null && get(primarySurfaceAtom).kind !== 'session' && !get(renderedWorkbenchItemAtom)?.reader) {
       return set(collapseWorkbenchAtom)
     }
     set(workbenchStateAtom, {

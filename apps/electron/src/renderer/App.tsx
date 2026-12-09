@@ -75,8 +75,7 @@ import {
   ShikiThemeProvider,
   PlatformProvider,
 } from '@phaneris/ui'
-import { openReaderAtom, fileReaderAtom } from '@/atoms/file-reader'
-import { FileReader } from '@/components/content-panels/FileReader'
+import { openReaderAtom } from '@/atoms/file-reader'
 import { revealCurrentFile } from '@/platform/file-actions'
 import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
 import { useStaleSessionRecovery } from '@/hooks/useStaleSessionRecovery'
@@ -1820,9 +1819,6 @@ export default function App({ onReady }: { onReady?: () => void }) {
   }, [t])
 
   const openReader = useSetAtom(openReaderAtom)
-  useEffect(() => {
-    return () => { store.set(fileReaderAtom, undefined) }
-  }, [store, windowWorkspaceId])
   const handleOpenFile = useCallback((path: string, sessionId?: string, relativeTo?: string) => {
     if (windowWorkspaceId) openReader(windowWorkspaceId, { type: 'file', path, sessionId, relativeTo })
   }, [openReader, windowWorkspaceId])
@@ -2203,9 +2199,6 @@ export default function App({ onReady }: { onReady?: () => void }) {
               onCancel={() => setShowResetDialog(false)}
             />
           </div>
-
-          <FileReader workspaceId={windowWorkspaceId} onOpenFile={handleOpenFile} onOpenUrl={handleOpenUrl} />
-
 
           {/* Documentation overlay — the target of every in-app help link */}
           <DocsOverlay />

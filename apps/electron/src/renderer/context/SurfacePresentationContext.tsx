@@ -3,6 +3,7 @@ import { createContext, useContext, type ReactNode } from 'react'
 interface SurfacePresentation {
   leadingAction?: ReactNode
   trailingAction?: ReactNode
+  onCloseSurface?: () => void
   isFocusedPanel?: boolean
   residentAssistantPresentation?: boolean
 }

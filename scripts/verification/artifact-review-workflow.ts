@@ -42,6 +42,10 @@ await verificationWorkflow('artifact-review', async run => {
   assert(storedSession, 'The review fixture session must exist before adding messages')
   await saveSession({ ...storedSession, messages: [
     { id: 'question-1', type: 'user', timestamp, content: 'Schedule the interviews for Monday.' },
+    { id: 'edit-schedule', type: 'tool', toolName: 'Edit', toolUseId: 'edit-schedule', turnId: 'turn-1', timestamp,
+      toolStatus: 'completed', toolInput: { path: 'schedule.ts', edits: [{ oldText: 'old schedule', newText: 'new schedule' }] }, content: 'Updated schedule.ts' },
+    { id: 'write-times', type: 'tool', toolName: 'Write', toolUseId: 'write-times', turnId: 'turn-1', timestamp,
+      toolStatus: 'completed', toolInput: { file_path: 'times.ts', content: 'scheduled times' }, content: 'Created times.ts' },
     { id: 'submit-1', type: 'tool', toolName: 'artifact_submit', toolUseId: 'submit-1', turnId: 'turn-1', timestamp: timestamp + 1, content: artifacts.serializeArtifactEvent(first) },
     { id: 'answer-1', type: 'assistant', turnId: 'turn-1', timestamp: timestamp + 2, content: 'The initial schedule is ready.' },
     { id: 'question-2', type: 'user', timestamp: timestamp + 3, content: 'Move them to Friday and add an agenda.' },
@@ -77,6 +81,6 @@ await verificationWorkflow('artifact-review', async run => {
     writeFileSync(join(run.directory, 'process.log'), stdout + stderr)
     assert.equal(exit, 0, (stdout + stderr).slice(-6000))
     run.complete(['history', 'keyboard-return', 'stale-accept', 'target-conflict', 'copy-without-overwrite', 'new-file', 'accepted-replay',
-      'interrupted-acceptance', 'compact-layout', 'restore-unsaved-draft'], ['physical touch device', 'all preview formats'])
+      'interrupted-acceptance', 'compact-layout', 'restore-unsaved-draft', 'interactive-dock', 'inline-edit-and-write-diffs'], ['physical touch device', 'all preview formats'])
   } finally { clearTimeout(timer) }
 })

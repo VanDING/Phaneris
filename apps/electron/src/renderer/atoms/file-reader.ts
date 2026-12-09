@@ -1,5 +1,7 @@
 import { atom } from 'jotai'
 import type { FileChange } from '@phaneris/ui'
+import { residentNavigationAtom, residentTaskPanelsAtom, updateResidentDockAtom, type ResidentDock } from '@/components/resident-assistant/resident-navigation'
+import { focusedSurfaceAtom, openWorkbenchItemAtom, renderedWorkbenchItemAtom, workbenchStateAtom, type WorkbenchState } from './workbench'
 
 export interface ReadingSnapshot {
   id: string
@@ -13,7 +15,7 @@ export type ReaderTarget =
   | { type: 'diff'; changes: FileChange[]; focusedChangeId?: string; sessionId?: string }
   | ({ type: 'snapshot' } & ReadingSnapshot)
   | { type: 'file'; path: string; sessionId?: string; relativeTo?: string }
-  | { type: 'artifact'; artifactId: string; revision?: string; sessionId?: string; source?: () => void }
+  | { type: 'artifact'; artifactId: string; revision?: string; sessionId?: string; source?: () => void; sourceKind?: 'task' | 'chat' }
 
 export interface ReaderPage {
   key: number
@@ -21,12 +23,66 @@ export interface ReaderPage {
   trigger?: HTMLElement
 }
 
-export const fileReaderAtom = atom<{ workspaceId: string; pages: ReaderPage[] }>()
+export interface ReaderStack {
+  workspaceId: string
+  pages: ReaderPage[]
+  returnResident?: Pick<ResidentDock, 'open' | 'activeItem' | 'expanded'>
+  returnDock?: Pick<WorkbenchState, 'open' | 'activeItemId' | 'expandedItemId'> & { createdFilesTab: boolean }
+}
+
+/** A document belongs to the surface that opened it. Hidden tabs never intercept Back or Ctrl+W. */
+export const fileReaderAtom = atom(
+  get => {
+    const resident = get(residentNavigationAtom)
+    if (!resident?.open) return get(renderedWorkbenchItemAtom)?.reader
+    const dock = get(residentTaskPanelsAtom)[resident.workspaceId]
+    return dock?.open && dock.activeItem === 'files' ? resident.reader : undefined
+  },
+  (get, set, stack: ReaderStack | undefined) => {
+    const resident = get(residentNavigationAtom)
+    if (resident?.open && (!stack || resident.workspaceId === stack.workspaceId)) {
+      const dock = get(residentTaskPanelsAtom)[resident.workspaceId]
+      if (stack && !stack.returnResident) {
+        stack = { ...stack, returnResident: { open: !!dock?.open, activeItem: dock?.activeItem, expanded: dock?.expanded } }
+        set(updateResidentDockAtom, resident.workspaceId, { open: true, activeItem: 'files', expanded: false })
+      } else if (!stack && resident.reader?.returnResident) {
+        set(updateResidentDockAtom, resident.workspaceId, resident.reader.returnResident)
+      }
+      set(residentNavigationAtom, { ...resident, reader: stack })
+      return
+    }
+    const dock = get(workbenchStateAtom)
+    let item = get(renderedWorkbenchItemAtom)
+    if (!item?.reader && stack) {
+      const id = set(openWorkbenchItemAtom, 'files')
+      item = get(renderedWorkbenchItemAtom)
+      stack = { ...stack, returnDock: {
+        open: dock.open, activeItemId: dock.activeItemId, expandedItemId: dock.expandedItemId,
+        createdFilesTab: !dock.items.some(tab => tab.id === id),
+      } }
+    }
+    if (!item || (!stack && !item.reader)) return
+    const previous = item.reader?.returnDock
+    const current = get(workbenchStateAtom)
+    const items = !stack && previous?.createdFilesTab ? current.items.filter(tab => tab.id !== item.id)
+      : current.items.map(tab => tab.id === item.id ? { ...tab, reader: stack } : tab)
+    if (!stack && previous) {
+      const active = items.find(tab => tab.id === previous.activeItemId) ?? items.at(-1)
+      const open = previous.open && !!active
+      set(workbenchStateAtom, { ...current, items, open, activeItemId: active?.id ?? null,
+        expandedItemId: open && active.id === previous.expandedItemId ? active.id : null })
+      set(focusedSurfaceAtom, open ? 'workbench' : 'primary')
+    } else {
+      set(workbenchStateAtom, { ...current, items, expandedItemId: item.reader ? current.expandedItemId : null })
+    }
+  },
+)
 let pageKey = 0
 
 export const openReaderAtom = atom(null, (get, set, workspaceId: string, target: ReaderTarget) => {
-  const current = get(fileReaderAtom)
-  const pages = current?.workspaceId === workspaceId ? current.pages : []
+  const visible = get(fileReaderAtom)
+  const current = visible?.workspaceId === workspaceId ? visible : undefined
+  const pages = current?.pages ?? []
   const previous = pages.at(-1)?.target
   if (target.type === 'file' && previous?.type === 'file' && target.path === previous.path &&
       target.sessionId === previous.sessionId && target.relativeTo === previous.relativeTo) return
@@ -34,7 +90,13 @@ export const openReaderAtom = atom(null, (get, set, workspaceId: string, target:
       target.artifactId === previous.artifactId && target.revision === previous.revision &&
       target.sessionId === previous.sessionId) return
   const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
-  set(fileReaderAtom, { workspaceId, pages: [...pages, { key: ++pageKey, target, trigger }] })
+  set(fileReaderAtom, { ...current, workspaceId, pages: [...pages, { key: ++pageKey, target, trigger }] })
+})
+
+export const closeReaderAtom = atom(null, (get, set) => {
+  const trigger = get(fileReaderAtom)?.pages[0]?.trigger
+  set(fileReaderAtom, undefined)
+  requestAnimationFrame(() => { if (trigger?.isConnected) trigger.focus({ preventScroll: true }) })
 })
 
 export const closeReaderPageAtom = atom(null, (get, set) => {

@@ -3,11 +3,10 @@ import { useAtomValue, useSetAtom } from 'jotai'
 import { openReaderAtom } from '@/atoms/file-reader'
 import { useTranslation } from 'react-i18next'
 import { Tabs } from '@base-ui/react/tabs'
-import { Archive, ArrowRight, ChevronDown, ChevronRight, ListTodo, MessageSquare, X } from '@phaneris/ui/icons'
+import { Archive, ArrowRight, ChevronDown, ChevronRight, ListTodo, MessageSquare } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import type { TaskProjectionView } from '@phaneris/session-tools-core/task-delegation-contracts'
 import type { DelegationWaitBlocker } from '@phaneris/session-tools-core/delegation-contracts'
-import { SessionHeaderIconButton } from '@/components/app-shell/SessionHeaderIconButton'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
@@ -24,7 +23,7 @@ type Tab = 'tasks' | 'files'
 type Selection = { taskId?: string; tab?: Tab; onChange(taskId?: string, tab?: Tab): void }
 type Props = { workspaceId: string; sessionId?: string; onOpenSource?(source: OutputSource): void } & (
   | { surface: 'peek'; onOpenTask(taskId?: string): void; activity?: { title: string; status: string; open(): void } }
-  | { surface: 'dock'; selection?: Selection; onClose?(): void }
+  | { surface: 'dock'; selection?: Selection }
 )
 const WAIT_REASON = {
   session: 'residentAssistant.board.wait.session', source: 'residentAssistant.board.wait.source',
@@ -74,6 +73,7 @@ export function FocusBoard(props: Props) {
   const preview = ({ output, source }: PanelOutput) => openReader(props.workspaceId, {
     type: 'artifact', artifactId: output.artifactId, revision: output.revision,
     sessionId: source.kind === 'task' ? undefined : source.sessionId,
+    sourceKind: source.kind === 'task' ? 'task' : 'chat',
     source: () => openSource(source),
   })
   const notice = (!connected || error || artifacts.error) && <div className="focus-notice">
@@ -201,7 +201,7 @@ export function FocusBoard(props: Props) {
       <header className="focus-header"><Tabs.List className="focus-tablist" activateOnFocus aria-label={t('residentAssistant.summary.title')}>
         <Tabs.Tab value="tasks" className="craft-control focus-tab">{t('residentAssistant.board.currentTasks')}<span>{activeCount}</span></Tabs.Tab>
         <Tabs.Tab value="files" className="craft-control focus-tab">{t('residentAssistant.board.files')}<span>{outputs.length}</span></Tabs.Tab>
-      </Tabs.List>{props.onClose && <SessionHeaderIconButton tooltip={t('common.close')} onClick={props.onClose}><X /></SessionHeaderIconButton>}</header>
+      </Tabs.List></header>
       <ScrollArea className="focus-scroll" viewportClassName="focus-viewport" data-testid="focus-record">
         {notice}
         <Tabs.Panel value="tasks" className="focus-section">

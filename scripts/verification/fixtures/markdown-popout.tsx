@@ -1,16 +1,18 @@
-/** Actual popout state and production overlay; account and conversation data are synthetic. */
+/** Production reader state and dock with a synthetic conversation. */
 import * as React from 'react'
 import { createRoot } from 'react-dom/client'
-import { Provider, useSetAtom } from 'jotai'
+import { Provider, useAtomValue, useSetAtom } from 'jotai'
 import { I18nextProvider } from 'react-i18next'
 import { createInstance } from 'i18next'
 import en from '../../../packages/shared/src/i18n/locales/en.json'
 import zh from '../../../packages/shared/src/i18n/locales/zh-Hans.json'
-import { ShikiThemeProvider } from '@phaneris/ui'
+import { ShikiThemeProvider, TooltipProvider } from '@phaneris/ui'
 import { DEFAULT_THEME_FILE } from '../../../packages/shared/src/config/theme'
 import { ThemeProvider, useTheme } from '../../../apps/electron/src/renderer/context/ThemeContext'
 import { FileReader } from '../../../apps/electron/src/renderer/components/content-panels/FileReader'
 import { openReaderAtom, type ReadingSnapshot } from '../../../apps/electron/src/renderer/atoms/file-reader'
+import { renderedWorkbenchItemAtom, setCompanionPrimaryWidthAtom, setExpandedWorkbenchItemAtom, workbenchFullWidthAtom, workbenchStateAtom } from '@/atoms/workbench'
+import { WorkbenchLayout } from '@/components/app-shell/WorkbenchLayout'
 import { Button } from '../../../apps/electron/src/renderer/components/ui/button'
 import '../../../apps/electron/src/renderer/index.css'
 
@@ -46,6 +48,19 @@ await i18n.init({ lng: 'zh-Hans', keySeparator: false, resources: { en: { transl
 function Fixture() {
   const theme = useTheme()
   const open = useSetAtom(openReaderAtom)
+  const entry = useAtomValue(renderedWorkbenchItemAtom)
+  const expanded = useAtomValue(workbenchFullWidthAtom)
+  const setExpanded = useSetAtom(setExpandedWorkbenchItemAtom)
+  const primaryWidth = useAtomValue(workbenchStateAtom).primaryWidth
+  const resize = useSetAtom(setCompanionPrimaryWidthAtom)
+  const [compact, setCompact] = React.useState(false)
+  React.useEffect(() => {
+    const query = matchMedia('(max-width: 767px)')
+    const resize = () => setCompact(query.matches)
+    resize()
+    query.addEventListener('change', resize)
+    return () => query.removeEventListener('change', resize)
+  }, [])
   const show = React.useCallback((kind: Kind) => {
     const input: Input = { id: kind, sessionId: 'fixture', title: kind === 'source' || kind === 'long-source' ? 'Response Preview' : kind,
       content: content[kind], renderMode: kind === 'source' || kind === 'long-source' ? 'source' : 'formatted' }
@@ -54,11 +69,16 @@ function Fixture() {
   React.useEffect(() => {
     window.popoutFixture = { ready: theme.themeLoadStatus === 'ready', callbacks, setMode: theme.setMode, replace: show }
   }, [theme, show])
-  return <ShikiThemeProvider shikiTheme={theme.shikiTheme}>
-    <main className="p-8 flex flex-wrap gap-3">
+  return <TooltipProvider><ShikiThemeProvider shikiTheme={theme.shikiTheme}>
+    <div className="h-screen"><WorkbenchLayout entry={entry ?? undefined} primaryWidth={primaryWidth} onResize={resize} fullWidth={expanded || compact}
+      primary={<div data-testid="conversation" inert={!!entry && (expanded || compact)} className="w-full overflow-auto p-8">
+      <div className="flex flex-wrap gap-3">
       {Object.keys(content).map(kind => <Button key={kind} data-testid={`open-${kind}`} onClick={() => show(kind as Kind)}>{kind}</Button>)}
-    </main>
-    <FileReader workspaceId="fixture" onOpenUrl={value => callbacks.push({ type: 'url', value })} onOpenFile={value => callbacks.push({ type: 'file', value })} />
-  </ShikiThemeProvider>
+      </div><textarea aria-label="Conversation draft" /></div>}
+      renderWorkbench={item => item.reader && <div className="h-full w-full">
+        <FileReader stack={item.reader} expanded={expanded} onToggleExpand={compact ? undefined : () => setExpanded(expanded ? null : item.id)}
+          onOpenUrl={value => callbacks.push({ type: 'url', value })} onOpenFile={value => callbacks.push({ type: 'file', value })} />
+      </div>} /></div>
+  </ShikiThemeProvider></TooltipProvider>
 }
 createRoot(document.getElementById('root')!).render(<Provider><I18nextProvider i18n={i18n}><ThemeProvider defaultMode="light"><Fixture /></ThemeProvider></I18nextProvider></Provider>)

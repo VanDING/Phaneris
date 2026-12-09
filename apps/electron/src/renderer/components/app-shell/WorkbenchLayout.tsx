@@ -2,8 +2,9 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { animate, motion, useMotionValue, useReducedMotionConfig } from 'motion/react'
 import { motionTween } from '@phaneris/ui/motion'
-import { MIN_COMPANION_PRIMARY_WIDTH, MIN_WORKBENCH_WIDTH, type SurfaceRenderEntry } from '@/atoms/workbench'
+import { MIN_COMPANION_PRIMARY_WIDTH, MIN_WORKBENCH_WIDTH } from '@/atoms/workbench'
 import { PANEL_GAP } from './panel-constants'
+import { WorkbenchResizeSash } from './WorkbenchResizeSash'
 
 /** Both panels spend one content-row budget, excluding the sidebar/navigator. */
 function workbenchWidths(row: number, requested: number, open: boolean, full: boolean) {
@@ -21,17 +22,19 @@ function workbenchWidths(row: number, requested: number, open: boolean, full: bo
   return { primary, workbench: budget - primary, gap, maximum }
 }
 
-interface WorkbenchLayoutProps {
-  entry?: SurfaceRenderEntry
+interface WorkbenchLayoutProps<Entry> {
+  entry?: Entry
   fullWidth: boolean
   primaryWidth: number
   isResizing?: boolean
+  onResize(width: number, maximum: number): void
+  onDraggingChange?(dragging: boolean): void
   primary: React.ReactNode
-  renderWorkbench: (entry: SurfaceRenderEntry, primaryWidth: number, maximum: number) => React.ReactNode
+  renderWorkbench: (entry: Entry) => React.ReactNode
 }
 
 /** A persistent dock gives opening and closing the same painted starting point. */
-export function WorkbenchLayout({ entry, fullWidth, primaryWidth, isResizing, primary, renderWorkbench }: WorkbenchLayoutProps) {
+export function WorkbenchLayout<Entry extends object>({ entry, fullWidth, primaryWidth, isResizing, onResize, onDraggingChange, primary, renderWorkbench }: WorkbenchLayoutProps<Entry>) {
   const rowRef = useRef<HTMLDivElement>(null)
   const [rowWidth, setRowWidth] = useState(0)
   const previousRowWidth = useRef(rowWidth)
@@ -90,7 +93,10 @@ export function WorkbenchLayout({ entry, fullWidth, primaryWidth, isResizing, pr
       <motion.div ref={dockRef} className="relative flex h-full shrink-0" data-workbench-dock
         inert={!entry} aria-hidden={!entry || undefined}
         initial={false} style={{ width: dockSize, marginLeft: gapSize }}>
-        {rendered && renderWorkbench(rendered, widths.primary, widths.maximum)}
+        {entry && widths.maximum > MIN_COMPANION_PRIMARY_WIDTH && (
+          <WorkbenchResizeSash primaryWidth={widths.primary} maxWidth={widths.maximum} onResize={onResize} onDraggingChange={onDraggingChange} />
+        )}
+        {rendered && renderWorkbench(rendered)}
       </motion.div>
     </div>
   )

@@ -51,7 +51,7 @@ exports.verifyAutomationRunCard = async function verifyAutomationRunCard(page, w
   await disclosure.waitFor()
   assert.equal(await disclosure.getAttribute('aria-expanded'), 'false')
   saveRules([namesake])
-  await page.waitForFunction(() => document.querySelector('article button[disabled]'))
+  await settings.and(card.getByRole('button', { disabled: true })).waitFor()
   assert(await settings.isDisabled())
   await disclosure.click()
   assert.equal(await card.locator('pre').textContent(), launchPrompt)

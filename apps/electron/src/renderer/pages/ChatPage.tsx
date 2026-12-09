@@ -9,7 +9,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { selectAtom } from 'jotai/utils'
-import { AlertCircle, Globe, Copy, RefreshCw, Link2Off, Info, Pencil, MoreHorizontal, Send, CloudUpload } from '@phaneris/ui/icons'
+import { AlertCircle, Globe, Copy, RefreshCw, Link2Off, Info, Pencil, MoreHorizontal, Send, CloudUpload, X } from '@phaneris/ui/icons'
 import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { ResidentAssistantControls } from '@/components/resident-assistant/ResidentAssistantControls'
 import { useFocusContext } from '@/context/FocusContext'
@@ -17,6 +17,7 @@ import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { SessionMenu } from '@/components/app-shell/SessionMenu'
 import { SessionHeaderIconButton } from '@/components/app-shell/SessionHeaderIconButton'
 import { SessionToolButtons } from '@/components/app-shell/SessionToolButtons'
+import { COMPACT_CHAT_HEADER_WIDTH } from '@/components/app-shell/panel-constants'
 import { CompactSessionMenu } from '@/components/app-shell/CompactSessionMenu'
 import { SessionInfoPopover } from '@/components/app-shell/SessionInfoPopover'
 import { InlineSessionTitle } from '@/components/chat/InlineSessionTitle'
@@ -99,7 +100,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     chatDisplayRef,
     onChatMatchInfoChange,
   } = useAppShellContext()
-  const { trailingAction, leadingAction, isFocusedPanel, residentAssistantPresentation } = useSurfacePresentation()
+  const { trailingAction, onCloseSurface, leadingAction, isFocusedPanel, residentAssistantPresentation } = useSurfacePresentation()
 
   // Use the unified session options hook for clean access
   const {
@@ -133,9 +134,15 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     else setPermissionMode(mode)
   }, [resident, activeWorkspaceId, setPermissionMode])
   const { focusZone } = useFocusContext()
+  const focusedResidentOnEntry = React.useRef<string | null>(null)
   React.useEffect(() => {
-    if (!resident || !transcriptLoaded || !residentAssistantPresentation || isFocusedPanel === false) return
+    if (!resident || !transcriptLoaded || !residentAssistantPresentation || focusedResidentOnEntry.current === sessionId) return
+    if (isFocusedPanel === false) {
+      focusedResidentOnEntry.current = sessionId
+      return
+    }
     const timer = window.setTimeout(() => {
+      focusedResidentOnEntry.current = sessionId
       focusZone('chat', { intent: 'programmatic', moveFocus: true })
     }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200)
     return () => clearTimeout(timer)
@@ -426,6 +433,17 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
   const [sharePreview, setSharePreview] = React.useState(false)
   const [shareOptions, setShareOptions] = React.useState<ShareOptions>(DEFAULT_SHARE_OPTIONS)
   const shareRoot = React.useRef<HTMLDivElement>(null)
+  const [narrowHeader, setNarrowHeader] = React.useState(false)
+  const bindChatRoot = React.useCallback((node: HTMLDivElement | null) => {
+    shareRoot.current = node
+    if (!node) return
+    // The chat can narrow independently of the window when a workbench or peer chat opens.
+    const measure = () => setNarrowHeader(node.clientWidth < COMPACT_CHAT_HEADER_WIDTH)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => { observer.disconnect(); shareRoot.current = null }
+  }, [])
   const selectedShareMessages = React.useMemo(() => shareSnapshot?.messages.filter(message => shareSelected.has(message.id)) ?? [], [shareSnapshot, shareSelected])
   const shareSelection = React.useMemo(() => shareSnapshot ? {
     eligible: new Set(shareSnapshot.messages.map(message => message.id)), selected: shareSelected,
@@ -597,14 +615,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
   // Published-share options. Sharing to the hosted viewer is closed in this
   // build, so there is no create-share entry — and no header button at all
   // unless the session already carries a publication worth managing.
-  const shareButton = React.useMemo(() => {
-    if (!sharedUrl) return null
-    return (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <SessionHeaderIconButton tooltip={t('sessionMenu.shared')}><CloudUpload /></SessionHeaderIconButton>
-        </DropdownMenuTrigger>
-        <StyledDropdownMenuContent align="end" sideOffset={8}>
+  const sharedLinkItems = sharedUrl && <>
           <StyledDropdownMenuItem onClick={handleOpenInBrowser}>
             <Globe className="h-3.5 w-3.5" />
             <span className="flex-1">{t('sessionMenu.openInBrowser')}</span>
@@ -622,10 +633,11 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
             <Link2Off className="h-3.5 w-3.5" />
             <span className="flex-1">{t('sessionMenu.stopSharing')}</span>
           </StyledDropdownMenuItem>
-        </StyledDropdownMenuContent>
-      </DropdownMenu>
-    )
-  }, [sharedUrl, handleOpenInBrowser, handleCopyLink, handleUpdateShare, handleRevokeShare, t])
+  </>
+  const shareButton = sharedLinkItems && <DropdownMenu>
+    <DropdownMenuTrigger asChild><SessionHeaderIconButton tooltip={t('sessionMenu.shared')}><CloudUpload /></SessionHeaderIconButton></DropdownMenuTrigger>
+    <StyledDropdownMenuContent align="end" sideOffset={8}>{sharedLinkItems}</StyledDropdownMenuContent>
+  </DropdownMenu>
 
   const compactInfoButton = React.useMemo(() => {
     if (!isCompactMode || !sessionMeta) return undefined
@@ -750,7 +762,20 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     disabled={!messageLoadState.messagesReady || !session?.messages.length} onClick={() => shareSnapshot ? closeImageShare() : openImageShare()}>
     <Send />
   </SessionHeaderIconButton>
-  const headerActions = resident && activeWorkspaceId ? <div className="flex items-center gap-1"><ResidentAssistantControls workspaceId={activeWorkspaceId} />{imageShareButton || shareButton}</div> : isDesktopClient && !resident ? (
+  const headerActions = narrowHeader ? <DropdownMenu>
+    <DropdownMenuTrigger asChild><SessionHeaderIconButton data-testid="session-header-overflow" tooltip={t('common.moreActions')}><MoreHorizontal /></SessionHeaderIconButton></DropdownMenuTrigger>
+    <StyledDropdownMenuContent align="end" sideOffset={8} onCloseAutoFocus={event => { if (editingTitle) event.preventDefault() }}>
+      {resident && activeWorkspaceId ? <ResidentAssistantControls workspaceId={activeWorkspaceId} menu /> : <SessionToolButtons sessionId={sessionId} menu />}
+      {canShareImages && <StyledDropdownMenuItem disabled={!messageLoadState.messagesReady || !session?.messages.length} onClick={() => shareSnapshot ? closeImageShare() : openImageShare()}>
+        <Send />{t('chat.imageShare.share')}
+      </StyledDropdownMenuItem>}
+      {sharedLinkItems}
+      {titleMenu && <><StyledDropdownMenuSeparator />{titleMenu}</>}
+      {isTaskOrchestrator && <StyledDropdownMenuItem onClick={handleEditTask}><Pencil />{t('kanban.editTask')}</StyledDropdownMenuItem>}
+      {isCompactMode && compactInfoButton}
+      {onCloseSurface && <><StyledDropdownMenuSeparator /><StyledDropdownMenuItem onClick={onCloseSurface}><X />{t('common.close')}</StyledDropdownMenuItem></>}
+    </StyledDropdownMenuContent>
+  </DropdownMenu> : resident && activeWorkspaceId ? <div className="flex items-center gap-1"><ResidentAssistantControls workspaceId={activeWorkspaceId} />{imageShareButton || shareButton}</div> : isDesktopClient && !resident ? (
     <div className="flex items-center gap-1">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -772,8 +797,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     </div>
   ) : legacyHeaderActions
   const pageChrome = residentAssistantPresentation
-    ? <div className="resident-conversation-actions gap-1">{headerActions}{trailingAction}</div>
-    : <PanelHeader title={displayTitle} titleContent={inlineTitle} titleAlignment={isDesktopClient || (isCompactMode && !resident) ? "start" : "center"} titleMenu={isDesktopClient ? undefined : titleMenu} compactTitleMenu={isDesktopClient ? undefined : compactTitleMenu} leadingAction={leadingAction} actions={headerActions} trailingAction={trailingAction} isRegeneratingTitle={isAsyncOperationOngoing} className={resident ? undefined : "gap-1"} />
+    ? <div className="resident-conversation-actions gap-1">{headerActions}{!narrowHeader && trailingAction}</div>
+    : <PanelHeader title={displayTitle} titleContent={inlineTitle} titleAlignment={isDesktopClient || (isCompactMode && !resident) ? "start" : "center"} titleMenu={isDesktopClient ? undefined : titleMenu} compactTitleMenu={isDesktopClient ? undefined : compactTitleMenu} leadingAction={leadingAction} actions={headerActions} trailingAction={narrowHeader ? false : trailingAction} isRegeneratingTitle={isAsyncOperationOngoing} className={resident ? undefined : "gap-1"} />
 
   const sharedChatProps = {
     onOpenFile: handleOpenFile,
@@ -838,7 +863,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
       return (
         <>
           {legacyRenameDialog}
-          <div className="h-full flex flex-col relative" data-resident-presentation={residentAssistantPresentation || undefined}>
+          <div ref={bindChatRoot} className="h-full flex flex-col relative" data-resident-presentation={residentAssistantPresentation || undefined}>
             {pageChrome}
             <div className="flex-1 flex flex-col min-h-0">
               <ChatDisplay
@@ -873,7 +898,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
   return (
     <>
       <ShareSelectionContext.Provider value={shareSelection}>
-      <div ref={shareRoot} data-session-kind={resident ? 'resident_assistant' : undefined} data-resident-presentation={residentAssistantPresentation || undefined} className="h-full flex flex-col relative">
+      <div ref={bindChatRoot} data-session-kind={resident ? 'resident_assistant' : undefined} data-resident-presentation={residentAssistantPresentation || undefined} className="h-full flex flex-col relative">
         <div className="h-full flex flex-col min-h-0" inert={sharePreview ? true : undefined}>
         {pageChrome}
         <div className="flex-1 flex flex-col min-h-0">

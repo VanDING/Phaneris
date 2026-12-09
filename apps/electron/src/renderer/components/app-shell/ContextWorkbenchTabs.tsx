@@ -1,11 +1,9 @@
 import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
-import { Tabs } from '@base-ui/react/tabs'
-import { LayoutGroup, motion, useReducedMotionConfig } from 'motion/react'
-import { ChevronRight, Link2, Maximize2, Minimize2, Pin, PinOff, X } from '@phaneris/ui/icons'
+import { WorkbenchTabStrip } from './WorkbenchTabStrip'
+import { ChevronRight, Link2, Maximize2, Minimize2, Pin, PinOff } from '@phaneris/ui/icons'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@phaneris/ui'
-import { motionSpring } from '@phaneris/ui/motion'
 import {
   activateWorkbenchItemAtom,
   closeWorkbenchItemAtom,
@@ -41,7 +39,6 @@ export function ContextWorkbenchTabs({ state }: ContextWorkbenchTabsProps) {
   const setExpandedItemId = useSetAtom(expandedWorkbenchItemIdAtom)
   const activeSessionId = useAtomValue(activeSessionIdAtom)
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
-  const reduceMotion = useReducedMotionConfig()
   const { activeWorkspaceId } = useAppShellContext()
   const activeItem = state.items.find((item) => item.id === state.activeItemId) ?? null
   const boundSessionId = activeItem?.binding.type === 'session'
@@ -70,58 +67,12 @@ export function ContextWorkbenchTabs({ state }: ContextWorkbenchTabsProps) {
     if (focusTarget) focusTab(focusTarget.id)
   }
 
+  if (activeItem?.reader && state.items.length === 1) return null
   return (
-    <Tabs.Root data-workbench-tabs value={state.activeItemId} onValueChange={(id, details) => {
-      if (typeof id === 'string' && details.reason === 'none') activate(id)
-    }}
-      className="flex h-control-lg shrink-0 items-center gap-1 border-b border-border/50 bg-background px-1.5"
-    >
-      <LayoutGroup id="context-workbench-tabs">
-        <Tabs.List activateOnFocus aria-label={t('contentPanel.workbench')} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {state.items.map((item, index) => {
-            const Icon = SURFACE_LAUNCHER_ICONS[item.kind]
-            const active = item.id === state.activeItemId
-            const label = t(surfaceLauncherLabelKey(item.kind))
-            return (
-              <div
-                key={item.id}
-                className={cn(
-                  'group relative isolate flex h-7 max-w-40 shrink-0 items-center rounded-lg text-meta transition-colors',
-                  active
-                    ? 'text-foreground'
-                    : 'text-muted-foreground hover:bg-secondary/45 hover:text-foreground',
-                )}
-                role="presentation"
-              >
-                {active && (
-                  <motion.div
-                    layoutId="workbench-active-tab"
-                    className="pointer-events-none absolute inset-0 z-component-content rounded-lg border border-border/50 bg-background/90"
-                    transition={motionSpring(reduceMotion, 'responsive')}
-                  />
-                )}
-                <Tabs.Tab value={item.id} id={`workbench-tab-${item.id}`}
-                  className="craft-focus relative z-component-overlay flex min-w-0 flex-1 items-center gap-1.5 rounded-l-lg py-1 pl-2 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                >
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{label}</span>
-                </Tabs.Tab>
-                <button
-                  type="button"
-                  aria-label={`${t('common.close')} ${label}`}
-                  onClick={() => handleClose(item.id, index)}
-                  className={`craft-row-actions ${cn(
-                    'craft-focus relative z-component-overlay mr-1 rounded-sm p-0.5 opacity-0 transition-opacity hover:bg-foreground/10 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100',
-                    active && 'opacity-60',
-                  )}`}
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            )
-          })}
-        </Tabs.List>
-      </LayoutGroup>
+    <WorkbenchTabStrip items={state.items.map(item => ({ id: item.id, icon: SURFACE_LAUNCHER_ICONS[item.kind], label: t(surfaceLauncherLabelKey(item.kind)) }))}
+      activeId={state.activeItemId} onActivate={activate} onClose={handleClose} hideActiveClose={!!activeItem?.reader}>
+      {!activeItem?.reader && <>
+
 
       {activeSessionName && activeItem?.kind !== 'terminal' && (
         <span
@@ -187,6 +138,7 @@ export function ContextWorkbenchTabs({ state }: ContextWorkbenchTabsProps) {
         </TooltipTrigger>
         <TooltipContent side="bottom">{t(expanded ? 'contentPanel.restore' : 'contentPanel.collapse')}</TooltipContent>
       </Tooltip>
-    </Tabs.Root>
+      </>}
+    </WorkbenchTabStrip>
   )
 }

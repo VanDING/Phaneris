@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { ShikiCodeViewer } from '@/components/shiki/ShikiCodeViewer'
 import { getLanguageFromPath } from '@/lib/file-utils'
 import { FileReadingScope } from './FileReadingScope'
+import { SegmentedTabs } from '@/components/ui/segmented-tabs'
 
 
 const PdfPreview = lazy(() => import('./PdfFilePreview'))
@@ -18,6 +19,7 @@ const MARKUP_POLICY = `<meta http-equiv="Content-Security-Policy" content="defau
 
 interface FilePreviewContentProps {
   filePath: string
+  mode?: FilePreviewMode
   onOpenUrl?: (url: string) => void
   onFileClick?: (path: string) => void
   mimeType?: string
@@ -27,6 +29,22 @@ interface FilePreviewContentProps {
   sourcePath?: string
   sessionId?: string
   location?: { line?: number; column?: number; page?: number }
+}
+
+export type FilePreviewMode = 'preview' | 'source'
+
+function hasPreviewModes(format: ReturnType<typeof resolveFileFormat>) {
+  return ['markdown', 'html', 'json'].includes(format.preview) || ['mermaid', 'svg', 'csv', 'tsv'].includes(format.id)
+}
+
+export function FilePreviewModes({ path, mimeType, mode, onChange }: {
+  path: string; mimeType?: string; mode: FilePreviewMode; onChange(mode: FilePreviewMode): void
+}) {
+  const { t } = useTranslation()
+  if (!hasPreviewModes(resolveFileFormat(path, mimeType))) return null
+  return <SegmentedTabs<FilePreviewMode> appearance="segment" ariaLabel={t('filePreview.viewMode')}
+    className="shrink-0 rounded-shape-md bg-muted p-0.5" value={mode} onChange={onChange}
+    items={[{ id: 'preview', label: t('filePreview.preview') }, { id: 'source', label: t('filePreview.source') }]} />
 }
 
 function Loading() {
@@ -43,11 +61,9 @@ function FilePreview(props: FilePreviewContentProps) {
   const format = resolveFileFormat(filePath, mimeType)
   const office = format.preview === 'office-markdown' || ['csv', 'tsv'].includes(format.id)
   const markup = format.preview === 'html' || format.id === 'svg'
-  const structured = format.preview === 'json' || format.id === 'mermaid'
-  const canSwitch = format.preview === 'markdown' || markup || structured || ['csv', 'tsv'].includes(format.id)
   const media = format.artifactKind === 'audio' || format.artifactKind === 'video'
   const textFile = format.safeText && !office
-  const [mode, setMode] = useState<'preview' | 'source'>(props.location?.line ? 'source' : 'preview')
+  const mode = hasPreviewModes(format) ? props.mode ?? 'preview' : 'preview'
   const [attempt, setAttempt] = useState(0)
   const [text, setText] = useState<string>()
   const [url, setUrl] = useState<string>()
@@ -128,8 +144,8 @@ function FilePreview(props: FilePreviewContentProps) {
     else if (text.length > TEXT_LIMIT) content = source
     else if (markup) content = <MarkupPreview text={text} sourcePath={props.sourcePath ?? filePath} />
     else if (format.preview === 'json') content = <JsonPreview text={text} />
-    else if (format.preview === 'markdown' || format.id === 'mermaid') content = <div className="h-full overflow-auto bg-muted/40 p-3 sm:p-6">
-      <article className="mx-auto max-w-4xl rounded-shape-md border border-border bg-background px-4 py-5 sm:px-9 sm:py-8">
+    else if (format.preview === 'markdown' || format.id === 'mermaid') content = <div className="h-full overflow-auto @panel-medium/preview:bg-muted/40 @panel-medium/preview:p-6">
+      <article className="mx-auto max-w-4xl bg-background px-4 py-5 @panel-medium/preview:rounded-shape-md @panel-medium/preview:border @panel-medium/preview:border-border @panel-medium/preview:px-9 @panel-medium/preview:py-8">
       <FileReadingScope sessionId={props.sessionId} sourcePath={props.sourcePath ?? filePath}><Markdown onUrlClick={props.onOpenUrl} onFileClick={props.onFileClick} collapsible={false}>
         {format.id === 'mermaid' ? `\`\`\`mermaid\n${text}\n\`\`\`` : text}
       </Markdown></FileReadingScope>
@@ -154,16 +170,7 @@ function FilePreview(props: FilePreviewContentProps) {
     <p className="text-body text-muted-foreground">{t('artifact.previewUnavailable')}</p>
   </div>
 
-  return <div className="flex h-full min-h-0 flex-col">
-    {canSwitch && <div className="flex shrink-0 items-center gap-1 border-b border-border/60 px-3 py-1">
-      {canSwitch && <div role="group" aria-label={t('filePreview.viewMode')} className="flex gap-1">
-        {(['preview', 'source'] as const).map(value => <button key={value} type="button" aria-pressed={mode === value}
-          className={`craft-segment craft-focus h-control-xs rounded-shape-sm px-2 text-meta ${mode === value ? 'bg-foreground/10' : 'hover:bg-foreground/5'}`}
-          onClick={() => setMode(value)}>{t(`filePreview.${value}`)}</button>)}
-      </div>}
-    </div>}
-    <div className="min-h-0 flex-1 overflow-hidden select-text">{content}</div>
-  </div>
+  return <div className="@container/preview h-full min-h-0 overflow-hidden select-text">{content}</div>
 }
 
 function JsonPreview({ text }: { text: string }) {
