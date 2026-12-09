@@ -265,7 +265,7 @@ export function MarkdownImageBlock({ code, className, onCreateRegionAnnotation: 
             <button
               type="button"
               onClick={() => { const path = safeActiveItem.src; if (path && onOpenFile) onOpenFile(path); else setIsFullscreen(true) }}
-              className="max-w-full max-h-full cursor-zoom-in rounded-shape-sm craft-focus"
+              className="craft-control max-w-full max-h-full cursor-zoom-in rounded-shape-sm"
               aria-label={t('common.viewFullscreen')}
             >
               <img

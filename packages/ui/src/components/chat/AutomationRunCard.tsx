@@ -19,6 +19,7 @@ export function AutomationRunCard({ message, source, onOpenSettings }: Automatio
   const { t, i18n } = useTranslation()
   const [expanded, setExpanded] = useState(false)
   const promptId = useId()
+  const unavailableId = useId()
   // Older unnamed rules used the prompt itself (or its opening words) as their title.
   const savedName = source.automationName
   const legacyPromptTitle = !source.trigger && savedName &&
@@ -39,9 +40,10 @@ export function AutomationRunCard({ message, source, onOpenSettings }: Automatio
     : disposition === 'unknown' ? t('chat.inputUnknown') : undefined
   const settingsLabel = t('automations.runCard.settings')
   const unavailableReason = onOpenSettings === null ? t('automations.runCard.settingsUnavailable') : undefined
-  const settingsButton = onOpenSettings !== undefined && (
-    <button type="button" disabled={!onOpenSettings} onClick={onOpenSettings ?? undefined}
-      aria-description={unavailableReason} className={cn(actionClass, 'disabled:pointer-events-none disabled:opacity-50')}>
+  const settingsButton = (
+    <button type="button" aria-disabled={onOpenSettings === null || undefined}
+      aria-describedby={unavailableReason ? unavailableId : undefined} onClick={onOpenSettings ?? undefined}
+      className={cn(actionClass, 'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-text-secondary')}>
       {settingsLabel}<ArrowUpRight aria-hidden="true" className="size-3.5" />
     </button>
   )
@@ -74,14 +76,14 @@ export function AutomationRunCard({ message, source, onOpenSettings }: Automatio
             <ChevronDown aria-hidden="true" className={cn('size-3.5', expanded && 'rotate-180')} />
           </button>
           {onOpenSettings === null ? (
-            <Tooltip>
-              <TooltipTrigger render={<span role="group" aria-label={settingsLabel} tabIndex={0}
-                className="craft-focus inline-flex cursor-not-allowed rounded-shape-sm" />}>
-                {settingsButton}
-              </TooltipTrigger>
-              <TooltipContent>{unavailableReason}</TooltipContent>
-            </Tooltip>
-          ) : settingsButton}
+            <>
+              <Tooltip>
+                <TooltipTrigger render={settingsButton} />
+                <TooltipContent>{unavailableReason}</TooltipContent>
+              </Tooltip>
+              <span className="sr-only" id={unavailableId}>{unavailableReason}</span>
+            </>
+          ) : onOpenSettings && settingsButton}
         </div>
         <div id={promptId} hidden={!expanded} className="border-t border-border px-4 py-3">
           {expanded && <>

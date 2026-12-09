@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { AssistantTaskDispatch, Message } from '@phaneris/core/types'
 import { ArrowLeft, ArrowUpRight, ChevronDown, FileText, Send } from '@phaneris/ui/icons'
 import { cn } from '../../lib/utils'
+import { Stack } from '../layout/primitives'
 import { ShareSelectableMessage } from './ShareSelection'
 import { UserMessageAttachments } from './UserMessageBubble'
 
@@ -58,11 +59,11 @@ export function AssistantDispatchReceipt({ tasks, onOpenWorker }: {
   const receiptLabel = t('residentAssistant.dispatch.receipt')
   return <article aria-label={receiptLabel} data-assistant-dispatch-receipt className={cn(cardClass,
     'mt-2 grid grid-cols-[clamp(4.5rem,16%,6rem)_minmax(0,1fr)]')}>
-    <div className="flex min-w-0 flex-col items-center justify-center gap-1 border-e border-dashed border-accent/30 bg-accent/10 px-2 py-2.5 text-center text-meta text-accent-text [overflow-wrap:anywhere]">
+    <Stack gap="xs" align="center" className="justify-center border-e border-dashed border-accent/30 bg-accent/10 px-2 py-2.5 text-center text-meta text-accent-text [overflow-wrap:anywhere]">
       <Send aria-hidden="true" className={batch ? 'size-4' : 'size-5'} />
       <span className="font-semibold">{t('residentAssistant.dispatch.fromAssistant')}</span>
       <DispatchTime timestamp={first.dispatchedAt} />
-    </div>
+    </Stack>
     <div className="min-w-0 self-center px-3 py-2.5">
       <h3 className={titleClass}>{batch ? sharedGoal || receiptLabel : first.title}</h3>
       {batch ? <p className="mt-0.5 text-meta text-text-secondary">

@@ -286,7 +286,7 @@ export function CompactModelSelector({
                       setExpandedConnection(prev => (prev === conn.slug ? null : conn.slug))
                     }
                     className={cn(
-                      'flex items-center gap-2 w-full px-3 py-2 rounded-lg text-left transition-colors',
+                      'craft-control flex items-center gap-2 w-full px-3 py-2 rounded-lg text-left transition-colors',
                       !isAuthenticated && 'opacity-50 cursor-not-allowed',
                       isAuthenticated && 'hover:bg-foreground/5',
                       isCurrentConnection && !isExpanded && 'bg-foreground/5',
@@ -331,7 +331,7 @@ export function CompactModelSelector({
                               onClick={() => handlePickSwitcherModel(conn.slug, modelId)}
                               data-selected={isSelectedModel || undefined}
                               className={cn(
-                                'flex items-center justify-between w-full px-3 py-2 rounded-lg text-left transition-colors',
+                                'craft-control flex items-center justify-between w-full px-3 py-2 rounded-lg text-left transition-colors',
                                 isSelectedModel
                                   ? 'bg-foreground/5'
                                   : 'hover:bg-foreground/5',
@@ -391,7 +391,7 @@ export function CompactModelSelector({
                     onClick={() => handlePickFlatModel(modelId)}
                     data-selected={isSelected || undefined}
                     className={cn(
-                      'flex items-center justify-between w-full px-3 py-2 rounded-lg text-left transition-colors',
+                      'craft-control flex items-center justify-between w-full px-3 py-2 rounded-lg text-left transition-colors',
                       isSelected ? 'bg-foreground/5' : 'hover:bg-foreground/5',
                     )}
                   >
@@ -444,7 +444,7 @@ export function CompactModelSelector({
                       data-selected={isSelected || undefined}
                       onClick={() => onThinkingLevelChange?.(id)}
                       className={cn(
-                        'flex items-center justify-between w-full px-3 py-2 rounded-lg text-left transition-colors',
+                        'craft-control flex items-center justify-between w-full px-3 py-2 rounded-lg text-left transition-colors',
                         thinkingDisabled && 'opacity-50 cursor-not-allowed',
                         !thinkingDisabled && isSelected && 'bg-foreground/5',
                         !thinkingDisabled && !isSelected && 'hover:bg-foreground/5',

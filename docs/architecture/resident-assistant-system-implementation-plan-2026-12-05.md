@@ -1,5 +1,7 @@
 # Phaneris 常驻助手的产品路线与实施方案
 
+Status: accepted
+
 2026-12-05 · 路线已确认，继续使用 Phaneris 自有运行时。首轮工程落点见[12 月 5 日验收](../verification/resident-assistant-system-2026-12-05.md)。12 月 6 日用户决定直接切换为唯一入口并退役旧代码，执行依据和验证结果见[入口切换记录](../verification/resident-assistant-cutover-2026-12-06.md)。历史以 `origin/main` 的 `4a52ec158` 为准，覆盖 0.6.0–0.6.15，另核对本地 0.6.16 准备提交 `5df48c03f`。对比对象为 Pots 0.9.0 的 `cc2ed455` 和其锁定的 Pi Durable 1.8.0。本方案承接 12 月 3 日已批准的主规划。[主线包版本](https://github.com/VanDING/Phaneris/blob/4a52ec1588e57089ce9ee7be316090e6ac037df8/package.json#L1-L8) · [前次主规划](resident-assistant-product-plan-2026-12-03.md) · [Pots 依赖清单](https://github.com/Crokily/pi-durable-bot/blob/cc2ed4551d48271cdded4b2a410a51a73b036b2a/package.json#L60-L70)
 
 **已确定沿用 Phaneris 的产品设计和执行内核。Pi Durable 仅作为未来可单独评估的 Worker 驱动。** 下一阶段先让一个工作区的常驻助手稳定接住整项委托，最后能从原对话交回可用成果。沿这条路径引入 Pots 的事件归属、唤醒和投递回执。上游执行适配器的引入时机，由恢复语义和能实际移除的维护工作决定。

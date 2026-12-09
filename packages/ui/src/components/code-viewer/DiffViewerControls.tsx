@@ -61,7 +61,7 @@ export function DiffViewerControls({
       <button
         type="button"
         onClick={() => onDiffStyleChange(diffStyle === 'unified' ? 'split' : 'unified')}
-        className="cursor-pointer p-1.5 rounded-shape-md bg-background shadow-minimal opacity-70 hover:opacity-100 transition-opacity"
+        className="craft-control cursor-pointer p-1.5 rounded-shape-md bg-background shadow-minimal opacity-70 hover:opacity-100 transition-opacity"
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         title={diffStyle === 'unified' ? t('diff.switchToSplit') : t('diff.switchToUnified')}
         aria-label={diffStyle === 'unified' ? t('diff.switchToSplit') : t('diff.switchToUnified')}
@@ -76,7 +76,7 @@ export function DiffViewerControls({
         onClick={() => onBackgroundChange(!disableBackground)}
         aria-pressed={!disableBackground}
         className={cn(
-          'cursor-pointer p-1.5 rounded-shape-md bg-background shadow-minimal transition-opacity',
+          'craft-control cursor-pointer p-1.5 rounded-shape-md bg-background shadow-minimal transition-opacity',
           disableBackground ? 'opacity-40 hover:opacity-70' : 'opacity-70 hover:opacity-100'
         )}
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}

@@ -126,7 +126,7 @@ export function CompactWorkspaceSwitcher(options: WorkspaceSwitcherOptions) {
                     <button
                       type="button"
                       onClick={() => handleRemoveWorkspace(workspace)}
-                      className="shrink-0 h-9 w-9 rounded-shape-lg flex items-center justify-center text-text-secondary hover:text-destructive hover:bg-destructive/10 transition-colors"
+                      className="craft-control shrink-0 h-9 w-9 rounded-shape-lg flex items-center justify-center text-text-secondary hover:text-destructive hover:bg-destructive/10 transition-colors"
                       aria-label={t("workspace.removeWorkspace")}
                     >
                       <Trash2 className="h-4 w-4" />
@@ -136,7 +136,7 @@ export function CompactWorkspaceSwitcher(options: WorkspaceSwitcherOptions) {
                     <button
                       type="button"
                       onClick={() => { setOpen(false); selectWorkspace(workspace, true) }}
-                      className="shrink-0 h-9 w-9 rounded-shape-lg flex items-center justify-center text-text-secondary hover:text-foreground hover:bg-foreground/10 transition-colors"
+                      className="craft-control shrink-0 h-9 w-9 rounded-shape-lg flex items-center justify-center text-text-secondary hover:text-foreground hover:bg-foreground/10 transition-colors"
                       aria-label={t("sidebarMenu.openInNewWindow")}
                     >
                       <ExternalLink className="h-4 w-4" />
@@ -153,7 +153,7 @@ export function CompactWorkspaceSwitcher(options: WorkspaceSwitcherOptions) {
               <button
                 type="button"
                 onClick={() => { setOpen(false); showCreation() }}
-                className="mt-1 flex items-center gap-3 px-3 py-3 rounded-shape-xl hover:bg-foreground/5 transition-colors text-left"
+                className="craft-control mt-1 flex items-center gap-3 px-3 py-3 rounded-shape-xl hover:bg-foreground/5 transition-colors text-left"
               >
                 <div className="h-7 w-7 rounded-full bg-foreground/5 flex items-center justify-center shrink-0">
                   <FolderPlus className="h-4 w-4 text-text-secondary" />

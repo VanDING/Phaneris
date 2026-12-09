@@ -32,7 +32,7 @@ function BubbleButton({
       aria-pressed={isActive}
       title={title}
       className={cn(
-        'tiptap-bubble-btn',
+        'craft-control tiptap-bubble-btn',
         isActive && 'is-active',
       )}
     >

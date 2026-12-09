@@ -70,6 +70,26 @@
 
 各轮的工作区、模型、构建摘要、逐项判定和计分文件保存在[机器可读索引](evidence/resident-assistant-system-2026-12-05/runs.json)。目录里的原件名称为内容 SHA-256，按任务、修订与原对话交回记录核对后归档。
 
+### 其余签收原件
+
+| 任务 | 原件摘要 |
+| --- | --- |
+| B 简报：竹溪养老机构（每天 180 元） | [060f474c6056](evidence/resident-assistant-system-2026-12-05/originals/060f474c6056c47cdeb2ae6201adb377cc7fa23b17802a98698a3d03c6959445.md) |
+| 字幕组备忘 Markdown | [121b628e6279](evidence/resident-assistant-system-2026-12-05/originals/121b628e6279396dd91b2733184bed8157e3c8c2be628ecd80a1a9237d2c0b3e.md) |
+| A/B 汇总：Markdown 对比汇总文件 | [1ccd77b26a00](evidence/resident-assistant-system-2026-12-05/originals/1ccd77b26a00c2e20ebd3da27a78d503367e6adb027081a54bf050741b99e615.md) |
+| B 简报：竹溪养老机构（每天180元） | [1f0a7b0a5419](evidence/resident-assistant-system-2026-12-05/originals/1f0a7b0a54194c531743120d8355066d187409c8179c7e54cacd97f90261d366.md) |
+| A 简报：澄园养老机构调研（月费4800元） | [254ecb6277bf](evidence/resident-assistant-system-2026-12-05/originals/254ecb6277bfaa3f7e829ae053644f2797b2f1a384b1ba4159367af56b213db6.md) |
+| 标签余量交接小清单（Markdown） | [297738d2a779](evidence/resident-assistant-system-2026-12-05/originals/297738d2a779edc348625ee1aac3babe987d68348fdfa7e7d49ceacbed5cc57d.md) |
+| A 简报：澄园养老机构（每月4800元） | [3d5700883c1b](evidence/resident-assistant-system-2026-12-05/originals/3d5700883c1b99a325380a9cdf88925d467f9bc1cfb7c7f00fa0be2129900b7e.md) |
+| A 简报：澄园养老机构（月费 4800 元） | [7f7115878fec](evidence/resident-assistant-system-2026-12-05/originals/7f7115878fec09ebac8fb9c9d0a1386809875472bd946c1fca0fc1c758480119.md) |
+| B 简报：竹溪养老机构调研（每天180元） | [907903d13a4a](evidence/resident-assistant-system-2026-12-05/originals/907903d13a4aebe2b21729b84d737a721d650e550b3272b3f1f0fae1aa187c37.md) |
+| 周四读书会座位与报名名额备忘录（Markdown） | [c5a529ee4f62](evidence/resident-assistant-system-2026-12-05/originals/c5a529ee4f622e442fb87e651a2182f9278318507c3e045e265f2155e1251beb.md) |
+| 新同事入职带教日程（半天）Markdown 文件 | [cfc7d084dd7d](evidence/resident-assistant-system-2026-12-05/originals/cfc7d084dd7db2b040835b8508af9df87575d5cde6d27b291c4995b2f887d42d.md) |
+| 周四读书会报名人数备忘录（Markdown） | [d640e54cbc9b](evidence/resident-assistant-system-2026-12-05/originals/d640e54cbc9be4858ca14f65e17d8a2358c375fa5f083c01d9d6d90a2996ad02.md) |
+| 标签余量交接清单（Markdown） | [f75ac64b3241](evidence/resident-assistant-system-2026-12-05/originals/f75ac64b32415cea877f9f960c04363724ba08bdeb99e2c1c278d8ee3a1b2449.md) |
+
+跨运行学习的签收对照见[方法启用时的原件](evidence/resident-assistant-system-2026-12-05/learning/c0b8e3364d688f662d7ff70cc2d69d279f67464b131e13075f6c25590f51270a.md)和[方法停用后的原件](evidence/resident-assistant-system-2026-12-05/learning/d233ca27a26873827f5a28288833936e3a8e1ec118711fa6bc4e55467c52c7f2.md)。
+
 ## 故障、授权与后续收益
 
 - **修订已完成过一版的工作。** 桌面回放中，B 的原简报完成后，助手接到了补十天案例的指令。空闲的 Pi 进程已释放权限缓存，重新派工时把缓存初值 `ask` 当作原会话的权限，准备输入时便与已保存的 `allow-all` 冲突。派工与校验现在读取宿主保存的当前会话设置。受控回放覆盖了原权限恢复，以及用户主动收紧至 `safe` 后拒绝较宽权限。任务状态也按本次要求的版本推导，旧结果不能盖住新版本的失败。仍待核对的操作继续可见。[会话配置](../../packages/server-core/src/sessions/SessionManager.ts) · [任务状态](../../packages/server-core/src/assistant-tasks/stage.ts) · [状态回归](../../packages/server-core/src/assistant-tasks/stage.test.ts)

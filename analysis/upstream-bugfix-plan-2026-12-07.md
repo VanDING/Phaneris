@@ -1,4 +1,4 @@
-# Craft Agents 历史缺陷修复吸收方案
+# Phaneris 上游历史缺陷修复吸收方案
 
 2026-12-07 · Phaneris · 第一批与第二批已实施
 

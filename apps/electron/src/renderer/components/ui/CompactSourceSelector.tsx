@@ -91,7 +91,7 @@ export function CompactSourceSelector({
                   onClick={() => onToggleSlug(source.config.slug)}
                   aria-pressed={isSelected}
                   className={cn(
-                    'flex items-center gap-3 px-3 py-3 rounded-shape-xl text-left transition-colors',
+                    'craft-control flex items-center gap-3 px-3 py-3 rounded-shape-xl text-left transition-colors',
                     isSelected ? 'bg-foreground/5' : 'hover:bg-foreground/5',
                   )}
                 >

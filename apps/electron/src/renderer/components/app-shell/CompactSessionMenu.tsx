@@ -754,7 +754,7 @@ function Row({
       onClick={onTap}
       aria-pressed={radioSelected}
       className={cn(
-        'flex items-center gap-3 w-full px-3 py-3 rounded-shape-xl text-left transition-colors',
+        'craft-control flex items-center gap-3 w-full px-3 py-3 rounded-shape-xl text-left transition-colors',
         'hover:bg-foreground/5 active:bg-foreground/10',
         destructive && 'text-destructive hover:bg-destructive/10 active:bg-destructive/15',
       )}

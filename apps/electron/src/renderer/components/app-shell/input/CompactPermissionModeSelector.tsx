@@ -130,7 +130,7 @@ export function CompactPermissionModeSelector({
                 <button
                   type="button"
                   className={cn(
-                    "flex items-center gap-3 w-full px-3 py-3 rounded-lg text-left transition-colors",
+                    "craft-control flex items-center gap-3 w-full px-3 py-3 rounded-lg text-left transition-colors",
                     isSelected ? "bg-foreground/5" : "hover:bg-foreground/5",
                   )}
                   onClick={() => handleSelect(mode)}

@@ -110,7 +110,7 @@ function OptionButton({
       onClick={() => onSelect(option.id)}
       aria-pressed={isSelected}
       className={cn(
-        "motion-content flex w-full items-start gap-4 rounded-xl p-4 text-left transition-[color,background-color,border-color,box-shadow,opacity,transform]",
+        "craft-control motion-content flex w-full items-start gap-4 rounded-xl p-4 text-left transition-[color,background-color,border-color,box-shadow,opacity,transform]",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         "hover:bg-foreground/[0.02] shadow-minimal",
         isSelected

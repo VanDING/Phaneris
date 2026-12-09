@@ -153,7 +153,7 @@ export function AutomationEventTimeline({ entries, className, onReplay }: Automa
               {/* Session deep link */}
               {entry.sessionId && (
                 <button
-                  className="shrink-0 text-meta text-accent hover:underline cursor-pointer"
+                  className="craft-control shrink-0 text-meta text-accent hover:underline cursor-pointer"
                   onClick={(e) => { e.stopPropagation(); navigateToSession(entry.sessionId!) }}
                 >
                   {t('automations.openSession')}
@@ -163,7 +163,7 @@ export function AutomationEventTimeline({ entries, className, onReplay }: Automa
               {/* The legacy replay endpoint reruns the whole rule. A delivery row refers to one action. */}
               {entry.status === 'error' && isWebhook && !entry.webhookDetails?.deliveryId && onReplay && (
                 <button
-                  className="shrink-0 text-meta text-accent hover:underline cursor-pointer"
+                  className="craft-control shrink-0 text-meta text-accent hover:underline cursor-pointer"
                   onClick={(e) => { e.stopPropagation(); onReplay(entry.automationId) }}
                 >
                   {t('automations.retry')}

@@ -10,7 +10,7 @@ import * as React from 'react'
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Camera, X } from '@phaneris/ui/icons'
-import { Button, Spinner } from '@phaneris/ui'
+import { Button, Spinner, Stack } from '@phaneris/ui'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { personalProfileAtom } from '@/atoms/personal-profile'
 import { CrossfadeAvatar } from '@/components/ui/avatar'
@@ -181,10 +181,10 @@ export default function PreferencesPage() {
           <span className="sr-only">{t('common.loading')}</span>
         </div>
       ) : loadStatus === 'error' ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-4 text-center">
+        <Stack align="center" className="flex-1 justify-center p-4 text-center">
           <p role="alert" className="text-body text-text-secondary">{t('settings.preferences.loadFailed')}</p>
           <Button variant="outline" onClick={() => { setLoadStatus('loading'); setLoadAttempt(attempt => attempt + 1) }}>{t('common.retry')}</Button>
-        </div>
+        </Stack>
       ) : <div className="flex-1 min-h-0">
         <ScrollArea className="h-full" viewportClassName="mask-fade-y">
           <div className="px-5 py-8 max-w-3xl mx-auto">

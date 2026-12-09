@@ -54,7 +54,7 @@ export const MetadataBadge = React.forwardRef<HTMLButtonElement, MetadataBadgePr
         data-selected={(interactive && isActive) || undefined}
         {...buttonProps}
         className={cn(
-          'h-control-md pl-3 pr-4 text-meta font-medium rounded-shape-lg flex items-center shrink-0',
+          'craft-control h-control-md pl-3 pr-4 text-meta font-medium rounded-shape-lg flex items-center shrink-0',
           'outline-none select-none transition-colors',
           shadow === 'minimal' && 'shadow-minimal',
           'bg-[color-mix(in_srgb,var(--background)_97%,var(--badge-color))]',

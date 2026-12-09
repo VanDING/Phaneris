@@ -23,7 +23,7 @@ import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { cn } from '@/lib/utils'
 import { routes } from '@/lib/navigate'
-import { Button, InlineExpand, Spinner } from '@phaneris/ui'
+import { Button, InlineExpand, Spinner, Stack } from '@phaneris/ui'
 import { RenameDialog } from '@/components/ui/rename-dialog'
 import type { PermissionMode, WorkspaceSettings, LoadedSource } from '../../../shared/types'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
@@ -357,10 +357,10 @@ function WorkspaceSettings() {
     return (
       <div className="flex h-full flex-col">
         <PanelHeader title={t('settings.workspace.workspaceSettings')} />
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-4">
+        <Stack align="center" className="flex-1 justify-center p-4">
           <p role="alert" className="text-body text-text-secondary">{t('settings.workspace.loadFailed')}</p>
           <Button variant="outline" onClick={() => setLoadAttempt(attempt => attempt + 1)}>{t('common.retry')}</Button>
-        </div>
+        </Stack>
       </div>
     )
   }

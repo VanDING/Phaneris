@@ -164,7 +164,7 @@ export function SendToWorkspaceDialog({
                   onClick={() => setSelectedWorkspaceId(workspace.id)}
                   aria-pressed={isSelected}
                   className={cn(
-                    'flex items-center gap-2 w-full px-2 py-2 rounded-md text-left text-body transition-colors',
+                    'craft-control flex items-center gap-2 w-full px-2 py-2 rounded-md text-left text-body transition-colors',
                     'hover:bg-foreground/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     isSelected && 'bg-foreground/10 ring-1 ring-foreground/15',
                     isDisconnected && 'opacity-50 cursor-not-allowed hover:bg-transparent',

@@ -97,16 +97,6 @@
       "file": "apps/electron/src/renderer/components/app-shell/ContextWorkbenchTabs.tsx",
       "rule": "theme-contracts/roles",
       "message": "control",
-      "fingerprint": "e22918da007ee4f183a48fe6a4d3a86e50c03ba81500b651bbc03fbe9c511eb9",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing native target uses component/wrapper styling. Its role cannot be established statically; migrate this exact target with keyboard and coarse-pointer E2E.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/app-shell/ContextWorkbenchTabs.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
       "fingerprint": "3014fa786d269f808c48f629a57268aed106c40ece0a52bd4ff0f710bf607d01",
       "count": 1,
       "owner": "Electron / feature owner",
@@ -118,56 +108,6 @@
       "rule": "theme-contracts/roles",
       "message": "control",
       "fingerprint": "11093fbf466c62a3fc9e40bb4379bc60ab275f1aa943b4c9a8bf96bfae4a7e26",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing native target uses component/wrapper styling. Its role cannot be established statically; migrate this exact target with keyboard and coarse-pointer E2E.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/app-shell/input/CompactModelSelector.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "7aad5d92b39a7f74df4e7d2b74514405947483cd7ab6013af89b009290877bf1",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing native target uses component/wrapper styling. Its role cannot be established statically; migrate this exact target with keyboard and coarse-pointer E2E.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/app-shell/input/CompactModelSelector.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "eba4512c891a500d72ed16a9cd3fd94a3f58721e1a19082917bccdf7bbe437e0",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing native target uses component/wrapper styling. Its role cannot be established statically; migrate this exact target with keyboard and coarse-pointer E2E.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/app-shell/input/CompactModelSelector.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "e17ff6fb4f98b17ab8088216dc5b85972f668b0055dd8ed42fbc28e8ed3f754f",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing native target uses component/wrapper styling. Its role cannot be established statically; migrate this exact target with keyboard and coarse-pointer E2E.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/app-shell/input/CompactModelSelector.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "7e7bb09f5c1dd5a9733444271bf7df5e9e045c29deac09108f545dfc95cd3217",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing native target uses component/wrapper styling. Its role cannot be established statically; migrate this exact target with keyboard and coarse-pointer E2E.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/app-shell/input/CompactPermissionModeSelector.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "8ba6b29da51cedf2cbda5689d88de1b1ba5b0b9bef1cab66495c486a9444e79e",
       "count": 1,
       "owner": "Electron / feature owner",
       "reason": "Existing native target uses component/wrapper styling. Its role cannot be established statically; migrate this exact target with keyboard and coarse-pointer E2E.",
@@ -388,16 +328,6 @@
       "rule": "theme-contracts/roles",
       "message": "control",
       "fingerprint": "276752b872db441512a2361d61fc7fbb4dd698a359ebdd984f0344775ddb1e55",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing native target uses component/wrapper styling. Its role cannot be established statically; migrate this exact target with keyboard and coarse-pointer E2E.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/onboarding/APISetupStep.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "a1307d4e8987506ee84853e0a50068e5da8ae6e25e9cacdeb52a6edf8f1c1198",
       "count": 1,
       "owner": "Electron / feature owner",
       "reason": "Existing native target uses component/wrapper styling. Its role cannot be established statically; migrate this exact target with keyboard and coarse-pointer E2E.",
@@ -2697,16 +2627,6 @@
       "file": "packages/ui/src/components/markdown/TiptapBubbleMenus.tsx",
       "rule": "theme-contracts/roles",
       "message": "control",
-      "fingerprint": "77224bca68b8e7a5ef8512ade5db4917297433b431c552140357618420a12b28",
-      "count": 1,
-      "owner": "UI / content adapters",
-      "reason": "Existing native target uses component/wrapper styling. Its role cannot be established statically; migrate this exact target with keyboard and coarse-pointer E2E.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "packages/ui/src/components/markdown/TiptapBubbleMenus.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
       "fingerprint": "3d49b8054f1ed325b4b30ef15db45787d304ec8bc28d11a174febc9f1a4f000d",
       "count": 1,
       "owner": "UI / content adapters",
@@ -2974,66 +2894,6 @@
       "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
     },
     {
-      "file": "apps/electron/src/renderer/components/automations/AutomationEventTimeline.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "2013ac141ed03e7ada30a482b4c4892e5166d147da6bc5ed0ed3f7d27e729a5c",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/automations/AutomationEventTimeline.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "0caf667891d61a3e671e1c79140167fe6fa3e233cba345ca3f098afca0c4756c",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/content-panels/ChangedFilesView.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "56397db841733928c3c7fa039124f0ebc48841f39116d4ad590272744f4d57b9",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/lib/session-file-tree.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "19fe4c415594dea29f4ff707eaaee5c3bf708797b8e4f6b2d30c7a19093a07da",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "packages/ui/src/components/code-viewer/DiffViewerControls.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "b2c0b5915b0b9d24dd38728b54605578ae335fc3454cc19db7d034d934068a14",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "packages/ui/src/components/code-viewer/DiffViewerControls.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "4033118c2358b6095b00f1139db6fef8fc34d207ed67a0e4158cc0414a8d71a2",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
       "file": "packages/ui/src/components/markdown/TableExportDropdown.tsx",
       "rule": "theme-contracts/roles",
       "message": "control",
@@ -3124,40 +2984,10 @@
       "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
     },
     {
-      "file": "apps/electron/src/renderer/components/app-shell/CompactSessionMenu.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "a8dec2497307ad72c031e5e4a3a29defcddb032659cd97030e0c2386cec369aa",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/app-shell/CompactWorkspaceSwitcher.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "38c4747a2405a6be15b7f5be274d20bc606b28d566505a7db2a01c8cea78e590",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
       "file": "apps/electron/src/renderer/components/app-shell/input/WorkingDirectorySelector.tsx",
       "rule": "theme-contracts/roles",
       "message": "control",
       "fingerprint": "c944552efaefbb6c06c51379df166d9aaaeeac69f27fa4376644da7dea7c5a60",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/ui/CompactSourceSelector.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "1456693589cfc51ba860fe90fbf28df7a81c54062bf80a79e7c1458cad114c22",
       "count": 1,
       "owner": "Electron / feature owner",
       "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
@@ -3198,26 +3028,6 @@
       "rule": "theme-contracts/roles",
       "message": "control",
       "fingerprint": "61eadd3789c172b29eedb5af82f3a17151e3d9091ab0b9491829d7985898cdb7",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/app-shell/CompactWorkspaceSwitcher.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "84d8aed784a14eea9b1b978b6397869299bdc8c4cc9feb0369d70324d0bb22a9",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/app-shell/CompactWorkspaceSwitcher.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "92c43b490a1c9d50204edb73b54f5232b73689231adb016b93855de2f755ade0",
       "count": 1,
       "owner": "Electron / feature owner",
       "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
@@ -3288,16 +3098,6 @@
       "rule": "theme-contracts/roles",
       "message": "control",
       "fingerprint": "cf3db039cc4c335353ec47b1df41755d7228a259674962631e513aa86cd6fdb4",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/pages/ProjectInfoPage.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "9e93c4f75fff261405c5ff9192fc11b9760333119f0369ab9fb26d2c79161d46",
       "count": 1,
       "owner": "Electron / feature owner",
       "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
@@ -3438,26 +3238,6 @@
       "rule": "theme-contracts/roles",
       "message": "control",
       "fingerprint": "cde32a1552a7bd153d726d22f7668f06e16d7ebe28769ef40f33abdf2499310c",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/app-shell/SendResourceToWorkspaceDialog.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "34a210322d73daf1e4fd4f09404a7737faa3e5e497eb4eda158326d029f18a59",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/app-shell/SendToWorkspaceDialog.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "dcacf287b2611693fa58650a29c6a985ff861d7cd9617af578977e794cfb1b5c",
       "count": 1,
       "owner": "Electron / feature owner",
       "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
@@ -3684,16 +3464,6 @@
       "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
     },
     {
-      "file": "apps/electron/src/renderer/components/ui/metadata-badge.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "ea88df617a4a575796b77ee76fedc9adf3f571ec7c4bd48ba8bdb86f52094ce3",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
       "file": "apps/electron/src/renderer/components/workspace/AddWorkspaceStep_ConnectRemote.tsx",
       "rule": "theme-contracts/roles",
       "message": "control",
@@ -3864,16 +3634,6 @@
       "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
     },
     {
-      "file": "packages/ui/src/components/markdown/MarkdownImageBlock.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "cf4648898dcab4215021e7eaeabbf734b5bbb8d6d8bd52e11641df52ddf1e789",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
       "file": "apps/electron/src/renderer/components/app-shell/AppShell.tsx",
       "rule": "theme-contracts/roles",
       "message": "control",
@@ -3968,16 +3728,6 @@
       "rule": "theme-contracts/roles",
       "message": "control",
       "fingerprint": "89b19f5e265bb08fe158f6288a0748ed0ab34f9b12f0ad9792642ba95409d301",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/content-panels/ChangedFilesView.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "cb5ffccbfffae4568f831c443abde626a7fe2b8b2b247ac178987cb1b14410f8",
       "count": 1,
       "owner": "Electron / feature owner",
       "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
