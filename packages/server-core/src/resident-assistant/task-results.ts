@@ -30,6 +30,20 @@ export class TaskResultStore {
     return { ...manifest, outputs: manifest.outputs.map(output => ({ ...output, hidden: hidden.some(item => item.output_key === output.key && item.artifact_revision === output.revision) })),
       ...(row.selected ? { selectedKeys: JSON.parse(row.selected) } : {}) }
   }
+  /** A sealed declaration can satisfy recovery using its immutable Artifact revisions. */
+  hasIndexedResult(receipt: AssistantDelegationReceipt): boolean | undefined {
+    if (!receipt.result) return
+    const manifest = this.get(receipt.id)
+    if (!manifest?.result || manifest.inputMessageId !== receipt.inputMessageId
+      || manifest.result.sessionId !== receipt.result.sessionId || manifest.result.messageId !== receipt.result.messageId) return
+
+    const owners = [...new Set([manifest.producerSessionId, receipt.sessionId].filter(id => id !== undefined))]
+    const scope = { workspaceRootPath: this.workspace.rootPath }
+    return manifest.outputs.every(output => owners.some(sessionId => {
+      try { return getArtifact(scope, output.artifactId, output.revision, sessionId).artifact.sessionId === sessionId }
+      catch { return false }
+    }))
+  }
   setVisibility(command: import('@phaneris/session-tools-core/task-result-contracts').TaskOutputVisibility): TaskOutputManifest {
     return this.db.transaction(() => {
       const manifest = this.get(command.delegationId)

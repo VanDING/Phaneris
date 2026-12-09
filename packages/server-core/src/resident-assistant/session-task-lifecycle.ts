@@ -9,6 +9,7 @@ interface TaskSession {
 }
 interface TaskOwner { root: TaskSession; target: TaskSession; chain: TaskSession[]; messages: Message[] }
 interface LifecyclePort {
+  savedStatus(sessionId: string): string | undefined
   owner(receipt: AssistantDelegationReceipt): Promise<TaskOwner>
   admission<T>(sessionId: string, action: () => Promise<T>): Promise<T>
   heldSessionIds(): readonly string[]
@@ -30,18 +31,21 @@ export class SessionTaskLifecycle {
     return input
   }
 
-  async settled(receipt: AssistantDelegationReceipt): Promise<void> {
-    if (!receipt.sessionId || !receipt.inputMessageId) return
+  async settled(receipt: AssistantDelegationReceipt): Promise<boolean> {
+    if (!receipt.sessionId || !receipt.inputMessageId) return true
     const desired = receipt.state === 'cancelled' ? 'cancelled'
       : ['result_ready', 'failed', 'needs_attention'].includes(receipt.state) ? 'needs-review' : undefined
-    if (!desired) return
+    if (!desired || this.port.savedStatus(receipt.sessionId) === desired) return true
     const owner = await this.port.owner(receipt)
-    await this.port.admission(owner.target.id, async () => {
+    return this.port.admission(owner.target.id, async () => {
       const input = this.input(owner, receipt), guard = input?.delegationInput?.statusControl
-      if (!guard || guard.withdrawn || owner.root.isArchived || guard.review || (owner.root.sessionStatus ?? 'todo') !== guard.expectedStatus) return
-      if (owner.chain.some(session => session.runtime.isProcessing || this.port.heldSessionIds().includes(session.id))) return
+      if (!guard || guard.withdrawn || guard.review) return true
+      if (owner.root.isArchived || (owner.root.sessionStatus ?? 'todo') !== guard.expectedStatus) return false
+      const held = this.port.heldSessionIds()
+      if (owner.chain.some(session => session.runtime.isProcessing || held.includes(session.id))) return false
       guard.expectedStatus = desired
       await this.port.status(owner.root.id, desired)
+      return true
     })
   }
 

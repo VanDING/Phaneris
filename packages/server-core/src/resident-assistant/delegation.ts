@@ -64,8 +64,8 @@ export interface DelegationHost {
   controlEvidenceValid?(evidence: NonNullable<WorkerControlReceipt['evidence']>): boolean
   reportError(error: unknown): void
   eventsAvailable?(): void
-  restoreDeliverables?(receipt: AssistantDelegationReceipt): Promise<void>
-  settled?(receipt: AssistantDelegationReceipt): Promise<void>
+  restoreDeliverables?(receipt: AssistantDelegationReceipt): Promise<boolean>
+  settled?(receipt: AssistantDelegationReceipt, statusReconciled: boolean): Promise<boolean>
   review?(receipt: AssistantDelegationReceipt, command: TaskReview, mayApply: () => boolean): Promise<unknown>
 }
 
@@ -98,6 +98,7 @@ export class AssistantDelegation {
       CREATE INDEX IF NOT EXISTS work_session_created ON work(json_extract(body, '$.sessionId'),json_extract(body, '$.createdAt'));
       CREATE UNIQUE INDEX IF NOT EXISTS work_continuation ON work(json_extract(body,'$.continuationOf')) WHERE json_extract(body,'$.continuationOf') IS NOT NULL;
       CREATE TABLE IF NOT EXISTS work_index(id TEXT PRIMARY KEY,title TEXT NOT NULL,project_id TEXT);
+      CREATE TABLE IF NOT EXISTS work_recovery(id TEXT NOT NULL,stage TEXT NOT NULL,seq INTEGER NOT NULL,PRIMARY KEY(id,stage));
       CREATE TABLE IF NOT EXISTS clock (singleton INTEGER PRIMARY KEY CHECK(singleton=1), value INTEGER NOT NULL);
       INSERT OR IGNORE INTO clock VALUES (1,0);
       CREATE TABLE IF NOT EXISTS legacy_work_archive (id TEXT PRIMARY KEY, body TEXT NOT NULL);
@@ -196,7 +197,7 @@ export class AssistantDelegation {
     const completed = this.db.prepare("SELECT body FROM work WHERE json_extract(body,'$.state') IN ('result_ready','cancelled') ORDER BY seq DESC LIMIT 20").all() as Array<{ body: string }>
     for (const row of completed) {
       const receipt = JSON.parse(row.body) as AssistantDelegationReceipt
-      await this.host.restoreDeliverables?.(receipt).catch(error => this.host.reportError(error))
+      await this.restoreDeliverables(receipt).catch(error => this.host.reportError(error))
       await this.syncSessionStatus(receipt)
     }
     this.initialized = true
@@ -572,7 +573,8 @@ export class AssistantDelegation {
       } : {}) })
     }
   }
-  async complete(event: SessionCompletionEvent, settlement?: { runOperationId: string; consumedInputIds: readonly string[]; artifacts: readonly ResolvedArtifact[] }): Promise<void> {
+  async complete(event: SessionCompletionEvent, settlement?: { runOperationId: string; consumedInputIds: readonly string[]; artifacts: readonly ResolvedArtifact[] },
+    deliverablesRegistered = false): Promise<void> {
     if (!this.initialized || this.closed || event.workspaceId !== this.workspace.id) return
     const rows = this.db.prepare(`SELECT body FROM work WHERE json_extract(body,'$.sessionId')=?
       AND json_extract(body,'$.state') IN ('submitting','submitted','needs_attention','cancel_requested','cancelled','pause_requested')`).all(event.sessionId) as Array<{ body: string }>
@@ -593,9 +595,13 @@ export class AssistantDelegation {
     else if (event.reason === 'complete' && event.finalMessageId && (event.finalText?.trim() || settlement?.artifacts.length)) {
       const version = assignmentDefinitionVersion(receipt, settlement?.consumedInputIds ?? [])
       const sessionId = event.resultSessionId ?? event.sessionId
-      this.save({ ...receipt, state: 'result_ready', error: undefined, resultDefinitionVersion: version,
+      const saved = this.save({ ...receipt, state: 'result_ready', error: undefined, resultDefinitionVersion: version,
         result: { sessionId, messageId: event.finalMessageId } }, undefined,
       settlement && version ? { ...settlement, version, sessionId, summary: event.finalText } : undefined)
+      if (deliverablesRegistered) {
+        try { this.recordRecovery(saved, 'deliverables') }
+        catch (error) { this.host.reportError(error) }
+      }
     }
     else this.save({ ...receipt, state: ['error','timeout'].includes(event.reason) ? 'failed' : 'needs_attention',
       error: event.reason === 'complete' ? 'Worker stopped without a final result or a registered deliverable.' : `Session ${event.reason}; inspect its original execution.` })
@@ -664,10 +670,32 @@ export class AssistantDelegation {
     return { capacity: this.host.capacity?.() ?? DEFAULT_ASSISTANT_TASK_CONCURRENCY, occupied: (counts.occupied ?? 0) + reserved, queued: counts.queued ?? 0, paused: counts.paused ?? 0 }
   }
   reportDeliveryError(error: unknown): void { this.host.reportError(error) }
+
+  private recoveryRecorded(receipt: AssistantDelegationReceipt, stage: 'deliverables' | 'status'): boolean {
+    return !!this.db.prepare('SELECT 1 FROM work_recovery WHERE id=? AND stage=? AND seq=?')
+      .get(receipt.id, stage, receipt.seq)
+  }
+
+  private recordRecovery(receipt: AssistantDelegationReceipt, stage: 'deliverables' | 'status'): void {
+    this.db.prepare('INSERT INTO work_recovery VALUES(?,?,?) ON CONFLICT(id,stage) DO UPDATE SET seq=excluded.seq WHERE work_recovery.seq<excluded.seq')
+      .run(receipt.id, stage, receipt.seq)
+  }
+
+  private async restoreDeliverables(receipt: AssistantDelegationReceipt): Promise<void> {
+    if (!receipt.sessionId || !this.host.restoreDeliverables) return
+    const indexed = this.results.hasIndexedResult(receipt)
+    if (indexed === true || indexed === undefined && this.recoveryRecorded(receipt, 'deliverables')) return
+    if (await this.host.restoreDeliverables(receipt)) this.recordRecovery(receipt, 'deliverables')
+  }
+
   private async syncSessionStatus(receipt: AssistantDelegationReceipt): Promise<void> {
     // Session projection/storage failure must not erase Runtime settlement or
     // freeze unrelated queued work. Recovery retries from the durable receipt.
-    await this.host.settled?.(receipt).catch(error => this.host.reportError(error))
+    const settled = receipt.state === 'result_ready' || receipt.state === 'cancelled'
+    try {
+      const reconciled = settled && this.recoveryRecorded(receipt, 'status')
+      if (await this.host.settled?.(receipt, reconciled) && settled && !reconciled) this.recordRecovery(receipt, 'status')
+    } catch (error) { this.host.reportError(error) }
   }
   // Shared sources are scheduled per call by the Host's MCP pools.
   private async sharesWaitingResources(receipt: AssistantDelegationReceipt, waiting: AssistantDelegationReceipt[], active = false): Promise<DelegationWaitBlocker | undefined> {

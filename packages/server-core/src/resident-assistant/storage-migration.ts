@@ -1,7 +1,10 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, statSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
-import { readAssistantSessionId, readSessionHeader, registerAssistantSessionLocation, validateSessionId } from '@phaneris/shared/sessions'
+import {
+  isOrdinarySessionHeaderScanCurrent, ordinarySessionDirectoryEntries, readAssistantSessionId, readSessionHeader,
+  registerAssistantSessionLocation, validateSessionId, type OrdinarySessionHeaderScan,
+} from '@phaneris/shared/sessions'
 import { atomicWriteFileSync } from '@phaneris/shared/utils/files'
 import { openSqliteDatabase } from '../runtime/sqlite'
 
@@ -23,23 +26,27 @@ function files(root: string, directory = root): LayoutManifest['sessionFiles'] {
 }
 
 function legacyAssistant(root: string): string[] {
-  const directory = join(root, 'sessions')
-  if (!existsSync(directory)) return []
-  return readdirSync(directory, { withFileTypes: true }).filter(entry => entry.isDirectory())
-    .filter(entry => readSessionHeader(join(directory, entry.name, 'session.jsonl'))?.sessionKind === 'resident_assistant').map(entry => entry.name)
+  return ordinarySessionDirectoryEntries(root)
+    .filter(entry => readSessionHeader(join(entry.path, 'session.jsonl'))?.sessionKind === 'resident_assistant')
+    .map(entry => entry.id)
 }
 
-export function hasAssistantStorage(root: string): boolean {
-  return existsSync(join(root, 'assistant')) || existsSync(join(root, 'memory', 'memory.db')) || legacyAssistant(root).length > 0
+export function hasAssistantStorage(root: string, scan: OrdinarySessionHeaderScan): boolean {
+  return existsSync(join(root, 'assistant')) || existsSync(join(root, 'memory', 'memory.db'))
+    || (isOrdinarySessionHeaderScanCurrent(root, scan) ? scan.legacyAssistantIds : legacyAssistant(root)).length > 0
 }
 
 /** Cold, writer-lease protected migration. Never uses a live database file copy. */
-export function migrateAssistantStorage(workspace: { id: string; rootPath: string }, afterStep?: (phase: LayoutManifest['phase']) => void): void {
+export function migrateAssistantStorage(workspace: { id: string; rootPath: string }, afterStep?: (phase: LayoutManifest['phase']) => void,
+  scan?: OrdinarySessionHeaderScan): void {
   const root = realpathSync(workspace.rootPath), assistant = join(root, 'assistant'), archive = join(assistant, 'migrations', 'layout-v1')
   mkdirSync(archive, { recursive: true, mode: 0o700 })
   if (!inside(root, realpathSync(archive))) throw new Error('Assistant storage escapes the workspace')
   const manifestPath = join(archive, 'manifest.json'), sourceMemory = join(root, 'memory', 'memory.db'), targetMemory = join(assistant, 'memory', 'memory.db')
-  const legacy = legacyAssistant(root), registered = readAssistantSessionId(root)
+  const registered = readAssistantSessionId(root)
+  // Confirm legacy identities under the writer lease whenever migration or conflict handling may be needed.
+  const cleanScan = scan && !scan.legacyAssistantIds.length && isOrdinarySessionHeaderScanCurrent(workspace.rootPath, scan)
+  const legacy = cleanScan ? [] : legacyAssistant(root)
   if (legacy.length > 1 || legacy.length && registered && legacy[0] !== registered) throw new Error('Conflicting assistant Session identities; migration did not choose one')
   let manifest: LayoutManifest
   if (existsSync(manifestPath)) {

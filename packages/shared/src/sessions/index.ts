@@ -25,7 +25,10 @@ export type {
 // Field constants
 export { SESSION_PERSISTENT_FIELDS } from './types.ts';
 export { resolveSessionWorkingDirectory } from './paths.ts';
-export { readAssistantSessionId, registerAssistantSessionLocation, sessionDirectoryEntries } from './assistant-location';
+export {
+  readAssistantSessionId, registerAssistantSessionLocation, sessionDirectoryEntries,
+  ordinarySessionDirectoryEntries, scanOrdinarySessionHeaders, isOrdinarySessionHeaderScanCurrent, type OrdinarySessionHeaderScan,
+} from './assistant-location';
 
 // Storage functions
 export {

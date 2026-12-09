@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { assertAutomationRunIntent } from './product-automations'
 import { signedFindingGap, substantiveFindings, synthesisReviewEvidence } from '../assistant-tasks/synthesis'
 import { storedToMessage, type Message } from '@phaneris/core/types'
-import { getSessionPath, loadSession } from '@phaneris/shared/sessions'
+import { getSessionFilePath, getSessionPath, readSessionJsonlAsync, type OrdinarySessionHeaderScan } from '@phaneris/shared/sessions'
 import { getArtifact } from '@phaneris/shared/artifacts'
 import { resolveCanonicalPath } from '@phaneris/shared/utils'
 import type { DurableCanonicalModelContext, RuntimeEvent } from '@phaneris/shared/durable-runtime/types'
@@ -123,9 +123,10 @@ export class ResidentAssistantService {
   private closed = false
   private keyInitialized = false
   private readonly releaseWriter: () => void
-  constructor(readonly workspace: { id: string; rootPath: string }, private readonly verifyObservation?: ObservationVerifier, private readonly runtimeEvidence?: DurableRuntime['evidence'], private readonly queries?: DurableRuntime['queries']) {
+  constructor(readonly workspace: { id: string; rootPath: string }, private readonly verifyObservation?: ObservationVerifier,
+    private readonly runtimeEvidence?: DurableRuntime['evidence'], private readonly queries?: DurableRuntime['queries'], scan?: OrdinarySessionHeaderScan) {
     const release = acquireAssistantWriter(workspace.rootPath)
-    try { migrateAssistantStorage(workspace); initializeAssistantMemoryPolicy(workspace); this.releaseWriter = release }
+    try { migrateAssistantStorage(workspace, undefined, scan); initializeAssistantMemoryPolicy(workspace); this.releaseWriter = release }
     catch (error) { release(); throw error }
     if (runtimeEvidence) {
       const adapter = contextReconciliationAdapter(operationId => {
@@ -181,13 +182,19 @@ export class ResidentAssistantService {
           detail: `Task admission is closed by ${action}` } : undefined
       },
       restoreDeliverables: async receipt => {
-        if (!receipt.sessionId) return
-        const session = loadSession(this.workspace.rootPath, receipt.sessionId)
-        if (!session?.delegationIds?.includes(receipt.id) || session.sessionKind) return
+        if (!receipt.sessionId) return false
+        const session = await readSessionJsonlAsync(getSessionFilePath(this.workspace.rootPath, receipt.sessionId))
+        if (session?.id !== receipt.sessionId || !session.delegationIds?.includes(receipt.id) || session.sessionKind) return false
         const messages = session.messages.map(storedToMessage)
-        const input = messages.findLast(message => message.role === 'user' && !message.hidden)
-        const final = messages.findLast(message => message.role === 'assistant' && !message.isIntermediate && message.content.trim())
-        if (input && final && messages.indexOf(final) > messages.indexOf(input)) await registerDelegatedDeliverables(this.workspace, session.id, messages, [input.id])
+        const latestInput = messages.findLastIndex(message => message.role === 'user' && !message.hidden)
+        const start = receipt.inputMessageId ? messages.findIndex(message => message.id === receipt.inputMessageId && message.role === 'user') : latestInput
+        if (start < 0) return false
+        const pinned = receipt.result?.sessionId === session.id ? receipt.result.messageId : undefined
+        const end = pinned ? messages.findIndex(message => message.id === pinned)
+          : start === latestInput ? messages.findLastIndex(message => message.role === 'assistant' && !message.isIntermediate && message.content.trim()) : -1
+        if (pinned && end <= start) return false
+        if (end > start) await registerDelegatedDeliverables(this.workspace, session.id, messages.slice(0, end + 1), [messages[start]!.id])
+        return true
       },
     })
   }
@@ -392,13 +399,18 @@ export class ResidentAssistantService {
       const evidence = owner && !input.resident ? workerCompletionEvidence(facts, owner.operationId) : undefined
       const consumed = evidence ? attributedRuntimeInputIds(input.messages, evidence.consumedInputIds) : []
       const revision = consumed.some(id => id.startsWith('worker-control:task-revision:'))
-      const artifacts = !input.resident && input.completion.reason === 'complete' && input.messages.some(message => message.delegationInput)
-        ? await registerDelegatedDeliverables(this.workspace, input.sessionId, input.messages, input.inputIds, revision ? evidence?.toolOperations : undefined)
-          .catch(error => { this.delegation?.reportDeliveryError(error); return [] }) : []
+      const inputIds = input.inputIds ?? []
+      const artifacts = !input.resident && input.completion.reason === 'complete'
+        && input.messages.some(message => message.delegationInput)
+        && input.messages.some(message => inputIds.includes(message.id))
+        ? await registerDelegatedDeliverables(this.workspace, input.sessionId, input.messages, inputIds, revision ? evidence?.toolOperations : undefined)
+          .catch(error => { this.delegation?.reportDeliveryError(error); return undefined }) : undefined
       const report = owner && evidence && input.completion.reason==='complete'
         ? this.delegation?.results.finalReportSource(input.sessionId,owner.operationId,evidence.finalReportOperationId,input.messages) : undefined
       const completion = report ? { ...input.completion, resultSessionId:input.sessionId, finalMessageId:report.message.id, finalText:report.summary } : input.completion
-      await this.delegation?.complete(completion, owner && evidence ? { runOperationId: owner.operationId, consumedInputIds: consumed, artifacts } : undefined)
+      await this.delegation?.complete(completion,
+        owner && evidence ? { runOperationId: owner.operationId, consumedInputIds: consumed, artifacts: artifacts ?? [] } : undefined,
+        artifacts !== undefined)
     }
     input.wake()
   }

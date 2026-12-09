@@ -44,7 +44,7 @@ import { debug } from '../utils/debug.ts';
 import { getStatusCategory } from '../statuses/storage.ts';
 import { readSessionHeader, readSessionJsonl } from './jsonl.ts';
 import { sessionPersistenceQueue } from './persistence-queue.ts';
-import { sessionDirectoryEntries } from './assistant-location';
+import { isOrdinarySessionHeaderScanCurrent, sessionDirectoryEntries, type OrdinarySessionHeaderScan } from './assistant-location';
 
 // Re-export types for convenience
 export type { SessionConfig } from './types.ts';
@@ -306,17 +306,18 @@ export function loadSession(workspaceRootPath: string, sessionId: string): Store
  *
  * Uses JSONL header for fast loading (only reads first line of each file).
  */
-export function listSessions(workspaceRootPath: string): SessionMetadata[] {
+export function listSessions(workspaceRootPath: string, scan?: OrdinarySessionHeaderScan): SessionMetadata[] {
   const span = perf.span('session.listSessions');
   const entries = sessionDirectoryEntries(workspaceRootPath);
+  const headers = scan && isOrdinarySessionHeaderScanCurrent(workspaceRootPath, scan) ? scan.headers : undefined;
   const validateStatus = createSessionStatusValidator(workspaceRootPath);
   span.mark('readdir');
   const sessions: SessionMetadata[] = [];
 
   for (const entry of entries) {
     const jsonlFile = join(entry.path, 'session.jsonl');
-    if (!existsSync(jsonlFile)) continue;
-    const header = readSessionHeader(jsonlFile);
+    const cached = headers?.get(entry.path);
+    const header = cached === undefined && existsSync(jsonlFile) ? readSessionHeader(jsonlFile) : cached;
     if (!header) continue;
     const metadata = headerToMetadata(header, entry, workspaceRootPath, validateStatus);
     if (metadata) sessions.push(metadata);

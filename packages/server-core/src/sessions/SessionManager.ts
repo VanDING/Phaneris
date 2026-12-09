@@ -93,6 +93,8 @@ import { loadWorkspaceConfig, readAssistantMemoryPolicy } from '@phaneris/shared
 import {
   // Session persistence functions
   listSessions as listStoredSessions,
+  scanOrdinarySessionHeaders,
+  type OrdinarySessionHeaderScan,
   readSessionHeader,
   saveSession as saveStoredSession,
   createSession as createStoredSession,
@@ -2258,9 +2260,13 @@ export class SessionManager implements ISessionManager {
       // client connect. This is critical for headless servers where no UI may
       // ever connect, yet scheduled/event-driven automations must still fire.
       const workspaces = getWorkspaces()
-      for (const workspace of workspaces) if (hasAssistantStorage(workspace.rootPath)) {
-        try { this.residentService(workspace) }
-        catch (error) {
+      const headerScans = new Map<string, OrdinarySessionHeaderScan>()
+      for (const workspace of workspaces) {
+        try {
+          const scan = await scanOrdinarySessionHeaders(workspace.rootPath)
+          headerScans.set(workspace.id, scan)
+          if (hasAssistantStorage(workspace.rootPath, scan)) this.residentService(workspace, scan)
+        } catch (error) {
           if (error instanceof WriterLeaseBusyError) sessionLog.info('Assistant writer is currently busy:', workspace.id)
           else {
             this.residentStorageErrors.set(workspace.id, error instanceof Error ? error : new Error(String(error)))
@@ -2282,8 +2288,8 @@ export class SessionManager implements ISessionManager {
       }, 30_000)
       this.idleSessionTimer.unref?.()
 
-      // Load existing sessions from disk
-      this.loadSessionsFromDisk()
+      // Reuse the ordinary headers already examined for assistant storage.
+      this.loadSessionsFromDisk(headerScans)
 
       // A user-facing done status is not evidence that an external effect
       // settled. Only the recovery report activates history during startup.
@@ -2311,7 +2317,7 @@ export class SessionManager implements ISessionManager {
   }
 
   // Load all existing sessions from disk into memory (metadata only - messages are lazy-loaded)
-  private loadSessionsFromDisk(): void {
+  private loadSessionsFromDisk(headerScans?: ReadonlyMap<string, OrdinarySessionHeaderScan>): void {
     try {
       const workspaces = getWorkspaces()
       let totalSessions = 0
@@ -2319,10 +2325,11 @@ export class SessionManager implements ISessionManager {
       // Iterate over each workspace and load its sessions
       for (const workspace of workspaces) {
         const workspaceRootPath = workspace.rootPath
-        const unresolvedImports = recoverSessionImports(this.durableRuntime, workspaceRootPath, sessionLog)
-        let sessionMetadata: ReturnType<typeof listStoredSessions>
-        try { sessionMetadata = listStoredSessions(workspaceRootPath) }
-        catch (error) { sessionLog.error('Session storage requires recovery for this workspace:', workspace.id, error); continue }
+        let unresolvedImports: Set<string>, sessionMetadata: ReturnType<typeof listStoredSessions>
+        try {
+          unresolvedImports = recoverSessionImports(this.durableRuntime, workspaceRootPath, sessionLog)
+          sessionMetadata = listStoredSessions(workspaceRootPath, headerScans?.get(workspace.id))
+        } catch (error) { sessionLog.error('Session storage requires recovery for this workspace:', workspace.id, error); continue }
         // Load workspace config once per workspace for default working directory
         const wsConfig = loadWorkspaceConfig(workspaceRootPath)
         const wsDefaultWorkingDir = wsConfig?.defaults?.workingDirectory
@@ -3469,14 +3476,14 @@ export class SessionManager implements ISessionManager {
     return (await this.residentWork(workspaceId)).events(query)
   }
 
-  private residentService(workspace: { id: string; rootPath: string }): ResidentAssistantService {
+  private residentService(workspace: { id: string; rootPath: string }, scan?: OrdinarySessionHeaderScan): ResidentAssistantService {
     const failure = this.residentStorageErrors.get(workspace.id)
     if (failure) throw failure
     let service = this.residentServices.get(workspace.id)
     if (!service) {
       if (this.shuttingDown) throw new Error('Resident service is shutting down')
       service = new ResidentAssistantService(workspace, createObservationVerifier(operationId => this.durableRuntime.evidence.completedToolObservation(workspace.rootPath, operationId),
-        sessionId => [getSessionStoragePath(workspace.rootPath, sessionId), join(workspace.rootPath, 'sessions', sessionId)]), this.durableRuntime.evidence, this.durableRuntime.queries)
+        sessionId => [getSessionStoragePath(workspace.rootPath, sessionId), join(workspace.rootPath, 'sessions', sessionId)]), this.durableRuntime.evidence, this.durableRuntime.queries, scan)
       this.residentServices.set(workspace.id, service)
     }
     return service
@@ -4010,6 +4017,7 @@ export class SessionManager implements ISessionManager {
     const parent = () => ({ llmConnection: managed.llmConnection, model: managed.model, thinkingLevel: managed.thinkingLevel,
       permissionMode: this.residentExecutionMode(managed), projectId: managed.projectId })
     const lifecycle = new SessionTaskLifecycle({
+      savedStatus: id => this.productRepository.hasUncommittedWrites(id) ? undefined : this.sessions.get(id)?.sessionStatus,
       owner: receipt => this.workerSessionChain(managed.workspace.id, receipt.sessionId!),
       admission: (id, action) => this.execution.admission(id, action),
       heldSessionIds: () => this.durableRuntime.queries.unsettledSessionIds(managed.workspace.rootPath),
@@ -4054,9 +4062,10 @@ export class SessionManager implements ISessionManager {
       },
       capacity: () => assistantTaskCapacity(managed.workspace.rootPath),
       waitingFor: receipt => receipt.sessionId ? this.delegationDependencyWait(this.sessions.get(receipt.sessionId)) : undefined,
-      settled: async receipt => {
+      settled: async (receipt, statusReconciled) => {
         try {
-          if (receipt.sessionId && this.sessions.has(receipt.sessionId)) await lifecycle.settled(receipt)
+          if (statusReconciled || !receipt.sessionId) return true
+          return this.sessions.has(receipt.sessionId) && await lifecycle.settled(receipt)
         } finally {
           const taskId = receipt.taskBinding?.taskId
           if (taskId) {
@@ -4410,10 +4419,12 @@ export class SessionManager implements ISessionManager {
       eventsAvailable: () => this.scheduleResidentInbox(managed.workspace.id),
     })
     await coordinator.ready
-    await this.ensureMessagesLoaded(managed)
-    this.residentService(managed.workspace).context(managed.id)
-    const facts = this.durableRuntime.queries.events(managed.workspace.rootPath, { sessionId: managed.id })
-    this.residentService(managed.workspace).reconcileDeliveries(managed.id, managed.messages, facts)
+    resident.context(managed.id)
+    if (coordinator.unsettledDeliveries().length) {
+      await this.ensureMessagesLoaded(managed)
+      const facts = this.durableRuntime.queries.events(managed.workspace.rootPath, { sessionId: managed.id })
+      resident.reconcileDeliveries(managed.id, managed.messages, facts)
+    }
     return coordinator
   }
 
