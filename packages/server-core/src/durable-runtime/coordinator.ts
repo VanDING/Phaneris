@@ -30,9 +30,10 @@ import { redactBrowserToolArguments } from '@phaneris/shared/utils/browser-input
 import { fileMutationSchema } from '@phaneris/shared/durable-runtime/file-change-evidence'
 import { SOURCE_RESOURCE_READ_TOOL, sourceResourceReadSchema } from '@phaneris/shared/durable-runtime/source-resource-read'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { DurableRuntimeStore, type RuntimeDatabaseIntegrity, type RuntimeUsageRow } from './store.js'
+import { RUNTIME_RECOVERY_MARKER_PATH, readRuntimeRecoveryDatabase } from './storage-location.js'
 import { DurableProjectionRunner, ProjectionSchemaMismatchError } from './projection-runner.js'
 import {
   projectDurableSession,
@@ -129,15 +130,9 @@ export class DurableRuntimeCoordinator {
   storeFor(workspaceRootPath: string): DurableRuntimeStore {
     let store = this.stores.get(workspaceRootPath)
     if (!store) {
-      let databasePath: string | undefined
-      const marker = join(workspaceRootPath, 'runtime', 'recovery-storage.json')
-      if (existsSync(marker)) try {
-        const saved = JSON.parse(readFileSync(marker, 'utf8')) as { file?: string }
-        if (saved.file && basename(saved.file) === saved.file && /^runtime\.recovery(?:-\d+)?\.db$/.test(saved.file)) {
-          databasePath = join(workspaceRootPath, 'runtime', saved.file)
-          this.recoveredStorage.set(workspaceRootPath, { databasePath, reason: 'Continuing the preserved recovery store' })
-        }
-      } catch { /* Recover from the original store or its verified backups. */ }
+      const recoveryPath = readRuntimeRecoveryDatabase(workspaceRootPath)
+      const databasePath = recoveryPath && join(workspaceRootPath, recoveryPath)
+      if (databasePath) this.recoveredStorage.set(workspaceRootPath, { databasePath, reason: 'Continuing the preserved recovery store' })
       try {
         store = new DurableRuntimeStore(workspaceRootPath, { databasePath })
       } catch (error) {
@@ -176,7 +171,7 @@ export class DurableRuntimeCoordinator {
     }
     try {
       recovered ??= new DurableRuntimeStore(workspaceRootPath, { databasePath })
-      writeFileSync(join(directory, 'recovery-storage.json'), JSON.stringify({ file: basename(databasePath), reason, recoveredAt: Date.now() }), { mode: 0o600, flush: true })
+      writeFileSync(join(workspaceRootPath, RUNTIME_RECOVERY_MARKER_PATH), JSON.stringify({ file: basename(databasePath), reason, recoveredAt: Date.now() }), { mode: 0o600, flush: true })
     } catch {
       // A workspace whose runtime directory is unwritable must not prevent
       // ordinary conversation or other workspaces from initializing. Native

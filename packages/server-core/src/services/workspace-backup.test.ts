@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, symlinkSync, readdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, symlinkSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { DurableRuntimeStore } from '../durable-runtime/store';
+import { openSqliteDatabase } from '../runtime/sqlite';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   createWorkspaceBackup,
   restoreWorkspaceBackup,
@@ -17,6 +18,28 @@ function withTempDir<T>(prefix: string, fn: (dir: string) => T): T {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function openDatabaseWithWal(file: string) {
+  mkdirSync(dirname(file), { recursive: true });
+  const database = openSqliteDatabase(file);
+  try {
+    database.exec(`PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;
+      CREATE TABLE backup_proof (value TEXT NOT NULL);
+      PRAGMA wal_checkpoint(TRUNCATE);
+      INSERT INTO backup_proof VALUES ('Committed through WAL')`);
+    expect(statSync(file + '-wal').size).toBeGreaterThan(0);
+    return database;
+  } catch (error) {
+    database.close();
+    throw error;
+  }
+}
+
+function readProof(file: string) {
+  const database = openSqliteDatabase(file, { readonly: true });
+  try { return database.prepare('SELECT value FROM backup_proof').all(); }
+  finally { database.close(); }
 }
 
 describe('workspace backup', () => {
@@ -79,6 +102,111 @@ describe('workspace backup recovery boundaries', () => {
         const restored = new DurableRuntimeStore(target);
         try { expect(restored.checkIntegrity().ok).toBe(true); } finally { restored.close(); }
       } finally { store.close(); }
+    });
+  });
+
+  it('snapshots committed WAL across workspace stores and preserves ordinary files by bytes', () => {
+    withTempDir('craft-backup-owned-sqlite-', base => {
+      const workspace = join(base, 'workspace'), backup = join(base, "backup's directory"), target = join(base, 'target');
+      const databasePaths = [
+        'assistant/context.db', 'assistant/delegations.db', 'assistant/manual-automations.db',
+        'assistant/memory/memory.db', 'assistant/tasks.db', 'automation-occurrences.db', 'context.db',
+        'memory/memory.db', 'pages/overview/data/store.sqlite', 'runtime/runtime.db',
+      ];
+      const databases: ReturnType<typeof openDatabaseWithWal>[] = [];
+      try {
+        for (const path of databasePaths) {
+          const database = openDatabaseWithWal(join(workspace, path));
+          databases.push(database);
+          database.exec("BEGIN IMMEDIATE; INSERT INTO backup_proof VALUES ('Uncommitted')");
+        }
+        for (const path of ['assistant/.writer.lock', 'assistant/.writer.sqlite-shm', 'tasks/.publications/writer.sqlite-journal']) {
+          mkdirSync(dirname(join(workspace, path)), { recursive: true });
+          writeFileSync(join(workspace, path), 'Ephemeral writer state');
+        }
+        const userFile = 'materials/attachment.db-wal';
+        const userBytes = Buffer.alloc(600_000, 'Preserve these attachment bytes');
+        mkdirSync(join(workspace, 'materials'));
+        writeFileSync(join(workspace, userFile), userBytes);
+
+        const manifest = createWorkspaceBackup(workspace, backup);
+        expect(manifest.manifestVersion).toBe(2);
+        expect(manifest.files.map(file => file.path).sort()).toEqual([...databasePaths, userFile].sort());
+        expect(manifest.files.find(file => file.path === userFile)?.sha256).toBe(createHash('sha256').update(userBytes).digest('hex'));
+        expect(verifyWorkspaceBackup(backup).ok).toBe(true);
+        restoreWorkspaceBackup(backup, target);
+
+        for (const path of databasePaths) {
+          for (const suffix of ['-wal', '-shm']) {
+            expect(existsSync(join(backup, path + suffix))).toBe(false);
+            expect(existsSync(join(target, path + suffix))).toBe(false);
+            expect(existsSync(join(workspace, path + suffix))).toBe(true);
+          }
+          expect(readProof(join(target, path))).toEqual([{ value: 'Committed through WAL' }]);
+        }
+        expect(readFileSync(join(target, userFile))).toEqual(userBytes);
+      } finally {
+        for (const database of databases) database.close();
+      }
+    });
+  });
+
+  it('restores the active Runtime recovery store at its original relative path', () => {
+    withTempDir('craft-backup-runtime-recovery-', base => {
+      const workspace = join(base, 'workspace'), backup = join(base, 'backup'), target = join(base, 'target');
+      const recoveredPath = 'runtime/runtime.recovery-123.db';
+      const recovered = openDatabaseWithWal(join(workspace, recoveredPath));
+      try {
+        const original = 'Retained original database evidence';
+        const marker = { file: 'runtime.recovery-123.db' };
+        writeFileSync(join(workspace, 'runtime/runtime.db'), original);
+        writeFileSync(join(workspace, 'runtime/recovery-storage.json'), JSON.stringify(marker));
+
+        const manifest = createWorkspaceBackup(workspace, backup);
+        expect(manifest.files.map(file => file.path).sort()).toEqual([
+          'runtime/recovery-storage.json', 'runtime/runtime.db', recoveredPath,
+        ].sort());
+        restoreWorkspaceBackup(backup, target);
+        expect(readProof(join(target, recoveredPath))).toEqual([{ value: 'Committed through WAL' }]);
+        expect(readFileSync(join(target, 'runtime/runtime.db'), 'utf8')).toBe(original);
+        expect(JSON.parse(readFileSync(join(target, 'runtime/recovery-storage.json'), 'utf8'))).toEqual(marker);
+      } finally { recovered.close(); }
+    });
+  });
+
+  it('reads legacy manifests that need bundled WAL and rejects managed sidecars in new manifests', () => {
+    withTempDir('craft-backup-legacy-wal-', base => {
+      const backup = join(base, 'backup'), target = join(base, 'target');
+      const path = 'assistant/tasks.db', source = join(base, 'workspace', path);
+      const database = openDatabaseWithWal(source);
+      try {
+        mkdirSync(join(backup, 'assistant'), { recursive: true });
+        const files = ['', '-wal', '-shm'].map(suffix => {
+          const file = join(backup, path + suffix);
+          copyFileSync(source + suffix, file);
+          const bytes = readFileSync(file);
+          return { path: path + suffix, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
+        });
+        const manifest = { manifestVersion: 1, fileCount: files.length, totalBytes: files.reduce((sum, file) => sum + file.size, 0), files };
+        const manifestPath = join(backup, 'manifest.json');
+        writeFileSync(manifestPath, JSON.stringify(manifest));
+        expect(verifyWorkspaceBackup(backup).ok).toBe(true);
+        restoreWorkspaceBackup(backup, target);
+        expect(readProof(join(target, path))).toEqual([{ value: 'Committed through WAL' }]);
+
+        writeFileSync(manifestPath, JSON.stringify({ ...manifest, manifestVersion: 2 }));
+        expect(verifyWorkspaceBackup(backup).issues).toContain('Error: Duplicate or reserved path: assistant/tasks.db-wal');
+      } finally { database.close(); }
+    });
+  });
+
+  it('refuses to publish a manifest when a managed WAL has lost its database', () => {
+    withTempDir('craft-backup-orphan-wal-', base => {
+      const workspace = join(base, 'workspace'), backup = join(base, 'backup');
+      mkdirSync(join(workspace, 'assistant'), { recursive: true });
+      writeFileSync(join(workspace, 'assistant/tasks.db-wal'), 'Orphaned data');
+      expect(() => createWorkspaceBackup(workspace, backup)).toThrow(/database is missing.*assistant\/tasks\.db-wal/);
+      expect(existsSync(join(backup, 'manifest.json'))).toBe(false);
     });
   });
 

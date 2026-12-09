@@ -1,5 +1,5 @@
 export { createDurableRuntime, type DurableRuntime } from './api/runtime.js'
-export { backupRuntimeDatabase } from './api/database-admin.js'
+export { RUNTIME_DATABASE_PATH, isRuntimeRecoveryDatabase, readRuntimeRecoveryDatabase } from './storage-location.js'
 export { RuntimeCommitFailure } from './execution/host.js'
 export type { AcceptDurableRunInput, DurableRunSettlement, DurableRunStopReason, DurableRecoveryReport } from './coordinator.js'
 export type { RuntimeUsageRow } from './store.js'

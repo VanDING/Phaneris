@@ -2,34 +2,50 @@
  * Workspace backup, verification, and restore.
  *
  * Backups are directory trees with a deterministic manifest (SHA-256 per file)
- * so users can verify integrity before restoring. `runtime/runtime.db` is
- * copied through SQLite's VACUUM INTO path when possible, not by copying live
- * WAL pages.
+ * so users can verify integrity before restoring. Each managed SQLite store
+ * contributes a standalone snapshot of its committed state.
  */
 import {
   chmodSync,
+  closeSync,
   copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   lstatSync,
+  openSync,
+  readSync,
   realpathSync,
   renameSync,
   readFileSync,
   readdirSync,
   rmSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { randomBytes } from 'node:crypto';
 import { tmpdir, homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve, isAbsolute } from 'node:path';
-import { backupRuntimeDatabase } from '../durable-runtime/index.js';
+import { getPageStorePath, isValidPageSlug } from '@phaneris/shared/pages';
+import { RUNTIME_DATABASE_PATH, isRuntimeRecoveryDatabase, readRuntimeRecoveryDatabase } from '../durable-runtime/index.js';
 import { openSqliteDatabase } from '../runtime/sqlite.js';
 
 const MANIFEST_NAME = 'manifest.json';
-const MANIFEST_VERSION = 1;
+const MANIFEST_VERSION = 2;
+const SQLITE_SIDECAR_SUFFIX = /-(?:wal|shm|journal)$/;
+const WORKSPACE_DATABASES = new Set([
+  RUNTIME_DATABASE_PATH,
+  'context.db',
+  'memory/memory.db',
+  'assistant/context.db',
+  'assistant/delegations.db',
+  'assistant/memory/memory.db',
+  'assistant/tasks.db',
+  'assistant/manual-automations.db',
+  'automation-occurrences.db',
+]);
 
 export interface WorkspaceBackupFile {
   path: string;
@@ -51,7 +67,27 @@ export type WorkspaceBackupVerification =
   | { ok: false; manifest: WorkspaceBackupManifest | null; issues: string[] };
 
 function sha256File(filePath: string): string {
-  return createHash('sha256').update(readFileSync(filePath)).digest('hex');
+  const hash = createHash('sha256');
+  const buffer = Buffer.allocUnsafe(256 * 1024);
+  const file = openSync(filePath, 'r');
+  try {
+    let count: number;
+    while ((count = readSync(file, buffer, 0, buffer.length, null)) > 0) hash.update(buffer.subarray(0, count));
+    return hash.digest('hex');
+  } finally { closeSync(file); }
+}
+
+function isWorkspaceDatabase(path: string): boolean {
+  if (WORKSPACE_DATABASES.has(path) || isRuntimeRecoveryDatabase(path)) return true;
+  const [kind, slug] = path.split('/', 2);
+  return kind === 'pages' && !!slug && isValidPageSlug(slug)
+    && getPageStorePath('.', slug).replaceAll('\\', '/') === path;
+}
+
+function isTransientWorkspaceFile(path: string, databasePath = path.replace(SQLITE_SIDECAR_SUFFIX, '')): boolean {
+  return path === 'assistant/.writer.lock' || path.startsWith('assistant/.writer-stale-')
+    || databasePath === 'assistant/.writer.sqlite' || databasePath === 'tasks/.publications/writer.sqlite'
+    || (databasePath !== path && (isWorkspaceDatabase(databasePath) || /^assistant\/migrations\/.*\/memory\.db$/.test(databasePath)));
 }
 
 function ensureEmptyDirectory(path: string): void {
@@ -115,13 +151,23 @@ function copyFilePreservingMode(source: string, target: string): void {
   }
 }
 
-function prepareRuntimeDatabaseCopy(workspaceRootPath: string, tempDir: string): string | null {
-  const databasePath = join(workspaceRootPath, 'runtime', 'runtime.db');
-  if (!existsSync(databasePath)) return null;
+function snapshotDatabase(source: string, snapshot: string, relativePath: string): void {
+  try {
+    const database = openSqliteDatabase(source, { readonly: true });
+    try {
+      database.exec('PRAGMA busy_timeout = 5000');
+      database.prepare('VACUUM INTO ?').run(snapshot);
+    } finally { database.close(); }
 
-  const tempDatabase = join(tempDir, `runtime-${process.pid}-${randomBytes(4).toString('hex')}.db`);
-  backupRuntimeDatabase(workspaceRootPath, tempDatabase);
-  return tempDatabase;
+    const check = openSqliteDatabase(snapshot, { readonly: true });
+    try {
+      const result = check.prepare('PRAGMA integrity_check').get() as { integrity_check: string };
+      if (result.integrity_check !== 'ok') throw new Error(result.integrity_check);
+    } finally { check.close(); }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`Could not snapshot workspace database ${relativePath} (${reason})`, { cause: error });
+  }
 }
 
 export function createWorkspaceBackup(workspaceRootPath: string, outputPath: string): WorkspaceBackupManifest {
@@ -131,59 +177,43 @@ export function createWorkspaceBackup(workspaceRootPath: string, outputPath: str
     throw new Error(`Workspace directory not found: ${root}`);
   }
   assertSeparateDirectories(root, output);
+  const sources = walkFiles(root).map(source => ({ source, path: relative(root, source).replaceAll('\\', '/') }));
+  const paths = new Set(sources.map(file => file.path.toLowerCase()));
+  const runtimeRecovery = readRuntimeRecoveryDatabase(root);
+  if (runtimeRecovery && !paths.has(runtimeRecovery)) throw new Error(`Missing active Runtime recovery database: ${runtimeRecovery}`);
   ensureEmptyDirectory(output);
 
-  const tempDir = join(tmpdir(), `craft-workspace-backup-${process.pid}-${randomBytes(4).toString('hex')}`);
-  mkdirSync(tempDir, { recursive: true, mode: 0o700 });
+  const tempDir = mkdtempSync(join(tmpdir(), 'craft-workspace-backup-'));
   try {
-    const runtimeCopy = prepareRuntimeDatabaseCopy(root, tempDir);
-    const assistantCopies = new Map<string, string>();
-    for (const relativePath of ['context.db', 'assistant/memory/memory.db', 'assistant/context.db', 'assistant/delegations.db', 'memory/memory.db']) {
-      const source = join(root, relativePath);
-      if (!existsSync(source)) continue;
-      const snapshot = join(tempDir, `assistant-${assistantCopies.size}.db`);
-      const database = openSqliteDatabase(source);
-      try {
-        database.exec(`VACUUM INTO '${snapshot.replaceAll("'", "''")}'`);
-        const check = openSqliteDatabase(snapshot);
-        try { if ((check.prepare('PRAGMA integrity_check').get() as { integrity_check: string }).integrity_check !== 'ok') throw new Error(`Assistant database backup is corrupt: ${relativePath}`); }
-        finally { check.close(); }
-      } finally { database.close(); }
-      assistantCopies.set(relativePath, snapshot);
-    }
     const files: WorkspaceBackupFile[] = [];
     let totalBytes = 0;
 
-    for (const source of walkFiles(root)) {
-      const relativePath = relative(root, source).replaceAll('\\', '/');
-      if (/^runtime\/runtime\.db(?:-wal|-shm)?$/.test(relativePath)) continue;
-      if (relativePath === 'assistant/.writer.lock' || /^assistant\/\.writer-stale-/.test(relativePath)) continue;
-      if (/^assistant\/\.writer\.sqlite(?:-(?:journal|wal|shm))?$/.test(relativePath)
-        || /^tasks\/\.publications\/writer\.sqlite(?:-(?:journal|wal|shm))?$/.test(relativePath)) continue;
-      if (/^assistant\/migrations\/.*\/memory\.db-(wal|shm)$/.test(relativePath)) continue;
-      if ([...assistantCopies.keys()].some(path => relativePath === path || relativePath === path + '-wal' || relativePath === path + '-shm')) continue;
-      if (relativePath === MANIFEST_NAME) throw new Error('Workspace contains reserved manifest.json');
+    for (const { source, path: relativePath } of sources) {
+      const key = relativePath.toLowerCase();
+      const databasePath = key.replace(SQLITE_SIDECAR_SUFFIX, '');
+      if (isTransientWorkspaceFile(key, databasePath)) {
+        if (isWorkspaceDatabase(databasePath) && !paths.has(databasePath) && !key.endsWith('-shm')
+          && statSync(source, { throwIfNoEntry: false })?.size) {
+          throw new Error(`Workspace database is missing for SQLite journal: ${relativePath}`);
+        }
+        continue;
+      }
+      if (key === MANIFEST_NAME) throw new Error('Workspace contains reserved manifest.json');
       const target = join(output, relativePath);
-      copyFilePreservingMode(source, target);
+      // A recovery marker leaves the previous Runtime file as evidence. Keep its
+      // bytes when no journal contains additional data.
+      const retiredRuntime = runtimeRecovery && key !== runtimeRecovery
+        && (key === RUNTIME_DATABASE_PATH || isRuntimeRecoveryDatabase(key))
+        && !['-wal', '-journal'].some(suffix => statSync(source + suffix, { throwIfNoEntry: false })?.size);
+      if (isWorkspaceDatabase(key) && !retiredRuntime) {
+        const snapshot = join(tempDir, `${files.length}.db`);
+        snapshotDatabase(source, snapshot, relativePath);
+        copyFilePreservingMode(snapshot, target);
+        unlinkSync(snapshot);
+      } else copyFilePreservingMode(source, target);
       const size = statSync(target).size;
       files.push({ path: relativePath, size, sha256: sha256File(target) });
       totalBytes += size;
-    }
-
-    if (runtimeCopy) {
-      const relativePath = 'runtime/runtime.db';
-      const target = join(output, relativePath);
-      mkdirSync(dirname(target), { recursive: true });
-      copyFileSync(runtimeCopy, target);
-      const size = statSync(runtimeCopy).size;
-      files.push({ path: relativePath, size, sha256: sha256File(runtimeCopy) });
-      totalBytes += size;
-    }
-    for (const [relativePath, snapshot] of assistantCopies) {
-      const target = join(output, relativePath);
-      mkdirSync(dirname(target), { recursive: true }); copyFileSync(snapshot, target);
-      const size = statSync(target).size;
-      files.push({ path: relativePath, size, sha256: sha256File(target) }); totalBytes += size;
     }
 
     files.sort((a, b) => a.path.localeCompare(b.path));
@@ -216,7 +246,7 @@ export function verifyWorkspaceBackup(backupPath: string): WorkspaceBackupVerifi
     return { ok: false, manifest: null, issues: [`Unparseable ${MANIFEST_NAME}: ${String(error)}`] };
   }
 
-  if (!manifest || manifest.manifestVersion !== MANIFEST_VERSION || !Array.isArray(manifest.files)
+  if (!manifest || (manifest.manifestVersion !== 1 && manifest.manifestVersion !== MANIFEST_VERSION) || !Array.isArray(manifest.files)
       || !Number.isSafeInteger(manifest.fileCount) || manifest.fileCount !== manifest.files.length
       || !Number.isSafeInteger(manifest.totalBytes) || manifest.totalBytes < 0) {
     return { ok: false, manifest: null, issues: ['Invalid backup manifest schema'] };
@@ -230,7 +260,11 @@ export function verifyWorkspaceBackup(backupPath: string): WorkspaceBackupVerifi
       if (!file || typeof file.path !== 'string' || !Number.isSafeInteger(file.size) || file.size < 0
           || typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(file.sha256)) throw new Error('Invalid file entry');
       const key = file.path.toLowerCase();
-      if (seen.has(key) || key === MANIFEST_NAME || /^runtime\/runtime\.db-(wal|shm)$/.test(key)) {
+      // Older backups can depend on the WAL that was bundled with a store.
+      const transient = manifest.manifestVersion === 1
+        ? key === RUNTIME_DATABASE_PATH + '-wal' || key === RUNTIME_DATABASE_PATH + '-shm'
+        : isTransientWorkspaceFile(key);
+      if (seen.has(key) || key === MANIFEST_NAME || transient) {
         throw new Error(`Duplicate or reserved path: ${file.path}`);
       }
       seen.add(key);

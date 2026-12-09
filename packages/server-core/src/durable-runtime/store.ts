@@ -13,6 +13,7 @@ import { canonicalJson } from './canonical-json.js'
 import { openSqliteDatabase, type SqliteDatabase } from './sqlite-driver.js'
 
 import { performDatabaseTask } from './database-maintenance.js'
+import { RUNTIME_DATABASE_PATH } from './storage-location.js'
 
 const SCHEMA_VERSION = 4
 
@@ -184,7 +185,7 @@ export interface CommitProjectionInput<TSnapshot = unknown> {
 }
 
 export function durableRuntimeDatabasePath(workspaceRootPath: string): string {
-  return join(workspaceRootPath, 'runtime', 'runtime.db')
+  return join(workspaceRootPath, RUNTIME_DATABASE_PATH)
 }
 
 export class DurableRuntimeStore {
