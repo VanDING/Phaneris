@@ -45,12 +45,3 @@ export function getNewSessionGreeting(sessionId: string): GreetingKey {
   sessionGreetings.set(sessionId, key)
   return key
 }
-
-export function getGreetingNameParts(displayName: string, language: string) {
-  let name = displayName.trim()
-  if (!name) return { before: '', after: '' }
-
-  if (language === 'ja' && !/(さん|さま|様|ちゃん|くん|君|先生|氏|先輩)$/u.test(name)) name += 'さん'
-  const comma = language === 'zh-Hans' ? '，' : language === 'ja' ? '、' : ', '
-  return { before: name + comma, after: comma + name }
-}

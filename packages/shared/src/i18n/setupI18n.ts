@@ -16,6 +16,16 @@ let startupReady: Promise<void> = Promise.resolve();
 
 export function whenI18nReady(): Promise<void> { return startupReady; }
 
+function formatGreetingName(value: unknown, language: string | undefined, before: boolean): string {
+  if (typeof value !== "string") return "";
+  let name = value.trim();
+  if (!name) return "";
+
+  if (language === "ja" && !/(さん|さま|様|ちゃん|くん|君|先生|氏|先輩)$/u.test(name)) name += "さん";
+  const comma = language === "zh-Hans" ? "，" : language === "ja" ? "、" : ", ";
+  return before ? name + comma : comma + name;
+}
+
 /**
  * Keep `<html lang>` in step with the active locale.
  *
@@ -64,6 +74,10 @@ export function setupI18n(
       lookupLocalStorage: "i18nextLng",
     },
   } as InitOptions);
+
+  // Both positions interpolate the same optional name. The translation places it.
+  instance.services.formatter?.add("greetingBefore", (name, language) => formatGreetingName(name, language, true));
+  instance.services.formatter?.add("greetingAfter", (name, language) => formatGreetingName(name, language, false));
 
   initialized = true;
 

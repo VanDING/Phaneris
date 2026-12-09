@@ -24,10 +24,9 @@ const enKeys = Object.keys(en);
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Extract {{variable}} names from a translation string. */
+/** Extract variable names independently of the locale's formatter. */
 function extractVars(value: string): string[] {
-  const matches = value.match(/\{\{(\w+)\}\}/g) ?? [];
-  return matches.map((m) => m.replace(/[{}]/g, "")).sort();
+  return Array.from(value.matchAll(/\{\{\s*(\w+)\s*(?:,[^{}]+)?\}\}/g), ([, name]) => name!).sort();
 }
 
 /** Check if a key is a plural variant (_one, _other, _zero, _few, _many). */

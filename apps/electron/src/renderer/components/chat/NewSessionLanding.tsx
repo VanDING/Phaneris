@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { personalProfileAtom } from '@/atoms/personal-profile'
 import { PhanerisSymbol } from '@/components/icons/PhanerisSymbol'
 import type { RichTextInputHandle } from '@/components/ui/rich-text-input'
-import { getGreetingNameParts, getNewSessionGreeting } from './new-session-greeting'
+import { getNewSessionGreeting } from './new-session-greeting'
 
 interface NewSessionLandingProps {
   sessionId: string
@@ -13,14 +13,14 @@ interface NewSessionLandingProps {
 }
 
 export const NewSessionLanding = React.memo(function NewSessionLanding({ sessionId, composerRef }: NewSessionLandingProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { name } = useAtomValue(personalProfileAtom)
   const focusHintId = React.useId()
   const [greetingKey, setGreetingKey] = React.useState<ReturnType<typeof getNewSessionGreeting>>()
   React.useLayoutEffect(() => {
     setGreetingKey(getNewSessionGreeting(sessionId))
   }, [sessionId])
-  const line = greetingKey && t(`newSession.greeting.${greetingKey}`, getGreetingNameParts(name, i18n.resolvedLanguage ?? i18n.language))
+  const line = greetingKey && t(`newSession.greeting.${greetingKey}`, { name })
   const greetingClassName = 'craft-hero-greeting rounded-shape-sm text-center text-display font-normal'
 
   return (

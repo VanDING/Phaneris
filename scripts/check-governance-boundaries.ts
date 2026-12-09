@@ -26,6 +26,8 @@ const piValuePorts = new Set(['agent/context-policy', 'agent/compaction-threshol
   'durable-runtime/file-change-evidence', 'durable-runtime/source-resource-read',
   // Pure name/effect classifiers used for ordering only; transitive purity is checked below.
   'agent/mcp-tool-names', 'agent/browser-tool-effects',
+  // Dependency-free in-process queue with caller-owned resource conflict rules.
+  'utils/resource-scheduler',
   // Dependency-free role authority, shared by Host enforcement and subprocess tool selection.
   'agent/resident-role',
   // Narrow native-file boundary shared with the Host: path expansion/canonical scope,
@@ -121,7 +123,7 @@ const writes = new Set(mutations.filter(row => /write|append/i.test(row.operatio
 const pure = ['schemas', 'persisted-types', 'connection-normalize', 'source-validation'].map(domain => `packages/shared/src/config/${domain}.ts`)
 const roots = [...pure, 'packages/shared/src/protocol/index.ts', 'packages/shared/src/agent/permissions-validation.ts',
   'packages/shared/src/agent/mcp-tool-names.ts', 'packages/shared/src/agent/browser-tool-effects.ts',
-  'packages/shared/src/agent/resident-role.ts']
+  'packages/shared/src/agent/resident-role.ts', 'packages/shared/src/utils/resource-scheduler.ts']
 const closures: Record<string, string[]> = {}
 for (const root of roots) {
   if (!existsSync(join(repository, root))) { failures.push(`Missing required pure entry ${root}`); continue }

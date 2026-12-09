@@ -174,12 +174,18 @@ await verificationWorkflow('harness-tool-effects', async evidence => {
     for (const name of ['agent-assembly', 'agent-product-context', 'agent-product-callbacks', 'source-resources', 'product-repository']) file(`packages/server-core/src/sessions/${name}.ts`, 'export const fixture = true')
     file('packages/shared/package.json', JSON.stringify({ name: '@phaneris/shared', exports: {
       './agent/mcp-tool-names': './src/agent/mcp-tool-names.ts', './agent/browser-tool-effects': './src/agent/browser-tool-effects.ts',
+      './utils/resource-scheduler': './src/utils/resource-scheduler.ts',
     } }))
     file('packages/pi-agent-server/package.json', JSON.stringify({ name: '@phaneris/pi-agent-server', dependencies: { '@phaneris/shared': 'workspace:*' } }))
     file('packages/shared/src/agent/mcp-tool-names.ts', 'export const fixture = true')
     file('packages/shared/src/agent/browser-tool-effects.ts', 'export { fixture } from "./browser-command-parser"')
     file('packages/shared/src/agent/browser-command-parser.ts', 'export const fixture = true')
-    file('packages/pi-agent-server/src/scheduling.ts', 'import "@phaneris/shared/agent/mcp-tool-names"; import "@phaneris/shared/agent/browser-tool-effects"')
+    file('packages/shared/src/utils/resource-scheduler.ts', 'export class ResourceScheduler {}')
+    file('packages/pi-agent-server/src/scheduling.ts', [
+      'import "@phaneris/shared/agent/mcp-tool-names"',
+      'import "@phaneris/shared/agent/browser-tool-effects"',
+      'import "@phaneris/shared/utils/resource-scheduler"',
+    ].join('\n'))
     const check = (name: string) => {
       const output = join(evidence.directory, name)
       const child = spawnSync(process.execPath, [join(import.meta.dir, '../check-governance-boundaries.ts'), `--repository=${graph}`, `--output=${output}`], { encoding: 'utf8', timeout: 30000 })
@@ -189,9 +195,10 @@ await verificationWorkflow('harness-tool-effects', async evidence => {
     assert.equal(clean.code, 0, clean.stderr)
     file('packages/shared/src/agent/browser-command-parser.ts', 'import "node:fs"; export const fixture = true')
     file('packages/shared/src/agent/mcp-tool-names.ts', 'import "node:fs"; export const fixture = true')
+    file('packages/shared/src/utils/resource-scheduler.ts', 'import "node:fs"; export class ResourceScheduler {}')
     const mutated = check('pure-ports-mutation.json')
     assert.equal(mutated.code, 1)
-    for (const name of ['browser-tool-effects', 'mcp-tool-names']) assert(mutated.report.failures.some((failure: string) => failure.includes(name) && failure.includes('pure closure reaches node:fs')))
+    for (const name of ['browser-tool-effects', 'mcp-tool-names', 'resource-scheduler']) assert(mutated.report.failures.some((failure: string) => failure.includes(name) && failure.includes('pure closure reaches node:fs')))
   })
   evidence.json('scenarios.json', { fixture, scope: 'Real registry and Guarded classification; isolated scheduling contracts', results })
   console.log(JSON.stringify({ output: evidence.directory, results }))
