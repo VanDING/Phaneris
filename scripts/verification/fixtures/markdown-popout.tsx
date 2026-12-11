@@ -8,11 +8,13 @@ import en from '../../../packages/shared/src/i18n/locales/en.json'
 import zh from '../../../packages/shared/src/i18n/locales/zh-Hans.json'
 import { ShikiThemeProvider, TooltipProvider } from '@phaneris/ui'
 import { DEFAULT_THEME_FILE } from '../../../packages/shared/src/config/theme'
+import { resolveFileFormat } from '@phaneris/shared/artifacts/browser'
 import { ThemeProvider, useTheme } from '../../../apps/electron/src/renderer/context/ThemeContext'
 import { FileReader } from '../../../apps/electron/src/renderer/components/content-panels/FileReader'
-import { openReaderAtom, type ReadingSnapshot } from '../../../apps/electron/src/renderer/atoms/file-reader'
+import { openReaderAtom, type ReaderTarget, type ReadingSnapshot } from '../../../apps/electron/src/renderer/atoms/file-reader'
 import { renderedWorkbenchItemAtom, setCompanionPrimaryWidthAtom, setExpandedWorkbenchItemAtom, workbenchFullWidthAtom, workbenchStateAtom } from '@/atoms/workbench'
 import { WorkbenchLayout } from '@/components/app-shell/WorkbenchLayout'
+import { createClientPlatform, initializeClient } from '@/platform/client'
 import { Button } from '../../../apps/electron/src/renderer/components/ui/button'
 import '../../../apps/electron/src/renderer/index.css'
 
@@ -31,7 +33,8 @@ const content = {
 type Kind = keyof typeof content
 declare global {
   interface Window {
-    popoutFixture: { ready: boolean; callbacks: { type: string; value: string }[]; setMode: (mode: 'light' | 'dark') => void; replace: (kind: Kind) => void }
+    readerFiles?: Record<string, string | number[]>
+    popoutFixture: { ready: boolean; callbacks: { type: string; value: string }[]; setMode: (mode: 'light' | 'dark') => void; replace: (kind: Kind) => void; openTarget(target: ReaderTarget): void }
   }
 }
 const callbacks: { type: string; value: string }[] = []
@@ -40,8 +43,17 @@ Object.assign(window, { electronAPI: new Proxy({}, { get: (_target, key: string)
   if (key === 'setThemePreferences') return args[0]
   if (key === 'loadPresetTheme') return { id: 'default', path: 'builtin:default', theme: DEFAULT_THEME_FILE }
   if (key === 'getSystemTheme') return false
+  if (key === 'getTransportConnectionState') return { status: 'connected', mode: 'local' }
+  const path = String(args[0])
+  const data = window.readerFiles?.[path]
+  if (data !== undefined) {
+    if (key === 'resolveFileTarget') return { type: 'file', path, size: data.length, mimeType: resolveFileFormat(path).mimeType }
+    if (key === 'readFile') return typeof data === 'string' ? data : new TextDecoder().decode(new Uint8Array(data))
+    if (key === 'readFileBinary') return typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data)
+  }
   return null
 } }) })
+await initializeClient(createClientPlatform('electron', window.electronAPI), window.electronAPI)
 const i18n = createInstance()
 await i18n.init({ lng: 'zh-Hans', keySeparator: false, resources: { en: { translation: en }, 'zh-Hans': { translation: zh } } })
 
@@ -67,8 +79,9 @@ function Fixture() {
     open('fixture', { ...input, type: 'snapshot' })
   }, [open])
   React.useEffect(() => {
-    window.popoutFixture = { ready: theme.themeLoadStatus === 'ready', callbacks, setMode: theme.setMode, replace: show }
-  }, [theme, show])
+    window.popoutFixture = { ready: theme.themeLoadStatus === 'ready', callbacks, setMode: theme.setMode, replace: show,
+      openTarget: target => open('fixture', target) }
+  }, [theme, show, open])
   return <TooltipProvider><ShikiThemeProvider shikiTheme={theme.shikiTheme}>
     <div className="h-screen"><WorkbenchLayout entry={entry ?? undefined} primaryWidth={primaryWidth} onResize={resize} fullWidth={expanded || compact}
       primary={<div data-testid="conversation" inert={!!entry && (expanded || compact)} className="w-full overflow-auto p-8">

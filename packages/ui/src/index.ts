@@ -298,6 +298,8 @@ export {
   FullscreenOverlayBaseHeader,
   PreviewOverlay,
   ContentFrame,
+  ReadingFrame,
+  type ReadingLayout,
   CopyButton,
   type FullscreenOverlayBaseProps,
   type FullscreenOverlayBaseHeaderProps,

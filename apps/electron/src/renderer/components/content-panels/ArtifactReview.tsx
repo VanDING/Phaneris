@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { ArrowLeftRight, ChevronDown, ExternalLink } from '@phaneris/ui/icons'
-import { useInitialFocus } from '@phaneris/ui'
+import { ReadingFrame, useInitialFocus } from '@phaneris/ui'
 import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'
 import { artifactRevision, resolveFileFormat } from '@phaneris/shared/artifacts/browser'
@@ -308,12 +308,14 @@ export function ArtifactReview({ workspaceId: activeWorkspaceId, artifactId, rev
           <textarea value={draftText} onChange={event => updateDraftText(event.target.value)} aria-label={t('artifact.edit')}
             readOnly={busy} spellCheck={false} className="craft-field-input craft-focus h-full w-full resize-none bg-background p-4 font-mono text-body" />
         ) : showTarget && diff ? (
-          <div className="h-full overflow-auto" data-testid="artifact-comparison">
-            <p className="border-b border-border/60 px-3 py-2 text-meta text-text-secondary">
+          <ReadingFrame layout="viewer">
+            <p className="shrink-0 border-b border-border/60 px-3 py-2 text-meta text-text-secondary">
               {t('artifact.diskFile')} → {t('artifact.status.draft')}
             </p>
-            <ShikiDiffViewer original={diff.original} modified={diff.modified} filePath={artifact.sourcePath} diffStyle="unified" />
-          </div>
+            <div className="min-h-0 flex-1" data-testid="artifact-comparison">
+              <ShikiDiffViewer original={diff.original} modified={diff.modified} filePath={artifact.sourcePath} diffStyle="unified" />
+            </div>
+          </ReadingFrame>
         ) : showTarget && target && previewPath ? (
           <div className="grid h-full min-h-0 grid-cols-1 divide-x divide-border/60 @min-[640px]/review:grid-cols-2" data-testid="artifact-comparison">
             <section className="hidden min-h-0 min-w-0 flex-col @min-[640px]/review:flex">

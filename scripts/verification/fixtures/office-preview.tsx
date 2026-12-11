@@ -4,7 +4,7 @@ import { createInstance } from 'i18next'
 import { I18nextProvider } from 'react-i18next'
 import en from '../../../packages/shared/src/i18n/locales/en.json'
 import '../../../apps/electron/src/renderer/index.css'
-import OfficeFilePreview from '../../../apps/electron/src/renderer/components/content-panels/OfficeFilePreview'
+import { FilePreviewContent } from '../../../apps/electron/src/renderer/components/content-panels/FilePreviewContent'
 
 declare global {
   interface Window { officeFixtureFiles: Record<string, number[]> }
@@ -23,7 +23,7 @@ function Fixture() {
   return <>
     {Object.keys(window.officeFixtureFiles).map(name => <button key={name} onClick={() => setFile(name)}>{name}</button>)}
     <main style={{ width: 960, height: 670, display: 'grid' }}>
-      {file && <OfficeFilePreview filePath={file} />}
+      {file && <FilePreviewContent filePath={file} />}
     </main>
   </>
 }

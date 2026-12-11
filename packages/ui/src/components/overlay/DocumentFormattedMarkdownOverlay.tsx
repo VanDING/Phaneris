@@ -17,6 +17,7 @@ import type { AnnotationV1 } from '@phaneris/core'
 import type { AnnotationMutationHandlers } from '../annotations/use-annotation-mutations'
 import type { ExternalOpenAnnotationRequest } from '../annotations/use-annotation-interaction-controller'
 import { FullscreenOverlayBase } from './FullscreenOverlayBase'
+import { ReadingFrame } from './ReadingFrame'
 import type { OverlayTypeBadge } from './FullscreenOverlayBaseHeader'
 import { AnnotatableMarkdownDocument } from './AnnotatableMarkdownDocument'
 
@@ -88,52 +89,34 @@ export function DocumentFormattedMarkdownOverlay({
       copyContent={content}
       error={error ? { label: 'Write Failed', message: error } : undefined}
     >
-      {/* Content wrapper — min-h-full for vertical centering within FullscreenOverlayBase's scroll container.
-          Scrolling and gradient fade mask are handled by FullscreenOverlayBase. */}
-      <div className="min-h-full flex flex-col justify-center px-6 py-16">
-        {/* Content card - my-auto centers vertically when content is small, flows naturally when large */}
-        <div className="bg-background rounded-shape-xl shadow-strong w-full max-w-[960px] h-fit mx-auto my-auto">
-          {/* Plan header (variant="plan" only) */}
-          {variant === 'plan' && (
-            <div className="px-4 py-2 border-b border-border/50 flex items-center gap-2 bg-success/5 rounded-t-shape-xl">
-              <ListTodo className="w-3 h-3 text-success" />
-              <span className="text-body font-medium text-success">Plan</span>
-            </div>
-          )}
-
-          {/* Content area */}
-          <div className="px-10 pt-8 pb-8">
-            <div className="text-body">
-              {messageId && onAddAnnotation ? (
-                <AnnotatableMarkdownDocument
-                  content={content}
-                  sessionId={sessionId}
-                  messageId={messageId}
-                  annotations={annotations}
-                  onAddAnnotation={onAddAnnotation}
-                  onRemoveAnnotation={onRemoveAnnotation}
-                  onUpdateAnnotation={onUpdateAnnotation}
-                  onOpenUrl={onOpenUrl}
-                  onOpenFile={onOpenFile}
-                  sendMessageKey={sendMessageKey}
-                  islandZIndex={420}
-                  openAnnotationRequest={openAnnotationRequest}
-                  isStreaming={isStreaming}
-                />
-              ) : (
-                <Markdown
-                  mode="minimal"
-                  onUrlClick={onOpenUrl}
-                  onFileClick={onOpenFile}
-                  hideFirstMermaidExpand={false}
-                >
-                  {content}
-                </Markdown>
-              )}
-            </div>
-          </div>
+      <ReadingFrame inOverlay header={variant === 'plan' && (
+        <div className="px-4 py-2 border-b border-border/50 flex items-center gap-2 bg-success/5 rounded-t-shape-xl">
+          <ListTodo className="w-3 h-3 text-success" />
+          <span className="text-body font-medium text-success">Plan</span>
         </div>
-      </div>
+      )}>
+        {messageId && onAddAnnotation ? (
+          <AnnotatableMarkdownDocument
+            content={content}
+            sessionId={sessionId}
+            messageId={messageId}
+            annotations={annotations}
+            onAddAnnotation={onAddAnnotation}
+            onRemoveAnnotation={onRemoveAnnotation}
+            onUpdateAnnotation={onUpdateAnnotation}
+            onOpenUrl={onOpenUrl}
+            onOpenFile={onOpenFile}
+            sendMessageKey={sendMessageKey}
+            islandZIndex={420}
+            openAnnotationRequest={openAnnotationRequest}
+            isStreaming={isStreaming}
+          />
+        ) : (
+          <Markdown mode="minimal" onUrlClick={onOpenUrl} onFileClick={onOpenFile} hideFirstMermaidExpand={false}>
+            {content}
+          </Markdown>
+        )}
+      </ReadingFrame>
     </FullscreenOverlayBase>
   )
 }

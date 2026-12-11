@@ -5,10 +5,11 @@ import { ArrowLeft } from 'lucide-react'
 import { PortalStackProvider, usePortalLayer } from '../../context/PortalStackContext'
 import { Button } from '../ui/Button'
 
-export function FileReadingSurface({ nested, onBack, top, children }: {
+export function FileReadingSurface({ nested, onBack, top, title, children }: {
   nested?: boolean
   onBack(): void
   top?: string
+  title?: string
   children: ReactNode
 }) {
   const { t } = useTranslation()
@@ -28,7 +29,7 @@ export function FileReadingSurface({ nested, onBack, top, children }: {
             <Button ref={back} size="sm" variant="ghost" onClick={onBack}>
               <ArrowLeft className="size-4" />{t(nested ? 'fileReader.backToFile' : 'fileReader.back')}
             </Button>
-            <Dialog.Title className="text-label text-muted-foreground">{t('fileReader.title')}</Dialog.Title>
+            <Dialog.Title className="min-w-0 truncate text-body font-semibold" title={title}>{title ?? t('fileReader.title')}</Dialog.Title>
           </header>
           {children}
         </Dialog.Popup>

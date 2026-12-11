@@ -3,7 +3,7 @@ import { navigate, routes } from '@/lib/navigate'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
-import { Markdown, Spinner } from '@phaneris/ui'
+import { Markdown, ReadingFrame, Spinner } from '@phaneris/ui'
 import { ShikiCodeViewer } from '@/components/shiki/ShikiCodeViewer'
 import type { ResolvedFileTarget } from '@phaneris/shared/protocol'
 import { closeReaderAtom, closeReaderPageAtom, fileReaderAtom, openReaderAtom, type ReaderStack, type ReaderTarget } from '@/atoms/file-reader'
@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { useDiffViewerSettings } from '@/lib/use-diff-viewer-settings'
 import { ArtifactReview } from './ArtifactReview'
 import { FilePreviewContent, FilePreviewModes, type FilePreviewMode } from './FilePreviewContent'
+import { FileReadingScope } from './FileReadingScope'
 import { ReaderHeader, ReaderNavigation } from './ReaderHeader'
 import { DiffStyleSwitch, FileChangeDiff } from './FileChangeDiff'
 
@@ -49,14 +50,14 @@ function FilePage({ target, workspaceId, onOpenFile, onOpenUrl, onOpenRevision, 
       {file?.type === 'file' && <FilePreviewModes path={file.path} mimeType={file.mimeType} mode={mode} onChange={setMode} />}
       {file && <ReaderFileActions file={{ ...file, name }} sourcePath={file.path} revealPath={file.path} directory={file.type === 'directory'} />}
     </ReaderHeader>
-    {!result ? <div className="m-auto" aria-label={t('artifact.loading')}><Spinner /></div>
-      : result.error ? <div role="alert" className="space-y-3 p-4"><p>{result.error}</p>
-        <Button variant="outline" size="sm" onClick={() => setRetry(value => value + 1)}>{t('common.retry')}</Button></div>
-      : file?.type === 'directory' ? <p className="p-4 text-muted-foreground">{file.path}</p>
-      : file && <div className="min-h-0 flex-1">
-        <FilePreviewContent filePath={file.path} mode={mode} mimeType={file.mimeType} fileSize={file.size} sessionId={sessionId} location={file.location}
-          onFileClick={next => onOpenFile(next, sessionId, file.path)} onOpenUrl={onOpenUrl} />
-      </div>}
+    <div className="min-h-0 flex-1">
+      {!result ? <div className="grid h-full place-items-center bg-foreground-3" aria-label={t('artifact.loading')}><Spinner /></div>
+        : result.error ? <ReadingFrame><div role="alert" className="space-y-3"><p>{result.error}</p>
+          <Button variant="outline" size="sm" onClick={() => setRetry(value => value + 1)}>{t('common.retry')}</Button></div></ReadingFrame>
+        : file?.type === 'directory' ? <ReadingFrame><p>{file.path}</p></ReadingFrame>
+        : file && <FilePreviewContent filePath={file.path} mode={mode} mimeType={file.mimeType} fileSize={file.size} sessionId={sessionId} location={file.location}
+            onFileClick={next => onOpenFile(next, sessionId, file.path)} onOpenUrl={onOpenUrl} />}
+    </div>
   </section>
 }
 
@@ -64,17 +65,19 @@ function SnapshotPage({ target, onOpenFile, onOpenUrl }: {
   target: Extract<ReaderTarget, { type: 'snapshot' }>; onOpenFile: OpenFile; onOpenUrl: OpenUrl
 }) {
   const [mode, setMode] = useState<FilePreviewMode>(target.renderMode === 'source' ? 'source' : 'preview')
-  return <article className="flex h-full min-h-0 flex-col">
+  return <section className="flex h-full min-h-0 flex-col">
     <ReaderHeader title={target.title}><FilePreviewModes path="response.md" mode={mode} onChange={setMode} /></ReaderHeader>
-    <div className="min-h-0 flex-1 overflow-auto px-4 py-5">
-      <div className="mx-auto max-w-4xl">
+    <div className="min-h-0 flex-1">
+      <ReadingFrame layout={mode === 'source' ? 'viewer' : 'document'}>
         {mode === 'source' ? <ShikiCodeViewer code={target.content} filePath="response.md" language="markdown" startLine={1} />
-          : <Markdown mode="minimal" onUrlClick={onOpenUrl} onFileClick={path => onOpenFile(path, target.sessionId)}>
-            {target.content}
-          </Markdown>}
-      </div>
+          : <FileReadingScope sessionId={target.sessionId}>
+            <Markdown onUrlClick={onOpenUrl} onFileClick={path => onOpenFile(path, target.sessionId)} hideFirstMermaidExpand={false}>
+              {target.content}
+            </Markdown>
+          </FileReadingScope>}
+      </ReadingFrame>
     </div>
-  </article>
+  </section>
 }
 
 function DiffPage({ target, onOpenFile }: { target: Extract<ReaderTarget, { type: 'diff' }>; onOpenFile: OpenFile }) {
@@ -89,15 +92,17 @@ function DiffPage({ target, onOpenFile }: { target: Extract<ReaderTarget, { type
     <ReaderHeader title={t('chat.viewFileChanges')}>
       <DiffStyleSwitch value={layout} onChange={diffStyle => setSettings({ ...settings, diffStyle })} />
     </ReaderHeader>
-    <div className="min-h-0 flex-1 space-y-4 overflow-auto p-4">
-      {target.changes.map(change => <article id={'reader-change-' + change.id} key={change.id} className="rounded-shape-md border border-border">
-        <div className="flex items-center justify-between gap-3 border-b px-3 py-2">
-          <h3 className="min-w-0 truncate text-body">{change.filePath}</h3>
-          <Button variant="ghost" size="sm" onClick={() => onOpenFile(change.filePath, target.sessionId)}>{t('fileReader.openCurrent')}</Button>
-        </div>
-        <FileChangeDiff change={change} settings={settings} />
-      </article>)}
-    </div>
+    <ReadingFrame layout="viewer">
+      <div className="min-h-0 flex-1 divide-y divide-border overflow-auto">
+        {target.changes.map(change => <section id={'reader-change-' + change.id} key={change.id}>
+          <div className="flex items-center justify-between gap-3 border-b px-3 py-2">
+            <h3 className="min-w-0 truncate text-body">{change.filePath}</h3>
+            <Button variant="ghost" size="sm" onClick={() => onOpenFile(change.filePath, target.sessionId)}>{t('fileReader.openCurrent')}</Button>
+          </div>
+          <FileChangeDiff change={change} settings={settings} />
+        </section>)}
+      </div>
+    </ReadingFrame>
   </section>
 }
 

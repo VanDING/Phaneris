@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { FileQuestion } from 'lucide-react'
 import { RotateCcw } from '@phaneris/ui/icons'
-import { Markdown, Spinner } from '@phaneris/ui'
-import { resolveFileFormat } from '@phaneris/shared/artifacts/browser'
+import { Markdown, ReadingFrame, Spinner, type ReadingLayout } from '@phaneris/ui'
+import { getRegisteredExtension, resolveFileFormat } from '@phaneris/shared/artifacts/browser'
 import { useTranslation } from 'react-i18next'
 import { ShikiCodeViewer } from '@/components/shiki/ShikiCodeViewer'
 import { getLanguageFromPath } from '@/lib/file-utils'
+import { useTheme } from '@/hooks/useTheme'
 import { FileReadingScope } from './FileReadingScope'
 import { SegmentedTabs } from '@/components/ui/segmented-tabs'
 
@@ -33,15 +34,19 @@ interface FilePreviewContentProps {
 
 export type FilePreviewMode = 'preview' | 'source'
 
-function hasPreviewModes(format: ReturnType<typeof resolveFileFormat>) {
-  return ['markdown', 'html', 'json'].includes(format.preview) || ['mermaid', 'svg', 'csv', 'tsv'].includes(format.id)
+function getPreviewFormat(path: string, mimeType?: string) {
+  const format = resolveFileFormat(path, mimeType)
+  const plainText = format.id === 'plain-text' && getRegisteredExtension(path) === 'txt'
+  const prose = plainText || format.preview === 'markdown' || format.id === 'mermaid'
+  const switchable = prose || ['html', 'json'].includes(format.preview) || ['svg', 'csv', 'tsv'].includes(format.id)
+  return { format, plainText, prose, switchable }
 }
 
 export function FilePreviewModes({ path, mimeType, mode, onChange }: {
   path: string; mimeType?: string; mode: FilePreviewMode; onChange(mode: FilePreviewMode): void
 }) {
   const { t } = useTranslation()
-  if (!hasPreviewModes(resolveFileFormat(path, mimeType))) return null
+  if (!getPreviewFormat(path, mimeType).switchable) return null
   return <SegmentedTabs<FilePreviewMode> appearance="segment" ariaLabel={t('filePreview.viewMode')}
     className="shrink-0 rounded-shape-md bg-muted p-0.5" value={mode} onChange={onChange}
     items={[{ id: 'preview', label: t('filePreview.preview') }, { id: 'source', label: t('filePreview.source') }]} />
@@ -58,12 +63,12 @@ export function FilePreviewContent(props: FilePreviewContentProps) {
 function FilePreview(props: FilePreviewContentProps) {
   const { filePath, mimeType, fileSize } = props
   const { t } = useTranslation()
-  const format = resolveFileFormat(filePath, mimeType)
+  const { format, plainText, prose, switchable } = getPreviewFormat(filePath, mimeType)
   const office = format.preview === 'office-markdown' || ['csv', 'tsv'].includes(format.id)
   const markup = format.preview === 'html' || format.id === 'svg'
   const media = format.artifactKind === 'audio' || format.artifactKind === 'video'
   const textFile = format.safeText && !office
-  const mode = hasPreviewModes(format) ? props.mode ?? 'preview' : 'preview'
+  const mode = switchable ? props.mode ?? 'preview' : 'preview'
   const [attempt, setAttempt] = useState(0)
   const [text, setText] = useState<string>()
   const [url, setUrl] = useState<string>()
@@ -129,64 +134,74 @@ function FilePreview(props: FilePreviewContentProps) {
   }, [props.location?.line, text, mode])
   const source = text === undefined ? <Loading /> : <div ref={codeScroll} className="h-full overflow-auto">
     {text.length > TEXT_LIMIT && <p className="p-2 text-meta text-muted-foreground">{t('filePreview.truncated')}</p>}
-    <ShikiCodeViewer code={text.slice(0, TEXT_LIMIT)} filePath={filePath} language={getLanguageFromPath(filePath)} startLine={1} />
+    <ShikiCodeViewer className="h-auto min-h-full" code={text.slice(0, TEXT_LIMIT)} filePath={filePath} language={getLanguageFromPath(filePath)} startLine={1} />
   </div>
   let content
+  let layout: ReadingLayout = 'viewer'
   if (tooLarge || error) {
-    content = <div className="p-4 text-body" role="alert">
-      <p className="text-destructive">{tooLarge ? t('filePreview.tooLarge') : error}</p>
+    layout = 'document'
+    content = <div role="alert">
+      <p className="text-destructive-text">{tooLarge ? t('filePreview.tooLarge') : error}</p>
       {!tooLarge && <button type="button" className="mt-3 inline-flex items-center gap-1" onClick={() => setAttempt(value => value + 1)}><RotateCcw className="size-3" />{t('filePreview.retry')}</button>}
     </div>
   } else if (mode === 'source') content = source
   else if (office) content = <Suspense fallback={<Loading />}><OfficeFilePreview filePath={filePath} mimeType={mimeType} /></Suspense>
   else if (textFile) {
-    if (text === undefined) content = <Loading />
+    if (text === undefined) {
+      layout = prose ? 'document' : 'viewer'
+      content = <Loading />
+    }
     else if (text.length > TEXT_LIMIT) content = source
-    else if (markup) content = <MarkupPreview text={text} sourcePath={props.sourcePath ?? filePath} />
+    else if (markup) content = <MarkupPreview text={text} sourcePath={props.sourcePath ?? filePath} svg={format.id === 'svg'} />
     else if (format.preview === 'json') content = <JsonPreview text={text} />
-    else if (format.preview === 'markdown' || format.id === 'mermaid') content = <div className="h-full overflow-auto @panel-medium/preview:bg-muted/40 @panel-medium/preview:p-6">
-      <article className="mx-auto max-w-4xl bg-background px-4 py-5 @panel-medium/preview:rounded-shape-md @panel-medium/preview:border @panel-medium/preview:border-border @panel-medium/preview:px-9 @panel-medium/preview:py-8">
-      <FileReadingScope sessionId={props.sessionId} sourcePath={props.sourcePath ?? filePath}><Markdown onUrlClick={props.onOpenUrl} onFileClick={props.onFileClick} collapsible={false}>
-        {format.id === 'mermaid' ? `\`\`\`mermaid\n${text}\n\`\`\`` : text}
-      </Markdown></FileReadingScope>
-      </article>
-    </div>
-    else content = source
+    else if (prose) {
+      layout = 'document'
+      content = plainText ? <div className="whitespace-pre-wrap text-reading">{text}</div> : (
+        <FileReadingScope sessionId={props.sessionId} sourcePath={props.sourcePath ?? filePath}>
+          <Markdown onUrlClick={props.onOpenUrl} onFileClick={props.onFileClick} hideFirstMermaidExpand={false}>
+            {format.id === 'mermaid' ? `\`\`\`mermaid\n${text}\n\`\`\`` : text}
+          </Markdown>
+        </FileReadingScope>
+      )
+    } else content = source
   } else if (format.preview === 'pdf') content = bytes ? <Suspense fallback={<Loading />}><PdfPreview bytes={bytes} initialPage={props.location?.page} onError={setError} /></Suspense> : <Loading />
-  else if (format.preview === 'image') content = url ? <div className="flex h-full items-center justify-center overflow-auto p-4"><img src={url} alt={filePath} className="max-h-full max-w-full object-contain" onError={() => setError(t('filePreview.decodeFailed'))} /></div> : <Loading />
-  else if (media) content = url ? <div className="flex h-full items-center justify-center p-4">
-    {/* jsx-a11y/media-has-caption: these are the user's own audio/video files.
-        A caption track would have to exist inside the file; the preview cannot
-        invent one, and an empty <track> would lie to assistive technology. The
-        finding is registered in scripts/visual-debt-ledger.json. */}
-    {format.artifactKind === 'audio'
+  else if (media || format.preview === 'image') {
+    layout = 'media'
+    if (!url) content = <Loading />
+    else if (format.preview === 'image') content = <img src={url} alt={filePath} onError={() => setError(t('filePreview.decodeFailed'))} />
+    // These local media files own their embedded tracks. The two native controls
+    // are registered in scripts/visual-debt-ledger.json.
+    else content = format.artifactKind === 'audio'
       ? <audio controls preload="metadata" src={url} className="w-full" onError={() => setError(t('filePreview.decodeFailed'))} />
-      : <video controls preload="metadata" src={url} className="max-h-full max-w-full" onError={() => setError(t('filePreview.decodeFailed'))} />}
-  </div> : <Loading />
-  else content = <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
-    <FileQuestion className="size-9 text-muted-foreground" />
-    <p className="break-all text-body">{filePath.replaceAll('\\', '/').split('/').pop()}</p>
-    <p className="text-meta text-muted-foreground">{mimeType ?? format.mimeType}{fileSize !== undefined ? ` · ${fileSize.toLocaleString()} B` : ''}</p>
-    <p className="text-body text-muted-foreground">{t('artifact.previewUnavailable')}</p>
-  </div>
+      : <video controls preload="metadata" src={url} className="max-h-full max-w-full" onError={() => setError(t('filePreview.decodeFailed'))} />
+  } else {
+    layout = 'document'
+    content = <div className="flex flex-col items-center gap-2 text-center">
+      <FileQuestion className="size-9 text-muted-foreground" />
+      <p className="break-all">{filePath.replaceAll('\\', '/').split('/').pop()}</p>
+      <p className="text-meta text-muted-foreground">{mimeType ?? format.mimeType}{fileSize !== undefined ? ` · ${fileSize.toLocaleString()} B` : ''}</p>
+      <p className="text-muted-foreground">{t('artifact.previewUnavailable')}</p>
+    </div>
+  }
 
-  return <div className="@container/preview h-full min-h-0 overflow-hidden select-text">{content}</div>
+  return <ReadingFrame layout={layout}>{content}</ReadingFrame>
 }
 
 function JsonPreview({ text }: { text: string }) {
+  const { isDark } = useTheme()
   const value = useMemo(() => {
     try { return { data: JSON.parse(text) as unknown } } catch (cause) { return { error: String(cause) } }
   }, [text])
   return <div className="h-full overflow-auto p-4">
     {value.error ? <p role="alert" className="text-body text-destructive">{value.error}</p>
       : value.data !== null && typeof value.data === 'object' ? <Suspense fallback={<Loading />}>
-        <JsonTree value={value.data} collapsed={2} />
+        <JsonTree value={value.data} theme={isDark ? 'dark' : 'light'} collapsed={2} />
       </Suspense>
         : <pre>{JSON.stringify(value.data)}</pre>}
   </div>
 }
 
-function MarkupPreview({ text, sourcePath }: { text: string; sourcePath: string }) {
+function MarkupPreview({ text, sourcePath, svg }: { text: string; sourcePath: string; svg: boolean }) {
   const { t } = useTranslation()
   const [html, setHtml] = useState<string>()
   useEffect(() => {
@@ -195,6 +210,11 @@ function MarkupPreview({ text, sourcePath }: { text: string; sourcePath: string 
     const prepare = async () => {
       const doc = new DOMParser().parseFromString(text, 'text/html')
       doc.querySelectorAll('base, meta[http-equiv="refresh" i]').forEach(node => node.remove())
+      if (svg) {
+        const style = doc.createElement('style')
+        style.textContent = 'html,body{height:100%;margin:0}body{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center}body>svg{max-width:100%;max-height:100%}'
+        doc.head.append(style)
+      }
       const images = Array.from(doc.querySelectorAll('img[src], image[href], image[xlink\\:href]')).slice(0, 32)
       await Promise.all(images.map(async node => {
         const attribute = node.hasAttribute('src') ? 'src' : node.hasAttribute('href') ? 'href' : 'xlink:href'
@@ -212,6 +232,6 @@ function MarkupPreview({ text, sourcePath }: { text: string; sourcePath: string 
     }
     void prepare().catch(() => { if (!stale) setHtml(MARKUP_POLICY + text) })
     return () => { stale = true }
-  }, [text, sourcePath])
+  }, [text, sourcePath, svg])
   return html === undefined ? <Loading /> : <iframe title={t('filePreview.preview')} sandbox="" srcDoc={html} className="h-full w-full border-0 bg-white" />
 }

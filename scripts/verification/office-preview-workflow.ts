@@ -77,6 +77,19 @@ await verificationWorkflow('office-preview', async run => {
         return (markerFound || canvasPainted) && { markerFound, canvasPainted }
       }, { marker: sample.marker, name }, { timeout: 30_000 })
       observations[name] = await observation.jsonValue() as { markerFound: boolean; canvasPainted: boolean }
+      assert.equal(await page.locator('main [data-slot="reading-sheet"]').getAttribute('data-layout'), 'viewer')
+      if (name === 'scores.xlsx') {
+        const tabs = office.getByRole('tab')
+        if (await tabs.count() > 1) await tabs.last().click()
+        const selected = await office.getByRole('tab', { selected: true }).textContent()
+        const viewport = await office.locator('.ofv-viewport').elementHandle()
+        await page.evaluate(() => document.documentElement.classList.add('dark'))
+        await page.frameLocator('main iframe').locator('#viewer.ofv-theme-dark').waitFor()
+        assert(await viewport?.evaluate(node => node.isConnected), 'Changing theme remounted the spreadsheet')
+        assert.equal(await office.getByRole('tab', { selected: true }).textContent(), selected)
+        await page.evaluate(() => document.documentElement.classList.remove('dark'))
+        await page.frameLocator('main iframe').locator('#viewer.ofv-theme-light').waitFor()
+      }
       await page.screenshot({ path: join(run.directory, name + '.png') })
       checks.push('offline-render-' + name)
     }

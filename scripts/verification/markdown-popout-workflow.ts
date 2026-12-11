@@ -28,7 +28,9 @@ await verificationWorkflow('markdown-popout', async run => {
         assert.match(await reader.locator('.shiki').innerText(), /\*\*保留源码标记\*\*/)
       }
       if (kind.startsWith('long')) {
-        const container = reader.locator('article > div')
+        const container = kind === 'long'
+          ? reader.locator('[data-slot="reading-canvas"]')
+          : reader.locator('[data-layout="viewer"] > div')
         assert(await container.evaluate(node => node.scrollHeight > node.clientHeight))
         await container.evaluate(node => { node.scrollTop = node.scrollHeight })
         assert(await container.evaluate(node => node.scrollTop > 0))
@@ -73,8 +75,66 @@ await verificationWorkflow('markdown-popout', async run => {
     assert.equal(await draft.inputValue(), 'Keep this draft')
     await reader.getByRole('button', { name: '关闭' }).click()
     await reader.waitFor({ state: 'detached' })
+
+    const files = {
+      'reading.md': await Bun.file(join(import.meta.dir, '../../apps/electron/resources/docs/markdown-preview.md')).text(),
+      'notes.txt': 'First line\n\n**Literal text**',
+      'wide.md': '| 文件名称 | 所在目录 | 文件格式 | 当前版本 | 审阅状态 | 最后更新 |\n|---|---|---|---|---|---|\n| 阅读笔记 | 会话 | Markdown | 初稿 | 待审阅 | 今天 |',
+      'report.json': '{"review":"ready"}',
+      'layout.html': '<main>HTML preview</main>',
+      'invoice.pdf': [...await Bun.file(join(import.meta.dir, '../../apps/electron/src/renderer/assets/samples/sample-invoice.pdf')).bytes()],
+    }
+    await page.evaluate(files => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 120
+      canvas.height = 1600
+      window.readerFiles = { ...files, 'portrait.png': [...atob(canvas.toDataURL().split(',')[1]!)].map(c => c.charCodeAt(0)) }
+    }, files)
+    for (const [file, selector, layout] of [
+      ['reading.md', 'table', 'document'], ['wide.md', 'table', 'document'], ['notes.txt', '.whitespace-pre-wrap', 'document'],
+      ['report.json', '.w-json-view-container', 'viewer'], ['layout.html', 'iframe', 'viewer'],
+      ['invoice.pdf', '.react-pdf__Page canvas', 'viewer'], ['portrait.png', 'img', 'media'],
+    ] as const) {
+      await page.evaluate(path => window.popoutFixture.openTarget({ type: 'file', path }), file)
+      const sheet = reader.locator('[data-slot="reading-sheet"]')
+      await sheet.locator(selector).first().waitFor()
+      await page.waitForFunction(() => {
+        const reader = document.querySelector('[data-testid="file-reader"]')?.getBoundingClientRect()
+        const chat = document.querySelector('[data-testid="conversation"]')?.getBoundingClientRect()
+        return reader && chat && chat.width === 380 && chat.right <= reader.left && reader.width > 360
+      })
+      assert.equal(await sheet.getAttribute('data-layout'), layout)
+      assert(await reader.evaluate(node => node.scrollWidth <= node.clientWidth), file + ' overflows its dock')
+      if (file === 'reading.md') {
+        await reader.getByRole('button', { name: '展开至全宽' }).click()
+        await page.waitForFunction(() => document.querySelector('[data-layout="document"]')?.clientWidth === 960)
+        await page.screenshot({ path: join(run.directory, 'reading-document.png') })
+      } else if (file === 'wide.md') {
+        await page.setViewportSize({ width: 390, height: 844 })
+        await page.waitForFunction(() => document.querySelector('[data-testid="file-reader"]')?.clientWidth === 390)
+        assert(await sheet.locator('table').evaluate(table => table.scrollWidth > table.parentElement!.clientWidth))
+        assert(await reader.evaluate(node => node.scrollWidth === node.clientWidth))
+        await page.setViewportSize({ width: 1440, height: 900 })
+      } else if (file === 'notes.txt') {
+        assert.match(await sheet.innerText(), /\*\*Literal text\*\*/)
+        await reader.getByRole('tab', { name: '源码' }).click()
+        await sheet.locator('.shiki').waitFor()
+      } else if (file === 'portrait.png') {
+        await page.setViewportSize({ width: 390, height: 550 })
+        await page.waitForFunction(() => {
+          const img = document.querySelector<HTMLImageElement>('[data-layout="media"] img')
+          if (!img?.naturalHeight || img.closest('[data-testid="file-reader"]')?.clientWidth !== 390) return false
+          const bounds = img.getBoundingClientRect()
+          const canvas = img.closest('[data-slot="reading-canvas"]')!.getBoundingClientRect()
+          return bounds.height > 0 && bounds.top > canvas.top && bounds.bottom < canvas.bottom
+            && Math.abs(bounds.width / bounds.height - 120 / 1600) < 0.01
+        })
+      }
+      await reader.getByRole('button', { name: '关闭', exact: true }).click()
+      await reader.waitFor({ state: 'detached' })
+    }
     assert.deepEqual(errors, [])
-    run.complete(['all-snapshots-use-one-reader', 'format-and-scroll', 'return-focus', 'links', 'narrow-and-split', 'interactive-chat-and-width-restore'])
+    run.complete(['all-snapshots-use-one-reader', 'format-and-scroll', 'return-focus', 'links', 'narrow-and-split', 'interactive-chat-and-width-restore', 'file-reading-layouts'])
   } finally {
     await context.close()
     await launched.close()

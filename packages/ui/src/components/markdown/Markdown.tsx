@@ -445,7 +445,7 @@ function createComponents(
       ),
       thead: ({ children }) => <thead className="border-b">{children}</thead>,
       th: ({ children }) => (
-        <th className="text-left py-2 px-3 font-semibold text-muted-foreground">{children}</th>
+        <th className="text-left py-2 px-3 font-semibold text-muted-foreground @max-panel-medium/reading:min-w-[6em]">{children}</th>
       ),
       td: ({ children }) => (
         <td className="py-2 px-3 border-b border-border/50">{children}</td>

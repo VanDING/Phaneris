@@ -14,18 +14,20 @@ export default function PdfPreview({ bytes, onError, initialPage = 1 }: { bytes:
   const [width, setWidth] = useState(660)
   const host = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const observer = new ResizeObserver(entries => setWidth(Math.max(120, Math.min(1000, entries[0]!.contentRect.width - 32))))
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry && entry.contentRect.width > 0) setWidth(Math.min(960, Math.floor(entry.contentRect.width)))
+    })
     if (host.current) observer.observe(host.current)
     return () => observer.disconnect()
   }, [])
-  return <div ref={host} className="flex h-full min-h-0 flex-col">
+  return <div className="flex h-full min-h-0 flex-col">
     <div className="flex shrink-0 items-center justify-center gap-3 border-b p-2 text-body">
       <button type="button" className="craft-control rounded-control px-2 text-text-secondary hover:bg-action-hover disabled:opacity-50" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>{t('filePreview.previous')}</button>
       <span>{page} / {pages || '…'}</span>
       <button type="button" className="craft-control rounded-control px-2 text-text-secondary hover:bg-action-hover disabled:opacity-50" disabled={page >= pages} onClick={() => setPage(value => value + 1)}>{t('filePreview.next')}</button>
     </div>
-    <div className="min-h-0 flex-1 overflow-auto p-4">{/* react-pdf 11 defaults to Suspense; this panel owns its loading/error state. */}
-      <Document suspense={false} file={file} onLoadSuccess={value => { setPages(value.numPages); setPage(Math.max(1, Math.min(initialPage, value.numPages))) }} onLoadError={cause => onError(cause.message)}>
+    <div ref={host} className="min-h-0 flex-1 overflow-auto bg-foreground-3 p-4">{/* react-pdf 11 defaults to Suspense; this panel owns its loading/error state. */}
+      <Document className="mx-auto w-fit shadow-minimal" suspense={false} file={file} onLoadSuccess={value => { setPages(value.numPages); setPage(Math.max(1, Math.min(initialPage, value.numPages))) }} onLoadError={cause => onError(cause.message)}>
       <Page pageNumber={page} width={width} />
     </Document></div>
   </div>
