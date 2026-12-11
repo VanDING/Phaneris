@@ -255,6 +255,7 @@ const EXPECTED_CHANNELS: string[] = [
   "pages:update",
   "permissions:defaultsChanged",
   "permissions:getDefaults",
+  "pi:cancelOAuth",
   "pi:getApiKeyProviders",
   "pi:getProviderBaseUrl",
   "pi:getProviderModels",

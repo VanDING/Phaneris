@@ -41,6 +41,11 @@ const local: Record<string, (...args: unknown[]) => unknown> = {
   getPiProviderModels: () => { throw new Error('The API form must not load a model catalog') },
 }
 Object.assign(window, { electronAPI: new Proxy({}, { get: (_target, method: string) => {
+  if (method === 'onCopilotDeviceCode') return (receive: (data: unknown) => void) => {
+    const listener = (event: Event) => receive((event as CustomEvent).detail)
+    window.addEventListener('fixture-device-code', listener)
+    return () => window.removeEventListener('fixture-device-code', listener)
+  }
   if (method.startsWith('on')) return () => () => {}
   return async (...args: unknown[]) => {
     calls.push({ method, args })
@@ -89,6 +94,7 @@ function Fixture() {
       connectionDefaultModel: editing.defaultModel, models: editing.models?.map(model => typeof model === 'string' ? model : model.id) } : undefined}
     onBack={onboarding.handleBack} onSelectApiSetupMethod={onboarding.handleSelectApiSetupMethod}
     onSelectProvider={onboarding.handleSelectProvider} onSubmitCredential={onboarding.handleSubmitCredential}
+    copilotDeviceCode={onboarding.copilotDeviceCode} onStartOAuth={onboarding.handleStartOAuth}
     onFinish={onboarding.handleFinish} onSubmitLocalModel={onboarding.handleSubmitLocalModel} />
 }
 

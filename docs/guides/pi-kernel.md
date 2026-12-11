@@ -4,8 +4,8 @@
 
 ## 当前基线
 
-- 内核：`@earendil-works/pi-ai`、`pi-agent-core`、`pi-coding-agent` 及其 Pi 家族依赖（含 `pi-schema`）统一固定 **1.8.0**。
-- 包管理器与打包运行时：Bun **1.4.4**。版本由 `package.json`、CI 和打包脚本共同固定。
+- Pi 内核的八个包统一锁定为 **1.9.1**，包括 `pi-ai`、`pi-agent-core`、`pi-coding-agent`、`pi-codemode`、`pi-mcp`、`pi-schema`、`pi-telemetry` 和 `pi-tui`。
+- 包管理器与打包运行时使用 Bun **1.4.5**，版本由 `package.json`、CI 和打包脚本共同固定。
 - 后台：只有 `PiAgent`。仓库不直接依赖 Claude Agent SDK，也不打包 Claude 原生二进制。
 - Anthropic/Claude 模型、OAuth 连接名以及 `CLAUDE.md` 项目上下文属于提供商或文件格式兼容，不代表存在第二套 agent 后台。
 
@@ -18,13 +18,28 @@ packages/server-core (SessionManager)
           │ AgentBackend + JSONL
 packages/shared (PiAgent + event adapter + permissions)
           │ stdio
-packages/pi-agent-server (Pi 1.8.0)
+packages/pi-agent-server (Pi 1.9.1)
           │ provider API / local tools / proxied session tools
 ```
 
 Pi SDK 被隔离在子进程中。主进程负责会话持久化、权限、sources、浏览器与 UI 事件；子进程负责 Pi 会话、模型运行时、内置工具和 provider 请求。
 
 资源加载器禁用自动发现扩展，主会话显式注册受管 `tool_search` / `codemode`，辅助查询不注册编排工具。`codemode` 的 `models` 全局关闭。
+
+## Pi 1.9.1 原生能力评估
+
+以下覆盖从 1.8.0 升级经过的两个版本。[Pi 1.9.0 发布说明](https://github.com/earendil-works/pi/releases/tag/v1.9.0) · [Pi 1.9.1 发布说明](https://github.com/earendil-works/pi/releases/tag/v1.9.1)
+
+| 能力 | 接入判断 | 对 Phaneris 的影响 |
+| --- | --- | --- |
+| 当前模型标识 | 主会话已生效 | Pi 在系统提示的 `<model>` 中注明当前模型和提供商。同一会话切换模型后，下一次请求会带新标识。标题、摘要等辅助查询继续使用各自的完整提示。本地回环验证了主会话实际发送的内容。[资源加载器](../../packages/pi-agent-server/src/phaneris-resource-loader.ts) · [子进程验证](../../scripts/verification/capability-integration-workflows.ts) |
+| CodeMode 工具查询 | 主会话已生效 | 连接 Source 后，`<codemode>` 列出延迟加载工具所属的命名空间。脚本可用 `await api(...)` 按需查参数和返回类型，包括 MCP 的 `structuredContent`。默认内联声明预算为 0。宿主的 `tool_search` 仍负责中文检索和直接调用工具的激活，嵌套调用仍走宿主授权。[上游 CodeMode 文档](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/docs/codemode.md#find-tools) · [宿主检索](../../packages/pi-agent-server/src/tool-discovery.ts) |
+| Windows 本地 MCP 关闭 | 现有 Source 直接受益 | 连接测试和运行时共用 Pi 的 stdio 传输。若启动器退出后仍有子进程占用输出管道，默认关闭期限约为 2.5 秒。宿主执行退出钩子时，Pi 还会回收仍在运行的 Windows 启动器进程树。[宿主传输](../../packages/shared/src/mcp/client.ts) · [上游 MCP 变更](https://github.com/earendil-works/pi/blob/v1.9.1/packages/mcp/CHANGELOG.md#191---2026-12-10) |
+| MCP 参数兼容性 | 已接入 | 注册代理工具时调用 Pi 的 `isMcpInputSchemaDeclarable()`。含 `$vectorSearch` 等不兼容参数名的工具在搜索结果中标为 `codemode_only`，脚本按原参数调用，沿用宿主权限检查。Source 更新、任务预选和会话恢复都会过滤直接声明。原本只允许模型直接调用的工具遇到不兼容字段时隐藏。[原生判定](https://github.com/earendil-works/pi/blob/v1.9.1/packages/mcp/src/input-schema.ts) · [代理工具注册](../../packages/pi-agent-server/src/proxy-tool-sync.ts) · [子进程验收](../../scripts/verification/capability-integration-workflows.ts) |
+| Radius 会员推理 | 已接入 | 在订阅账号中选择 Radius，使用 Pi 的设备码登录。Phaneris 从默认网关获取该账号的对话模型，凭证与目录一起保存。新连接优先选 `deepseek-v4.1-flash`，账号无权使用时选首个获准模型。刷新会保留仍有效的选择。空目录也会保存。Pi 子进程单独加载当前账号的目录和推理地址，辅助查询使用同一机制。[登录与保存](../../packages/server-core/src/handlers/rpc/llm-connections.ts) · [模型刷新](../../packages/shared/src/agent/backend/internal/drivers/pi.ts) · [Radius 提供商](https://github.com/earendil-works/pi/blob/v1.9.1/packages/ai/src/providers/radius.ts) |
+| Google AI Ultra 订阅 | 本项目跳过 | Pi 自带客户端支持 Ultra，Google 为每个桌面应用单独批准 OAuth 客户端。Phaneris 当前没有自己的获批配置，订阅页和 API Key 提供商选择器都省略 Ultra。Google AI Studio 仍可使用 API Key。[上游 SDK 变更](https://github.com/earendil-works/pi/blob/v1.9.1/packages/ai/CHANGELOG.md#190---2026-12-09) |
+| llama.cpp 模型排序与来源标签 | 本地模型选择器的后续选项 | Pi 的 `rank`、`label` 能区分已加载模型、预设、缓存和草稿模型。Phaneris 的兼容端点自行发现模型，当前模型映射也未传递这两项。若支持 llama.cpp 路由器目录，优先按加载状态和预设排序可减少误选草稿模型。[宿主模型映射](../../packages/shared/src/config/models-pi.ts) · [上游模型发现](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/docs/llama-cpp.md) |
+| Pi 导出统计、终端重绘和全局更新器 | 本次无需接入 | 用量修复作用于 Pi 的 HTML 导出，长会话重绘修复作用于 Pi TUI。Phaneris 使用自己的会话导出、用量账本和桌面渲染，内核随应用打包更新。[宿主会话导出](../../packages/server-core/src/sessions/SessionManager.ts) · [上游修复](https://github.com/earendil-works/pi/releases/tag/v1.9.1) |
 
 ## Pi 1.8.0 能力覆盖
 

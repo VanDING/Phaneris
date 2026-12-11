@@ -131,7 +131,7 @@ try {
     assert.equal(await page.evaluate(() => (window as any).aiStructureState().calls.filter((c: any) => c.method === 'saveLlmConnection').length), 0)
     await page.keyboard.press('Escape'); await page.locator('[data-onboarding-close]').click()
     await page.getByRole('button', { name: '+ Add Connection', exact: true }).click()
-    await page.getByText('Codex · ChatGPT Plus', { exact: true }).waitFor()
+    await page.getByRole('button', { name: /ChatGPT.*Codex/ }).waitFor()
   })
   await check('Compatible image setup saves only on submission and preserves the default conversation', async () => {
     await load('scenario=subscription'); await toggle('images').click()

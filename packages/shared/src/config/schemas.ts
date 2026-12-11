@@ -75,6 +75,7 @@ export const LlmConnectionSchema = z.object({
   models: z.array(z.union([z.string(), z.object({ id: z.string() }).passthrough()])).optional(),
   defaultModel: z.string().optional(),
   modelSelectionMode: z.enum(['automaticallySyncedFromProvider', 'userDefined3Tier']).optional(),
+  accountCatalogId: z.string().optional(),
   customEndpoint: CustomEndpointSchema.optional(),
   createdAt: z.number(),
   // Allow additional fields (codexPath, awsRegion, gcpProjectId, etc.)

@@ -174,6 +174,32 @@ describe('startup migration (integration)', () => {
     expect(modelIds).toContain(connection.defaultModel)
   })
 
+  it('replaces the retired Radius default on synced connections and preserves an available selection', () => {
+    const { configDir, workspaceRoot, configPath } = setupWorkspaceConfigDir()
+    const selected = 'pi/claude-sonnet-5-5'
+    const radius = {
+      name: 'Radius', providerType: 'pi', authType: 'api_key', piAuthProvider: 'radius',
+      modelSelectionMode: 'automaticallySyncedFromProvider', createdAt: Date.now(),
+      models: ['pi/balanced', selected],
+    }
+    writeRootConfig(configPath, workspaceRoot, [
+      { ...radius, slug: 'pi-api-key', defaultModel: 'pi/balanced' },
+      { ...radius, slug: 'second-radius', defaultModel: selected },
+      { ...radius, slug: 'live-radius', accountCatalogId: 'fixture-live', models: ['pi/only-on-this-account'], defaultModel: 'pi/only-on-this-account' },
+      { ...radius, slug: 'empty-radius', accountCatalogId: 'fixture-empty', models: [] },
+    ])
+
+    runMigration(configDir)
+
+    const connections = JSON.parse(readFileSync(configPath, 'utf8')).llmConnections
+    expect(connections.find((c: any) => c.slug === 'pi-api-key').defaultModel).toBe('pi/deepseek-v4.1-flash')
+    expect(connections.find((c: any) => c.slug === 'second-radius').defaultModel).toBe(selected)
+    expect(connections.find((c: any) => c.slug === 'live-radius').models).toEqual(['pi/only-on-this-account'])
+    const empty = connections.find((c: any) => c.slug === 'empty-radius')
+    expect(empty.models).toEqual([])
+    expect(empty.defaultModel).toBeUndefined()
+  })
+
   it('repairs userDefined3Tier lists by removing invalid IDs and fixing default model', () => {
     const { configDir, workspaceRoot, configPath } = setupWorkspaceConfigDir()
 

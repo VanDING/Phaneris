@@ -245,7 +245,7 @@ import type { PiCompactResult, PiContextUsagePayload, PiLargeResultFilterRequest
 import { createMcpResultSchema, mcpNamespace } from '@earendil-works/pi-mcp';
 import { guardCallbackToken } from './callback-auth.ts';
 import { createStructuredQueryOutput } from './structured-query-output.ts';
-import { liveSourceTools, proxyToolDefinitionsChanged } from './proxy-tool-sync.ts';
+import { applyProxyDeclarationPolicy, liveSourceTools, proxyToolDefinitionsChanged } from './proxy-tool-sync.ts';
 import type { DurableCanonicalModelContext, DurableToolExecutionIdentity, ToolRecoveryMode } from '@phaneris/shared/durable-runtime/types';
 import { attachDurableToolContext, durableToolFromContext } from './durable-tool-context.ts';
 import { canonicalContextToPiMessages, convergeCanonicalContext, recordCanonicalCompaction, residentTurnTail } from './canonical-model-context.ts';
@@ -272,7 +272,7 @@ const modelOwner = new PiModelRuntimeOwner();
 const pendingCredentialWrites = new PendingReplies<boolean>();
 let credentialWriteId = 0;
 
-async function persistOAuthCredential(provider: string, credential: OAuthCredential): Promise<void> {
+async function persistOAuthCredential(provider: string, credential: OAuthCredential, previousRefreshToken: string): Promise<void> {
   const requestId = `oauth-write-${++credentialWriteId}`;
   await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -284,7 +284,8 @@ async function persistOAuthCredential(provider: string, credential: OAuthCredent
       pendingCredentialWrites.delete(requestId);
       if (ok) resolve(); else reject(new Error('Host could not persist OAuth credential'));
     });
-    send({ type: 'oauth_credential_update_request', requestId, provider, credential });
+    send({ type: 'oauth_credential_update_request', requestId, provider, credential,
+      ...(provider === 'radius' ? { previousRefreshToken } : {}) });
   });
   if (initConfig?.piAuth?.provider === provider) initConfig.piAuth.credential = credential;
 }
@@ -386,6 +387,7 @@ function rememberDurableToolBatch(message: AssistantMessage, toolBatchId: string
 
 // Proxy tool definitions from main process
 let proxyToolDefs: ProxyToolDef[] = [];
+let undeclarableProxyNames = new Set<string>();
 
 // Speculative prefetch for read-only tools (enables parallel execution despite Pi SDK's sequential loop).
 // When the LLM emits multiple call_llm tool calls in a single message, we fire all requests
@@ -717,7 +719,17 @@ async function createAuthenticatedRuntime(): Promise<{
   );
 
   // Create ModelRuntime with our credential store
-  const modelRuntime = await ModelRuntime.create({ credentials: credentialStore, allowModelNetwork: false });
+  const radiusAccount = configuredPiProvider() === 'radius' && !shouldPreferCustomEndpoint();
+  const modelRuntime = await ModelRuntime.create({ credentials: credentialStore, allowModelNetwork: false,
+    ...(radiusAccount ? { modelsPath: null } : {}) });
+  if (radiusAccount) {
+    // Isolate account-specific models and inference URLs from the user's global Pi catalog.
+    const signal = AbortSignal.timeout(15_000);
+    const refresh = await modelRuntime.refresh({ providers: ['radius'], allowNetwork: true, signal });
+    signal.throwIfAborted();
+    const error = refresh.errors.get('radius');
+    if (error) throw new Error(`Could not load Radius account models: ${error}`);
+  }
 
   // ModelRegistry wraps ModelRuntime for backwards-compatible operations
   const modelRegistry = new PiModelRegistry(modelRuntime);
@@ -973,8 +985,7 @@ async function createSession(): Promise<AgentSession> {
   const restoredToolNames = getCurrentTools(session.sessionManager.buildSessionContext().messages)
     .map(tool => availableNames.has(tool.name) ? tool.name : historical.get(tool.name))
     .filter((name): name is string => !!name && availableNames.has(name));
-  session.setActiveToolsByName([...new Set([...catalog.activeNames, ...restoredToolNames])]
-    .filter(name => residentToolAllowed(name)));
+  session.setActiveToolsByName([...new Set([...catalog.activeNames, ...restoredToolNames])].filter(canDeclareTool));
   // Ordinary requests keep their existing boundary. SDK background refreshes
   // use a distinct boundary and never publish assistant/tool output.
   const sessionStream = installCacheWarmingAccounting(
@@ -1470,6 +1481,10 @@ function residentToolAllowed(name: string): boolean {
   return isResidentAssistantToolAllowed(initConfig?.sessionKind, name, proxyToolDefs.find(tool => tool.name === name)?.readOnly === true);
 }
 
+function canDeclareTool(name: string): boolean {
+  return !undeclarableProxyNames.has(name) && residentToolAllowed(name);
+}
+
 function buildProxyTools(definitions: PiProxyToolDefinition[]): ToolDefinition<any, any>[] {
   return definitions.map<ToolDefinition<any, any>>(def => ({
     name: def.name,
@@ -1931,7 +1946,7 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
     }
 
     const session = await ensureSession();
-    if (session === previousSession && suspendedResidentTools.size) session.setActiveToolsByName([...new Set([...session.getActiveToolNames(), ...suspendedResidentTools])]);
+    if (session === previousSession && suspendedResidentTools.size) session.setActiveToolsByName([...new Set([...session.getActiveToolNames(), ...suspendedResidentTools])].filter(canDeclareTool));
     suspendedResidentTools.clear();
     residentAdmissionFailures.clear();
     residentContext = msg.canonicalContext?.resident;
@@ -1966,7 +1981,7 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
     const selectedFamilies = new Set(msg.taskPreparation?.capabilityFamilies ?? []);
     const selectedSources = new Set(msg.taskPreparation?.sourceSlugs ?? []);
     const prepared = proxyToolDefs.filter(tool => {
-      if (tool.exposure === 'hidden' || tool.availability?.status === 'unsupported') return false;
+      if (undeclarableProxyNames.has(tool.name)) return false;
       if (!tool.sourceSlug && tool.name.startsWith('mcp__session__')) return selectedFamilies.has(tool.namespace?.name.replace('phaneris:', '') ?? '');
       const slug = tool.sourceSlug ?? tool.name.split('__')[1];
       return !!slug && selectedSources.has(slug) && proxyToolDefs.filter(candidate => (candidate.sourceSlug ?? candidate.name.split('__')[1]) === slug).length <= 24;
@@ -2033,7 +2048,8 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
 function handleSyncTools(msg: Extract<InboundMessage, { type: 'sync_tools' }>): void {
   const permitted = msg.tools.filter(tool => isResidentAssistantToolAllowed(initConfig?.sessionKind, tool.name, tool.readOnly === true))
     .map(tool => tool.modelName && tool.sourceSlug ? { ...tool, name: tool.modelName, hostName: tool.name,
-      namespace: { ...tool.namespace, name: mcpNamespace(tool.sourceSlug), aliases: [tool.sourceSlug] } } : tool);
+      namespace: { ...tool.namespace, name: mcpNamespace(tool.sourceSlug), aliases: [tool.sourceSlug] } } : tool)
+    .map(applyProxyDeclarationPolicy);
   if (!proxyToolDefinitionsChanged(proxyToolDefs, permitted)) {
     debugLog(`Proxy tool sync unchanged (${msg.tools.length} tools)`);
     return;
@@ -2043,13 +2059,16 @@ function handleSyncTools(msg: Extract<InboundMessage, { type: 'sync_tools' }>): 
   // visible in a resumed Pi session.
   const staticChanged = proxyToolDefinitionsChanged(proxyToolDefs.filter(def => !def.sourceSlug), permitted.filter(def => !def.sourceSlug));
   proxyToolDefs = permitted;
+  undeclarableProxyNames = new Set(permitted
+    .filter(tool => tool.exposure === 'hidden' || (tool.availability && tool.availability.status !== 'ready'))
+    .map(tool => tool.name));
   debugLog(`Synced ${proxyToolDefs.length} proxy tools: ${proxyToolDefs.map(t => t.name).join(', ')}`);
 
   const session = sessionLifecycle.current;
   if (session) {
     const active = session.getActiveToolNames();
     sourceRegistries.get(session)?.(permitted);
-    session.setActiveToolsByName(active.filter(name => residentToolAllowed(name)));
+    session.setActiveToolsByName(active.filter(canDeclareTool));
     if (staticChanged) toolsChanged = true;
   }
 }

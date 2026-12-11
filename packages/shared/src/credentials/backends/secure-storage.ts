@@ -157,8 +157,12 @@ export class SecureStorageBackend {
     return store.credentials[key] || null;
   }
 
-  async set(id: CredentialId, credential: StoredCredential): Promise<void> {
+  async set(id: CredentialId, credential: StoredCredential, expectedRefreshToken?: string): Promise<void> {
     let store = await this.loadStore();
+    const key = credentialIdToAccount(id);
+    if (expectedRefreshToken !== undefined && store?.credentials[key]?.refreshToken !== expectedRefreshToken) {
+      throw new Error('The saved account credential changed during token refresh');
+    }
 
     if (!store) {
       // Initialize new store
@@ -172,7 +176,6 @@ export class SecureStorageBackend {
       };
     }
 
-    const key = credentialIdToAccount(id);
     store.credentials[key] = credential;
     store.metadata.updatedAt = Date.now();
 

@@ -30,8 +30,8 @@ describe('buildPiAuthCredential', () => {
       .toEqual({ type: 'oauth', access: ACCESS, refresh: '', expires: 0 });
   });
 
-  it('keeps the Copilot full-oauth shape when a refresh token exists', () => {
-    expect(buildPiAuthCredential('github-copilot', { accessToken: ACCESS, refreshToken: REFRESH, expiresAt: EXPIRES }))
+  it.each(['github-copilot', 'radius'])('keeps the full OAuth credential for %s when a refresh token exists', (provider) => {
+    expect(buildPiAuthCredential(provider, { accessToken: ACCESS, refreshToken: REFRESH, expiresAt: EXPIRES }))
       .toEqual({ type: 'oauth', access: ACCESS, refresh: REFRESH, expires: EXPIRES });
   });
 

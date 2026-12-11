@@ -13,7 +13,7 @@ export class PiModelRuntimeOwner {
   get activeRegistry(): ModelRegistry | null { return this.registry }
 
   credentialStoreFor(config: Pick<InitMessage, 'apiKey' | 'piAuth'> | null,
-    persist: (provider: string, credential: OAuthCredential) => Promise<void>,
+    persist: (provider: string, credential: OAuthCredential, previousRefreshToken: string) => Promise<void>,
     debug: (message: string) => void): Promise<HostCredentialStore> {
     return this.credentials ??= (async () => {
       const store = new HostCredentialStore(persist)

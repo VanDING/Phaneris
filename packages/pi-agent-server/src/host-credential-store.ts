@@ -2,7 +2,7 @@ import { InMemoryCredentialStore, type AuthOperationOptions, type Credential, ty
 
 /** Rotation stays under the SDK provider lock until the host has persisted it. */
 export class HostCredentialStore extends InMemoryCredentialStore {
-  constructor(private readonly persist: (provider: string, credential: OAuthCredential) => Promise<void>) { super(); }
+  constructor(private readonly persist: (provider: string, credential: OAuthCredential, previousRefreshToken: string) => Promise<void>) { super(); }
 
   /** Host-owned seeds/updates are already persisted and must not echo back. */
   inject(provider: string, credential: Credential): Promise<Credential | undefined> {
@@ -16,7 +16,7 @@ export class HostCredentialStore extends InMemoryCredentialStore {
         && (next.access !== current.access || next.refresh !== current.refresh || next.expires !== current.expires)) {
         // Cancellation can stop waiting for the lock, but cannot discard a rotation
         // already started. The host acknowledgement is deliberately not abortable.
-        await this.persist(provider, next);
+        await this.persist(provider, next, current.refresh);
       }
       return next;
     }, options);

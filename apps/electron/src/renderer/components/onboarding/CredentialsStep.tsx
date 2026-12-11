@@ -78,6 +78,7 @@ export function CredentialsStep({
   const isClaudeOAuth = apiSetupMethod === 'claude_oauth'
   const isChatGptOAuth = apiSetupMethod === 'pi_chatgpt_oauth'
   const isCopilotOAuth = apiSetupMethod === 'pi_copilot_oauth'
+  const isRadius = apiSetupMethod === 'pi_radius_oauth'
   const isSimpleOAuth = ['pi_xai_oauth', 'pi_openrouter_oauth', 'pi_kimi_oauth', 'pi_radius_oauth'].includes(apiSetupMethod)
   const isAnthropicApiKey = apiSetupMethod === 'anthropic_api_key'
   const isPiApiKey = apiSetupMethod === 'pi_api_key'
@@ -151,11 +152,11 @@ export function CredentialsStep({
   if (isSimpleOAuth || isChatGptOAuth) {
     return (
       <StepFormLayout
-        title={isChatGptOAuth ? t("onboarding.credentials.connectChatGPT") : t("onboarding.credentials.connectOAuth")}
-        description={t("onboarding.credentials.connectOAuthDesc")}
+        title={isRadius ? t("onboarding.credentials.connectRadius") : isChatGptOAuth ? t("onboarding.credentials.connectChatGPT") : t("onboarding.credentials.connectOAuth")}
+        description={isRadius ? undefined : t("onboarding.credentials.connectOAuthDesc")}
         actions={
           <>
-            <BackButton onClick={onBack} disabled={status === 'validating'} />
+            <BackButton onClick={onBack} disabled={status === 'validating' && apiSetupMethod !== 'pi_radius_oauth' && apiSetupMethod !== 'pi_kimi_oauth'} />
             <ContinueButton
               onClick={() => onStartOAuth?.()}
               className="gap-2"
@@ -170,7 +171,7 @@ export function CredentialsStep({
       >
         <div className="space-y-4">
           <div className="rounded-xl bg-foreground-2 p-4 text-body text-muted-foreground">
-            <p>{isChatGptOAuth ? t("onboarding.credentials.deviceCodeInstructions") : t("onboarding.credentials.connectOAuthInstructions")}</p>
+            <p>{isChatGptOAuth || isRadius ? t("onboarding.credentials.deviceCodeInstructions") : t("onboarding.credentials.connectOAuthInstructions")}</p>
             {copilotDeviceCode?.userCode && (
               <div className="mt-3 p-3 bg-background rounded-lg border border-border text-center">
                 <a href={copilotDeviceCode.verificationUri} target="_blank" rel="noreferrer" className="block text-body text-primary underline mb-2">

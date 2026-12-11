@@ -1,10 +1,22 @@
 import type { ExtensionAPI, ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { isMcpInputSchemaDeclarable } from '@earendil-works/pi-mcp';
 import type { PiProxyToolDefinition } from '@phaneris/shared/agent/backend/pi/protocol';
 
 export interface ProxyToolDefinitionLike {
   name: string;
   description: string;
   inputSchema: unknown;
+}
+
+/** Keep the original input schema for nested calls, including its exact property names. */
+export function applyProxyDeclarationPolicy(tool: PiProxyToolDefinition): PiProxyToolDefinition {
+  if (tool.exposure === 'hidden' || isMcpInputSchemaDeclarable(tool.inputSchema)) return tool;
+  if (tool.exposure === 'model-only' || tool.availability?.status === 'unsupported') {
+    return { ...tool, exposure: 'hidden' };
+  }
+  return { ...tool, exposure: 'codemode', availability: {
+    status: 'codemode_only', reason: 'Call this tool through codemode. Its input property names cannot be declared directly to the model.',
+  } };
 }
 
 /**

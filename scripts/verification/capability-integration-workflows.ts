@@ -15,6 +15,7 @@ const output = resolve(process.argv[2] ?? join(root, '.cache/capability-integrat
 const records: object[] = [], requests: any[] = [], wire: any[] = [], effects: any[] = []
 let release!: () => void
 let orchestration = false, denyNested = false, blockExecution = false
+let searchQuery: string | undefined
 let structuredContent: unknown = { value: 42 }
 let code = 'const r = await tools.mcp__fixture__read({}); store("read", r); return r.structuredContent.value;'
 const gate = new Promise<void>(r => { release = r })
@@ -26,10 +27,11 @@ const api = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
   const hasResult = body.messages?.slice(lastUser + 1).some((m: any) => m.role === 'tool')
   const call = orchestration && !hasResult
   const delta = call ? { tool_calls: [{ index: 0, id: 'script-parent', type: 'function', function: {
-    name: 'codemode', arguments: JSON.stringify({ code }),
+    name: searchQuery === undefined ? 'codemode' : 'tool_search',
+    arguments: JSON.stringify(searchQuery === undefined ? { code } : { query: searchQuery }),
   } }] } : { content: 'fixture complete' }
   const event = (delta: any, finish_reason: any = null) => `data: ${JSON.stringify({ id: 'fixture', object: 'chat.completion.chunk',
-    created: 1, model: 'fixture', choices: [{ index: 0, delta, finish_reason }] })}\n\n`
+    created: 1, model: body.model, choices: [{ index: 0, delta, finish_reason }] })}\n\n`
   return new Response(event({ role: 'assistant' }) + event(delta) + event({}, call ? 'tool_calls' : 'stop') + 'data: [DONE]\n\n',
     { headers: { 'Content-Type': 'text/event-stream' } })
 } })
@@ -93,7 +95,8 @@ try {
   send({ type: 'init', apiKey: 'fixture-key', model: 'pi/fixture', cwd: fixture, workspaceRootPath: fixture,
     sessionId: 'fixture', sessionPath: fixture, workingDirectory: fixture, plansFolderPath: join(fixture, 'plans'), thinkingLevel: 'off',
     providerType: 'pi_compat', authType: 'api_key', baseUrl: api.url.href, customEndpoint: { api: 'openai-completions' },
-    customModels: [{ id: 'fixture', contextWindow: 128000, maxTokens: 4096 }], piAuth: { provider: 'custom-endpoint', credential: { type: 'api_key', key: 'fixture-key' } } })
+    customModels: ['fixture', 'fixture-next'].map(id => ({ id, contextWindow: 128000, maxTokens: 4096 })),
+    piAuth: { provider: 'custom-endpoint', credential: { type: 'api_key', key: 'fixture-key' } } })
   await until(() => wire.some(m => m.type === 'ready'))
   await check('SDK confirms prompt before provider completion and confirms steer independently', async () => {
     send({ type: 'prompt', id: 'initial', message: 'initial', systemPrompt: 'Fixture system', durableRunOperationId: 'run-initial' })
@@ -118,6 +121,20 @@ try {
     return { providerCalls: requests.length, ids: ['initial', 'steer-a'] }
   })
   release()
+  await check('The main prompt identifies the selected model across a live switch', async () => {
+    send({ type: 'set_model', model: 'pi/fixture-next' })
+    await until(() => wire.some(m => m.type === 'set_model_result' && m.model === 'pi/fixture-next'))
+    const before = wire.length
+    send({ type: 'prompt', id: 'switched', message: 'continue', systemPrompt: 'Fixture system', durableRunOperationId: 'run-switched' })
+    await until(() => wire.slice(before).some(m => m.type === 'event' && m.event?.type === 'agent_settled'))
+    for (const [request, model] of [[requests[0], 'fixture'], [requests.at(-1), 'fixture-next']] as const) {
+      assert.equal(request.model, model)
+      const prompt = request.messages.find((m: any) => m.role === 'system')?.content
+      assert(prompt?.includes('Fixture system'))
+      assert.deepEqual([...prompt.matchAll(/<model>([\s\S]*?)<\/model>/g)].map(match => match[1].trim()),
+        [`You are powered by the model ${model} (provider: custom-endpoint).`])
+    }
+  })
   await check('Deferred discovery and codemode preserve structured MCP data and nested durability', async () => {
     orchestration = true
     send({ type: 'sync_tools', tools: [{ name: 'mcp__fixture__read', description: 'Read fixture', inputSchema: { type: 'object', properties: {} },
@@ -133,19 +150,26 @@ try {
     assert(Number.isInteger(nested.toolBatchOrdinal), 'Nested durable ordinal missing')
     const last = requests.at(-1)
     assert(last.messages.some((m: any) => m.role === 'tool' && JSON.stringify(m.content).includes('42')), 'Script lost structured output')
-    const req = requests.find(r => r.tools?.some((t: any) => t.function?.name === 'codemode'))
-    assert(req?.tools.some((t: any) => t.function.name === 'tool_search'))
-    assert(req.messages.some((m: any) => m.role === 'system' && JSON.stringify(m.content).includes('codemode')))
+    assert(last.tools.some((t: any) => t.function.name === 'codemode'))
+    assert(last.tools.some((t: any) => t.function.name === 'tool_search'))
+    const prompt = last.messages.find((m: any) => m.role === 'system').content
+    const directory = prompt.match(/<codemode>([\s\S]*?)<\/codemode>/)?.[1]
+    assert.match(directory ?? '', /^- fixture$/m)
     return { nested, effects: effects.length }
   })
   await check('MCP result declarations inline the envelope and resolve nested local schema references', async () => {
-    code = 'const d = await describeTool("mcp__fixture__read"); if (!d.includes("content:") || !d.includes("structuredContent") || !d.includes("value: number") || d.includes("CallToolResult<")) throw Error("Invalid MCP result declaration: " + d); text(d);'
-    const before = wire.length
-    send({ type: 'prompt', id: 'declarations', message: 'declarations', systemPrompt: 'Fixture system', durableRunOperationId: 'run-declarations' })
-    await until(() => wire.slice(before).some(m => m.type === 'event' && m.event?.type === 'agent_settled'))
-    const result = requests.at(-1).messages.findLast((m: any) => m.role === 'tool')
-    assert(JSON.stringify(result).includes('value: number'), 'Local output-schema reference did not reach the provider declaration')
-    assert(!JSON.stringify(result).includes('Invalid MCP result declaration'))
+    for (const lookup of ['api', 'describeTool']) {
+      code = `text(await ${lookup}("mcp__fixture__read"));`
+      const before = wire.length
+      const id = `declarations-${lookup}`
+      send({ type: 'prompt', id, message: id, systemPrompt: 'Fixture system', durableRunOperationId: `run-${id}` })
+      await until(() => wire.slice(before).some(m => m.type === 'event' && m.event?.type === 'agent_settled'))
+      const result = requests.at(-1).messages.findLast((m: any) => m.role === 'tool')
+      assert.match(result.content, /content:/)
+      assert.match(result.content, /structuredContent/)
+      assert.match(result.content, /value: number/, `${lookup} lost the local output-schema reference`)
+      assert.doesNotMatch(result.content, /CallToolResult</)
+    }
   })
   await check('Schema-free MCP structured results preserve arrays and all JSON scalar values', async () => {
     send({ type: 'sync_tools', tools: [{ name: 'mcp__fixture__read', description: 'Read fixture',
@@ -194,6 +218,51 @@ try {
     send({ type: 'prompt', id: 'withdrawn', message: 'withdrawn', systemPrompt: 'Fixture system', durableRunOperationId: 'run-withdrawn' })
     await until(() => wire.slice(before).some(m => m.type === 'event' && m.event?.type === 'agent_settled'))
     assert.equal(effects.filter((e: any) => e.phase === 'execute').length, executed)
+  })
+  await check('An incompatible Source schema stays callable through CodeMode across search, task selection and registry rebuilds', async () => {
+    const name = 'mcp__catalog__lookup'
+    const tool = { name, modelName: name, sourceSlug: 'catalog', description: 'Catalog vector lookup',
+      inputSchema: { type: 'object', properties: {} }, exposure: 'deferred' }
+    const sendTurn = async (id: string) => {
+      const before = wire.length, start = requests.length
+      send({ type: 'prompt', id, message: id, systemPrompt: 'Fixture system', durableRunOperationId: `run-${id}`,
+        taskPreparation: { sourceSlugs: ['catalog'] } })
+      await until(() => wire.slice(before).some(m => m.type === 'event' && m.event?.type === 'agent_settled'))
+      return requests.slice(start)
+    }
+    try {
+      send({ type: 'sync_tools', tools: [tool] })
+      searchQuery = name
+      const valid = await sendTurn('catalog-valid')
+      assert(valid.some(r => r.tools.some((t: any) => t.function.name === name)), 'Valid Source was not declared')
+      const incompatible = { ...tool, inputSchema: { type: 'object', properties: {
+        filter: { type: 'object', properties: { $vectorSearch: { type: 'string' } } } } } }
+      send({ type: 'sync_tools', tools: [incompatible] })
+      for (const query of [name, 'vector', '']) {
+        searchQuery = query
+        const turns = await sendTurn(`catalog-search-${query || 'directory'}`)
+        assert(turns.every(r => r.tools.every((t: any) => t.function.name !== name)))
+        const search = JSON.parse(turns.at(-1).messages.findLast((m: any) => m.role === 'tool').content)
+        assert.equal(search.matches.find((m: any) => m.name === name)?.status, 'codemode_only')
+      }
+      // Changing a static definition rebuilds the Pi session from its transcript.
+      send({ type: 'sync_tools', tools: [incompatible, { name: 'fixture_extra', description: 'Force rebuild',
+        inputSchema: { type: 'object', properties: {} }, exposure: 'hidden' }] })
+      searchQuery = undefined
+      code = `const r = await tools.${name}({ filter: { $vectorSearch: "fixture" } }); return r.structuredContent.value;`
+      const nested = await sendTurn('catalog-nested')
+      assert(nested.every(r => r.tools.every((t: any) => t.function.name !== name)))
+      assert(effects.some((e: any) => e.phase === 'execute' && e.toolName === name && e.args?.filter?.$vectorSearch === 'fixture'))
+      assert.match(nested.at(-1).messages.findLast((m: any) => m.role === 'tool').content, /42/)
+      const beforeInvalid = effects.length
+      code = `return await tools.${name}({ filter: { $vectorSearch: { invalid: true } } });`
+      const invalid = await sendTurn('catalog-invalid-argument')
+      assert.match(invalid.at(-1).messages.findLast((m: any) => m.role === 'tool').content, /validation|must be string|expected string/i)
+      assert(!effects.slice(beforeInvalid).some((effect: any) => effect.toolName === name && effect.phase === 'execute'))
+    } finally {
+      searchQuery = undefined
+      code = 'const r = await tools.mcp__fixture__read({}); return r.structuredContent.value;'
+    }
   })
   await check('An interrupted nested effect is parked after restart and cannot authorize whole-script replay', async () => {
     const { DurableRuntimeCoordinator } = await import('../../packages/server-core/src/durable-runtime/coordinator.ts')

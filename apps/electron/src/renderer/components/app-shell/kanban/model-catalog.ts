@@ -6,7 +6,7 @@
  */
 
 import { getModelShortName } from '@config/models'
-import { getDefaultModelsForConnection, type LlmConnectionWithStatus } from '@config/llm-connections'
+import { getDefaultModelsForConnection, getStoredModelCatalog, type LlmConnectionWithStatus } from '@config/llm-connections'
 import type { KanbanModelProviderGroup } from './types'
 import { stripPiPrefixForDisplay } from '../input/model-picker-helpers'
 
@@ -25,9 +25,7 @@ export function buildModelCatalog(connections: LlmConnectionWithStatus[], worksp
 
   for (const conn of ordered) {
     if (!conn.isAuthenticated) continue
-    const rawModels = conn.models?.length
-      ? conn.models
-      : getDefaultModelsForConnection(conn.providerType, conn.piAuthProvider)
+    const rawModels = getStoredModelCatalog(conn) ?? getDefaultModelsForConnection(conn.providerType, conn.piAuthProvider)
     const models = rawModels.map(m => {
       const id = typeof m === 'string' ? m : m.id
       const name = typeof m === 'string' ? getModelShortName(m) : m.name || getModelShortName(m.id)

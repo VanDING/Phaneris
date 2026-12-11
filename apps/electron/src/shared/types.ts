@@ -627,6 +627,7 @@ export interface ElectronAPI {
   }>
   /** Headless OAuth: submit a pasted authorization code / redirect URL (OpenRouter). */
   submitPiOAuthCode(connectionSlug: string, code: string): Promise<{ success: boolean; error?: string }>
+  cancelPiOAuth(connectionSlug: string): Promise<void>
 
   // Session-specific model (overrides global)
   getSessionModel(sessionId: string, workspaceId: string): Promise<string | null>

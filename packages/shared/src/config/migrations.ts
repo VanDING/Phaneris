@@ -138,6 +138,8 @@ function backfillAllConnectionModels(config: StoredConfig): boolean {
       changed = true;
     }
 
+    // Radius is scoped to the signed-in organization. Never seed over a verified account catalog.
+    if (connection.piAuthProvider === 'radius' && connection.accountCatalogId) continue;
     const defaultModels = getDefaultModelsForConnection(connection.providerType, connection.piAuthProvider);
     const defaultModel = getDefaultModelForConnection(connection.providerType, connection.piAuthProvider);
     const providerDefaultModelIds = normalizeModelIds(defaultModels as Array<{ id: string } | string>);

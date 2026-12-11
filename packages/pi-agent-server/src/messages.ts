@@ -267,7 +267,7 @@ export interface OutboundError { type: 'error'; message: string; code?: string; 
 
 export type OutboundMessage =
   | { type: 'abort_result'; id: string; success: boolean; errorMessage?: string }
-  | { type: 'oauth_credential_update_request'; requestId: string; provider: string; credential: OAuthCredential }
+  | { type: 'oauth_credential_update_request'; requestId: string; provider: string; credential: OAuthCredential; previousRefreshToken?: string }
   | PiInputReception
   | { type: 'context_handoff'; signal: HandoffSignal }
   | OutboundReady

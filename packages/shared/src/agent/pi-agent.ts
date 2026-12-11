@@ -231,6 +231,7 @@ interface PendingEphemeralRequest<T> {
  *   "No API key found for openai-codex". Must pass `type: 'oauth'`.
  * - `github-copilot` needs the full OAuth credential so the SDK can derive
  *   the API endpoint from the Copilot token's proxy-ep field.
+ * - `radius` uses the refresh token for the account's gateway credential.
  * - Every other provider accepts the bearer token as `type: 'api_key'`.
  */
 export function buildPiAuthCredential(
@@ -238,10 +239,7 @@ export function buildPiAuthCredential(
   oauth: { accessToken?: string; refreshToken?: string; expiresAt?: number } | null | undefined,
 ): { type: 'api_key'; key: string } | { type: 'oauth'; access: string; refresh: string; expires: number } | null {
   if (!oauth?.accessToken) return null;
-  // Copilot: pass full OAuth credential so the Pi SDK can derive the correct
-  // API endpoint from the Copilot token's proxy-ep field. The refresh token is
-  // the GitHub access token used to obtain fresh Copilot tokens (~1h expiry).
-  if (piAuthProvider === 'github-copilot' && oauth.refreshToken) {
+  if ((piAuthProvider === 'github-copilot' || piAuthProvider === 'radius') && oauth.refreshToken) {
     return { type: 'oauth', access: oauth.accessToken, refresh: oauth.refreshToken, expires: oauth.expiresAt ?? 0 };
   }
   // ChatGPT Plus (openai-codex): the Pi SDK provider is OAuth-only — the
@@ -1093,7 +1091,7 @@ export class PiAgent extends BaseAgent {
             accessToken: refreshed.access,
             refreshToken: refreshed.refresh,
             expiresAt: refreshed.expires,
-          });
+          }, piAuthProvider === 'radius' ? stored.refreshToken : undefined);
         }
         this.debug('Token refresh successful');
 
@@ -2381,7 +2379,12 @@ export class PiAgent extends BaseAgent {
       const manager = getCredentialManager();
       const slug = this.config.connectionSlug || 'pi';
       const stored = await manager.getLlmOAuth(slug);
-      await manager.setLlmOAuth(slug, { ...stored, accessToken: credential.access, refreshToken: credential.refresh, expiresAt: credential.expires });
+      // A running Radius session may finish rotating after the user switches accounts.
+      const previous = expected === 'radius' ? msg.previousRefreshToken : undefined;
+      if (expected === 'radius' && typeof previous !== 'string') throw new Error('Missing previous Radius credential');
+      await manager.setLlmOAuth(slug, {
+        ...stored, accessToken: credential.access, refreshToken: credential.refresh, expiresAt: credential.expires,
+      }, typeof previous === 'string' ? previous : undefined);
       ok = true;
     } catch { this.debug('SDK OAuth credential persistence failed'); }
     this.send({ type: 'oauth_credential_update_response', requestId, ok });

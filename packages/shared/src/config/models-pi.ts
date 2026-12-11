@@ -13,7 +13,7 @@
  * NEVER import this file from renderer components or from files that the renderer imports.
  */
 
-import { getBuiltinProviders as getProviders, getBuiltinModels as getModels } from '@earendil-works/pi-ai/providers/all';
+import { builtinProviders, getBuiltinProviders as getProviders, getBuiltinModels as getModels } from '@earendil-works/pi-ai/providers/all';
 import { getSupportedThinkingLevels } from '@earendil-works/pi-ai';
 import { normalizePiProvider } from './pi-provider-compat.ts';
 import type { Model, Api } from '@earendil-works/pi-ai';
@@ -27,7 +27,7 @@ import type { ModelDefinition } from './models.ts';
 /**
  * Convert a Pi SDK Model to our ModelDefinition format.
  */
-function piModelToDefinition(m: Model<Api>): ModelDefinition {
+export function piModelToDefinition(m: Model<Api>): ModelDefinition {
   const lastPart = m.name.split(/[\s-]/).pop() ?? m.name;
   const shortName = m.name.length > 20 ? lastPart : m.name;
 
@@ -199,13 +199,13 @@ function formatProviderName(key: string): string {
  * Get all Pi providers available for API key authentication.
  */
 export function getPiApiKeyProviders(): PiProviderInfo[] {
-  return getProviders()
-    .filter(p => !PI_EXCLUDED_PROVIDERS.has(p))
-    .map(p => {
-      const display = PI_PROVIDER_DISPLAY[p];
+  return builtinProviders()
+    .filter(provider => provider.auth.apiKey && !PI_EXCLUDED_PROVIDERS.has(provider.id))
+    .map(({ id }) => {
+      const display = PI_PROVIDER_DISPLAY[id];
       return {
-        key: p,
-        label: display?.label ?? formatProviderName(p),
+        key: id,
+        label: display?.label ?? formatProviderName(id),
         placeholder: display?.placeholder ?? 'sk-...',
       };
     })

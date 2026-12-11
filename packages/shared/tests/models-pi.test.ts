@@ -28,6 +28,13 @@ describe('models-pi filtering', () => {
     expect(providers.some(provider => provider.key === 'deepseek' && provider.label === 'DeepSeek')).toBe(true);
   });
 
+  it('offers Google AI Studio and Radius keys while reserving Google AI Ultra for subscription sign-in', () => {
+    const keys = getPiApiKeyProviders().map(provider => provider.key);
+    expect(keys).toContain('google');
+    expect(keys).toContain('radius');
+    expect(keys).not.toContain('google-ai-ultra');
+  });
+
   it('returns current DeepSeek models, including the patched deepseek-flash entry', () => {
     // The pinned Pi SDK (0.85.1) still ships only the retired
     // `deepseek-v4-flash` / `-vision-exp` aliases. PI_CATALOG_PATCHES adds the

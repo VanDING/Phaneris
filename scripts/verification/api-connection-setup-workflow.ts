@@ -34,15 +34,26 @@ await verificationWorkflow('api-connection-setup', async run => {
   const platform = { ...(resources ? { appRootPath: join(resources, 'app'), resourcesPath: resources, isPackaged: true }
     : { appRootPath: root, isPackaged: false }), logger } as unknown as PlatformServices
   setFetcherPlatform(platform)
-  const refresh = initModelRefreshService(async slug => ({ apiKey: await getCredentialManager().getLlmApiKey(slug) ?? undefined }))
+  const refresh = initModelRefreshService(async slug => ({ apiKey: await getCredentialManager().getLlmApiKey(slug) ?? undefined,
+    oauthAccessToken: (await getCredentialManager().getLlmOAuth(slug))?.accessToken }))
   const handlers = new Map<string, (context: unknown, ...args: unknown[]) => unknown>()
-  const server = { handle: (channel: string, handler: (context: unknown, ...args: unknown[]) => unknown) => handlers.set(channel, handler) } as unknown as RpcServer
+  const server = {
+    handle: (channel: string, handler: (context: unknown, ...args: unknown[]) => unknown) => handlers.set(channel, handler),
+    push: (channel: string, _target: unknown, data: unknown) => {
+      if (channel === RPC_CHANNELS.copilot.DEVICE_CODE) void page.evaluate(detail => {
+        window.dispatchEvent(new CustomEvent('fixture-device-code', { detail }))
+      }, data)
+    },
+    invokeClient: async () => true,
+  } as unknown as RpcServer
   const deps = { platform, oauthFlowStore: {}, sessionManager: {
     reinitializeAuth: async () => {}, refreshConnectionRuntime: async () => {}, refreshCompactionThreshold: async () => {},
   } } as unknown as HandlerDeps
   registerLlmConnectionsHandlers(server, deps); registerSettingsHandlers(server, deps)
   const methods: Record<string, string> = {
     setupLlmConnection: RPC_CHANNELS.settings.SETUP_LLM_CONNECTION,
+    startPiOAuth: RPC_CHANNELS.pi.START_OAUTH,
+    cancelPiOAuth: RPC_CHANNELS.pi.CANCEL_OAUTH,
     testLlmConnectionSetup: RPC_CHANNELS.settings.TEST_LLM_CONNECTION_SETUP,
     getCompactionThreshold: RPC_CHANNELS.caching.GET_COMPACTION_THRESHOLD,
     setCompactionThreshold: RPC_CHANNELS.caching.SET_COMPACTION_THRESHOLD,
@@ -50,7 +61,7 @@ await verificationWorkflow('api-connection-setup', async run => {
     setImageGenerationSettings: RPC_CHANNELS.settings.SET_IMAGE_GENERATION_SETTINGS,
   }
   let failSave = false, catalogPublished = false
-  const invoke = (method: string, ...args: unknown[]) => handlers.get(methods[method]!)!({}, ...args)
+  const invoke = (method: string, ...args: unknown[]) => handlers.get(methods[method]!)!({ clientId: 'fixture-desktop' }, ...args)
   const snapshot = () => getLlmConnections().map((connection, index) => ({ ...connection, isDefault: index === 0, isAuthenticated: true }))
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1sAAAAASUVORK5CYII='
   const api = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
@@ -110,6 +121,27 @@ await verificationWorkflow('api-connection-setup', async run => {
     await page.getByRole('option').filter({ hasText: text }).first().click()
   }
   try {
+    await check('Subscriptions and other connections adapt to width, language, keyboard and color scheme', async () => {
+      for (const [width, height, lang, mode] of [[1440, 900, 'en', 'light'], [1024, 768, 'zh-Hans', 'dark'], [390, 780, 'zh-Hans', 'light']] as const) {
+        await page.setViewportSize({ width, height })
+        await load(`lang=${lang}&mode=${mode}`)
+        const options = page.locator('section:has([data-provider])')
+        assert.equal(await options.count(), 2)
+        assert.equal(await options.nth(0).getByRole('button').count(), 6)
+        assert.equal(await options.nth(1).getByRole('button').count(), 3)
+        const left = (await options.nth(0).boundingBox())!, right = (await options.nth(1).boundingBox())!
+        assert(width > 400 ? right.x >= left.x + left.width : right.y >= left.y + left.height)
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+        const claude = page.locator('[data-provider="claude"]')
+        await claude.focus()
+        await page.keyboard.press('Tab')
+        assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.provider), 'chatgpt')
+        assert.equal(await claude.locator('img').evaluate(el => getComputedStyle(el).filter), mode === 'dark' ? 'invert(1)' : 'none')
+        await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+        await page.screenshot({ path: join(run.directory, `subscriptions-${lang}-${mode}-${width}.png`), fullPage: true })
+      }
+      await page.setViewportSize({ width: 1100, height: 950 })
+    })
     await check('Native providers require no model fields or catalog request', async () => {
       await load('view=form'); await page.locator('#api-key').fill('fixture-key')
       for (const provider of ['OpenAI', 'OpenRouter', 'OpenCode', 'DeepSeek', 'Minimax Global']) {
@@ -134,7 +166,7 @@ await verificationWorkflow('api-connection-setup', async run => {
     await check('Wizard navigation has one opaque step without overlapping fades', async () => {
       await load()
       for (let index = 0; index < 3; index++) {
-        await page.getByRole('button', { name: /I use other provider/ }).click()
+        await page.locator('[data-provider="api_key"]').click()
         assert.equal(await page.locator('[data-onboarding-step]').count(), 1)
         assert.equal(await page.locator('[data-onboarding-step]').evaluate(el => getComputedStyle(el).opacity), '1')
         assert.equal(await page.locator('[data-content-swap]').count(), 0)
@@ -142,7 +174,7 @@ await verificationWorkflow('api-connection-setup', async run => {
       }
     })
     await check('URL and key discover and persist a custom model without a generation request', async () => {
-      await page.getByRole('button', { name: /I use other provider/ }).click(); await chooseProvider('Custom')
+      await page.locator('[data-provider="api_key"]').click(); await chooseProvider('Custom')
       assert.equal(await page.locator('#connection-default-model').isVisible(), false)
       await page.locator('#base-url').fill(`${host}/v1`); await page.locator('#api-key').fill('fixture-key')
       await page.screenshot({ path: join(run.directory, 'custom-setup.png') })
@@ -165,7 +197,7 @@ await verificationWorkflow('api-connection-setup', async run => {
       assert.equal((models[1] as { maxTokens: number }).maxTokens, 8192)
     })
     await check('Invalid credentials are rejected; retry with an empty catalog saves the connection', async () => {
-      await load(); await page.getByRole('button', { name: /I use other provider/ }).click(); await chooseProvider('Custom')
+      await load(); await page.locator('[data-provider="api_key"]').click(); await chooseProvider('Custom')
       await page.locator('#base-url').fill(`${host}/denied/v1`); await page.getByRole('button', { name: 'Continue', exact: true }).click()
       await page.getByText('Invalid API key').waitFor(); assert.equal(getLlmConnections().length, 1)
       await page.locator('#base-url').fill(`${host}/empty/v1`); await page.getByRole('button', { name: 'Continue', exact: true }).click()
@@ -275,7 +307,7 @@ await verificationWorkflow('api-connection-setup', async run => {
       assert.equal(getMiniModel(getLlmConnection(connection.slug)!), id)
     })
     await check('A gateway with no listing route can be saved and configured later', async () => {
-      await load(); await page.getByRole('button', { name: /I use other provider/ }).click(); await chooseProvider('Custom')
+      await load(); await page.locator('[data-provider="api_key"]').click(); await chooseProvider('Custom')
       await page.locator('#base-url').fill(`${host}/unlisted/v1`); await page.getByRole('button', { name: 'Continue', exact: true }).click()
       await page.getByText(/No chat models are listed/).waitFor()
       const connection = getLlmConnections().find(item => item.baseUrl === `${host}/unlisted/v1`)!
@@ -292,7 +324,7 @@ await verificationWorkflow('api-connection-setup', async run => {
       assert.equal(getLlmConnection(saved.slug)!.defaultModel, 'deepseek/deepseek-v4-flash')
     })
     await check('A manual-model payment refusal allows saving with a billing notice', async () => {
-      await load(); await page.getByRole('button', { name: /I use other provider/ }).click(); await chooseProvider('Custom')
+      await load(); await page.locator('[data-provider="api_key"]').click(); await chooseProvider('Custom')
       await page.locator('#base-url').fill(`${host}/no-credit`)
       await page.getByRole('button', { name: 'Anthropic Compatible', exact: true }).click()
       await page.locator('summary').click(); await page.locator('#connection-default-model').fill('manual-model')
@@ -316,7 +348,7 @@ await verificationWorkflow('api-connection-setup', async run => {
       }, originalFetch)
       try {
         for (const provider of ['DeepSeek', 'Custom']) {
-          await load(); await page.getByRole('button', { name: /I use other provider/ }).click(); await chooseProvider(provider)
+          await load(); await page.locator('[data-provider="api_key"]').click(); await chooseProvider(provider)
           if (provider === 'Custom') await page.locator('#base-url').fill('https://api.deepseek.com')
           await page.locator('#api-key').fill('fixture-invalid')
           await page.getByRole('button', { name: 'Continue', exact: true }).click()
@@ -332,6 +364,64 @@ await verificationWorkflow('api-connection-setup', async run => {
         }
         run.json('deepseek-catalog.json', { source: liveDeepSeekKey ? 'live' : 'fixture', catalogs })
       } finally { globalThis.fetch = originalFetch }
+    })
+    await check('Radius device sign-in, cancellation, account catalogs and reauthentication use the real SDK and vault', async () => {
+      const original = globalThis.fetch
+      let authorized = false, account = 1, denyCatalog = false
+      let ids = ['account-only', 'deepseek-v4.1-flash']
+      globalThis.fetch = Object.assign(async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        const url = new URL(input instanceof Request ? input.url : String(input))
+        if (url.origin !== 'https://radius.pi.dev') return original(input, init)
+        if (url.pathname === '/v1/oauth/device') return Response.json({ device_code: 'fixture-device', user_code: 'RADIUS-TEST',
+          verification_uri: 'https://example.invalid/authorize', expires_in: 30, interval: 1 })
+        if (url.pathname === '/v1/oauth/token') return authorized
+          ? Response.json({ access_token: `fixture-access-${account}`, refresh_token: `fixture-refresh-${account}`, expires_in: 3600 })
+          : Response.json({ error: 'authorization_pending' }, { status: 400 })
+        assert.equal(url.pathname, '/v1/config')
+        if (denyCatalog) return new Response(null, { status: 503 })
+        assert.equal(new Headers(init?.headers).get('authorization'), `Bearer fixture-access-${account}`)
+        return Response.json({ baseUrl: `${host}/v1`, models: ids.map(id => ({ id, name: id, reasoning: false, input: ['text'],
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 8192, maxTokens: 512 })) })
+      }, original)
+      try {
+        await load()
+        const radius = page.locator('[data-provider="radius"]')
+        await radius.click()
+        await page.getByText('RADIUS-TEST', { exact: true }).waitFor()
+        await page.getByRole('button', { name: 'Back', exact: true }).click()
+        await radius.waitFor()
+        assert.equal(await getCredentialManager().getLlmOAuth('radius'), null)
+        await radius.click()
+        await page.getByText('RADIUS-TEST', { exact: true }).waitFor()
+        authorized = true
+        await page.getByRole('button', { name: 'Get Started', exact: true }).waitFor()
+        const first = getLlmConnection('radius')!
+        assert.equal(first.defaultModel, 'pi/deepseek-v4.1-flash')
+        assert(first.accountCatalogId)
+        assert.equal(first.models?.length, 2)
+        assert.equal((await getCredentialManager().getLlmOAuth('radius'))?.refreshToken, 'fixture-refresh-1')
+        updateLlmConnection('radius', { defaultModel: 'pi/account-only' })
+        await refresh.refreshNow('radius')
+        assert.equal(getLlmConnection('radius')?.defaultModel, 'pi/account-only')
+        account = 2; denyCatalog = true
+        assert.equal((await invoke('startPiOAuth', 'radius') as { success: boolean }).success, false)
+        assert.equal((await getCredentialManager().getLlmOAuth('radius'))?.accessToken, 'fixture-access-1')
+        denyCatalog = false; ids = ['second-account']
+        assert.equal((await invoke('startPiOAuth', 'radius-2') as { success: boolean }).success, true)
+        assert.equal(getLlmConnection('radius-2')?.defaultModel, 'pi/second-account')
+        assert.equal(getLlmConnection('radius')?.defaultModel, 'pi/account-only')
+        assert.equal((await invoke('startPiOAuth', 'radius') as { success: boolean }).success, true)
+        assert.notEqual(getLlmConnection('radius')?.accountCatalogId, first.accountCatalogId)
+        assert.equal(getLlmConnection('radius')?.defaultModel, 'pi/second-account')
+        await assert.rejects(getCredentialManager().setLlmOAuth('radius', {
+          accessToken: 'stale-rotation', refreshToken: 'old-account',
+        }, 'fixture-refresh-1'), /changed during token refresh/)
+        assert.equal((await getCredentialManager().getLlmOAuth('radius'))?.accessToken, 'fixture-access-2')
+        ids = []
+        await refresh.refreshNow('radius-2')
+        assert.deepEqual(getLlmConnection('radius-2')?.models, [])
+        assert.equal(getLlmConnection('radius-2')?.defaultModel, undefined)
+      } finally { globalThis.fetch = original }
     })
     assert.deepEqual(errors, [])
     run.complete(checks, ['Real paid provider generation, live Command Goat credentials, physical Windows compositor, native macOS/Linux. Local HTTP and real browser/SDK/RPC/storage paths are exercised; desktop transport and session-manager notifications are bridged.'])

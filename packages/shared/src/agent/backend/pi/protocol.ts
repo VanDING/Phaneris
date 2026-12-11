@@ -29,7 +29,7 @@ export interface PiProxyToolDefinition {
   outputSchema?: Record<string, unknown>;
   exposure?: 'direct' | 'deferred' | 'codemode' | 'hidden' | 'model-only';
   namespace?: { name: string; description?: string; instructions?: string; aliases?: readonly string[] };
-  availability?: { status: 'ready' | 'unsupported'; reason?: string };
+  availability?: { status: 'ready' | 'unsupported' | 'codemode_only'; reason?: string };
   annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean };
 }
 

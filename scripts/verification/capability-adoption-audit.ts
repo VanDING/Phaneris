@@ -13,6 +13,7 @@ await check('Native codemode persists store values on the active branch and expo
   const session = SessionManager.inMemory(root)
   let tool: any
   createCodemodeExtension({ models: false })({ registerTool(definition: any) { tool = definition },
+    on() { /* Prompt events are exercised by the bundled session workflow. */ },
     appendEntry(type: string, data: any) { session.appendCustomEntry(type, data) },
     getSettings() { return {} }, getAllTools() { return [] },
   } as any)

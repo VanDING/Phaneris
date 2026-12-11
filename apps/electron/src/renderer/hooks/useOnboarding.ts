@@ -9,7 +9,7 @@
  * 4. Credentials (API Key or Claude OAuth)
  * 5. Complete
  */
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { isWebUI } from '@/lib/platform'
 import { useTranslation } from 'react-i18next'
 import type {
@@ -232,6 +232,13 @@ export function useOnboarding({
   existingSlugs = new Set(),
 }: UseOnboardingOptions): UseOnboardingReturn {
   const { t } = useTranslation()
+  const deviceLogin = useRef<{ slug: string } | null>(null)
+  const cancelDeviceLogin = useCallback(() => {
+    const login = deviceLogin.current
+    deviceLogin.current = null
+    if (login) void window.electronAPI.cancelPiOAuth(login.slug).catch(() => {})
+  }, [])
+  useEffect(() => cancelDeviceLogin, [cancelDeviceLogin])
   // Main wizard state
   const [state, setState] = useState<OnboardingState>({
     step: initialStep,
@@ -380,6 +387,7 @@ export function useOnboarding({
 
   // Go back to previous step. If at the initial step, call onDismiss instead.
   const handleBack = useCallback(() => {
+    cancelDeviceLogin()
     if (state.step === initialStep && onDismiss) {
       onDismiss()
       return
@@ -405,7 +413,7 @@ export function useOnboarding({
         setState(s => ({ ...s, step: 'provider-select', credentialStatus: 'idle', errorMessage: undefined }))
         break
     }
-  }, [state.step, state.gitBashStatus, initialStep, onDismiss])
+  }, [state.step, state.gitBashStatus, initialStep, onDismiss, cancelDeviceLogin])
 
   // Select API setup method (legacy — kept for direct edit flows)
   const handleSelectApiSetupMethod = useCallback((method: ApiSetupMethod) => {
@@ -659,17 +667,26 @@ export function useOnboarding({
         // Subscribe to device code events (used by xAI, Kimi device-code flows
         // and OpenRouter auth-URL / headless manual-code prompts)
         setPiOAuthSlug(connectionSlug)
+        const login = effectiveMethod === 'pi_radius_oauth' || effectiveMethod === 'pi_kimi_oauth' ? { slug: connectionSlug } : null
+        deviceLogin.current = login
+        setCopilotDeviceCode(undefined)
         const cleanup = window.electronAPI.onCopilotDeviceCode((data) => {
-          setCopilotDeviceCode(data)
+          if (!login || deviceLogin.current === login) setCopilotDeviceCode(data)
         })
 
         try {
           const result = effectiveMethod === 'pi_chatgpt_oauth'
             ? await window.electronAPI.startChatGptOAuth(connectionSlug)
             : await window.electronAPI.startPiOAuth(connectionSlug)
-
+          if (login && deviceLogin.current !== login) return
           if (result.success) {
-            await saveAndValidateConnection(connectionSlug, effectiveMethod, undefined, isReauth)
+            if (effectiveMethod === 'pi_radius_oauth') {
+              // Radius saves its verified account catalog and OAuth tokens in one server transaction.
+              setState(s => ({ ...s, completionStatus: 'complete', credentialStatus: 'success', step: 'complete' }))
+              onConfigSaved?.()
+            } else {
+              await saveAndValidateConnection(connectionSlug, effectiveMethod, undefined, isReauth)
+            }
           } else {
             setState(s => ({
               ...s,
@@ -679,8 +696,11 @@ export function useOnboarding({
           }
         } finally {
           cleanup()
-          setCopilotDeviceCode(undefined)
-          setPiOAuthSlug(undefined)
+          if (!login || deviceLogin.current === login) {
+            deviceLogin.current = null
+            setCopilotDeviceCode(undefined)
+            setPiOAuthSlug(undefined)
+          }
         }
         return
       }
@@ -716,7 +736,7 @@ export function useOnboarding({
         errorMessage: error instanceof Error ? error.message : 'OAuth failed',
       }))
     }
-  }, [state.apiSetupMethod, saveAndValidateConnection, editingSlug, existingSlugs])
+  }, [state.apiSetupMethod, saveAndValidateConnection, editingSlug, existingSlugs, onConfigSaved])
 
   // Headless OAuth: forward a pasted authorization code / redirect URL to the
   // in-flight Pi OAuth flow (OpenRouter manual-code prompt).

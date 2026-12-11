@@ -135,6 +135,7 @@ export function updateLlmConnection(
       ? updates.utilityModel
       : existing.utilityModel,
     modelSelectionMode: updates.modelSelectionMode !== undefined ? updates.modelSelectionMode : existing.modelSelectionMode,
+    accountCatalogId: Object.hasOwn(updates, 'accountCatalogId') ? updates.accountCatalogId : existing.accountCatalogId,
     // Pi auth provider
     piAuthProvider: updates.piAuthProvider !== undefined ? updates.piAuthProvider : existing.piAuthProvider,
     // Custom endpoint protocol (Anthropic/OpenAI compatible)

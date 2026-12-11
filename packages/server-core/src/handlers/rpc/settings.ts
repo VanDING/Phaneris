@@ -223,10 +223,10 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     // A connection and its model are one configuration. Clear an incompatible
     // model in the same write, including when returning to the app default.
     if (connections && config.defaults?.model) {
-      const { getDefaultLlmConnection, getLlmConnection, getModelsForProviderType } = connections;
+      const { getDefaultLlmConnection, getLlmConnection, getModelsForProviderType, getStoredModelCatalog } = connections;
       const slug = typeof normalizedValue === 'string' ? normalizedValue : getDefaultLlmConnection();
       const connection = slug ? getLlmConnection(slug) : null;
-      const models = connection?.models?.length ? connection.models : connection ? getModelsForProviderType(connection.providerType, connection.piAuthProvider) : [];
+      const models = connection ? getStoredModelCatalog(connection) ?? getModelsForProviderType(connection.providerType, connection.piAuthProvider) : [];
       if (!models.some(model => (typeof model === 'string' ? model : model.id) === config.defaults!.model)) delete config.defaults.model;
     }
 

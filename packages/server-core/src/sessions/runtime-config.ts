@@ -56,6 +56,8 @@ export function buildRestartRequiredSignature(input: BackendRuntimeSignatureInpu
     slug: connection?.slug,
     providerType: connection?.providerType,
     piAuthProvider: connection?.piAuthProvider,
+    radiusAccount: connection?.piAuthProvider === 'radius' && connection.accountCatalogId
+      ? { id: connection.accountCatalogId, models: normalizeCustomModels(connection) } : undefined,
     openAiRegion: connection?.piAuthProvider === 'openai' && !connection.customEndpoint
       ? openAiRegionPreset(connection.baseUrl) : undefined,
     utilityModel: connection?.utilityModel,

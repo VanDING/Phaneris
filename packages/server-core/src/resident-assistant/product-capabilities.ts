@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { RPC_CHANNELS as c, validateRpcArguments } from '@phaneris/shared/protocol'
 import { THINKING_LEVEL_IDS } from '@phaneris/shared/agent/thinking-levels'
 import { DECISION_LAYER_FEATURES, RETIRED_DECISION_FEATURES, type DecisionLayerFeature } from '@phaneris/shared/decisions/settings'
-import { getDefaultLlmConnection, getLlmConnection, getModelsForProviderType, validateLabels } from '@phaneris/shared/config'
+import { getDefaultLlmConnection, getLlmConnection, getModelsForProviderType, getStoredModelCatalog, validateLabels } from '@phaneris/shared/config'
 import { SETTINGS_PAGES, type SettingsSubpage } from '@phaneris/shared/config/settings-pages'
 import { loadWorkspaceSources, saveSourceConfig } from '@phaneris/shared/sources'
 import { isRegexAutoLabelRule, findLabelById } from '@phaneris/shared/labels'
@@ -325,7 +325,7 @@ export function productCapabilities(server: RpcServer | null, ws: { id: string; 
         const wsSettings = await invoke(c.workspace.SETTINGS_GET, ws.id) as { defaultLlmConnection?: string }
         const slug = wsSettings.defaultLlmConnection ?? getDefaultLlmConnection()
         const connection = slug && getLlmConnection(slug)
-        const models = connection ? connection.models?.length ? connection.models : getModelsForProviderType(connection.providerType, connection.piAuthProvider) : []
+        const models = connection ? getStoredModelCatalog(connection) ?? getModelsForProviderType(connection.providerType, connection.piAuthProvider) : []
         if (!models.some(m => (typeof m === 'string' ? m : m.id) === requested)) throw new Error('Select a model on the effective workspace connection.')
       }
       const valueArgs = item.property ? { [item.property]: requested } : requested

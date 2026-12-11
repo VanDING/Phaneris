@@ -62,6 +62,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.settings.TEST_LLM_CONNECTION_SETUP,
   RPC_CHANNELS.pi.START_OAUTH,
   RPC_CHANNELS.pi.SUBMIT_OAUTH_CODE,
+  RPC_CHANNELS.pi.CANCEL_OAUTH,
   RPC_CHANNELS.pi.GET_API_KEY_PROVIDERS,
   RPC_CHANNELS.pi.GET_PROVIDER_BASE_URL,
   RPC_CHANNELS.pi.GET_PROVIDER_MODELS,
@@ -86,7 +87,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
   }
 
   // Unified handler for LLM connection setup
-  async function setupConnection(setup: LlmConnectionSetup): Promise<{ success: boolean; error?: string }> {
+  async function setupConnection(setup: LlmConnectionSetup, radiusLogin?: { credential: StoredCredential; signal: AbortSignal }): Promise<{ success: boolean; error?: string }> {
     try {
       if (setup.customEndpoint?.api === 'openai-responses') {
         return {
@@ -140,6 +141,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         ))
       )
       if (modelSourceChanged) {
+        updates.accountCatalogId = undefined
         updates.models = []
         updates.defaultModel = undefined
         updates.utilityModel = undefined
@@ -257,6 +259,28 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         ...updates,
       }
 
+      const radiusAccount = pendingConnection.providerType === 'pi' && pendingConnection.piAuthProvider === 'radius'
+      if (radiusLogin && (!radiusAccount || pendingConnection.authType !== 'oauth')) {
+        return { success: false, error: 'The selected Radius connection changed during sign-in' }
+      }
+      if (radiusAccount) {
+        const credentials = pendingConnection.authType === 'oauth'
+          ? { oauthAccessToken: radiusLogin?.credential.value ?? (await manager.getLlmOAuth(setup.slug))?.accessToken }
+          : { apiKey: (setup.credential && !isMaskedApiKey(setup.credential) ? setup.credential : await manager.getLlmApiKey(setup.slug)) ?? undefined }
+        const catalog = await fetchBackendModels({ connection: pendingConnection, credentials,
+          hostRuntime: buildBackendHostRuntimeContext(deps.platform) })
+        const ids = new Set(catalog.models.map(model => model.id))
+        const currentDefault = pendingConnection.defaultModel
+        const accountCatalogId = radiusLogin || (setup.credential && !isMaskedApiKey(setup.credential))
+          ? randomUUID() : pendingConnection.accountCatalogId ?? randomUUID()
+        const accountModels: Partial<LlmConnection> = { models: catalog.models, accountCatalogId,
+          modelSelectionMode: 'automaticallySyncedFromProvider',
+          defaultModel: currentDefault && ids.has(currentDefault) ? currentDefault : catalog.serverDefault ?? catalog.models[0]?.id,
+          utilityModel: pendingConnection.utilityModel && ids.has(pendingConnection.utilityModel) ? pendingConnection.utilityModel : undefined }
+        Object.assign(pendingConnection, accountModels)
+        Object.assign(updates, accountModels)
+      }
+
       if (isCompatProvider(pendingConnection.providerType) && !pendingConnection.modelSelectionMode) {
         pendingConnection.modelSelectionMode = 'automaticallySyncedFromProvider'
         updates.modelSelectionMode = 'automaticallySyncedFromProvider'
@@ -326,7 +350,10 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
 
       const credentialWrites: { id: CredentialId; value: StoredCredential }[] = []
       const connectionSlug = setup.slug
-      if (setup.credential && !isMaskedApiKey(setup.credential)) {
+      if (radiusLogin) {
+        radiusLogin.signal.throwIfAborted()
+        credentialWrites.push({ id: { type: 'llm_oauth', connectionSlug }, value: radiusLogin.credential })
+      } else if (setup.credential && !isMaskedApiKey(setup.credential)) {
         const type = pendingConnection.authType === 'oauth' ? 'llm_oauth' : 'llm_api_key'
         credentialWrites.push({ id: { type, connectionSlug }, value: { value: setup.credential } })
       }
@@ -351,7 +378,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       const pendingModels = Array.isArray(pendingConnection.models) ? pendingConnection.models : []
       const isAutoSynced = pendingConnection.modelSelectionMode === 'automaticallySyncedFromProvider'
       const emptyCustomCatalog = isCompatProvider(pendingConnection.providerType) && !pendingModels.length
-      if (!emptyCustomCatalog && (!pendingModels.length || isAutoSynced)) {
+      if (!radiusAccount && !emptyCustomCatalog && (!pendingModels.length || isAutoSynced)) {
         try {
           await getModelRefreshService().refreshNow(setup.slug)
         } catch (err) {
@@ -419,7 +446,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
 
     const startedAt = Date.now()
     try {
-      if ((!model && hint.providerType === 'pi_compat') || (hint.providerType === 'pi' && piAuthProvider === 'deepseek')) {
+      if ((!model && hint.providerType === 'pi_compat') || (hint.providerType === 'pi' && (piAuthProvider === 'deepseek' || piAuthProvider === 'radius'))) {
         const discovered = await fetchBackendModels({
           connection: {
             slug: '__setup-discovery',
@@ -721,6 +748,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
     createdAt: number
   }
   const chatGptDeviceFlows = new Map<string, AbortController>()
+  const piDeviceFlows = new Map<string, { slug: string; controller: AbortController }>()
   const pendingChatGptFlows = new Map<string, PendingChatGptFlow>()
   const CHATGPT_FLOW_TTL_MS = 5 * 60 * 1000
 
@@ -1012,10 +1040,16 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
           if (chatGptDeviceFlows.get(ctx.clientId) === controller) chatGptDeviceFlows.delete(ctx.clientId)
         }
       }
-      switch (connectionSlug) {
+      const stored = getLlmConnection(connectionSlug)
+      if (stored && (stored.providerType !== 'pi' || stored.authType !== 'oauth')) {
+        return { success: false, error: 'Select a subscription connection' }
+      }
+      const provider = stored?.piAuthProvider ?? connectionSlug.replace(/-\d+$/, '')
+      switch (provider) {
 
         // ── xAI / Grok (SDK device-code flow) ────────────────────
-        case 'grok-x': {
+        case 'grok-x':
+        case 'xai': {
           const { xaiProvider } = await import('@earendil-works/pi-ai/providers/xai')
           const oauth = xaiProvider().auth.oauth
           if (!oauth) return { success: false, error: 'Grok OAuth flow unavailable' }
@@ -1054,15 +1088,21 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
           }
         }
 
-        // ── Kimi Code (SDK device-code flow) ────────────────────
+        // The device flow works with both a local desktop and a remote Phaneris server.
+        case 'radius':
         case 'kimi-coding': {
-          const { kimiCodingProvider } = await import('@earendil-works/pi-ai/providers/kimi-coding')
-          const oauth = kimiCodingProvider().auth.oauth
-          if (!oauth) return { success: false, error: 'Kimi OAuth flow unavailable' }
+          const native = provider === 'radius'
+            ? (await import('@earendil-works/pi-ai/providers/radius')).radiusProvider()
+            : (await import('@earendil-works/pi-ai/providers/kimi-coding')).kimiCodingProvider()
+          const oauth = native.auth.oauth
+          if (!oauth) return { success: false, error: `${native.name} OAuth flow unavailable` }
+          piDeviceFlows.get(ctx.clientId)?.controller.abort()
+          const controller = new AbortController()
+          piDeviceFlows.set(ctx.clientId, { slug: connectionSlug, controller })
 
           try {
             const credential = await oauth.login({
-              signal: new AbortController().signal,
+              signal: controller.signal,
               notify: (event) => {
                 if (event.type === 'device_code') {
                   pushTyped(server, RPC_CHANNELS.copilot.DEVICE_CODE, { to: 'client', clientId: ctx.clientId }, {
@@ -1079,10 +1119,18 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
                 }
               },
               prompt: async (prompt) => {
-                throw new Error(`Unsupported Kimi login prompt: ${(prompt as { type: string }).type}`)
+                if (provider === 'radius' && prompt.type === 'select' && prompt.options.some(option => option.id === 'device-code')) return 'device-code'
+                throw new Error(`Unsupported ${native.name} login prompt: ${prompt.type}`)
               },
             })
 
+            controller.signal.throwIfAborted()
+            if (provider === 'radius') {
+              return await mutateConnection(connectionSlug, () => setupConnection({ slug: connectionSlug, updateOnly: !!stored }, {
+                credential: { value: credential.access, refreshToken: credential.refresh, expiresAt: credential.expires },
+                signal: controller.signal,
+              }))
+            }
             await credentialManager.setLlmOAuth(connectionSlug, {
               accessToken: credential.access,
               refreshToken: credential.refresh,
@@ -1090,7 +1138,9 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
             })
             return { success: true }
           } catch (error) {
-            return { success: false, error: error instanceof Error ? error.message : 'Kimi OAuth failed' }
+            return { success: false, error: error instanceof Error ? error.message : `${native.name} OAuth failed` }
+          } finally {
+            if (piDeviceFlows.get(ctx.clientId)?.controller === controller) piDeviceFlows.delete(ctx.clientId)
           }
         }
 
@@ -1157,10 +1207,6 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
           }
         }
 
-        // ── Radius (requires gateway config) ────────────────────
-        case 'radius':
-          return { success: false, error: 'Radius OAuth requires gateway configuration. Set up via Phaneris settings.' }
-
         // ── Legacy providers ────────────────────────────────────
         case 'chatgpt-plus':
           return { success: false, error: 'Use ChatGPT OAuth flow' }
@@ -1179,6 +1225,11 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         error: error instanceof Error ? error.message : 'OAuth failed',
       }
     }
+  })
+
+  server.handle(RPC_CHANNELS.pi.CANCEL_OAUTH, (ctx, slug: string) => {
+    const flow = piDeviceFlows.get(ctx.clientId)
+    if (flow?.slug === slug) flow.controller.abort()
   })
 
   // Headless OAuth: submit a pasted authorization code / redirect URL.

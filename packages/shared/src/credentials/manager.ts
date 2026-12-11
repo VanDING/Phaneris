@@ -24,8 +24,8 @@ export class CredentialManager {
     }
   }
 
-  async set(id: CredentialId, credential: StoredCredential): Promise<void> {
-    await this.backend.set(id, credential);
+  async set(id: CredentialId, credential: StoredCredential, expectedRefreshToken?: string): Promise<void> {
+    await this.backend.set(id, credential, expectedRefreshToken);
   }
 
   async delete(id: CredentialId, options: { throwOnError?: boolean } = {}): Promise<boolean> {
@@ -248,13 +248,13 @@ export class CredentialManager {
     expiresAt?: number;
     /** OIDC id_token (used by OpenAI/Codex) */
     idToken?: string;
-  }): Promise<void> {
+  }, expectedRefreshToken?: string): Promise<void> {
     await this.set({ type: 'llm_oauth', connectionSlug }, {
       value: credentials.accessToken,
       refreshToken: credentials.refreshToken,
       expiresAt: credentials.expiresAt,
       idToken: credentials.idToken,
-    });
+    }, expectedRefreshToken);
   }
 
   /**

@@ -30,7 +30,7 @@ export function createPhanerisToolSearch(tools: Catalog, availability: (name: st
       const catalog = tools.getAllTools();
       const candidates = catalog.filter(tool => tool.exposure === 'deferred' || tool.exposure === 'codemode' || availability(tool.name)?.status === 'unsupported');
       const normalized = query.normalize('NFKC').toLowerCase().trim();
-      const names = normalized ? catalog.filter(tool => tool.name.normalize('NFKC').toLowerCase() === normalized) : [];
+      const names = normalized ? catalog.filter(tool => tool.exposure !== 'hidden' && tool.name.normalize('NFKC').toLowerCase() === normalized) : [];
       const exact = names.find(tool => tool.name === query.trim()) ?? (names.length === 1 ? names[0] : undefined);
       const queryTerms = exact || !normalized ? [] : terms(query);
       // The SDK returns fresh ToolInfo wrappers around registered definitions.
@@ -54,12 +54,17 @@ export function createPhanerisToolSearch(tools: Catalog, availability: (name: st
         return { tool, score, index };
       }).filter(match => match.score > 0).sort((a, b) => b.score - a.score || a.index - b.index);
       if (normalized && !exact) documents = nextDocuments;
-      const matches = ranked.slice(offset, offset + limit).map(({ tool }) => ({ name: tool.name,
-        description: tool.description.split(/\r?\n/)[0], namespace: tool.namespace?.name,
-        parameters: normalized ? tool.parameters : undefined,
-        instructions: normalized ? tool.namespace?.instructions : undefined,
-        availability: availability(tool.name) ?? { status: 'ready' },
-        status: availability(tool.name)?.status === 'unsupported' ? 'unsupported' : active.includes(tool.name) ? 'already_available' : 'loaded_now' }));
+      const matches = ranked.slice(offset, offset + limit).map(({ tool }) => {
+        const state = availability(tool.name) ?? { status: 'ready' };
+        return {
+          name: tool.name,
+          description: tool.description.split(/\r?\n/)[0], namespace: tool.namespace?.name,
+          parameters: normalized ? tool.parameters : undefined,
+          instructions: normalized ? tool.namespace?.instructions : undefined,
+          availability: state,
+          status: state.status !== 'ready' ? state.status : active.includes(tool.name) ? 'already_available' : 'loaded_now',
+        };
+      });
       // A directory is observational; it does not activate every listed tool.
       const loaded = normalized ? matches.filter(match => match.status === 'loaded_now' && candidates.some(tool => tool.name === match.name)).map(match => match.name) : [];
       if (loaded.length) tools.setActiveTools([...active, ...loaded]);

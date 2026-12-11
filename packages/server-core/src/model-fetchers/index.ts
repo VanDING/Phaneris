@@ -61,7 +61,7 @@ class ModelRefreshService {
    * Updates connection.models in storage on success.
    */
   private async _doRefresh(slug: string): Promise<void> {
-    const connection = getLlmConnection(slug)
+    let connection = getLlmConnection(slug)
     if (!connection) {
       handlerLog.warn(`Model refresh: connection not found: ${slug}`)
       return
@@ -76,12 +76,22 @@ class ModelRefreshService {
 
     let newModels: ModelDefinition[] | null = null
     let serverDefault: string | undefined
+    const radiusAccount = connection.providerType === 'pi' && connection.piAuthProvider === 'radius'
 
     // Layer 1: Provider API/SDK
     try {
       const credentials = await this.getCredentials(slug)
       handlerLog.info(`Model refresh [${slug}]: fetching (provider=${connection.providerType}, piAuth=${connection.piAuthProvider}, hasOAuthRefresh=${!!credentials.oauthRefreshToken}, hasOAuthAccess=${!!credentials.oauthAccessToken})`)
       const result = await fetcher.fetchModels(connection, credentials)
+      if (radiusAccount) {
+        // A reauthentication or removal can finish while the old account is fetching.
+        const latest = await this.getCredentials(slug)
+        const saved = getLlmConnection(slug)
+        if (!saved || saved.createdAt !== connection.createdAt || saved.accountCatalogId !== connection.accountCatalogId
+          || saved.piAuthProvider !== 'radius' || saved.authType !== connection.authType
+          || latest.oauthAccessToken !== credentials.oauthAccessToken || latest.apiKey !== credentials.apiKey) return
+        connection = saved
+      }
       newModels = result.models
       serverDefault = result.serverDefault
       handlerLog.info(`Model refresh [${slug}]: fetched ${newModels.length} models from provider: ${newModels.map(m => m.id).join(', ')}`)
@@ -90,6 +100,7 @@ class ModelRefreshService {
       handlerLog.warn(`Model refresh [${slug}]: provider fetch failed: ${msg}`)
     }
 
+    if (radiusAccount && !newModels) return // Keep this account's last catalog if the gateway is offline.
     // Layer 2: Persisted connection.models (keep what we have)
     if (!newModels && connection.models && connection.models.length > 0) {
       handlerLog.warn(`Model refresh [${slug}]: keeping ${connection.models.length} stale persisted models (live fetch failed)`)
@@ -105,7 +116,7 @@ class ModelRefreshService {
       }
     }
 
-    if (!newModels || newModels.length === 0) {
+    if (!newModels || (!newModels.length && !radiusAccount)) {
       handlerLog.warn(`Model refresh [${slug}]: no models available from any source`)
       return
     }
@@ -120,7 +131,8 @@ class ModelRefreshService {
 
     updateLlmConnection(slug, {
       models: newModels,
-      ...(newDefault && !stillValid ? { defaultModel: newDefault } : {}),
+      ...(radiusAccount ? { accountCatalogId: connection.accountCatalogId ?? crypto.randomUUID() } : {}),
+      ...(!stillValid && (newDefault || radiusAccount) ? { defaultModel: newDefault } : {}),
       utilityModel: utilityStillValid ? connection.utilityModel : undefined,
       ...(connection.providerType === 'pi'
         ? { modelSelectionMode: 'automaticallySyncedFromProvider' as const }

@@ -2,7 +2,7 @@
 
 `decide` asks the configured decision provider typed questions about text or JSON and returns probabilities rather than prose. Configure Jev, a local Laya server, or a compatible custom endpoint in **Settings > AI > Advanced > Decision assistance**. The tool requires both the master switch and its feature switch; tool availability is applied when a session agent is created.
 
-OpenCode Go, OpenCode Zen, and Baseten use the Pi classifier catalog. Baseten exposes five floating aliases in Pi 1.8.0. Select one in the model menu to enable Baseten calls.
+OpenCode Go, OpenCode Zen, and Baseten use the Pi classifier catalog. Baseten exposes five floating classifier aliases. Select one in the model menu to enable Baseten calls.
 
 ## Automatic features and permissions
 

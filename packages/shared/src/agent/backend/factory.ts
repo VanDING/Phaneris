@@ -26,6 +26,7 @@ import { type LlmConnection } from '../../config/storage.ts';
 import type { CustomEndpointConfig } from '../../config/llm-connections.ts';
 // Import validation helpers for provider-auth combinations
 import {
+  getStoredModelCatalog,
   isValidProviderAuthCombination,
 } from '../../config/llm-connections.ts';
 import { parseValidationError, type LlmValidationResult } from '../../config/llm-validation.ts';
@@ -86,6 +87,9 @@ export function createBackendFromResolvedContext(args: {
   providerOptions?: BackendProviderOptions;
 }): AgentBackend {
   const { context, coreConfig, hostRuntime, providerOptions } = args;
+  if (context.connection?.accountCatalogId && !context.connection.models?.length) {
+    throw new Error('No chat models are enabled for this account. Check model access with your provider.');
+  }
   if (context.connection?.providerType === 'pi_compat' && !context.connection.defaultModel && !context.connection.models?.length) {
     throw new Error('This endpoint has no configured chat model. Edit the connection in AI settings to discover or enter a model.');
   }
@@ -451,8 +455,9 @@ export function resolveConnectionModel(
     ? normalizeDeprecatedModelId(connection.defaultModel)
     : undefined;
 
-  if (connection?.models?.length) {
-    const connectionModelIds = connection.models.map(m => typeof m === 'string' ? m : m.id);
+  const models = getStoredModelCatalog(connection);
+  if (models) {
+    const connectionModelIds = models.map(m => typeof m === 'string' ? m : m.id);
     if (managedModel && !connectionModelIds.includes(managedModel)) {
       managedModel = undefined;
     }

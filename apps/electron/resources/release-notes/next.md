@@ -4,8 +4,18 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 ## Features
 
+- Sign in to a Radius membership with a device code. Phaneris loads the chat models enabled for that account.
+
 ## Improvements
+
+- The connection picker groups subscriptions separately from OpenRouter credits, API keys and local models. Provider marks follow the light and dark themes.
+- Main conversations identify the selected model after a switch. CodeMode can look up a connected tool's inputs and result types by name.
 
 ## Bug Fixes
 
+- MCP tools with input field names that providers reject stay available through CodeMode. Searching, preparing a task or reopening a session keeps those fields out of direct model declarations.
+- Local MCP sources on Windows can finish disconnecting when a launcher leaves its output pipe open. Closing the host also cleans up active launcher process trees.
+
 ## Breaking Changes
+
+- Radius retired its `balanced` model. New connections prefer `deepseek-v4.1-flash` when the account includes it. Sessions pinned to a retired model can select a replacement in the model menu.

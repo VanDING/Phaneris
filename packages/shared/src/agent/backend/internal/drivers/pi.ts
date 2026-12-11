@@ -1,6 +1,8 @@
 import type { ProviderDriver, DriverTestConnectionArgs } from '../driver-types.ts';
 import type { ModelDefinition } from '../../../../config/models.ts';
-import { getAllPiModels, getPiModelsForAuthProvider } from '../../../../config/models-pi.ts';
+import { RADIUS_DEFAULT_MODEL } from '../../../../config/llm-connections.ts';
+import { getAllPiModels, getPiModelsForAuthProvider, piModelToDefinition } from '../../../../config/models-pi.ts';
+import { DEFAULT_RADIUS_GATEWAY, getRadiusModelsFromConfig, loadRadiusGatewayConfig } from '@earendil-works/pi-ai/providers/radius-config';
 import { getPiProviderBaseUrl } from '../../../../config/models-pi.ts';
 import { discoverCustomEndpointModels, parseDiscoveredModels } from './custom-model-discovery.ts';
 
@@ -175,6 +177,14 @@ export const piDriver: ProviderDriver = {
     if (connection.piAuthProvider === 'github-copilot' && copilotGitHubToken) {
       const models = await fetchCopilotModels(connection.slug, copilotGitHubToken, timeoutMs);
       return { models };
+    }
+
+    if (connection.piAuthProvider === 'radius') {
+      const token = connection.authType === 'oauth' ? credentials.oauthAccessToken : credentials.apiKey;
+      if (!token) throw new Error('A Radius credential is required to load account models');
+      const config = await loadRadiusGatewayConfig(DEFAULT_RADIUS_GATEWAY, token, AbortSignal.timeout(timeoutMs));
+      const models = getRadiusModelsFromConfig('radius', config).map(piModelToDefinition);
+      return { models, serverDefault: models.find(model => model.id === `pi/${RADIUS_DEFAULT_MODEL}`)?.id };
     }
 
     // All other Pi providers: use static Pi SDK model registry

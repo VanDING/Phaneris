@@ -175,6 +175,8 @@ export interface LlmConnection {
    * - userDefined3Tier: legacy value migrated to automatic synchronization.
    */
   modelSelectionMode?: ModelSelectionMode;
+  /** Local identifier for the account catalog, replaced on sign-in even when the model IDs match. */
+  accountCatalogId?: string;
 
   /**
    * Pi auth provider name (e.g., 'anthropic', 'openai', 'github-copilot').
@@ -581,6 +583,15 @@ export function getModelsForProviderType(providerType: LlmProviderType, piAuthPr
   return _piModelResolver(piAuthProvider);
 }
 
+export const RADIUS_DEFAULT_MODEL = 'deepseek-v4.1-flash';
+
+/** An account's empty model list is authoritative. Legacy empty seeds still use their registry fallback. */
+export function getStoredModelCatalog(connection?: Pick<LlmConnection, 'models' | 'accountCatalogId'> | null) {
+  return connection && (connection.models?.length || connection.accountCatalogId)
+    ? connection.models ?? []
+    : undefined;
+}
+
 /**
  * Get the default model list for a connection's provider type.
  * Unlike getModelsForProviderType(), this handles compat providers by returning
@@ -601,6 +612,7 @@ export function getModelsForProviderType(providerType: LlmProviderType, piAuthPr
  * Format: bare model IDs (without pi/ prefix). Matched against pi/{id} or pi/{id}-*.
  */
 export const PI_PREFERRED_DEFAULTS: Record<string, string[]> = {
+  radius: [RADIUS_DEFAULT_MODEL],
   // TODO(opus-4.6-sunset): drop 'claude-opus-4-6' from anthropic and amazon-bedrock
   // when Opus 4.6 is deprecated.
   // Opus 5 entered the Pi catalog in SDK 0.82.1; rank it right below the
