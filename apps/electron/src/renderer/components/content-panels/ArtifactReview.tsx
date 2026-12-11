@@ -5,6 +5,7 @@ import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'
 import { artifactRevision, resolveFileFormat } from '@phaneris/shared/artifacts/browser'
 import type { ArtifactDraftRecovery } from '@phaneris/shared/artifacts'
+import type { ReaderLocation } from '@phaneris/shared/protocol'
 import { useArtifacts } from '@/hooks/useArtifacts'
 import { getPathBasename } from '@/lib/platform'
 import { ReaderFileActions } from './ReaderFileActions'
@@ -18,7 +19,8 @@ import { FilePreviewContent, FilePreviewModes, type FilePreviewMode } from './Fi
 import { ReaderHeader } from './ReaderHeader'
 import { MarkdownArtifactEditor } from './MarkdownArtifactEditor'
 
-export function ArtifactReview({ workspaceId: activeWorkspaceId, artifactId, revision, sessionId, onOpenFile, onOpenUrl, onOpenRevision, onOpenSource, sourceKind }: {
+export function ArtifactReview({ workspaceId: activeWorkspaceId, artifactId, revision, sessionId, onOpenFile, onOpenUrl, onOpenRevision, onOpenSource, sourceKind, location }: {
+  location?: ReaderLocation
   workspaceId: string
   onOpenFile(path: string, sessionId?: string, relativeTo?: string): void
   onOpenUrl(url: string): void
@@ -31,7 +33,7 @@ export function ArtifactReview({ workspaceId: activeWorkspaceId, artifactId, rev
 }) {
   const { t } = useTranslation()
   const [showPdf, setShowPdf] = React.useState(false)
-  const [mode, setMode] = React.useState<FilePreviewMode>('preview')
+  const [mode, setMode] = React.useState<FilePreviewMode>(location?.line ? 'source' : 'preview')
   const [reviewedRevision, setReviewedRevision] = React.useState(revision)
   const artifactStore = useArtifacts(activeWorkspaceId ?? null, sessionId, artifactId, reviewedRevision)
   const resolved = artifactStore.artifacts[0]
@@ -321,18 +323,24 @@ export function ArtifactReview({ workspaceId: activeWorkspaceId, artifactId, rev
             <section className="hidden min-h-0 min-w-0 flex-col @min-[640px]/review:flex">
               <h3 className="border-b border-border/60 px-3 py-2 text-meta text-text-secondary">{t('artifact.status.draft')}</h3>
               <div className="min-h-0 flex-1">
-                <FilePreviewContent filePath={previewPath} mode={mode} mimeType={artifact.mimeType} fileSize={activeSize} />
+                <FilePreviewContent filePath={previewPath} mode={mode} mimeType={artifact.mimeType} fileSize={activeSize}
+                  readerSource={{ title: artifact.title, path: previewPath, artifactId, revision: activeRevision ?? undefined, sourceSessionId: artifact.sessionId }}
+                  onRequestSource={() => setMode('source')} />
               </div>
             </section>
             <section className="flex min-h-0 min-w-0 flex-col">
               <h3 className="border-b border-border/60 px-3 py-2 text-meta text-text-secondary">{t('artifact.diskFile')}</h3>
               <div className="min-h-0 flex-1">
-                <FilePreviewContent filePath={target.path} mode={mode} mimeType={target.mimeType} fileSize={target.size} />
+                <FilePreviewContent filePath={target.path} mode={mode} mimeType={target.mimeType} fileSize={target.size}
+                  readerSource={{ title: getPathBasename(target.path), path: target.path, sourceSessionId: artifact.sessionId }}
+                  onRequestSource={() => setMode('source')} />
               </div>
             </section>
           </div>
         ) : fullPath ? (
           <FilePreviewContent filePath={fullPath} mode={mode} sourcePath={artifact.sourcePath} sessionId={artifact.sessionId}
+            location={location} onRequestSource={() => setMode('source')} readerSource={{ title: artifact.title, path: fullPath,
+              artifactId: showTarget ? undefined : artifactId, revision: showTarget ? undefined : activeRevision ?? undefined, sourceSessionId: artifact.sessionId }}
             onFileClick={path => onOpenFile(path, artifact.sessionId, artifact.sourcePath)} onOpenUrl={onOpenUrl}
             mimeType={previewMime}
             fileSize={showTarget ? target?.size : pdfPath || extracted ? undefined : activeSize}

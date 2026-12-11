@@ -19,13 +19,15 @@ export function hasExistingTextRangeAnnotation(
   annotations: AnnotationV1[] | undefined,
   start: number,
   end: number,
+  selectedText: string,
 ): boolean {
   return (annotations ?? []).some(annotation => {
     const pos = annotation.target.selectors.find(s => s.type === 'text-position') as Extract<
       AnnotationV1['target']['selectors'][number],
       { type: 'text-position' }
     > | undefined
-    return pos?.start === start && pos?.end === end
+    const quote = annotation.target.selectors.find(s => s.type === 'text-quote')
+    return pos?.start === start && pos?.end === end && (!quote || quote.exact === selectedText)
   })
 }
 
@@ -121,7 +123,7 @@ export function collectTextSegments(root: HTMLElement): Array<{ node: Text; star
     const parent = node.parentElement
 
     // Ignore synthetic annotation overlay/index content in text/offset math.
-    if (parent?.closest('[data-ca-annotation-overlay]') || parent?.closest('[data-ca-annotation-index]')) {
+    if (parent?.closest('[data-ca-annotation-overlay], [data-ca-annotation-index], [data-ca-annotation-ignore]')) {
       current = walker.nextNode()
       continue
     }
@@ -158,7 +160,7 @@ export function resolveNodeOffset(root: HTMLElement, targetNode: Node, nodeOffse
     probe.setEnd(targetNode, nodeOffset)
 
     const fragment = probe.cloneContents()
-    fragment.querySelectorAll('[data-ca-annotation-index]').forEach(node => node.remove())
+    fragment.querySelectorAll('[data-ca-annotation-index], [data-ca-annotation-overlay], [data-ca-annotation-ignore]').forEach(node => node.remove())
     return (fragment.textContent || '').length
   } catch {
     return null

@@ -650,6 +650,8 @@ export interface ElectronAPI {
   setDraft(sessionId: string, draft: import('@phaneris/shared/config').SessionDraft): Promise<void>
   deleteDraft(sessionId: string): Promise<void>
   getAllDrafts(): Promise<Record<string, import('@phaneris/shared/config').SessionDraft>>
+  accessReaderFollowUps(sessionId: string, change?: import('@phaneris/shared/protocol').ReaderFollowUpChange): Promise<import('@phaneris/shared/protocol').ReaderFollowUpState>
+  onReaderFollowUpsChanged(callback: (sessionId: string, version: number) => void): () => void
 
   // Session Info Panel
   getSessionFiles(sessionId: string, scope?: SessionFileScope): Promise<SessionFile[]>

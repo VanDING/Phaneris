@@ -521,6 +521,7 @@ export interface SendMessageReceipt {
 }
 
 export interface SendMessageOptions {
+  readerFollowUps?: import('./reader-follow-ups').SubmittedReaderFollowUps
   /** Explicit turn-level choice; does not rewrite the session's saved preference. */
   thinkingLevel?: ThinkingLevel
   /** Explicit input selection; omit to continue the task's selection, [] clears it. */
@@ -1095,6 +1096,7 @@ export interface TerminalReadResult { terminalId: string; cwd: string; running: 
 
 /** Canonical, permission-checked target for every file-open entry point. */
 export interface ResolvedFileTarget {
+  modifiedAt?: number
   location?: { line?: number; column?: number; page?: number }
   artifact?: { artifactId: string; revision: string; sessionId: string }
   path: string

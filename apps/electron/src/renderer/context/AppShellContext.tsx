@@ -99,7 +99,7 @@ export interface AppShellContextType {
 
   // Session callbacks
   onCreateSession: (workspaceId: string, options?: import('../../shared/types').CreateSessionOptions) => Promise<Session>
-  onSendMessage: (sessionId: string, message: string, attachments?: FileAttachment[], skillSlugs?: string[], badges?: import('@phaneris/core').ContentBadge[], inputId?: string) => void | Promise<boolean | void>
+  onSendMessage: (sessionId: string, message: string, attachments?: FileAttachment[], skillSlugs?: string[], badges?: import('@phaneris/core').ContentBadge[], inputId?: string, readerFollowUps?: import('@phaneris/shared/protocol').SubmittedReaderFollowUps) => void | Promise<boolean | void>
   onRenameSession: (sessionId: string, name: string) => void
   onFlagSession: (sessionId: string, options?: SessionActionOptions) => SessionActionResult
   onUnflagSession: (sessionId: string, options?: SessionActionOptions) => SessionActionResult

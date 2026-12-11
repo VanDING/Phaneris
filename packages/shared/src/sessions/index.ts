@@ -143,5 +143,6 @@ export {
 } from './bundle.ts';
 
 export { getSessionDraft, setSessionDraft, deleteSessionDraft, getAllSessionDrafts } from './drafts.ts';
+export { accessReaderFollowUps } from './reader-follow-ups.ts';
 
 

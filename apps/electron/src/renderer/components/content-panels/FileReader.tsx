@@ -1,9 +1,15 @@
 import { chatFocusRequestAtom } from '@/atoms/content-panel-ui'
 import { navigate, routes } from '@/lib/navigate'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useSetAtom } from 'jotai'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useAtomValue, useSetAtom } from 'jotai'
+import { selectAtom } from 'jotai/utils'
 import { useTranslation } from 'react-i18next'
-import { Markdown, ReadingFrame, Spinner } from '@phaneris/ui'
+import { AnnotatableMarkdownDocument, Markdown, ReadingFrame, Spinner } from '@phaneris/ui'
+import { sessionAtomFamily } from '@/atoms/sessions'
+import { useInputPreferences } from '@/hooks/useInputPreferences'
+import { useMessageAnnotationActions } from '@/hooks/useMessageAnnotationActions'
+import { ReaderOwnerContext } from './FileQuoteSurface'
+import { submitSavedFollowUp } from '@/atoms/reader-follow-ups'
 import { ShikiCodeViewer } from '@/components/shiki/ShikiCodeViewer'
 import type { ResolvedFileTarget } from '@phaneris/shared/protocol'
 import { closeReaderAtom, closeReaderPageAtom, fileReaderAtom, openReaderAtom, type ReaderStack, type ReaderTarget } from '@/atoms/file-reader'
@@ -41,10 +47,11 @@ function FilePage({ target, workspaceId, onOpenFile, onOpenUrl, onOpenRevision, 
     return () => { live = false }
   }, [path, sessionId, relativeTo, retry])
   const file = result?.file
-  if (file?.artifact) return <ArtifactReview workspaceId={workspaceId} {...file.artifact}
+  if (file?.artifact) return <ArtifactReview workspaceId={workspaceId} {...file.artifact} location={target.location ?? file.location}
     onOpenFile={onOpenFile} onOpenUrl={onOpenUrl} onOpenRevision={onOpenRevision} onOpenSource={onOpenSource} />
   const name = getPathBasename(file?.path ?? path) || path
-  const mode = chosenMode ?? (file?.location?.line ? 'source' : 'preview')
+  const location = target.location ?? file?.location
+  const mode = chosenMode ?? (location?.line ? 'source' : 'preview')
   return <section className="flex h-full min-h-0 flex-col">
     <ReaderHeader title={name}>
       {file?.type === 'file' && <FilePreviewModes path={file.path} mimeType={file.mimeType} mode={mode} onChange={setMode} />}
@@ -55,21 +62,41 @@ function FilePage({ target, workspaceId, onOpenFile, onOpenUrl, onOpenRevision, 
         : result.error ? <ReadingFrame><div role="alert" className="space-y-3"><p>{result.error}</p>
           <Button variant="outline" size="sm" onClick={() => setRetry(value => value + 1)}>{t('common.retry')}</Button></div></ReadingFrame>
         : file?.type === 'directory' ? <ReadingFrame><p>{file.path}</p></ReadingFrame>
-        : file && <FilePreviewContent filePath={file.path} mode={mode} mimeType={file.mimeType} fileSize={file.size} sessionId={sessionId} location={file.location}
+        : file && <FilePreviewContent filePath={file.path} mode={mode} mimeType={file.mimeType} fileSize={file.size} sessionId={sessionId} location={location}
+            readerSource={{ title: name, path: file.path, modifiedAt: file.modifiedAt, sourceSessionId: sessionId }} onRequestSource={() => setMode('source')}
             onFileClick={next => onOpenFile(next, sessionId, file.path)} onOpenUrl={onOpenUrl} />}
     </div>
   </section>
 }
 
-function SnapshotPage({ target, onOpenFile, onOpenUrl }: {
-  target: Extract<ReaderTarget, { type: 'snapshot' }>; onOpenFile: OpenFile; onOpenUrl: OpenUrl
+function MessageSnapshot({ target, mode, onOpenFile, onOpenUrl }: {
+  target: Extract<ReaderTarget, { type: 'snapshot' }>; mode: FilePreviewMode; onOpenFile: OpenFile; onOpenUrl: OpenUrl
+}) {
+  const message = useAtomValue(useMemo(() => selectAtom(sessionAtomFamily(target.sessionId!),
+    s => s?.messages.find(m => m.id === target.messageId)), [target.sessionId, target.messageId]))
+  const [{ sendMessageKey }] = useInputPreferences()
+  const actions = useMessageAnnotationActions(message && target.sessionId)
+  return <AnnotatableMarkdownDocument host="reader" content={target.content} sessionId={target.sessionId} messageId={target.messageId!}
+    annotations={message?.annotations} isStreaming={message?.isStreaming} {...actions} sendMessageKey={sendMessageKey}
+    onSaveAndSendFollowUp={({ annotationId }) => { submitSavedFollowUp({ sessionId: target.sessionId!, annotationId }) }}
+    onOpenUrl={onOpenUrl} onOpenFile={path => onOpenFile(path, target.sessionId)}>
+    {mode === 'source' ? <ShikiCodeViewer code={target.content} filePath="response.md" language="markdown" startLine={1} /> : undefined}
+  </AnnotatableMarkdownDocument>
+}
+
+function SnapshotPage({ target, active, onOpenFile, onOpenUrl }: {
+  target: Extract<ReaderTarget, { type: 'snapshot' }>; active: boolean; onOpenFile: OpenFile; onOpenUrl: OpenUrl
 }) {
   const [mode, setMode] = useState<FilePreviewMode>(target.renderMode === 'source' ? 'source' : 'preview')
   return <section className="flex h-full min-h-0 flex-col">
     <ReaderHeader title={target.title}><FilePreviewModes path="response.md" mode={mode} onChange={setMode} /></ReaderHeader>
     <div className="min-h-0 flex-1">
       <ReadingFrame layout={mode === 'source' ? 'viewer' : 'document'}>
-        {mode === 'source' ? <ShikiCodeViewer code={target.content} filePath="response.md" language="markdown" startLine={1} />
+        {active && target.sessionId && target.messageId ? <FileReadingScope sessionId={target.sessionId}>
+          <div className={mode === 'source' ? 'min-h-0 flex-1 overflow-auto' : undefined}>
+            <MessageSnapshot key={mode} target={target} mode={mode} onOpenFile={onOpenFile} onOpenUrl={onOpenUrl} />
+          </div></FileReadingScope>
+          : mode === 'source' ? <ShikiCodeViewer code={target.content} filePath="response.md" language="markdown" startLine={1} />
           : <FileReadingScope sessionId={target.sessionId}>
             <Markdown onUrlClick={onOpenUrl} onFileClick={path => onOpenFile(path, target.sessionId)} hideFirstMermaidExpand={false}>
               {target.content}
@@ -141,16 +168,18 @@ export function FileReader({ stack, expanded, onToggleExpand, onOpenFile, onOpen
   return <ReaderNavigation.Provider value={{ onBack: pages.length > 1 ? back : undefined, onClose: close, expanded, onToggleExpand }}>
     <section ref={root} tabIndex={-1} aria-label={t('fileReader.title')} data-testid="file-reader"
       className="flex h-full min-h-0 min-w-0 flex-col bg-background focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-ring">
-      {pages.map(({ key, target }) => <div key={key} hidden={key !== current.key} className="min-h-0 flex-1">
+      {pages.map(({ key, target, ownerSessionId }) => <div key={key} hidden={key !== current.key} className="min-h-0 flex-1">
+        <ReaderOwnerContext.Provider value={key === current.key && ownerSessionId ? { workspaceId, sessionId: ownerSessionId } : undefined}>
         {target.type === 'file' ? <FilePage target={target} workspaceId={workspaceId} onOpenFile={onOpenFile} onOpenUrl={onOpenUrl}
           onOpenRevision={(artifactId, revision, sessionId) => open(workspaceId, { type: 'artifact', artifactId, revision, sessionId })}
           onOpenSource={goToSource} />
-          : target.type === 'snapshot' ? <SnapshotPage target={target} onOpenFile={onOpenFile} onOpenUrl={onOpenUrl} />
+          : target.type === 'snapshot' ? <SnapshotPage target={target} active={key === current.key} onOpenFile={onOpenFile} onOpenUrl={onOpenUrl} />
           : target.type === 'diff' ? <DiffPage target={target} onOpenFile={onOpenFile} />
-          : <ArtifactReview workspaceId={workspaceId} artifactId={target.artifactId} revision={target.revision}
+          : <ArtifactReview workspaceId={workspaceId} artifactId={target.artifactId} revision={target.revision} location={target.location}
               sessionId={target.sessionId} onOpenFile={onOpenFile} onOpenUrl={onOpenUrl} sourceKind={target.sourceKind}
               onOpenRevision={(artifactId, revision, sessionId) => open(workspaceId, { ...target, artifactId, revision, sessionId })}
               onOpenSource={target.source ? () => { closeStack(undefined); target.source?.() } : goToSource} />}
+        </ReaderOwnerContext.Provider>
       </div>)}
     </section>
   </ReaderNavigation.Provider>

@@ -93,6 +93,11 @@ import {
 import { MemoizedMessageBubble } from './ChatMessageBubble'
 import { nextMatchIndex, previousMatchIndex } from './search-navigation'
 import { openReaderAtom, type ReadingSnapshot } from "@/atoms/file-reader"
+import { accessReaderDraftAtom, useReaderDrafts, type SavedFollowUpRequest } from '@/atoms/reader-follow-ups'
+import { ReaderFollowUpMenu } from '@/components/content-panels/ReaderFollowUpMenu'
+import { readerSourceLabel } from '@/components/content-panels/reader-selection'
+import { useMessageAnnotationActions } from '@/hooks/useMessageAnnotationActions'
+import type { FollowUpInputItem } from './input/FreeFormInput'
 import { chatFocusRequestAtom } from "@/atoms/content-panel-ui"
 import { residentNavigationAtom } from "@/components/resident-assistant/resident-navigation"
 import { useOpenFileChanges } from "@/lib/panel-triggers"
@@ -145,7 +150,7 @@ interface ChatDisplayProps {
   shareSelectionBar?: React.ReactNode
   session: Session | null
   onRetrySend?: (inputId: string) => Promise<boolean>
-  onSendMessage: (message: string, attachments?: FileAttachment[], skillSlugs?: string[], inputId?: string) => void | Promise<boolean | void>
+  onSendMessage: (message: string, attachments?: FileAttachment[], skillSlugs?: string[], inputId?: string, readerFollowUps?: import('@phaneris/shared/protocol').SubmittedReaderFollowUps) => void | Promise<boolean | void>
   onOpenFile: (path: string) => void
   onOpenUrl: (url: string) => void
   // Model selection
@@ -273,6 +278,8 @@ interface ChatDisplayProps {
 
 import {
   formatFollowUpSection,
+  formatReaderFollowUps,
+  readerImageAttachments,
   normalizeFollowUpsMarkdown,
   truncateForChipTooltip,
   type PendingFollowUpAnnotation,
@@ -781,12 +788,17 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const artifactStore = useArtifacts(workspaceId ?? session?.workspaceId ?? null, session?.id)
 
   const readerWorkspaceId = workspaceId ?? session?.workspaceId
+  const annotationActions = useMessageAnnotationActions(session?.id)
+  const readerDrafts = useReaderDrafts(readerWorkspaceId, session?.id)
+  const accessReaderDraft = useSetAtom(accessReaderDraftAtom)
+  const [editingFileNote, setEditingFileNote] = useState<{ id: string; anchor: { x: number; y: number } }>()
+  const editingFileItem = readerDrafts.find(item => item.id === editingFileNote?.id)
   const openDiff = useOpenFileChanges(readerWorkspaceId, session?.id)
   const openArtifact = useCallback((event: Pick<ArtifactEventSnapshot, 'artifactId' | 'revision' | 'sessionId'>) => {
     if (readerWorkspaceId) openReader(readerWorkspaceId, {
       type: 'artifact', artifactId: event.artifactId, revision: event.revision ?? undefined, sessionId: event.sessionId,
-    })
-  }, [openReader, readerWorkspaceId])
+    }, session?.id)
+  }, [openReader, readerWorkspaceId, session?.id])
 
   const openPreviewEntry = useCallback((entry: Omit<ReadingSnapshot, 'sessionId'>) => {
     if (readerWorkspaceId && session) openReader(readerWorkspaceId, { ...entry, sessionId: session.id, type: 'snapshot' })
@@ -832,8 +844,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     return pending.sort((a, b) => a.createdAt - b.createdAt)
   }, [structuralMessages])
 
-  const followUpInputItems = useMemo(() => {
-    return pendingFollowUpAnnotations.map((followUp, idx) => ({
+  const followUpInputItems = useMemo<FollowUpInputItem[]>(() => {
+    const items: FollowUpInputItem[] = pendingFollowUpAnnotations.map((followUp, idx) => ({
       id: `${followUp.messageId}:${followUp.annotationId}`,
       messageId: followUp.messageId,
       annotationId: followUp.annotationId,
@@ -842,7 +854,12 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       selectedText: truncateForChipTooltip(followUp.selectedText, 260),
       color: followUp.color,
     }))
-  }, [pendingFollowUpAnnotations])
+    return [...items, ...readerDrafts.map((item, i) => ({
+      id: item.id, readerFollowUpId: item.id, annotationId: item.id, index: items.length + i + 1,
+      selectedText: truncateForChipTooltip([readerSourceLabel(item.source), item.quote].filter(Boolean).join(' · '), 260),
+      noteLabel: item.note,
+    }))]
+  }, [pendingFollowUpAnnotations, readerDrafts])
 
   const earlierPosition = React.useRef<{ sessionId?: string; turn: string; offset: number } | null>(null)
   const [loadingEarlier, setLoadingEarlier] = useState(false)
@@ -987,11 +1004,20 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     const messageWithFollowUps = followUpSection.length > 0
       ? (hasBaseMessage ? `${message}\n\n${followUpSection}` : followUpSection)
       : message
-    const normalizedMessage = normalizeFollowUpsMarkdown(messageWithFollowUps)
+    const fileQuestions = formatReaderFollowUps(readerDrafts, pendingFollowUpAnnotations.length + 1)
+    const normalizedMessage = [normalizeFollowUpsMarkdown(messageWithFollowUps), fileQuestions].filter(Boolean).join('\n\n')
+    const images = readerImageAttachments(readerDrafts)
 
     // Force stick-to-bottom when user sends a message
     isStickToBottomRef.current = true
-    if (await onSendMessage(normalizedMessage, attachments, skillSlugs, inputId) !== true) return false
+    const submittedNotes = readerDrafts.map(({ id, note }) => ({ id, note }))
+    if (await onSendMessage(normalizedMessage, images.length ? [...(attachments ?? []), ...images] : attachments,
+      skillSlugs, inputId, submittedNotes.length ? submittedNotes : undefined) !== true) return false
+    if (readerDrafts.length && session && readerWorkspaceId) {
+      await accessReaderDraft({ workspaceId: readerWorkspaceId, sessionId: session.id }, {
+        type: 'remove', items: submittedNotes,
+      }).catch(error => toast.error(t('fileReader.clearFailed'), { description: String(error) }))
+    }
     setHistoryWindow(null)
     searchOrigin.current = null
 
@@ -1033,11 +1059,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     return true
   }
 
-  const handleSaveAndSendFollowUp = useCallback((_target: {
-    messageId: string
+  const [sendAfterSave, setSendAfterSave] = useState<SavedFollowUpRequest>()
+  const handleSaveAndSendFollowUp = useCallback((target: {
     annotationId: string
-    note: string
-    selectedText: string
   }) => {
     if (!session) return
 
@@ -1048,13 +1072,28 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       return
     }
 
-    // Mimic pressing Send in the input after Save completes.
-    window.setTimeout(() => {
-      window.dispatchEvent(new CustomEvent('craft:submit-input', {
-        detail: { sessionId: session.id },
-      }))
-    }, 0)
+    setSendAfterSave({ sessionId: session.id, annotationId: target.annotationId })
   }, [session, isInputDisabled, disableSend, connectionUnavailable, t])
+
+  useEffect(() => {
+    const receive = (event: Event) => {
+      const request = event as CustomEvent<SavedFollowUpRequest>
+      if (request.defaultPrevented || request.detail?.sessionId !== session?.id) return
+      request.preventDefault()
+      handleSaveAndSendFollowUp(request.detail)
+    }
+    window.addEventListener('craft:send-saved-follow-up', receive)
+    return () => window.removeEventListener('craft:send-saved-follow-up', receive)
+  }, [session?.id, handleSaveAndSendFollowUp])
+  useEffect(() => {
+    if (!sendAfterSave || sendAfterSave.sessionId !== session?.id ||
+        !followUpInputItems.some(item => item.annotationId === sendAfterSave.annotationId)) return
+    const timer = window.setTimeout(() => {
+      setSendAfterSave(undefined)
+      window.dispatchEvent(new CustomEvent('craft:submit-input', { detail: { sessionId: sendAfterSave.sessionId } }))
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [sendAfterSave, session?.id, followUpInputItems])
 
   // Handle stop request from InputContainer
   // silent=true when redirecting (sending new message), silent=false when user clicks Stop button
@@ -1244,10 +1283,12 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     }
   }, [assistantTurnIndexByMessageId, allTurns, revealTurn, scrollBehavior])
 
-  const handleFollowUpChipClick = useCallback((item: {
-    messageId: string
-    annotationId: string
-  }, anchor?: { x: number; y: number }) => {
+  const handleFollowUpChipClick = useCallback((item: FollowUpInputItem, anchor?: { x: number; y: number }) => {
+    if (item.readerFollowUpId) {
+      setEditingFileNote({ id: item.readerFollowUpId, anchor: anchor ?? { x: innerWidth / 2, y: innerHeight / 2 } })
+      return
+    }
+    if (!item.messageId) return
     const targetTurnIndex = assistantTurnIndexByMessageId.get(item.messageId)
     if (targetTurnIndex != null) revealTurn(targetTurnIndex)
 
@@ -1262,12 +1303,16 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     })
   }, [assistantTurnIndexByMessageId, revealTurn])
 
-  const handleFollowUpIndexClick = useCallback((item: {
-    messageId: string
-    annotationId: string
-  }) => {
-    scrollToFollowUpTurn(item)
-  }, [scrollToFollowUpTurn])
+  const handleFollowUpIndexClick = useCallback((item: FollowUpInputItem) => {
+    const draft = item.readerFollowUpId && readerDrafts.find(entry => entry.id === item.readerFollowUpId)
+    if (draft && readerWorkspaceId && session) {
+      const { source } = draft
+      const location = { ...source, quote: draft.quote }
+      openReader(readerWorkspaceId, source.artifactId
+        ? { type: 'artifact', artifactId: source.artifactId, revision: source.revision, sessionId: source.sourceSessionId, location }
+        : { type: 'file', path: source.path, sessionId: source.sourceSessionId, location }, session.id)
+    } else if (item.messageId) scrollToFollowUpTurn({ messageId: item.messageId, annotationId: item.annotationId })
+  }, [readerDrafts, readerWorkspaceId, session, openReader, scrollToFollowUpTurn])
 
   // Compute if we should skip scroll-to-bottom (when search is active on session switch)
   // At render time, prevSessionIdForScrollRef still has the OLD session ID, so we can detect the switch
@@ -1682,7 +1727,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                         onShare={onShareMessage}
                         sessionId={session.id}
                         sessionFolderPath={session.sessionFolderPath}
-                        hasActiveFollowUpAnnotations={pendingFollowUpAnnotations.length > 0}
+                        hasActiveFollowUpAnnotations={followUpInputItems.length > 0}
                         turnId={turn.turnId}
                         activities={turn.activities}
                         response={response}
@@ -1734,52 +1779,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             toast.error(t('toast.couldNotCreateBranch'), { description: message })
                           }
                         } : undefined}
-                        onAddAnnotation={async (messageId, annotation) => {
-                          if (!session) return
-                          try {
-                            await window.electronAPI.sessionCommand(session.id, {
-                              type: 'addAnnotation',
-                              messageId,
-                              annotation,
-                            })
-                          } catch (error) {
-                            toast.error(t('toast.couldNotSaveHighlight'), {
-                              description: error instanceof Error ? error.message : 'Unknown error',
-                            })
-                            throw error
-                          }
-                        }}
-                        onRemoveAnnotation={async (messageId, annotationId) => {
-                          if (!session) return
-                          try {
-                            await window.electronAPI.sessionCommand(session.id, {
-                              type: 'removeAnnotation',
-                              messageId,
-                              annotationId,
-                            })
-                          } catch (error) {
-                            toast.error(t('toast.couldNotRemoveHighlight'), {
-                              description: error instanceof Error ? error.message : 'Unknown error',
-                            })
-                            throw error
-                          }
-                        }}
-                        onUpdateAnnotation={async (messageId, annotationId, patch) => {
-                          if (!session) return
-                          try {
-                            await window.electronAPI.sessionCommand(session.id, {
-                              type: 'updateAnnotation',
-                              messageId,
-                              annotationId,
-                              patch,
-                            })
-                          } catch (error) {
-                            toast.error(t('toast.couldNotUpdateHighlight'), {
-                              description: error instanceof Error ? error.message : 'Unknown error',
-                            })
-                            throw error
-                          }
-                        }}
+                        {...annotationActions}
                         onSaveAndSendFollowUp={handleSaveAndSendFollowUp}
                         onAcceptPlan={() => {
                           const planMessage = session?.messages.findLast(m => m.role === 'plan')
@@ -1807,9 +1807,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             },
                           }))
                         }}
-                        onPopOut={(text) => {
-                          // Raw markdown source → code card with syntax and line numbers intact
-                          openPreviewEntry({ content: text, title: t('contentPanel.preview.response'), id: `raw:${assistantUiKey}`, renderMode: 'source' })
+                        onRead={(text, messageId) => {
+                          openPreviewEntry({ content: text, title: t('contentPanel.preview.response'), id: `response:${messageId ?? assistantUiKey}`, messageId })
                         }}
                         onOpenDetails={() => {
                           // Turn details → read-only pop-out document
@@ -1960,6 +1959,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       ) : null}
 
     </div>
+    {editingFileNote && editingFileItem && readerWorkspaceId && session && <ReaderFollowUpMenu key={editingFileItem.id}
+      owner={{ workspaceId: readerWorkspaceId, sessionId: session.id }} item={editingFileItem} anchor={editingFileNote.anchor}
+      existing onClose={() => setEditingFileNote(undefined)} />}
     </FileReadingScope>
   )
 })

@@ -283,6 +283,8 @@ export const RPC_CHANNELS = {
     SET: 'drafts:set',
     DELETE: 'drafts:delete',
     GET_ALL: 'drafts:getAll',
+    READER_FOLLOW_UPS: 'drafts:readerFollowUps',
+    READER_FOLLOW_UPS_CHANGED: 'drafts:readerFollowUpsChanged',
   },
   sources: {
     GET: 'sources:get',

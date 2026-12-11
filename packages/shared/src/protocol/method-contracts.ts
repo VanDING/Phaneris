@@ -2,6 +2,7 @@
 import { RPC_CHANNELS as c } from './channels'
 import type { Session, RemoteSessionTransferPayload, TestAutomationResult, WorkspaceSettings, SendMessageOptions, SendMessageReceipt, FileAttachment, SessionCommand, CreateSessionOptions } from './dto'
 import type { SessionReadChunk } from './session-read'
+import type { ReaderFollowUpState } from './reader-follow-ups'
 import type { ResolvedArtifact, AcceptArtifactResult, ArtifactDraftRecovery } from '../artifacts/types'
 import type { WorkItem, CreateWorkItemInput, UpdateWorkItemInput } from '../work-items/types'
 import type { PageConfig, PageActionGrant, PageDataSnapshot, PageRenderLease, PageActionRequest, PageActionResult } from '@phaneris/core'
@@ -70,6 +71,7 @@ export type RpcArguments<Channel extends string> = Channel extends keyof RpcMeth
   ? RpcMethodArguments[Channel] : Channel extends keyof typeof RPC_INPUT_CONTRACTS ? RpcSchemaArguments<Channel> : unknown[]
 
 export interface RpcMethodResults {
+  [c.drafts.READER_FOLLOW_UPS]: ReaderFollowUpState
   [c.pi.START_OAUTH]: { success: boolean; error?: string; deviceCode?: { userCode: string; verificationUri: string }; authUrl?: string }
   [c.projects.DELETE]: void
   [c.tasks.CREATE]: import('./dto').TaskCreateResult

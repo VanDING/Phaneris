@@ -4,6 +4,7 @@ import { RPC_CHANNELS, type FileAttachment, type SendMessageOptions, type Sessio
 import { validateSessionId } from '@phaneris/shared/sessions'
 import type { StoredAttachment } from '@phaneris/core/types'
 import { getWorkspaceByNameOrId } from '@phaneris/shared/config/workspace-selection';
+import { accessReaderFollowUps } from '@phaneris/shared/sessions'
 import { perf } from '@phaneris/shared/utils'
 import { isValidThinkingLevel, THINKING_LEVEL_IDS } from '@phaneris/shared/agent/thinking-levels'
 
@@ -358,9 +359,22 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
   // attachments: FileAttachment[] for Claude (has content), storedAttachments: StoredAttachment[] for persistence (has thumbnailBase64)
   server.handle(RPC_CHANNELS.sessions.SEND_MESSAGE, async (ctx, sessionId: string, message: string, attachments?: FileAttachment[], storedAttachments?: StoredAttachment[], options?: SendMessageOptions) => {
     assertSessionWorkspaceOwnership(sessionManager, ctx, sessionId)
-    return sessionManager.submitInput(sessionId, { text: message, attachments, storedAttachments, options: options ?? undefined },
+    const { readerFollowUps, ...inputOptions } = options ?? {}
+    const receipt = await sessionManager.submitInput(sessionId, { text: message, attachments, storedAttachments, options: options ? inputOptions : undefined },
       { kind: 'direct_user', channel: 'rpc', callerClientId: ctx.clientId }).accepted
-
+    if (receipt.accepted && readerFollowUps?.length) {
+      // The host also consumes on replay of an accepted input, even if the
+      // originating window lost its connection before receiving the receipt.
+      const workspaceId = sessionManager.getSessionWorkspaceId(sessionId)
+      const workspace = workspaceId && getWorkspaceByNameOrId(workspaceId)
+      if (workspace) {
+        try {
+          const state = accessReaderFollowUps(workspace.rootPath, sessionId, { type: 'remove', items: readerFollowUps })
+          pushTyped(server, RPC_CHANNELS.drafts.READER_FOLLOW_UPS_CHANGED, { to: 'workspace', workspaceId: workspace.id }, sessionId, state.version)
+        } catch (error) { log.warn('Could not clear submitted reader follow-ups', error) }
+      }
+    }
+    return receipt
   })
 
   // Cancel processing

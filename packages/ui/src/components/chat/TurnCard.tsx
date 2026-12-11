@@ -14,6 +14,7 @@ import {
   Circle,
   MessageCircleDashed,
   FileText,
+  BookOpen,
   ArrowUpRight,
   Ban,
   Copy,
@@ -305,6 +306,7 @@ export interface TurnCardProps {
   onOpenUrl?: (url: string) => void
   /** Callback to open response in Monaco editor */
   onPopOut?: (text: string) => void
+  onRead?: (text: string, messageId?: string) => void
   /** Callback to open turn details in a new window */
   onOpenDetails?: () => void
   /** Callback to open individual activity details in Monaco */
@@ -1027,6 +1029,7 @@ export interface ResponseCardProps {
   onOpenUrl?: (url: string) => void
   /** Callback to open response in Monaco editor */
   onPopOut?: () => void
+  onRead?: () => void
   /** Card variant - 'response' for AI messages, 'plan' for plan messages */
   variant?: 'response' | 'plan'
   /** Parent session ID (used to reset local annotation/island UI state on session switches) */
@@ -1249,6 +1252,7 @@ export function ResponseCard({
   onOpenFile,
   onOpenUrl,
   onPopOut,
+  onRead,
   variant = 'response',
   sessionId,
   messageId,
@@ -1385,7 +1389,7 @@ export function ResponseCard({
       return persisted
     }
 
-    if (hasExistingTextRangeAnnotation(persisted, pendingSelection.start, pendingSelection.end)) {
+    if (hasExistingTextRangeAnnotation(persisted, pendingSelection.start, pendingSelection.end, pendingSelection.selectedText)) {
       return persisted
     }
 
@@ -1669,7 +1673,7 @@ export function ResponseCard({
         return
       }
 
-      if (hasExistingTextRangeAnnotation(annotations, start, end)) {
+      if (hasExistingTextRangeAnnotation(annotations, start, end, selectedText)) {
         closeSelectionMenu()
         return
       }
@@ -2008,18 +2012,19 @@ export function ResponseCard({
                     </>
                   )}
                 </button>
-                {onPopOut && (
+                {(onRead || onPopOut) && (
                   <button
-                    onClick={onPopOut}
-                    title="Markdown"
+                    onClick={onRead ?? onPopOut}
+                    title={onRead ? t('fileReader.readInSidebar') : 'Markdown'}
+                    aria-label={onRead ? t('fileReader.readInSidebar') : 'Markdown'}
                     className={cn(
                       "craft-row-focus turn-action-btn inline-flex h-control-sm items-center gap-1.5 px-1 transition-colors select-none",
                       "text-muted-foreground hover:text-foreground",
                       "focus:outline-none focus-visible:underline"
                     )}
                   >
-                    <FileText className={SIZE_CONFIG.iconSize} />
-                    <span className="@max-[260px]/panel:sr-only">Markdown</span>
+                    {onRead ? <BookOpen className={SIZE_CONFIG.iconSize} /> : <FileText className={SIZE_CONFIG.iconSize} />}
+                    <span className="@max-[260px]/panel:sr-only">{onRead ? t('fileReader.read') : 'Markdown'}</span>
                   </button>
                 )}
               </div>
@@ -2087,6 +2092,7 @@ export function ResponseCard({
           onRemoveAnnotation={onRemoveAnnotation}
           onUpdateAnnotation={onUpdateAnnotation}
           sendMessageKey={sendMessageKey}
+          onSaveAndSendFollowUp={onSaveAndSendFollowUp}
           openAnnotationRequest={openAnnotationRequest}
           isStreaming={isStreaming}
         />
@@ -2321,6 +2327,7 @@ export const TurnCard = React.memo(function TurnCard({
   onOpenFile,
   onOpenUrl,
   onPopOut,
+  onRead,
   onOpenDetails,
   onOpenActivityDetails,
   onOpenMultiFileDiff,
@@ -2718,6 +2725,7 @@ export const TurnCard = React.memo(function TurnCard({
             onOpenFile={onOpenFile}
             onOpenUrl={onOpenUrl}
             onPopOut={onPopOut ? () => onPopOut(planActivity.content || '') : undefined}
+            onRead={onRead ? () => onRead(planActivity.content || '', planActivity.messageId) : undefined}
             variant="plan"
             messageId={planActivity.messageId}
             annotations={planActivity.annotations}
@@ -2758,6 +2766,7 @@ export const TurnCard = React.memo(function TurnCard({
                 onOpenFile={onOpenFile}
                 onOpenUrl={onOpenUrl}
                 onPopOut={onPopOut && response ? () => onPopOut(response.text) : undefined}
+                onRead={onRead && response ? () => onRead(response.text, response.messageId) : undefined}
                 variant={response?.isPlan ? 'plan' : 'response'}
                 messageId={response?.messageId}
                 annotations={response?.annotations}
@@ -2792,6 +2801,7 @@ export const TurnCard = React.memo(function TurnCard({
             onOpenFile={onOpenFile}
             onOpenUrl={onOpenUrl}
             onPopOut={onPopOut && response ? () => onPopOut(response.text) : undefined}
+            onRead={onRead && response ? () => onRead(response.text, response.messageId) : undefined}
             variant={response?.isPlan ? 'plan' : 'response'}
             messageId={response?.messageId}
             annotations={response?.annotations}

@@ -1,4 +1,4 @@
-export type AnnotationHost = 'turncard' | 'fullscreen'
+export type AnnotationHost = 'turncard' | 'fullscreen' | 'reader'
 
 export interface AnnotationCanAnnotateOptions {
   hasAddAnnotationHandler: boolean

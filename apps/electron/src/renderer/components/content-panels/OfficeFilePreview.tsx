@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { FramePassageContext } from './FileQuoteSurface'
+import { revealReaderLocation, selectedPassage } from './reader-selection'
+import type { ReaderLocation } from '@phaneris/shared/protocol'
 import { useTranslation } from 'react-i18next'
 import { createViewer, officePlugin, type FileViewer } from '@open-file-viewer/core'
 import viewerStyles from '@open-file-viewer/core/style.css?inline'
@@ -19,12 +22,40 @@ const chromeColors = {
 }
 
 /** Library code runs in Craft; document nodes live in a script-disabled frame. */
-export default function OfficeFilePreview({ filePath, mimeType }: { filePath: string; mimeType?: string }) {
+export default function OfficeFilePreview({ filePath, mimeType, location }: { filePath: string; mimeType?: string; location?: ReaderLocation }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const { i18n, t } = useTranslation()
   const [loaded, setLoaded] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState<string>()
+  const onPassage = useContext(FramePassageContext)
+  const interactive = Boolean(onPassage)
+  useEffect(() => {
+    const body = frame.current?.contentDocument?.body
+    if (loaded && body && interactive) return revealReaderLocation(body, location)
+  }, [loaded, location, interactive])
+  useEffect(() => {
+    const el = frame.current, doc = el?.contentDocument
+    if (!loaded || !el || !doc || !onPassage) return
+    const selected = (event: Event) => {
+      const passage = selectedPassage(doc.body, el)
+      if (passage) { onPassage(passage); return }
+      const node = event.target as Element
+      const cell = node?.closest?.<HTMLElement>('[data-cell]')
+      const slide = node?.closest?.<HTMLElement>('[data-slide-index]')
+      if ((!cell && !slide) || event.type !== 'mouseup') return
+      const sheet = doc.querySelector<HTMLElement>('.ofv-tabs [aria-selected="true"], .ofv-tabs button.is-active')
+      const outer = el.getBoundingClientRect()
+      const sheetName = sheet?.title || sheet?.textContent || undefined
+      const slideNumber = slide ? Number(slide.dataset.slideIndex) + 1 : undefined
+      const selection = cell ? { quote: cell.innerText, sheet: sheetName, cell: cell.dataset.cell, location: [sheetName, cell.dataset.cell].filter(Boolean).join('!') } :
+        { quote: slide?.textContent?.trim() ?? '', slide: slideNumber, location: 'Slide ' + slideNumber }
+      onPassage({ selection, anchor: { x: outer.left + (event as MouseEvent).clientX, y: outer.top + (event as MouseEvent).clientY } })
+    }
+    doc.addEventListener('mouseup', selected)
+    doc.addEventListener('keyup', selected)
+    return () => { doc.removeEventListener('mouseup', selected); doc.removeEventListener('keyup', selected) }
+  }, [loaded, onPassage])
   useEffect(() => {
     if (!loaded) return
     const doc = frame.current?.contentDocument

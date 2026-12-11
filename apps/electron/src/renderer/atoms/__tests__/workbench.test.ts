@@ -26,7 +26,8 @@ import {
   setExpandedWorkbenchItemAtom,
 } from '../workbench'
 import { filesPanelViewAtom } from '../content-panel-ui'
-import { fileReaderAtom, type ReaderStack } from '../file-reader'
+import { fileReaderAtom, openReaderAtom, type ReaderStack } from '../file-reader'
+import { residentNavigationAtom } from '../../components/resident-assistant/resident-navigation'
 
 describe('Primary Surface classification', () => {
   it('separates Primary navigation from Context Workbench tools', () => {
@@ -54,6 +55,19 @@ describe('Primary Surface classification', () => {
 
 describe('Context Workbench state', () => {
   const reader: ReaderStack = { workspaceId: 'workspace', pages: [{ key: 1, target: { type: 'file', path: 'report.md' } }] }
+  it('keeps a worker document in its originating ordinary or resident conversation', () => {
+    const store = createStore()
+    store.set(setPrimarySurfaceRouteAtom, 'allSessions/session/ordinary')
+    const target = { type: 'artifact' as const, artifactId: 'report', revision: 'rev1', sessionId: 'worker' }
+    store.set(openReaderAtom, 'workspace', target)
+    expect(store.get(fileReaderAtom)?.pages.at(-1)).toMatchObject({ target, ownerSessionId: 'ordinary' })
+    store.set(residentNavigationAtom, { open: true, workspaceId: 'workspace', route: 'allSessions/session/assistant', sessionId: 'assistant' })
+    store.set(openReaderAtom, 'workspace', target)
+    expect(store.get(fileReaderAtom)?.pages.at(-1)).toMatchObject({ target, ownerSessionId: 'assistant' })
+    store.set(openReaderAtom, 'workspace', { ...target, location: { quote: 'Revenue', sheet: 'FY', cell: 'B3' } })
+    expect(store.get(fileReaderAtom)?.pages).toHaveLength(1)
+    expect(store.get(fileReaderAtom)?.pages[0]?.target).toMatchObject({ location: { cell: 'B3' } })
+  })
   for (const route of ['allSessions/session/s1', 'projects'] as const) {
     it(`docks a file beside ${route} and restores the previous expanded tool on close`, () => {
       const store = createStore()

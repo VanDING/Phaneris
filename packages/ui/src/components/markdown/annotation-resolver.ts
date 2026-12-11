@@ -133,13 +133,15 @@ export function resolveTextAnnotations(
       { type: 'text-position' }
     > | undefined
 
+    const exact = selectors.find(selector => selector.type === 'text-quote')?.exact
     if (
       position &&
       Number.isInteger(position.start) &&
       Number.isInteger(position.end) &&
       position.start >= 0 &&
       position.end > position.start &&
-      position.end <= fullText.length
+      position.end <= fullText.length &&
+      (!exact || fullText.slice(position.start, position.end) === exact)
     ) {
       resolved.push({
         annotation,

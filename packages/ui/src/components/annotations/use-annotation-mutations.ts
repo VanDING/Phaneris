@@ -70,7 +70,7 @@ export function useAnnotationMutations(options: MutationOptions) {
         })
       } else {
         if (!canAnnotate || !onAddAnnotation || !pendingSelection) return null
-        if (hasExistingTextRangeAnnotation(annotations, pendingSelection.start, pendingSelection.end)) {
+        if (hasExistingTextRangeAnnotation(annotations, pendingSelection.start, pendingSelection.end, pendingSelection.selectedText)) {
           closeSelectionMenu()
           return null
         }

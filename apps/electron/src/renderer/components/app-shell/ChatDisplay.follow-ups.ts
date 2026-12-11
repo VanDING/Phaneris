@@ -17,6 +17,7 @@
  */
 
 import { normalizeFollowUpText } from '@phaneris/ui/annotations/follow-up-state'
+import type { FileAttachment, ReaderFollowUp } from '@phaneris/shared/protocol'
 
 export type PendingFollowUpAnnotation = {
   messageId: string
@@ -26,6 +27,31 @@ export type PendingFollowUpAnnotation = {
   createdAt: number
   color?: string
   meta?: Record<string, unknown>
+}
+
+/** A file quotation can contain Markdown, source code or the chat annotation
+ * delimiters. Preserve it verbatim, outside the chat annotation normalizer. */
+const FILE_FOLLOW_UP_HEADING = '**File follow-ups**'
+
+export function formatReaderFollowUps(items: ReaderFollowUp[], firstIndex: number) {
+  if (!items.length) return ''
+  const body = items.map(({ source, note, quote }, i) => {
+    const heading = ['[#' + (firstIndex + i) + '] ' + source.title, source.location, source.revision, source.modifiedAt && new Date(source.modifiedAt).toISOString()].filter(Boolean).join(' · ')
+    const fence = '~'.repeat((quote.match(/~+/g) ?? []).reduce((size, run) => Math.max(size, run.length + 1), 3))
+    return [heading, source.path, source.artifactId && 'Artifact ' + source.artifactId,
+      source.sourceSessionId && 'Source session ' + source.sourceSessionId,
+      quote && [fence, quote, fence].join('\n'), '→ ' + note].filter(Boolean).join('\n')
+  }).join('\n\n')
+  return FILE_FOLLOW_UP_HEADING + '\n\n' + body
+}
+
+export function readerImageAttachments(items: ReaderFollowUp[]): FileAttachment[] {
+  return items.flatMap(item => {
+    if (!item.image) return []
+    const name = item.source.title + '-' + item.id + '.jpg'
+    return [{ type: 'image', mimeType: 'image/jpeg', path: name, name, base64: item.image,
+      size: Math.floor(item.image.length * 3 / 4) - (item.image.match(/=*$/)?.[0].length ?? 0) }]
+  })
 }
 
 /**
@@ -78,6 +104,11 @@ export function formatFollowUpSection(
  */
 export function normalizeFollowUpsMarkdown(message: string): string {
   const normalizedInput = message.replace(/\r\n/g, '\n')
+  const files = normalizedInput.indexOf(FILE_FOLLOW_UP_HEADING + '\n\n[#')
+  if (files >= 0 && (!files || normalizedInput[files - 1] === '\n')) {
+    const before = normalizedInput.slice(0, files).trimEnd()
+    return (before ? normalizeFollowUpsMarkdown(before) + '\n\n' : '') + normalizedInput.slice(files)
+  }
   const headingMatch = /(?:\*\*Follow-ups\*\*|Follow-up annotations:)/i.exec(normalizedInput)
   if (!headingMatch || headingMatch.index == null) return message
 

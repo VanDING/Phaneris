@@ -9,7 +9,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { selectAtom } from 'jotai/utils'
-import { AlertCircle, Globe, Copy, RefreshCw, Link2Off, Info, Pencil, MoreHorizontal, Send, CloudUpload, X } from '@phaneris/ui/icons'
+import { AlertCircle, Globe, Copy, RefreshCw, Link2Off, Info, Pencil, MoreHorizontal, Send, CloudUpload, X, ChevronUp, ChevronDown } from '@phaneris/ui/icons'
 import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { ResidentAssistantControls } from '@/components/resident-assistant/ResidentAssistantControls'
 import { useFocusContext } from '@/context/FocusContext'
@@ -95,12 +95,39 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     onSessionStatusChange,
     onDeleteSession,
     isCompactMode,
-    sessionListSearchQuery,
-    isSearchModeActive,
-    chatDisplayRef,
-    onChatMatchInfoChange,
+    sessionListSearchQuery: listQuery,
+    isSearchModeActive: listSearching,
+    chatDisplayRef: listChatRef,
+    onChatMatchInfoChange: onListMatchChange,
   } = useAppShellContext()
   const { trailingAction, onCloseSurface, leadingAction, isFocusedPanel, residentAssistantPresentation } = useSurfacePresentation()
+  const [findOpen, setFindOpen] = React.useState(false)
+  const [findQuery, setFindQuery] = React.useState('')
+  const [findMatch, setFindMatch] = React.useState({ count: 0, index: 0 })
+  const findInput = React.useRef<HTMLInputElement>(null)
+  const assistantChatRef = React.useRef<ChatDisplayHandle>(null)
+  const sessionListSearchQuery = residentAssistantPresentation ? findQuery : listQuery
+  const isSearchModeActive = residentAssistantPresentation ? findOpen : listSearching
+  const chatDisplayRef = residentAssistantPresentation ? assistantChatRef : listChatRef
+  const onChatMatchInfoChange = residentAssistantPresentation ? setFindMatch : onListMatchChange
+  const openFind = React.useCallback(() => {
+    setFindOpen(true)
+    requestAnimationFrame(() => { findInput.current?.focus(); findInput.current?.select() })
+  }, [])
+  const closeFind = () => { setFindOpen(false); setFindQuery('') }
+  React.useEffect(() => {
+    if (!residentAssistantPresentation) return
+    const shortcut = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'f') return
+      if (!document.querySelector('#resident-assistant-surface [data-focus-zone="chat"]')?.getClientRects().length ||
+          (event.target as Element)?.closest?.('[data-testid="file-reader"], [data-ca-annotation-island], [aria-modal="true"]')) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      openFind()
+    }
+    window.addEventListener('keydown', shortcut, true)
+    return () => window.removeEventListener('keydown', shortcut, true)
+  }, [residentAssistantPresentation, openFind])
 
   // Use the unified session options hook for clean access
   const {
@@ -765,7 +792,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
   const headerActions = narrowHeader ? <DropdownMenu>
     <DropdownMenuTrigger asChild><SessionHeaderIconButton data-testid="session-header-overflow" tooltip={t('common.moreActions')}><MoreHorizontal /></SessionHeaderIconButton></DropdownMenuTrigger>
     <StyledDropdownMenuContent align="end" sideOffset={8} onCloseAutoFocus={event => { if (editingTitle) event.preventDefault() }}>
-      {resident && activeWorkspaceId ? <ResidentAssistantControls workspaceId={activeWorkspaceId} menu /> : <SessionToolButtons sessionId={sessionId} menu />}
+      {resident && activeWorkspaceId ? <ResidentAssistantControls workspaceId={activeWorkspaceId} onFind={openFind} menu /> : <SessionToolButtons sessionId={sessionId} menu />}
       {canShareImages && <StyledDropdownMenuItem disabled={!messageLoadState.messagesReady || !session?.messages.length} onClick={() => shareSnapshot ? closeImageShare() : openImageShare()}>
         <Send />{t('chat.imageShare.share')}
       </StyledDropdownMenuItem>}
@@ -775,7 +802,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
       {isCompactMode && compactInfoButton}
       {onCloseSurface && <><StyledDropdownMenuSeparator /><StyledDropdownMenuItem onClick={onCloseSurface}><X />{t('common.close')}</StyledDropdownMenuItem></>}
     </StyledDropdownMenuContent>
-  </DropdownMenu> : resident && activeWorkspaceId ? <div className="flex items-center gap-1"><ResidentAssistantControls workspaceId={activeWorkspaceId} />{imageShareButton || shareButton}</div> : isDesktopClient && !resident ? (
+  </DropdownMenu> : resident && activeWorkspaceId ? <div className="flex items-center gap-1"><ResidentAssistantControls workspaceId={activeWorkspaceId} onFind={openFind} />{imageShareButton || shareButton}</div> : isDesktopClient && !resident ? (
     <div className="flex items-center gap-1">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -797,7 +824,19 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     </div>
   ) : legacyHeaderActions
   const pageChrome = residentAssistantPresentation
-    ? <div className="resident-conversation-actions gap-1">{headerActions}{!narrowHeader && trailingAction}</div>
+    ? <><div className="resident-conversation-actions gap-1">{headerActions}{!narrowHeader && trailingAction}</div>
+        {findOpen && <div role="search" className={'flex shrink-0 items-center gap-1 border-b py-1 pl-3 ' + (narrowHeader ? 'pr-12' : 'pr-44')}>
+          <input ref={findInput} type="search" className="craft-control min-w-0 flex-1 rounded-control bg-transparent px-2 text-body"
+            aria-label={t('fileReader.findInChat')} placeholder={t('fileReader.findInChat')} value={findQuery}
+            onChange={e => setFindQuery(e.target.value)} onKeyDown={e => {
+              if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFind() }
+              else if (e.key === 'Enter') { e.preventDefault(); if (e.shiftKey) assistantChatRef.current?.goToPrevMatch(); else assistantChatRef.current?.goToNextMatch() }
+            }} />
+          <span aria-live="polite" className="text-meta tabular-nums text-muted-foreground">{findMatch.count ? findMatch.index + 1 : 0}/{findMatch.count}</span>
+          <SessionHeaderIconButton tooltip={t('shortcuts.action.prevSearchMatch')} disabled={!findMatch.count || findMatch.index <= 0} onClick={() => assistantChatRef.current?.goToPrevMatch()}><ChevronUp /></SessionHeaderIconButton>
+          <SessionHeaderIconButton tooltip={t('shortcuts.action.nextSearchMatch')} disabled={findMatch.index >= findMatch.count - 1} onClick={() => assistantChatRef.current?.goToNextMatch()}><ChevronDown /></SessionHeaderIconButton>
+          <SessionHeaderIconButton tooltip={t('common.close')} onClick={closeFind}><X /></SessionHeaderIconButton>
+        </div>}</>
     : <PanelHeader title={displayTitle} titleContent={inlineTitle} titleAlignment={isDesktopClient || (isCompactMode && !resident) ? "start" : "center"} titleMenu={isDesktopClient ? undefined : titleMenu} compactTitleMenu={isDesktopClient ? undefined : compactTitleMenu} leadingAction={leadingAction} actions={headerActions} trailingAction={narrowHeader ? false : trailingAction} isRegeneratingTitle={isAsyncOperationOngoing} className={resident ? undefined : "gap-1"} />
 
   const sharedChatProps = {
@@ -870,7 +909,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
                 {...sharedChatProps}
                 ref={chatDisplayRef}
                 session={skeletonSession}
-                onSendMessage={(message, attachments, skillSlugs, inputId) => onSendMessage(sessionId, message, attachments, skillSlugs, undefined, inputId)}
+                onSendMessage={(message, attachments, skillSlugs, inputId, readerFollowUps) => onSendMessage(sessionId, message, attachments, skillSlugs, undefined, inputId, readerFollowUps)}
 
                 pendingPermission={undefined}
                 pendingCredential={undefined}
@@ -916,9 +955,9 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
                 <Button size="sm" disabled={!shareSelected.size} onClick={() => setSharePreview(true)}>{t('chat.imageShare.preview')}</Button>
               </div>
             </footer>}
-            onSendMessage={(message, attachments, skillSlugs, inputId) => {
+            onSendMessage={(message, attachments, skillSlugs, inputId, readerFollowUps) => {
               if (session) {
-                return onSendMessage(session.id, message, attachments, skillSlugs, undefined, inputId)
+                return onSendMessage(session.id, message, attachments, skillSlugs, undefined, inputId, readerFollowUps)
               }
             }}
 

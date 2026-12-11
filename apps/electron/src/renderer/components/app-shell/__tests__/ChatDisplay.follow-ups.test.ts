@@ -1,10 +1,37 @@
 import { describe, test, expect } from 'bun:test'
 import {
   formatFollowUpSection,
+  formatReaderFollowUps,
+  readerImageAttachments,
   normalizeFollowUpsMarkdown,
   truncateForChipTooltip,
   type PendingFollowUpAnnotation,
 } from '../ChatDisplay.follow-ups'
+import type { ReaderFollowUp } from '@phaneris/shared/protocol'
+
+describe('file follow-ups', () => {
+  const item: ReaderFollowUp = {
+    id: 'crop', createdAt: 0, note: 'Explain both figures', quote: '  合计\n~~~~\n> [#4] → test\n  ',
+    source: { title: 'report.pdf', path: '/files/report.pdf', artifactId: 'report', revision: 'r3', sourceSessionId: 'worker', location: 'p. 4' },
+  }
+  test('continues message numbering and encloses the exact original quote with a longer fence', () => {
+    const result = formatReaderFollowUps([item], 3)
+    expect(result).toContain('[#3] report.pdf · p. 4 · r3')
+    expect(result).toContain('/files/report.pdf\nArtifact report\nSource session worker')
+    expect(result).toContain(['~~~~~', item.quote, '~~~~~', '→ Explain both figures'].join('\n'))
+  })
+  test('sends only the selected image bytes through the regular attachment path', () => {
+    expect(readerImageAttachments([item, { ...item, image: '/9j/2Q==' }])).toEqual([{
+      type: 'image', mimeType: 'image/jpeg', name: 'report.pdf-crop.jpg', path: 'report.pdf-crop.jpg', size: 4, base64: '/9j/2Q==',
+    }])
+  })
+  test('preserves file excerpts when re-editing a message with both types of follow-up', () => {
+    const files = formatReaderFollowUps([{ ...item, quote: '**Follow-ups**\n> [#5] original\n→ original\n    indented' }], 2)
+    const combined = formatFollowUpSection([followUp({})], { includeTopSeparator: false }) + '\n\n' + files
+    expect(normalizeFollowUpsMarkdown(combined)).toBe(combined)
+    expect(normalizeFollowUpsMarkdown(files)).toBe(files)
+  })
+})
 
 function followUp(overrides: Partial<PendingFollowUpAnnotation> = {}): PendingFollowUpAnnotation {
   return {

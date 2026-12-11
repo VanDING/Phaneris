@@ -8,6 +8,8 @@ import { ShikiCodeViewer } from '@/components/shiki/ShikiCodeViewer'
 import { getLanguageFromPath } from '@/lib/file-utils'
 import { useTheme } from '@/hooks/useTheme'
 import { FileReadingScope } from './FileReadingScope'
+import type { ReaderLocation, ReaderSource } from '@phaneris/shared/protocol'
+import { FileQuoteSurface } from './FileQuoteSurface'
 import { SegmentedTabs } from '@/components/ui/segmented-tabs'
 
 
@@ -19,6 +21,8 @@ const READ_LIMIT = 50 * 1024 * 1024
 const MARKUP_POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'">`
 
 interface FilePreviewContentProps {
+  readerSource?: ReaderSource
+  onRequestSource?: () => void
   filePath: string
   mode?: FilePreviewMode
   onOpenUrl?: (url: string) => void
@@ -29,7 +33,7 @@ interface FilePreviewContentProps {
   /** Resolve links relative to the source document, not its immutable snapshot. */
   sourcePath?: string
   sessionId?: string
-  location?: { line?: number; column?: number; page?: number }
+  location?: ReaderLocation
 }
 
 export type FilePreviewMode = 'preview' | 'source'
@@ -145,7 +149,7 @@ function FilePreview(props: FilePreviewContentProps) {
       {!tooLarge && <button type="button" className="mt-3 inline-flex items-center gap-1" onClick={() => setAttempt(value => value + 1)}><RotateCcw className="size-3" />{t('filePreview.retry')}</button>}
     </div>
   } else if (mode === 'source') content = source
-  else if (office) content = <Suspense fallback={<Loading />}><OfficeFilePreview filePath={filePath} mimeType={mimeType} /></Suspense>
+  else if (office) content = <Suspense fallback={<Loading />}><OfficeFilePreview filePath={filePath} mimeType={mimeType} location={props.location} /></Suspense>
   else if (textFile) {
     if (text === undefined) {
       layout = prose ? 'document' : 'viewer'
@@ -184,7 +188,12 @@ function FilePreview(props: FilePreviewContentProps) {
     </div>
   }
 
-  return <ReadingFrame layout={layout}>{content}</ReadingFrame>
+  const frame = <ReadingFrame layout={layout}>{content}</ReadingFrame>
+  if (!props.readerSource || !settled || tooLarge || error || !(textFile || office || media || format.preview === 'image' || format.preview === 'pdf')) return frame
+  const quoteFormat = mode === 'source' ? 'text' : markup && props.onRequestSource ? 'markup' : media ? 'media' :
+    format.preview === 'image' ? 'image' : format.preview === 'pdf' ? 'pdf' : 'text'
+  return <FileQuoteSurface key={mode} source={props.readerSource} format={quoteFormat} onSource={props.onRequestSource}
+    location={office && mode !== 'source' ? undefined : props.location}>{frame}</FileQuoteSurface>
 }
 
 function JsonPreview({ text }: { text: string }) {

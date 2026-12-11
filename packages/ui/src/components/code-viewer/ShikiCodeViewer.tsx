@@ -111,6 +111,7 @@ export function ShikiCodeViewer({
       <div className="min-h-full flex">
         {/* Line numbers gutter */}
         <div
+          aria-hidden="true" data-ca-annotation-ignore=""
           className="sticky left-0 shrink-0 select-none text-right pr-4 pt-4 pb-4"
           style={{
             backgroundColor,

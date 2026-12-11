@@ -30,5 +30,5 @@ export async function resolveFileTarget(
   const safePath = await validateFilePath(isAbsolute(path) ? path : resolve(base!, path), options.allowedDirectories)
   const info = await stat(safePath)
   if (!info.isFile() && !info.isDirectory()) throw new Error('Only regular files and directories can be opened')
-  return { path: safePath, type: info.isDirectory() ? 'directory' : 'file', size: info.size, location, mimeType: resolveFileFormat(safePath).mimeType }
+  return { path: safePath, type: info.isDirectory() ? 'directory' : 'file', size: info.size, modifiedAt: info.mtimeMs, location, mimeType: resolveFileFormat(safePath).mimeType }
 }

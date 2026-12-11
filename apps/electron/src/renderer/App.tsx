@@ -1455,8 +1455,8 @@ export default function App({ onReady }: { onReady?: () => void }) {
   const selectionAtReceipt = useRef(sessionSelection.selected)
   selectionAtReceipt.current = sessionSelection.selected
   const failedSubmissions = useRef(new Map<string, { sessionId: string; message: string; attachments?: FileAttachment[];
-    skillSlugs?: string[]; badges?: ContentBadge[] }>())
-  const handleSendMessage = useCallback(async (sessionId: string, message: string, attachments?: FileAttachment[], skillSlugs?: string[], externalBadges?: ContentBadge[], inputId = generateMessageId()) => {
+    skillSlugs?: string[]; badges?: ContentBadge[]; readerFollowUps?: import('@phaneris/shared/protocol').SubmittedReaderFollowUps }>())
+  const handleSendMessage = useCallback(async (sessionId: string, message: string, attachments?: FileAttachment[], skillSlugs?: string[], externalBadges?: ContentBadge[], inputId = generateMessageId(), readerFollowUps?: import('@phaneris/shared/protocol').SubmittedReaderFollowUps) => {
     let storedAttachments: StoredAttachment[] | undefined
     try {
       // Capture pre-send processing state so we can flag mid-stream sends
@@ -1621,6 +1621,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
         badges: badges.length > 0 ? badges : undefined,
         optimisticMessageId: userMessage.id,
         clientInputId: inputId,
+        readerFollowUps,
       })
       if (!receipt?.accepted) throw new Error('Host did not acknowledge the input')
       updateSessionById(sessionId, current => ({
@@ -1639,7 +1640,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
         return true
       }
       console.error('Failed to send message:', error)
-      failedSubmissions.current.set(inputId, { sessionId, message, attachments, skillSlugs, badges: externalBadges })
+      failedSubmissions.current.set(inputId, { sessionId, message, attachments, skillSlugs, badges: externalBadges, readerFollowUps })
       updateSessionById(sessionId, (s) => ({
         messages: [
           ...s.messages.filter(item => item.id !== inputId || item.backendMessageId),
@@ -1662,7 +1663,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
   const handleRetrySend = useCallback(async (sessionId: string, inputId: string) => {
     const failed = failedSubmissions.current.get(inputId)
     if (!failed || failed.sessionId !== sessionId) return false
-    return handleSendMessage(sessionId, failed.message, failed.attachments, failed.skillSlugs, failed.badges, inputId)
+    return handleSendMessage(sessionId, failed.message, failed.attachments, failed.skillSlugs, failed.badges, inputId, failed.readerFollowUps)
   }, [handleSendMessage])
 
   /**

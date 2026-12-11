@@ -420,3 +420,6 @@ export {
 
 
 export { FileReadingSurface } from './components/overlay/FileReadingSurface'
+export { AnnotatableMarkdownDocument, type AnnotatableMarkdownDocumentProps } from './components/overlay/AnnotatableMarkdownDocument'
+export { AnnotationIslandMenu } from './components/annotations/AnnotationIslandMenu'
+export { buildSelectionEntryTransition } from './components/annotations/island-motion'

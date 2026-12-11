@@ -43,7 +43,7 @@ export default defineConfig({
             // (src/shared/page-document.ts), because their HTML is user-authored.
             .replace(
               /(<meta http-equiv="Content-Security-Policy" content=")[^"]*(")/,
-              '$1' + "default-src 'self'; frame-src 'self' craft-page:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: file: thumbnail: blob:; connect-src 'self' https: http://localhost:* ws://localhost:* wss://localhost:* http://127.0.0.1:* ws://127.0.0.1:* wss://127.0.0.1:* wss:; font-src 'self' data:; worker-src 'self' blob:; object-src 'self' file:;" + '$2',
+              '$1' + "default-src 'self'; frame-src 'self' craft-page:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: file: thumbnail: blob:; media-src 'self' blob:; connect-src 'self' https: http://localhost:* ws://localhost:* wss://localhost:* http://127.0.0.1:* ws://127.0.0.1:* wss://127.0.0.1:* wss:; font-src 'self' data:; worker-src 'self' blob:; object-src 'self' file:;" + '$2',
             )
         },
       },

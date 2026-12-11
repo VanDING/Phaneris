@@ -54,6 +54,7 @@ export interface DocumentFormattedMarkdownOverlayProps {
   onUpdateAnnotation?: AnnotationMutationHandlers['onUpdateAnnotation']
   /** Input send key behavior used by follow-up editor */
   sendMessageKey?: 'enter' | 'cmd-enter'
+  onSaveAndSendFollowUp?: import('./AnnotatableMarkdownDocument').AnnotatableMarkdownDocumentProps['onSaveAndSendFollowUp']
   /** Whether source content is currently streaming (affects annotation eligibility parity) */
   isStreaming?: boolean
   /** Optional external request to open a specific annotation */
@@ -77,6 +78,7 @@ export function DocumentFormattedMarkdownOverlay({
   onRemoveAnnotation,
   onUpdateAnnotation,
   sendMessageKey = 'enter',
+  onSaveAndSendFollowUp,
   isStreaming = false,
   openAnnotationRequest,
 }: DocumentFormattedMarkdownOverlayProps) {
@@ -107,6 +109,7 @@ export function DocumentFormattedMarkdownOverlay({
             onOpenUrl={onOpenUrl}
             onOpenFile={onOpenFile}
             sendMessageKey={sendMessageKey}
+            onSaveAndSendFollowUp={onSaveAndSendFollowUp && (target => { onClose(); onSaveAndSendFollowUp(target) })}
             islandZIndex={420}
             openAnnotationRequest={openAnnotationRequest}
             isStreaming={isStreaming}

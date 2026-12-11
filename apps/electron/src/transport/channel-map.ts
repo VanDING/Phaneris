@@ -261,6 +261,8 @@ export const CHANNEL_MAP = {
   setDraft: invoke(RPC_CHANNELS.drafts.SET),
   deleteDraft: invoke(RPC_CHANNELS.drafts.DELETE),
   getAllDrafts: invoke(RPC_CHANNELS.drafts.GET_ALL),
+  accessReaderFollowUps: invoke(RPC_CHANNELS.drafts.READER_FOLLOW_UPS),
+  onReaderFollowUpsChanged: listener(RPC_CHANNELS.drafts.READER_FOLLOW_UPS_CHANGED),
 
   // Session Info Panel
   getSessionFiles: invoke(RPC_CHANNELS.sessions.GET_FILES),

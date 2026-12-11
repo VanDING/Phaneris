@@ -45,6 +45,9 @@ import { clearDomSelection } from '../annotations/selection-restore'
 import { applyBlockAnnotationMarker, clearBlockAnnotationMarkers } from '../annotations/block-markers'
 
 export interface AnnotatableMarkdownDocumentProps {
+  children?: React.ReactNode
+  host?: 'fullscreen' | 'reader'
+  onSaveAndSendFollowUp?: (target: { messageId: string; annotationId: string; note: string; selectedText: string }) => void
   content: string
   messageId: string
   sessionId?: string
@@ -61,6 +64,9 @@ export interface AnnotatableMarkdownDocumentProps {
 }
 
 export function AnnotatableMarkdownDocument({
+  children,
+  host = 'fullscreen',
+  onSaveAndSendFollowUp,
   content,
   messageId,
   sessionId,
@@ -149,7 +155,7 @@ export function AnnotatableMarkdownDocument({
       return persisted
     }
 
-    if (hasExistingTextRangeAnnotation(persisted, pendingSelection.start, pendingSelection.end)) {
+    if (hasExistingTextRangeAnnotation(persisted, pendingSelection.start, pendingSelection.end, pendingSelection.selectedText)) {
       return persisted
     }
 
@@ -328,12 +334,12 @@ export function AnnotatableMarkdownDocument({
         return
       }
 
-      if (hasExistingTextRangeAnnotation(annotations, start, end)) {
+      const selectedText = range.toString()
+      if (hasExistingTextRangeAnnotation(annotations, start, end, selectedText)) {
         closeSelectionMenu()
         return
       }
 
-      const selectedText = range.toString()
       if (!selectedText || !/\S/.test(selectedText)) {
         closeSelectionMenu()
         return
@@ -548,12 +554,16 @@ export function AnnotatableMarkdownDocument({
       onRequestBack={handleSelectionMenuRequestBack}
       onRequestEdit={handleRequestFollowUpEdit}
       onSubmit={handleSubmitFollowUp}
+      onSubmitAndSend={onSaveAndSendFollowUp && (async note => {
+        const saved = await saveFollowUp(note)
+        if (saved) onSaveAndSendFollowUp(saved)
+      })}
       onDelete={activeAnnotationDetail ? handleDeleteActiveAnnotation : undefined}
       sendMessageKey={sendMessageKey}
       transitionConfig={selectionMenuTransitionConfig}
       onExitComplete={handleSelectionMenuExitComplete}
       zIndex={islandZIndex}
-      usePortal={shouldRenderAnnotationIslandInPortal('fullscreen')}
+      usePortal={shouldRenderAnnotationIslandInPortal(host)}
     />
   )
 
@@ -565,9 +575,9 @@ export function AnnotatableMarkdownDocument({
         onMouseDown={handleSelectionPointerDown}
         onMouseUp={handleTextSelection}
       >
-        <Markdown mode="minimal" onUrlClick={onOpenUrl} onFileClick={onOpenFile} hideFirstMermaidExpand={false}>
+        {children ?? <Markdown mode="minimal" onUrlClick={onOpenUrl} onFileClick={onOpenFile} hideFirstMermaidExpand={false}>
           {content}
-        </Markdown>
+        </Markdown>}
 
         <AnnotationOverlayLayer
           rects={annotationOverlay.rects}

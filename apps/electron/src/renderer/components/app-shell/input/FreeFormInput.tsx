@@ -106,7 +106,8 @@ import { WorkingDirectoryBadge, cmdKey, formatFollowUpChipText, shuffleArray } f
 
 export interface FollowUpInputItem {
   id: string
-  messageId: string
+  messageId?: string
+  readerFollowUpId?: string
   annotationId: string
   index?: number
   noteLabel: string
@@ -1178,7 +1179,7 @@ export function FreeFormInput({
     }
   }
 
-  const retrySubmission = React.useRef<{ sessionId?: string; text: string; attachments: FileAttachment[]; inputId: string } | undefined>(undefined)
+  const retrySubmission = React.useRef<{ sessionId?: string; text: string; attachments: FileAttachment[]; followUps: string; inputId: string } | undefined>(undefined)
   // Submit message - backend handles queueing and interruption
   const submitMessage = React.useCallback(async () => {
     const hasContent = input.trim() || attachments.length > 0 || followUpItems.length > 0
@@ -1208,13 +1209,14 @@ export function FreeFormInput({
     const submittedText = input
 
     const submittedSession = sessionId
+    const followUps = JSON.stringify(followUpItems.map(item => [item.id, item.noteLabel]))
     const previous = retrySubmission.current
-    const sameDraft = previous !== undefined && previous.sessionId === submittedSession && previous.text === submittedText
+    const sameDraft = previous !== undefined && previous.sessionId === submittedSession && previous.text === submittedText && previous.followUps === followUps
       && previous.attachments.length === attachmentSnapshot.length
       && previous.attachments.every((attachment, index) => attachment === attachmentSnapshot[index])
     const inputId = sameDraft ? previous.inputId : generateMessageId()
     if (submissionsInFlight.current.has(inputId)) return false
-    retrySubmission.current = { sessionId: submittedSession, text: submittedText, attachments: attachmentSnapshot, inputId }
+    retrySubmission.current = { sessionId: submittedSession, text: submittedText, attachments: attachmentSnapshot, followUps, inputId }
     submissionsInFlight.current.add(inputId)
     try {
       const accepted = await onSubmit(
@@ -1667,7 +1669,7 @@ export function FreeFormInput({
               className="overflow-hidden"
             >
               <motion.div layout={animateFollowUpLayout} className="px-3 pt-3.5 pb-0">
-                <motion.div layout={animateFollowUpLayout} className="flex flex-wrap gap-1">
+                <motion.div layout={animateFollowUpLayout} className="flex max-h-32 flex-wrap gap-1 overflow-y-auto overscroll-contain">
                   <AnimatePresence initial={false}>
                     {followUpItems.map((item, idx) => {
                       const chipIndex = item.index ?? idx + 1

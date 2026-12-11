@@ -4,6 +4,8 @@ import { atomicWriteFileSync } from '@phaneris/shared/utils/files'
 import { RPC_CHANNELS } from '@phaneris/shared/protocol'
 import { getPreferencesPath } from '@phaneris/shared/config';
 import { getSessionDraft, setSessionDraft, deleteSessionDraft, getAllSessionDrafts } from '@phaneris/shared/sessions';
+import { accessReaderFollowUps } from '@phaneris/shared/sessions'
+import type { ReaderFollowUpChange } from '@phaneris/shared/protocol'
 import type { RequestContext } from '@phaneris/server-core/transport'
 import { getWorkspaceByNameOrId } from '@phaneris/shared/config/workspace-selection';
 import { getDefaultThinkingLevel, setDefaultThinkingLevel } from '@phaneris/shared/config/connections';
@@ -26,6 +28,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.drafts.SET,
   RPC_CHANNELS.drafts.DELETE,
   RPC_CHANNELS.drafts.GET_ALL,
+  RPC_CHANNELS.drafts.READER_FOLLOW_UPS,
   RPC_CHANNELS.input.GET_AUTO_CAPITALISATION,
   RPC_CHANNELS.input.SET_AUTO_CAPITALISATION,
   RPC_CHANNELS.input.GET_SEND_MESSAGE_KEY,
@@ -291,6 +294,14 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   // Delete draft for a session
   server.handle(RPC_CHANNELS.drafts.DELETE, async (ctx, sessionId: string) => {
     deleteSessionDraft(await draftWorkspace(ctx, sessionId), sessionId)
+  })
+
+  server.handle(RPC_CHANNELS.drafts.READER_FOLLOW_UPS, async (ctx, sessionId: string, change?: ReaderFollowUpChange) => {
+    const root = await draftWorkspace(ctx, sessionId)
+    const state = accessReaderFollowUps(root, sessionId, change)
+    const workspaceId = deps.sessionManager.getSessionWorkspaceId(sessionId)
+    if (change && workspaceId) pushTyped(server, RPC_CHANNELS.drafts.READER_FOLLOW_UPS_CHANGED, { to: 'workspace', workspaceId }, sessionId, state.version)
+    return state
   })
 
   // Get all drafts (for loading on app start)

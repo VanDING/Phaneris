@@ -120,6 +120,8 @@ const EXPECTED_CHANNELS: string[] = [
   "drafts:delete",
   "drafts:get",
   "drafts:getAll",
+  "drafts:readerFollowUps",
+  "drafts:readerFollowUpsChanged",
   "drafts:set",
   "file:generateThumbnail",
   "file:openDialog",

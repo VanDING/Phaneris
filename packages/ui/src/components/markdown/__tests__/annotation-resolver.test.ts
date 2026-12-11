@@ -44,6 +44,16 @@ describe('resolveTextAnnotations', () => {
     expect(result.resolved[0]?.method).toBe('text-quote')
   })
 
+  it('reanchors a formatted selection after switching to Markdown source with different offsets', () => {
+    const ann = makeAnnotation([
+      { type: 'text-position', start: 0, end: 5 },
+      { type: 'text-quote', exact: 'alpha' },
+    ])
+    expect(resolveTextAnnotations('**alpha** beta', [ann]).resolved[0]).toMatchObject({
+      method: 'text-quote', range: { start: 2, end: 7 },
+    })
+  })
+
   it('disambiguates quote matches using prefix and suffix', () => {
     const text = 'foo bar baz and foo bar qux'
     const ann = makeAnnotation([

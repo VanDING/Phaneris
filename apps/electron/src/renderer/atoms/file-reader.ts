@@ -1,24 +1,27 @@
 import { atom } from 'jotai'
 import type { FileChange } from '@phaneris/ui'
+import type { ReaderLocation } from '@phaneris/shared/protocol'
 import { residentNavigationAtom, residentTaskPanelsAtom, updateResidentDockAtom, type ResidentDock } from '@/components/resident-assistant/resident-navigation'
-import { focusedSurfaceAtom, openWorkbenchItemAtom, renderedWorkbenchItemAtom, workbenchStateAtom, type WorkbenchState } from './workbench'
+import { focusedSurfaceAtom, openWorkbenchItemAtom, primarySessionIdAtom, renderedWorkbenchItemAtom, workbenchStateAtom, type WorkbenchState } from './workbench'
 
 export interface ReadingSnapshot {
   id: string
   title: string
   content: string
   sessionId?: string
+  messageId?: string
   renderMode?: 'formatted' | 'source'
 }
 
 export type ReaderTarget =
   | { type: 'diff'; changes: FileChange[]; focusedChangeId?: string; sessionId?: string }
   | ({ type: 'snapshot' } & ReadingSnapshot)
-  | { type: 'file'; path: string; sessionId?: string; relativeTo?: string }
-  | { type: 'artifact'; artifactId: string; revision?: string; sessionId?: string; source?: () => void; sourceKind?: 'task' | 'chat' }
+  | { type: 'file'; path: string; sessionId?: string; relativeTo?: string; location?: ReaderLocation }
+  | { type: 'artifact'; artifactId: string; revision?: string; sessionId?: string; source?: () => void; sourceKind?: 'task' | 'chat'; location?: ReaderLocation }
 
 export interface ReaderPage {
   key: number
+  ownerSessionId?: string
   target: ReaderTarget
   trigger?: HTMLElement
 }
@@ -79,18 +82,31 @@ export const fileReaderAtom = atom(
 )
 let pageKey = 0
 
-export const openReaderAtom = atom(null, (get, set, workspaceId: string, target: ReaderTarget) => {
+export const openReaderAtom = atom(null, (get, set, workspaceId: string, target: ReaderTarget, owner?: string) => {
   const visible = get(fileReaderAtom)
   const current = visible?.workspaceId === workspaceId ? visible : undefined
   const pages = current?.pages ?? []
+  const resident = get(residentNavigationAtom)
+  const activeElement = typeof document === 'undefined' ? null : document.activeElement
+  const nested = activeElement?.closest('[data-testid="file-reader"]')
+  const ownerSessionId = resident?.open && resident.workspaceId === workspaceId ? resident.sessionId :
+    owner ?? (nested ? pages.at(-1)?.ownerSessionId : undefined) ??
+    get(primarySessionIdAtom) ?? target.sessionId
   const previous = pages.at(-1)?.target
-  if (target.type === 'file' && previous?.type === 'file' && target.path === previous.path &&
-      target.sessionId === previous.sessionId && target.relativeTo === previous.relativeTo) return
-  if (target.type === 'artifact' && previous?.type === 'artifact' &&
-      target.artifactId === previous.artifactId && target.revision === previous.revision &&
-      target.sessionId === previous.sessionId) return
-  const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
-  set(fileReaderAtom, { ...current, workspaceId, pages: [...pages, { key: ++pageKey, target, trigger }] })
+  const sameOwner = pages.at(-1)?.ownerSessionId === ownerSessionId
+  const sameDocument = sameOwner && previous?.sessionId === target.sessionId && (
+    (target.type === 'file' && previous?.type === 'file' && target.path === previous.path && target.relativeTo === previous.relativeTo) ||
+    (target.type === 'artifact' && previous?.type === 'artifact' && target.artifactId === previous.artifactId && target.revision === previous.revision)
+  )
+  if (sameDocument && (target.type === 'file' || target.type === 'artifact') && (previous?.type === 'file' || previous?.type === 'artifact')) {
+    if (target.location?.quote !== undefined) {
+      set(fileReaderAtom, { ...current, workspaceId, pages: [...pages.slice(0, -1), { ...pages.at(-1)!, key: ++pageKey, target }] })
+      return
+    }
+    if (target.location?.page === previous.location?.page && target.location?.line === previous.location?.line) return
+  }
+  const trigger = activeElement && activeElement instanceof HTMLElement ? activeElement : undefined
+  set(fileReaderAtom, { ...current, workspaceId, pages: [...pages, { key: ++pageKey, target, ownerSessionId, trigger }] })
 })
 
 export const closeReaderAtom = atom(null, (get, set) => {

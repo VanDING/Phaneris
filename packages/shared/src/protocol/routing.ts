@@ -415,6 +415,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.drafts.SET,
   RPC_CHANNELS.drafts.DELETE,
   RPC_CHANNELS.drafts.GET_ALL,
+  RPC_CHANNELS.drafts.READER_FOLLOW_UPS,
+  RPC_CHANNELS.drafts.READER_FOLLOW_UPS_CHANGED,
 
   // sources — source config per-workspace
   RPC_CHANNELS.sources.GET,
