@@ -1,4 +1,4 @@
-import type { AssignmentView, GoalView, ReadyView, RequirementView, TaskControlAction, TaskProjectionView, TaskStage, VerificationView } from '@phaneris/session-tools-core/task-delegation-contracts'
+import type { AssignmentView, ReadyView, TaskControlAction, TaskProjectionView, TaskStage, VerificationView } from '@phaneris/session-tools-core/task-delegation-contracts'
 
 /**
  * Pure stage derivation. Every branch answers a fact the store already holds;
@@ -47,8 +47,14 @@ function currentDefinitionFact<T extends { definitionVersion: number }>(fact: T 
   return definitionVersion === undefined || fact?.definitionVersion === definitionVersion ? fact : undefined
 }
 
+export function consumedRevision(delivery: AssignmentView['definitionDelivery']): number | undefined {
+  return delivery?.phase === 'consumed' ? delivery.version : delivery?.previouslyConsumedVersion
+}
+
 function appliedVersion(assignment: AssignmentView): number {
-  return assignment.definitionDelivery?.phase === 'consumed' ? assignment.definitionDelivery.version : assignment.definitionVersion
+  // A result can prove a revision even when its delivery receipt is missing.
+  return Math.max(assignment.definitionVersion, consumedRevision(assignment.definitionDelivery) ?? 0,
+    assignment.result?.definitionVersion ?? 0)
 }
 
 type ProjectionFacts = Omit<TaskProjectionView, 'stage' | 'executedVersion' | 'definitionAheadOfExecution'>
@@ -71,6 +77,3 @@ export function countStages(projections: readonly TaskProjectionView[]): Partial
   for (const projection of projections) counts[projection.stage] = (counts[projection.stage] ?? 0) + 1
   return counts
 }
-
-/** Compile-checked aliases so the domain module reads in its own vocabulary. */
-export type ProjectionFactsInput = { goal: GoalView; requirements: RequirementView[]; assignments: AssignmentView[]; verification?: VerificationView; ready?: ReadyView }

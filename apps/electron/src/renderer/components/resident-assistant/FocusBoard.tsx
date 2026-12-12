@@ -12,9 +12,9 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { useArtifacts } from '@/hooks/useArtifacts'
 import { useAssistantTasks } from './useAssistantTasks'
-import { askedReasonOf } from './focus-board'
+import { askedReasonOf, boardGroup, pendingEdit } from './focus-board'
 import { TaskCard } from './TaskCardDetails'
-import { boardGroup, OutputRow, PanelTime, TaskRowState, taskTime, WatchState } from './TaskPanelRows'
+import { OutputRow, PanelTime, TaskRowState, taskTime, WatchState } from './TaskPanelRows'
 import { TaskPanelChannels } from './TaskPanelChannels'
 import { outputKey, panelOutputs, sourceKey, type OutputSource, type PanelOutput } from './task-panel-outputs'
 import './focus-board.css'
@@ -132,8 +132,9 @@ export function FocusBoard(props: Props) {
       return [t(WAIT_REASON[wait.reason]), wait.taskId && tasks.get(wait.taskId)?.task.title, wait.sourceSlug].filter(Boolean).join(' · ')
     }
     const clause = steps.find(step => step.taskId === task.task.id && ['blocked', 'unknown', 'awaiting_answer'].includes(step.state))
+    const edit = pendingEdit(task)
     return clause?.evidence ?? (clause && clause.purpose) ?? askedReasonOf(task) ?? (task.stage === 'failed' ? attempt?.error : undefined)
-      ?? task.currentProgress
+      ?? (edit ? t('residentAssistant.board.pendingEdit', { edit }) : task.currentProgress)
   }
   const sourceTitle = (source: OutputSource) => source.kind === 'assistant' ? t('residentAssistant.board.direct') : source.title
   const filesFor = (entries?: PanelOutput[]) => entries?.length ? <ul className="focus-files">{entries.map(entry =>

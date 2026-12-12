@@ -23,7 +23,7 @@ import { AssistantMemoryStore } from './memory-store'
 import { AssistantDelegation, dispatchFingerprint, type DelegationHost } from './delegation'
 import { mandateInForce } from '../assistant-tasks/authority'
 import { AssistantTaskService, type TaskServiceHost } from '../assistant-tasks/service'
-import { assignmentStateOf, workerCompletionEvidence } from '../assistant-tasks/dispatch'
+import { activeAssignmentConflict, assignmentStateOf, workerCompletionEvidence } from '../assistant-tasks/dispatch'
 import { resolveWorkerConfig } from './worker-config'
 import { buildResidentMemoryCallbacks } from './memory-callbacks'
 import { readWorkerOptions } from './worker-options'
@@ -1341,7 +1341,7 @@ export class ResidentAssistantService {
       throw new Error(`Task ${taskId} is not ready: ${ready?.missing.join(', ') || 'definition changed'}${missing?.includes('no_acceptance_criterion') ? '. Repair this same Task with task_amend.acceptance before retrying.' : ''}`)
     if (existing && existing.definitionVersion !== definitionVersion) throw new Error('This dispatch request belongs to an older Task definition')
     if (definition.assignments.some(item => item.id !== assignmentId && ['admitted', 'queued', 'running', 'stopping', 'stopped'].includes(item.state)))
-      throw new Error(`Task ${taskId} already has an active assignment; amend the Task instead`)
+      throw new Error(activeAssignmentConflict(taskId))
     const selected = request.config.learnedMethods ?? []
     for (const method of selected) this.memory.methods.assertScope(method.id, session.projectId())
     const methods = selected.length ? this.memory.methods.validate(request.config, request.config.projectId ?? session.projectId()) : []

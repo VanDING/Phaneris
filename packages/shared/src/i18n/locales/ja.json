@@ -1316,6 +1316,7 @@
   "residentAssistant.board.moreFiles": "ほか {{count}} 件",
   "residentAssistant.board.notificationIssue": "通知に失敗",
   "residentAssistant.board.overdue": "期限超過",
+  "residentAssistant.board.pendingEdit": "変更未反映 · {{edit}}",
   "residentAssistant.board.queue": "実行キュー",
   "residentAssistant.board.reconnectCount": "再接続が必要（{{count}}）",
   "residentAssistant.board.review": "承認待ち",

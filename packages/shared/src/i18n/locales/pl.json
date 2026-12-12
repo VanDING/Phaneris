@@ -1316,6 +1316,7 @@
   "residentAssistant.board.moreFiles": "Jeszcze {{count}}",
   "residentAssistant.board.notificationIssue": "Powiadomienie nie powiodło się",
   "residentAssistant.board.overdue": "Po terminie",
+  "residentAssistant.board.pendingEdit": "Oczekująca zmiana · {{edit}}",
   "residentAssistant.board.queue": "Kolejka wykonania",
   "residentAssistant.board.reconnectCount": "Do ponownego połączenia ({{count}})",
   "residentAssistant.board.review": "Czeka na akceptację",

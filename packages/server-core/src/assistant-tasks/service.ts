@@ -1,7 +1,6 @@
 import { AssistantTaskStore } from './store'
 import { checkReady, type ReadyFacts } from './ready'
 import { countStages } from './stage'
-import { AssistantTaskDispatcher, type TaskDispatchHost } from './dispatch'
 import type {
   DelegationTaskAmend, DelegationTaskCreate, DelegationTaskControl, TaskControlResult, TaskPageView, TaskProjectionView, DelegationTaskQuery, DelegationTaskVerify, VerificationView,
 } from '@phaneris/session-tools-core/task-delegation-contracts'
@@ -48,17 +47,11 @@ function assertQuotesFromInput(requirements: readonly { quote?: string; sourceMe
  */
 export class AssistantTaskService {
   readonly store: AssistantTaskStore
-  private dispatcher?: AssistantTaskDispatcher
   constructor(readonly workspace: { id: string; rootPath: string }, private readonly host: TaskServiceHost) {
     this.store = new AssistantTaskStore(workspace)
   }
 
   close(): void { this.store.close() }
-
-  /** Execution adapter is installed by the Host that owns the Session runtime. */
-  connect(host: TaskDispatchHost): AssistantTaskDispatcher {
-    return this.dispatcher ??= new AssistantTaskDispatcher(this.store, host)
-  }
 
   /**
    * A definition change, with the authority the Host vouches for.

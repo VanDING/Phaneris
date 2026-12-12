@@ -38,7 +38,7 @@ export function ProviderSelectStep({ onSelect, onSkip }: ProviderSelectStepProps
         type="button"
         data-provider={id}
         onClick={() => onSelect(id)}
-        className="motion-content group flex min-w-0 items-center gap-3 rounded-lg px-3 py-3 text-left text-foreground transition-colors hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="craft-control motion-content group flex min-w-0 items-center gap-3 rounded-lg px-3 py-3 text-left text-foreground transition-colors hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center">
           {typeof Icon === 'string'
@@ -77,7 +77,7 @@ export function ProviderSelectStep({ onSelect, onSkip }: ProviderSelectStepProps
       </div>
 
       {onSkip && (
-        <button type="button" onClick={onSkip} className="mt-5 rounded text-meta text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <button type="button" onClick={onSkip} className="craft-control mt-5 rounded text-meta text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {t("onboarding.providerSelect.setupLater")}
         </button>
       )}

@@ -7,10 +7,10 @@ import { ensureSessionMessagesLoadedAtom, sessionAtomFamily } from '@/atoms/sess
 import { useSessionCacheReader } from '@/hooks/useSessionCacheReader'
 import { Button } from '@/components/ui/button'
 import { navigate, routes } from '@/lib/navigate'
-import { actionsFor, type FocusAction } from './focus-board'
+import { actionsFor, boardGroup, type FocusAction } from './focus-board'
 import { residentNavigationAtom } from './resident-navigation'
 import { summarizeActivities } from './task-summary-activities'
-import { boardGroup, PanelTime, TaskRowState, taskTime } from './TaskPanelRows'
+import { PanelTime, TaskRowState, taskTime } from './TaskPanelRows'
 
 const ACTION_LABEL = {
   start: 'residentAssistant.summary.start',
@@ -64,12 +64,9 @@ export function TaskCard({ task, workspaceId, connected, onRefresh, summary, ass
   const evidence = React.useMemo(() => summarizeActivities(session?.messages ?? [], evidenceId === workerId ? consumed ?? attempt?.inputMessageId : undefined,
     !!workerId, result?.source.messageId), [session?.messages, evidenceId, workerId, consumed, attempt?.inputMessageId, result?.source.messageId])
   const completed = evidence.todos.filter(todo => todo.status === 'completed').length
-  const currentRequirement = task.definitionAheadOfExecution
-    ? task.activeRequirements.findLast(requirement => requirement.version > (task.executedVersion ?? 0))?.statement
-    : undefined
   const reason = summary
     ?? (archived ? task.control?.reason ?? task.verification?.reason : undefined)
-    ?? currentRequirement ?? task.currentProgress ?? evidence.progress ?? evidence.todos.find(todo => todo.status === 'in_progress')?.content
+    ?? evidence.progress ?? evidence.todos.find(todo => todo.status === 'in_progress')?.content
     ?? task.task.deliverable ?? task.activeRequirements[0]?.statement
   const notification = attempt?.resultNotification
   const actions = actionsFor(task)

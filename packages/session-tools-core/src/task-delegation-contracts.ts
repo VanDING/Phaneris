@@ -258,6 +258,8 @@ export interface AssignmentView {
   recoveryRequired?: boolean
   /** Latest delivery/consumption fact for a newer definition version. */
   definitionDelivery?: { version: number; phase: 'pending' | 'staged' | 'queued' | 'delivered' | 'consumed' | 'blocked'; at: number
+    /** Last revision the worker processed before this delivery replaced its receipt. */
+    previouslyConsumedVersion?: number
     commandId?: string; input?: { sessionId: string; messageId: string }; error?: string }
   error?: string
   createdAt: number

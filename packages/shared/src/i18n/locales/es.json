@@ -1316,6 +1316,7 @@
   "residentAssistant.board.moreFiles": "{{count}} más",
   "residentAssistant.board.notificationIssue": "Falló la notificación",
   "residentAssistant.board.overdue": "Fuera de plazo",
+  "residentAssistant.board.pendingEdit": "Cambio pendiente · {{edit}}",
   "residentAssistant.board.queue": "Cola de ejecución",
   "residentAssistant.board.reconnectCount": "Reconectar ({{count}})",
   "residentAssistant.board.review": "Pendiente de tu revisión",

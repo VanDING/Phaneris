@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { createHash, randomUUID } from 'node:crypto'
 import type { AssistantDelegationReceipt, AssistantDispatch, AssistantTaskBinding } from '@phaneris/session-tools-core/delegation-contracts'
 import { canonicalJson } from '@phaneris/shared/durable-runtime/identity'
@@ -8,7 +9,8 @@ import type {
   TaskControlAction, DelegationTaskControl, TaskControlResult, TaskPageView, TaskProjectionView, DelegationTaskQuery, TaskRecordView,
   DelegationTaskVerify, VerificationView, CommissionIntake, CommissionItem, CommissionDisposition, AssistantWorkspaceTaskSummary,
 } from '@phaneris/session-tools-core/task-delegation-contracts'
-import { countStages, deriveStage, projectTask } from './stage'
+import { consumedRevision, countStages, deriveStage, projectTask } from './stage'
+import { activeAssignmentConflict } from './dispatch'
 import { checkPreservedOutput, requiredSourceChanges, sourceForNewOutput } from './commission-revision'
 import { reviewSynthesis, type CheckedText, type SynthesisCoverage } from './synthesis'
 import { decisionBeforeWork, requiresEarlyDecision, reservesPersonalReview } from '../resident-assistant/clarification'
@@ -27,6 +29,20 @@ export interface TaskLearningEvent {
 }
 interface MaterialWatchRow { inputId: string; position: number; projectId: string; since: number; nextAt: number; item: Extract<CommissionItem,{kind:'watch'}> }
 const SCHEMA_VERSION = 10
+
+// A rejected duplicate dispatch can outlive the work it tried to start.
+// Keep the attempt in history. Unknown failures must still block review.
+function reviewedStep(step: CommissionDisposition, task: TaskProjectionView): boolean {
+  if (task.stage !== 'accepted') return false
+  if (step.state === 'recorded') return true
+  if (step.state !== 'blocked' || (step.kind !== 'work' && step.kind !== 'change')) return false
+  if (step.evidence !== `Error: ${activeAssignmentConflict(task.task.id)}` ||
+      !task.changes.some(change => change.inputMessageId === step.inputId)) return false
+  const latest = task.assignments.at(-1)
+  return latest?.state === 'completed' && latest.id === task.verification?.assignmentId
+    && latest.result?.definitionVersion === task.definitionVersion
+    && isDeepStrictEqual(latest.result, task.verification.result)
+}
 
 /**
  * The single writer of delegation definitions in a workspace.
@@ -640,8 +656,14 @@ export class AssistantTaskStore {
       .map(row => this.assertProjection(row.id))
     const steps = this.commissionSteps({ goalId }).map(({ item: _item, ...step }) => step)
     const withdrawn = new Set(tasks.filter(t => t.stage === 'cancelled' && t.control?.action === 'terminate').map(t => t.task.id))
-    const outstanding = steps.filter(step => step.state !== 'done' && !(step.taskId && withdrawn.has(step.taskId) && ['work','change','keep'].includes(step.kind))
-      && !(step.state === 'recorded' && step.taskId && tasks.find(t => t.task.id === step.taskId)?.stage === 'accepted'))
+    const byId = new Map(tasks.map(task => [task.task.id, task]))
+    const outstanding = steps.filter(step => {
+      if (step.state === 'done') return false
+      const task = step.taskId && byId.get(step.taskId)
+      if (!task) return true
+      if (withdrawn.has(task.task.id) && ['work','change','keep'].includes(step.kind)) return false
+      return !reviewedStep(step, task)
+    })
     const signature = createHash('sha256').update(canonicalJson([steps, tasks.map(t => [t.task.id,t.definitionVersion,t.verification?.id ?? null,t.stage])])).digest('hex')
     const ready = !outstanding.length && (!tasks.length || withdrawn.size < tasks.length)
       && tasks.every(t => t.stage === 'accepted' || withdrawn.has(t.task.id))
@@ -1072,6 +1094,12 @@ export class AssistantTaskStore {
   }
 
   recordAssignment(assignment: AssignmentView): AssignmentView {
+    const delivery = assignment.definitionDelivery
+    if (delivery && delivery.phase !== 'consumed' && delivery.previouslyConsumedVersion === undefined) {
+      const previous = this.body<AssignmentView>('assignments', assignment.id)?.definitionDelivery
+      const version = consumedRevision(previous)
+      if (version !== undefined) assignment = { ...assignment, definitionDelivery: { ...delivery, previouslyConsumedVersion: version } }
+    }
     this.db.prepare('INSERT INTO assignments (id, task_id, state, body) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET state=?, body=?')
       .run(assignment.id, assignment.taskId, assignment.state, JSON.stringify(assignment), assignment.state, JSON.stringify(assignment))
     return assignment
@@ -1099,7 +1127,7 @@ export class AssistantTaskStore {
       }
       if (task.stage !== 'accepted' || !previous?.result || !previous.assignmentId || !previous.prerequisiteReviews ||
         previous.prerequisiteReviews[source.taskId] === source.id) continue
-      const step = this.commissionSteps({taskId:id}).findLast(row => ['work','change'].includes(row.kind) && row.state === 'recorded')
+      const step = this.commissionSteps({taskId:id}).findLast(row => ['work','change'].includes(row.kind) && reviewedStep(row, task))
       if (!step) continue
       const reason = 'A signed prerequisite has a new revision. Use its current accepted findings and return the updated synthesis.'
       const refresh = this.recordVerification({requestId:'synthesis-refresh:'+previous.id+':'+source.id,taskId:id,

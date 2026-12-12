@@ -1316,6 +1316,7 @@
   "residentAssistant.board.moreFiles": "További {{count}}",
   "residentAssistant.board.notificationIssue": "Sikertelen értesítés",
   "residentAssistant.board.overdue": "Határidőn túl",
+  "residentAssistant.board.pendingEdit": "Függőben lévő módosítás · {{edit}}",
   "residentAssistant.board.queue": "Végrehajtási sor",
   "residentAssistant.board.reconnectCount": "Újracsatlakoztatás ({{count}})",
   "residentAssistant.board.review": "Jóváhagyásodra vár",

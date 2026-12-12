@@ -2,12 +2,8 @@ import { useTranslation } from 'react-i18next'
 import { AlertCircle, CalendarOff, CheckCircle, CheckSquare, ChevronRight, Clock, Loader2, MessageCircleQuestion, PauseCircle, XCircle } from '@phaneris/ui/icons'
 import type { TaskProjectionView } from '@phaneris/session-tools-core/task-delegation-contracts'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
-import { focusGroupOf, focusToneOf } from './focus-board'
+import { focusToneOf } from './focus-board'
 import type { PanelOutput } from './task-panel-outputs'
-
-export function boardGroup(task: TaskProjectionView) {
-  return task.stage === 'failed' || task.assignments.at(-1)?.resultNotification?.phase === 'exhausted' ? 'needs' : focusGroupOf(task.stage)
-}
 
 export function taskTime(task: TaskProjectionView) {
   if (task.stage === 'accepted' && task.verification) return task.verification.createdAt

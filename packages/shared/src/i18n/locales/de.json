@@ -1316,6 +1316,7 @@
   "residentAssistant.board.moreFiles": "{{count}} weitere",
   "residentAssistant.board.notificationIssue": "Benachrichtigung fehlgeschlagen",
   "residentAssistant.board.overdue": "Überfällig",
+  "residentAssistant.board.pendingEdit": "Änderung ausstehend · {{edit}}",
   "residentAssistant.board.queue": "Ausführungswarteschlange",
   "residentAssistant.board.reconnectCount": "Neu verbinden ({{count}})",
   "residentAssistant.board.review": "Zur Abnahme",

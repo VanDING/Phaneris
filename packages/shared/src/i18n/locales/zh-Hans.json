@@ -1316,6 +1316,7 @@
   "residentAssistant.board.moreFiles": "另 {{count}} 份",
   "residentAssistant.board.notificationIssue": "通知失败",
   "residentAssistant.board.overdue": "已逾期",
+  "residentAssistant.board.pendingEdit": "改动待生效 · {{edit}}",
   "residentAssistant.board.queue": "执行队列",
   "residentAssistant.board.reconnectCount": "{{count}} 个需重连",
   "residentAssistant.board.review": "待你验收",

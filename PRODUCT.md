@@ -33,7 +33,7 @@ Workspace
 
 | Term | What it means to a user |
 | --- | --- |
-| **Resident assistant** | The workspace default conversation, reached from its own centered brand entry in the top bar. The original logo remains the app menu. It recalls workspace sources and delegates execution to ordinary sessions; memory never crosses workspaces. |
+| **Resident assistant** | Open the assistant from the center of the top bar to delegate work across sessions. It recalls sources within the current workspace. The original logo opens the app menu. |
 | **Workspace** | The whole local installation: your sessions, sources and settings. Different workspaces keep separate histories and configurations. |
 | **Session** | One conversation with the agent. It remembers the turns above it and can run tools. "New chat" creates a session. |
 | **Turn** | One request from you plus everything the agent did in response. Turns are the unit of history pagination and collapse. |

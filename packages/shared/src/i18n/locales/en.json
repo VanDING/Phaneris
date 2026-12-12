@@ -1316,6 +1316,7 @@
   "residentAssistant.board.moreFiles": "{{count}} more",
   "residentAssistant.board.notificationIssue": "Notification failed",
   "residentAssistant.board.overdue": "Overdue",
+  "residentAssistant.board.pendingEdit": "Change pending · {{edit}}",
   "residentAssistant.board.queue": "Execution queue",
   "residentAssistant.board.reconnectCount": "Reconnect ({{count}})",
   "residentAssistant.board.review": "Awaiting your review",

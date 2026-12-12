@@ -25,6 +25,12 @@ const items: TaskProjectionView[] = stages.map((stage, index) => ({
   stage, definitionVersion: 2, definitionAheadOfExecution: false,
 }))
 const at = Date.now()
+const running = items[1]!
+running.executedVersion = 1
+running.definitionAheadOfExecution = true
+running.changes.push({ id: 'edit', taskId: running.task.id, requestId: 'revise', items: [],
+  acceptance: { before: [], after: running.task.acceptance }, producedVersion: 2, createdAt: at })
+const pending = 'Change pending · Every reported figure links to its primary source.'
 const file: TaskOutputReference = { id: 'draft', key: 'summary', role: 'final', title: 'Summary', sourcePath: '/work/summary.md',
   artifactId: 'summary', revision: 'a'.repeat(64), mimeType: 'text/markdown', size: 40 }
 const source = { sessionId: 'worker', messageId: 'worker-message' }
@@ -67,6 +73,7 @@ await verificationWorkflow('resident-focus-board', async run => {
     await summary.first().waitFor()
     assert.equal(await summary.count(), 3)
     assert.equal(await summary.first().getAttribute('data-task'), 'task-0')
+    assert.equal(await summary.filter({ hasText: pending }).count(), 1)
     const assertStatusAlignment = async () => {
       const rows = await summary.evaluateAll(nodes => nodes.map(node => {
         const title = node.querySelector('.focus-card-title')!.getBoundingClientRect()
@@ -143,6 +150,8 @@ await verificationWorkflow('resident-focus-board', async run => {
 
     const row = board.getByTestId('focus-task-row').filter({ hasText: longTitle })
     await row.waitFor()
+    assert.equal(await row.locator('.focus-card-reason').textContent(), pending)
+    scenes.push('FB10-peek-and-panel-show-the-same-pending-edit')
     const card = board.getByTestId('focus-task-card').filter({ hasText: longTitle })
     assert.equal(await card.getAttribute('data-expanded'), 'false')
     await page.screenshot({ path: join(run.directory, 'focus-board-dock-list.png') })

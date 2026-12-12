@@ -1,87 +1,77 @@
 import assert from 'node:assert/strict'
 import { verificationWorkflow } from './verification-artifacts'
-import { actionsFor, focusGroupOf, initialFocus, reasonOf, segmentsFor, workspaceTaskStatus } from '../../apps/electron/src/renderer/components/resident-assistant/focus-board'
+import { actionsFor, boardGroup, pendingEdit, workspaceTaskStatus } from '../../apps/electron/src/renderer/components/resident-assistant/focus-board'
+import { AssistantTaskStore } from '../../packages/server-core/src/assistant-tasks/store'
 import type { TaskProjectionView, TaskStage } from '@phaneris/session-tools-core/task-delegation-contracts'
-
-/**
- * The assistant work board: the pure rules that decide what it shows and what
- * it offers, verified against the Host's own stage vocabulary.
- *
- * The board must never offer an action the Host would refuse, and must never
- * open on finished work when something is waiting for the user. Those are the
- * two failures this exercises, plus the strip's segment derivation.
- */
 
 function projection(stage: TaskStage, extra: Partial<TaskProjectionView> = {}): TaskProjectionView {
   return {
-    task: { id: `task-${stage}`, goalId: 'goal-1', title: `任务 ${stage}`, scopeIn: [], scopeOut: [],
-      acceptance: [], dependsOn: [], definitionVersion: 1, createdAt: 1, updatedAt: 1 },
-    goal: { id: 'goal-1', title: '目标', successCriteria: [], createdAt: 1, updatedAt: 1 },
+    task: { id: 't', goalId: 'g', title: 'Report', scopeIn: [], scopeOut: [], acceptance: [], dependsOn: [], definitionVersion: 1, createdAt: 1, updatedAt: 1 },
+    goal: { id: 'g', title: 'Report', successCriteria: [], createdAt: 1, updatedAt: 1 },
     requirements: [], activeRequirements: [], changes: [], assignments: [],
-    stage, definitionVersion: 1, definitionAheadOfExecution: false,
-    ...extra,
-  } as TaskProjectionView
+    stage, definitionVersion: 1, definitionAheadOfExecution: false, ...extra,
+  }
 }
 
 await verificationWorkflow('assistant-task-board', async run => {
   const scenes: string[] = []
-  const evidence: unknown[] = []
-
-  // 1 · The board opens on work that needs the user before work that is moving.
-  const opening = initialFocus([
-    projection('running'),
-    projection('candidate_result'),
-    projection('queued'),
-  ])
-  assert.equal(opening, 'task-candidate_result', 'the board opens on the task waiting for the user')
-  assert.equal(initialFocus([projection('running'), projection('queued')]), 'task-running', 'with nothing waiting, the board opens on the active task')
-  assert.equal(initialFocus([]), undefined, 'an empty board has no selection')
   assert.equal(workspaceTaskStatus({ counts: { running: 3, needs_user: 1 }, currentWorkerSessionIds: [] }), 'needs_user')
   assert.equal(workspaceTaskStatus({ counts: { accepted: 2, cancelled: 1 }, currentWorkerSessionIds: [] }), undefined)
-  scenes.push('F01-opens-on-the-task-that-needs-the-user')
+  assert.equal(boardGroup(projection('failed')), 'needs')
+  assert.equal(boardGroup(projection('running')), 'active')
+  scenes.push('F01-board-groups-work-by-attention')
 
-  // 2 · Termination outranks execution: a terminated task never offers an action.
   const terminated = projection('cancelled', { control: { taskId: 't', action: 'terminate', at: 1 } })
-  assert.deepEqual(actionsFor(terminated), [], 'a terminated task offers nothing')
-  assert.equal(focusGroupOf('cancelled'), 'settled', 'a terminated task is settled, not active')
+  assert.deepEqual(actionsFor(terminated), [])
+  assert.equal(boardGroup(terminated), 'settled')
   scenes.push('F02-terminated-work-offers-no-action')
 
-  // 3 · Acceptance exists only once there is a result to judge.
-  assert.deepEqual([...actionsFor(projection('candidate_result'))], ['accept', 'rework'], 'a finished run can be accepted or returned')
-  assert.deepEqual([...actionsFor(projection('running'))], ['pause', 'terminate'], 'a running task can be paused or terminated')
-  assert(!actionsFor(projection('queued')).includes('accept'), 'a queued task has nothing to accept')
-  const accepted = projection('accepted', { verification: { id: 'v', taskId: 't', definitionVersion: 1, verdict: 'accepted', results: [], createdAt: 1 } })
-  assert.deepEqual(actionsFor(accepted), [], 'an accepted task offers nothing further')
+  assert.deepEqual(actionsFor(projection('candidate_result')), ['accept', 'rework'])
+  assert.deepEqual(actionsFor(projection('running')), ['pause', 'terminate'])
+  assert(!actionsFor(projection('queued')).includes('accept'))
+  assert.deepEqual(actionsFor(projection('accepted')), [])
   scenes.push('F03-actions-follow-the-recorded-stage')
 
-  // 4 · A paused task resumes; pause is not offered twice.
-  const paused = projection('paused', { control: { taskId: 't', action: 'pause', at: 1 } })
-  assert.deepEqual([...actionsFor(paused)], ['resume', 'terminate'], 'a stopped Worker can resume or terminate')
-  const stopping = projection('stopping', { control: { taskId: 't', action: 'pause', at: 1 } })
-  assert.deepEqual([...actionsFor(stopping)], ['terminate'], 'a Worker still stopping cannot be resumed')
+  const control = { taskId: 't', action: 'pause', at: 1 } as const
+  assert.deepEqual(actionsFor(projection('paused', { control })), ['resume', 'terminate'])
+  assert.deepEqual(actionsFor(projection('stopping', { control })), ['terminate'])
   scenes.push('F04-pause-and-resume-are-one-state')
 
-  // 5 · The strip carries live work only, and never an empty group.
-  const segments = segmentsFor([projection('running'), projection('candidate_result'), projection('accepted'), projection('cancelled')])
-  assert.equal(segments.length, 2, 'settled work is not a switchable segment')
-  assert.deepEqual(segments.map(segment => segment.stage).sort(), ['candidate_result', 'running'])
-  scenes.push('F05-strip-carries-live-work-only')
+  const store = new AssistantTaskStore({ id: 'board', rootPath: run.directory })
+  try {
+    const first = store.create({ requestId: 'create', goalTitle: 'Report', title: 'Scope',
+      requirements: ['Short', 'Source notes'].map(statement => ({ scope: 'task', statement })) })
+    const taskId = first.task.id
+    const worker = { id: 'worker', taskId, state: 'running' as const, definitionVersion: 1,
+      requirementIds: first.activeRequirements.map(r => r.id), createdAt: 1, updatedAt: 1 }
+    store.recordAssignment(worker)
+    const criteria = store.amend({ requestId: 'review', taskId, acceptance: ['Check totals'] })
+    assert.equal(pendingEdit(criteria), 'Check totals')
+    const updated = store.amend({ requestId: 'update', taskId, requirements: [{ scope: 'task', statement: 'New budget' }] })
+    assert.equal(pendingEdit(updated), 'New budget')
+    const withdrawn = store.amend({ requestId: 'withdraw', taskId, withdraw: [updated.activeRequirements.at(-1)!.id] })
+    assert.equal(pendingEdit(withdrawn), 'Check totals')
+    scenes.push('F05-only-outstanding-active-changes-appear')
 
-  // 6 · A reason is only given when the Host recorded one.
-  assert.equal(reasonOf(projection('queued'), { occupied: 4, capacity: 4 }), 'capacity', 'a full queue names capacity')
-  assert.equal(reasonOf(projection('queued'), { occupied: 1, capacity: 4 }), 'queued', 'an unexplained queue is not given an invented cause')
-  assert.equal(reasonOf(projection('paused'), undefined), 'paused')
-  assert.equal(reasonOf(projection('running'), { occupied: 4, capacity: 4 }), undefined, 'a running task is not reported as blocked')
-  const awaitingDependency = projection('queued', {
-    task: { ...projection('queued').task, dependsOn: ['task-a'] },
-  })
-  assert.equal(reasonOf(awaitingDependency, { occupied: 1, capacity: 4 }), 'dependency', 'a declared dependency is named')
-  scenes.push('F06-reasons-come-from-recorded-facts')
-
-  run.json('board-evidence.json', { scenes, evidence })
-  run.complete(scenes, [
-    'Electron rendering of the board (covered by the Electron workflow)',
-    'Real model producing the delegations',
-  ])
+    store.recordAssignment({ ...worker, definitionDelivery: { version: 4, phase: 'consumed', at: 2 } })
+    const final = store.amend({ requestId: 'final', taskId, requirements: [{ scope: 'task', statement: 'Include receipts' }] })
+    assert.equal(pendingEdit(final), 'Include receipts')
+    store.recordAssignment({ ...worker, definitionDelivery: { version: 5, phase: 'queued', at: 3 } })
+    assert.equal(store.projection(taskId)!.executedVersion, 4)
+    assert.equal(pendingEdit(store.projection(taskId)!), 'Include receipts')
+    scenes.push('F07-queuing-an-edit-retains-the-last-consumed-revision')
+    store.recordAssignment({ ...worker, state: 'completed', result: { definitionVersion: 5, manifestRevision: 1,
+      source: { sessionId: 'worker', messageId: 'report' }, outputs: [] } })
+    const result = store.projection(taskId)!
+    assert.equal(result.stage, 'candidate_result')
+    assert.equal(result.executedVersion, 5)
+    assert.equal(result.definitionAheadOfExecution, false)
+    assert.equal(pendingEdit(result), undefined)
+    scenes.push('F06-revised-result-agrees-with-execution')
+    run.json('board-evidence.json', { scenes, versions: result.changes.map(c => c.producedVersion), executed: result.executedVersion })
+  } finally {
+    store.close()
+  }
+  run.complete(scenes, ['Electron rendering', 'Real model producing the delegations'])
   console.log(JSON.stringify({ passed: scenes.length, output: run.directory }))
 })
