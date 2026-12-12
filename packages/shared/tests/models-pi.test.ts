@@ -98,6 +98,14 @@ describe('models-pi filtering', () => {
     expect(getPiModelsForAuthProvider('openai-codex').map(m => m.id)).toContain('pi/gpt-6-astra');
   });
 
+  it('preserves provider-specific thinking levels for GPT-6.3 Astra', () => {
+    const api = getPiModelsForAuthProvider('openai').find(m => m.id === 'pi/gpt-6.3-astra');
+    const codex = getPiModelsForAuthProvider('openai-codex').find(m => m.id === 'pi/gpt-6.3-astra');
+    expect(api?.supportedThinkingLevels).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
+    expect(codex?.supportedThinkingLevels).toEqual(['minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
+    expect(codex?.thinkingLevelMap?.minimal).toBe('low');
+  });
+
   it('returns Kimi K3 from the Pi SDK catalog for both Moonshot providers', () => {
     const ids = getPiModelsForAuthProvider('moonshotai').map(m => m.id);
     expect(ids).toContain('pi/kimi-k3');

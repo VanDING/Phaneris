@@ -4,7 +4,7 @@
 
 ## 当前基线
 
-- Pi 内核的八个包统一锁定为 **1.9.1**，包括 `pi-ai`、`pi-agent-core`、`pi-coding-agent`、`pi-codemode`、`pi-mcp`、`pi-schema`、`pi-telemetry` 和 `pi-tui`。
+- Pi 内核的八个包统一锁定为 **1.10.0**，包括 `pi-ai`、`pi-agent-core`、`pi-coding-agent`、`pi-codemode`、`pi-mcp`、`pi-schema`、`pi-telemetry` 和 `pi-tui`。
 - 包管理器与打包运行时使用 Bun **1.4.5**，版本由 `package.json`、CI 和打包脚本共同固定。
 - 后台：只有 `PiAgent`。仓库不直接依赖 Claude Agent SDK，也不打包 Claude 原生二进制。
 - Anthropic/Claude 模型、OAuth 连接名以及 `CLAUDE.md` 项目上下文属于提供商或文件格式兼容，不代表存在第二套 agent 后台。
@@ -18,13 +18,23 @@ packages/server-core (SessionManager)
           │ AgentBackend + JSONL
 packages/shared (PiAgent + event adapter + permissions)
           │ stdio
-packages/pi-agent-server (Pi 1.9.1)
+packages/pi-agent-server (Pi 1.10.0)
           │ provider API / local tools / proxied session tools
 ```
 
 Pi SDK 被隔离在子进程中。主进程负责会话持久化、权限、sources、浏览器与 UI 事件；子进程负责 Pi 会话、模型运行时、内置工具和 provider 请求。
 
 资源加载器禁用自动发现扩展，主会话显式注册受管 `tool_search` / `codemode`，辅助查询不注册编排工具。`codemode` 的 `models` 全局关闭。
+
+## Pi 1.10.0 原生能力评估
+
+根据 [Pi 1.10.0 发布说明](https://github.com/earendil-works/pi/releases/tag/v1.10.0)，本版本调整了 CodeMode 的工具发现机制，并更新了模型目录和推理参数。
+
+| 能力 | Phaneris 中的行为 |
+| --- | --- |
+| GPT-6.3 Astra | OpenAI API 和 ChatGPT 账号均可选择 `gpt-6.3-astra`，默认模型保持不变。两种连接都不提供 `off`。API 的最低档是 `low`，ChatGPT 账号的 `minimal` 由 Pi 映射为 `low`。[模型目录测试](../../packages/shared/tests/models-pi.test.ts) |
+| CodeMode 工具发现 | `codemode.reachesTools()` 现在返回空列表。Phaneris 在收到 `sync_tools` 时注册或撤回 Source 工具，`tool_call` 负责权限检查，无需在此阶段补注册工具。只有在工具尚未就绪时就要公开命名空间的扩展，才需要调用 `registerPendingNamespace()`。[工具同步](../../packages/pi-agent-server/src/proxy-tool-sync.ts) · [子进程验证](../../scripts/verification/capability-integration-workflows.ts) |
+| 模型切换与思考等级 | 切换模型后，Pi 向 `before_agent_start` 提供当前模型的信息。Qwen Token Plan 下支持关闭思考的模型可保留 `off`。Phaneris 自行发现兼容端点的模型，Pi 内置 llama.cpp 扩展对聊天模板的解析不适用于这条路径。 |
 
 ## Pi 1.9.1 原生能力评估
 

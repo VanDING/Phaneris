@@ -15,7 +15,7 @@ await check('Native codemode persists store values on the active branch and expo
   createCodemodeExtension({ models: false })({ registerTool(definition: any) { tool = definition },
     on() { /* Prompt events are exercised by the bundled session workflow. */ },
     appendEntry(type: string, data: any) { session.appendCustomEntry(type, data) },
-    getSettings() { return {} }, getAllTools() { return [] },
+    getSettings() { return {} }, getAllTools() { return [] }, getPendingNamespaces() { return [] },
   } as any)
   const ctx = { sessionManager: session, tools: [], cwd: root, executeTool() { throw new Error('Unexpected external effect') } }
   const execute = async (code: string) => { const result = await tool.execute('branch-fixture', { code }, new AbortController().signal, undefined, ctx); branchResults.push(result); return result.content.map((item: any) => item.text ?? '').join('\n') }

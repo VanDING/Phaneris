@@ -29,7 +29,7 @@ try {
   evidence.checkArguments()
 
   // --- scene 1: the frozen dependency graph ---------------------------------
-  const piVersion = '1.9.1'
+  const piVersion = '1.10.0'
   const piPackages = ['pi-agent-core', 'pi-ai', 'pi-codemode', 'pi-coding-agent', 'pi-mcp', 'pi-schema', 'pi-telemetry', 'pi-tui']
   const piVersions: Record<string, string> = {}
   for (const name of piPackages) {

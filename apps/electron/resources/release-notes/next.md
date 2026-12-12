@@ -5,6 +5,7 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 ## Features
 
 - Sign in to a Radius membership with a device code. Phaneris loads the chat models enabled for that account.
+- Choose GPT-6.3 Astra with an OpenAI API key or a ChatGPT account.
 
 ## Improvements
 
@@ -15,6 +16,7 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 - MCP tools with input field names that providers reject stay available through CodeMode. Searching, preparing a task or reopening a session keeps those fields out of direct model declarations.
 - Local MCP sources on Windows can finish disconnecting when a launcher leaves its output pipe open. Closing the host also cleans up active launcher process trees.
+- Turning thinking off now works for Qwen3.8, DeepSeek V4 and Kimi K3.1 models that support it on Qwen Token Plan.
 
 ## Breaking Changes
 
