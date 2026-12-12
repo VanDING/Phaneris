@@ -24,7 +24,7 @@ import { SessionSearchHeader } from "./SessionSearchHeader"
 import { SessionItem } from "./SessionItem"
 import { SessionListProvider, type SessionListContextValue } from "@/context/SessionListContext"
 import { useSessionSelection, useSessionSelectionStore } from "@/hooks/useSession"
-import { useSessionSearch, type FilterMode } from "@/hooks/useSessionSearch"
+import { useSessionSearch } from "@/hooks/useSessionSearch"
 import { useSessionActions } from "@/hooks/useSessionActions"
 import { useEntityListInteractions } from "@/hooks/useEntityListInteractions"
 import { useFocusZone } from "@/hooks/keyboard"
@@ -32,7 +32,6 @@ import { useEscapeInterrupt } from "@/context/EscapeInterruptContext"
 import { useNavigation, useNavigationState, routes, isSessionsNavigation } from "@/context/NavigationContext"
 import { useFocusContext } from "@/context/FocusContext"
 import { sendToWorkspaceAtom, type SessionMeta } from "@/atoms/sessions"
-import type { ViewConfig } from "@phaneris/shared/views"
 import type { SessionStatusId, SessionStatus } from "@/config/session-status-config"
 import { buildCollapsedGroupsScopeSuffix } from "@/utils/session-list-collapse"
 
@@ -79,8 +78,6 @@ interface SessionListProps {
   onSearchClose?: () => void
   /** Dynamic todo states from workspace config */
   sessionStatuses?: SessionStatus[]
-  /** View evaluator — evaluates a session and returns matching view configs */
-  evaluateViews?: (meta: SessionMeta) => ViewConfig[]
   /** Label configs for resolving session label IDs to display info */
   labels?: LabelConfig[]
   /** Callback when session labels are toggled (for labels submenu in SessionMenu) */
@@ -92,10 +89,10 @@ interface SessionListProps {
   groupingMode?: ChatGroupingMode
   /** Workspace ID for content search (optional - if not provided, content search is disabled) */
   workspaceId?: string
-  /** Secondary status filter (status chips in "All Sessions" view) - for search result grouping */
-  statusFilter?: Map<string, FilterMode>
-  /** Secondary label filter (label chips) - for search result grouping */
-  labelFilterMap?: Map<string, FilterMode>
+  /** Search spans the workspace and groups hits against the already filtered items. */
+  searchItems?: SessionMeta[]
+  /** Stable per-view filter settings, used to reset pagination when filters change. */
+  viewFilters?: object
   /** Override which Primary session is highlighted. */
   focusedSessionId?: string | null
   /** Override navigation behavior for a selected session. */
@@ -144,14 +141,13 @@ export function SessionList({
   onSearchChange,
   onSearchClose,
   sessionStatuses = [],
-  evaluateViews,
   labels = [],
   onLabelsChange,
   projects,
   groupingMode = 'date',
   workspaceId,
-  statusFilter,
-  labelFilterMap,
+  searchItems,
+  viewFilters,
   focusedSessionId,
   onNavigateToSession,
   hasPendingPrompt,
@@ -254,10 +250,8 @@ export function SessionList({
     searchQuery,
     workspaceId,
     currentFilter,
-    evaluateViews,
-    statusFilter,
-    labelFilterMap,
-    labelConfigs: labels,
+    searchItems,
+    viewFilters,
     collapsedGroups,
     groupingMode,
     scrollViewportRef,

@@ -1,3 +1,5 @@
+import { isSessionAttributeFilter } from '../../lib/session-filter-model'
+
 /** Filter mode for tri-state filtering: include shows only matching, exclude hides matching. */
 export type FilterMode = 'include' | 'exclude'
 
@@ -24,7 +26,7 @@ export function resolveInheritedFilterParams<S extends string, L extends string,
   labelFilter: Map<L, FilterMode>,
   projectFilter: Map<P, FilterMode>
 ): InheritedNewSessionParams | null {
-  const statusIncludes = includeKeys(statusFilter)
+  const statusIncludes = includeKeys(statusFilter).filter(id => !isSessionAttributeFilter(id))
   const labelIncludes = includeKeys(labelFilter)
   const projectIncludes = includeKeys(projectFilter)
   const total = statusIncludes.length + labelIncludes.length + projectIncludes.length

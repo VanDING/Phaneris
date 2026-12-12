@@ -1,6 +1,7 @@
 /** Compact workbench and filter tabs share the COSS auto-activation model. */
 import * as React from 'react'
 import { Tabs } from '@base-ui/react/tabs'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@phaneris/ui'
 import { cn } from '@/lib/utils'
 
 export type SegmentedTabsAppearance = 'underline' | 'segment'
@@ -8,6 +9,8 @@ export type SegmentedTabsAppearance = 'underline' | 'segment'
 export interface SegmentedTabItem<T extends string> {
   id: T
   label: React.ReactNode
+  /** Accessible name and hover/focus help for an icon-only tab. */
+  tooltip?: string
 }
 
 export interface SegmentedTabsProps<T extends string> {
@@ -33,14 +36,16 @@ export function SegmentedTabs<T extends string>({
       <Tabs.List aria-label={ariaLabel} activateOnFocus className={cn('flex min-w-0 items-stretch', className)}>
         {items.map(item => {
           const selected = item.id === value
-          return (
+          const tab = (
             <Tabs.Tab
               key={item.id}
               type="button"
               value={item.id}
+              aria-label={item.tooltip}
               className={cn(
                 'craft-segment relative shrink-0 px-0.5 text-label font-medium',
                 appearance === 'segment' && 'rounded-shape-sm px-2',
+                item.tooltip && 'flex flex-1 items-center justify-center',
                 selected
                   ? 'text-foreground'
                   : 'text-text-secondary hover:text-foreground',
@@ -53,6 +58,13 @@ export function SegmentedTabs<T extends string>({
             >
               {item.label}
             </Tabs.Tab>
+          )
+          if (!item.tooltip) return tab
+          return (
+            <Tooltip key={item.id}>
+              <TooltipTrigger asChild>{tab}</TooltipTrigger>
+              <TooltipContent side="bottom">{item.tooltip}</TooltipContent>
+            </Tooltip>
           )
         })}
       </Tabs.List>

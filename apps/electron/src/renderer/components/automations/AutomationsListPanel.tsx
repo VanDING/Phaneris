@@ -19,7 +19,6 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { EntityListEmptyScreen } from '@/components/ui/entity-list-empty'
 import { EntityRow } from '@/components/ui/entity-row'
 import { EditPopover, getEditConfig } from '@/components/ui/EditPopover'
-import { SessionSearchHeader } from '@/components/app-shell/SessionSearchHeader'
 import { AutomationMenu } from './AutomationMenu'
 import { BatchAutomationMenu } from './BatchAutomationMenu'
 import { AutomationAvatar } from './AutomationAvatar'
@@ -27,7 +26,8 @@ import { SendResourceToWorkspaceDialog } from '@/components/app-shell/SendResour
 import { useAppShellContext } from '@/context/AppShellContext'
 import { cn } from '@/lib/utils'
 import { automationSelection } from '@/hooks/useEntitySelection'
-import { APP_EVENTS, AGENT_EVENTS, getEventDisplayName, type AutomationListItem, type AutomationListFilter } from './types'
+import type { AutomationFilter } from '../../../shared/types'
+import { getAutomationType, getEventDisplayName, type AutomationListItem } from './types'
 import { formatShortRelativeTime } from './utils'
 
 const {
@@ -168,7 +168,7 @@ export interface AutomationsListPanelProps {
   loadFailed?: boolean
   onRetry?: () => void
   loading?: boolean
-  automationFilter?: AutomationListFilter | null
+  automationType?: AutomationFilter['automationType']
   onAutomationClick: (automationId: string) => void
   onDeleteAutomation?: (automationId: string) => void
   onToggleAutomation?: (automationId: string) => void
@@ -186,7 +186,7 @@ export function AutomationsListPanel({
   loadFailed,
   onRetry,
   loading,
-  automationFilter,
+  automationType,
   onAutomationClick,
   onDeleteAutomation,
   onToggleAutomation,
@@ -197,8 +197,6 @@ export function AutomationsListPanel({
   className,
 }: AutomationsListPanelProps) {
   const { t } = useTranslation()
-  const [searchQuery, setSearchQuery] = useState('')
-  const [searchActive, setSearchActive] = useState(false)
   const { workspaces, activeWorkspaceId } = useAppShellContext()
   const hasOtherWorkspaces = workspaces.length > 1
 
@@ -215,38 +213,18 @@ export function AutomationsListPanel({
     isSelected: isInSelection,
   } = useAutomationSelection()
 
-  const isSearchMode = searchActive && searchQuery.length >= 2
-
-  // Filter automations based on sidebar-driven filter (from route)
-  const categoryFiltered = React.useMemo(() => {
-    const kind = automationFilter?.kind ?? 'all'
-    if (kind === 'all') return automations
-    if (kind === 'scheduled') return automations.filter(a => a.event === 'SchedulerTick')
-    if (kind === 'app') return automations.filter(a => (APP_EVENTS as string[]).includes(a.event) && a.event !== 'SchedulerTick')
-    if (kind === 'agent') return automations.filter(a => (AGENT_EVENTS as string[]).includes(a.event))
-    return automations
-  }, [automations, automationFilter?.kind])
-
-  // Further filter by search query (name, summary, event display name)
-  const searchFiltered = React.useMemo(() => {
-    if (!isSearchMode) return categoryFiltered
-    const q = searchQuery.toLowerCase()
-    return categoryFiltered.filter(a =>
-      a.name.toLowerCase().includes(q) ||
-      a.summary.toLowerCase().includes(q) ||
-      getEventDisplayName(a.event).toLowerCase().includes(q)
-    )
-  }, [categoryFiltered, isSearchMode, searchQuery])
-
-  // Sort: most recently executed first, never-run at the bottom
+  // Sort within the active tab, most recently executed first.
   const filteredAutomations = React.useMemo(() => {
-    return [...searchFiltered].sort((a, b) => {
+    const items = automationType
+      ? automations.filter(item => getAutomationType(item.event) === automationType)
+      : [...automations]
+    return items.sort((a, b) => {
       if (!a.lastExecutedAt && !b.lastExecutedAt) return 0
       if (!a.lastExecutedAt) return 1
       if (!b.lastExecutedAt) return -1
       return new Date(b.lastExecutedAt).getTime() - new Date(a.lastExecutedAt).getTime()
     })
-  }, [searchFiltered])
+  }, [automations, automationType])
 
   const handleItemClick = useCallback((automationId: string, index: number) => {
     selectAutomation(automationId, index)
@@ -313,34 +291,12 @@ export function AutomationsListPanel({
           )}
         </div>
       )}
-      {/* Search header */}
-      {searchActive && (
-        <SessionSearchHeader
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          onSearchClose={() => {
-            setSearchActive(false)
-            setSearchQuery('')
-          }}
-          placeholder={t('automations.searchPlaceholder')}
-          resultCount={isSearchMode ? filteredAutomations.length : undefined}
-        />
-      )}
-
       {/* Filtered empty state */}
       {filteredAutomations.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center gap-1">
           <p className="text-body text-muted-foreground">
-            {isSearchMode ? t('automations.noAutomationsFound') : t('automations.noAutomationsConfigured')}
+            {t('automations.noAutomationsFound')}
           </p>
-          {isSearchMode && (
-            <button
-              onClick={() => setSearchQuery('')}
-              className="text-meta text-foreground hover:underline"
-            >
-              {t('automations.clearSearch')}
-            </button>
-          )}
         </div>
       ) : (
         <ScrollArea className="flex-1">

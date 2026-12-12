@@ -9,7 +9,7 @@ export function useNavigationResourceDefaults() {
   const sources = useAtomValue(sourcesAtom)
   const skills = useAtomValue(skillsAtom)
   const getFirstSourceSlug = useCallback((filter?: SourceFilter | null): string | null =>
-    sources.find(source => !filter || source.config.type === filter.sourceType)?.config.slug ?? null, [sources])
+    sources.find(source => source.config.type === (filter?.sourceType ?? 'api'))?.config.slug ?? null, [sources])
   const getFirstSkillSlug = useCallback((): string | null => skills[0]?.slug ?? null, [skills])
   return { getFirstSourceSlug, getFirstSkillSlug }
 }

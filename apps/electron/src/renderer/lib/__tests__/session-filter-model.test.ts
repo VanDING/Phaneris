@@ -5,14 +5,13 @@
  * to test it was to mount the entire shell. It is now pure, and these are the
  * behaviours that would otherwise be re-broken silently by a refactor:
  *
- *  - `archived` is the only filter that sees archived sessions
- *  - every other filter, including the secondary ones, works on active sessions
+ *  - archived sessions are only visible in an explicit archive scope
  *  - label includes expand to descendants; excludes are applied after includes
  *  - a project exclude also removes sessions with no project
  *  - `null` primary filter means "not a session surface" and returns nothing
  */
 import { describe, expect, it } from 'bun:test'
-import { filterSessions, type FilterMap, type SessionFilterInputs } from '../session-filter-model'
+import { ARCHIVED_FILTER_ID, FLAGGED_FILTER_ID, filterSessions, type FilterMap, type SessionFilterInputs } from '../session-filter-model'
 import type { SessionMeta } from '@/atoms/sessions'
 import type { LabelConfig } from '@phaneris/shared/labels'
 
@@ -64,12 +63,43 @@ describe('filterSessions', () => {
     expect(ids(filterSessions(base()))).toEqual(['a', 'b', 'd', 'e', 'f', 'g'])
   })
 
-  it('archived is the only filter that sees archived sessions', () => {
+  it('supports the archived route', () => {
     expect(ids(filterSessions(base({ sessionFilter: { kind: 'archived' } })))).toEqual(['c'])
   })
 
   it('flagged reads active sessions only', () => {
     expect(ids(filterSessions(base({ sessionFilter: { kind: 'flagged' } })))).toEqual(['b'])
+  })
+
+  it('intersects Flagged with workflow states, including when a state is excluded', () => {
+    const listFilter: FilterMap = new Map([[FLAGGED_FILTER_ID, 'include'], ['done', 'include']])
+    expect(ids(filterSessions(base({ listFilter })))).toEqual(['b'])
+    listFilter.set('done', 'exclude')
+    expect(filterSessions(base({ listFilter }))).toEqual([])
+    listFilter.set(FLAGGED_FILTER_ID, 'exclude')
+    expect(ids(filterSessions(base({ listFilter })))).toEqual(['a', 'd', 'e', 'f', 'g'])
+  })
+
+  it('switches the scope to Archived and combines with flags, labels and projects', () => {
+    const inputs = base()
+    inputs.workspaceMetas.push(meta({ id: 'h', isArchived: true, isFlagged: true, labels: ['deep'], projectId: 'p1' }))
+    inputs.listFilter.set(ARCHIVED_FILTER_ID, 'include')
+    expect(ids(filterSessions(inputs))).toEqual(['c', 'h'])
+    inputs.listFilter.set(FLAGGED_FILTER_ID, 'include')
+    expect(ids(filterSessions(inputs))).toEqual(['h'])
+    inputs.labelFilter.set('work', 'include')
+    inputs.projectFilter.set('p1', 'include')
+    expect(ids(filterSessions(inputs))).toEqual(['h'])
+    inputs.projectFilter.set('p1', 'exclude')
+    expect(filterSessions(inputs)).toEqual([])
+  })
+
+  it('does not conflate a custom workflow status named flagged with a flag', () => {
+    const inputs = base()
+    inputs.activeMetas[0]!.sessionStatus = 'flagged'
+    inputs.listFilter.set('flagged', 'include')
+    inputs.listFilter.set(ARCHIVED_FILTER_ID, 'exclude')
+    expect(ids(filterSessions(inputs))).toEqual(['a'])
   })
 
   it('state filters on the status, defaulting to todo', () => {

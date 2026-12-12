@@ -37,11 +37,9 @@ export const PANEL_SASH_FLEX_MARGIN = -(PANEL_GAP / 2)
 /** Half-width helper for centering sash containers on seam coordinates. */
 export const PANEL_SASH_HALF_HIT_WIDTH = PANEL_SASH_HIT_WIDTH / 2
 
-/** Default expanded width; a user's saved resize remains authoritative. */
-export const SIDEBAR_DEFAULT_WIDTH = 200
 export const COMPACT_SHELL_WIDTH = 768
 export const COMPACT_CHAT_HEADER_WIDTH = 640
-/** Room for centered 28px squares with 10px on either side. */
+/** Fixed desktop icon rail. */
 export const SIDEBAR_RAIL_WIDTH = 48
 /** 44px touch control plus the same 8px inset on either side. */
 export const SIDEBAR_TOUCH_RAIL_WIDTH = 60

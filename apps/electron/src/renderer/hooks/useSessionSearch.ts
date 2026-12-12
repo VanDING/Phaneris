@@ -3,12 +3,9 @@ import { isToday, isYesterday, format, startOfDay } from "date-fns"
 
 import { buildSessionFamilies, sessionDescendants, type SessionFamilies } from '@/utils/session-families'
 import { searchLog } from "@/lib/logger"
-import { parseLabelEntry, matchesLabelFilter } from "@phaneris/shared/labels"
-import type { LabelConfig } from "@phaneris/shared/labels"
 import { fuzzyScore } from "@phaneris/shared/search"
 import { getSessionTitle, getSessionStatus } from "@/utils/session"
 import type { SessionMeta } from "@/atoms/sessions"
-import type { ViewConfig } from "@phaneris/shared/views"
 import type { SessionFilter } from "@/context/NavigationContext"
 
 // ---------------------------------------------------------------------------
@@ -22,9 +19,6 @@ const MAX_SEARCH_RESULTS = 100
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
-/** Filter mode for tri-state filtering: include shows only matching, exclude hides matching */
-export type FilterMode = 'include' | 'exclude'
 
 export interface DateGroup {
   date: Date
@@ -49,11 +43,8 @@ export interface UseSessionSearchOptions {
   searchQuery: string
   workspaceId?: string
   currentFilter?: SessionFilter
-  evaluateViews?: (meta: SessionMeta) => ViewConfig[]
-  statusFilter?: Map<string, FilterMode>
-  labelFilterMap?: Map<string, FilterMode>
-  /** Workspace label tree — label filters match descendants through it (shared matchesLabelFilter). */
-  labelConfigs?: LabelConfig[]
+  searchItems?: SessionMeta[]
+  viewFilters?: object
   /** Collapsed group keys — collapsed items are excluded from pagination and flatItems */
   collapsedGroups?: Set<string>
   /** Grouping mode — needed to compute group keys for collapse-aware pagination */
@@ -178,103 +169,14 @@ export function computeCollapsedPagination(
   }
 }
 
-interface FilterMatchOptions {
-  evaluateViews?: (meta: SessionMeta) => ViewConfig[]
-  statusFilter?: Map<string, 'include' | 'exclude'>
-  labelFilterMap?: Map<string, 'include' | 'exclude'>
-  labelConfigs?: LabelConfig[]
-}
-
-export function sessionMatchesCurrentFilter(
-  session: SessionMeta,
-  currentFilter: SessionFilter | undefined,
-  options: FilterMatchOptions = {}
-): boolean {
-  const { evaluateViews, statusFilter, labelFilterMap, labelConfigs } = options
-
-  const passesStatusFilter = (): boolean => {
-    if (!statusFilter || statusFilter.size === 0) return true
-    const sessionState = (session.sessionStatus || 'todo') as string
-
-    let hasIncludes = false
-    let matchesInclude = false
-    for (const [stateId, mode] of statusFilter) {
-      if (mode === 'exclude' && sessionState === stateId) return false
-      if (mode === 'include') {
-        hasIncludes = true
-        if (sessionState === stateId) matchesInclude = true
-      }
-    }
-    return !hasIncludes || matchesInclude
-  }
-
-  const passesLabelFilter = (): boolean => {
-    if (!labelFilterMap || labelFilterMap.size === 0) return true
-    const sessionLabelIds = session.labels?.map(l => parseLabelEntry(l).id) || []
-
-    let hasIncludes = false
-    let matchesInclude = false
-    for (const [labelId, mode] of labelFilterMap) {
-      if (mode === 'exclude' && sessionLabelIds.includes(labelId)) return false
-      if (mode === 'include') {
-        hasIncludes = true
-        if (sessionLabelIds.includes(labelId)) matchesInclude = true
-      }
-    }
-    return !hasIncludes || matchesInclude
-  }
-
-  if (!passesStatusFilter() || !passesLabelFilter()) return false
-
-  if (!currentFilter) return true
-
-  switch (currentFilter.kind) {
-    case 'allSessions':
-      return session.isArchived !== true
-
-    case 'flagged':
-      return session.isFlagged === true && session.isArchived !== true
-
-    case 'archived':
-      return session.isArchived === true
-
-    case 'state':
-      return (session.sessionStatus || 'todo') === currentFilter.stateId && session.isArchived !== true
-
-    case 'label': {
-      if (session.isArchived === true) return false
-      // Shared predicate (descendant-aware + optional project scope) — keep in
-      // sync with AppShell's filtered set by construction, not by copy.
-      return matchesLabelFilter(session, currentFilter, labelConfigs ?? [])
-    }
-
-    case 'view':
-      if (session.isArchived === true) return false
-      if (!evaluateViews) return true
-      const matched = evaluateViews(session)
-      if (currentFilter.viewId === '__all__') return matched.length > 0
-      return matched.some(v => v.id === currentFilter.viewId)
-
-    default:
-      const _exhaustive: never = currentFilter
-      return true
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Hook
-// ---------------------------------------------------------------------------
-
 export function useSessionSearch({
   items,
   searchActive,
   searchQuery,
   workspaceId,
   currentFilter,
-  evaluateViews,
-  statusFilter,
-  labelFilterMap,
-  labelConfigs,
+  searchItems,
+  viewFilters,
   collapsedGroups,
   groupingMode,
   scrollViewportRef,
@@ -367,8 +269,11 @@ export function useSessionSearch({
 
   // --- Data pipeline ---
 
-  // Filter out hidden sessions before any processing
-  const visibleItems = useMemo(() => items.filter(item => !item.hidden), [items])
+  // Without a query, show the exact same rows as the normal navigator. Search
+  // can look beyond the view, but its "in current view" group must use that
+  // same membership, including nested labels, projects and archive scope.
+  const candidates = isSearchMode && searchItems ? searchItems : items
+  const visibleItems = useMemo(() => candidates.filter(item => !item.hidden), [candidates])
 
   // Sort by most recent activity first
   const sortedItems = useMemo(() =>
@@ -378,11 +283,7 @@ export function useSessionSearch({
 
   // Filter items by search query or current filter
   const searchFilteredItems = useMemo(() => {
-    if (!isSearchMode) {
-      return sortedItems.filter(item =>
-        sessionMatchesCurrentFilter(item, currentFilter, { evaluateViews, statusFilter, labelFilterMap, labelConfigs })
-      )
-    }
+    if (!isSearchMode) return sortedItems
 
     return sortedItems
       .filter(item => contentSearchResults.has(item.id))
@@ -398,7 +299,7 @@ export function useSessionSearch({
         const countB = contentSearchResults.get(b.id)?.matchCount || 0
         return countB - countA
       })
-  }, [sortedItems, isSearchMode, searchQuery, contentSearchResults, currentFilter, evaluateViews, statusFilter, labelFilterMap, labelConfigs])
+  }, [sortedItems, isSearchMode, searchQuery, contentSearchResults])
 
   const families = useMemo(() => buildSessionFamilies(
     isSearchMode ? searchFilteredItems.slice(0, MAX_SEARCH_RESULTS) : searchFilteredItems,
@@ -408,17 +309,18 @@ export function useSessionSearch({
 
   // A family belongs to one search bucket even if hits span different statuses.
   const { matchingFilterItems, otherResultItems } = useMemo(() => {
-    const matchIds = new Set(searchFilteredItems.map(item => item.id))
+    if (!isSearchMode) return { matchingFilterItems: families.roots, otherResultItems: [] }
+    const matchIds = new Set(items.filter(item => contentSearchResults.has(item.id)).map(item => item.id))
     const matching: SessionMeta[] = []
     const others: SessionMeta[] = []
     for (const root of families.roots) {
       const actualRoot = families.itemsById.get(root.id)!
       const hasMatchingHit = [actualRoot, ...sessionDescendants(root.id, families)].some(item =>
-        matchIds.has(item.id) && sessionMatchesCurrentFilter(item, currentFilter, { evaluateViews, statusFilter, labelFilterMap, labelConfigs }))
+        matchIds.has(item.id))
       ;(hasMatchingHit ? matching : others).push(root)
     }
     return { matchingFilterItems: matching, otherResultItems: others }
-  }, [families, searchFilteredItems, currentFilter, evaluateViews, statusFilter, labelFilterMap, labelConfigs])
+  }, [families, items, isSearchMode, contentSearchResults])
   const exceededSearchLimit = isSearchMode && searchFilteredItems.length > MAX_SEARCH_RESULTS
   const searchResultCount = Math.min(searchFilteredItems.length, MAX_SEARCH_RESULTS)
 
@@ -426,7 +328,7 @@ export function useSessionSearch({
 
   useEffect(() => {
     setDisplayLimit(INITIAL_DISPLAY_LIMIT)
-  }, [searchQuery, workspaceId, currentFilter, statusFilter, labelFilterMap])
+  }, [searchQuery, workspaceId, currentFilter, viewFilters])
 
   // Collapse-aware pagination: collapsed items are excluded entirely from
   // paginatedItems (and therefore flatItems / keyboard nav). Their counts are

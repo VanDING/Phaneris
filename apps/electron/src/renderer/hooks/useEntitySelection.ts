@@ -13,7 +13,7 @@
  */
 
 import { atom, useAtom, useAtomValue } from 'jotai'
-import { useCallback, useMemo } from 'react'
+import { useMemo } from 'react'
 import {
   type MultiSelectState,
   createInitialState,
@@ -30,6 +30,7 @@ import {
 
 export function createEntitySelection() {
   const selectionAtom = atom<MultiSelectState>(createInitialState())
+  const resetSelectionAtom = atom(null, (_get, set) => set(selectionAtom, createInitialState()))
 
   function useSelection() {
     const [state, setState] = useAtom(selectionAtom)
@@ -88,6 +89,7 @@ export function createEntitySelection() {
   }
 
   return {
+    resetSelectionAtom,
     useSelection,
     useSelectionStore,
     useIsMultiSelectActive: useIsMultiSelectActive_,

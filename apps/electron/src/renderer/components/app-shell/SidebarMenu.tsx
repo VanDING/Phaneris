@@ -111,11 +111,12 @@ export function SidebarMenu({
       )
     }
     entries.push({ label: t("sidebarMenu.configureStatuses"), icon: <Settings2 className="h-3.5 w-3.5" />, onSelect: onConfigureStatuses })
-    return <MenuEntries entries={entries} />
+    if (type !== 'allSessions') return <MenuEntries entries={entries} />
+    if (onAddLabel || onConfigureLabels) entries.push({ kind: 'separator' })
   }
 
-  // Labels: header gets Configure + Add; an individual label adds Delete.
-  if (type === 'labels') {
+  // Keep label management reachable from the single All Sessions destination.
+  if (type === 'labels' || type === 'allSessions') {
     if (onAddLabel) entries.push({ label: t("sidebarMenu.addNewLabel"), icon: <Plus className="h-3.5 w-3.5" />, onSelect: () => onAddLabel(labelId) })
     if (onConfigureLabels) entries.push({ label: t("sidebarMenu.editLabels"), icon: <Settings2 className="h-3.5 w-3.5" />, onSelect: () => onConfigureLabels(labelId) })
     if (labelId && onDeleteLabel) {

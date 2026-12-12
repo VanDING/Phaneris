@@ -1,5 +1,6 @@
 import { computeNextRuns } from './utils'
-import type { PermissionMode } from '../../../shared/types'
+import { AGENT_EVENTS } from '@phaneris/shared/automations/types'
+import type { AutomationFilter, PermissionMode } from '../../../shared/types'
 import type {
   AutomationEvent as AutomationTrigger, AutomationRule, AutomationCondition, MessageAction,
 } from '@phaneris/shared/automations/types'
@@ -108,17 +109,9 @@ export interface AutomationListItem extends AutomationRule {
 // Filter
 // ============================================================================
 
-export type AutomationFilterKind = 'all' | 'app' | 'agent' | 'scheduled'
-
-export interface AutomationListFilter {
-  kind: AutomationFilterKind
-}
-
-/** Maps task type (from route) to AutomationFilterKind for the list panel */
-export const AUTOMATION_TYPE_TO_FILTER_KIND: Record<string, AutomationFilterKind> = {
-  scheduled: 'scheduled',
-  event: 'app',
-  agentic: 'agent',
+export function getAutomationType(event: AutomationTrigger): AutomationFilter['automationType'] {
+  if (event === 'SchedulerTick') return 'scheduled'
+  return AGENT_EVENTS.some(agentEvent => agentEvent === event) ? 'agentic' : 'event'
 }
 
 // ============================================================================

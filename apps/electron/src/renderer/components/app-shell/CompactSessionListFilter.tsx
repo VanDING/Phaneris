@@ -24,7 +24,6 @@ import { useTranslation } from 'react-i18next'
 import {
   Calendar,
   Check,
-  Flag,
   Inbox,
   Layers,
   ListFilter,
@@ -44,6 +43,7 @@ import {
 } from '@/components/ui/drawer'
 import { HeaderIconButton } from '@/components/ui/HeaderIconButton'
 import { LabelIcon } from '@/components/ui/label-icon'
+import { FLAGGED_FILTER_ID } from '@/lib/session-filter-model'
 import { filterSessionStatuses } from '@/components/ui/label-menu'
 import {
   createLabelMenuItems,
@@ -60,7 +60,6 @@ type FilterMode = 'include' | 'exclude'
 interface PinnedFilters {
   pinnedStatusId: string | null
   pinnedLabelId: string | null
-  pinnedFlagged: boolean
 }
 
 interface CompactSessionListFilterProps {
@@ -130,7 +129,6 @@ export function CompactSessionListFilter({
   const hasUserFilter = listFilter.size > 0 || labelFilter.size > 0
   const hasAnyFilter =
     hasUserFilter
-    || pinnedFilters.pinnedFlagged
     || !!pinnedFilters.pinnedStatusId
     || !!pinnedFilters.pinnedLabelId
 
@@ -250,17 +248,19 @@ export function CompactSessionListFilter({
                 const mode = listFilter.get(state.id)
                 const colorize = state.iconColorable
                 return (
-                  <FilterRow
-                    key={state.id}
-                    icon={state.icon}
-                    iconColor={colorize ? state.resolvedColor : undefined}
-                    bareIcon
-                    label={state.label}
-                    mode={mode}
-                    pinned={isPinned}
-                    onTap={() => toggleStatus(state.id)}
-                    onModeTap={mode ? () => cycleStatusMode(state.id) : undefined}
-                  />
+                  <React.Fragment key={state.id}>
+                    {!isSearching && state.id === FLAGGED_FILTER_ID && <div className="my-1 border-t border-border" />}
+                    <FilterRow
+                      icon={state.icon}
+                      iconColor={colorize ? state.resolvedColor : undefined}
+                      bareIcon
+                      label={state.label}
+                      mode={mode}
+                      pinned={isPinned}
+                      onTap={() => toggleStatus(state.id)}
+                      onModeTap={mode ? () => cycleStatusMode(state.id) : undefined}
+                    />
+                  </React.Fragment>
                 )
               })}
             </Section>
@@ -460,7 +460,6 @@ function PinnedSummary({
   effectiveSessionStatuses: SessionStatus[]
   labelConfigs: LabelConfig[]
 }) {
-  const { t } = useTranslation()
   const pinnedStatus = pinnedFilters.pinnedStatusId
     ? effectiveSessionStatuses.find(s => s.id === pinnedFilters.pinnedStatusId)
     : null
@@ -468,14 +467,11 @@ function PinnedSummary({
     ? findLabelById(labelConfigs, pinnedFilters.pinnedLabelId)
     : null
 
-  if (!pinnedFilters.pinnedFlagged && !pinnedStatus && !pinnedLabel) return null
+  if (!pinnedStatus && !pinnedLabel) return null
 
   return (
     <div className="px-2 pt-1 pb-2">
       <div className="flex flex-wrap gap-1.5 px-1">
-        {pinnedFilters.pinnedFlagged && (
-          <PinnedChip icon={<Flag className="h-3.5 w-3.5" />} label={t('sidebar.flagged')} />
-        )}
         {pinnedStatus && (
           <PinnedChip
             icon={

@@ -10,7 +10,6 @@
 import { useTranslation } from "react-i18next"
 import { ChevronLeft, ChevronRight, List } from '@phaneris/ui/icons'
 import { Tooltip, TooltipTrigger, TooltipContent } from "@phaneris/ui"
-import { PanelLeftRounded } from "../icons/PanelLeftRounded"
 import { TopBarButton } from "../ui/TopBarButton"
 import { cn } from "@/lib/utils"
 import { isMac, isWebUI, isWindows } from "@/lib/platform"
@@ -192,32 +191,19 @@ export function TopBar({
           onToggleSidebar={onToggleSidebar}
           onToggleFocusMode={onToggleFocusMode}
         />
-        {!isCompact && (
-        <>
+        {!isCompact && onToggleSessionList && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <TopBarButton onClick={onToggleSidebar} aria-label={t("menu.toggleSidebar")}>
-                <PanelLeftRounded className="h-control-2xs w-[18px] text-text-secondary" />
+              <TopBarButton
+                onClick={onToggleSessionList}
+                aria-label={t(isNavigatorVisible ? 'contentPanel.hideNavigator' : 'contentPanel.showNavigator')}
+                aria-expanded={isNavigatorVisible}
+              >
+                <List className="h-control-2xs w-[18px] text-text-secondary" />
               </TopBarButton>
             </TooltipTrigger>
-            <TooltipContent side="bottom">{t("menu.toggleSidebar")}</TooltipContent>
+            <TooltipContent side="bottom">{t(isNavigatorVisible ? 'contentPanel.hideNavigator' : 'contentPanel.showNavigator')}</TooltipContent>
           </Tooltip>
-
-          {onToggleSessionList && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <TopBarButton
-                  onClick={onToggleSessionList}
-                  aria-label={t(isNavigatorVisible ? 'contentPanel.hideNavigator' : 'contentPanel.showNavigator')}
-                  aria-expanded={isNavigatorVisible}
-                >
-                  <List className="h-control-2xs w-[18px] text-text-secondary" />
-                </TopBarButton>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{t(isNavigatorVisible ? 'contentPanel.hideNavigator' : 'contentPanel.showNavigator')}</TooltipContent>
-            </Tooltip>
-          )}
-        </>
         )}
 
         </div>

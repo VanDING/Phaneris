@@ -1,9 +1,17 @@
 import { describe, it, expect } from 'bun:test'
+import { FLAGGED_FILTER_ID, ARCHIVED_FILTER_ID } from '../../lib/session-filter-model'
 import { resolveInheritedFilterParams, type FilterMode } from './inherited-filter-params'
 
 const m = (...entries: [string, FilterMode][]) => new Map(entries)
 
 describe('resolveInheritedFilterParams (#970)', () => {
+  it('never uses the flag or archive filters as a new session status', () => {
+    for (const id of [FLAGGED_FILTER_ID, ARCHIVED_FILTER_ID]) {
+      expect(resolveInheritedFilterParams(m([id, 'include']), m(), m())).toBeNull()
+      expect(resolveInheritedFilterParams(m([id, 'include'], ['todo', 'include']), m(), m())).toEqual({ status: 'todo' })
+    }
+  })
+
   it('inherits a sole include-mode status', () => {
     expect(resolveInheritedFilterParams(m(['todo', 'include']), m(), m())).toEqual({ status: 'todo' })
   })

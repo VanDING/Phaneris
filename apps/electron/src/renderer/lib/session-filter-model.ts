@@ -15,9 +15,8 @@
  *
  * Two behaviours worth stating because they are easy to break:
  *
- * - `archived` is the only filter that reads archived sessions. Every other
- *   filter, including the secondary ones, operates on active sessions, so
- *   archiving something removes it from everywhere except the archive.
+ * - Archive scope is opt-in via a route or the Archived filter. Flagged
+ *   intersects that scope and any selected workflow states.
  * - Excludes are applied *after* includes, and always as a removal. A label
  *   filter that both includes and excludes the same id therefore ends with it
  *   excluded.
@@ -30,6 +29,15 @@ import type { SessionFilter } from '../../shared/types'
 /** include keeps matching items; exclude removes them. */
 export type FilterMode = 'include' | 'exclude'
 export type FilterMap = Map<string, FilterMode>
+
+// These keys are outside the workspace status slug namespace. They only live
+// in the filter map, never in sessionStatus or the editable status list.
+export const FLAGGED_FILTER_ID = '@filter:flagged'
+export const ARCHIVED_FILTER_ID = '@filter:archived'
+
+export function isSessionAttributeFilter(id: string): boolean {
+  return id === FLAGGED_FILTER_ID || id === ARCHIVED_FILTER_ID
+}
 
 export interface SessionFilterInputs {
   /** Sessions in the active workspace, archived and active alike. */
@@ -49,10 +57,14 @@ export interface SessionFilterInputs {
 const statusOf = (session: SessionMeta) => (session.sessionStatus || 'todo') as SessionStatusId
 const labelsOf = (session: SessionMeta) => session.labels ?? []
 
-function splitModes(filter: FilterMap): { includes: Set<string>; excludes: Set<string> } {
+function splitModes(filter: FilterMap, skip?: (id: string) => boolean): { includes: Set<string>; excludes: Set<string> } {
   const includes = new Set<string>()
   const excludes = new Set<string>()
-  for (const [id, mode] of filter) (mode === 'include' ? includes : excludes).add(id)
+  for (const [id, mode] of filter) {
+    if (skip?.(id)) continue
+    if (mode === 'include') includes.add(id)
+    else excludes.add(id)
+  }
   return { includes, excludes }
 }
 
@@ -68,34 +80,40 @@ export function filterSessions({
 }: SessionFilterInputs): SessionMeta[] {
   if (!sessionFilter) return []
 
+  const archived = sessionFilter.kind === 'archived' || listFilter.get(ARCHIVED_FILTER_ID) === 'include'
+  const scope = archived ? workspaceMetas.filter(session => session.isArchived) : activeMetas
   let result: SessionMeta[]
   switch (sessionFilter.kind) {
     case 'archived':
-      // The only filter that looks at archived sessions.
-      result = workspaceMetas.filter(session => session.isArchived)
+      result = scope
       break
     case 'flagged':
-      result = activeMetas.filter(session => session.isFlagged)
+      result = scope.filter(session => session.isFlagged)
       break
     case 'state':
-      result = activeMetas.filter(session => statusOf(session) === sessionFilter.stateId)
+      result = scope.filter(session => statusOf(session) === sessionFilter.stateId)
       break
     case 'label':
       // Shared predicate with the session list so the two cannot drift.
-      result = activeMetas.filter(session => matchesLabelFilter(session, sessionFilter, labelConfigs))
+      result = scope.filter(session => matchesLabelFilter(session, sessionFilter, labelConfigs))
       break
     case 'view':
-      result = activeMetas.filter(session => {
+      result = scope.filter(session => {
         const matched = evaluateViews(session)
         return sessionFilter.viewId === '__all__' ? matched.length > 0 : matched.some(view => view.id === sessionFilter.viewId)
       })
       break
     case 'allSessions':
     default:
-      result = activeMetas
+      result = scope
   }
 
-  const statuses = splitModes(listFilter)
+  // Workflow statuses form one OR group. Flagged and Archived each narrow it
+  // independently, so selecting Done + Flagged never shows unflagged rows.
+  const statuses = splitModes(listFilter, isSessionAttributeFilter)
+  const flagMode = listFilter.get(FLAGGED_FILTER_ID)
+  if (flagMode) result = result.filter(session => !!session.isFlagged === (flagMode === 'include'))
+  if (archived && listFilter.get(ARCHIVED_FILTER_ID) === 'exclude') return []
   if (statuses.includes.size > 0) result = result.filter(session => statuses.includes.has(statusOf(session)))
   if (statuses.excludes.size > 0) result = result.filter(session => !statuses.excludes.has(statusOf(session)))
 

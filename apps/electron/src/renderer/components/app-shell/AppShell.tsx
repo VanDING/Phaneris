@@ -5,34 +5,20 @@ import * as React from "react"
 import { useTranslation, Trans } from "react-i18next"
 import { useRef, useState, useEffect, useCallback, useMemo } from "react"
 import { useAtomValue, useStore } from "jotai"
-import { motion, AnimatePresence, useReducedMotionConfig } from "motion/react"
-import { MOTION_SPRING } from '@phaneris/ui/motion'
-import { FolderOpen } from "lucide-react"
 import {
   Archive,
-  ChevronRight,
-  ChevronDown,
-  MoreHorizontal,
-  RotateCw,
   Flag,
   ListFilter,
   Tag,
   Check,
-  X,
   Search,
   Plus,
-  Trash2,
   Database,
-  Zap,
   Inbox,
-  Globe,
   Folder,
   Calendar,
   Layers,
   ListTodo,
-  Clock,
-  Radio,
-  Bot,
   Info,
   MailOpen,
   FolderKanban,
@@ -40,12 +26,12 @@ import {
   Blocks,
 } from "@phaneris/ui/icons"
 // SessionStatusIcons no longer used - icons come from dynamic sessionStatuses
-import { SourceAvatar } from "@/components/ui/source-avatar"
 import { TopBar } from "./TopBar"
 import { ResidentAssistantSurface } from '../resident-assistant/ResidentAssistantSurface'
 import { openResidentFilesAtom, residentNavigationAtom, residentTaskPanelsAtom, updateResidentDockAtom } from '../resident-assistant/resident-navigation'
 import { SquarePenRounded } from "../icons/SquarePenRounded"
-import { McpIcon } from "../icons/McpIcon"
+import { SessionFilterChips } from "./SessionFilterChips"
+import { ResourceTabs, useResourceTabs } from "./ResourceTabs"
 import { cn } from "@/lib/utils"
 import { readAfterReconnect } from "@/lib/read-after-reconnect"
 import { useWorkspaceResources } from "@/hooks/useWorkspaceResources"
@@ -60,7 +46,6 @@ import {
   FilterModeBadge,
   FilterModeSubMenuItems,
 } from './filter-menu-parts'
-import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipTrigger, TooltipContent, activateOnKey } from "@phaneris/ui"
 import {
   DropdownMenu,
@@ -79,14 +64,11 @@ import {
 } from "@/components/ui/styled-context-menu"
 import { ContextMenuProvider } from "@/components/ui/menu-context"
 import { SidebarMenu } from "./SidebarMenu"
-import { ScrollArea } from "@/components/ui/scroll-area"
-import { FadingText } from "@/components/ui/fading-text"
 import { SessionList, type ChatGroupingMode } from "./SessionList"
-import { MainContentPanel } from "./MainContentPanel"
 import { SurfaceContainer } from "./SurfaceContainer"
 import { CompactSessionListFilter } from "./CompactSessionListFilter"
 import type { ChatDisplayHandle } from "./ChatDisplay"
-import { LeftSidebar } from "./LeftSidebar"
+import { LeftSidebar, isSeparatorItem, type SidebarItem } from "./LeftSidebar"
 import { useSession } from "@/hooks/useSession"
 import { AppShellProvider, type AppShellContextType } from "@/context/AppShellContext"
 import { EscapeInterruptProvider, useEscapeInterrupt } from "@/context/EscapeInterruptContext"
@@ -95,10 +77,9 @@ import { getResizeGradientStyle } from "@/hooks/useResizeGradient"
 import { useAction, useActionLabel } from "@/actions"
 import { useFocusZone } from "@/hooks/keyboard"
 import { useFocusContext } from "@/context/FocusContext"
-import { getSessionTitle } from "@/utils/session"
 import { useSetAtom } from "jotai"
-import type { Session, Workspace, FileAttachment, PermissionRequest, LoadedSource, LoadedSkill, PermissionMode, SourceFilter, AutomationFilter, PluginSummary, PluginLoadError, PluginsListResult } from "../../../shared/types"
-import { sessionMetaMapAtom, sendToWorkspaceAtom, type SessionMeta } from "@/atoms/sessions"
+import type { LoadedSource, LoadedSkill, PermissionMode, PluginSummary } from "../../../shared/types"
+import { sessionMetaMapAtom, sendToWorkspaceAtom } from "@/atoms/sessions"
 import { useCommitSessionAction, type SessionActionOptions } from "@/hooks/useCommitSessionAction"
 import { sourcesAtom } from "@/atoms/sources"
 import { skillsAtom } from "@/atoms/skills"
@@ -135,19 +116,17 @@ import { useLabels } from "@/hooks/useLabels"
 import { useViews } from "@/hooks/useViews"
 import { useContainerWidth } from "@/hooks/useContainerWidth"
 import { useCoarsePointer } from "@/hooks/useCoarsePointer"
-import { LabelIcon, LabelValueTypeIcon } from "@/components/ui/label-icon"
+import { LabelIcon } from "@/components/ui/label-icon"
 import { filterSessionStatuses as filterLabelMenuStates } from "@/components/ui/label-menu"
 import { createLabelMenuItems, filterItems as filterLabelMenuItems, type LabelMenuItem } from "@/components/ui/label-menu-utils"
-import { buildLabelTree, getDescendantIds, getLabelDisplayName, flattenLabels, extractLabelId, findLabelById, sortLabelsForDisplay, matchesLabelFilter } from "@phaneris/shared/labels"
-import type { LabelConfig, LabelTreeNode } from "@phaneris/shared/labels"
-import { resolveEntityColor } from "@phaneris/shared/colors"
+import { getLabelDisplayName, findLabelById, sortLabelsForDisplay } from "@phaneris/shared/labels"
 import * as storage from "@/lib/local-storage"
 import { toast } from '@phaneris/ui/ui/toast'
 import { navigate, routes } from "@/lib/navigate"
 import { useWorkspaceChatStarters } from '@/hooks/useWorkspaceChatStarters'
-import { buildNavigatorRootRoute, hasNavigator, fitColumns } from "@/lib/nav-helpers"
+import { buildNavigatorRootRoute, hasNavigator, fitNavigatorWidth } from "@/lib/nav-helpers"
 import { navigatorOwnsHeadingOne as navigatorOwnsH1 } from "@/lib/navigator-heading"
-import { filterSessions } from "@/lib/session-filter-model"
+import { ARCHIVED_FILTER_ID, FLAGGED_FILTER_ID, filterSessions } from "@/lib/session-filter-model"
 import {
   useNavigation,
   isSessionsNavigation,
@@ -158,7 +137,6 @@ import {
   isAutomationsNavigation,
   isProjectsNavigation,
   isPagesNavigation,
-  type NavigationState,
 } from "@/context/NavigationContext"
 import type { SettingsSubpage } from "../../../shared/types"
 import { deleteSourceWithConfirmation } from "./delete-source"
@@ -167,7 +145,6 @@ import { SkillsListPanel } from "./SkillsListPanel"
 import { PluginsListPanel } from "./PluginsListPanel"
 import { AutomationsListPanel } from "../automations/AutomationsListPanel"
 import { ProjectsListPanel } from "./ProjectsListPanel"
-import { APP_EVENTS, AGENT_EVENTS, type AutomationFilterKind, AUTOMATION_TYPE_TO_FILTER_KIND } from "../automations/types"
 import { useAutomations } from "@/hooks/useAutomations"
 import { useProjects } from "@/hooks/useProjects"
 import { usePages } from "@/hooks/usePages"
@@ -182,8 +159,6 @@ import { SidebarProfile } from './SidebarProfile'
 import SettingsNavigator from "@/pages/settings/SettingsNavigator"
 import {
   PANEL_GAP,
-  SIDEBAR_GAP,
-  SIDEBAR_DEFAULT_WIDTH,
   COMPACT_SHELL_WIDTH,
   SIDEBAR_RAIL_WIDTH,
   SIDEBAR_TOUCH_RAIL_WIDTH,
@@ -191,9 +166,6 @@ import {
   PANEL_SASH_HALF_HIT_WIDTH,
   PANEL_SASH_HIT_WIDTH,
   PANEL_SASH_LINE_WIDTH,
-  PANEL_STACK_VERTICAL_OVERFLOW,
-  RADIUS_EDGE,
-  RADIUS_INNER,
 } from "./panel-constants"
 import { hasOpenOverlay } from "@/lib/overlay-detection"
 
@@ -213,8 +185,6 @@ import { dispatchFocusInputEvent } from "./input/focus-input-events"
 interface AppShellProps {
   /** All data and callbacks - passed directly to AppShellProvider */
   contextValue: AppShellContextType
-  /** UI-specific props */
-  defaultCollapsed?: boolean
   menuNewChatTrigger?: number
   /** Focused mode - hides sidebars, shows only the chat content */
   isFocusedMode?: boolean
@@ -223,12 +193,7 @@ interface AppShellProps {
 /**
  * AppShell - Main 3-panel layout container
  *
- * Layout: [LeftSidebar 20%] | [NavigatorPanel 32%] | [MainContentPanel 48%]
- *
- * Session Filters:
- * - 'allSessions': Shows all sessions
- * - 'flagged': Shows flagged sessions
- * - 'state': Shows sessions with a specific todo state
+ * Layout: [Icon rail] | [NavigatorPanel] | [MainContentPanel]
  */
 export function AppShell(props: AppShellProps) {
   // Wrap with EscapeInterruptProvider so AppShellContent can use useEscapeInterrupt
@@ -245,7 +210,6 @@ export function AppShell(props: AppShellProps) {
  */
 function AppShellContent({
   contextValue,
-  defaultCollapsed = false,
   menuNewChatTrigger,
   isFocusedMode = false,
 }: AppShellProps) {
@@ -281,18 +245,14 @@ function AppShellContent({
   // Get hotkey labels from centralized action registry
   const newChatHotkey = useActionLabel('app.newChat').hotkey
 
-  const [isSidebarVisible, setIsSidebarVisible] = React.useState(() => {
-    return storage.get(storage.KEYS.sidebarVisible, !defaultCollapsed)
-  })
+  // The rail starts visible regardless of the old expanded-sidebar preference.
+  const [isRailVisible, setIsRailVisible] = useState(true)
   // Navigator (session list) visibility — toggled independently of the rail
   // by the session-list button (decision #7).
   const [isNavigatorVisible, setIsNavigatorVisible] = React.useState(() => {
     return storage.get(storage.KEYS.navigatorVisible, true)
   })
   const [isManagementNavigatorVisible, setIsManagementNavigatorVisible] = useState(true)
-  const [sidebarWidth, setSidebarWidth] = React.useState(() => {
-    return storage.get(storage.KEYS.sidebarWidth, SIDEBAR_DEFAULT_WIDTH)
-  })
   // Preserve the preferred width when the window has less space.
   const [sessionListWidth, setSessionListWidth] = React.useState(() => storage.get(storage.KEYS.sessionListWidth, 300))
 
@@ -324,19 +284,12 @@ function AppShellContent({
   }, [besideSession, focusMode])
   const coarsePointer = useCoarsePointer()
   const sidebarRailWidth = coarsePointer ? SIDEBAR_TOUCH_RAIL_WIDTH : SIDEBAR_RAIL_WIDTH
-  // Content never yields; the sidebar falls back to its rail, navigator narrows first.
-  const columns = fitColumns(shellWidth, sidebarWidth, sidebarRailWidth, sessionListWidth)
-  const maxNavigatorWidth = fitColumns(shellWidth, sidebarWidth, sidebarRailWidth, 480).navigator
+  const showRail = besideSession ? dockNavigation.sidebar ?? isRailVisible : isRailVisible
+  const effectiveSidebarWidth = effectiveSidebarAndNavigatorHidden || !showRail ? 0 : sidebarRailWidth
+  const maxNavigatorWidth = fitNavigatorWidth(shellWidth, effectiveSidebarWidth, 480)
   const minNavigatorWidth = Math.min(240, maxNavigatorWidth)
-  const isSidebarExpanded = (besideSession ? !!dockNavigation.sidebar : isSidebarVisible) && !columns.sidebarRail
-  const effectiveSidebarWidth = effectiveSidebarAndNavigatorHidden ? 0 : isSidebarExpanded ? sidebarWidth : sidebarRailWidth
-  const reduceSidebarMotion = useReducedMotionConfig()
-  const sidebarSashTransition = reduceSidebarMotion ? undefined : 'left 280ms cubic-bezier(0.2, 0, 0, 1)'
-
-  const [isResizing, setIsResizing] = React.useState<'sidebar' | 'session-list' | null>(null)
-  const [sidebarHandleY, setSidebarHandleY] = React.useState<number | null>(null)
+  const [isResizing, setIsResizing] = useState(false)
   const [sessionListHandleY, setSessionListHandleY] = React.useState<number | null>(null)
-  const resizeHandleRef = React.useRef<HTMLDivElement>(null)
   const sessionListHandleRef = React.useRef<HTMLDivElement>(null)
   const resizeStartRef = React.useRef({ x: 0, width: 0, preferredWidth: 0 })
   const [session, setSession] = useSession()
@@ -346,7 +299,7 @@ function AppShellContent({
       ? (presetTheme.dark?.navigator ?? presetTheme.navigator) !== undefined
       : presetTheme.navigator !== undefined
   )
-  const { canGoBack, canGoForward, goBack, goForward, navigateToSource, navigateToSession } = useNavigation()
+  const { canGoBack, canGoForward, goBack, goForward, navigateToSession } = useNavigation()
 
   // Double-Esc interrupt feature: first Esc shows warning, second Esc interrupts
   const { handleEscapePress } = useEscapeInterrupt()
@@ -371,7 +324,7 @@ function AppShellContent({
   const isPagesView = isPagesNavigation(navState)
   const isCurrentNavigatorVisible = besideSession ? !!dockNavigation.list : isSessionsListVisible ? isNavigatorVisible : isManagementNavigatorVisible
   const showDesktopNavigator = !effectiveSidebarAndNavigatorHidden && !isFullWidthView && !isPagesView && !isWorkbenchFullWidth && isCurrentNavigatorVisible
-  const navigatorWidth = isAutoCompact ? sessionListWidth : showDesktopNavigator ? columns.navigator : 0
+  const navigatorWidth = isAutoCompact ? sessionListWidth : showDesktopNavigator ? Math.min(sessionListWidth, maxNavigatorWidth) : 0
   const navigatorRoot = buildNavigatorRootRoute(navState)
   const previousNavigator = useRef({ root: navigatorRoot, kind: navState.navigator })
   const previousRevealRequest = useRef(navigatorRevealRequest)
@@ -400,12 +353,6 @@ function AppShellContent({
     else setIsManagementNavigatorVisible(true)
     setIsSidebarAndNavigatorHidden(false)
   }, [navigatorRevealRequest, isSessionsListVisible])
-
-  // Derive source filter from navigation state (only when in sources navigator)
-  const sourceFilter: SourceFilter | null = isSourcesNavigation(navState) ? navState.filter ?? null : null
-
-  // Derive automation filter from navigation state (only when in automations navigator)
-  const automationFilter: AutomationFilter | null = isAutomationsNavigation(navState) ? navState.filter ?? null : null
 
   // Per-view filter storage: each session list view (allSessions, flagged, state:X, label:X, view:X)
   // has its own independent set of status and label filters.
@@ -647,29 +594,8 @@ function AppShellContent({
   useAction('app.search', () => setSearchActive(true))
 
   // Unified sidebar keyboard navigation state
-  // Load expanded folders from localStorage (default: all collapsed)
-  const [expandedFolders, setExpandedFolders] = React.useState<Set<string>>(() => {
-    const saved = storage.get<string[]>(storage.KEYS.expandedFolders, [])
-    return new Set(saved)
-  })
   const [focusedSidebarItemId, setFocusedSidebarItemId] = React.useState<string | null>(null)
   const sidebarItemRefs = React.useRef<Map<string, HTMLElement>>(new Map())
-  // Track which expandable sidebar items are collapsed
-  // Labels are collapsed by default; user preference is persisted once toggled
-  const [collapsedItems, setCollapsedItems] = React.useState<Set<string>>(() => {
-    const saved = storage.get<string[] | null>(storage.KEYS.collapsedSidebarItems, null)
-    if (saved !== null) return new Set(saved)
-    return new Set(['nav:labels'])
-  })
-  const isExpanded = React.useCallback((id: string) => !collapsedItems.has(id), [collapsedItems])
-  const toggleExpanded = React.useCallback((id: string) => {
-    setCollapsedItems(prev => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }, [])
   // Automations — state, handlers, loading, subscriptions
   const activeWorkspace = workspaces.find(w => w.id === activeWorkspaceId)
 
@@ -687,7 +613,7 @@ function AppShellContent({
   } = useAutomations(activeWorkspaceId)
 
   const { projects, status: projectsStatus, refresh: refreshProjects } = useProjects(activeWorkspaceId)
-  const { pages } = usePages(activeWorkspaceId)
+  usePages(activeWorkspaceId)
   const projectMenuOptions = useMemo(
     () => projects.map(p => ({ id: p.config.id, slug: p.config.slug, name: p.config.name, color: p.config.color })),
     [projects],
@@ -769,12 +695,6 @@ function AppShellContent({
     if (previousWorkspaceId !== activeWorkspaceId) {
       const newViewFilters = storage.get<ViewFiltersMap>(storage.KEYS.viewFilters, {}, activeWorkspaceId)
       setViewFiltersMap(newViewFilters)
-
-      const newExpandedFolders = storage.get<string[]>(storage.KEYS.expandedFolders, [], activeWorkspaceId)
-      setExpandedFolders(new Set(newExpandedFolders))
-
-      const newCollapsedItems = storage.get<string[] | null>(storage.KEYS.collapsedSidebarItems, null, activeWorkspaceId)
-      setCollapsedItems(newCollapsedItems !== null ? new Set(newCollapsedItems) : new Set(['nav:labels']))
     }
 
     previousWorkspaceRef.current = activeWorkspaceId
@@ -806,7 +726,7 @@ function AppShellContent({
 
 
   // Load dynamic statuses from workspace config
-  const { statuses: statusConfigs, isLoading: isLoadingStatuses } = useStatuses(activeWorkspace?.id || null)
+  const { statuses: statusConfigs } = useStatuses(activeWorkspace?.id || null)
   const sessionStatuses = useMemo(() => activeWorkspace?.id
     ? statusConfigsToSessionStatuses(statusConfigs, activeWorkspace.id, isDark).map(status => {
         const key = `status.${status.id}`
@@ -815,31 +735,13 @@ function AppShellContent({
       })
     : [], [statusConfigs, activeWorkspace?.id, isDark, t])
 
-  // Optimistic status order: immediately reflects drag-drop order while IPC propagates.
-  // Cleared when statusConfigs changes (config watcher is source of truth).
-  const [optimisticStatusOrder, setOptimisticStatusOrder] = React.useState<string[] | null>(null)
-
-  // Clear optimistic state when the config watcher fires (statusConfigs changes)
-  React.useEffect(() => {
-    setOptimisticStatusOrder(null)
-  }, [statusConfigs])
-
-  // Derive effective todo states: apply optimistic reorder if active, otherwise use canonical order
-  const effectiveSessionStatuses = React.useMemo(() => {
-    if (!optimisticStatusOrder) return sessionStatuses
-    // Reorder sessionStatuses array to match optimistic order
-    const stateMap = new Map(sessionStatuses.map(s => [s.id, s]))
-    const reordered: SessionStatus[] = []
-    for (const id of optimisticStatusOrder) {
-      const state = stateMap.get(id)
-      if (state) reordered.push(state)
-    }
-    // Append any states not in the optimistic order (shouldn't happen, but defensive)
-    for (const state of sessionStatuses) {
-      if (!optimisticStatusOrder.includes(state.id)) reordered.push(state)
-    }
-    return reordered
-  }, [sessionStatuses, optimisticStatusOrder])
+  // Only the filter menus include these two attributes. Editors, grouping
+  // and new-session defaults continue to use the workspace's real statuses.
+  const attributeFilters = useMemo<SessionStatus[]>(() => [
+    { id: FLAGGED_FILTER_ID, label: t('sidebar.flagged'), icon: <Flag className="size-3.5" />, iconColorable: false, resolvedColor: 'currentColor' },
+    { id: ARCHIVED_FILTER_ID, label: t('sidebar.archived'), icon: <Archive className="size-3.5" />, iconColorable: false, resolvedColor: 'currentColor' },
+  ], [t])
+  const filterStatuses = useMemo(() => [...sessionStatuses, ...attributeFilters], [sessionStatuses, attributeFilters])
 
   // Load labels from workspace config
   const { labels: labelConfigs } = useLabels(activeWorkspace?.id || null)
@@ -847,9 +749,6 @@ function AppShellContent({
 
   // Views: compiled once on config load, evaluated per session in list/chat
   const { evaluateSession: evaluateViews, viewConfigs } = useViews(activeWorkspace?.id || null)
-
-  // Build hierarchical label tree from the display-sorted label config structure
-  const labelTree = useMemo(() => buildLabelTree(displayLabelConfigs), [displayLabelConfigs])
 
   // Build flat LabelMenuItem[] from hierarchical labels for the filter dropdown's search mode.
   // Uses the same structure as the # inline menu so the two search surfaces stay aligned.
@@ -869,10 +768,10 @@ function AppShellContent({
   const filterDropdownResults = useMemo(() => {
     if (!filterDropdownQuery.trim()) return { states: [] as SessionStatus[], labels: [] as LabelMenuItem[] }
     return {
-      states: filterLabelMenuStates(effectiveSessionStatuses, filterDropdownQuery),
+      states: filterLabelMenuStates(filterStatuses, filterDropdownQuery),
       labels: filterLabelMenuItems(flatLabelMenuItems, filterDropdownQuery),
     }
-  }, [filterDropdownQuery, effectiveSessionStatuses, flatLabelMenuItems])
+  }, [filterDropdownQuery, filterStatuses, flatLabelMenuItems])
 
   // Reset selected index when query changes
   React.useEffect(() => {
@@ -889,8 +788,8 @@ function AppShellContent({
   // Handle selecting a source from the list (preserves current filter type)
   const handleSourceSelect = React.useCallback((source: LoadedSource) => {
     if (!activeWorkspaceId) return
-    navigateToSource(source.config.slug)
-  }, [activeWorkspaceId, navigateToSource])
+    navigate(routes.view.sources({ sourceSlug: source.config.slug, type: source.config.type }))
+  }, [activeWorkspaceId])
 
   // Handle selecting a skill from the list
   const handleSkillSelect = React.useCallback((skill: LoadedSkill) => {
@@ -903,13 +802,6 @@ function AppShellContent({
     if (!activeWorkspaceId) return
     navigate(routes.view.plugins(plugin.name))
   }, [activeWorkspaceId])
-
-  // Handle selecting an automation from the list
-  const handleAutomationSelect = React.useCallback((automationId: string) => {
-    // Preserve current automation filter when selecting an automation
-    const type = isAutomationsNavigation(navState) ? navState.filter?.automationType : undefined
-    navigate(routes.view.automations({ automationId, type }))
-  }, [navState])
 
   // Focus zone management
   const { focusZone, focusNextZone, focusPreviousZone } = useFocusContext()
@@ -925,7 +817,7 @@ function AppShellContent({
     if (besideSession) setDockNavigation(current => ({ ...current, focusMode: false, sidebar: true }))
     else {
       setIsSidebarAndNavigatorHidden(false)
-      setIsSidebarVisible(true)
+      setIsRailVisible(true)
     }
     requestAnimationFrame(() => focusZone('sidebar', { intent: 'keyboard' }))
   }, { enabled: () => !isAutoCompact })
@@ -987,16 +879,12 @@ function AppShellContent({
 
   const handleToggleSidebar = useCallback(() => {
     if (besideSession) {
-      setDockNavigation(current => ({ ...current, focusMode: false, sidebar: focusMode || !current.sidebar }))
-      return
-    }
-    if (isSidebarAndNavigatorHidden) {
+      setDockNavigation(current => ({ ...current, focusMode: false, sidebar: focusMode || !showRail }))
+    } else {
       setIsSidebarAndNavigatorHidden(false)
-      setIsSidebarVisible(true)
-      return
+      setIsRailVisible(focusMode || !showRail)
     }
-    setIsSidebarVisible(v => !v)
-  }, [besideSession, focusMode, isSidebarAndNavigatorHidden])
+  }, [besideSession, focusMode, showRail])
 
   // Sidebar toggle (CMD+B)
   useAction('view.toggleSidebar', handleToggleSidebar)
@@ -1109,38 +997,24 @@ function AppShellContent({
     return () => document.removeEventListener('paste', handleGlobalPaste)
   }, [primarySessionId, session.selected])
 
-  // Resize effect for the global sidebar and navigator.
+  // Only the navigator can be resized.
   React.useEffect(() => {
     if (!isResizing) return
 
     const handleMouseMove = (e: MouseEvent) => {
-      if (isResizing === 'sidebar') {
-        const newWidth = Math.min(Math.max(resizeStartRef.current.width + e.clientX - resizeStartRef.current.x, 180), 320)
-        setSidebarWidth(newWidth)
-        if (resizeHandleRef.current) {
-          const rect = resizeHandleRef.current.getBoundingClientRect()
-          setSidebarHandleY(e.clientY - rect.top)
-        }
-      } else if (isResizing === 'session-list') {
-        const { x, width, preferredWidth } = resizeStartRef.current
-        const newWidth = Math.min(Math.max(width + e.clientX - x, minNavigatorWidth), maxNavigatorWidth)
-        setSessionListWidth(newWidth === width ? preferredWidth : newWidth)
-        if (sessionListHandleRef.current) {
-          const rect = sessionListHandleRef.current.getBoundingClientRect()
-          setSessionListHandleY(e.clientY - rect.top)
-        }
+      const { x, width, preferredWidth } = resizeStartRef.current
+      const newWidth = Math.min(Math.max(width + e.clientX - x, minNavigatorWidth), maxNavigatorWidth)
+      setSessionListWidth(newWidth === width ? preferredWidth : newWidth)
+      if (sessionListHandleRef.current) {
+        const rect = sessionListHandleRef.current.getBoundingClientRect()
+        setSessionListHandleY(e.clientY - rect.top)
       }
     }
 
     const handleMouseUp = () => {
-      if (isResizing === 'sidebar') {
-        storage.set(storage.KEYS.sidebarWidth, sidebarWidth)
-        setSidebarHandleY(null)
-      } else if (isResizing === 'session-list') {
-        storage.set(storage.KEYS.sessionListWidth, sessionListWidth)
-        setSessionListHandleY(null)
-      }
-      setIsResizing(null)
+      storage.set(storage.KEYS.sessionListWidth, sessionListWidth)
+      setSessionListHandleY(null)
+      setIsResizing(false)
     }
 
     document.addEventListener('mousemove', handleMouseMove)
@@ -1152,26 +1026,21 @@ function AppShellContent({
     }
   }, [
     isResizing,
-    sidebarWidth,
     sessionListWidth,
     minNavigatorWidth,
     maxNavigatorWidth,
   ])
 
-  const beginResize = (event: React.MouseEvent, target: 'sidebar' | 'session-list') => {
+  const beginResize = (event: React.MouseEvent) => {
     event.preventDefault()
-    resizeStartRef.current = {
-      x: event.clientX,
-      width: target === 'sidebar' ? sidebarWidth : navigatorWidth,
-      preferredWidth: target === 'sidebar' ? sidebarWidth : sessionListWidth,
-    }
-    setIsResizing(target)
+    resizeStartRef.current = { x: event.clientX, width: navigatorWidth, preferredWidth: sessionListWidth }
+    setIsResizing(true)
   }
 
-  const resizeWithKeyboard = (event: React.KeyboardEvent, target: 'sidebar' | 'session-list') => {
-    const width = target === 'sidebar' ? sidebarWidth : navigatorWidth
-    const minimum = target === 'sidebar' ? 180 : minNavigatorWidth
-    const maximum = target === 'sidebar' ? 320 : maxNavigatorWidth
+  const resizeWithKeyboard = (event: React.KeyboardEvent) => {
+    const width = navigatorWidth
+    const minimum = minNavigatorWidth
+    const maximum = maxNavigatorWidth
     let requested: number
     if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') requested = width - 16
     else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') requested = width + 16
@@ -1181,18 +1050,11 @@ function AppShellContent({
     event.preventDefault()
     event.stopPropagation()
     const next = Math.min(Math.max(requested, minimum), maximum)
-    if (target === 'sidebar') {
-      setSidebarWidth(next)
-      storage.set(storage.KEYS.sidebarWidth, next)
-    } else if (next !== width) {
+    if (next !== width) {
       setSessionListWidth(next)
       storage.set(storage.KEYS.sessionListWidth, next)
     }
   }
-
-  // Spring transition config - shared between sidebar and header
-  // Critical damping (no bounce): damping = 2 * sqrt(stiffness * mass)
-  const springTransition = MOTION_SPRING.responsive
 
   // Use session metadata from Jotai atom (lightweight, no messages)
   // This prevents closures from retaining full message arrays
@@ -1219,6 +1081,12 @@ function AppShellContent({
   const plugins = resources.plugins.items
   const pluginLoadErrors = resources.pluginLoadErrors
   const reloadPlugins = resources.reloadPlugins
+
+  const { active: resourceTab, sourceFilter, automationType, openSection, select: selectResourceTab } =
+    useResourceTabs(activeWorkspaceId, navState, sources, automations, isAutoCompact)
+  const handleAutomationSelect = useCallback((automationId: string) => {
+    navigate(routes.view.automations({ automationId, type: automationType }))
+  }, [automationType])
 
   // Filter session metadata by active workspace
   // Also exclude hidden sessions (mini-agent sessions) from all counts and lists
@@ -1283,78 +1151,7 @@ function AppShellContent({
     return cleanup
   }, [workspaces])
 
-  // Count sessions by todo state (scoped to workspace)
-  const isMetaDone = (s: SessionMeta) => s.sessionStatus === 'done' || s.sessionStatus === 'cancelled'
-  const flaggedCount = activeSessionMetas.filter(s => s.isFlagged).length
-  const archivedCount = workspaceSessionMetas.filter(s => s.isArchived).length
-
-  // Compute session counts per label (cumulative: parent includes descendants).
-  // Flatten the tree for iteration, use the tree for descendant lookups.
-  // Uses activeSessionMetas to exclude archived sessions from counts.
-  const labelCounts = useMemo(() => {
-    const allLabels = flattenLabels(labelConfigs)
-    const counts: Record<string, number> = {}
-    for (const label of allLabels) {
-      // Direct count: sessions explicitly tagged with this label (handles valued entries like "priority::3")
-      const directCount = activeSessionMetas.filter(
-        s => s.labels?.some(l => extractLabelId(l) === label.id)
-      ).length
-      counts[label.id] = directCount
-    }
-    // Add descendant counts to parents (cumulative)
-    for (const label of allLabels) {
-      const descendants = getDescendantIds(labelConfigs, label.id)
-      if (descendants.length > 0) {
-        const descendantCount = activeSessionMetas.filter(
-          s => s.labels?.some(l => descendants.includes(extractLabelId(l)))
-        ).length
-        counts[label.id] = (counts[label.id] || 0) + descendantCount
-      }
-    }
-    return counts
-  }, [activeSessionMetas, labelConfigs])
-
-  // Count sessions by individual todo state (dynamic based on effectiveSessionStatuses)
-  // Uses activeSessionMetas to exclude archived sessions from counts.
-  const sessionStatusCounts = useMemo(() => {
-    const counts: Record<SessionStatusId, number> = {}
-    // Initialize counts for all dynamic statuses
-    for (const state of effectiveSessionStatuses) {
-      counts[state.id] = 0
-    }
-    // Count sessions
-    for (const s of activeSessionMetas) {
-      const state = (s.sessionStatus || 'todo') as SessionStatusId
-      // Increment count (initialize to 0 if status not in effectiveSessionStatuses yet)
-      counts[state] = (counts[state] || 0) + 1
-    }
-    return counts
-  }, [activeSessionMetas, effectiveSessionStatuses])
-
-  // Count sources by type for the Sources dropdown subcategories
-  const sourceTypeCounts = useMemo(() => {
-    const counts = { api: 0, mcp: 0, local: 0 }
-    for (const source of sources) {
-      const t = source.config.type
-      if (t === 'api' || t === 'mcp' || t === 'local') {
-        counts[t]++
-      }
-    }
-    return counts
-  }, [sources])
-
-  // Count automations by type for the Automations dropdown subcategories
-  const automationTypeCounts = useMemo(() => {
-    const counts = { scheduled: 0, event: 0, agentic: 0 }
-    for (const automation of automations) {
-      if (automation.event === 'SchedulerTick') counts.scheduled++
-      else if ((APP_EVENTS as string[]).includes(automation.event)) counts.event++
-      else if ((AGENT_EVENTS as string[]).includes(automation.event)) counts.agentic++
-    }
-    return counts
-  }, [automations])
-
-  // Filter session metadata based on sidebar mode and chat filter
+  // A single filtered set drives the navigator and the in-view search results.
   const filteredSessionMetas = useMemo(() => filterSessions({
     workspaceMetas: workspaceSessionMetas,
     activeMetas: activeSessionMetas,
@@ -1369,20 +1166,13 @@ function AppShellContent({
   // Derive "pinned" (non-removable) filters from the current sessionFilter path.
   // These represent filters that are implicit in the current deeplink/route and
   // should be displayed as fixed chips in the filter bar that users cannot remove.
-  const pinnedFilters = useMemo(() => {
-    if (!sessionFilter) return { pinnedStatusId: null as string | null, pinnedLabelId: null as string | null, pinnedFlagged: false }
-    switch (sessionFilter.kind) {
-      case 'state':
-        return { pinnedStatusId: sessionFilter.stateId, pinnedLabelId: null, pinnedFlagged: false }
-      case 'label':
-        // Don't pin the __all__ pseudo-label — that just means "any label"
-        return { pinnedStatusId: null, pinnedLabelId: sessionFilter.labelId !== '__all__' ? sessionFilter.labelId : null, pinnedFlagged: false }
-      case 'flagged':
-        return { pinnedStatusId: null, pinnedLabelId: null, pinnedFlagged: true }
-      default:
-        return { pinnedStatusId: null, pinnedLabelId: null, pinnedFlagged: false }
-    }
-  }, [sessionFilter])
+  const pinnedFilters = useMemo(() => ({
+    pinnedStatusId: sessionFilter?.kind === 'state' ? sessionFilter.stateId
+      : sessionFilter?.kind === 'flagged' ? FLAGGED_FILTER_ID
+      : sessionFilter?.kind === 'archived' ? ARCHIVED_FILTER_ID
+      : null,
+    pinnedLabelId: sessionFilter?.kind === 'label' && sessionFilter.labelId !== '__all__' ? sessionFilter.labelId : null,
+  }), [sessionFilter])
 
   // Wrap delete handler to clear selection when deleting the currently selected session
   // This prevents stale state during re-renders that could cause crashes
@@ -1416,20 +1206,9 @@ function AppShellContent({
   const projectEmptyInMain = !isAutoCompact && projectsStatus === 'ready' && projects.length === 0
     && isProjectsNavigation(navState) && navState.view === 'overview' && !navState.details
   const sourceEmptyInMain = !isAutoCompact && sourcesReady && sources.length === 0
-    && isSourcesNavigation(navState) && !navState.details && !sourceFilter
+    && isSourcesNavigation(navState) && !navState.details && !navState.filter
   const automationEmptyInMain = !isAutoCompact && automationsReady && automations.length === 0
-    && isAutomationsNavigation(navState) && !navState.details && !automationFilter
-
-  // Persist expanded folders to localStorage (workspace-scoped)
-  React.useEffect(() => {
-    if (!activeWorkspaceId) return
-    storage.set(storage.KEYS.expandedFolders, [...expandedFolders], activeWorkspaceId)
-  }, [expandedFolders, activeWorkspaceId])
-
-  // Persist sidebar visibility to localStorage
-  React.useEffect(() => {
-    storage.set(storage.KEYS.sidebarVisible, isSidebarVisible)
-  }, [isSidebarVisible])
+    && isAutomationsNavigation(navState) && !navState.details && !navState.filter
 
   // Persist navigator (session list) visibility to localStorage
   React.useEffect(() => {
@@ -1462,101 +1241,6 @@ function AppShellContent({
     if (!activeWorkspaceId) return
     storage.set(storage.KEYS.viewFilters, viewFiltersMap, activeWorkspaceId)
   }, [viewFiltersMap, activeWorkspaceId])
-
-  // Persist sidebar section collapsed states (workspace-scoped)
-  React.useEffect(() => {
-    if (!activeWorkspaceId) return
-    storage.set(storage.KEYS.collapsedSidebarItems, [...collapsedItems], activeWorkspaceId)
-  }, [collapsedItems, activeWorkspaceId])
-
-  const handleAllSessionsClick = useCallback(() => {
-    navigate(routes.view.allSessions())
-  }, [])
-
-  const handleFlaggedClick = useCallback(() => {
-    navigate(routes.view.flagged())
-  }, [])
-
-  const handleArchivedClick = useCallback(() => {
-    navigate(routes.view.archived())
-  }, [])
-
-  // Handler for individual todo state views
-  const handleSessionStatusClick = useCallback((stateId: SessionStatusId) => {
-    navigate(routes.view.state(stateId))
-  }, [])
-
-  // Handler for label filter views (hierarchical — includes descendant labels)
-  const handleLabelClick = useCallback((labelId: string) => {
-    navigate(routes.view.label(labelId))
-  }, [])
-
-  const handleViewClick = useCallback((viewId: string) => {
-    navigate(routes.view.view(viewId))
-  }, [])
-
-  // DnD handler: reorder statuses (flat list drag-and-drop)
-  // Sets optimistic order immediately for instant UI feedback, then fires IPC.
-  const handleStatusReorder = useCallback((orderedIds: string[]) => {
-    if (!activeWorkspaceId) return
-    setOptimisticStatusOrder(orderedIds)
-    window.electronAPI.reorderStatuses(activeWorkspaceId, orderedIds)
-  }, [activeWorkspaceId])
-
-  // Handler for sources view (all sources)
-  const handleSourcesClick = useCallback(() => {
-    navigate(routes.view.sources())
-  }, [])
-
-  // Handlers for source type filter views (subcategories in Sources dropdown)
-  const handleSourcesApiClick = useCallback(() => {
-    navigate(routes.view.sourcesApi())
-  }, [])
-
-  const handleSourcesMcpClick = useCallback(() => {
-    navigate(routes.view.sourcesMcp())
-  }, [])
-
-  const handleSourcesLocalClick = useCallback(() => {
-    navigate(routes.view.sourcesLocal())
-  }, [])
-
-  // Handler for skills view
-  const handleSkillsClick = useCallback(() => {
-    navigate(routes.view.skills())
-  }, [])
-
-  // Handler for plugins view (bundle list — the section is two-level by design)
-  const handlePluginsClick = useCallback(() => {
-    navigate(routes.view.plugins())
-  }, [])
-
-  // Handlers for automations view
-  const handleAutomationsClick = useCallback(() => {
-    navigate(routes.view.automations())
-  }, [])
-
-  // Handler for projects view
-  const handleProjectsClick = useCallback(() => {
-    navigate(routes.view.projectManagement('overview'))
-  }, [])
-
-  // Handler for pages view
-  const handlePagesClick = useCallback(() => {
-    navigate(routes.view.pages())
-  }, [])
-
-  const handleAutomationsScheduledClick = useCallback(() => {
-    navigate(routes.view.automationsScheduled())
-  }, [])
-
-  const handleAutomationsEventClick = useCallback(() => {
-    navigate(routes.view.automationsEvent())
-  }, [])
-
-  const handleAutomationsAgenticClick = useCallback(() => {
-    navigate(routes.view.automationsAgentic())
-  }, [])
 
   // Handler for settings view. With no arg → bare `settings` route (navigator-only
   // in compact mode, App fallback on desktop). With an arg → `settings/<subpage>`.
@@ -1657,17 +1341,6 @@ function AppShellContent({
     setTimeout(() => setEditPopoverOpen('add-label'), 50)
   }, [captureContextMenuPosition])
 
-  // Handler for "Delete Label" context menu action
-  // Deletes the label and all its descendants, stripping from sessions
-  const handleDeleteLabel = useCallback(async (labelId: string) => {
-    if (!activeWorkspace?.id) return
-    try {
-      await window.electronAPI.deleteLabel(activeWorkspace.id, labelId)
-    } catch (err) {
-      console.error('[AppShell] Failed to delete label:', err)
-    }
-  }, [activeWorkspace?.id])
-
   // Handler for "Add Source" context menu action
   // Opens the EditPopover for adding a new source
   // Optional sourceType param allows filter-aware context (from subcategory menus or filtered views)
@@ -1701,6 +1374,15 @@ function AppShellContent({
     [listFilter, labelFilter, projectFilter]
   )
 
+  const clearAllSessionFilters = useCallback(() => {
+    setViewFiltersMap(prev => prev.allSessions ? {
+      ...prev,
+      allSessions: { ...prev.allSessions, statuses: {}, labels: {}, projects: {} },
+    } : prev)
+    setSearchActive(false)
+    setSearchQuery('')
+  }, [])
+
   // Create a new chat in Primary, or explicitly add it beside the active chat.
   const handleNewChat = useCallback((newPanel = false) => {
     if (!activeWorkspace) return
@@ -1714,19 +1396,16 @@ function AppShellContent({
       store.set(collapseWorkbenchAtom)
     }
 
-    // Exit search mode and switch to All Sessions
-    setSearchActive(false)
-    setSearchQuery('')
-
-    // Inherit sole-active filter into the new session when unambiguous.
+    // Resolve inheritance before clearing filters that could hide a new chat.
     const inherited = resolveInheritedNewSessionParams()
+    clearAllSessionFilters()
 
     // Delegate to NavigationContext which handles session creation
     navigate(routes.action.newSession(inherited ?? undefined), newPanel ? { newPanel: true } : undefined)
 
     // Focus the chat input after navigation completes
     setTimeout(() => focusZone('chat', { intent: 'programmatic' }), 50)
-  }, [activeWorkspace, focusZone, resolveInheritedNewSessionParams, store, t])
+  }, [activeWorkspace, clearAllSessionFilters, focusZone, resolveInheritedNewSessionParams, store, t])
 
   // Create a brand new dedicated browser window and focus it.
   // Intentionally unbound: this action should always create a NEW window.
@@ -1852,62 +1531,69 @@ function AppShellContent({
     handleNewChat()
   }, [menuNewChatTrigger, handleNewChat])
 
-  // Unified sidebar items: nav buttons only (agents system removed)
-  type SidebarItem = {
-    id: string
-    type: 'nav'
-    action?: () => void
-  }
+  // The visual rail and its roving keyboard order share the same destinations.
+  const sidebarLinks = useMemo<SidebarItem[]>(() => [
+    {
+      id: 'nav:allSessions', title: t('sidebar.allSessions'), icon: Inbox,
+      variant: isSessionsNavigation(navState) ? 'default' : 'ghost',
+      onClick: () => {
+        clearAllSessionFilters()
+        navigate(routes.view.allSessions())
+      },
+      contextMenu: {
+        type: 'allSessions',
+        onConfigureStatuses: openConfigureStatuses,
+        onConfigureLabels: openConfigureLabels,
+        onAddLabel: handleAddLabel,
+        onMarkAllRead: async () => {
+          if (!activeWorkspaceId) return
+          try {
+            const result = await window.electronAPI.markAllSessionsRead(activeWorkspaceId)
+            if (result?.failedIds.length) toast.error(t('toast.failedToUpdateReadStatus'))
+          } catch {
+            toast.error(t('toast.failedToUpdateReadStatus'))
+          }
+        },
+      },
+    },
+    {
+      id: 'nav:pages', title: t('sidebar.pages'), icon: PanelsTopLeft,
+      variant: isPagesNavigation(navState) ? 'default' : 'ghost',
+      onClick: () => navigate(routes.view.pages()),
+    },
+    { id: 'separator:chats-sources', type: 'separator' },
+    {
+      id: 'nav:sources', title: t('sidebar.sources'), icon: Database, dataTutorial: 'sources-nav',
+      variant: isSourcesNavigation(navState) ? 'default' : 'ghost',
+      onClick: () => openSection('sources'),
+      contextMenu: { type: 'sources', onAddSource: () => openAddSource(sourceFilter?.sourceType) },
+    },
+    {
+      id: 'nav:extensions', title: t('sidebar.extensions'), icon: Blocks,
+      variant: isSkillsNavigation(navState) || isPluginsNavigation(navState) ? 'default' : 'ghost',
+      onClick: () => openSection('extensions'),
+      contextMenu: { type: 'skills', onAddSkill: openAddSkill },
+    },
+    {
+      id: 'nav:projects', title: t('sidebar.projects'), icon: Folder,
+      variant: isProjectsNavigation(navState) ? 'default' : 'ghost',
+      onClick: () => navigate(routes.view.projectManagement('overview')),
+      contextMenu: { type: 'projects', onAddProject: openAddProject },
+    },
+    {
+      id: 'nav:automations', title: t('sidebar.automations'), icon: ListTodo,
+      variant: isAutomationsNavigation(navState) ? 'default' : 'ghost',
+      onClick: () => openSection('automations'),
+      contextMenu: { type: 'automations', onAddAutomation: openAddAutomation },
+    },
+  ], [t, navState, activeWorkspaceId, clearAllSessionFilters, openConfigureStatuses, openConfigureLabels, handleAddLabel,
+    openSection, openAddSource, sourceFilter, openAddSkill, openAddProject, openAddAutomation])
 
-  const unifiedSidebarItems = React.useMemo((): SidebarItem[] => {
-    const result: SidebarItem[] = []
-
-    // 1. Sessions section: All Sessions (expandable) with status items, Flagged, Archived as children
-    result.push({ id: 'nav:allSessions', type: 'nav', action: handleAllSessionsClick })
-    for (const state of effectiveSessionStatuses) {
-      result.push({ id: `nav:state:${state.id}`, type: 'nav', action: () => handleSessionStatusClick(state.id) })
-    }
-    result.push({ id: 'nav:flagged', type: 'nav', action: handleFlaggedClick })
-    result.push({ id: 'nav:archived', type: 'nav', action: handleArchivedClick })
-
-    // 2. Labels section header + regular label tree for keyboard nav
-    result.push({ id: 'nav:labels', type: 'nav', action: () => handleLabelClick('__all__') })
-    // Flatten regular label tree for keyboard navigation (depth-first)
-    const flattenTree = (nodes: LabelTreeNode[]) => {
-      for (const node of nodes) {
-        if (node.label) {
-          result.push({ id: `nav:label:${node.fullId}`, type: 'nav', action: () => handleLabelClick(node.fullId) })
-        }
-        if (node.children.length > 0) flattenTree(node.children)
-      }
-    }
-    flattenTree(labelTree)
-
-    // 3. Sources, Skills, Plugins, Projects, Pages, Automations, Settings (visual order)
-    result.push({ id: 'nav:sources', type: 'nav', action: handleSourcesClick })
-    result.push({ id: 'nav:skills', type: 'nav', action: handleSkillsClick })
-    result.push({ id: 'nav:plugins', type: 'nav', action: handlePluginsClick })
-    result.push({ id: 'nav:projects', type: 'nav', action: handleProjectsClick })
-    result.push({ id: 'nav:pages', type: 'nav', action: handlePagesClick })
-    result.push({ id: 'nav:automations', type: 'nav', action: handleAutomationsClick })
-    result.push({ id: 'nav:profile', type: 'nav', action: () => setProfileCardOpen(open => !open) })
-    result.push({ id: 'nav:settings', type: 'nav', action: () => handleSettingsClick() })
-
-    return isSidebarExpanded ? result : result.filter(item => ['nav:allSessions', 'nav:labels', 'nav:sources', 'nav:skills', 'nav:plugins', 'nav:projects', 'nav:pages', 'nav:automations', 'nav:profile', 'nav:settings'].includes(item.id))
-  }, [isSidebarExpanded, handleAllSessionsClick, handleFlaggedClick, handleArchivedClick, handleSessionStatusClick, effectiveSessionStatuses, handleLabelClick, labelTree, handleSourcesClick, handleSkillsClick, handlePluginsClick, handleProjectsClick, handlePagesClick, handleAutomationsClick, handleSettingsClick])
-
-  // Toggle folder expanded state
-  const handleToggleFolder = React.useCallback((path: string) => {
-    setExpandedFolders(prev => {
-      const next = new Set(prev)
-      if (next.has(path)) {
-        next.delete(path)
-      } else {
-        next.add(path)
-      }
-      return next
-    })
-  }, [])
+  const unifiedSidebarItems = useMemo(() => [
+    ...sidebarLinks.flatMap(item => isSeparatorItem(item) ? [] : [{ id: item.id, action: item.onClick }]),
+    { id: 'nav:profile', action: () => setProfileCardOpen(open => !open) },
+    { id: 'nav:settings', action: () => handleSettingsClick() },
+  ], [sidebarLinks, handleSettingsClick])
 
   // Get props for any sidebar item (unified roving tabindex pattern)
   const getSidebarItemProps = React.useCallback((id: string) => ({
@@ -1960,9 +1646,7 @@ function AppShellContent({
       case 'Enter':
       case ' ': {
         e.preventDefault()
-        if (currentItem?.type === 'nav' && currentItem.action) {
-          currentItem.action()
-        }
+        currentItem?.action?.()
         break
       }
       case 'Home': {
@@ -2010,14 +1694,8 @@ function AppShellContent({
       return t("sidebar.sources")
     }
 
-    // Skills navigator
-    if (isSkillsNavigation(navState)) {
-      return t("sidebar.allSkills")
-    }
-
-    // Plugins navigator
-    if (isPluginsNavigation(navState)) {
-      return t("sidebar.allPlugins")
+    if (isSkillsNavigation(navState) || isPluginsNavigation(navState)) {
+      return t("sidebar.extensions")
     }
 
     // Projects navigator
@@ -2032,13 +1710,7 @@ function AppShellContent({
 
     // Automations navigator
     if (isAutomationsNavigation(navState)) {
-      if (!automationFilter) return t("sidebar.allAutomations")
-      switch (automationFilter.automationType) {
-        case 'scheduled': return t("sidebar.scheduled")
-        case 'event': return t("sidebar.eventBased")
-        case 'agentic': return t("sidebar.agentic")
-        default: return t("sidebar.allAutomations")
-      }
+      return t("sidebar.automations")
     }
 
     // Settings navigator
@@ -2050,8 +1722,10 @@ function AppShellContent({
     switch (sessionFilter.kind) {
       case 'flagged':
         return t("sidebar.flagged")
+      case 'archived':
+        return t("sidebar.archived")
       case 'state': {
-        const state = effectiveSessionStatuses.find(s => s.id === sessionFilter.stateId)
+        const state = sessionStatuses.find(s => s.id === sessionFilter.stateId)
         return state ? state.label : t("sidebar.allSessions")
       }
       case 'label':
@@ -2061,63 +1735,7 @@ function AppShellContent({
       default:
         return t("sidebar.allSessions")
     }
-  }, [navState, t, sessionFilter, automationFilter, labelConfigs, viewConfigs, effectiveSessionStatuses])
-
-  // Build recursive sidebar items from the shared display-sorted label tree.
-  // Each node renders with condensed height (compact: true) since many labels expected.
-  // Clicking any label navigates to its filter view; the chevron toggles expand/collapse.
-  const buildLabelSidebarItems = useCallback((nodes: LabelTreeNode[]): any[] => {
-    return nodes.map(node => {
-      const hasChildren = node.children.length > 0
-      const isActive = sessionFilter?.kind === 'label' && sessionFilter.labelId === node.fullId
-      const count = labelCounts[node.fullId] || 0
-
-      const item: any = {
-        id: `nav:label:${node.fullId}`,
-        title: node.label?.name || node.segment.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '),
-        label: count > 0 ? String(count) : undefined,
-        // Show label type icon (Hash/Calendar/Type) right-aligned before count, with tooltip explaining the type
-        afterTitle: node.label?.valueType ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="flex items-center"><LabelValueTypeIcon valueType={node.label.valueType} size={10} /></span>
-            </TooltipTrigger>
-            <TooltipContent side="top" className="text-meta">
-              {t("sidebar.labelValueTypeTooltip", { valueType: t(`sidebar.labelValueType.${node.label.valueType}`) })}
-            </TooltipContent>
-          </Tooltip>
-        ) : undefined,
-        icon: node.label && activeWorkspace?.id ? (
-          <LabelIcon
-            label={node.label}
-            size="sm"
-            hasChildren={hasChildren}
-          />
-        ) : <Tag className="h-3.5 w-3.5" />,
-        variant: isActive ? "default" : "ghost",
-        compact: true, // Reduced height for label items (many labels expected)
-        // All labels navigate on click — parent and leaf alike
-        onClick: () => handleLabelClick(node.fullId),
-        contextMenu: {
-          type: 'labels' as const,
-          labelId: node.fullId,
-          onConfigureLabels: openConfigureLabels,
-          onAddLabel: handleAddLabel,
-          onDeleteLabel: handleDeleteLabel,
-        },
-      }
-
-      if (hasChildren) {
-        item.expandable = true
-        item.expanded = isExpanded(`nav:label:${node.fullId}`)
-        // Chevron toggles expand/collapse independently of navigation
-        item.onToggle = () => toggleExpanded(`nav:label:${node.fullId}`)
-        item.items = buildLabelSidebarItems(node.children)
-      }
-
-      return item
-    })
-  }, [sessionFilter, labelCounts, activeWorkspace?.id, handleLabelClick, isExpanded, toggleExpanded, openConfigureLabels, handleAddLabel, handleDeleteLabel, t])
+  }, [navState, t, sessionFilter, labelConfigs, viewConfigs, sessionStatuses])
 
   // Extend context value with shell-local data and callbacks.
   const appShellContextValue = React.useMemo<AppShellContextType>(() => ({
@@ -2134,7 +1752,7 @@ function AppShellContent({
     onSessionLabelsChange: handleSessionLabelsChange,
     enabledModes,
     chatStarters,
-    sessionStatuses: effectiveSessionStatuses,
+    sessionStatuses,
     onSessionSourcesChange: handleSessionSourcesChange,
     onJumpToTaskSessions: handleJumpToTaskSessions,
     isCompactMode: isAutoCompact,
@@ -2153,7 +1771,7 @@ function AppShellContent({
     automationTestResults,
     getAutomationHistory,
     onReplayAutomation: handleReplayAutomation,
-  }), [contextValue, openSessionTool, openSessionBrowser, browserAvailable, handleDeleteSession, sources, skills, plugins, handleSessionActivePluginChange, activeSessionWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, enabledModes, effectiveSessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation, chatStarters, sourcesReady, automationsReady, openAddProject])
+  }), [contextValue, openSessionTool, openSessionBrowser, browserAvailable, handleDeleteSession, sources, skills, plugins, handleSessionActivePluginChange, activeSessionWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, enabledModes, sessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation, chatStarters, sourcesReady, automationsReady, openAddProject])
 
   return (
     <AppShellProvider value={appShellContextValue}>
@@ -2208,7 +1826,7 @@ function AppShellContent({
                 "h-full font-sans relative sidebar-navigation",
                 hasThemedNavigatorSurface && "bg-navigator",
               )}
-              data-collapsed={!isSidebarExpanded || undefined}
+              data-collapsed="true"
               data-focus-zone="sidebar"
               tabIndex={sidebarFocused ? 0 : -1}
             >
@@ -2240,281 +1858,23 @@ function AppShellContent({
                         </ContextMenu>
                       </div>
                     </TooltipTrigger>
-                    <TooltipContent side="right">{newChatHotkey}</TooltipContent>
+                    <TooltipContent side="right">{t("session.newSession")} {newChatHotkey}</TooltipContent>
                   </Tooltip>
                 </div>
-                {/* Primary Nav: All Sessions (▸ Statuses, Flagged, Archived), Labels | Sources, Skills */}
-                {/* pb-4 provides clearance so the last item scrolls above the mask-fade-bottom gradient */}
                 <div className="sidebar-scroll flex-1 overflow-y-auto min-h-0 mask-fade-bottom pb-4">
-                <LeftSidebar
-                  isCollapsed={!isSidebarExpanded}
-                  getItemProps={getSidebarItemProps}
-                  focusedItemId={focusedSidebarItemId}
-                  links={[
-                    // --- Sessions Section ---
-                    // All Sessions: expandable with status children (sortable) + Flagged & Archived as trailing items
-                    {
-                      id: "nav:allSessions",
-                      title: t("sidebar.allSessions"),
-                      label: String(workspaceSessionMetas.length),
-                      icon: Inbox,
-                      variant: sessionFilter?.kind === 'allSessions' ? "default" : "ghost",
-                      onClick: handleAllSessionsClick,
-                      expandable: true,
-                      expanded: isExpanded('nav:allSessions'),
-                      onToggle: () => toggleExpanded('nav:allSessions'),
-                      contextMenu: {
-                        type: 'allSessions',
-                        onConfigureStatuses: openConfigureStatuses,
-                        onMarkAllRead: async () => {
-                          if (!activeWorkspaceId) return
-                          try {
-                            const result = await window.electronAPI.markAllSessionsRead(activeWorkspaceId)
-                            if (result?.failedIds.length) toast.error(t('toast.failedToUpdateReadStatus'))
-                          } catch {
-                            toast.error(t('toast.failedToUpdateReadStatus'))
-                          }
-                        },
-                      },
-                      // Enable flat DnD reorder for status items
-                      sortable: { onReorder: handleStatusReorder },
-                      items: [
-                        // Status items (sortable via SortableStatusList)
-                        ...effectiveSessionStatuses.map(state => ({
-                          id: `nav:state:${state.id}`,
-                          title: state.label,
-                          label: String(sessionStatusCounts[state.id] || 0),
-                          icon: state.icon,
-                          iconColor: state.resolvedColor,
-                          iconColorable: state.iconColorable,
-                          variant: (sessionFilter?.kind === 'state' && sessionFilter.stateId === state.id ? "default" : "ghost") as "default" | "ghost",
-                          onClick: () => handleSessionStatusClick(state.id),
-                          contextMenu: {
-                            type: 'status' as const,
-                            statusId: state.id,
-                            onConfigureStatuses: openConfigureStatuses,
-                          },
-                        })),
-                        // Separator: SortableStatusList splits here — items after become non-sortable trailingItems
-                        { id: 'separator:states-flagged', type: 'separator' as const },
-                        // Flagged (trailing, non-sortable)
-                        {
-                          id: "nav:flagged",
-                          title: t("sidebar.flagged"),
-                          label: String(flaggedCount),
-                          icon: Flag,
-                          variant: (sessionFilter?.kind === 'flagged' ? "default" : "ghost") as "default" | "ghost",
-                          onClick: handleFlaggedClick,
-                        },
-                        // Archived (trailing, non-sortable)
-                        {
-                          id: "nav:archived",
-                          title: t("sidebar.archived"),
-                          label: archivedCount > 0 ? String(archivedCount) : undefined,
-                          icon: Archive,
-                          variant: (sessionFilter?.kind === 'archived' ? "default" : "ghost") as "default" | "ghost",
-                          onClick: handleArchivedClick,
-                        },
-                      ],
-                    },
-                    // Labels: navigable header (shows all labeled sessions) + hierarchical tree (drag-and-drop reorder + re-parent)
-                    {
-                      id: "nav:labels",
-                      title: t("sidebar.labels"),
-                      icon: Tag,
-                      // Only highlighted when "Labels" itself is selected (not sub-labels)
-                      variant: (sessionFilter?.kind === 'label' && sessionFilter.labelId === '__all__') ? "default" as const : "ghost" as const,
-                      // Clicking navigates to "all labeled sessions" view
-                      onClick: () => handleLabelClick('__all__'),
-                      expandable: true,
-                      expanded: isExpanded('nav:labels'),
-                      onToggle: () => toggleExpanded('nav:labels'),
-                      contextMenu: {
-                        type: 'labels' as const,
-                        onConfigureLabels: openConfigureLabels,
-                        onAddLabel: handleAddLabel,
-                      },
-                      items: buildLabelSidebarItems(labelTree),
-                    },
-                    // --- Separator ---
-                    { id: "separator:chats-sources", type: "separator" },
-                    // --- Sources & Skills Section ---
-                    {
-                      id: "nav:sources",
-                      title: t("sidebar.sources"),
-                      label: String(sources.length),
-                      icon: Database,
-                      variant: (isSourcesNavigation(navState) && !sourceFilter) ? "default" : "ghost",
-                      onClick: handleSourcesClick,
-                      dataTutorial: "sources-nav",
-                      expandable: true,
-                      expanded: isExpanded('nav:sources'),
-                      onToggle: () => toggleExpanded('nav:sources'),
-                      contextMenu: {
-                        type: 'sources',
-                        onAddSource: () => openAddSource(),
-                      },
-                      items: [
-                        {
-                          id: "nav:sources:api",
-                          title: t("sidebar.apis"),
-                          label: String(sourceTypeCounts.api),
-                          icon: Globe,
-                          variant: (sourceFilter?.kind === 'type' && sourceFilter.sourceType === 'api') ? "default" : "ghost",
-                          onClick: handleSourcesApiClick,
-                          contextMenu: {
-                            type: 'sources' as const,
-                            onAddSource: () => openAddSource('api'),
-                            sourceType: 'api',
-                          },
-                        },
-                        {
-                          id: "nav:sources:mcp",
-                          title: t("sidebar.mcps"),
-                          label: String(sourceTypeCounts.mcp),
-                          icon: McpIcon,
-                          variant: (sourceFilter?.kind === 'type' && sourceFilter.sourceType === 'mcp') ? "default" : "ghost",
-                          onClick: handleSourcesMcpClick,
-                          contextMenu: {
-                            type: 'sources' as const,
-                            onAddSource: () => openAddSource('mcp'),
-                            sourceType: 'mcp',
-                          },
-                        },
-                        {
-                          id: "nav:sources:local",
-                          title: t("sidebar.localFolders"),
-                          label: String(sourceTypeCounts.local),
-                          icon: FolderOpen,
-                          variant: (sourceFilter?.kind === 'type' && sourceFilter.sourceType === 'local') ? "default" : "ghost",
-                          onClick: handleSourcesLocalClick,
-                          contextMenu: {
-                            type: 'sources' as const,
-                            onAddSource: () => openAddSource('local'),
-                            sourceType: 'local',
-                          },
-                        },
-                      ],
-                    },
-                    {
-                      id: "nav:skills",
-                      title: t("sidebar.skills"),
-                      label: String(skills.length),
-                      icon: Zap,
-                      variant: isSkillsNavigation(navState) ? "default" : "ghost",
-                      onClick: handleSkillsClick,
-                      contextMenu: {
-                        type: 'skills',
-                        onAddSkill: openAddSkill,
-                      },
-                    },
-                    {
-                      id: "nav:plugins",
-                      title: t("sidebar.plugins"),
-                      label: String(plugins.length + pluginLoadErrors.length),
-                      icon: Blocks,
-                      variant: isPluginsNavigation(navState) ? "default" : "ghost",
-                      onClick: handlePluginsClick,
-                      // No context menu: installing a bundle is docs-driven, and the
-                      // section has no "add"/"configure" surface of its own.
-                    },
-                    {
-                      id: "nav:projects",
-                      title: t("sidebar.projects"),
-                      label: String(projects.length),
-                      icon: Folder,
-                      // Highlight only when on Projects view itself, not when a child is "active" (jumped-to filter)
-                      variant: isProjectsNavigation(navState) ? "default" : "ghost",
-                      onClick: handleProjectsClick,
-                      expandable: projects.length > 0,
-                      expanded: isExpanded('nav:projects'),
-                      onToggle: () => toggleExpanded('nav:projects'),
-                      contextMenu: {
-                        type: 'projects' as const,
-                        onAddProject: openAddProject,
-                      },
-                      items: projects.map(p => ({
-                        id: `nav:projects:${p.config.id}`,
-                        title: p.config.name,
-                        icon: FolderKanban,
-                        variant: (isProjectsNavigation(navState) && navState.details?.type === 'project' && navState.details.projectSlug === p.config.slug) ? 'default' as const : 'ghost' as const,
-                        onClick: () => navigate(routes.view.projects(p.config.slug)),
-                      })),
-                    },
-                    {
-                      id: "nav:pages",
-                      title: t("sidebar.pages"),
-                      label: String(pages.length),
-                      icon: PanelsTopLeft,
-                      // Highlight on the library grid only, not when a page is open (mirrors Projects)
-                      variant: (isPagesNavigation(navState) && !navState.details) ? "default" : "ghost",
-                      onClick: handlePagesClick,
-                      expandable: pages.length > 0,
-                      expanded: isExpanded('nav:pages'),
-                      onToggle: () => toggleExpanded('nav:pages'),
-                      items: pages.map(p => ({
-                        id: `nav:pages:${p.config.id}`,
-                        title: p.config.name,
-                        icon: PanelsTopLeft,
-                        variant: (isPagesNavigation(navState) && navState.details?.pageSlug === p.config.slug) ? "default" as const : "ghost" as const,
-                        onClick: () => navigate(routes.view.pages(p.config.slug)),
-                      })),
-                    },
-                    {
-                      id: "nav:automations",
-                      title: t("sidebar.automations"),
-                      label: String(automations.length),
-                      icon: ListTodo,
-                      variant: (isAutomationsNavigation(navState) && !automationFilter) ? "default" : "ghost",
-                      onClick: handleAutomationsClick,
-                      expandable: true,
-                      expanded: isExpanded('nav:automations'),
-                      onToggle: () => toggleExpanded('nav:automations'),
-                      contextMenu: {
-                        type: 'automations' as const,
-                        onAddAutomation: openAddAutomation,
-                      },
-                      items: [
-                        {
-                          id: "nav:automations:scheduled",
-                          title: t("sidebar.scheduled"),
-                          label: String(automationTypeCounts.scheduled),
-                          icon: Clock,
-                          variant: (automationFilter?.kind === 'type' && automationFilter.automationType === 'scheduled') ? "default" : "ghost",
-                          onClick: handleAutomationsScheduledClick,
-                          contextMenu: { type: 'automations' as const, onAddAutomation: openAddAutomation },
-                        },
-                        {
-                          id: "nav:automations:event",
-                          title: t("sidebar.eventBased"),
-                          label: String(automationTypeCounts.event),
-                          icon: Radio,
-                          variant: (automationFilter?.kind === 'type' && automationFilter.automationType === 'event') ? "default" : "ghost",
-                          onClick: handleAutomationsEventClick,
-                          contextMenu: { type: 'automations' as const, onAddAutomation: openAddAutomation },
-                        },
-                        {
-                          id: "nav:automations:agentic",
-                          title: t("sidebar.agentic"),
-                          label: String(automationTypeCounts.agentic),
-                          icon: Bot,
-                          variant: (automationFilter?.kind === 'type' && automationFilter.automationType === 'agentic') ? "default" : "ghost",
-                          onClick: handleAutomationsAgenticClick,
-                          contextMenu: { type: 'automations' as const, onAddAutomation: openAddAutomation },
-                        },
-                      ],
-                    },
-                  ]}
-                />
-                {/* Agent Tree: Hierarchical list of agents */}
-                {/* Agents section removed */}
+                  <LeftSidebar
+                    isCollapsed
+                    getItemProps={getSidebarItemProps}
+                    focusedItemId={focusedSidebarItemId}
+                    links={sidebarLinks}
+                  />
                 </div>
               </div>
 
               {/* Personal identity and settings, pinned to the sidebar footer. */}
               <div className="sidebar-footer shrink-0 pt-2">
                 <SidebarProfile
-                  isCollapsed={!isSidebarExpanded}
+                  isCollapsed
                   open={profileCardOpen}
                   onOpenChange={setProfileCardOpen}
                   onOpenProfile={() => handleSettingsClick('preferences')}
@@ -2532,9 +1892,10 @@ function AppShellContent({
             <div className="h-full w-full flex flex-col min-w-0 relative z-panel">
             <PanelHeader
               title={listTitle}
+              centerTitleInPanel={!!resourceTab}
               headingLevel={navigatorOwnsH1(navState, { isSessionsListVisible, isWorkbenchFullWidth }) ? 1 : 2}
               compensateForStoplight={effectiveSidebarWidth === 0}
-              badge={automationFilter?.automationType === 'scheduled' ? (
+              badge={automationType === 'scheduled' ? (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <span className="text-text-secondary cursor-default flex items-center titlebar-no-drag">
@@ -2560,7 +1921,7 @@ function AppShellContent({
                         labelFilter={labelFilter}
                         setLabelFilter={setLabelFilter}
                         pinnedFilters={pinnedFilters}
-                        effectiveSessionStatuses={effectiveSessionStatuses}
+                        effectiveSessionStatuses={filterStatuses}
                         displayLabelConfigs={displayLabelConfigs}
                         labelConfigs={labelConfigs}
                         chatGroupingMode={chatGroupingMode}
@@ -2694,22 +2055,12 @@ function AppShellContent({
                             {/* === HIERARCHICAL MODE (default) === */}
 
                             {/* Active filter chips: pinned (non-removable) + user-added (removable) */}
-                            {(pinnedFilters.pinnedFlagged || pinnedFilters.pinnedStatusId || pinnedFilters.pinnedLabelId || listFilter.size > 0 || labelFilter.size > 0 || projectFilter.size > 0) && (
+                            {(pinnedFilters.pinnedStatusId || pinnedFilters.pinnedLabelId || listFilter.size > 0 || labelFilter.size > 0 || projectFilter.size > 0) && (
                               <>
-                                {/* Pinned: flagged */}
-                                {pinnedFilters.pinnedFlagged && (
-                                  <StyledDropdownMenuItem disabled>
-                                    <FilterMenuRow
-                                      icon={<Flag className="h-3.5 w-3.5" />}
-                                      label={t("sidebar.flagged")}
-                                      accessory={<Check className="h-3 w-3 text-muted-foreground" />}
-                                    />
-                                  </StyledDropdownMenuItem>
-                                )}
                                 {/* Pinned: status from state view */}
                                 {(() => {
                                   if (!pinnedFilters.pinnedStatusId) return null
-                                  const state = effectiveSessionStatuses.find(s => s.id === pinnedFilters.pinnedStatusId)
+                                  const state = filterStatuses.find(s => s.id === pinnedFilters.pinnedStatusId)
                                   if (!state) return null
                                   return (
                                     <StyledDropdownMenuItem disabled key={`pinned-status-${state.id}`}>
@@ -2739,7 +2090,7 @@ function AppShellContent({
                                   )
                                 })()}
                                 {/* User-added: selected statuses with mode pill (include/exclude) */}
-                                {effectiveSessionStatuses.filter(s => listFilter.has(s.id)).map(state => {
+                                {filterStatuses.filter(s => listFilter.has(s.id)).map(state => {
                                   const applyColor = state.iconColorable
                                   const mode = listFilter.get(state.id)!
                                   return (
@@ -2844,7 +2195,8 @@ function AppShellContent({
                                 <span className="flex-1">{t("sidebar.statuses")}</span>
                               </StyledDropdownMenuSubTrigger>
                               <StyledDropdownMenuSubContent minWidth="min-w-[180px]">
-                                {effectiveSessionStatuses.map(state => {
+                                {[...sessionStatuses, null, ...attributeFilters].map(state => {
+                                  if (!state) return <StyledDropdownMenuSeparator key="attributes" />
                                   const applyColor = state.iconColorable
                                   const isPinned = state.id === pinnedFilters.pinnedStatusId
                                   const currentMode = listFilter.get(state.id)
@@ -3294,9 +2646,18 @@ function AppShellContent({
                 </>
               }
             />
-            {/* Content: SessionList, SourcesListPanel, or SettingsNavigator based on navigation state */}
+            {resourceTab && <ResourceTabs ariaLabel={listTitle} value={resourceTab} onChange={selectResourceTab} />}
+            {isSessionsListVisible && (listFilter.size > 0 || labelFilter.size > 0 || projectFilter.size > 0) && (
+              <SessionFilterChips
+                statuses={filterStatuses}
+                labels={labelConfigs}
+                projects={projectMenuOptions}
+                statusGroup={{ filters: listFilter, update: setListFilter }}
+                labelGroup={{ filters: labelFilter, update: setLabelFilter }}
+                projectGroup={{ filters: projectFilter, update: setProjectFilter }}
+              />
+            )}
             {isSourcesNavigation(navState) && (
-              /* Sources List - filtered by type if sourceFilter is active */
               <SourcesListPanel
                 sources={sources}
                 loading={!resources.sources.loaded}
@@ -3349,7 +2710,6 @@ function AppShellContent({
               />
             )}
             {isAutomationsNavigation(navState) && (
-              /* Automations List - filtered by type if automationFilter is active */
               <AutomationsListPanel
                 automations={automations}
                 diagnostics={automationDiagnostics}
@@ -3357,7 +2717,7 @@ function AppShellContent({
                 loading={!automationsReady && !automationsFailed}
                 loadFailed={automationsFailed}
                 onRetry={reloadAutomations}
-                automationFilter={automationFilter ? { kind: AUTOMATION_TYPE_TO_FILTER_KIND[automationFilter.automationType] ?? 'all' } : undefined}
+                automationType={automationType}
                 onAutomationClick={handleAutomationSelect}
                 onTestAutomation={handleTestAutomation}
                 onToggleAutomation={handleToggleAutomation}
@@ -3382,7 +2742,9 @@ function AppShellContent({
                 {/* Key on sidebarMode forces full remount when switching views, skipping animations */}
                 <SessionList
                   key={sessionFilter?.kind}
-                  items={searchActive ? workspaceSessionMetas : filteredSessionMetas}
+                  items={filteredSessionMetas}
+                  searchItems={workspaceSessionMetas}
+                  viewFilters={sessionFilterKey ? viewFiltersMap[sessionFilterKey] : undefined}
                   onDelete={handleDeleteSession}
                   onFlag={onFlagSession}
                   onUnflag={onUnflagSession}
@@ -3419,15 +2781,12 @@ function AppShellContent({
                     setSearchActive(false)
                     setSearchQuery('')
                   }}
-                  sessionStatuses={effectiveSessionStatuses}
-                  evaluateViews={evaluateViews}
+                  sessionStatuses={sessionStatuses}
                   labels={displayLabelConfigs}
                   onLabelsChange={handleSessionLabelsChange}
                   projects={projectMenuOptions}
                   groupingMode={chatGroupingMode}
                   workspaceId={activeWorkspaceId ?? undefined}
-                  statusFilter={listFilter}
-                  labelFilterMap={labelFilter}
                   focusedSessionId={primarySessionId ?? undefined}
                   hasPendingPrompt={hasPendingPrompt}
                   activeChatMatchInfo={chatMatchInfo}
@@ -3453,15 +2812,15 @@ function AppShellContent({
               aria-valuemax={maxNavigatorWidth}
               aria-valuenow={navigatorWidth}
               tabIndex={0}
-              onKeyDown={(event) => resizeWithKeyboard(event, 'session-list')}
-              onMouseDown={(event) => beginResize(event, 'session-list')}
+              onKeyDown={resizeWithKeyboard}
+              onMouseDown={beginResize}
               onMouseMove={(e) => {
                 if (sessionListHandleRef.current) {
                   const rect = sessionListHandleRef.current.getBoundingClientRect()
                   setSessionListHandleY(e.clientY - rect.top)
                 }
               }}
-              onMouseLeave={() => { if (isResizing !== 'session-list') setSessionListHandleY(null) }}
+              onMouseLeave={() => { if (!isResizing) setSessionListHandleY(null) }}
               className="craft-row-focus absolute inset-y-0 cursor-col-resize z-panel flex justify-center"
               style={{
                 width: PANEL_SASH_HIT_WIDTH,
@@ -3479,61 +2838,9 @@ function AppShellContent({
           )}
           isSidebarAndNavigatorHidden={effectiveSidebarAndNavigatorHidden}
           isCompact={isAutoCompact}
-          isResizing={!!isResizing}
+          isResizing={isResizing}
         />
 
-        {/* Panel resize handles, wrapped in one named region.
-            They are `role="slider"` controls positioned against the shell, so they
-            had no landmark ancestor and axe reported every one of them as "content
-            not contained by landmarks" — 42 of the remaining 49 `region` findings.
-            The wrapper is `inset-0` with `pointer-events: none`: it covers exactly
-            the shell's padding box, which is the box the handles were already
-            positioned against, so their coordinates are unchanged, and it lets
-            clicks through to everything except the handles themselves. */}
-        <div
-          role="region"
-          aria-label={t('sidebar.panelLayout')}
-          className="pointer-events-none absolute inset-0"
-        >
-        {!effectiveSidebarAndNavigatorHidden && isSidebarExpanded && (
-        <div
-          ref={resizeHandleRef}
-          role="slider"
-          aria-orientation="horizontal"
-          aria-label={t('sidebar.resize')}
-          aria-valuemin={180}
-          aria-valuemax={320}
-          aria-valuenow={sidebarWidth}
-          tabIndex={0}
-          onKeyDown={(event) => resizeWithKeyboard(event, 'sidebar')}
-          onMouseDown={(event) => beginResize(event, 'sidebar')}
-          onMouseMove={(e) => {
-            if (resizeHandleRef.current) {
-              const rect = resizeHandleRef.current.getBoundingClientRect()
-              setSidebarHandleY(e.clientY - rect.top)
-            }
-          }}
-          onMouseLeave={() => { if (!isResizing) setSidebarHandleY(null) }}
-          className="craft-row-focus pointer-events-auto absolute cursor-col-resize z-panel flex justify-center"
-          style={{
-            width: PANEL_SASH_HIT_WIDTH,
-            top: PANEL_STACK_VERTICAL_OVERFLOW,
-            bottom: PANEL_STACK_VERTICAL_OVERFLOW,
-            left: sidebarWidth + (SIDEBAR_GAP / 2) - PANEL_SASH_HALF_HIT_WIDTH,
-            transition: isResizing ? undefined : sidebarSashTransition,
-          }}
-        >
-          <div
-            className="h-full"
-            style={{
-              ...getResizeGradientStyle(sidebarHandleY, resizeHandleRef.current?.clientHeight ?? null),
-              width: PANEL_SASH_LINE_WIDTH,
-            }}
-          />
-        </div>
-        )}
-
-        </div>
       </div>
 
       {/* ============================================================================
@@ -3555,7 +2862,7 @@ function AppShellContent({
             trigger={
               <div
                 className="fixed w-0 h-0 pointer-events-none"
-                style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                style={{ left: effectiveSidebarWidth + 20, top: editPopoverAnchorY.current }}
                 aria-hidden="true"
               />
             }
@@ -3575,7 +2882,7 @@ function AppShellContent({
             trigger={
               <div
                 className="fixed w-0 h-0 pointer-events-none"
-                style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                style={{ left: effectiveSidebarWidth + 20, top: editPopoverAnchorY.current }}
                 aria-hidden="true"
               />
             }
@@ -3611,7 +2918,7 @@ function AppShellContent({
             trigger={
               <div
                 className="fixed w-0 h-0 pointer-events-none"
-                style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                style={{ left: effectiveSidebarWidth + 20, top: editPopoverAnchorY.current }}
                 aria-hidden="true"
               />
             }
@@ -3635,7 +2942,7 @@ function AppShellContent({
               trigger={
                 <div
                   className="fixed w-0 h-0 pointer-events-none"
-                  style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                  style={{ left: effectiveSidebarWidth + 20, top: editPopoverAnchorY.current }}
                   aria-hidden="true"
                 />
               }
@@ -3652,7 +2959,7 @@ function AppShellContent({
             trigger={
               <div
                 className="fixed w-0 h-0 pointer-events-none"
-                style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                style={{ left: effectiveSidebarWidth + 20, top: editPopoverAnchorY.current }}
                 aria-hidden="true"
               />
             }
@@ -3668,7 +2975,7 @@ function AppShellContent({
             trigger={
               <div
                 className="fixed w-0 h-0 pointer-events-none"
-                style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                style={{ left: effectiveSidebarWidth + 20, top: editPopoverAnchorY.current }}
                 aria-hidden="true"
               />
             }
@@ -3684,7 +2991,7 @@ function AppShellContent({
             trigger={
               <div
                 className="fixed w-0 h-0 pointer-events-none"
-                style={{ left: sidebarWidth + 20, top: editPopoverAnchorY.current }}
+                style={{ left: effectiveSidebarWidth + 20, top: editPopoverAnchorY.current }}
                 aria-hidden="true"
               />
             }
