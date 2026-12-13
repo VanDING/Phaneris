@@ -77,7 +77,9 @@
 !define PRODUCT_FILENAME "Phaneris"
 !define APP_FILENAME "Phaneris"
 !define SHORTCUT_NAME "Phaneris"
-!define VERSION "0.0.0"
+!ifndef VERSION
+  !define VERSION "0.0.0"
+!endif
 !define INSTALL_REGISTRY_KEY "Software\phaneris"
 !define UNINSTALL_REGISTRY_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\phaneris"
 !define INSTALL_SECTION_ID "install"

@@ -41,12 +41,9 @@
 //      "msctls_progress32" -- and feeds the number to ProgressModel. Nothing
 //      about the install engine changes and the bar still tells the truth.
 //
-//   3. PAINTING ONLY WHEN THE NUMBER MOVES. The overlay is a 520x480 GDI+
-//      surface repainted from a timer, and the first version of this file
-//      invalidated it on every tick: 0.47 of a core, measured, for a frame that
-//      was byte-identical to the last one. The tick therefore formats the
-//      caption, compares it with what is on screen, and invalidates only when
-//      the rendered percent or the caption stage actually differs.
+//   3. The logo and text are native statics, like the nsDialogs pages. Only
+//      the progress track needs GDI+. A tick updates the labels that changed
+//      and invalidates the track without repainting the whole page.
 //
 // WHY THE MODULE IS PINNED
 //
@@ -59,6 +56,7 @@
 //
 //   HRESULT InstallerApplyFrame(HWND window);
 //   HFONT   InstallerCreateFont(UINT dpi, int pixels, int weight, BOOL cjk);
+//   HBITMAP InstallerLoadBrand(UINT dpi, LPCWSTR path);
 //   HWND    InstallerShowProgress(HWND parent, HWND source, BOOL dark, UINT dpi, LPCWSTR brand,
 //                                 LPCWSTR preparing, LPCWSTR extracting, LPCWSTR copying,
 //                                 LPCWSTR registering, LPCWSTR cleaning);
@@ -138,12 +136,6 @@ constexpr wchar_t kPropPageHidden[] = L"Phaneris.Internal.PageHidden";
 // could not be pinned, 3 = SetWindowSubclass was refused, 4 = DWM frame extension.
 constexpr wchar_t kPropFrameError[] = L"Phaneris.Internal.FrameError";
 
-// The product's UI faces. Segoe UI for Latin copy; Microsoft YaHei UI as soon as
-// a string contains CJK characters, because the installer ships English
-// and Simplified Chinese and a CJK caption must not depend on GDI+ font linking
-// to render at all. The chosen family is verified before use, with the other as
-// the fallback.
-
 // Stock chrome hidden by InstallerApplyFrame: 1/2/3 are the outer dialog's
 // Next/Cancel/Back buttons, 1256 is its branding text, and the rest are MUI's
 // page furniture (header text and bitmap, divider, details button, and the
@@ -213,7 +205,7 @@ int DesignPixels(int design, UINT dpi) {
     return MulDiv(design, static_cast<int>(dpi), 96);
 }
 
-// Native controls and the progress wordmark share the same GDI font factory.
+// All three pages share the same GDI font factory.
 // Face names and sizes come from the generated layout; the caller owns HFONT.
 HFONT CreateUiFont(UINT dpi, int pixels, int weight, bool cjk) {
     if (pixels <= 0 || weight < 0 || weight > 1000) return nullptr;
@@ -227,8 +219,17 @@ HFONT CreateUiFont(UINT dpi, int pixels, int weight, bool cjk) {
 // Drawing primitives
 // ---------------------------------------------------------------------------
 
-RectF BoxRect(const Box& box) {
-    return RectF(box.left, box.top, box.width, box.height);
+// Match InstallerPlace: round the origin and extent independently.
+RECT DeviceRect(const Box& box, UINT dpi) {
+    const int x = DesignPixels(static_cast<int>(box.left), dpi);
+    const int y = DesignPixels(static_cast<int>(box.top), dpi);
+    return {x, y, x + DesignPixels(static_cast<int>(box.width), dpi),
+                  y + DesignPixels(static_cast<int>(box.height), dpi)};
+}
+
+COLORREF TextColor(unsigned argb) {
+    const Color color(argb);
+    return RGB(color.GetR(), color.GetG(), color.GetB());
 }
 
 // Punctuation such as an ellipsis must not switch English captions to CJK.
@@ -242,53 +243,7 @@ bool NeedsCjkFace(const wchar_t* text) {
     return false;
 }
 
-const wchar_t* FaceFor(const wchar_t* text) {
-    return NeedsCjkFace(text) ? kCaptionFace : kUiFace;
-}
-
-// The two candidate faces for one text run. Both are constructed because
-// FontFamily cannot be copied safely; the one GDI+ could not create holds no
-// resource at all, so letting both destructors run is harmless.
-struct Face {
-    FontFamily ui;
-    FontFamily cjk;
-    const wchar_t* wanted;
-
-    explicit Face(const wchar_t* text) : ui(kUiFace), cjk(kCaptionFace), wanted(FaceFor(text)) {}
-
-    FontFamily* Usable() {
-        FontFamily* first = (wanted == kUiFace) ? &ui : &cjk;
-        if (first->GetLastStatus() == Ok) return first;
-        FontFamily* second = (first == &ui) ? &cjk : &ui;
-        return second->GetLastStatus() == Ok ? second : nullptr;
-    }
-};
-
-void DrawRun(Graphics& graphics, const wchar_t* text, REAL pixels, INT style, const RectF& rect,
-             const StringFormat& format, const Brush& brush) {
-    if (!text || !*text) return;
-    Face face(text);
-    FontFamily* family = face.Usable();
-    if (!family) return;
-    Font font(family, pixels, style, UnitPixel);
-    if (font.GetLastStatus() != Ok) return;
-    graphics.DrawString(text, -1, &font, rect, &format, &brush);
-}
-
-// The default constructor is public; every flag that matters is set explicitly
-// here, including the no-wrap these single-line runs need.
-void MakeCentered(StringFormat& format) {
-    format.SetAlignment(StringAlignmentCenter);
-    format.SetLineAlignment(StringAlignmentCenter);
-    format.SetFormatFlags(StringFormatFlagsNoWrap);
-    format.SetTrimming(StringTrimmingEllipsisCharacter);
-}
-
-// The progress bar, built from four arcs
-// (4x4 arc boxes around a 4-unit-tall bar) rather than through a generic rounded
-// rectangle, because this geometry is part of the design and not a corner
-// radius. The numbers come from kTrackBox/kTrackCorner, so they live in exactly
-// one place.
+// The progress bar is the only vector drawing on the overlay.
 void FillProgress(Graphics& graphics, Brush& brush, REAL width) {
     if (width <= 0) return;
     const REAL left = kTrackBox.left;
@@ -406,40 +361,75 @@ LRESULT CALLBACK FrameProc(HWND window, UINT message, WPARAM wparam, LPARAM lpar
 // ---------------------------------------------------------------------------
 
 struct ProgressPage {
-    ProgressPage(HWND owner, HWND bar)
-        : progress(GetTickCount64()), parent(owner), source(bar), dark(false), dpi(96),
-          gdiplus(0), brand(nullptr), paintedPercent(-1), paintedCaption(-1) {
-        caption[0] = L'\0';
+    ProgressPage(HWND owner, HWND bar, bool dark, UINT resolution)
+        : progress(GetTickCount64()), parent(owner), source(bar), palette(PaletteFor(dark)),
+          dpi(ResolveDpi(resolution)), track(DeviceRect(kTrackBox, dpi)) {}
+
+    ~ProgressPage() {
+        if (brand) DeleteObject(brand);
+        if (background) DeleteObject(background);
+        if (wordmarkFont) DeleteObject(wordmarkFont);
+        if (captionFont) DeleteObject(captionFont);
+        if (statusFont) DeleteObject(statusFont);
+        if (percentFont) DeleteObject(percentFont);
+        if (gdiplus) GdiplusShutdown(gdiplus);
     }
 
     ProgressModel progress;
-    HWND parent;    // the NSIS dialog: the only top-level window in this installer
-    HWND source;    // the stock progress bar the script handed over, possibly unusable
-    bool dark;
-    UINT dpi;
-    ULONG_PTR gdiplus;
-    Image* brand;
-    int paintedPercent;   // what the last painted frame says; -1 until the first tick
-    int paintedCaption;
-    WCHAR caption[192];   // formatted once per change, drawn and published from here
-    WCHAR captions[kStageCount][128];
+    HWND parent;
+    HWND source;
+    const Palette palette;
+    const UINT dpi;
+    const RECT track;
+    ULONG_PTR gdiplus = 0;
+    HBITMAP brand = nullptr;
+    HBRUSH background = nullptr;
+    HFONT wordmarkFont = nullptr;
+    HFONT captionFont = nullptr;
+    HFONT statusFont = nullptr;
+    HFONT percentFont = nullptr;
+    HWND statusLabel = nullptr;
+    HWND percentLabel = nullptr;
+    int paintedPercent = -1;
+    int paintedCaption = -1;
+    WCHAR captions[kStageCount][128] = {};
 };
 
-// The captions arrive as printf formats and go through wsprintfW with the
-// percentage. A caption carrying any other conversion (a translator's typo, a
-// stray %s) would read a garbage argument off the stack, so everything that is
-// not %d or %% is escaped to a literal before the format is stored.
-void CopyCaption(WCHAR (&target)[128], LPCWSTR source) {
-    int out = 0;
-    for (int index = 0; source && source[index] && out < 126; ++index) {
-        if (source[index] == L'%' && source[index + 1] != L'd' && source[index + 1] != L'%') {
-            target[out++] = L'%';
-            if (out < 126) target[out++] = L'%';
-            continue;
-        }
-        target[out++] = source[index];
+// A bitmap-backed GDI+ Graphics::GetHDC does not give ClearType the real
+// background under the glyphs. Let Windows draw the same STATIC controls as
+// on the welcome and finish pages, directly at the target DPI.
+bool CreateProgressControls(HWND window, ProgressPage* page) {
+    const UINT dpi = page->dpi;
+    const bool cjk = NeedsCjkFace(page->captions[kStagePreparing]);
+    page->background = CreateSolidBrush(TextColor(page->palette.background));
+    page->wordmarkFont = CreateUiFont(dpi, kBrandTitlePixels, kBrandTitleWeight, false);
+    page->captionFont = CreateUiFont(dpi, kGlyphPixels, kGlyphWeight, cjk);
+    page->statusFont = CreateUiFont(dpi, kStatusPixels, kStatusWeight, cjk);
+    page->percentFont = CreateUiFont(dpi, kStatusPixels, kStatusWeight, false);
+    if (!page->background || !page->wordmarkFont || !page->captionFont ||
+        !page->statusFont || !page->percentFont) return false;
+
+    const auto makeStatic = [window, dpi](const Box& box, DWORD style, LPCWSTR text, HFONT font) {
+        const RECT rect = DeviceRect(box, dpi);
+        HWND control = CreateWindowExW(0, L"STATIC", text, WS_CHILD | WS_VISIBLE | style,
+                                       rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
+                                       window, nullptr, GetModuleHandleW(nullptr), nullptr);
+        if (control && font) SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(font), FALSE);
+        return control;
+    };
+    if (page->brand) {
+        HWND logo = makeStatic(kBrandBox, SS_BITMAP, L"", nullptr);
+        if (!logo) return false;
+        SendMessageW(logo, STM_SETIMAGE, IMAGE_BITMAP, reinterpret_cast<LPARAM>(page->brand));
     }
-    target[out] = L'\0';
+    constexpr DWORD centered = SS_CENTER | SS_CENTERIMAGE | SS_NOPREFIX;
+    constexpr DWORD line = SS_CENTERIMAGE | SS_NOPREFIX | SS_ENDELLIPSIS;
+    page->statusLabel = makeStatic(kStatusBox, SS_LEFT | line, L"", page->statusFont);
+    page->percentLabel = makeStatic(kPercentBox, SS_RIGHT | line, L"", page->percentFont);
+    return page->statusLabel && page->percentLabel &&
+           makeStatic(kBrandTitleBox, SS_CENTER, L"Phaneris", page->wordmarkFont) &&
+           makeStatic(kMinimizeBox, centered, L"\x2212", page->captionFont) &&
+           makeStatic(kCloseBox, centered, L"\x00D7", page->captionFont);
 }
 
 // The real progress source: NSIS's own bar. Returns kNoReading when the control
@@ -475,81 +465,37 @@ void TickProgress(HWND window, ProgressPage* page) {
     const int percent = page->progress.Percent();
     const int captionStage = page->progress.CaptionStage();
     if (percent == page->paintedPercent && captionStage == page->paintedCaption) return;
-    page->paintedPercent = percent;
-    page->paintedCaption = captionStage;
-    wsprintfW(page->caption, page->captions[captionStage], percent);
-    // Kept current even while the surface is occluded or minimised, when no
-    // WM_PAINT arrives; it is also what the window's accessible name reads.
-    SetWindowTextW(window, page->caption);
-    InvalidateRect(window, nullptr, FALSE);
+    WCHAR reading[8];
+    swprintf_s(reading, L"%d%%", percent);
+    if (captionStage != page->paintedCaption) {
+        SetWindowTextW(page->statusLabel, page->captions[captionStage]);
+        page->paintedCaption = captionStage;
+    }
+    if (percent != page->paintedPercent) {
+        SetWindowTextW(page->percentLabel, reading);
+        page->paintedPercent = percent;
+        InvalidateRect(window, &page->track, FALSE);
+    }
+    // Keep the combined accessible name current even while minimised.
+    WCHAR caption[192];
+    swprintf_s(caption, L"%s %s", page->captions[captionStage], reading);
+    SetWindowTextW(window, caption);
 }
 
-void PaintProgress(HWND window, ProgressPage* page, HDC dc) {
-    const int width = DesignPixels(kDesignWidth, page->dpi);
-    const int height = DesignPixels(kDesignHeight, page->dpi);
-    const Palette palette = PaletteFor(page->dark);
+void PaintProgress(const ProgressPage* page, HDC dc, const RECT& dirty) {
+    FillRect(dc, &dirty, page->background);
+    RECT intersection;
+    if (!IntersectRect(&intersection, &dirty, &page->track)) return;
 
-    Bitmap buffer(width, height, PixelFormat32bppRGB);
-    Graphics graphics(&buffer);
+    Graphics graphics(dc);
+    graphics.SetPageUnit(UnitPixel);
     graphics.ScaleTransform(page->dpi / 96.0f, page->dpi / 96.0f);
-    graphics.Clear(Color(palette.background));
     graphics.SetSmoothingMode(SmoothingModeAntiAlias);
-    graphics.SetInterpolationMode(InterpolationModeHighQualityBicubic);
     graphics.SetPixelOffsetMode(PixelOffsetModeHalf);
-
-    if (page->brand) graphics.DrawImage(page->brand, BoxRect(kBrandBox));
-
-    SolidBrush track{Color(palette.track)};
-    SolidBrush ink{Color(palette.ink)};
-    SolidBrush muted{Color(palette.muted)};
-    SolidBrush accent{Color(palette.accent)};
+    SolidBrush track{Color(page->palette.track)};
+    SolidBrush accent{Color(page->palette.accent)};
     FillProgress(graphics, track, kTrackBox.width);
     FillProgress(graphics, accent, kTrackBox.width * static_cast<REAL>(page->progress.Value()) / 100.0f);
-
-    // Keep the full caption as the accessible window name. Visually separate
-    // its trailing percentage so changing digits do not move the stage label.
-    WCHAR stage[192];
-    lstrcpynW(stage, page->caption, _countof(stage));
-    WCHAR* tail = wcsrchr(stage, L' ');
-    if (tail && tail[1] >= L'0' && tail[1] <= L'9' && wcschr(tail, L'%')) *tail = L'\0';
-    WCHAR percent[8];
-    wsprintfW(percent, L"%d%%", page->paintedPercent);
-    StringFormat leading;
-    MakeCentered(leading);
-    leading.SetAlignment(StringAlignmentNear);
-    StringFormat trailing;
-    MakeCentered(trailing);
-    trailing.SetAlignment(StringAlignmentFar);
-    graphics.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
-    DrawRun(graphics, stage, kStatusPixels, FontStyleRegular, BoxRect(kStatusBox), leading, muted);
-    DrawRun(graphics, percent, kStatusPixels, FontStyleRegular, BoxRect(kPercentBox), trailing, ink);
-
-    StringFormat centered;
-    MakeCentered(centered);
-    DrawRun(graphics, L"\x2212", kGlyphPixels, FontStyleRegular, BoxRect(kMinimizeBox), centered, ink);
-    DrawRun(graphics, L"\x00d7", kGlyphPixels, FontStyleRegular, BoxRect(kCloseBox), centered, ink);
-
-    // Match the native static label's font, weight, top alignment and device
-    // pixels exactly; GDI+ DrawString otherwise shifts the brand between pages.
-    HDC brandDc = graphics.GetHDC();
-    HFONT brandFont = CreateUiFont(page->dpi, kBrandTitlePixels, kBrandTitleWeight, false);
-    if (brandDc && brandFont) {
-        HGDIOBJ previous = SelectObject(brandDc, brandFont);
-        SetBkMode(brandDc, TRANSPARENT);
-        Color textColor(palette.ink);
-        SetTextColor(brandDc, RGB(textColor.GetR(), textColor.GetG(), textColor.GetB()));
-        RECT rect = {DesignPixels(static_cast<int>(kBrandTitleBox.left), page->dpi),
-                     DesignPixels(static_cast<int>(kBrandTitleBox.top), page->dpi),
-                     DesignPixels(static_cast<int>(kBrandTitleBox.left + kBrandTitleBox.width), page->dpi),
-                     DesignPixels(static_cast<int>(kBrandTitleBox.top + kBrandTitleBox.height), page->dpi)};
-        DrawTextW(brandDc, L"Phaneris", -1, &rect, DT_CENTER | DT_NOPREFIX | DT_SINGLELINE);
-        SelectObject(brandDc, previous);
-    }
-    if (brandFont) DeleteObject(brandFont);
-    if (brandDc) graphics.ReleaseHDC(brandDc);
-
-    Graphics screen(dc);
-    screen.DrawImage(&buffer, 0, 0, width, height);
 }
 
 LRESULT CALLBACK ProgressProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -557,12 +503,22 @@ LRESULT CALLBACK ProgressProc(HWND window, UINT message, WPARAM wparam, LPARAM l
     switch (message) {
     case WM_CREATE:
         page = static_cast<ProgressPage*>(reinterpret_cast<CREATESTRUCTW*>(lparam)->lpCreateParams);
+        // Until creation succeeds the caller owns the page, including on
+        // WM_NCDESTROY following a failed WM_CREATE.
+        if (!CreateProgressControls(window, page) || !SetTimer(window, kProgressTimer, 16, nullptr)) return -1;
         SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(page));
-        SetTimer(window, kProgressTimer, 16, nullptr);
         // One tick before the first paint, so the bar never shows an empty
         // caption and the timer's change test starts from a known frame.
         TickProgress(window, page);
         return 0;
+    case WM_CTLCOLORSTATIC:
+        if (page) {
+            HDC dc = reinterpret_cast<HDC>(wparam);
+            SetBkColor(dc, TextColor(page->palette.background));
+            SetTextColor(dc, TextColor(page->palette.ink));
+            return reinterpret_cast<LRESULT>(page->background);
+        }
+        break;
     case WM_ERASEBKGND:
         return 1;
     case WM_TIMER:
@@ -588,7 +544,7 @@ LRESULT CALLBACK ProgressProc(HWND window, UINT message, WPARAM wparam, LPARAM l
     case WM_PAINT: {
         PAINTSTRUCT paint = {};
         HDC dc = BeginPaint(window, &paint);
-        if (page) PaintProgress(window, page, dc);
+        if (page) PaintProgress(page, dc, paint.rcPaint);
         EndPaint(window, &paint);
         return 0;
     }
@@ -596,8 +552,6 @@ LRESULT CALLBACK ProgressProc(HWND window, UINT message, WPARAM wparam, LPARAM l
         if (page) {
             KillTimer(window, kProgressTimer);
             SetWindowLongPtrW(window, GWLP_USERDATA, 0);
-            delete page->brand;
-            if (page->gdiplus) GdiplusShutdown(page->gdiplus);
             delete page;
         }
         break;
@@ -687,6 +641,31 @@ extern "C" __declspec(dllexport) HFONT __cdecl InstallerCreateFont(UINT dpi, int
     return CreateUiFont(dpi, pixels, weight, cjk != FALSE);
 }
 
+// Each page has GDI+ running and owns the returned HBITMAP. Load 1x and 2x
+// assets directly. At intermediate scales LoadImage alone drops edge pixels.
+extern "C" __declspec(dllexport) HBITMAP __cdecl InstallerLoadBrand(UINT dpi, LPCWSTR path) {
+    if (!path || !*path) return nullptr;
+    const RECT rect = DeviceRect(kBrandBox, ResolveDpi(dpi));
+    const int width = rect.right - rect.left;
+    const int height = rect.bottom - rect.top;
+    if (dpi != 96 && dpi != 192) {
+        Bitmap source(path);
+        Bitmap scaled(width, height, PixelFormat24bppRGB);
+        if (source.GetLastStatus() == Ok && scaled.GetLastStatus() == Ok) {
+            Graphics graphics(&scaled);
+            graphics.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+            graphics.SetPixelOffsetMode(PixelOffsetModeHalf);
+            ImageAttributes edges;
+            edges.SetWrapMode(WrapModeTileFlipXY);
+            HBITMAP result = nullptr;
+            if (graphics.DrawImage(&source, Rect(0, 0, width, height), 0, 0,
+                                   source.GetWidth(), source.GetHeight(), UnitPixel, &edges) == Ok &&
+                scaled.GetHBITMAP(Color::White, &result) == Ok) return result;
+        }
+    }
+    return static_cast<HBITMAP>(LoadImageW(nullptr, path, IMAGE_BITMAP, width, height, LR_LOADFROMFILE));
+}
+
 // Runs on the NSIS UI thread, from the InstFiles page's SHOW callback, while the
 // stock installation section is still ahead of it on NSIS's worker thread.
 extern "C" __declspec(dllexport) HWND __cdecl InstallerShowProgress(
@@ -703,7 +682,7 @@ extern "C" __declspec(dllexport) HWND __cdecl InstallerShowProgress(
         type.hCursor = LoadCursorW(nullptr, IDC_ARROW);
         RegisterClassW(&type);
 
-        auto* surface = new (std::nothrow) ProgressPage(parent, source);
+        auto* surface = new (std::nothrow) ProgressPage(parent, source, dark != FALSE, dpi);
         if (!surface) return nullptr;
 
         GdiplusStartupInput startup;
@@ -711,15 +690,12 @@ extern "C" __declspec(dllexport) HWND __cdecl InstallerShowProgress(
             delete surface;
             return nullptr;
         }
-        surface->dark = dark != FALSE;
-        surface->dpi = ResolveDpi(dpi);
         const WCHAR* captions[kStageCount] = {preparing, extracting, copying, registering, cleaning};
-        for (int index = 0; index < kStageCount; ++index) CopyCaption(surface->captions[index], captions[index]);
-        if (brand && *brand) surface->brand = new Image(brand);
-        if (surface->brand && surface->brand->GetLastStatus() != Ok) {
-            delete surface->brand;
-            surface->brand = nullptr;
+        for (int index = 0; index < kStageCount; ++index) {
+            auto& label = surface->captions[index];
+            if (captions[index]) lstrcpynW(label, captions[index], ARRAYSIZE(label));
         }
+        surface->brand = InstallerLoadBrand(surface->dpi, brand);
 
         // The stock page is what has to disappear. The overlay lives on the
         // outer dialog, so hiding the page cannot hide the overlay as well.
@@ -734,11 +710,9 @@ extern "C" __declspec(dllexport) HWND __cdecl InstallerShowProgress(
 
         const int width = DesignPixels(kDesignWidth, surface->dpi);
         const int height = DesignPixels(kDesignHeight, surface->dpi);
-        HWND window = CreateWindowExW(0, kProgressClass, L"", WS_CHILD | WS_VISIBLE, 0, 0, width, height,
-                                      parent, nullptr, GetModuleHandleW(nullptr), surface);
+        HWND window = CreateWindowExW(0, kProgressClass, L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
+                                      0, 0, width, height, parent, nullptr, GetModuleHandleW(nullptr), surface);
         if (!window) {
-            delete surface->brand;
-            GdiplusShutdown(surface->gdiplus);
             delete surface;
             return nullptr;
         }
@@ -778,6 +752,7 @@ extern "C" __declspec(dllexport) BOOL __cdecl InstallerFinishProgress(HWND windo
         } else {
             MsgWaitForMultipleObjectsEx(0, nullptr, 16, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
         }
+        if (!IsWindow(window)) return FALSE;
         TickProgress(window, page);
     }
     if (!IsWindow(window)) return FALSE;

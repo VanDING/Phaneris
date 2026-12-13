@@ -17,28 +17,28 @@
   "caption": {
     "drag": [0, 0, 424, 48],
     "minimize": [424, 8, 40, 32],
-    "close": [468, 8, 40, 32],
-    "glyphSize": 16
+    "close": [468, 8, 40, 32]
   },
-  "primary": { "box": [180, 368, 160, 44], "diameter": 16 },
+  "primary": { "box": [164, 352, 192, 44], "diameter": 16 },
   "welcome": {
-    "choose": [192, 312, 136, 32],
-    "path": [48, 308, 320, 40],
+    "version": [48, 216, 424, 24],
+    "choose": [184, 296, 152, 36],
+    "path": [48, 294, 320, 40],
     "pathInset": 12,
-    "browse": [376, 308, 96, 40],
-    "error": [48, 420, 424, 48]
+    "browse": [376, 294, 96, 40],
+    "error": [48, 408, 424, 56]
   },
   "finish": {
-    "title": [48, 248, 424, 30],
-    "description": [48, 284, 424, 22],
-    "launchY": 312,
+    "title": [48, 232, 424, 30],
+    "description": [48, 268, 424, 24],
+    "launchY": 300,
     "launchHeight": 32,
     "launchExtraWidth": 42
   },
   "progress": {
-    "track": [104, 368, 312, 4],
-    "status": [104, 332, 252, 22],
-    "percent": [364, 332, 52, 22],
-    "trackCorner": 4
+    "track": [88, 340, 344, 6],
+    "status": [88, 300, 268, 28],
+    "percent": [368, 300, 64, 28],
+    "trackCorner": 6
   }
 }

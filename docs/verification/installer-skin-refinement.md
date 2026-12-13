@@ -8,7 +8,8 @@ welcome / progress / finish page lifecycle and the existing installation engine.
 Record these before changing the skin; the native capture run is the verification
 artifact, rather than unit tests of drawing coordinates.
 
-- The brand stays in the same position across all three pages, in both themes.
+- The logo and wordmark retain their position and edge smoothing across all
+  three pages in both themes. Compare the rendered pixels with welcome.
 - Chinese and English text use clear sans-serif UI faces, without clipping.
 - The primary action remains readable at rest, on hover and while pressed
   (white text contrast at least 4.5:1). Disabled and keyboard focus are distinct.
@@ -99,12 +100,24 @@ accepted as evidence.
 `apps/electron/installer/layout.json` supplies the 520x480 design grid and UI
 font roles. `generate-installer-layout.cjs` validates the definition and emits
 the NSIS and C++ includes during the plugin build. The brand asset generator
-reads the same definition. The primary action is 160x44, and the three pages
+reads the same definition. The primary action is 192x44, and the three pages
 share brand placement, caption buttons and font creation. The generator writes
 only changed output; rebuilding identical input is deterministic.
 
-`InstallerCreateFont` creates TrueType/ClearType GDI fonts for native controls
-and the progress wordmark. Only the logo is rasterized, at both 1x and 2x.
+The welcome page reads the version from the installer build. The preview
+uses the version in `apps/electron/package.json`. All pages use the same
+GDI font factory and native static controls for the wordmark. The progress
+stage and right-aligned percentage have separate controls. The overlay keeps
+both in its accessible name. Its timer updates only changed labels and the
+track. `InstallerLoadBrand` loads the same 1x or 2x logo for all pages and
+resamples only that bitmap for intermediate scales.
+
+The capture script checks each native label's resolved face and ClearType
+quality. It also compares the logo and wordmark in every screenshot against
+the idle welcome page and records `brandMaxChannelDelta` in the typography
+report. A channel difference above one level fails the run. The one-level
+allowance covers rounding observed after a window move. The former progress
+bitmap produced a maximum difference of 244 levels in the wordmark at 96 DPI.
 
 The frame retains `WS_THICKFRAME`, requests Windows 11 rounded corners and the
 system outline, and extends the DWM frame by one pixel to preserve the system

@@ -18,7 +18,7 @@ function generateInstallerLayout() {
     LAUNCH_HEIGHT: layout.finish.launchHeight, LAUNCH_EXTRA_WIDTH: layout.finish.launchExtraWidth }
   const boxes = { BRAND: layout.brand.image, BRAND_TITLE: layout.brand.title,
     DRAG: layout.caption.drag, MINIMIZE: layout.caption.minimize, CLOSE: layout.caption.close,
-    PRIMARY: layout.primary.box, CHOOSE: layout.welcome.choose, PATH: layout.welcome.path,
+    PRIMARY: layout.primary.box, VERSION: layout.welcome.version, CHOOSE: layout.welcome.choose, PATH: layout.welcome.path,
     BROWSE: layout.welcome.browse, ERROR: layout.welcome.error,
     FINISH_TITLE: layout.finish.title, FINISH_BODY: layout.finish.description }
   const cppBoxes = { kBrandBox: layout.brand.image, kBrandTitleBox: layout.brand.title,
@@ -38,8 +38,10 @@ function generateInstallerLayout() {
   for (const [name, value] of Object.entries(defines)) if (!Number.isInteger(value) || value < 0) throw new Error(`Invalid installer value: ${name}`)
   const constants = { kDesignWidth: layout.window.width, kDesignHeight: layout.window.height,
     kFrameMargin: layout.window.frameMargin, kBrandTitlePixels: layout.fonts.brand.size,
-    kBrandTitleWeight: layout.fonts.brand.weight, kStatusPixels: layout.fonts.body.size,
-    kGlyphPixels: layout.caption.glyphSize, kCaptionBandHeight: layout.caption.drag[3], kTrackCorner: layout.progress.trackCorner }
+    kBrandTitleWeight: layout.fonts.brand.weight,
+    kStatusPixels: layout.fonts.button.size, kStatusWeight: layout.fonts.button.weight,
+    kGlyphPixels: layout.fonts.title.size, kGlyphWeight: layout.fonts.title.weight,
+    kCaptionBandHeight: layout.caption.drag[3], kTrackCorner: layout.progress.trackCorner }
   for (const [name, value] of Object.entries(constants)) if (!Number.isInteger(value) || value < 0) throw new Error(`Invalid installer constant: ${name}`)
   for (const name of ['latin', 'cjk']) if (typeof layout.fonts[name] !== 'string' || !layout.fonts[name] || layout.fonts[name].length > 31) throw new Error(`Invalid installer face: ${name}`)
   if (!Number.isInteger(layout.brand.markTop) || !Number.isInteger(layout.brand.markHeight)

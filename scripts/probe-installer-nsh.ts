@@ -26,6 +26,7 @@ import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { version } from '../apps/electron/package.json'
 
 const ROOT = resolve(import.meta.dir, '..')
 const INSTALLER_DIR = join(ROOT, 'apps/electron/installer')
@@ -128,7 +129,7 @@ const result = spawnSync(
     '-WX',
     // electron-builder also passes /NOCD and this charset.
     '/NOCD',
-    ...(preview ? ['-DPHANERIS_UI_PREVIEW'] : []),
+    ...(preview ? ['-DPHANERIS_UI_PREVIEW', `-DVERSION=${version}`] : []),
     `-DPHANERIS_NSIS_PLUGIN_DIR=${pluginDir}`,
     `-DPHANERIS_NSIS_MESSAGES_DIR=${messagesDir}`,
     'probe.nsi',

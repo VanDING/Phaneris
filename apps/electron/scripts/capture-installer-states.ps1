@@ -78,6 +78,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $electronDir = Split-Path -Parent $PSScriptRoot
+$layout = Get-Content -Raw -LiteralPath (Join-Path $electronDir 'installer/layout.json') | ConvertFrom-Json
 if (-not $OutDir) { $OutDir = Join-Path $electronDir 'release\verify-shots' }
 if (-not $InstallerPath) {
     $candidate = Get-ChildItem (Join-Path $electronDir 'release') -Filter 'Phaneris-*-win-x64.exe' |
@@ -427,15 +428,30 @@ public static class PhanerisStateProbe {
         return string.Format("bar={0}..{1} pos={2} ({3:N1}%)  overlay=\"{4}\"", low, high, pos, percent, text);
     }
 
-    public static bool Capture(IntPtr hwnd, string path) {
+    // Compare the captured BGRA bytes directly. This catches rasterization
+    // differences even when the controls report identical font settings.
+    public static int BrandDelta(byte[] reference, byte[] frame, int stride,
+                                 int left, int top, int width, int height) {
+        if (reference.Length != frame.Length) throw new ArgumentException("Frame size changed");
+        int peak = 0;
+        for (int y = top; y < top + height; ++y) {
+            int start = (y * stride + left) * 4;
+            for (int i = start; i < start + width * 4; ++i) {
+                peak = Math.Max(peak, Math.Abs(reference[i] - frame[i]));
+            }
+        }
+        return peak;
+    }
+
+    public static byte[] Capture(IntPtr hwnd, string path) {
         RECT r;
-        if (!GetWindowRect(hwnd, out r)) return false;
+        if (!GetWindowRect(hwnd, out r)) return null;
         int w = r.Right - r.Left, h = r.Bottom - r.Top;
-        if (w <= 0 || h <= 0) return false;
+        if (w <= 0 || h <= 0) return null;
         IntPtr screen = GetDC(IntPtr.Zero);
         IntPtr memory = CreateCompatibleDC(screen);
         IntPtr bitmap = CreateCompatibleBitmap(screen, w, h);
-        bool ok = false;
+        byte[] captured = null;
         if (bitmap != IntPtr.Zero) {
             IntPtr previous = SelectObject(memory, bitmap);
             if (BitBlt(memory, 0, 0, w, h, screen, r.Left, r.Top, SRCCOPY)) {
@@ -449,7 +465,7 @@ public static class PhanerisStateProbe {
                 var pixels = new byte[w * h * 4];
                 if (GetDIBits(memory, bitmap, 0, (uint)h, pixels, ref info, 0) != 0) {
                     for (int i = 3; i < pixels.Length; i += 4) pixels[i] = 0xFF;
-                    ok = WriteBmp(path, pixels, w, h);
+                    if (WriteBmp(path, pixels, w, h)) captured = pixels;
                 }
             }
             SelectObject(memory, previous);
@@ -457,7 +473,7 @@ public static class PhanerisStateProbe {
         }
         DeleteDC(memory);
         ReleaseDC(IntPtr.Zero, screen);
-        return ok;
+        return captured;
     }
 
     private static bool WriteBmp(string path, byte[] pixels, int w, int h) {
@@ -484,6 +500,7 @@ public static class PhanerisStateProbe {
 
 $script:log = New-Object System.Collections.Generic.List[string]
 $script:measurements = New-Object System.Collections.Generic.List[object]
+$script:welcomePixels = $null
 function Note([string]$line) {
     $stamp = (Get-Date).ToString('HH:mm:ss.fff')
     $script:log.Add("$stamp  $line")
@@ -515,7 +532,8 @@ function Save-State {
         [void][PhanerisStateProbe]::Present($Dialog)
         Start-Sleep -Milliseconds 100
         if ($attempt -gt 1) { Start-Sleep -Milliseconds 250 }
-        $ok = [PhanerisStateProbe]::Capture($Dialog, $bmp)
+        $pixels = [PhanerisStateProbe]::Capture($Dialog, $bmp)
+        $ok = $null -ne $pixels
         if ($ok) {
             [void](Convert-ToPng $bmp $png)
             # The PNG is what says whether there was anything to see: an
@@ -535,7 +553,7 @@ function Save-State {
         ConvertTo-Json -Depth 4 |
         Set-Content -LiteralPath (Join-Path $OutDir "$Theme-$Name-controls.json") -Encoding utf8
     $dpi = if ($PreviewDpi) { [int]$PreviewDpi } else { [int][PhanerisStateProbe]::GetDpiForWindow($Dialog) }
-    $expected = @([int][Math]::Round(520 * $dpi / 96), [int][Math]::Round(480 * $dpi / 96))
+    $expected = @([int]($layout.window.width * $dpi / 96), [int]($layout.window.height * $dpi / 96))
     if ($bounds.Width -ne $expected[0] -or $bounds.Height -ne $expected[1]) {
         throw "Window size $($bounds.Width)x$($bounds.Height) differs from $($expected -join 'x') at layout DPI $dpi"
     }
@@ -552,7 +570,29 @@ function Save-State {
             }
         }
     }
-    $script:measurements.Add(@{ state = $Name; layoutDpi = $dpi; actualDpi = [PhanerisStateProbe]::GetDpiForWindow($Dialog); width = $bounds.Width; height = $bounds.Height; visibleControls = $controls.Count; pointerMovement = -not $WithoutPointer; pass = $true })
+    # The wordmark's horizontal bounds include the logo and exclude the DWM
+    # edge. Moving the window can shift ClearType rounding by one channel level.
+    if ($Name -eq 'welcome-idle') { $script:welcomePixels = $pixels }
+    $title = $layout.brand.title
+    $scale = $dpi / 96
+    $top = [int]($layout.brand.image[1] * $scale)
+    $delta = [PhanerisStateProbe]::BrandDelta($script:welcomePixels, $pixels, $bounds.Width,
+        [int]($title[0] * $scale), $top, [int]($title[2] * $scale), [int](($title[1] + $title[3]) * $scale) - $top)
+    if ($delta -gt 1) { throw "Logo or wordmark changed on $Name at $dpi DPI (max channel change $delta)" }
+    $labels = @($controls | Where-Object { $_.Class -eq 'Static' -and $_.Text })
+    if (-not ($labels | Where-Object { $_.Text -eq 'Phaneris' -and $_.FontFace -eq $layout.fonts.latin })) {
+        throw "Missing native wordmark on $Name"
+    }
+    if ($Name -like 'progress-*') {
+        $overlay = $controls | Where-Object { $_.Class -eq 'PhanerisInstallerProgress' }
+        $stage = $overlay.Text -replace ' \d+%$', ''
+        $face = if ($stage -match '[\u4E00-\u9FFF]') { $layout.fonts.cjk } else { $layout.fonts.latin }
+        if (-not ($labels | Where-Object { $_.Text -eq $stage -and $_.FontFace -eq $face }) -or
+            -not ($labels | Where-Object { $_.Text -match '^\d+%$' -and $_.FontFace -eq $layout.fonts.latin })) {
+            throw "Missing native stage or percentage on $Name"
+        }
+    }
+    $script:measurements.Add(@{ state = $Name; layoutDpi = $dpi; actualDpi = [PhanerisStateProbe]::GetDpiForWindow($Dialog); width = $bounds.Width; height = $bounds.Height; visibleControls = $controls.Count; brandMaxChannelDelta = $delta; pointerMovement = -not $WithoutPointer; pass = $true })
 }
 
 function Get-Control {

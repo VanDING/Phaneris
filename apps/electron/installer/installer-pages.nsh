@@ -120,6 +120,7 @@ Var InstallerDpi
 Var InstallerWidth
 Var InstallerHeight
 Var InstallerImage
+Var InstallerBrandPath
 Var InstallerButton
 Var InstallerStatus
 Var InstallerTitle
@@ -385,29 +386,23 @@ Function InstallerCreate
     ${NSD_CreateButton} 0 0 0 0 "$(INSTALLER_MINIMIZE)"
     Pop $4
     !insertmacro InstallerPlace $4 ${INSTALLER_MINIMIZE_X} ${INSTALLER_MINIMIZE_Y} ${INSTALLER_MINIMIZE_WIDTH} ${INSTALLER_MINIMIZE_HEIGHT}
-    SendMessage $4 ${WM_SETFONT} $InstallerSmallFont 1
+    SendMessage $4 ${WM_SETFONT} $InstallerTitleFont 1
     ${NSD_OnClick} $4 InstallerMinimize
     ${NSD_OnNotify} $4 InstallerPaintButton
 
     ${NSD_CreateButton} 0 0 0 0 "$(INSTALLER_CLOSE_GLYPH)"
     Pop $4
     !insertmacro InstallerPlace $4 ${INSTALLER_CLOSE_X} ${INSTALLER_CLOSE_Y} ${INSTALLER_CLOSE_WIDTH} ${INSTALLER_CLOSE_HEIGHT}
-    SendMessage $4 ${WM_SETFONT} $InstallerSmallFont 1
+    SendMessage $4 ${WM_SETFONT} $InstallerTitleFont 1
     ${NSD_OnClick} $4 InstallerClose
     ${NSD_OnNotify} $4 InstallerPaintButton
 
     ${NSD_CreateBitmap} 0 0 0 0 ""
     Pop $4
     !insertmacro InstallerPlace $4 ${INSTALLER_BRAND_X} ${INSTALLER_BRAND_Y} ${INSTALLER_BRAND_WIDTH} ${INSTALLER_BRAND_HEIGHT}
-    StrCpy $5 "brand"
-    ${If} $InstallerTheme == "dark"
-        StrCpy $5 "brand-dark"
-    ${EndIf}
-    ${If} $InstallerDpi <= 96
-        ${NSD_SetStretchedImage} $4 "$PLUGINSDIR\$5.bmp" $InstallerImage
-    ${Else}
-        ${NSD_SetStretchedImage} $4 "$PLUGINSDIR\$5-2x.bmp" $InstallerImage
-    ${EndIf}
+    System::Call '$PLUGINSDIR\${PHANERIS_PLUGIN_NAME}::InstallerLoadBrand(i $InstallerDpi, w "$InstallerBrandPath") p.s ?c'
+    Pop $InstallerImage
+    SendMessage $4 ${STM_SETIMAGE} ${IMAGE_BITMAP} $InstallerImage
 
     ; Raster assets contain only the mark. Draw the name with a native font at
     ; the actual display DPI so intermediate scales never stretch text pixels.
@@ -418,13 +413,21 @@ Function InstallerCreate
     SendMessage $4 ${WM_SETFONT} $InstallerBrandFont 1
     !insertmacro InstallerControlColors $4
 
-    ; Completion title and supporting copy have independent type hierarchy.
-    ${NSD_CreateLabel} 0 0 0 0 "$(INSTALLER_FINISH_TITLE)"
+    ; A quiet version line on welcome, a separate heading on completion.
+    ${NSD_CreateLabel} 0 0 0 0 ""
     Pop $InstallerTitle
-    !insertmacro InstallerPlace $InstallerTitle ${INSTALLER_FINISH_TITLE_X} ${INSTALLER_FINISH_TITLE_Y} ${INSTALLER_FINISH_TITLE_WIDTH} ${INSTALLER_FINISH_TITLE_HEIGHT}
     ${NSD_AddStyle} $InstallerTitle ${SS_CENTER}
-    SendMessage $InstallerTitle ${WM_SETFONT} $InstallerTitleFont 1
-    !insertmacro InstallerControlColors $InstallerTitle
+    ${If} $InstallerPhase == "success"
+        ${NSD_SetText} $InstallerTitle "$(INSTALLER_FINISH_TITLE)"
+        !insertmacro InstallerPlace $InstallerTitle ${INSTALLER_FINISH_TITLE_X} ${INSTALLER_FINISH_TITLE_Y} ${INSTALLER_FINISH_TITLE_WIDTH} ${INSTALLER_FINISH_TITLE_HEIGHT}
+        SendMessage $InstallerTitle ${WM_SETFONT} $InstallerTitleFont 1
+        !insertmacro InstallerControlColors $InstallerTitle
+    ${Else}
+        ${NSD_SetText} $InstallerTitle "$(INSTALLER_VERSION)"
+        !insertmacro InstallerPlace $InstallerTitle ${INSTALLER_VERSION_X} ${INSTALLER_VERSION_Y} ${INSTALLER_VERSION_WIDTH} ${INSTALLER_VERSION_HEIGHT}
+        SendMessage $InstallerTitle ${WM_SETFONT} $InstallerSmallFont 1
+        !insertmacro InstallerMutedColors $InstallerTitle
+    ${EndIf}
 
     ; Supporting copy also serves as the inline path error on welcome.
     ${NSD_CreateLabel} 0 0 0 0 ""
@@ -575,13 +578,11 @@ Function InstallerRender
     ShowWindow $InstallerBrowse 0
     ShowWindow $InstallerLaunch 0
     ShowWindow $InstallerStatus 0
-    ShowWindow $InstallerTitle 0
     ${If} $InstallerPhase == "success"
         ${NSD_SetText} $InstallerButton "$(INSTALLER_FINISH)"
         ${NSD_SetText} $InstallerStatus "$(INSTALLER_FINISH_BODY)"
         !insertmacro InstallerPlace $InstallerStatus ${INSTALLER_FINISH_BODY_X} ${INSTALLER_FINISH_BODY_Y} ${INSTALLER_FINISH_BODY_WIDTH} ${INSTALLER_FINISH_BODY_HEIGHT}
         !insertmacro InstallerMutedColors $InstallerStatus
-        ShowWindow $InstallerTitle 5
         ShowWindow $InstallerStatus 5
         ShowWindow $InstallerLaunch 5
     ${Else}
@@ -971,10 +972,8 @@ Function InstallerPaintButton
     ${If} $R1 != 0
         System::Call 'gdi32::SetTextColor(p R4, i $InstallerButtonTextDisabled)'
     ${EndIf}
-    System::Call 'gdi32::SelectObject(p R4, p $InstallerSmallFont)'
-    ${If} $R0 == $InstallerButton
-        System::Call 'gdi32::SelectObject(p R4, p $InstallerFont)'
-    ${EndIf}
+    SendMessage $R0 ${WM_GETFONT} 0 0 $R1
+    System::Call 'gdi32::SelectObject(p R4, p R1)'
     ${NSD_GetText} $R0 $R3
     ; DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX -- centred in the SAME rect
     ; the surface was drawn in, at the same size the control was given with
@@ -1063,10 +1062,9 @@ Function InstallerPaintCheckbox
     ; XOR rectangle hugging the glyphs, sitting a couple of pixels into them,
     ; read as a rendering artefact rather than as "the keyboard is here".
     ;
-    ; The box is drawn in a viewport shifted to (8,7); the ring is that viewport
-    ; shifted out by the inset, so the shared round-path macro (which always
-    ; builds at the origin) can draw it without a path transform -- GDI+'s only
-    ; translation takes REAL arguments, and System::Call cannot pass those.
+    ; GDI+ captures the viewport at creation. Recreate it at the ring's
+    ; origin so the expanded square stays centred on the checkbox.
+    System::Call 'gdiplus::GdipDeleteGraphics(p R5)'
     IntOp $R1 $R9 & 0x10
     System::Call 'user32::SendMessageW(p R0, i 0xF2, p 0, p 0) i.s'
     Pop $R3
@@ -1078,7 +1076,7 @@ Function InstallerPaintCheckbox
         StrCpy $7 $R7
         IntOp $7 $7 + $5
         IntOp $7 $7 + $5
-        StrCpy $8 $R7
+        StrCpy $8 $7
         System::Call 'kernel32::MulDiv(i 6, i $InstallerDpi, i 96) i.s'
         Pop $6
         IntOp $6 $6 + $5
@@ -1086,15 +1084,18 @@ Function InstallerPaintCheckbox
         IntOp $0 $2 - $5
         IntOp $1 $3 - $5
         System::Call 'gdi32::SetViewportOrgEx(p R4, i r0, i r1, p 0)'
+        System::Call 'gdiplus::GdipCreateFromHDC(p R4, *p .s)'
+        Pop $R5
+        System::Call 'gdiplus::GdipSetSmoothingMode(p R5, i 4)'
         !insertmacro InstallerRoundPath $R6 $7 $8 $6
         System::Call 'gdiplus::GdipCreatePen1(i $InstallerPrimary, i 0x40000000, i 2, *p .s)'
         Pop $R1
         System::Call 'gdiplus::GdipDrawPath(p R5, p R1, p R6)'
         System::Call 'gdiplus::GdipDeletePen(p R1)'
         System::Call 'gdiplus::GdipDeletePath(p R6)'
+        System::Call 'gdiplus::GdipDeleteGraphics(p R5)'
         System::Call 'gdi32::SetViewportOrgEx(p R4, i r2, i r3, p 0)'
     ${EndIf}
-    System::Call 'gdiplus::GdipDeleteGraphics(p R5)'
     ${If} $R8 == ${BST_CHECKED}
         System::Call 'kernel32::MulDiv(i 2, i $InstallerDpi, i 96) i.s'
         Pop $0
@@ -1416,6 +1417,15 @@ Function InstallerGuiInit
             ${EndIf}
         ${EndIf}
     !endif
+    ; All three pages load the same bitmap at the same device dimensions.
+    StrCpy $InstallerBrandPath "$PLUGINSDIR\brand"
+    ${If} $InstallerTheme == "dark"
+        StrCpy $InstallerBrandPath "$InstallerBrandPath-dark"
+    ${EndIf}
+    ${If} $InstallerDpi > 96
+        StrCpy $InstallerBrandPath "$InstallerBrandPath-2x"
+    ${EndIf}
+    StrCpy $InstallerBrandPath "$InstallerBrandPath.bmp"
     System::Call 'kernel32::MulDiv(i ${INSTALLER_WINDOW_WIDTH}, i $InstallerDpi, i 96) i.s'
     Pop $InstallerWidth
     System::Call 'kernel32::MulDiv(i ${INSTALLER_WINDOW_HEIGHT}, i $InstallerDpi, i 96) i.s'
@@ -1504,12 +1514,10 @@ Function InstallerProgressShow
 
     ShowWindow $mui.InstFilesPage 0
     StrCpy $0 0
-    StrCpy $1 "$PLUGINSDIR\brand-2x.bmp"
     ${If} $InstallerTheme == "dark"
         StrCpy $0 1
-        StrCpy $1 "$PLUGINSDIR\brand-dark-2x.bmp"
     ${EndIf}
-    System::Call '$PLUGINSDIR\${PHANERIS_PLUGIN_NAME}::InstallerShowProgress(p $HWNDPARENT, p $mui.InstFilesPage.ProgressBar, i r0, i $InstallerDpi, w r1, w "$(INSTALLER_PROGRESS_PREPARE)", w "$(INSTALLER_PROGRESS_EXTRACT)", w "$(INSTALLER_PROGRESS_COPY)", w "$(INSTALLER_PROGRESS_REGISTER)", w "$(INSTALLER_PROGRESS_CLEAN)") p.s ?c'
+    System::Call '$PLUGINSDIR\${PHANERIS_PLUGIN_NAME}::InstallerShowProgress(p $HWNDPARENT, p $mui.InstFilesPage.ProgressBar, i r0, i $InstallerDpi, w "$InstallerBrandPath", w "$(INSTALLER_PROGRESS_PREPARE)", w "$(INSTALLER_PROGRESS_EXTRACT)", w "$(INSTALLER_PROGRESS_COPY)", w "$(INSTALLER_PROGRESS_REGISTER)", w "$(INSTALLER_PROGRESS_CLEAN)") p.s ?c'
     Pop $InstallerProgressWindow
     StrCpy $R9 $InstallerProgressWindow
     Call PhanerisRequireSurface
@@ -1562,6 +1570,10 @@ FunctionEnd
 Function InstallerFinishLeave
     ${NSD_GetState} $InstallerLaunch $0
     HideWindow
+    !ifdef PHANERIS_UI_PREVIEW
+        ; Preview has no app to launch, even if the checkbox stays checked.
+        Return
+    !endif
     ${If} $0 == ${BST_CHECKED}
         StrCpy $0 ""
         ${If} ${isUpdated}

@@ -5,17 +5,8 @@
 ; two MUI languages in, so a LangString for a third language is a hard compile
 ; error, and a missing one silently renders as the raw `$(NAME)` token.
 ;
-; Two groups live here for two different reasons:
-;
-;   * the progress captions, whose `%d%%` is a printf format rather than text:
-;     the plugin hands them to `wsprintfW(caption, fmt, percent)`, so `%%`
-;     becomes a literal per-cent sign. Do not "fix" them to a single `%`;
-;   * the two caption-button glyphs, which are the only reason this file owns
-;     anything typographic. installer-pages.nsh must stay pure ASCII (NSIS reads
-;     included files with the system code page unless they carry a UTF-8 BOM),
-;     and its normaliser rewrites a literal U+2212 or U+00D7 into "-" and "x".
-;     Keeping the glyphs here, in the one file that does carry a BOM, is what
-;     lets the buttons read as a minimise and a close.
+; Keep the caption-button glyphs here. installer-pages.nsh must stay pure ASCII
+; and its normaliser rewrites a literal U+2212 or U+00D7 into "-" and "x".
 ;
 ; Wrapped in a macro, and invoked from customHeader in scripts/installer.nsh.
 ;
@@ -28,6 +19,8 @@
 ; language table exists.
 !macro PhanerisInstallerLangStrings
 ; --- Page actions ------------------------------------------------------------
+LangString INSTALLER_VERSION         ${LANG_ENGLISH}     "Version ${VERSION}"
+LangString INSTALLER_VERSION         ${LANG_SIMPCHINESE} "版本 ${VERSION}"
 LangString INSTALLER_INSTALL         ${LANG_ENGLISH}     "Install now"
 LangString INSTALLER_INSTALL         ${LANG_SIMPCHINESE} "立即安装"
 LangString INSTALLER_FINISH          ${LANG_ENGLISH}     "Finish"
@@ -49,16 +42,17 @@ LangString INSTALLER_CLOSE_GLYPH     ${LANG_ENGLISH}     "×"
 LangString INSTALLER_CLOSE_GLYPH     ${LANG_SIMPCHINESE} "×"
 
 ; --- Progress stages ---------------------------------------------------------
-LangString INSTALLER_PROGRESS_PREPARE   ${LANG_ENGLISH}     "Preparing installation… %d%%"
-LangString INSTALLER_PROGRESS_PREPARE   ${LANG_SIMPCHINESE} "正在准备安装… %d%%"
-LangString INSTALLER_PROGRESS_EXTRACT   ${LANG_ENGLISH}     "Extracting files… %d%%"
-LangString INSTALLER_PROGRESS_EXTRACT   ${LANG_SIMPCHINESE} "正在解压文件… %d%%"
-LangString INSTALLER_PROGRESS_COPY      ${LANG_ENGLISH}     "Installing files… %d%%"
-LangString INSTALLER_PROGRESS_COPY      ${LANG_SIMPCHINESE} "正在安装文件… %d%%"
-LangString INSTALLER_PROGRESS_REGISTER  ${LANG_ENGLISH}     "Finishing installation… %d%%"
-LangString INSTALLER_PROGRESS_REGISTER  ${LANG_SIMPCHINESE} "正在完成安装… %d%%"
-LangString INSTALLER_PROGRESS_CLEAN     ${LANG_ENGLISH}     "Cleaning temporary files… %d%%"
-LangString INSTALLER_PROGRESS_CLEAN     ${LANG_SIMPCHINESE} "正在清理临时文件… %d%%"
+; The plugin displays the percentage separately and joins it for accessibility.
+LangString INSTALLER_PROGRESS_PREPARE   ${LANG_ENGLISH}     "Preparing installation…"
+LangString INSTALLER_PROGRESS_PREPARE   ${LANG_SIMPCHINESE} "正在准备安装…"
+LangString INSTALLER_PROGRESS_EXTRACT   ${LANG_ENGLISH}     "Extracting files…"
+LangString INSTALLER_PROGRESS_EXTRACT   ${LANG_SIMPCHINESE} "正在解压文件…"
+LangString INSTALLER_PROGRESS_COPY      ${LANG_ENGLISH}     "Installing files…"
+LangString INSTALLER_PROGRESS_COPY      ${LANG_SIMPCHINESE} "正在安装文件…"
+LangString INSTALLER_PROGRESS_REGISTER  ${LANG_ENGLISH}     "Finishing installation…"
+LangString INSTALLER_PROGRESS_REGISTER  ${LANG_SIMPCHINESE} "正在完成安装…"
+LangString INSTALLER_PROGRESS_CLEAN     ${LANG_ENGLISH}     "Cleaning temporary files…"
+LangString INSTALLER_PROGRESS_CLEAN     ${LANG_SIMPCHINESE} "正在清理临时文件…"
 
 ; --- Finish page -------------------------------------------------------------
 ; A real page, not a silent exit: the install has succeeded, and this is where

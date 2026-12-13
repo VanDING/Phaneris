@@ -85,14 +85,8 @@ constexpr wchar_t kStockProgressClass[] = L"msctls_progress32";
 // 2. Layout grid — 96 dpi design units
 // ---------------------------------------------------------------------------
 //
-// Every number below is a literal from the visual specification, in the 520x480
-// client area. The plugin scales the whole canvas with
-// `graphics.ScaleTransform(dpi / 96.0f, dpi / 96.0f)` and makes the window's
-// client area at the display DPI, so these stay readable and
-// nothing is pre-multiplied by hand.
-
-// A plain box, converted to Gdiplus::RectF at the drawing site. Kept separate
-// from RectF so this header does not have to pull in GDI+.
+// Native controls use DeviceRect at the target DPI. Only the track uses
+// a GDI+ scale transform, so its fractional fill stays smooth.
 struct Box {
     float left;
     float top;
@@ -114,9 +108,7 @@ inline bool Hit(const Box& box, int x, int y) {
 // 3. Palette
 // ---------------------------------------------------------------------------
 //
-// ARGB, ready for `Gdiplus::Color(argb)`. The values are the brand's own (the
-// icon artwork's violet and the app theme's neutrals); `surface` is the only
-// derived one. The NSIS side repeats the light/dark choice in
+// ARGB, ready for `Gdiplus::Color(argb)`. The NSIS side repeats the light/dark choice in
 // `InstallerResolveTheme` because SetCtlColors only takes compile-time colours,
 // so a change here has to be mirrored there.
 
@@ -131,8 +123,6 @@ constexpr unsigned kInkLight = Argb(255, 0x0F, 0x11, 0x15);         // #0F1115
 constexpr unsigned kInkDark = Argb(255, 0xFF, 0xFF, 0xFF);          // #FFFFFF
 constexpr unsigned kTrackLight = Argb(255, 0xE9, 0xEC, 0xF2);       // #E9ECF2
 constexpr unsigned kTrackDark = Argb(255, 0x33, 0x33, 0x3B);       // #33333B
-constexpr unsigned kMutedLight = Argb(255, 0x64, 0x65, 0x70);      // #646570
-constexpr unsigned kMutedDark = Argb(255, 0xA5, 0xA5, 0xB0);       // #A5A5B0
 constexpr unsigned kAccentLight = Argb(255, 0x73, 0x3D, 0xF4);     // #733DF4
 constexpr unsigned kAccentDark = Argb(255, 0x98, 0x73, 0xFF);       // #9873FF
 
@@ -141,7 +131,6 @@ struct Palette {
     unsigned background;
     unsigned ink;
     unsigned track;
-    unsigned muted;
     unsigned accent;
 };
 
@@ -150,7 +139,6 @@ inline Palette PaletteFor(bool dark) {
     palette.background = dark ? kBackgroundDark : kBackgroundLight;
     palette.ink = dark ? kInkDark : kInkLight;
     palette.track = dark ? kTrackDark : kTrackLight;
-    palette.muted = dark ? kMutedDark : kMutedLight;
     palette.accent = dark ? kAccentDark : kAccentLight;
     return palette;
 }
