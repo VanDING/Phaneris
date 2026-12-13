@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
+import { formatTurnAsMarkdown, type AssistantTurn } from '@phaneris/ui/chat/turn-utils'
 import { verificationWorkflow } from './verification-artifacts'
 import { buildFixturePage } from './fixture-bundle'
 import { launchWorkflowBrowser } from './workflow-browser'
@@ -54,6 +55,40 @@ await verificationWorkflow('markdown-popout', async run => {
       await page.waitForFunction(kind => document.activeElement?.getAttribute('data-testid') === 'open-' + kind, kind)
       checks.push('docked-snapshot-and-focus-' + kind)
     }
+    const output = JSON.stringify({ data: JSON.stringify({ series: 'sample'.repeat(5000) }) })
+    const wideOutput = JSON.stringify({ data: JSON.stringify(Array(500).fill('sample'.repeat(10))) })
+    const turn: AssistantTurn = {
+      type: 'assistant', turnId: 'many-tools', timestamp: 1, isStreaming: false, isComplete: true,
+      activities: Array.from({ length: 82 }, (_, index) => ({
+        type: 'tool', toolName: 'get_series', id: String(index), timestamp: index + 1, status: 'completed',
+        toolInput: { symbol: `series-${index}` }, content: index === 0 ? '{"count":1}' : index === 81 ? wideOutput : output,
+      })),
+      response: { text: '**Final answer**', isStreaming: false, messageId: 'final' },
+    }
+    await page.evaluate(content => window.popoutFixture.openTarget({
+      type: 'snapshot', id: 'turn:many-tools', title: 'Turn Details', sessionId: 'fixture', content,
+    }), turn)
+    const steps = reader.locator('details')
+    await reader.getByText('Final answer', { exact: true }).waitFor()
+    assert.equal(await steps.count(), 82)
+    assert.equal(await reader.locator('pre, .w-json-view-container').count(), 0)
+    const first = steps.first().locator('summary')
+    await first.press('Enter')
+    await steps.first().locator('.w-json-view-container').first().waitFor()
+    await first.press('Enter')
+    await steps.first().locator('.w-json-view-container').first().waitFor({ state: 'detached' })
+    await steps.nth(1).locator('summary').click()
+    await steps.nth(1).locator('.w-json-view-container').nth(1).waitFor()
+    await steps.last().locator('summary').click()
+    assert.equal(await steps.last().locator('pre').last().textContent(), wideOutput)
+    await reader.getByRole('tab', { name: '源码' }).click()
+    assert.equal(await reader.locator('pre').textContent(), formatTurnAsMarkdown(turn))
+    await reader.getByRole('tab', { name: '预览' }).click()
+    await steps.first().waitFor()
+    await page.keyboard.press('Escape')
+    await reader.waitFor({ state: 'detached' })
+    checks.push('large-turn-lazy-activities-and-complete-source')
+
     await page.getByTestId('open-links').click()
     await reader.getByText('打开网页').click()
     await reader.getByText('打开文件').click()

@@ -101,6 +101,35 @@ function isDarkMode(): boolean {
   return document.documentElement.classList.contains('dark')
 }
 
+// JsonView creates a row for every sibling when its parent opens, even for a
+// shallow tree. Check decoded strings too, since tool results can nest JSON.
+function hasWideNode(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false
+  const children = Object.values(value)
+  return children.length > 256 || children.some(hasWideNode)
+}
+
+/** An expanded tool card already has its own copy action and plain text fallback. */
+export function ToolJsonTree({ text, fallback }: { text: string; fallback: React.ReactNode }) {
+  const value = React.useMemo(() => {
+    if (text.length > 128_000) return null
+    const start = text.trimStart()
+    if (!start.startsWith('{') && !start.startsWith('[')) return null
+    try {
+      const parsed = deepParseJson(JSON.parse(text))
+      return parsed && typeof parsed === 'object' && !hasWideNode(parsed) ? parsed : null
+    } catch {
+      return null
+    }
+  }, [text])
+  if (!value) return fallback
+  return <JsonErrorBoundary fallback={fallback}>
+    <React.Suspense fallback={fallback}>
+      <JsonTree value={value} theme={isDarkMode() ? 'dark' : 'light'} collapsed={1} />
+    </React.Suspense>
+  </JsonErrorBoundary>
+}
+
 // ── Main component ────────────────────────────────────────────────────────
 
 export interface MarkdownJsonBlockProps {

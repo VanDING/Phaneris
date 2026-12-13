@@ -1,5 +1,5 @@
 import { atom } from 'jotai'
-import type { FileChange } from '@phaneris/ui'
+import type { ActivityItem, AssistantTurn, FileChange } from '@phaneris/ui'
 import type { ReaderLocation } from '@phaneris/shared/protocol'
 import { residentNavigationAtom, residentTaskPanelsAtom, updateResidentDockAtom, type ResidentDock } from '@/components/resident-assistant/resident-navigation'
 import { focusedSurfaceAtom, openWorkbenchItemAtom, primarySessionIdAtom, renderedWorkbenchItemAtom, workbenchStateAtom, type WorkbenchState } from './workbench'
@@ -7,7 +7,8 @@ import { focusedSurfaceAtom, openWorkbenchItemAtom, primarySessionIdAtom, render
 export interface ReadingSnapshot {
   id: string
   title: string
-  content: string
+  /** Keep immutable chat details structured until the reader needs their Markdown. */
+  content: string | AssistantTurn | ActivityItem
   sessionId?: string
   messageId?: string
   renderMode?: 'formatted' | 'source'

@@ -51,8 +51,6 @@ import {
   UserMessageBubble,
   groupImmutableMessagesByTurn,
   reuseStableTurns,
-  formatTurnAsMarkdown,
-  formatActivityAsMarkdown,
   getAssistantTurnUiKey,
   asRecord,
   getAnnotationNoteText,
@@ -1810,11 +1808,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                         onRead={(text, messageId) => {
                           openPreviewEntry({ content: text, title: t('contentPanel.preview.response'), id: `response:${messageId ?? assistantUiKey}`, messageId })
                         }}
-                        onOpenDetails={() => {
-                          // Turn details → read-only pop-out document
-                          const markdown = formatTurnAsMarkdown(turn)
-                          openPreviewEntry({ content: markdown, title: t('contentPanel.preview.turnDetails'), id: `turn:${assistantUiKey}` })
-                        }}
+                        onOpenDetails={() => openPreviewEntry({
+                          content: turn, title: t('contentPanel.preview.turnDetails'), id: `turn:${assistantUiKey}`,
+                        })}
                         onOpenActivityDetails={(activity) => {
                           // Write tool for .md/.txt → pop-out document rather than a
                           // diff, since these are better viewed as formatted documents
@@ -1834,9 +1830,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                               openDiff(changes, focusedChangeId)
                             }
                           } else {
-                            // All other tools → preview panel markdown entry (formatted activity)
                             openPreviewEntry({
-                              content: formatActivityAsMarkdown(activity),
+                              content: activity,
                               title: activity.type === 'thinking' ? t('turnCard.thinking') : activity.displayName || activity.toolName || t('contentPanel.preview.activity'),
                               id: `activity:${activity.id}`,
                             })

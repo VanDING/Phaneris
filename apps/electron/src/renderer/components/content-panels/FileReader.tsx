@@ -1,6 +1,6 @@
 import { chatFocusRequestAtom } from '@/atoms/content-panel-ui'
 import { navigate, routes } from '@/lib/navigate'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { selectAtom } from 'jotai/utils'
 import { useTranslation } from 'react-i18next'
@@ -21,6 +21,7 @@ import { ArtifactReview } from './ArtifactReview'
 import { FilePreviewContent, FilePreviewModes, type FilePreviewMode } from './FilePreviewContent'
 import { FileReadingScope } from './FileReadingScope'
 import { ReaderHeader, ReaderNavigation } from './ReaderHeader'
+import { TurnDetails } from './TurnDetails'
 import { DiffStyleSwitch, FileChangeDiff } from './FileChangeDiff'
 
 type OpenFile = (path: string, sessionId?: string, relativeTo?: string) => void
@@ -69,18 +70,18 @@ function FilePage({ target, workspaceId, onOpenFile, onOpenUrl, onOpenRevision, 
   </section>
 }
 
-function MessageSnapshot({ target, mode, onOpenFile, onOpenUrl }: {
-  target: Extract<ReaderTarget, { type: 'snapshot' }>; mode: FilePreviewMode; onOpenFile: OpenFile; onOpenUrl: OpenUrl
+function MessageSnapshot({ sessionId, messageId, content, mode, onOpenFile, onOpenUrl }: {
+  sessionId: string; messageId: string; content: string; mode: FilePreviewMode; onOpenFile(path: string): void; onOpenUrl: OpenUrl
 }) {
-  const message = useAtomValue(useMemo(() => selectAtom(sessionAtomFamily(target.sessionId!),
-    s => s?.messages.find(m => m.id === target.messageId)), [target.sessionId, target.messageId]))
+  const message = useAtomValue(useMemo(() => selectAtom(sessionAtomFamily(sessionId),
+    s => s?.messages.find(m => m.id === messageId)), [sessionId, messageId]))
   const [{ sendMessageKey }] = useInputPreferences()
-  const actions = useMessageAnnotationActions(message && target.sessionId)
-  return <AnnotatableMarkdownDocument host="reader" content={target.content} sessionId={target.sessionId} messageId={target.messageId!}
+  const actions = useMessageAnnotationActions(message && sessionId)
+  return <AnnotatableMarkdownDocument host="reader" content={content} sessionId={sessionId} messageId={messageId}
     annotations={message?.annotations} isStreaming={message?.isStreaming} {...actions} sendMessageKey={sendMessageKey}
-    onSaveAndSendFollowUp={({ annotationId }) => { submitSavedFollowUp({ sessionId: target.sessionId!, annotationId }) }}
-    onOpenUrl={onOpenUrl} onOpenFile={path => onOpenFile(path, target.sessionId)}>
-    {mode === 'source' ? <ShikiCodeViewer code={target.content} filePath="response.md" language="markdown" startLine={1} /> : undefined}
+    onSaveAndSendFollowUp={({ annotationId }) => { submitSavedFollowUp({ sessionId, annotationId }) }}
+    onOpenUrl={onOpenUrl} onOpenFile={onOpenFile}>
+    {mode === 'source' ? <ShikiCodeViewer code={content} filePath="response.md" language="markdown" startLine={1} /> : undefined}
   </AnnotatableMarkdownDocument>
 }
 
@@ -88,20 +89,23 @@ function SnapshotPage({ target, active, onOpenFile, onOpenUrl }: {
   target: Extract<ReaderTarget, { type: 'snapshot' }>; active: boolean; onOpenFile: OpenFile; onOpenUrl: OpenUrl
 }) {
   const [mode, setMode] = useState<FilePreviewMode>(target.renderMode === 'source' ? 'source' : 'preview')
+  const { content, sessionId, messageId } = target
+  // A new callback invalidates Markdown's component map and reparses the entire snapshot on every layout change.
+  const onFileClick = useCallback((path: string) => onOpenFile(path, sessionId), [onOpenFile, sessionId])
   return <section className="flex h-full min-h-0 flex-col">
     <ReaderHeader title={target.title}><FilePreviewModes path="response.md" mode={mode} onChange={setMode} /></ReaderHeader>
     <div className="min-h-0 flex-1">
       <ReadingFrame layout={mode === 'source' ? 'viewer' : 'document'}>
-        {active && target.sessionId && target.messageId ? <FileReadingScope sessionId={target.sessionId}>
-          <div className={mode === 'source' ? 'min-h-0 flex-1 overflow-auto' : undefined}>
-            <MessageSnapshot key={mode} target={target} mode={mode} onOpenFile={onOpenFile} onOpenUrl={onOpenUrl} />
-          </div></FileReadingScope>
-          : mode === 'source' ? <ShikiCodeViewer code={target.content} filePath="response.md" language="markdown" startLine={1} />
-          : <FileReadingScope sessionId={target.sessionId}>
-            <Markdown onUrlClick={onOpenUrl} onFileClick={path => onOpenFile(path, target.sessionId)} hideFirstMermaidExpand={false}>
-              {target.content}
-            </Markdown>
-          </FileReadingScope>}
+        <FileReadingScope sessionId={sessionId}>
+          {typeof content !== 'string'
+            ? <TurnDetails detail={content} mode={mode} onFileClick={onFileClick} onUrlClick={onOpenUrl} />
+            : active && sessionId && messageId ? <div className={mode === 'source' ? 'min-h-0 flex-1 overflow-auto' : undefined}>
+                <MessageSnapshot key={mode} sessionId={sessionId} messageId={messageId} content={content}
+                  mode={mode} onOpenFile={onFileClick} onOpenUrl={onOpenUrl} />
+              </div>
+            : mode === 'source' ? <ShikiCodeViewer code={content} filePath="response.md" language="markdown" startLine={1} />
+            : <Markdown onUrlClick={onOpenUrl} onFileClick={onFileClick} hideFirstMermaidExpand={false}>{content}</Markdown>}
+        </FileReadingScope>
       </ReadingFrame>
     </div>
   </section>
