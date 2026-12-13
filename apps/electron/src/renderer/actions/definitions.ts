@@ -245,7 +245,7 @@ export const actions = {
     defaultHotkey: 'escape',
     category: 'Chat',
     scope: 'chat',
-    when: '!hasSelection',  // Let browser clear selection first; overlays handled by hasOpenOverlay() in enabled callback
+    when: '!hasSelection && !readerFocus',
   },
   'chat.cyclePermissionMode': {
     id: 'chat.cyclePermissionMode',

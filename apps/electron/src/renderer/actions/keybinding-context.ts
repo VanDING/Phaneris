@@ -20,6 +20,8 @@ export interface KeybindingContext {
   inputFocus: boolean
   /** Text is selected within a focused input */
   hasSelection: boolean
+  /** The file reader handles Escape for layout, navigation and dismissal. */
+  readerFocus: boolean
   /** Chat focus zone is active */
   chatFocus: boolean
   /** Navigator focus zone is active */
@@ -96,6 +98,7 @@ export function getKeybindingContext(e: KeyboardEvent): KeybindingContext {
   return {
     inputFocus: isInput,
     hasSelection,
+    readerFocus: !!target.closest?.('[data-testid="file-reader"]'),
     chatFocus: _currentZone === 'chat',
     navigatorFocus: _currentZone === 'navigator',
     sidebarFocus: _currentZone === 'sidebar',

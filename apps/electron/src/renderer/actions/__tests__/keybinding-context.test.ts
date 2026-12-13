@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { setDismissibleLayerBridge } from '@phaneris/ui/dismissible-layer-bridge'
-import { getKeybindingContext } from '../keybinding-context'
+import { actions } from '../definitions'
+import { evaluateWhen, getKeybindingContext } from '../keybinding-context'
 
 const originalDocument = globalThis.document
 
@@ -10,6 +11,25 @@ afterEach(() => {
 })
 
 describe('getKeybindingContext', () => {
+  it('leaves Escape to the focused reader while keeping chat interruption available outside it', () => {
+    ;(globalThis as unknown as { document: { querySelector: () => null } }).document = {
+      querySelector: () => null,
+    }
+    const canInterrupt = (insideReader: boolean) => {
+      const event = {
+        key: 'Escape',
+        target: {
+          tagName: 'BUTTON', isContentEditable: false,
+          closest: (selector: string) => insideReader && selector === '[data-testid="file-reader"]' ? {} : null,
+        },
+      } as unknown as KeyboardEvent
+      return evaluateWhen(actions['chat.stopProcessing'].when, getKeybindingContext(event))
+    }
+
+    expect(canInterrupt(true)).toBe(false)
+    expect(canInterrupt(false)).toBe(true)
+  })
+
   it('sets menuOpen=true when dismissible stack has open layers', () => {
     setDismissibleLayerBridge({
       registerLayer: () => () => {},
