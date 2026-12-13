@@ -42,13 +42,17 @@ jobs:
           version: "0.13.12"
 
       - name: Reject Windows-illegal filenames
+        shell: python
         run: |
-          BAD=$(git ls-files | grep -E '[<>:"|?*]' || true)
-          if [ -n "$BAD" ]; then
-            echo "::error::Files with characters illegal on Windows:"
-            echo "$BAD"
-            exit 1
-          fi
+          import os, re, subprocess
+          # Git's display quoting wraps non-ASCII paths in double quotes.
+          paths = subprocess.check_output(['git', 'ls-files', '-z']).split(b'\0')
+          invalid = [p for p in paths if re.search(rb'[<>:"|?*\\\x01-\x1f]', p)]
+          if invalid:
+              print('::error::Files with characters illegal on Windows:')
+              for path in invalid:
+                  print(repr(os.fsdecode(path)))
+              raise SystemExit(1)
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
