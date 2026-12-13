@@ -33,9 +33,9 @@ import { cn } from '@/lib/utils'
 
 /** Internal links are written as `phaneris://docs/<slug>` — see `docsLink()`. */
 const DOCS_LINK_PREFIX = `${DEEPLINK_SCHEME_PREFIX}docs/`
-// Keep the shared untrusted-Markdown protocol sanitizer intact. Only bundled
-// docs links become safe local anchors, intercepted by this reader.
-const DOCS_ANCHOR_PREFIX = '#phaneris-docs/'
+// Markdown leaves #fragments to the browser for in-page scrolling. A relative
+// query survives sanitization and goes through this reader's URL handler.
+const DOCS_QUERY_PREFIX = '?phaneris-docs='
 
 /** The markdown link form for a page, used by the guide content itself. */
 export function docsLink(slug: string): string {
@@ -98,11 +98,13 @@ export function DocsOverlay() {
   }, [])
 
   const handleUrlClick = React.useCallback((url: string) => {
-    const slug = parseDocsLink(url.startsWith(DOCS_ANCHOR_PREFIX) ? DOCS_LINK_PREFIX + url.slice(DOCS_ANCHOR_PREFIX.length) : url)
+    const internal = url.startsWith(DOCS_QUERY_PREFIX)
+    const slug = parseDocsLink(internal ? DOCS_LINK_PREFIX + url.slice(DOCS_QUERY_PREFIX.length) : url)
     if (slug) {
       goTo(slug)
       return
     }
+    if (internal) return
     // Anything else is a real external link — hand it to the OS, which applies
     // the same scheme classification the rest of the app uses.
     void window.electronAPI?.openUrl(url)
@@ -200,7 +202,7 @@ export function DocsOverlay() {
             ) : (
               <div className="text-body">
                 <Markdown mode="minimal" onUrlClick={handleUrlClick}>
-                  {content.replaceAll(`](${DOCS_LINK_PREFIX}`, `](${DOCS_ANCHOR_PREFIX}`)}
+                  {content.replaceAll(`](${DOCS_LINK_PREFIX}`, `](${DOCS_QUERY_PREFIX}`)}
                 </Markdown>
               </div>
             )}
