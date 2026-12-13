@@ -49,7 +49,7 @@ export function ProviderSelectStep({ onSelect, onSkip }: ProviderSelectStepProps
           <span className="block text-body font-medium leading-snug">{t(`onboarding.providerSelect.${label}`)}</span>
           <span className="mt-0.5 block text-meta leading-snug text-muted-foreground">{t(`onboarding.providerSelect.${detail}`)}</span>
         </span>
-        <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground/60 group-hover:text-foreground group-focus-visible:text-foreground" />
+        <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground group-hover:text-foreground group-focus-visible:text-foreground" />
       </button>
     )
   }

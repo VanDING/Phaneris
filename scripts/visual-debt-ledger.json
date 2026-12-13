@@ -334,16 +334,6 @@
       "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
     },
     {
-      "file": "apps/electron/src/renderer/components/onboarding/ProviderSelectStep.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "2111aceb9eda30a561c9060b5ddc66abe164cf0a5032e1d0aee75e8795e31f18",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing native target uses component/wrapper styling. Its role cannot be established statically; migrate this exact target with keyboard and coarse-pointer E2E.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
       "file": "apps/electron/src/renderer/components/pages/PageTile.tsx",
       "rule": "theme-contracts/roles",
       "message": "control",
@@ -3358,16 +3348,6 @@
       "rule": "theme-contracts/roles",
       "message": "control",
       "fingerprint": "949f7c6ae588e75562d5da430b22337ab2be8f1b4dcd6d8b4ac58741886dc705",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/onboarding/ProviderSelectStep.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "fc4f2096a49b98f6e73d759e1d09c36ac87fc3cb07d67e9c993eafcd88339be7",
       "count": 1,
       "owner": "Electron / feature owner",
       "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
