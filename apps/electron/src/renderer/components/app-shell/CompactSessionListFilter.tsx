@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next'
 import {
   Calendar,
   Check,
+  FolderKanban,
   Inbox,
   Layers,
   ListFilter,
@@ -70,6 +71,9 @@ interface CompactSessionListFilterProps {
       | ((prev: Map<SessionStatusId, FilterMode>) => Map<SessionStatusId, FilterMode>),
   ) => void
   labelFilter: Map<string, FilterMode>
+  hasProjects: boolean
+  hasProjectFilter: boolean
+  onClearProjectFilter: () => void
   setLabelFilter: (
     updater:
       | Map<string, FilterMode>
@@ -90,6 +94,9 @@ export function CompactSessionListFilter({
   setListFilter,
   labelFilter,
   setLabelFilter,
+  hasProjects,
+  hasProjectFilter,
+  onClearProjectFilter,
   pinnedFilters,
   effectiveSessionStatuses,
   displayLabelConfigs,
@@ -126,7 +133,7 @@ export function CompactSessionListFilter({
     }
   }, [isSearching, trimmedQuery, effectiveSessionStatuses, flatLabelItems])
 
-  const hasUserFilter = listFilter.size > 0 || labelFilter.size > 0
+  const hasUserFilter = listFilter.size > 0 || labelFilter.size > 0 || hasProjectFilter
   const hasAnyFilter =
     hasUserFilter
     || !!pinnedFilters.pinnedStatusId
@@ -201,8 +208,9 @@ export function CompactSessionListFilter({
               onClick={() => {
                 setListFilter(new Map())
                 setLabelFilter(new Map())
+                if (hasProjectFilter) onClearProjectFilter()
               }}
-              className="text-meta text-muted-foreground hover:text-foreground"
+              className="craft-control rounded-shape-md px-1 text-meta text-muted-foreground hover:text-foreground"
             >
               {t('common.clear')}
             </button>
@@ -321,6 +329,14 @@ export function CompactSessionListFilter({
                 radioSelected={chatGroupingMode === 'unread'}
                 onTap={() => setChatGroupingMode('unread')}
               />
+              {hasProjects && (
+                <FilterRow
+                  icon={<FolderKanban className="h-4 w-4" />}
+                  label={t('sidebar.groupByProject')}
+                  radioSelected={chatGroupingMode === 'project'}
+                  onTap={() => setChatGroupingMode('project')}
+                />
+              )}
             </Section>
           )}
 

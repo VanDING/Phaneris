@@ -27,6 +27,13 @@ import { cn } from '@/lib/utils'
 // Types
 // ============================================================================
 
+export interface GroupHeaderControls {
+  collapsed: boolean
+  onToggle: () => void
+  onCollapseAll?: () => void
+  onExpandAll?: () => void
+}
+
 export interface EntityListGroup<T> {
   /** Unique key for the group */
   key: string
@@ -38,6 +45,8 @@ export interface EntityListGroup<T> {
   collapsible?: boolean
   /** Number of hidden items when collapsed. Present on collapsed placeholder groups (items will be []). */
   collapsedCount?: number
+  /** A custom header can offer actions independently of the disclosure button. */
+  renderHeader?: (controls: GroupHeaderControls) => React.ReactNode
 }
 
 export interface EntityListProps<T> {
@@ -210,7 +219,12 @@ export function EntityList<T>({
 
                   return (
                     <div key={group.key}>
-                      {group.collapsible && onToggleCollapse ? (
+                      {group.renderHeader ? group.renderHeader({
+                        collapsed: !!isCollapsed,
+                        onToggle: () => onToggleCollapse?.(group.key),
+                        onCollapseAll,
+                        onExpandAll,
+                      }) : group.collapsible && onToggleCollapse ? (
                         <CollapsibleGroupHeader
                           label={group.label}
                           isCollapsed={!!isCollapsed}

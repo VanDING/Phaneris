@@ -80,6 +80,7 @@ import { useFocusContext } from "@/context/FocusContext"
 import { useSetAtom } from "jotai"
 import type { LoadedSource, LoadedSkill, PermissionMode, PluginSummary } from "../../../shared/types"
 import { sessionMetaMapAtom, sendToWorkspaceAtom } from "@/atoms/sessions"
+import { projectsStateAtom } from "@/atoms/projects"
 import { useCommitSessionAction, type SessionActionOptions } from "@/hooks/useCommitSessionAction"
 import { sourcesAtom } from "@/atoms/sources"
 import { skillsAtom } from "@/atoms/skills"
@@ -126,7 +127,10 @@ import { navigate, routes } from "@/lib/navigate"
 import { useWorkspaceChatStarters } from '@/hooks/useWorkspaceChatStarters'
 import { buildNavigatorRootRoute, hasNavigator, fitNavigatorWidth } from "@/lib/nav-helpers"
 import { navigatorOwnsHeadingOne as navigatorOwnsH1 } from "@/lib/navigator-heading"
-import { ARCHIVED_FILTER_ID, FLAGGED_FILTER_ID, filterSessions } from "@/lib/session-filter-model"
+import {
+  ARCHIVED_FILTER_ID, FLAGGED_FILTER_ID, filterSessions, filtersForNewProjectSession,
+  type FilterEntry, type StoredViewFilters,
+} from "@/lib/session-filter-model"
 import {
   useNavigation,
   isSessionsNavigation,
@@ -219,6 +223,7 @@ function AppShellContent({
   const {
     workspaces,
     activeWorkspaceId,
+    onCreateSession,
     sessionOptions,
     onSelectWorkspace,
     onRefreshWorkspaces,
@@ -357,8 +362,7 @@ function AppShellContent({
   // Per-view filter storage: each session list view (allSessions, flagged, state:X, label:X, view:X)
   // has its own independent set of status and label filters.
   // Each filter entry stores a mode ('include' or 'exclude') for tri-state filtering.
-  type FilterEntry = Record<string, FilterMode> // id → mode
-  type ViewFiltersMap = Record<string, { statuses: FilterEntry, labels: FilterEntry, projects?: FilterEntry, groupingMode?: ChatGroupingMode }>
+  type ViewFiltersMap = Record<string, StoredViewFilters>
 
   // Compute a stable key for the current chat filter view
   const sessionFilterKey = useMemo(() => {
@@ -615,8 +619,11 @@ function AppShellContent({
   const { projects, status: projectsStatus, refresh: refreshProjects } = useProjects(activeWorkspaceId)
   usePages(activeWorkspaceId)
   const projectMenuOptions = useMemo(
-    () => projects.map(p => ({ id: p.config.id, slug: p.config.slug, name: p.config.name, color: p.config.color })),
-    [projects],
+    () => projects.map(({ config }) => ({
+      id: config.id, slug: config.slug, name: config.name, color: config.color,
+      workingDirectory: isWebUI || activeWorkspace?.remoteServer ? undefined : config.workingDirectory,
+    })),
+    [projects, activeWorkspace?.remoteServer],
   )
 
   // Whether local MCP servers are enabled (affects stdio source status)
@@ -1407,6 +1414,46 @@ function AppShellContent({
     setTimeout(() => focusZone('chat', { intent: 'programmatic' }), 50)
   }, [activeWorkspace, clearAllSessionFilters, focusZone, resolveInheritedNewSessionParams, store, t])
 
+  // A group action targets its own project once. It never changes global New Session.
+  const creatingForWorkspace = useRef<string | null>(null)
+  const [creatingProjectSession, setCreatingProjectSession] = useState(false)
+  const [projectSessionToReveal, setProjectSessionToReveal] = useState<string | null>(null)
+  const finishProjectReveal = useCallback(() => setProjectSessionToReveal(null), [])
+  const createProjectSession = useCallback(async (projectId: string) => {
+    if (!activeWorkspaceId || creatingForWorkspace.current || !projectId) return
+    const isCurrentWorkspace = () => store.get(projectsStateAtom).workspaceId === activeWorkspaceId
+    if (!isCurrentWorkspace()) return
+    creatingForWorkspace.current = activeWorkspaceId
+    setCreatingProjectSession(true)
+    try {
+      const created = await onCreateSession(activeWorkspaceId, { projectId })
+      if (!isCurrentWorkspace()) return
+      const meta = store.get(sessionMetaMapAtom).get(created.id)
+      setViewFiltersMap(previous => {
+        const current = previous.allSessions
+        if (!current || !meta) return previous
+        const next = filtersForNewProjectSession(current, meta, labelConfigs)
+        return current === next ? previous : { ...previous, allSessions: next }
+      })
+      setSearchActive(false)
+      setSearchQuery('')
+      setProjectSessionToReveal(created.id)
+      navigate(routes.view.allSessions(created.id))
+      focusChatInputForSession(created.id)
+    } catch (error) {
+      if (!isCurrentWorkspace()) return
+      console.error('[AppShell] Project session creation failed', error)
+      toast.error(t('projectInfo.newSessionFailed'))
+      void refreshProjects()
+    } finally {
+      creatingForWorkspace.current = null
+      setCreatingProjectSession(false)
+    }
+  }, [activeWorkspaceId, store, onCreateSession, labelConfigs, focusChatInputForSession, refreshProjects, t])
+  const projectSessionActions = useMemo(() => ({
+    onCreate: createProjectSession, onFilter: handleJumpToProjectSessions, creating: creatingProjectSession,
+  }), [createProjectSession, handleJumpToProjectSessions, creatingProjectSession])
+
   // Create a brand new dedicated browser window and focus it.
   // Intentionally unbound: this action should always create a NEW window.
   const handleNewBrowserWindow = useCallback(async () => {
@@ -1920,6 +1967,9 @@ function AppShellContent({
                         setListFilter={setListFilter}
                         labelFilter={labelFilter}
                         setLabelFilter={setLabelFilter}
+                        hasProjects={projectMenuOptions.length > 0}
+                        hasProjectFilter={projectFilter.size > 0}
+                        onClearProjectFilter={() => setProjectFilter(new Map())}
                         pinnedFilters={pinnedFilters}
                         effectiveSessionStatuses={filterStatuses}
                         displayLabelConfigs={displayLabelConfigs}
@@ -2785,6 +2835,10 @@ function AppShellContent({
                   labels={displayLabelConfigs}
                   onLabelsChange={handleSessionLabelsChange}
                   projects={projectMenuOptions}
+                  projectActions={projectSessionActions}
+                  emptyProjectFilter={sessionFilter?.kind === 'allSessions' && !listFilter.size && !labelFilter.size ? projectFilter : undefined}
+                  projectSessionToReveal={projectSessionToReveal}
+                  onProjectSessionRevealed={finishProjectReveal}
                   groupingMode={chatGroupingMode}
                   workspaceId={activeWorkspaceId ?? undefined}
                   focusedSessionId={primarySessionId ?? undefined}

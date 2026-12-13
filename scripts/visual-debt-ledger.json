@@ -3177,16 +3177,6 @@
       "file": "apps/electron/src/renderer/components/app-shell/CompactSessionListFilter.tsx",
       "rule": "theme-contracts/roles",
       "message": "control",
-      "fingerprint": "1e92376623726970cf4c7099e98d802180630baf8786ab6221ce6db39c8517f7",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing component geometry or native target whose role is established by its wrapper; preserve behavior until the owning surface migrates.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/components/app-shell/CompactSessionListFilter.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
       "fingerprint": "c6992c58cef067025c6a8b7e1652ac4ad161b732abb48ad04448741097a13dac",
       "count": 1,
       "owner": "Electron / feature owner",

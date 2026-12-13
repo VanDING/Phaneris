@@ -145,7 +145,9 @@ export function SurfaceContainer({
         data-workbench-full-width={fullWidth || undefined}
         onFocusCapture={event => { lastFocusedElement.current = event.target as HTMLElement }}
         data-mobile-menu-root="true"
-        className="relative min-w-0 flex-1 panel-scroll @container/shell"
+        // The offscreen detail panel must not widen the document when a
+        // navigator control takes focus during the back transition.
+        className="relative min-w-0 flex-1 overflow-x-clip panel-scroll @container/shell"
         style={{
           paddingBlock: PANEL_STACK_VERTICAL_OVERFLOW,
           marginBlock: -PANEL_STACK_VERTICAL_OVERFLOW,

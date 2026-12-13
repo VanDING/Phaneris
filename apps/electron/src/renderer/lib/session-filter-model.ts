@@ -30,6 +30,34 @@ import type { SessionFilter } from '../../shared/types'
 export type FilterMode = 'include' | 'exclude'
 export type FilterMap = Map<string, FilterMode>
 
+export type ChatGroupingMode = 'date' | 'status' | 'unread' | 'project'
+export type FilterEntry = Record<string, FilterMode>
+export interface StoredViewFilters {
+  statuses: FilterEntry
+  labels: FilterEntry
+  projects?: FilterEntry
+  groupingMode?: ChatGroupingMode
+}
+
+/** Keep compatible filters when returning to All Sessions after explicit project creation.
+ * Never assign an old filter's status or labels to the new session to make it visible. */
+export function filtersForNewProjectSession(
+  filters: StoredViewFilters,
+  session: SessionMeta,
+  labelConfigs: LabelConfig[],
+): StoredViewFilters {
+  const matches = (dimension: Partial<SessionFilterInputs>) => filterSessions({
+    workspaceMetas: [session], activeMetas: [session], sessionFilter: { kind: 'allSessions' },
+    listFilter: new Map(), labelFilter: new Map(), projectFilter: new Map(),
+    labelConfigs, evaluateViews: () => [], ...dimension,
+  }).length > 0
+  const statuses = matches({ listFilter: new Map(Object.entries(filters.statuses)) }) ? filters.statuses : {}
+  const labels = matches({ labelFilter: new Map(Object.entries(filters.labels)) }) ? filters.labels : {}
+  const projects = matches({ projectFilter: new Map(Object.entries(filters.projects ?? {})) }) ? filters.projects : {}
+  return statuses === filters.statuses && labels === filters.labels && projects === filters.projects
+    ? filters : { ...filters, statuses, labels, projects }
+}
+
 // These keys are outside the workspace status slug namespace. They only live
 // in the filter map, never in sessionStatus or the editable status list.
 export const FLAGGED_FILTER_ID = '@filter:flagged'

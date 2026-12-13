@@ -1,5 +1,5 @@
 import type { SessionActionResult } from '@/hooks/useCommitSessionAction'
-import { useState, useCallback, useEffect, useMemo, useRef } from "react"
+import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react"
 import { AnimatePresence, motion, useReducedMotionConfig, useIsPresent } from 'motion/react'
 import { motionTween } from '@phaneris/ui/motion'
 import { sessionDescendants } from '@/utils/session-families'
@@ -24,7 +24,9 @@ import { SessionSearchHeader } from "./SessionSearchHeader"
 import { SessionItem } from "./SessionItem"
 import { SessionListProvider, type SessionListContextValue } from "@/context/SessionListContext"
 import { useSessionSelection, useSessionSelectionStore } from "@/hooks/useSession"
-import { useSessionSearch } from "@/hooks/useSessionSearch"
+import { getCollapseGroupKey, useSessionSearch } from "@/hooks/useSessionSearch"
+import { buildProjectSessionGroups, type SessionProject } from "@/utils/project-session-groups"
+import { ProjectSessionHeader, type ProjectSessionActions } from "./ProjectSessionHeader"
 import { useSessionActions } from "@/hooks/useSessionActions"
 import { useEntityListInteractions } from "@/hooks/useEntityListInteractions"
 import { useFocusZone } from "@/hooks/keyboard"
@@ -34,6 +36,7 @@ import { useFocusContext } from "@/context/FocusContext"
 import { sendToWorkspaceAtom, type SessionMeta } from "@/atoms/sessions"
 import type { SessionStatusId, SessionStatus } from "@/config/session-status-config"
 import { buildCollapsedGroupsScopeSuffix } from "@/utils/session-list-collapse"
+import type { ChatGroupingMode, FilterMode } from "@/lib/session-filter-model"
 
 function SessionChildren({ id, children }: { id: string; children: React.ReactNode }) {
   const present = useIsPresent()
@@ -48,7 +51,7 @@ export interface SessionListRow {
 }
 
 /** Grouping mode for chat list */
-export type ChatGroupingMode = 'date' | 'status' | 'unread' | 'project'
+export type { ChatGroupingMode }
 
 interface SessionListProps {
   items: SessionMeta[]
@@ -82,10 +85,12 @@ interface SessionListProps {
   labels?: LabelConfig[]
   /** Callback when session labels are toggled (for labels submenu in SessionMenu) */
   onLabelsChange?: (sessionId: string, labels: string[]) => void
-  /** Workspace projects (for the Projects submenu in SessionMenu) */
-  projects?: Array<{ id: string; slug: string; name: string; color?: string }>
-  /** Callback to bind/unbind a session to a project (null = unbind) */
-  /** How to group sessions: 'date' (default) or 'status' */
+  projects?: SessionProject[]
+  projectActions?: ProjectSessionActions
+  /** Defined only when a first session can be offered in an empty project. */
+  emptyProjectFilter?: ReadonlyMap<string, FilterMode>
+  projectSessionToReveal?: string | null
+  onProjectSessionRevealed?: () => void
   groupingMode?: ChatGroupingMode
   /** Workspace ID for content search (optional - if not provided, content search is disabled) */
   workspaceId?: string
@@ -144,6 +149,10 @@ export function SessionList({
   labels = [],
   onLabelsChange,
   projects,
+  projectActions,
+  emptyProjectFilter,
+  projectSessionToReveal,
+  onProjectSessionRevealed,
   groupingMode = 'date',
   workspaceId,
   searchItems,
@@ -228,6 +237,7 @@ export function SessionList({
 
   // --- Data pipeline (search, filtering, pagination, grouping) ---
   const scrollViewportRef = useRef<HTMLDivElement>(null)
+  const projectIds = useMemo(() => new Set(projects?.map(project => project.id)), [projects])
 
   const {
     families,
@@ -254,6 +264,7 @@ export function SessionList({
     viewFilters,
     collapsedGroups,
     groupingMode,
+    projectIds,
     scrollViewportRef,
   })
 
@@ -381,64 +392,17 @@ export function SessionList({
     }
 
     if (groupingMode === 'project') {
-      // Build groups from visible items, bucketed by projectId.
-      // Sessions without a projectId (or with an unknown projectId) go to the
-      // "no-project" bucket so they're never silently dropped from the list.
-      const projectOrder = new Map<string, number>()
-      ;(projects ?? []).forEach((p, index) => projectOrder.set(p.id, index))
-      const projectNameById = new Map<string, string>()
-      ;(projects ?? []).forEach(p => projectNameById.set(p.id, p.name))
-
-      const groupsByKey = new Map<string, { rows: SessionListRow[], projectId: string | null }>()
-      for (const row of rows) {
-        const rawProjectId = (row.item as { projectId?: string }).projectId
-        const resolvedProjectId = rawProjectId && projectNameById.has(rawProjectId) ? rawProjectId : null
-        const key = resolvedProjectId ? `project-${resolvedProjectId}` : 'project-__none__'
-        if (!groupsByKey.has(key)) groupsByKey.set(key, { rows: [], projectId: resolvedProjectId })
-        groupsByKey.get(key)!.rows.push(row)
-      }
-
-      // Insert collapsed placeholder groups (header-only, items: [])
-      for (const meta of collapsedGroupsMeta) {
-        if (!groupsByKey.has(meta.key)) {
-          const idPart = meta.key.replace('project-', '')
-          const projectId = idPart === '__none__' ? null : idPart
-          groupsByKey.set(meta.key, { rows: [], projectId })
+      const buckets = buildProjectSessionGroups(projects ?? [], families.roots, rows, emptyProjectFilter)
+      const groups: EntityListGroup<SessionListRow>[] = buckets.map(({ key, items, project, count }) => {
+        const label = project ? project.name || t('sidebar.unknownProject') : t('sidebar.noProject')
+        return {
+          key, label, items, collapsible: true,
+          renderHeader: controls => (
+            <ProjectSessionHeader {...controls} project={project} label={label} count={count} actions={projectActions} />
+          ),
         }
-      }
-
-      const orderedGroups: EntityListGroup<SessionListRow>[] = []
-      for (const [key, { rows: groupRows, projectId }] of groupsByKey) {
-        groupRows.sort((a, b) => (b.item.lastMessageAt || 0) - (a.item.lastMessageAt || 0))
-        const collapsedMeta = collapsedGroupsMeta.find(m => m.key === key)
-        const label = projectId
-          ? (projectNameById.get(projectId) ?? t('sidebar.unknownProject', { defaultValue: 'Unknown project' }))
-          : t('sidebar.noProject', { defaultValue: 'No project' })
-        orderedGroups.push({
-          key,
-          label,
-          items: groupRows,
-          collapsible: true,
-          ...(collapsedMeta ? { collapsedCount: collapsedMeta.count } : {}),
-        })
-      }
-      orderedGroups.sort((a, b) => {
-        // No-project bucket sinks to the bottom, configured projects in registration order
-        if (a.key === 'project-__none__') return 1
-        if (b.key === 'project-__none__') return -1
-        const aOrder = projectOrder.get(a.key.replace('project-', '')) ?? 999
-        const bOrder = projectOrder.get(b.key.replace('project-', '')) ?? 999
-        return aOrder - bOrder
       })
-
-      if (orderedGroups.length === 1) {
-        orderedGroups[0].collapsible = false
-      }
-
-      return {
-        rows: orderedGroups.flatMap(g => g.items),
-        groups: orderedGroups,
-      }
+      return { rows: groups.flatMap(group => group.items), groups }
     }
 
     // Default: group by date
@@ -492,13 +456,33 @@ export function SessionList({
       rows,
       groups: orderedGroups,
     }
-  }, [isSearchMode, matchingFilterItems, otherResultItems, flatItems, groupingMode, sessionStatuses, projects, collapsedGroupsMeta, t, i18n.resolvedLanguage])
+  }, [isSearchMode, matchingFilterItems, otherResultItems, flatItems, groupingMode, sessionStatuses, projects,
+    families.roots, emptyProjectFilter, projectActions, collapsedGroupsMeta, t, i18n.resolvedLanguage])
 
   const familyScope = `${workspaceId ?? ''}:${isSearchMode ? searchQuery : ''}`
   const savedFamilies = useMemo(() => new Set(isSearchMode ? [] : storage.get<string[]>(KEYS.collapsedSessionFamilies, [], workspaceId)), [isSearchMode, workspaceId])
   const [familyCollapse, setFamilyCollapse] = useState({ scope: familyScope, ids: savedFamilies })
   const collapsedFamilies = familyCollapse.scope === familyScope ? familyCollapse.ids : savedFamilies
   const selectedSessionId = focusedSessionId ?? selectionStore.state.selected
+  // Consume the one-shot reveal in the destination view, including when changing
+  // from a filtered navigator remounts this list. Manual collapse stays manual.
+  useLayoutEffect(() => {
+    if (!projectSessionToReveal || selectedSessionId !== projectSessionToReveal || isSearchMode) return
+    if (collapseScopeRef.current !== collapseScopeSuffix) return
+    const item = families.itemsById.get(projectSessionToReveal)
+    if (!item) return
+    const key = getCollapseGroupKey(item, groupingMode, projectIds)
+    if (collapsedGroups.has(key)) {
+      setCollapsedGroups(previous => {
+        const next = new Set(previous)
+        next.delete(key)
+        return next
+      })
+      return
+    }
+    document.getElementById(`item-${item.id}`)?.scrollIntoView({ block: 'nearest' })
+    onProjectSessionRevealed?.()
+  }, [projectSessionToReveal, selectedSessionId, isSearchMode, families, groupingMode, projectIds, collapseScopeSuffix, collapsedGroups, onProjectSessionRevealed])
   const updateFamilyCollapse = useCallback((ids: Set<string>) => {
     setFamilyCollapse({ scope: familyScope, ids })
     if (!isSearchMode) storage.set(KEYS.collapsedSessionFamilies, [...ids], workspaceId)
@@ -541,19 +525,14 @@ export function SessionList({
       const allKeys = new Set(families.roots.map(item => item.hasUnread ? 'unread-yes' : 'unread-no'))
       setCollapsedGroups(allKeys)
     } else if (groupingMode === 'project') {
-      const knownProjectIds = new Set((projects ?? []).map(p => p.id))
-      const allKeys = new Set(families.roots.map(item => {
-        const pid = (item as { projectId?: string }).projectId
-        return pid && knownProjectIds.has(pid) ? `project-${pid}` : 'project-__none__'
-      }))
-      setCollapsedGroups(allKeys)
+      setCollapsedGroups(new Set(rowData.groups.map(group => group.key)))
     } else {
       const allKeys = new Set(families.roots.map(item =>
         startOfDay(new Date(item.lastMessageAt || 0)).toISOString()
       ))
       setCollapsedGroups(allKeys)
     }
-  }, [families, groupingMode, projects])
+  }, [families, groupingMode, rowData.groups])
   const expandAllGroups = useCallback(() => {
     setCollapsedGroups(new Set())
   }, [])
@@ -801,7 +780,8 @@ export function SessionList({
     const descendants = sessionDescendants(item.id, families)
     const expanded = !collapsedFamilies.has(item.id)
     return (
-      <div key={item.id} data-session-depth={depth}>
+      <div key={item.id} data-session-depth={depth}
+        className={depth === 0 && groupingMode === 'project' && !isSearchMode ? 'pl-3' : undefined}>
         <SessionItem
           item={item}
 

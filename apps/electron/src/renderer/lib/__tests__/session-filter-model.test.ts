@@ -11,7 +11,7 @@
  *  - `null` primary filter means "not a session surface" and returns nothing
  */
 import { describe, expect, it } from 'bun:test'
-import { ARCHIVED_FILTER_ID, FLAGGED_FILTER_ID, filterSessions, type FilterMap, type SessionFilterInputs } from '../session-filter-model'
+import { ARCHIVED_FILTER_ID, FLAGGED_FILTER_ID, filterSessions, filtersForNewProjectSession, type FilterMap, type SessionFilterInputs } from '../session-filter-model'
 import type { SessionMeta } from '@/atoms/sessions'
 import type { LabelConfig } from '@phaneris/shared/labels'
 
@@ -53,6 +53,31 @@ const base = (over: Partial<SessionFilterInputs> = {}): SessionFilterInputs => {
 }
 
 const ids = (rows: SessionMeta[]) => rows.map(r => r.id).sort()
+
+describe('filtersForNewProjectSession', () => {
+  const created = meta({ id: 'created', projectId: 'p1' })
+
+  it('retains a matching project and the grouping, dropping filters that hide a new session', () => {
+    const filters = {
+      groupingMode: 'project', statuses: { [ARCHIVED_FILTER_ID]: 'include' },
+      labels: { work: 'include' }, projects: { p1: 'include' },
+    } as const
+    expect(filtersForNewProjectSession(filters, created, labels)).toEqual({
+      groupingMode: 'project', statuses: {}, labels: {}, projects: { p1: 'include' },
+    })
+  })
+
+  it('leaves compatible filters and the session untouched', () => {
+    const filters = { statuses: { done: 'exclude' }, labels: { work: 'exclude' }, projects: { p2: 'exclude' } } as const
+    expect(filtersForNewProjectSession(filters, created, labels)).toBe(filters)
+    expect(created).toEqual({ workspaceId: 'ws', id: 'created', projectId: 'p1' })
+  })
+
+  it('clears a conflicting destination project when entering from another view', () => {
+    const filters = { statuses: { todo: 'include' }, labels: {}, projects: { p2: 'include' } } as const
+    expect(filtersForNewProjectSession(filters, created, labels)).toEqual({ ...filters, projects: {} })
+  })
+})
 
 describe('filterSessions', () => {
   it('returns nothing when there is no session surface', () => {

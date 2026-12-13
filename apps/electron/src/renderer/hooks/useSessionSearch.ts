@@ -2,11 +2,13 @@ import { useState, useCallback, useEffect, useRef, useMemo } from "react"
 import { isToday, isYesterday, format, startOfDay } from "date-fns"
 
 import { buildSessionFamilies, sessionDescendants, type SessionFamilies } from '@/utils/session-families'
+import { projectGroupKey } from '@/utils/project-session-groups'
 import { searchLog } from "@/lib/logger"
 import { fuzzyScore } from "@phaneris/shared/search"
 import { getSessionTitle, getSessionStatus } from "@/utils/session"
 import type { SessionMeta } from "@/atoms/sessions"
 import type { SessionFilter } from "@/context/NavigationContext"
+import type { ChatGroupingMode } from "@/lib/session-filter-model"
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -48,7 +50,8 @@ export interface UseSessionSearchOptions {
   /** Collapsed group keys — collapsed items are excluded from pagination and flatItems */
   collapsedGroups?: Set<string>
   /** Grouping mode — needed to compute group keys for collapse-aware pagination */
-  groupingMode?: 'date' | 'status' | 'unread' | 'project'
+  groupingMode?: ChatGroupingMode
+  projectIds?: ReadonlySet<string>
   /** Ref to the ScrollArea viewport element — used for scroll-based pagination */
   scrollViewportRef?: React.RefObject<HTMLDivElement | null>
 }
@@ -116,10 +119,10 @@ function groupSessionsByDate(sessions: SessionMeta[]): DateGroup[] {
     }))
 }
 
-function getCollapseGroupKey(item: SessionMeta, groupingMode?: 'date' | 'status' | 'unread' | 'project'): string {
+export function getCollapseGroupKey(item: SessionMeta, groupingMode?: ChatGroupingMode, projectIds?: ReadonlySet<string>): string {
   if (groupingMode === 'status') return `status-${getSessionStatus(item)}`
   if (groupingMode === 'unread') return item.hasUnread ? 'unread-yes' : 'unread-no'
-  if (groupingMode === 'project') return `project-${(item as { projectId?: string }).projectId ?? '__none__'}`
+  if (groupingMode === 'project') return projectGroupKey(item.projectId, projectIds)
   return startOfDay(new Date(item.lastMessageAt || 0)).toISOString()
 }
 
@@ -133,22 +136,24 @@ export function computeCollapsedPagination(
   items: SessionMeta[],
   displayLimit: number,
   collapsedGroups?: Set<string>,
-  groupingMode?: 'date' | 'status' | 'unread' | 'project',
+  groupingMode?: ChatGroupingMode,
+  projectIds?: ReadonlySet<string>,
 ): CollapsedPaginationResult {
   const perGroup = groupingMode === 'status' || groupingMode === 'unread' || groupingMode === 'project'
   if (!perGroup && !collapsedGroups?.size) {
     return { paginatedItems: items.slice(0, displayLimit), hasMore: displayLimit < items.length, collapsedGroupsMeta: [] }
   }
-  // Safety guard: don't allow collapse state to hide the entire list when only one
-  // group exists in the current filtered view (there would be no meaningful collapse UX).
-  const canCollapse = !!collapsedGroups?.size && new Set(items.map(item => getCollapseGroupKey(item, groupingMode))).size > 1
+  // Project headers remain interactive even for a single group or an empty project.
+  // Other modes suppress their disclosure button when only one group remains.
+  const canCollapse = !!collapsedGroups?.size && (groupingMode === 'project'
+    || new Set(items.map(item => getCollapseGroupKey(item, groupingMode))).size > 1)
   const paginatedItems: SessionMeta[] = []
   const shownPerGroup = new Map<string, number>()
   const collapsedCounts = new Map<string, number>()
   let hasMore = false
 
   for (const item of items) {
-    const groupKey = getCollapseGroupKey(item, groupingMode)
+    const groupKey = getCollapseGroupKey(item, groupingMode, projectIds)
     if (canCollapse && collapsedGroups?.has(groupKey)) {
       collapsedCounts.set(groupKey, (collapsedCounts.get(groupKey) || 0) + 1)
       continue
@@ -179,6 +184,7 @@ export function useSessionSearch({
   viewFilters,
   collapsedGroups,
   groupingMode,
+  projectIds,
   scrollViewportRef,
 }: UseSessionSearchOptions): UseSessionSearchResult {
 
@@ -334,8 +340,8 @@ export function useSessionSearch({
   // paginatedItems (and therefore flatItems / keyboard nav). Their counts are
   // returned as collapsedGroupsMeta so the renderer can show header-only groups.
   const { paginatedItems, hasMore, collapsedGroupsMeta } = useMemo(() => {
-    return computeCollapsedPagination(families.roots, displayLimit, collapsedGroups, groupingMode)
-  }, [families, displayLimit, collapsedGroups, groupingMode])
+    return computeCollapsedPagination(families.roots, displayLimit, collapsedGroups, groupingMode, projectIds)
+  }, [families, displayLimit, collapsedGroups, groupingMode, projectIds])
 
   const loadMore = useCallback(() => {
     setDisplayLimit(prev => Math.min(prev + BATCH_SIZE, families.roots.length))
