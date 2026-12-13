@@ -654,10 +654,13 @@ describe('connection state', () => {
     }))
 
     client.connect()
-    await waitForStatus(client, (s) => s === 'failed')
+    // The rejection message can set "failed" before the socket's close event arrives.
+    await waitUntil(() => client.getConnectionState().lastClose !== undefined)
 
     const state = client.getConnectionState()
+    expect(state.status).toBe('failed')
     expect(state.lastClose?.code).toBe(4005)
+    expect(state.lastClose?.reason).toBe('Auth failed')
   })
 })
 

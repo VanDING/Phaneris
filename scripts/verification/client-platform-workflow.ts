@@ -78,7 +78,7 @@ await verificationWorkflow('client-platform', async run => {
     assert(value.sessions.some(item => item.id === session.id)); assert.equal(value.state.status, 'connected')
     await page.getByTestId('app-splash').waitFor({ state: 'hidden', timeout: 60_000 })
     await page.getByText('No projects yet', { exact: true }).waitFor()
-    await page.getByRole('button', { name: /^All Sessions \d+$/ }).click()
+    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'All Sessions', exact: true }).click()
     await page.getByText('Governance session', { exact: true }).first().waitFor({ timeout: 60_000 })
     checks.push('production RPC facade reads persisted fixture sessions')
     await page.getByText('Governance session', { exact: true }).first().click()

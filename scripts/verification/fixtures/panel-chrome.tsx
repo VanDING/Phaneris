@@ -236,7 +236,7 @@ function Fixture() {
         <AppShellProvider value={contextValue}>
           <HighlightProbe />
           <div data-chrome-host className="h-screen bg-background text-foreground">
-            <div style={{ width: 420, height: 620 }} className="flex flex-col">
+            <div data-files-fixture style={{ width: 420, height: 620 }} className="flex flex-col">
               <FilesPanel sessionId={SESSION_ID} />
             </div>
             <BoardFixture />

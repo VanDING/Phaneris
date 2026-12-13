@@ -178,13 +178,15 @@ await verificationWorkflow('panel-chrome', async run => {
       // The filter used to be a permanent row of `aria-pressed` chips under the
       // view tabs. It is a menu in the view's own header now, so switching views
       // must not grow the chrome stack.
-      await page.getByRole('tab', { name: 'Artifacts', exact: true }).click()
+      const files = page.locator('[data-files-fixture]')
+      await files.getByRole('tab', { name: 'Artifacts', exact: true }).click()
+      await files.getByText('No artifacts yet', { exact: true }).waitFor()
       await page.waitForFunction(() => !document.querySelector('[data-chrome-row="files"] input'), undefined, { timeout: 5_000 })
-      assert.equal(await page.locator('[data-chrome-row]').count(), 1,
+      assert.equal(await files.locator('[data-chrome-row]').count(), 1,
         'the artifacts view must keep the single chrome row')
-      assert.equal(await page.locator('[aria-pressed]').count(), 0,
+      assert.equal(await files.locator('[aria-pressed]').count(), 0,
         'the artifacts scope filter must be a menu, not a row of aria-pressed chips')
-      await page.getByRole('tab', { name: 'Browse', exact: true }).click()
+      await files.getByRole('tab', { name: 'Browse', exact: true }).click()
       await page.waitForFunction(() => Boolean(document.querySelector('[data-chrome-row="files"] input')), undefined, { timeout: 5_000 })
     })
 

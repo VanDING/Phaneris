@@ -72,7 +72,9 @@ await verificationWorkflow('navigation-startup', async run => {
           await page.getByText('No session selected', { exact: true }).waitFor()
         }
         if (id === 'last-explicit-navigation-wins') await page.evaluate(() => window.dispatchEvent(new CustomEvent('phaneris-navigate', { detail: { route: 'calendar' } })))
-        if (id === 'delayed-project-click' || id === 'last-explicit-navigation-wins') await page.getByText('Projects', { exact: true }).first().click()
+        if (id === 'delayed-project-click' || id === 'last-explicit-navigation-wins') {
+          await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Projects', exact: true }).click()
+        }
         await control('release-resident')
         await waitForBrowserCondition(page, async () => (await window.electronAPI.getTransportConnectionState()).status === 'connected')
         await page.waitForTimeout(800)

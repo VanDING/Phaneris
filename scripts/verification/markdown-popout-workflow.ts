@@ -10,7 +10,9 @@ await verificationWorkflow('markdown-popout', async run => {
   const fixture = await buildFixturePage({ runDirectory: run.directory, entry: 'scripts/verification/fixtures/markdown-popout.tsx' })
   const page = await context.newPage()
   const errors: string[] = []
+  const checks: string[] = []
   page.on('pageerror', error => errors.push(error.message))
+  await context.tracing.start({ screenshots: true, snapshots: true })
   try {
     await page.goto(fixture.url)
     await page.waitForFunction(() => window.popoutFixture?.ready)
@@ -23,9 +25,21 @@ await verificationWorkflow('markdown-popout', async run => {
         const chat = document.querySelector('[data-testid="conversation"]')?.getBoundingClientRect()
         return bounds && chat && chat.width === 380 && chat.right <= bounds.left && bounds.width > 360
       })
+      if (kind === 'message') {
+        await reader.getByText('你好！有什么我可以帮你的？', { exact: true }).waitFor()
+        await page.screenshot({ path: join(run.directory, 'message-light.png') })
+      }
       if (kind === 'source') {
-        await reader.locator('.shiki').waitFor()
+        await reader.locator('.shiki.github-light').waitFor()
         assert.match(await reader.locator('.shiki').innerText(), /\*\*保留源码标记\*\*/)
+        await page.screenshot({ path: join(run.directory, 'source-light.png') })
+        await page.evaluate(() => window.popoutFixture.setMode('dark'))
+        await reader.locator('.shiki.github-dark').waitFor()
+        assert.match(await reader.locator('.shiki').innerText(), /\*\*保留源码标记\*\*/)
+        await page.screenshot({ path: join(run.directory, 'source-dark.png') })
+        checks.push('open-source-follows-theme')
+        await page.evaluate(() => window.popoutFixture.setMode('light'))
+        await reader.locator('.shiki.github-light').waitFor()
       }
       if (kind.startsWith('long')) {
         const container = kind === 'long'
@@ -38,6 +52,7 @@ await verificationWorkflow('markdown-popout', async run => {
       await page.keyboard.press('Escape')
       await reader.waitFor({ state: 'detached' })
       await page.waitForFunction(kind => document.activeElement?.getAttribute('data-testid') === 'open-' + kind, kind)
+      checks.push('docked-snapshot-and-focus-' + kind)
     }
     await page.getByTestId('open-links').click()
     await reader.getByText('打开网页').click()
@@ -47,16 +62,28 @@ await verificationWorkflow('markdown-popout', async run => {
     ])
     assert.equal(await reader.count(), 1)
     await reader.getByRole('button', { name: '关闭', exact: true }).click()
+    await reader.waitFor({ state: 'detached' })
+    checks.push('web-and-file-link-callbacks')
     await page.setViewportSize({ width: 390, height: 844 })
+    const checkNarrowLayout = async () => {
+      await page.waitForFunction(() => document.querySelector('[data-testid="file-reader"]')?.clientWidth === 390)
+      assert(await reader.evaluate(node => node.scrollWidth <= node.clientWidth))
+    }
     await page.getByTestId('open-long').click()
+    await checkNarrowLayout()
     assert.equal(await reader.getByRole('button', { name: '展开至全宽' }).count(), 0)
-    await page.waitForFunction(() => {
-      const bounds = document.querySelector('[data-testid="file-reader"]')?.getBoundingClientRect()
-      return bounds && Math.abs(bounds.width - document.documentElement.clientWidth) < 2
-    })
-    assert(await reader.evaluate(node => node.scrollWidth <= node.clientWidth))
     await page.screenshot({ path: join(run.directory, 'reader-narrow.png') })
     await page.keyboard.press('Escape')
+    await reader.waitFor({ state: 'detached' })
+    checks.push('narrow-document-fits-viewport')
+    await page.getByTestId('open-source').click()
+    await reader.locator('.shiki.github-light').waitFor()
+    assert.match(await reader.locator('.shiki').innerText(), /\*\*保留源码标记\*\*/)
+    await checkNarrowLayout()
+    await page.screenshot({ path: join(run.directory, 'source-390.png') })
+    await page.keyboard.press('Escape')
+    await reader.waitFor({ state: 'detached' })
+    checks.push('narrow-source-fits-viewport')
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.getByTestId('open-response').click()
     const draft = page.getByRole('textbox', { name: 'Conversation draft' })
@@ -73,6 +100,7 @@ await verificationWorkflow('markdown-popout', async run => {
     await reader.getByRole('button', { name: '还原布局' }).click()
     assert.equal(await reader.getByRole('tab', { name: '源码' }).getAttribute('aria-selected'), 'true')
     assert.equal(await draft.inputValue(), 'Keep this draft')
+    checks.push('expand-and-restore-preserves-source-and-draft')
     await reader.getByRole('button', { name: '关闭' }).click()
     await reader.waitFor({ state: 'detached' })
 
@@ -132,10 +160,13 @@ await verificationWorkflow('markdown-popout', async run => {
       }
       await reader.getByRole('button', { name: '关闭', exact: true }).click()
       await reader.waitFor({ state: 'detached' })
+      checks.push('file-layout-' + file)
     }
     assert.deepEqual(errors, [])
-    run.complete(['all-snapshots-use-one-reader', 'format-and-scroll', 'return-focus', 'links', 'narrow-and-split', 'interactive-chat-and-width-restore', 'file-reading-layouts'])
+    run.complete(checks)
   } finally {
+    run.json('markdown-popout.json', { checks, errors, browser: launched.browser.version() })
+    await context.tracing.stop({ path: join(run.directory, 'trace.zip') })
     await context.close()
     await launched.close()
     await fixture.close()
