@@ -22,12 +22,8 @@
  *                  one of its own /Kids (see the manifest's `construction`)
  *   manifest.json  sha256 + byte size per file, plus generation metadata
  *
- * Why pypdf and not reportlab: reportlab is NOT in the uv cache on this
- * machine (verified: `uv run --offline ... reportlab` → "reportlab was not
- * found in the cache ... the network was disabled"). pypdf 6.21.4 is already
- * pinned by the shipped tool (`apps/electron/resources/scripts/pdf_tool.py`
- * PEP 723 header) and is cached, so the generator stays offline and adds no
- * new dependency. Structural fixtures (normal, form, truncated, cyclic) are
+ * The PDF tool smoke test caches its pinned pypdf for offline generation.
+ * Structural fixtures (normal, form, truncated, cyclic) are
  * raw object graphs assembled byte by byte; only the encrypted fixture uses a
  * library writer.
  */
@@ -35,6 +31,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { pdfToolPypdfVersion } from './fixtures/pdf-tool-version'
 
 const root = resolve(import.meta.dir, '../..')
 const arg = (name: string) => process.argv.slice(2).find(value => value.startsWith(`--${name}=`))?.slice(name.length + 3)
@@ -55,7 +52,7 @@ function resolveUv(): string {
 const builder = String.raw`
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["pypdf==7.2.0"]
+# dependencies = ["pypdf==${pdfToolPypdfVersion()}"]
 # ///
 """Build the upgrade-0153 PDF acceptance fixtures (see the .ts header)."""
 
@@ -302,7 +299,7 @@ const manifest = {
     uv,
     pypdf: builderReport.pypdf,
     python: builderReport.python,
-    note: 'reportlab is absent from the uv cache, so every fixture is built with pypdf 6.21.4 (already pinned by pdf_tool.py) — --offline proves no network was used',
+    note: 'Generated offline with the pypdf version pinned by pdf_tool.py.',
   },
   fixtures,
 }

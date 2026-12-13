@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { verificationWorkflow } from '../verification-artifacts'
+import { pdfToolPypdfVersion } from './pdf-tool-version'
 
 export async function verifyFixtureGeneration(kind: 'image' | 'pdf') {
   const pdf = kind === 'pdf'
@@ -38,7 +39,7 @@ export async function verifyFixtureGeneration(kind: 'image' | 'pdf') {
       }
       if (pdf) {
         assert.equal(manifest.python.python, '3.13.18')
-        assert.equal(manifest.python.pypdf, '6.21.4')
+        assert.equal(manifest.python.pypdf, pdfToolPypdfVersion())
       } else {
         assert.equal(createHash('sha256').update(readFileSync(join(generated, manifest.source.path))).digest('hex'), manifest.source.sha256)
         assert.match(manifest.encoders.pillowHeif, /1\.8\.1/)

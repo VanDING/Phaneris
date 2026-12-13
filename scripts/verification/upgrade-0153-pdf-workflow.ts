@@ -35,6 +35,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { VerificationRun } from './verification-artifacts'
+import { pdfToolPypdfVersion } from './fixtures/pdf-tool-version'
 
 const root = resolve(import.meta.dir, '../..')
 const fixturesDir = join(root, '.cache/upgrade-20261018/pdf-fixtures')
@@ -241,7 +242,7 @@ const EVIDENCE_FILE: Record<string, string> = {
  * tool's opaque `Error: {str(e)}` line can be attributed to a real class. */
 const LIBRARY_PROBE = `# /// script
 # requires-python = ">=3.12"
-# dependencies = ["pypdf==7.2.0"]
+# dependencies = ["pypdf==${pdfToolPypdfVersion()}"]
 # ///
 """Attribute pdf_tool.py's stderr line to the pypdf exception behind it."""
 import json
@@ -642,7 +643,7 @@ try {
     scene.expect('the page contains rendered content rather than a blank bitmap', () => assert(pixels.channels.some(channel => channel.stdev > 1)))
     const probeFile = join(scene.cwd, 'resource-probe.py')
     writeFileSync(probeFile, `# /// script
-# dependencies = ["pypdf==7.2.0", "pypdfium2==5.15.2", "click==8.5.1", "Pillow==13.0.0"]
+# dependencies = ["pypdf==${pdfToolPypdfVersion()}", "pypdfium2==5.15.2", "click==8.5.1", "Pillow==13.0.0"]
 # ///
 import importlib.util, json, sys
 from click.testing import CliRunner
