@@ -10,7 +10,7 @@
 
 Run capable AI agents across your files, tools, services, and documents — with a desktop workspace that makes every important action reviewable.
 
-[![Version](https://img.shields.io/badge/version-0.6.20-6d5bd0?style=flat-square)](apps/electron/resources/release-notes/0.6.20.md)
+[![Version](https://img.shields.io/badge/version-0.7.0-6d5bd0?style=flat-square)](apps/electron/resources/release-notes/0.7.0.md)
 [![Pi SDK](https://img.shields.io/badge/Pi%20SDK-1.8.0-5b7cfa?style=flat-square)](docs/guides/pi-kernel.md)
 [![Bun](https://img.shields.io/badge/Bun-1.4.5-f9f1e1?style=flat-square&logo=bun&logoColor=000)](https://bun.sh/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-2f80ed?style=flat-square)](LICENSE)
@@ -22,7 +22,7 @@ Phaneris is an open-source desktop and server workspace for serious agent work. 
 
 The defining difference is trust: a run is not just a stream of prose. Phaneris records execution boundaries, tool outcomes, context growth, token usage, cost, and recovery state so you can understand what happened and decide what should happen next.
 
-In 0.6.20, file links and generated artifacts open in a shared reader, and conversation read status stays in sync across desktop windows. [Release notes](apps/electron/resources/release-notes/0.6.20.md)
+In 0.7.0, Computer Use on Windows x64 can work across monitors, drop files into apps and operate selected administrator windows after Windows confirmation. [Release notes](apps/electron/resources/release-notes/0.7.0.md)
 
 ## A workspace, not a chat window
 
