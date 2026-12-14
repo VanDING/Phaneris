@@ -1,6 +1,6 @@
 # 设置第五版 · 个人主页与导航
 
-[交互原型](./settings-cover-2026-12-14.html)　[通用](./settings-cover-2026-12-14.html?page=general)　[外观](./settings-cover-2026-12-14.html?page=appearance)　[会话](./settings-cover-2026-12-14.html?page=defaults)
+[交互原型](./settings-cover-2026-12-14.html)　[通用](./settings-cover-2026-12-14.html#page=general)　[外观](./settings-cover-2026-12-14.html#page=appearance)　[会话](./settings-cover-2026-12-14.html#page=defaults)
 
 ## 主页
 

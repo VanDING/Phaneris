@@ -664,6 +664,9 @@ const $ = (s,root=document) => root.querySelector(s)
 const $$ = (s,root=document) => [...root.querySelectorAll(s)]
 const escapeMap = {'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}
 const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>escapeMap[c])
+if (!location.search && /^#(?:page|v)=/.test(location.hash)) {
+  history.replaceState(null, '', '?' + location.hash.slice(1))
+}
 const params = new URLSearchParams(location.search)
 const compact = matchMedia('(max-width:1069px)')
 const systemTheme = matchMedia('(prefers-color-scheme: dark)')
