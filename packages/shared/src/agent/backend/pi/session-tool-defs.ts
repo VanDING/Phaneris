@@ -22,7 +22,16 @@ export function computerToolDefs(grant?: ComputerGrant): PiProxyToolDefinition[]
   return getToolDefsAsJsonSchema({ prefix: 'mcp__session__' })
     .filter(def => def.name === OBSERVE || (grant.write && def.name === ACT))
     .map(def => {
-      if (!grant.vision && def.name === OBSERVE) delete (def.inputSchema.properties as Record<string,unknown>).screenshot;
+      const properties = def.inputSchema.properties as Record<string,unknown>;
+      if (!grant.vision && def.name === OBSERVE) delete properties.screenshot;
+      if (def.name === ACT) {
+        const action = properties.action as { enum: string[] };
+        if (!grant.desktop) action.enum = action.enum.filter(name => name !== 'launch');
+        if (!grant.desktop || !grant.vision) {
+          action.enum = action.enum.filter(name => name !== 'drag');
+          for (const key of ['point','from','to']) delete properties[key];
+        }
+      }
       return { ...def, exposure: 'model-only' as const, namespace: undefined };
     });
 }

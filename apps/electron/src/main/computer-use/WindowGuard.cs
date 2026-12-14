@@ -8,6 +8,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
+using System.Windows.Automation;
+using System.Globalization;
 
 class WindowGuard {
     delegate void EventCallback(IntPtr hook, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint time);
@@ -24,6 +26,42 @@ class WindowGuard {
     [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr lib, EventCallback fn, uint pid, uint thread, uint flags);
     [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr h);
     static readonly EventCallback notify=Changed;
+    [StructLayout(LayoutKind.Sequential)] struct Point {public int x,y;}
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    [DllImport("imm32.dll")] static extern IntPtr ImmGetContext(IntPtr h);
+    [DllImport("imm32.dll")] static extern bool ImmReleaseContext(IntPtr h, IntPtr c);
+    [DllImport("imm32.dll",CharSet=CharSet.Unicode)] static extern int ImmGetCompositionString(IntPtr c,int index,IntPtr buffer,int size);
+    [StructLayout(LayoutKind.Sequential)] struct Device { public ushort page, usage; public uint flags; public IntPtr destination; }
+    [DllImport("user32.dll")] static extern bool RegisterRawInputDevices(Device[] devices, uint count, uint size);
+    [StructLayout(LayoutKind.Sequential)] struct Header {public uint type,size; public IntPtr device,param;}
+    [DllImport("user32.dll")] static extern uint GetRawInputData(IntPtr raw,uint command,out Header header,ref uint size,uint headerSize);
+    static int human;
+    // Count physical input only. Never request, copy or retain any keystroke data.
+    sealed class InputWatcher:NativeWindow {
+        public readonly bool watching;
+        public InputWatcher() {
+            CreateHandle(new CreateParams { Parent=new IntPtr(-3) });
+            watching=RegisterRawInputDevices(new[] {
+                new Device { page=1,usage=6,flags=256,destination=Handle }
+            },1,(uint)Marshal.SizeOf(typeof(Device)));
+        }
+        protected override void WndProc(ref Message m) {
+            if(m.Msg==0x00ff) {
+                Header header;
+                uint size=(uint)Marshal.SizeOf(typeof(Header));
+                if(GetRawInputData(m.LParam,0x10000005,out header,ref size,size)==UInt32.MaxValue || header.device!=IntPtr.Zero)
+                    Interlocked.Increment(ref human);
+            }
+            base.WndProc(ref m);
+        }
+    }
+    static InputWatcher watcher;
+    static bool application;
     static IntPtr window;
     static uint pid, thread;
     static Process owner;
@@ -44,7 +82,7 @@ class WindowGuard {
     }
     static string Classify(IntPtr h, ref string path, bool bind) {
         if(!IsWindowVisible(h) || !IsWindowEnabled(h) || IsIconic(h)) return null;
-        if(Regex.IsMatch(Path.GetFileName(path),@"phaneris|electron|powershell|pwsh|terminal|cmd\.exe|conhost|wsl|chrome|firefox|brave|msedge|vivaldi|opera|browser|password|keepass|bitwarden|lastpass|dashlane|authenticat|credential|consent|logonui|taskmgr|regedit|explorer\.exe|code\.exe|rundll32|mstsc",RegexOptions.IgnoreCase)) return null;
+        if(Regex.IsMatch(Path.GetFileName(path),@"phaneris|powershell|pwsh|terminal|cmd\.exe|conhost|wsl|chrome|firefox|brave|msedge|vivaldi|opera|browser|password|keepass|bitwarden|lastpass|dashlane|authenticat|credential|consent|logonui|taskmgr|regedit|explorer\.exe|rundll32|mstsc",RegexOptions.IgnoreCase)) return null;
         if(Calculator(path)) return "calculator";
         // UWP Calculator has a frame owned by ApplicationFrameHost. Pin both processes.
         if(String.Equals(path,Path.Combine(Environment.SystemDirectory,"ApplicationFrameHost.exe"),StringComparison.OrdinalIgnoreCase)) {
@@ -61,7 +99,7 @@ class WindowGuard {
             if(bind) { hosted=core; hostedPid=id; hostedOwner=p; } else p.Dispose();
             return "calculator";
         }
-        return ClassName(h).StartsWith("HwndWrapper[") ? "wpf" : "read";
+        return "native";
     }
     static bool Owned(IntPtr h) {
         for (int i=0; h != IntPtr.Zero && i<32; i++) {
@@ -72,7 +110,7 @@ class WindowGuard {
     }
     static void Changed(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint t, uint stamp) {
         if(obj!=0 || child!=0) return;
-        if((h==window && (ev==0x8001 || ev==0x8003)) || (ev==0x8002 && Owned(h))) Environment.Exit(4);
+        if((h==window && (ev==0x8001 || ev==0x8003)) || (!application && ev==0x8002 && Owned(h))) Environment.Exit(4);
     }
     static bool Valid(bool polling=false) {
         // A hosted UWP Calculator briefly disables its frame during UIA Invoke.
@@ -86,6 +124,7 @@ class WindowGuard {
             GetWindowThreadProcessId(hosted,out current)==0 || current!=hostedPid || GetWindowParent(hosted)!=window)) return false;
         if(GetWindowThreadProcessId(window,out current)!=thread || current!=pid || !IsWindowVisible(window)
             || IsIconic(window) || owner.HasExited || owner.StartTime.ToFileTimeUtc()!=birth) return false;
+        if(application) return polling || IsWindowEnabled(window);
         if(!IsWindowEnabled(window)) {
             if(!polling || hosted==IntPtr.Zero) return false;
             if(!disabled.IsRunning) disabled.Start();
@@ -95,7 +134,99 @@ class WindowGuard {
     }
     [DllImport("user32.dll",EntryPoint="GetAncestor")] static extern IntPtr GetAncestor(IntPtr h,uint flag);
     static IntPtr GetWindowParent(IntPtr h) { return GetAncestor(h,2); }
+    static bool Belongs(AutomationElement e) {
+        for(int i=0;e!=null && i<64;i++) {
+            if(e.Current.NativeWindowHandle==window.ToInt32()) return true;
+            e=TreeWalker.RawViewWalker.GetParent(e);
+        }
+        return false;
+    }
+    static bool NoModifiers() {
+        foreach(var key in new[]{1,2,4,5,6,16,17,18,91,92}) if(GetAsyncKeyState(key)<0) return false;
+        return true;
+    }
+    static bool Composing(IntPtr h) {
+        var c=ImmGetContext(h);
+        if(c==IntPtr.Zero) return false;
+        try {return ImmGetCompositionString(c,8,IntPtr.Zero,0)>0;}
+        finally { ImmReleaseContext(h,c); }
+    }
+    static bool SameBounds(AutomationElement e,string[] parts) {
+        var bounds=e.Current.BoundingRectangle;
+        var a=new[]{bounds.X,bounds.Y,bounds.Width,bounds.Height};
+        for(int i=0;i<4;i++) if(!(Math.Abs(a[i]-double.Parse(parts[i+1],CultureInfo.InvariantCulture))<=2)) return false;
+        return true;
+    }
+    static string ValueDigest(string[] parts) {
+        if(!Valid()) return "no";
+        var root=AutomationElement.FromHandle(window);
+        var items=root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.IsValuePatternAvailableProperty,true));
+        string digest=null;
+        foreach(AutomationElement e in items) {
+            if(!SameBounds(e,parts))continue;
+            if(digest!=null || e.Current.IsPassword || !e.Current.IsEnabled)return "no";
+            string value=((ValuePattern)e.GetCurrentPattern(ValuePattern.Pattern)).Current.Value;
+            using(var sha=System.Security.Cryptography.SHA256.Create())
+                digest=Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(value.Replace("\r\n","\n").Replace('\r','\n'))));
+        }
+        return digest??"no";
+    }
+    static bool WaitForForeground() {
+        for(int i=0;i<20 && GetForegroundWindow()!=window;i++)Thread.Sleep(10);
+        return GetForegroundWindow()==window;
+    }
+    static string Focus(string[] parts) {
+        if(!watcher.watching || !NoModifiers() || !Valid()) return "notready";
+        int tick=Thread.VolatileRead(ref human);
+        if(parts[0]=="hit") {
+            if(GetForegroundWindow()!=window)return "no";
+            for(int i=1;i<parts.Length;i+=2) {
+                var point=new Point {x=int.Parse(parts[i]),y=int.Parse(parts[i+1])};
+                if(GetWindowParent(WindowFromPoint(point))!=window)return "no";
+            }
+            return "ok";
+        }
+        if(parts[0]=="activate" || parts[0]=="focus") {
+            if(GetForegroundWindow()!=window) SetForegroundWindow(window);
+            if(parts[0]=="activate") return WaitForForeground() ? "ok" : "background";
+            var root=AutomationElement.FromHandle(window);
+            var items=root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.IsKeyboardFocusableProperty,true));
+            AutomationElement target=null;
+            foreach(AutomationElement element in items) {
+                if(!SameBounds(element,parts)) continue;
+                if(target!=null || element.Current.IsPassword || !element.Current.IsEnabled) return "duplicate";
+                target=element;
+            }
+            if(target==null) return "notfound";
+            if(GetForegroundWindow()!=window || !target.Current.HasKeyboardFocus) target.SetFocus();
+            if(!WaitForForeground())return "background";
+        }
+        if(GetForegroundWindow()!=window || Composing(window)) return "composing";
+        var focused=AutomationElement.FocusedElement;
+        if(focused==null || !Belongs(focused) || focused.Current.IsPassword || !focused.Current.IsEnabled ||
+           (parts[0]!="current" && !SameBounds(focused,parts)) || Composing(new IntPtr(focused.Current.NativeWindowHandle))) return "wrongfield";
+        var stamp=String.Join(",",focused.GetRuntimeId());
+        int start=-1, end=-1;
+        object obj;
+        if(focused.TryGetCurrentPattern(TextPattern.Pattern,out obj)) {
+            var text=(TextPattern)obj;
+            var selection=text.GetSelection();
+            if(selection.Length==1) {
+                var range=text.DocumentRange;
+                range.MoveEndpointByRange(System.Windows.Automation.Text.TextPatternRangeEndpoint.End,selection[0],System.Windows.Automation.Text.TextPatternRangeEndpoint.Start);
+                start=range.GetText(-1).Length;
+                end=start+selection[0].GetText(-1).Length;
+            }
+        }
+        if(tick!=Thread.VolatileRead(ref human)) return "input";
+        if(!NoModifiers() || GetForegroundWindow()!=window || !focused.Current.HasKeyboardFocus) return "lost";
+        var info=String.Join("|","ok",tick,stamp,start,end,GetClipboardSequenceNumber());
+        if(parts[0]!="current")return info;
+        var box=focused.Current.BoundingRectangle;
+        return info+"|"+String.Join(",",new[]{(int)box.X,(int)box.Y,(int)box.Width,(int)box.Height});
+    }
     [STAThread] static int Main(string[] args) {
+        SetProcessDPIAware();
         if(args.Length>0 && args[0]=="--filter") {
             for(int i=1;i<args.Length;i++) {
                 try {
@@ -104,16 +235,18 @@ class WindowGuard {
                     if(GetWindowThreadProcessId(h,out id)==0) continue;
                     using(var p=Process.GetProcessById((int)id)) {
                         var exe=p.MainModule.FileName;
-                        if(Classify(h,ref exe,false)!=null) Console.WriteLine("{0}|{1}|{2}",args[i],id,p.StartTime.ToFileTimeUtc());
+                        if(Classify(h,ref exe,false)!=null) Console.WriteLine("{0}|{1}|{2}|{3}",args[i],id,p.StartTime.ToFileTimeUtc(),GetWindow(h,4).ToInt64());
                     }
                 } catch { /* An inaccessible or closed window is ineligible. */ }
             }
             return 0;
         }
-        if(args.Length!=1) return 1;
+        if(args.Length<1 || args.Length>2) return 1;
+        application=args.Length==2 && args[1]=="--app";
         bool acquired;
-        using(var mutex=new Mutex(true,@"Local\Phaneris.WindowControl.1",out acquired)) {
+        using(var mutex=new Mutex(true,args.Length==2 ? null : @"Local\Phaneris.WindowControl.1",out acquired)) {
             if(!acquired) return 2;
+            if(args[0]=="--lock") {Console.WriteLine("ok"); Console.ReadLine(); return 0;}
             window=new IntPtr(long.Parse(args[0]));
             thread=GetWindowThreadProcessId(window,out pid);
             if(thread==0 || pid==0) return 3;
@@ -128,10 +261,16 @@ class WindowGuard {
             GetWindowText(window,title,title.Capacity);
             Console.OutputEncoding=new UTF8Encoding(false);
             Console.WriteLine("{0}|{1}|{2}|{3}|{4}", pid,birth,Convert.ToBase64String(Encoding.UTF8.GetBytes(path)),Convert.ToBase64String(Encoding.UTF8.GetBytes(title.ToString())),kind);
+            watcher=new InputWatcher();
             var reader=new Thread(()=>{
-                while(Console.ReadLine()=="check") {
-                    if(!Valid()) Environment.Exit(4);
-                    Console.WriteLine("ok");
+                string command;
+                while((command=Console.ReadLine())!=null) {
+                    try {
+                        if(command=="check") Console.WriteLine(Valid() ? "ok" : "no");
+                        else if(command=="clipboard") Console.WriteLine(GetClipboardSequenceNumber());
+                        else if(command.StartsWith("digest|"))Console.WriteLine(ValueDigest(command.Split('|')));
+                        else Console.WriteLine(Focus(command.Split('|')));
+                    } catch (Exception ex) {Console.WriteLine(ex.GetType().Name);}
                 }
                 Environment.Exit(0);
             });

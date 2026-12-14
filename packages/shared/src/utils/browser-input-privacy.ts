@@ -6,7 +6,7 @@ const TEXT_ENTRY = /(?:^|[;\s"'])(?:fill|type|paste|set-clipboard)\b/i;
 export function redactBrowserToolArguments(toolName: string, input: unknown): unknown {
   if (/^(?:mcp__session__)?computer_(?:observe|act)$/.test(toolName)) {
     const { action } = (input ?? {}) as { action?: string };
-    return action && ['click', 'fill', 'scroll'].includes(action) ? { action } : {};
+    return action && ['click','fill','clear','append','type','press','hotkey','scroll','activate','launch','drag'].includes(action) ? { action } : {};
   }
   if (!BROWSER_TOOL.test(toolName.trim()) || !input || typeof input !== 'object' || Array.isArray(input)) return input;
   const args = input as Record<string, unknown>;

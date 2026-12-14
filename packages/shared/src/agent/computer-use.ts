@@ -5,21 +5,37 @@ import type { PiProxyToolResult } from './backend/pi/protocol.ts'
 import { COMPUTER_OBSERVE as OBSERVE, COMPUTER_ACT as ACT } from './backend/pi/constants.ts'
 export { ACT, OBSERVE }
 export { isDesktopTool } from './backend/pi/constants.ts'
-export type ComputerAction = {
-  observationId: string
-  ref: string
-  action: 'click' | 'fill' | 'scroll'
-  value?: string
-  direction?: 'up' | 'down'
+export type ComputerEffect =
+  | 'fill'
+  | 'replace'
+  | 'append'
+  | 'navigate'
+  | 'save'
+  | 'external'
+  | 'destructive'
+  | 'unknown'
+  | 'clipboard'
+  | 'launch'
+export interface ComputerFacts {
+  target: string
+  effect: ComputerEffect
+  role: string
+  summary?: string
+  foreground?: boolean
 }
-export type ComputerRead = { query?: string; screenshot?: boolean }
+export interface ComputerPolicy extends ComputerFacts {
+  description: string
+  rememberKey?: string
+}
+export type ComputerAction = z.infer<typeof action>
+export type ComputerRead = z.infer<typeof observe>
 export type ComputerInput = ComputerAction | ComputerRead
 export type ComputerView = { text: string; image?: { data: string; mimeType: string } }
-export type ComputerGrant = { write: boolean; vision: boolean }
+export type ComputerGrant = { write: boolean; vision: boolean; desktop?: boolean }
 export interface ComputerTurn {
   grant: ComputerGrant
   available(): boolean
-  approve(input: ComputerInput, ask: boolean): Promise<boolean>
+  describe(input: ComputerInput): Promise<ComputerFacts | undefined>
   run(input: ComputerInput, id: DurableToolExecutionIdentity, signal: AbortSignal): Promise<PiProxyToolResult>
   settled?(operationId: string): void
   close(): void
@@ -27,20 +43,52 @@ export interface ComputerTurn {
 export type ComputerTurnFactory = (inputId: string, runId: string) => ComputerTurn | undefined
 
 const ref = { observationId: z.string().uuid(), ref: z.string().regex(/^e[0-9]{1,4}$/) }
+const value = z
+  .string()
+  .min(1)
+  .max(65536)
+  .refine((s) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]|\p{Surrogate}/u.test(s))
+const key = z
+  .string()
+  .regex(
+    /^(?:tab|return|enter|escape|backspace|delete|left|right|up|down|home|end|pageup|pagedown|space|f(?:[1-9]|1[0-2])|[a-z0-9])$/i,
+  )
+const point = z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)])
 const action = z.discriminatedUnion('action', [
-  z.strictObject({ ...ref, action: z.literal('click') }),
+  z.strictObject({ ...ref, action: z.literal('click'), point: point.optional() }),
+  z.strictObject({ ...ref, action: z.literal('drag'), from: point, to: point }),
+  z.strictObject({ ...ref, action: z.literal('activate') }),
+  z.strictObject({ ...ref, action: z.literal('launch') }),
+  z.strictObject({ ...ref, action: z.literal('fill'), value }),
+  z.strictObject({ ...ref, action: z.literal('append'), value }),
+  z.strictObject({ ...ref, action: z.literal('clear') }),
+  z.strictObject({ ...ref, action: z.literal('type'), text: value }),
+  z.strictObject({ ...ref, action: z.literal('press'), key }),
   z.strictObject({
     ...ref,
-    action: z.literal('fill'),
-    value: z
-      .string()
-      .min(1)
-      .max(4096)
-      .regex(/^[^\u0000]+$/),
+    action: z.literal('hotkey'),
+    keys: z
+      .array(z.string().max(12))
+      .min(2)
+      .max(4)
+      .refine((keys) => {
+        const mods = keys.slice(0, -1).map((m) => m.toLowerCase())
+        return (
+          mods.every((m) => ['ctrl', 'alt', 'shift'].includes(m)) &&
+          new Set(mods).size === mods.length &&
+          key.safeParse(keys.at(-1)).success &&
+          !(['escape', 'delete'].includes(keys.at(-1)!.toLowerCase()) && mods.includes('ctrl') && mods.includes('alt'))
+        )
+      }),
   }),
   z.strictObject({ ...ref, action: z.literal('scroll'), direction: z.enum(['up', 'down']) }),
 ])
 const observe = z.strictObject({
+  target: z
+    .string()
+    .regex(/^w[1-9]\d{0,3}$/)
+    .optional(),
+  list: z.boolean().optional(),
   query: z.string().trim().min(1).max(100).optional(),
   screenshot: z.boolean().optional(),
 })
@@ -49,6 +97,15 @@ export function computerInput(name: string, args: unknown, grant: ComputerGrant)
     const read = observe.safeParse(args)
     if (read.success && (!read.data.screenshot || grant.vision)) return read.data
   }
-  if (name === ACT && grant.write) return action.safeParse(args).data
+  if (name === ACT && grant.write) {
+    const parsed = action.safeParse(args).data
+    if (parsed?.action === 'launch' && !grant.desktop) return
+    if (
+      (!grant.desktop || !grant.vision) &&
+      (parsed?.action === 'drag' || (parsed?.action === 'click' && parsed.point))
+    )
+      return
+    return parsed
+  }
   return undefined
 }

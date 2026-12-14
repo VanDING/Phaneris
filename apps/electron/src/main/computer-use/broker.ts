@@ -1,8 +1,6 @@
 import {
   app,
   BrowserWindow,
-  desktopCapturer,
-  dialog,
   globalShortcut,
   ipcMain,
   Menu,
@@ -17,7 +15,7 @@ import { i18n } from '@phaneris/shared/i18n'
 import { RPC_CHANNELS, validateRpcArguments } from '@phaneris/shared/protocol'
 import type { ComputerGrant, ComputerTurn } from '@phaneris/shared/agent/computer-use'
 import type { WindowBridge, WindowControl, WindowState } from '../../shared/computer-use'
-import { eligibleWindows, WindowProcess, type BoundWindow } from './process'
+import { candidates, WindowGroup, type Candidate } from './targets'
 
 const emergency = 'CommandOrControl+Alt+Escape'
 const display = (text: string) => text.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').slice(0, 160)
@@ -29,13 +27,14 @@ interface Owner {
   context: Context
 }
 interface Lease extends Owner {
-  target: BoundWindow
-  worker: WindowProcess
+  worker: WindowGroup
+  pending?: string
+  foreground?: boolean
   phase: Exclude<WindowState['phase'], 'available'>
-  grant?: ComputerGrant
   shortcut: boolean
   taken: boolean
   submitted: boolean
+  generation: number
   fresh: boolean
   deadline: number
   idle: number
@@ -52,7 +51,28 @@ function publish(owner: Owner, state?: Lease) {
 
 function snapshot(sessionId: string, lease?: Lease): WindowState {
   return lease
-    ? { sessionId, phase: lease.phase, app: display(lease.target.app), shortcut: lease.shortcut, ...lease.grant }
+    ? {
+        sessionId,
+        phase: lease.phase,
+        app: lease.worker.desktop
+          ? i18n.t('computer.desktop')
+          : lease.worker.labels
+              .map((name, i, all) => (all.length > 1 ? 'w' + (i + 1) + ' ' : '') + display(name))
+              .join(' · '),
+        desktop: lease.worker.desktop,
+        titles: lease.worker.titles
+          .map(({ title, application }) =>
+            application ? display(title) + ' · ' + i18n.t('computer.application') : display(title),
+          )
+          .join(' · '),
+        mode: i18n.t(`mode.${lease.context.mode}`),
+        recipient: display(lease.context.connection) + ' / ' + display(lease.context.model),
+        shortcut: lease.shortcut,
+        pending: !!lease.pending,
+        foreground: lease.foreground,
+        write: lease.context.mode !== 'safe',
+        vision: lease.context.vision,
+      }
     : { sessionId, phase: 'available' }
 }
 
@@ -67,7 +87,6 @@ export function registerComputerUse(
   ) => void,
 ) {
   if (process.platform !== 'win32' || process.arch !== 'x64') return
-  const enabled = new Set<string>()
   // Desktop mutex serializes this marker across windows. No app identity,
   // window text or action args are written here. T1/T2 remain authoritative.
   const pending = join(app.getPath('userData'), 'window-write.pending')
@@ -132,74 +151,74 @@ export function registerComputerUse(
 
   async function pick(owner: Owner) {
     const { window, context } = owner
-    const key = context.workspaceId
-    if (picking || current || context.busy) throw new Error(i18n.t('computer.busy'))
+    const existing = current
+    if (
+      picking ||
+      context.busy ||
+      (existing &&
+        (existing.session !== owner.session ||
+          existing.sender !== owner.sender ||
+          existing.phase !== 'selected' ||
+          existing.worker.desktop))
+    )
+      throw new Error(i18n.t('computer.busy'))
     picking = true
-    let worker: WindowProcess | undefined
+    let worker: WindowGroup | undefined
     try {
-      if (!enabled.has(key)) {
-        const result = await dialog.showMessageBox(window, {
-          message: i18n.t('computer.enable'),
-          detail: i18n.t('computer.scope'),
-          buttons: [i18n.t('computer.cancel'), i18n.t('computer.choose')],
-          defaultId: 0,
-          cancelId: 0,
-        })
-        if (result.response !== 1) return
-        enabled.add(key)
-      }
-      const excluded = new Set(BrowserWindow.getAllWindows().map((w) => w.getMediaSourceId()))
-      const sources = await desktopCapturer.getSources({
-        types: ['window'],
-        thumbnailSize: { width: 0, height: 0 },
-        fetchWindowIcons: false,
-      })
-      const candidates = sources.filter((s) => !excluded.has(s.id) && /^window:[1-9]\d*:0$/.test(s.id) && s.name.trim())
-      const allowed = await eligibleWindows(candidates.map((s) => s.id.split(':')[1]!))
-      const choices = candidates.filter((s) => allowed.has(s.id.split(':')[1]!))
+      const choices = await candidates()
       if (window.isDestroyed() || !window.isFocused()) return
-      const choice = await new Promise<(typeof choices)[number] | undefined>((resolve) => {
+      type Choice = { source: Candidate; application: boolean } | 'desktop'
+      const choice = await new Promise<Choice | undefined>((resolve) => {
+        const entries = (application: boolean) =>
+          choices.map((source) => ({
+            label: display(source.title).replaceAll('&', '&&'),
+            click: () => resolve({ source, application }),
+          }))
         const menu = Menu.buildFromTemplate([
           { label: i18n.t('computer.choose'), enabled: false },
           { type: 'separator' },
-          ...choices.map((s) => ({ label: display(s.name).replaceAll('&', '&&'), click: () => resolve(s) })),
+          ...entries(false),
           { type: 'separator' },
-          {
-            label: i18n.t('computer.disable'),
-            click: () => {
-              enabled.delete(key)
-              resolve(undefined)
-            },
-          },
+          { label: i18n.t('computer.application'), submenu: entries(true), enabled: !!choices.length },
+          { label: i18n.t('computer.desktop'), enabled: !existing, click: () => resolve('desktop') },
         ])
         menu.popup({ window, callback: () => setImmediate(() => resolve(undefined)) })
       })
-      if (!choice || window.isDestroyed() || !window.isFocused() || current) return
-      worker = await WindowProcess.open(() => {
-        if (current?.worker === worker && current) release(current, true)
+      if (!choice || window.isDestroyed() || !window.isFocused() || current !== existing) return
+      if (existing) {
+        if (choice === 'desktop' || existing.phase !== 'selected' || !valid(existing)) return
+        await existing.worker.select(choice.source, choice.application)
+        if (!valid(existing)) throw Error()
+        existing.idle = Date.now() + 120_000
+        publish(existing, existing)
+        return
+      }
+      worker = new WindowGroup(() => {
+        if (current && current.worker === worker) release(current, true)
       })
-      const target = await worker.bind(choice.id.split(':')[1]!)
-      if (
-        target.title !== choice.name ||
-        allowed.get(target.target.hwnd) !== target.target.pid + '|' + target.birth ||
-        app.getAppMetrics().some((m) => m.pid === target.target.pid) ||
-        current ||
-        workspace(owner.sender.id) !== key ||
-        !window.isFocused()
-      )
-        throw new Error()
+      await worker.open(choice === 'desktop')
+      if (choice !== 'desktop') await worker.select(choice.source, choice.application)
+      if (current || workspace(owner.sender.id) !== context.workspaceId || !window.isFocused()) throw Error()
       const lease: Lease = {
         ...owner,
-        target,
         worker,
+        pending: existsSync(pending) ? readFileSync(pending, 'utf8') : undefined,
         phase: 'selected',
         shortcut: false,
         taken: false,
         submitted: false,
+        generation: 0,
         fresh: false,
         deadline: Date.now() + 600_000,
         idle: Date.now() + 120_000,
         timer: setInterval(() => {
+          if (lease.phase === 'selected') {
+            const live = manager.computerSession(lease.session)
+            if (live && live.workspaceId === lease.context.workspaceId && live.binding !== lease.context.binding) {
+              lease.context = live
+              publish(lease, lease)
+            }
+          }
           if (!valid(lease)) release(lease, true)
         }, 1000),
         onDestroy: () => release(lease, true),
@@ -213,7 +232,7 @@ export function registerComputerUse(
       lease.shortcut = globalShortcut.register(emergency, stop)
       publish(owner, lease)
     } catch {
-      if (current && current.worker === worker) release(current)
+      if (worker && current && current.worker === worker) release(current)
       else worker?.close()
       throw new Error(i18n.t('computer.unavailable'))
     } finally {
@@ -223,6 +242,7 @@ export function registerComputerUse(
 
   function forTurn(lease: Lease, grant: ComputerGrant): ComputerTurn {
     let uncommitted: string | undefined
+    let foreground = false
     const available = () => valid(lease)
     const ready = async () => {
       if (lease.phase === 'paused')
@@ -239,44 +259,21 @@ export function registerComputerUse(
         if (id === uncommitted) resolveWrite(id)
         uncommitted = undefined
       },
-      async approve(input, ask) {
-        if (!(await ready())) return false
-        if (!('action' in input)) return true
-        if (!grant.write || !lease.fresh) return false
+      async describe(input) {
+        if (!(await ready())) return
+        if (!('action' in input)) return { target: input.target ?? 'w1', role: 'Window', effect: 'navigate' }
+        if (!lease.fresh || existsSync(pending)) return
         const preview = await lease.worker.preview(input)
-        if (!preview || !available() || !lease.fresh) return false
-        if (ask || !preview.calculator || preview.replaces) {
-          const operation =
-            input.action === 'fill'
-              ? i18n.t('computer.fill')
-              : input.action === 'click'
-                ? i18n.t('computer.click')
-                : i18n.t('computer.scroll')
-          const result = await dialog.showMessageBox(lease.window, {
-            message: operation + ' · ' + display(preview.label),
-            detail: [
-              display(lease.target.app),
-              preview.replaces && input.action === 'fill' ? i18n.t('computer.replace') : '',
-              input.value ? display(input.value) + (input.value.length > 160 ? '…' : '') : '',
-            ]
-              .filter(Boolean)
-              .join('\n'),
-            buttons: [i18n.t('computer.cancel'), i18n.t('computer.allowOnce')],
-            defaultId: 0,
-            cancelId: 0,
-          })
-          if (result.response !== 1) {
-            release(lease)
-            return false
-          }
-        }
-        return available() && lease.fresh
+        if (!preview || !available() || !lease.fresh) return
+        foreground = !!preview.foreground
+        return { ...preview, summary: i18n.t(`computer.effect.${preview.effect}`) }
       },
       async run(input, id, signal) {
         const write = 'action' in input
         if (!(await ready()) || signal.aborted || (write && !lease.fresh)) {
           return { content: 'Window request expired before dispatch. Observe again.', isError: true }
         }
+        const generation = lease.generation
         lease.fresh = false
         lease.idle = Date.now() + 120_000
         if (write) {
@@ -294,7 +291,21 @@ export function registerComputerUse(
         const interrupt = () => release(lease)
         signal.addEventListener('abort', interrupt, { once: true })
         try {
-          const result = await lease.worker.execute(input)
+          if (write && foreground) {
+            lease.foreground = true
+            publish(lease, lease)
+          }
+          const result = await lease.worker.execute(input, () => {
+            if (signal.aborted || lease.phase !== 'active' || lease.generation !== generation || !available())
+              return false
+            lease.idle = Date.now() + 120_000
+            return true
+          })
+          if (result.status === 'focus')
+            return {
+              content: 'Focus this field using activate, then observe its selection before typing.',
+              isError: true,
+            }
           if (result.status === 'unknown') throw new Error()
           if (result.status === 'stale')
             return { content: 'Window changed. Nothing dispatched. Observe again.', isError: true }
@@ -304,16 +315,33 @@ export function registerComputerUse(
               : result.status === 'observed'
                 ? 'Window observed. Private view expires after this turn.'
                 : result.status === 'refused'
-                  ? 'Background operation refused.'
+                  ? result.reason === 'foreground'
+                    ? 'Windows did not activate the target.'
+                    : result.reason && result.reason !== 'field'
+                      ? 'User input or focus change interrupted the action.'
+                      : 'Input was not dispatched. Check focus, field capability and target scope.'
                   : 'Delivered. Business outcome unverified.'
-          if (!result.view || (write && input.action === 'fill' && result.status !== 'verified') || !available()) {
+          if (
+            !result.view &&
+            result.status === 'delivered' &&
+            write &&
+            !['fill', 'clear', 'type', 'append'].includes(input.action) &&
+            available()
+          ) {
+            return { content: receipt + ' Observe the target or list its windows to check the result.', isError: false }
+          }
+          if (
+            !result.view ||
+            (write && ['fill', 'clear', 'type', 'append'].includes(input.action) && result.status !== 'verified') ||
+            !available()
+          ) {
             return {
               content: receipt + ' Hand control back to the user.',
               continuation: 'await_user',
               isError: result.status === 'refused',
             }
           }
-          if (lease.phase !== 'active')
+          if (lease.phase !== 'active' || generation !== lease.generation)
             return { content: receipt + ' Paused. Observe again when resumed.', isError: false }
           lease.fresh = true
           return { content: receipt, isError: false, computerView: result.view }
@@ -326,12 +354,35 @@ export function registerComputerUse(
             ...(write ? { computerUnknown: true as const } : {}),
           }
         } finally {
+          if (lease.foreground && current === lease) {
+            lease.foreground = false
+            publish(lease, lease)
+          }
+          foreground = false
           signal.removeEventListener('abort', interrupt)
         }
       },
     }
   }
 
+  ipcMain.handle(
+    '__windowControl:respond',
+    (event, id: string, request: string, allowed: boolean, remember: boolean) => {
+      const lease = current
+      if (
+        !owns(event, id, lease) ||
+        !valid(lease) ||
+        !lease.window.isFocused() ||
+        lease.phase !== 'active' ||
+        typeof request !== 'string' ||
+        !request.startsWith('pi-window-') ||
+        typeof allowed !== 'boolean' ||
+        typeof remember !== 'boolean'
+      )
+        return false
+      return manager.respondToPermission(id, request, allowed, remember, undefined, true)
+    },
+  )
   ipcMain.handle('__windowControl:state', (event, id: string) => {
     if (!identify(event, id)) return
     return snapshot(id, owns(event, id, current) ? current : undefined)
@@ -344,8 +395,15 @@ export function registerComputerUse(
     }
     const lease = current
     if (!owns(event, id, lease)) return
+    if (action === 'review' && lease.phase === 'selected' && lease.pending && lease.window.isFocused()) {
+      resolveWrite(lease.pending)
+      if (!existsSync(pending)) lease.pending = undefined
+      publish(lease, lease)
+      return
+    }
     if (action === 'stop' || action === 'release') return release(lease, true)
     if (action === 'pause' && lease.phase === 'active') {
+      lease.generation++
       lease.phase = 'paused'
       lease.fresh = false
     } else if (action === 'resume' && lease.phase === 'paused' && valid(lease) && lease.window.isFocused()) {
@@ -368,50 +426,21 @@ export function registerComputerUse(
       !lease.window.isFocused() ||
       lease.phase !== 'selected' ||
       owner.context.busy ||
+      picking ||
       options?.hidden
     )
       throw new Error(i18n.t('computer.busy'))
     lease.phase = 'starting'
     publish(lease, lease)
     try {
-      const { context, target } = lease
-      const write = context.mode !== 'safe' && target.writable
-      const choice = await dialog.showMessageBox(lease.window, {
-        message: display(target.app) + ' · ' + display(target.title),
-        detail: [
-          display(context.connection) + ' / ' + display(context.model),
-          i18n.t('computer.disclosure'),
-          lease.shortcut ? i18n.t('computer.shortcut') : i18n.t('computer.noShortcut'),
-          display(text) + (text.length > 160 ? '…' : ''),
-        ].join('\n\n'),
-        buttons: [i18n.t('computer.cancel'), i18n.t('computer.read'), ...(write ? [i18n.t('computer.operate')] : [])],
-        defaultId: 0,
-        cancelId: 0,
-        ...(context.vision ? { checkboxLabel: i18n.t('computer.screenshot'), checkboxChecked: false } : {}),
-      })
-      if (!choice.response) {
-        release(lease)
-        return null
-      }
-      if (!valid(lease)) throw new Error()
-      const grant = { write: write && choice.response === 2, vision: context.vision && choice.checkboxChecked === true }
-      if (grant.write && existsSync(pending)) {
-        const previous = readFileSync(pending, 'utf8')
-        const review = await dialog.showMessageBox(lease.window, {
-          message: i18n.t('computer.review'),
-          buttons: [i18n.t('computer.cancel'), i18n.t('computer.reviewed')],
-          defaultId: 0,
-          cancelId: 0,
-        })
-        if (review.response !== 1 || !valid(lease)) {
-          release(lease)
-          return null
-        }
-        resolveWrite(previous)
+      const { context } = lease
+      const grant: ComputerGrant = {
+        write: context.mode !== 'safe',
+        vision: context.vision,
+        desktop: lease.worker.desktop,
       }
       await lease.worker.start(grant)
       if (!valid(lease)) throw new Error()
-      lease.grant = grant
       lease.phase = 'active'
       lease.idle = Date.now() + 120_000
       publish(lease, lease)

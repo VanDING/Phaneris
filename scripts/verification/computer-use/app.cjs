@@ -1,5 +1,5 @@
 // Production main, preload, local IPC, Pi, real driver and a disposable, dual-window WPF process.
-// Only the picker choice, permission dialogs and local model are scripted.
+// Only fixture selection and the local model are stubbed. Exercise the actual session permission UI.
 const assert = require('node:assert/strict')
 const { _electron } = require('playwright')
 const { createServer } = require('node:http')
@@ -152,15 +152,16 @@ const { firstBusinessWindow } = require('../fixtures/electron-windows.cjs')
       w.focus()
     })
     const id = await page.evaluate(
-      async () =>
+      async (ask) =>
         (
           await window.electronAPI.createSession('fixture', {
             name: 'Window test',
             model: 'pi/fixture',
             llmConnection: 'fixture',
-            permissionMode: 'ask',
+            permissionMode: ask ? 'ask' : 'allow-all',
           })
         ).id,
+      vision,
     )
     await page.reload()
     await page.waitForFunction(() => !!window.electronAPI)
@@ -193,17 +194,7 @@ const { firstBusinessWindow } = require('../fixtures/electron-windows.cjs')
         globalThis.approvals = []
         dialog.showMessageBox = async (_window, o) => {
           globalThis.approvals.push([o?.message, !!o?.checkboxLabel])
-          if (/^(Enable window selection|在本次启动期间为此工作区启用窗口选择)/.test(o?.message)) return { response: 1 }
-          if (
-            o?.message === 'Fixture.exe · Phaneris test form' &&
-            o.detail.includes('Local test') &&
-            !!o.checkboxLabel === vision &&
-            !o.checkboxChecked
-          )
-            return { response: 2, checkboxChecked: vision }
-          if (/^(Fill field|填入字段) · Draft title$/.test(o?.message) && o.detail.includes('桌面草稿验证'))
-            return { response: 1 }
-          return { response: 0 }
+          throw Error('Unexpected second permission prompt')
         }
       },
       { id: f.a, vision },
@@ -213,6 +204,9 @@ const { firstBusinessWindow } = require('../fixtures/electron-windows.cjs')
     await picker.click({ timeout: 10_000 })
     await page.getByText('Fixture.exe', { exact: true }).waitFor({ timeout: 8000 })
     assert(await page.evaluate((id) => window.computerUse.selected(id), id))
+    const attached = await page.evaluate((id) => window.computerUse.state(id), id)
+    assert.equal(attached.vision, vision)
+    assert.match(attached.recipient, /Local test/)
     const composer = page.locator('[contenteditable="true"][role="textbox"]').last()
     await composer.fill('Fill the attached draft title.', { timeout: 5000 })
     await composer.press('Enter')
@@ -238,12 +232,21 @@ const { firstBusinessWindow } = require('../fixtures/electron-windows.cjs')
       .getByRole('button', { name: /^(继续|Resume)$/ })
       .last()
       .click({ timeout: 5000 })
+    if (vision) {
+      const cards = page.locator('[data-tutorial="permission-banner"]:visible')
+      const card = cards.last()
+      await card.waitFor({ timeout: 20000 })
+      assert.equal(await cards.count(), 1)
+      assert(!(await card.innerText()).includes(draft))
+      await card.locator('[data-tutorial="permission-allow-button"]').click({ timeout: 5000 })
+    }
     const end = Date.now() + 40_000
     while ((await state()).phase !== 'available') {
       if (Date.now() >= end) throw new Error('Window access did not end')
       await new Promise((resolve) => setTimeout(resolve, 120))
     }
     if (error) throw error
+    assert.deepEqual(await app.evaluate(() => globalThis.approvals), [])
     assert.equal(stage, 3)
     const actual = await f.check()
     assert.equal(actual.text, draft)

@@ -4,7 +4,7 @@ import type {
   DurableToolPrepareRequest,
   DurableToolPrepareResponse,
 } from '../durable-runtime/types.ts'
-import { ACT, computerInput, type ComputerTurn } from './computer-use.ts'
+import { ACT, computerInput, type ComputerTurn, type ComputerPolicy } from './computer-use.ts'
 import type { PiProxyToolResult } from './backend/pi/protocol.ts'
 
 /** Per-run, single-use authority. Never serialized into a session or sent to Pi. */
@@ -15,7 +15,6 @@ export class ComputerRun {
   private closed = false
   private modelKey?: string
   private seen = new Set<string>()
-  observed = false
 
   constructor(
     private readonly runId: string,
@@ -33,14 +32,34 @@ export class ComputerRun {
       throw new Error('Window observation expired or not yet committed.')
     this.modelKey = key
   }
-  async approve(name: string, callId: string, args: unknown, ask: boolean) {
+  async describe(name: string, callId: string, args: unknown, modeVersion: number) {
     const input = computerInput(name, args, this.turn.grant)
     const id = durableToolOperationId(this.runId, callId)
-    if (!this.valid() || !this.modelKey || !input || this.seen.has(id) || this.approved) return false
+    if (!this.valid() || !this.modelKey || !input || this.seen.has(id) || this.issued || this.approved) return
+    const hash = canonicalToolArgsHash(name, args)
     this.seen.add(id)
-    if (!(await this.turn.approve(input, ask)) || !this.valid() || this.approved) return false
-    this.approved = { id, hash: canonicalToolArgsHash(name, args) }
-    return true
+    const facts = await this.turn.describe(input)
+    if (!facts || !this.valid()) return
+    const { target, role, effect } = facts
+    const scope = ['fill', 'replace', 'append', 'navigate'].includes(effect)
+    const policy: ComputerPolicy | undefined =
+      'action' in input
+        ? {
+            ...facts,
+            description: [target, facts.summary ?? effect, role, input.action].join(' · '),
+            rememberKey: scope
+              ? JSON.stringify(['computer', this.runId, modeVersion, target, effect, input.action])
+              : undefined,
+          }
+        : undefined
+    return {
+      policy,
+      bind: () => {
+        if (!this.valid() || this.approved || this.issued || hash !== canonicalToolArgsHash(name, args)) return false
+        this.approved = { id, hash }
+        return true
+      },
+    }
   }
   preparedFor(req: DurableToolPrepareRequest) {
     return (
@@ -84,7 +103,6 @@ export class ComputerRun {
     )
       return { isError: true, content: 'Window action was not dispatched.' }
     this.claimed = true
-    this.observed = true
     try {
       return await this.turn.run(input, id, signal)
     } catch {

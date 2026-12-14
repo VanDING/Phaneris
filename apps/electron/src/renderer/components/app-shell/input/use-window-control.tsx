@@ -63,20 +63,30 @@ export function useWindowControl(sessionId: string | undefined, disabled: boolea
       <div className="mx-2 mt-2 flex flex-wrap items-center gap-1 rounded-lg bg-foreground/5 px-2 py-1 text-meta">
         <span className="flex min-w-0 flex-1 items-center gap-2" role="status">
           {icon}
-          <span className="truncate font-medium" title={live.app}>
+          <span className="truncate font-medium" title={live.titles || live.app}>
             {live.app}
           </span>
           <span className="shrink-0 text-text-secondary">
-            {paused
-              ? t('computer.paused')
-              : !active
-                ? t('computer.oneTurn')
-                : live.write
-                  ? t('computer.operate')
-                  : t('computer.read')}
-            {live.vision && ' · ' + t('computer.image')}
+            {live.foreground
+              ? t('computer.foreground')
+              : paused
+                ? t('computer.paused')
+                : !active
+                  ? t('computer.oneTurn')
+                  : live.write
+                    ? t('computer.operate')
+                    : t('computer.read')}
           </span>
         </span>
+        {selected && !live.desktop && (
+          <button
+            type="button"
+            className="craft-control rounded-shape-md px-2 py-1 hover:bg-foreground/5"
+            onClick={() => control('pick')}
+          >
+            {t('computer.add')}
+          </button>
+        )}
         {active && (
           <>
             <button
@@ -109,6 +119,27 @@ export function useWindowControl(sessionId: string | undefined, disabled: boolea
           </TooltipTrigger>
           <TooltipContent>{live.shortcut ? t('computer.shortcut') : t('computer.noShortcut')}</TooltipContent>
         </Tooltip>
+        {selected && live.titles && (
+          <span className="w-full truncate text-text-secondary" title={live.titles}>
+            {live.titles}
+          </span>
+        )}
+        <span
+          className="flex w-full min-w-0 items-center gap-1 text-text-secondary"
+          title={t('computer.recipientHint')}
+        >
+          <span className="truncate">{live.recipient}</span>
+          <span className="shrink-0">· {live.vision ? t('computer.visual') : t('computer.text')}</span>
+          {selected && <span className="shrink-0">· {live.mode}</span>}
+        </span>
+        {selected && live.pending && (
+          <div role="alert" className="w-full">
+            {t('computer.review')}
+            <button type="button" className="craft-control px-2 py-1 underline" onClick={() => control('review')}>
+              {t('computer.reviewed')}
+            </button>
+          </div>
+        )}
         {live.shortcut === false && <span className="w-full text-text-secondary">{t('computer.noShortcut')}</span>}
       </div>
     ),

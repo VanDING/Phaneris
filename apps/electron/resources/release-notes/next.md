@@ -4,7 +4,7 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 ## Features
 
-- Attach a single app window for one turn on Windows x64. Review the model and permissions before sending, allow screenshots separately, and pause or stop access at any time.
+- On Windows x64, attach windows, an application with its dialogs, or the local desktop for one turn. Computer Use follows the session permission mode for typing, shortcuts and other actions. The composer shows which model can receive text and screenshots. Pause, take over or stop at any time.
 - Sign in to a Radius membership with a device code. Phaneris loads the chat models enabled for that account.
 - Choose GPT-6.3 Astra with an OpenAI API key or a ChatGPT account.
 

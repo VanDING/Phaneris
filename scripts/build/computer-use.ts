@@ -17,6 +17,9 @@ export async function buildComputerUse(root: string) {
       '/nologo',
       '/target:exe',
       '/r:System.Windows.Forms.dll',
+      ...['UIAutomationClient', 'UIAutomationTypes', 'WindowsBase'].map(
+        (lib) => '/r:' + join(process.env.SystemRoot!, 'Microsoft.NET/Framework64/v4.0.30319/WPF', lib + '.dll'),
+      ),
       '/out:' + join(dest, 'WindowGuard.exe'),
       join(src, 'WindowGuard.cs'),
     ],

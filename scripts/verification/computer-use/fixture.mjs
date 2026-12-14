@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 
-export async function fixture() {
+export async function fixture(forms = false) {
   const dir = mkdtempSync(join(tmpdir(), 'phaneris-cua-test-'))
   const net = join(process.env.SystemRoot, 'Microsoft.NET/Framework64/v4.0.30319')
   const exe = join(dir, 'Fixture.exe')
@@ -18,7 +18,9 @@ export async function fixture() {
         (x) => '/r:' + join(net, 'WPF', x + '.dll'),
       ),
       '/r:System.Xaml.dll',
-      join(import.meta.dirname, 'Fixture.cs'),
+      '/r:System.Windows.Forms.dll',
+      '/r:System.Drawing.dll',
+      join(import.meta.dirname, forms ? 'Form.cs' : 'Fixture.cs'),
     ],
     { windowsHide: true, stdio: 'inherit' },
   )

@@ -5,19 +5,30 @@ import type { ComputerAction, ComputerGrant, ComputerInput } from '@phaneris/sha
 import type { WindowDriver } from './driver'
 
 type Request =
-  | { type: 'bind'; hwnd: string }
+  | { type: 'bind'; hwnd: string; member?: 'app' | 'window' }
   | { type: 'start'; grant: ComputerGrant }
   | { type: 'preview'; input: ComputerAction }
-  | { type: 'execute'; input: ComputerInput }
+  | { type: 'execute'; input: ComputerInput; fenced?: boolean }
+  | { type: 'live'; live: boolean }
   | { type: 'close' }
 const port = process.parentPort
 let guard: ReturnType<typeof startGuard> | undefined
 let driver: WindowDriver | undefined
 let closing = false
+let fenced = false
+let resume: ((live: boolean) => void) | undefined
+async function revalidate() {
+  if (!fenced) return
+  const live = await new Promise<boolean>((resolve) => {
+    resume = resolve
+    port.postMessage({ type: 'revalidate' })
+  })
+  if (!live) throw new Error('No longer current')
+}
 
-function startGuard(hwnd: string) {
+function startGuard(hwnd: string, member?: 'app' | 'window') {
   if (!/^[1-9]\d{0,19}$/.test(hwnd)) throw new Error()
-  const child = spawn(join(import.meta.dirname, 'WindowGuard.exe'), [hwnd], {
+  const child = spawn(join(import.meta.dirname, 'WindowGuard.exe'), member ? [hwnd, '--' + member] : [hwnd], {
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'ignore'],
   })
@@ -36,15 +47,19 @@ function startGuard(hwnd: string) {
       const exe = Buffer.from(path, 'base64').toString('utf8')
       const app = basename(exe)
       const pid = Number(p)
-      if (!pid || !app || !birth || !['calculator', 'wpf', 'read'].includes(kind)) throw new Error()
+      if (!pid || !app || !birth || !['calculator', 'native'].includes(kind)) throw new Error()
       const calculator = kind === 'calculator'
       return {
         target: { pid, hwnd, calculator },
         birth,
-        writable: calculator || kind === 'wpf',
         app,
         title: Buffer.from(title, 'base64').toString('utf8'),
       }
+    },
+    async command(command: string) {
+      if (closing || !child.stdin.writable) throw new Error()
+      child.stdin.write(command + '\n')
+      return (await reader.next()).value || 'no'
     },
     async check() {
       if (closing || !child.stdin.writable) throw new Error()
@@ -59,7 +74,7 @@ function startGuard(hwnd: string) {
 let identity: Awaited<ReturnType<ReturnType<typeof startGuard>['identify']>> | undefined
 async function handle(req: Request) {
   if (req.type === 'bind' && !guard) {
-    guard = startGuard(req.hwnd)
+    guard = startGuard(req.hwnd, req.member)
     identity = await guard.identify()
     return identity
   }
@@ -75,18 +90,26 @@ async function handle(req: Request) {
   if (!guard || !identity || closing) throw new Error()
   await guard.check()
   if (req.type === 'start' && !driver) {
-    if (req.grant.write && !identity.writable) throw new Error()
     const { WindowDriver } = await import('./driver')
-    driver = new WindowDriver(identity.target, req.grant, guard.check)
+    driver = new WindowDriver(identity.target, req.grant, guard.check, guard.command, revalidate)
     await driver.start()
     return true
   }
   if (req.type === 'preview') return driver?.preview(req.input) ?? null
-  if (req.type === 'execute' && driver) return driver.execute(req.input)
+  if (req.type === 'execute' && driver) {
+    fenced = req.fenced === true
+    return driver.execute(req.input)
+  }
   throw new Error()
 }
 let busy = false
 port.on('message', async ({ data }: { data: Request }) => {
+  if (data.type === 'live' && resume) {
+    const next = resume
+    resume = undefined
+    next(data.live)
+    return
+  }
   if (busy) process.exit(5)
   busy = true
   try {

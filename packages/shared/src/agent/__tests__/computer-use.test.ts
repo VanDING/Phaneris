@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'bun:test'
+import { PermissionManager } from '../core/permission-manager'
+import { runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use'
+import { applyGuardedModeCheck } from '../core/guarded-mode'
+import { cleanupModeState, setPermissionMode, setGuardedModeActiveResolver } from '../mode-manager'
 import { randomUUID } from 'node:crypto'
 import { ACT, OBSERVE, computerInput, type ComputerTurn } from '../computer-use'
 import { ComputerRun } from '../computer-run'
@@ -26,7 +30,7 @@ function scope(override: Partial<ComputerTurn> = {}) {
   const turn = new ComputerRun('r', {
     grant,
     available: () => true,
-    approve: async () => true,
+    describe: async () => ({ target: 'w1', role: 'Edit', effect: 'fill' }),
     close: () => calls.push('closed'),
     run: async () => {
       calls.push('sent')
@@ -38,7 +42,122 @@ function scope(override: Partial<ComputerTurn> = {}) {
   return { turn, calls }
 }
 
-describe('single-window authorization', () => {
+describe('session-controlled computer use', () => {
+  it('validates editing intents, frontmost keys and desktop-only actions separately', () => {
+    const { value, ...base } = args
+    const text = '一行文本\r\n第二行。'.repeat(600)
+    for (const op of [
+      { action: 'clear' },
+      { action: 'fill', value: text },
+      { action: 'append', value },
+      { action: 'type', text },
+      { action: 'activate' },
+      { action: 'hotkey', keys: ['Ctrl', 'a'] },
+      { action: 'press', key: 'Enter' },
+    ]) {
+      const input = { ...base, ...op }
+      expect<unknown>(computerInput(ACT, input, grant)).toEqual(input)
+      expect(computerInput(ACT, input, { ...grant, write: false })).toBeUndefined()
+      const item = redactBrowserHistory({ name: ACT, type: 'toolCall', arguments: input })
+      expect<unknown>(item.arguments).toEqual({ action: op.action })
+    }
+    for (const op of [
+      { action: 'clear', value },
+      { action: 'press', key: 'ctrl+a' },
+      { action: 'type', text: '\u0000' },
+      { action: 'hotkey', keys: ['ctrl', 'alt', 'escape'] },
+      { action: 'hotkey', keys: ['ctrl', 'ctrl', 's'] },
+      { action: 'click', point: [0.5, 2] },
+    ])
+      expect(computerInput(ACT, { ...base, ...op }, { ...grant, desktop: true })).toBeUndefined()
+    for (const op of [
+      { action: 'drag', from: [0.1, 0.2], to: [0.5, 0.5] },
+      { action: 'launch' },
+      { action: 'click', point: [0.2, 0.7] },
+    ]) {
+      expect(computerInput(ACT, { ...base, ...op }, grant)).toBeUndefined()
+      expect(computerInput(ACT, { ...base, ...op }, { ...grant, desktop: true })).toBeDefined()
+    }
+  })
+  it('uses live session modes and scopes remembered edits by run, mode, target and effect', async () => {
+    const sessionId = randomUUID()
+    const permissionManager = new PermissionManager({ sessionId })
+    const { turn } = scope()
+    const facts = await turn.describe(ACT, 'edit', args, 1)
+    const ctx: PreToolUseInput = {
+      sessionId,
+      toolName: ACT,
+      input: args,
+      permissionMode: 'ask',
+      workspaceRootPath: process.cwd(),
+      workspaceId: sessionId,
+      workingDirectory: process.cwd(),
+      activeSourceSlugs: [],
+      allSourceSlugs: [],
+      hasSourceActivation: false,
+      permissionManager,
+      computer: facts!.policy,
+    }
+    const check = () => runPreToolUseChecks(ctx)
+    const mode = (m: PreToolUseInput['permissionMode']) => setPermissionMode(sessionId, m, { changedBy: 'user' })
+    try {
+      setGuardedModeActiveResolver(() => true)
+      mode('safe')
+      expect(check().type).toBe('block')
+      expect(
+        runPreToolUseChecks({ ...ctx, toolName: OBSERVE, computer: undefined, input: { screenshot: true } }).type,
+      ).toBe('allow')
+      mode('ask')
+      permissionManager.whitelistCommand(ACT)
+      const decision = check()
+      expect(decision.type).toBe('prompt')
+      if (decision.type !== 'prompt' || !decision.remember) throw Error('missing scope')
+      permissionManager.remember(decision.remember)
+      expect(check().type).toBe('allow')
+      for (const [target, effect, version, runId] of [
+        ['w2', 'fill', 1, 'r'],
+        ['w1', 'replace', 1, 'r'],
+        ['w1', 'fill', 2, 'r'],
+        ['w1', 'fill', 1, 'new'],
+        ['w1', 'external', 1, 'r'],
+      ] as const) {
+        const other = new ComputerRun(runId, {
+          grant,
+          available: () => true,
+          close: () => {},
+          describe: async () => ({ target, effect, role: 'Edit' }),
+          run: async () => ({ content: '', isError: false }),
+        })
+        other.checkModel(runId, 'fixture', 'fixture')
+        const ref = await other.describe(ACT, 'another', args, version)
+        expect(runPreToolUseChecks({ ...ctx, computer: ref!.policy }).type).toBe('prompt')
+      }
+      mode('guarded')
+      const guard = { isActive: () => true, check: async () => ({ risks: [] }) }
+      const guarded = await applyGuardedModeCheck(check(), ctx, {
+        ...guard,
+        check: async (call) => {
+          expect(JSON.stringify(call)).not.toContain(args.value)
+          expect(call.arguments?.effect).toBe('fill')
+          return { risks: [] }
+        },
+      })
+      expect(guarded.type).toBe('allow')
+      for (const effect of ['unknown', 'external', 'destructive', 'clipboard'] as const)
+        expect(
+          (await applyGuardedModeCheck(check(), { ...ctx, computer: { ...facts!.policy!, effect } }, guard)).type,
+        ).toBe('prompt')
+      expect((await applyGuardedModeCheck(check(), ctx, { ...guard, check: async () => null })).type).toBe('prompt')
+      setGuardedModeActiveResolver(() => false)
+      expect(runPreToolUseChecks({ ...ctx, computer: undefined }).type).toBe('prompt')
+      mode('allow-all')
+      expect(runPreToolUseChecks({ ...ctx, computer: undefined }).type).toBe('allow')
+    } finally {
+      turn.close()
+      cleanupModeState(sessionId)
+      setGuardedModeActiveResolver(null)
+    }
+  })
   it('exposes only the permitted direct definitions', () => {
     expect(getSessionToolProxyDefs().some((d) => [ACT, OBSERVE].includes(d.name))).toBeFalse()
     expect(computerToolDefs()).toEqual([])
@@ -64,7 +183,7 @@ describe('single-window authorization', () => {
   it('requires T1, exact args and a fresh approval, and fences the model until T2', async () => {
     const { turn, calls } = scope()
     expect((await turn.execute(ACT, args, id, signal)).isError).toBeTrue()
-    expect(await turn.approve(ACT, 'c', args, false)).toBeTrue()
+    expect((await turn.describe(ACT, 'c', args, 1))?.bind()).toBeTrue()
     expect(turn.preparedFor({ ...request, runOperationId: 'other' })).toBeFalse()
     expect(turn.preparedFor({ ...request, args: { ...args, value: 'changed' } })).toBeFalse()
     expect(() => turn.commit(request, { ...prepared, created: false })).toThrow()
@@ -77,29 +196,29 @@ describe('single-window authorization', () => {
     turn.settle(id.operationId)
     turn.checkModel('r', 'fixture', 'fixture')
     expect(() => turn.checkModel('r', 'fixture', 'other')).toThrow()
-    expect(await turn.approve(ACT, 'c', args, false)).toBeFalse()
+    expect(await turn.describe(ACT, 'c', args, 1)).toBeUndefined()
     turn.close()
     turn.close()
-    expect(await turn.approve(ACT, 'new', args, false)).toBeFalse()
+    expect(await turn.describe(ACT, 'new', args, 1)).toBeUndefined()
     expect(calls).toEqual(['sent', 'closed'])
   })
   it('fails closed on revocation or an uncertain write', async () => {
     let available = true
     const a = scope({
       available: () => available,
-      approve: async () => {
+      describe: async () => {
         available = false
-        return true
+        return { target: 'w1', role: 'Edit', effect: 'fill' }
       },
     })
-    expect(await a.turn.approve(ACT, 'c', args, false)).toBeFalse()
+    expect(await a.turn.describe(ACT, 'c', args, 1)).toBeUndefined()
     expect(a.calls).toEqual([])
     const b = scope({
       run: async () => {
         throw Error('transport lost')
       },
     })
-    await b.turn.approve(ACT, 'c', args, false)
+    ;(await b.turn.describe(ACT, 'c', args, 1))?.bind()
     b.turn.commit(request, prepared)
     expect((await b.turn.execute(ACT, args, id, signal)).computerUnknown).toBeTrue()
   })

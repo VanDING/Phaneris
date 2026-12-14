@@ -1796,7 +1796,9 @@ export default function App({ onReady }: { onReady?: () => void }) {
     options?: import('../shared/types').PermissionResponseOptions,
   ) => {
     try {
-      await window.electronAPI.respondToPermission(sessionId, requestId, allowed, alwaysAllow, options)
+      if (requestId.startsWith('pi-window-')) {
+        if (!await window.computerUse?.respond(sessionId, requestId, allowed, alwaysAllow)) return
+      } else await window.electronAPI.respondToPermission(sessionId, requestId, allowed, alwaysAllow, options)
       resolvePendingInput(sessionId, requestId)
     } catch (error) { toast.error(String(error)) }
   }, [resolvePendingInput])

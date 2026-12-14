@@ -21,7 +21,7 @@ app
     }
     try {
       const identity = await send({ type: 'bind', hwnd })
-      assert(identity.writable && identity.target.calculator)
+      assert(identity.target.calculator)
       await send({ type: 'start', grant: { write: true, vision: false } })
       const observe = async () => JSON.parse((await send({ type: 'execute', input: {} })).view.text)
       let v = await observe()

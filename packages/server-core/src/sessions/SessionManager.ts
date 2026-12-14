@@ -51,7 +51,7 @@ import { basename, dirname, extname, join } from 'path'
 import { existsSync, realpathSync } from 'fs'
 import { readFile, writeFile, mkdir, rename, copyFile } from 'fs/promises'
 import { randomUUID, createHash } from 'node:crypto'
-import { setPermissionMode, clampPermissionMode, planExecutionMode, hydratePreviousPermissionMode, getPermissionModeDiagnostics, type PermissionMode, unregisterSessionScopedToolCallbacks, mergeSessionScopedToolCallbacks, AbortReason, type AuthRequest, type AuthResult, type CredentialAuthRequest, type BrowserPaneFns, generateConversationSummary, resolveKeepBackgroundTasksAlive } from '@phaneris/shared/agent'
+import { setPermissionMode, clampPermissionMode, planExecutionMode, hydratePreviousPermissionMode, getPermissionModeDiagnostics, resolveEffectivePermissionMode, type PermissionMode, unregisterSessionScopedToolCallbacks, mergeSessionScopedToolCallbacks, AbortReason, type AuthRequest, type AuthResult, type CredentialAuthRequest, type BrowserPaneFns, generateConversationSummary, resolveKeepBackgroundTasksAlive } from '@phaneris/shared/agent'
 import {
   resolveSessionConnection,
   createBackendFromConnection,
@@ -1278,6 +1278,7 @@ export class SessionManager implements ISessionManager {
   // Pending credential request resolvers (keyed by requestId)
   // Permission request metadata tracking (keyed by requestId)
   private pendingPermissionRequests: Map<string, {
+    localComputer?: boolean
     sessionId: string
     type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval'
     commandHash?: string
@@ -1511,11 +1512,12 @@ export class SessionManager implements ISessionManager {
       managedModel:s.model})
     if (!connection) return
     const mode = this.getSessionPermissionModeState(sessionId)!
+    const effective = resolveEffectivePermissionMode(mode.permissionMode)
     const vision = modelSupportsImages(connection,resolvedModel)
     return {workspaceId:s.workspace.id, connection:connection.name || connection.slug, model:resolvedModel,vision,
       binding:createHash('sha256').update(canonicalJson([s.workspace.id,vision,connection.providerType,connection.slug,connection.baseUrl,connection.customEndpoint,
-        connection.piAuthProvider,resolvedModel,mode.modeVersion,mode.permissionMode])).digest('hex'),
-      mode:mode.permissionMode, busy:s.runtime.isProcessing || s.runtime.messageQueue.length > 0}
+        connection.piAuthProvider,resolvedModel,effective,mode.modeVersion,mode.permissionMode])).digest('hex'),
+      mode:effective, modeVersion:mode.modeVersion, busy:s.runtime.isProcessing || s.runtime.messageQueue.length > 0}
   }
 
   submitComputerInput(sessionId:string, input:Pick<SessionInputIntent,'text'|'options'|'attachments'|'storedAttachments'>,
@@ -6880,6 +6882,7 @@ initialSources: {
         const effectiveCommandHash = brokerMetadata.commandHash ?? request.commandHash
 
         this.pendingPermissionRequests.set(request.requestId, {
+          localComputer: request.toolName === 'mcp__session__computer_act',
           sessionId: managed.id,
           type: request.type,
           commandHash: effectiveCommandHash,
@@ -10566,8 +10569,10 @@ initialSources: {
     allowed: boolean,
     alwaysAllow: boolean,
     options?: import('@phaneris/shared/protocol').PermissionResponseOptions,
+    fromLocalComputerOwner = false,
   ): boolean {
     const requestMeta = this.pendingPermissionRequests.get(requestId)
+    if (requestMeta?.localComputer && (!fromLocalComputerOwner || !this.computerInputs.has(sessionId))) return false
     if (!requestMeta || requestMeta.sessionId !== sessionId) return false
     const managed = this.sessions.get(sessionId)
     if (managed?.runtime.agent) {

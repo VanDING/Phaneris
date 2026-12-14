@@ -540,6 +540,7 @@ if (process.isMainFrame && !isClientOnly && process.platform === 'win32' && proc
       return () => { listeners.delete(listener) }
     },
     selected: id => id === selected,
+    respond: (id, request, allowed, remember) => ipcRenderer.invoke('__windowControl:respond', id, request, allowed, remember),
     submit: (...args) => ipcRenderer.invoke('__windowControl:submit', ...args),
   } satisfies WindowBridge)
 }

@@ -18,6 +18,7 @@
  * carry no `remember` key, so "Always Allow" cannot whitelist them.
  */
 
+import { COMPUTER_ACT } from '../backend/pi/constants.ts';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { realpathSync } from 'node:fs';
@@ -113,11 +114,18 @@ function writeTarget(input: Record<string, unknown>, workingDirectory: string): 
 export function getGuardedModeCall(
   toolName: string,
   input: Record<string, unknown>,
-  ctx: Pick<PreToolUseInput, 'workspaceRootPath' | 'activeSourceSlugs' | 'plansFolderPath' | 'dataFolderPath' | 'workingDirectory'>,
+  ctx: Pick<PreToolUseInput, 'computer' | 'workspaceRootPath' | 'activeSourceSlugs' | 'plansFolderPath' | 'dataFolderPath' | 'workingDirectory'>,
 ): GuardedModeCall | null {
   const permissionsContext: PermissionsContext = { workspaceRootPath: ctx.workspaceRootPath, activeSourceSlugs: ctx.activeSourceSlugs };
   // Without a session working directory the agent runs in the workspace root.
   const workingDirectory = ctx.workingDirectory ?? ctx.workspaceRootPath;
+  if (toolName === COMPUTER_ACT) {
+    const {effect, role, foreground, description} = ctx.computer ?? {effect:'unknown', role:'unknown', foreground:false, description:'Computer Use'};
+    return { toolName, promptType:'mcp_mutation', description, command: toolName, workingDirectory,
+      arguments:{effect, role, foreground},
+      alwaysAsk: effect === 'external' || effect === 'clipboard' ? 'external'
+        : effect === 'destructive' ? 'irreversible' : undefined };
+  }
   const effect = getBrowserToolEffect(toolName, input);
   if (effect?.kind === 'invalid') return null;
   if (browserEffectRequiresApproval(effect)) return {
@@ -201,7 +209,7 @@ export async function applyGuardedModeCheck(
 
   // Judge what the agent asked for: a rewrite (e.g. rtk) only changes how it runs.
   let call: GuardedModeCall | null;
-  let classificationFailed = false;
+  let classificationFailed = ctx.toolName === COMPUTER_ACT && (!ctx.computer || ctx.computer.effect === 'unknown');
   try {
     call = getGuardedModeCall(ctx.toolName, ctx.input, ctx);
   } catch {

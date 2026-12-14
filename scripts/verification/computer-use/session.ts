@@ -102,8 +102,17 @@ saveConfig({
 })
 const runtime = createDurableRuntime(),
   manager = new SessionManager(runtime)
+let prompts = 0
 manager.setEventSink((_name, _target, ...args) => {
   events.push(args)
+  for (const event of args as any[])
+    if (event?.type === 'permission_request') {
+      const { sessionId, request } = event
+      prompts++
+      assert.match(request.requestId, /^pi-window-/)
+      assert.equal(manager.respondToPermission(sessionId, request.requestId, true, true), false)
+      assert.equal(manager.respondToPermission(sessionId, request.requestId, true, true, undefined, true), true)
+    }
 })
 let closed = 0
 const deadline = setTimeout(() => {
@@ -127,7 +136,7 @@ try {
       (inputId, runId) => ({
         grant: { write, vision: false },
         available: () => true,
-        approve: async () => true,
+        describe: async () => ({ target: 'w1', role: 'Edit', effect: 'fill' }),
         close: () => {
           closed++
         },
@@ -135,6 +144,7 @@ try {
           assert.ok(inputId)
           assert.equal(identity.runOperationId, runId)
           if ('action' in input) {
+            assert(input.action === 'fill')
             assert.equal(input.value, writeMarker)
             calls.push(input.action)
             return { isError: false, content: 'Field verified.' }
@@ -173,6 +183,7 @@ try {
     })
   assert.deepEqual(calls, ['observe', 'fill'])
   assert.equal(closed, 1)
+  assert.equal(prompts, 1)
   assert(tools(requests[0]).includes(ACT))
   assert(JSON.stringify(requests[1]).includes(readMarker))
   assert(!JSON.stringify(requests[2]).includes(readMarker))
@@ -189,6 +200,13 @@ try {
   assert(!JSON.stringify(requests.at(-1)).includes(readMarker))
   assert.equal(closed, 2)
   assert(!JSON.stringify(requests).includes(writeMarker))
+  manager.setSessionPermissionMode(id, 'allow-all')
+  const proof = join(ws, 'window-result.txt')
+  queue.push({ name: OBSERVE, args: {} }, action, { name: 'write', args: { path: proof, content: 'verified' } })
+  await submit(true).finished
+  assert.equal(readFileSync(proof, 'utf8'), 'verified')
+  assert.equal(prompts, 1)
+  assert.equal(closed, 3)
   const sql = new Database(join(ws, 'runtime/runtime.db'))
   sql.exec(
     "CREATE TRIGGER fail_t2 BEFORE INSERT ON runtime_events WHEN NEW.event_type='tool_outcome_committed' BEGIN SELECT RAISE(ABORT, 'injected T2 failure'); END",
@@ -197,7 +215,7 @@ try {
   queue.push({ name: OBSERVE, args: {} })
   await submit(true).finished
   assert.equal(requests.length, before + 1, 'Uncommitted observation must not be sent')
-  assert.equal(closed, 3)
+  assert.equal(closed, 4)
   sql.close()
   await manager.flushSession(id)
   for (const marker of [readMarker, writeMarker, observationId]) {

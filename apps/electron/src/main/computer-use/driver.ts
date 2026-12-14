@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdtempSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,7 +18,13 @@ import {
   type WindowElement,
   type WindowStateOutput,
 } from '@trycua/cua-driver'
-import type { ComputerInput, ComputerAction, ComputerGrant, ComputerView } from '@phaneris/shared/agent/computer-use'
+import type {
+  ComputerEffect,
+  ComputerInput,
+  ComputerAction,
+  ComputerGrant,
+  ComputerView,
+} from '@phaneris/shared/agent/computer-use'
 
 export interface Target {
   pid: number
@@ -26,8 +32,9 @@ export interface Target {
   calculator: boolean
 }
 export type Reply = {
-  status: 'observed' | 'verified' | 'delivered' | 'refused' | 'stale' | 'unknown'
+  status: 'observed' | 'verified' | 'delivered' | 'refused' | 'stale' | 'focus' | 'unknown'
   view?: ComputerView
+  reason?: 'foreground' | 'input' | 'notready' | 'lost' | 'composing' | 'field'
 }
 
 export function openBounded(target: Target, grant: ComputerGrant) {
@@ -46,7 +53,9 @@ export function openBounded(target: Target, grant: ComputerGrant) {
         'idle_timeout: 2m',
         'allow:',
         '  tools: [start_session, get_window_state, end_session' +
-          (grant.write ? ', click, set_value, scroll' : '') +
+          (grant.write
+            ? ', click, set_value, scroll, type_text, press_key, hotkey' + (grant.desktop ? ', drag' : '')
+            : '') +
           ']',
         'resources:',
         '  desktop:',
@@ -78,22 +87,69 @@ export function openBounded(target: Target, grant: ComputerGrant) {
 
 const secret =
   /password|passcode|one.time|verification code|security code|\b(?:pin|otp|cvv|token|secret|2fa)\b|密码|口令|验证码|密钥|令牌|助记词|支付/i
-const safeButton = /^(?:preview|next page|previous page|zoom in|zoom out|预览|下一页|上一页|放大|缩小)$/i
-const calculatorButton =
-  /^(?:[0-9+*/%=×÷−.-]|[零一二三四五六七八九]|[加减乘除]|乘以|除以|等于|清除|小数点|加上|减去|加号|减号|plus|minus|multiply by|divide by|equals|clear|decimal separator|zero|one|two|three|four|five|six|seven|eight|nine)$/i
-
-function permitted(e: WindowElement, calculator: boolean): ComputerAction['action'][] {
-  if (!e.elementToken || !e.enabled || e.inWebContent || e.isPassword || !e.label || secret.test(e.label)) return []
+function permitted(e: WindowElement): ComputerAction['action'][] {
+  if (!e.elementToken || !e.enabled || e.inWebContent || e.isPassword || secret.test(e.label ?? '')) return []
   const out: ComputerAction['action'][] = []
-  if (e.role === 'Edit' && e.isPassword === false && e.actions?.includes('set_value')) out.push('fill')
+  if (e.role === 'Edit' && e.isPassword === false) {
+    if (e.actions?.includes('set_value')) {
+      out.push('fill', 'clear')
+      out.push('append')
+    }
+    if (e.frame) out.push('type', 'activate', 'press', 'hotkey')
+  }
+  if (e.frame && e.role === 'Document') out.push('activate', 'type', 'press', 'hotkey')
   if (
-    e.role === 'Button' &&
-    e.actions?.includes('invoke') &&
-    (safeButton.test(e.label) || (calculator && calculatorButton.test(e.label)))
+    e.actions?.some((a) =>
+      ['invoke', 'toggle', 'select', 'expand', 'collapse', 'expand_collapse', 'selection_item', 'click'].includes(a),
+    )
   )
     out.push('click')
-  if (e.actions?.includes('scroll') && e.frame && (e.role !== 'Edit' || e.isPassword === false)) out.push('scroll')
+  if (e.actions?.includes('scroll') && e.frame) out.push('scroll')
   return out
+}
+
+function chord(keys: string[]) {
+  const lower = keys.map((k) => k.toLowerCase())
+  return [...['ctrl', 'alt', 'shift'].filter((m) => lower.includes(m)), lower.at(-1)!].join('+')
+}
+
+// A hint for the common session policy, never a second allow/deny decision.
+function effect(a: ComputerAction, e: WindowElement, calculator: boolean): ComputerEffect {
+  switch (a.action) {
+    case 'fill':
+      return e.value === '' ? 'fill' : 'replace'
+    case 'clear':
+    case 'type':
+      return 'replace'
+    case 'append':
+      return 'append'
+    case 'scroll':
+    case 'activate':
+      return 'navigate'
+    case 'click':
+      if (a.point) return 'unknown'
+      if (/send|publish|submit|share|upload|发送|发布|提交|分享|上传/i.test(e.label ?? '')) return 'external'
+      if (/delete|remove|discard|删除|移除|丢弃/i.test(e.label ?? '')) return 'destructive'
+      if (/^save$|^保存$/i.test(e.label ?? '')) return 'save'
+      return calculator ? 'navigate' : 'unknown'
+    case 'press':
+      if (/^(return|enter)$/i.test(a.key)) return 'external'
+      if (/^(backspace|delete)$/i.test(a.key)) return 'destructive'
+      return /^(tab|left|right|up|down|home|end|pageup|pagedown)$/i.test(a.key) ? 'navigate' : 'unknown'
+    case 'hotkey': {
+      const combo = chord(a.keys)
+      if (/^(ctrl\+(shift\+)?[cxv]|(shift|ctrl)\+insert|shift\+delete)$/.test(combo)) return 'clipboard'
+      if (combo === 'ctrl+s') return 'save'
+      if (/\+(enter|return)$/.test(combo)) return 'external'
+      return 'unknown'
+    }
+    default:
+      return 'unknown'
+  }
+}
+
+function normalized(value: string) {
+  return value.replace(/\r\n?/g, '\n')
 }
 
 function controls(state: WindowStateOutput) {
@@ -123,8 +179,7 @@ function fingerprint(state: WindowStateOutput) {
   )
 }
 
-/** UIA frames are in screen coordinates. Offer relative visual hints only
- * when the capture and window have matching proportions. Never click pixels. */
+/** Offer window-relative geometry only for a complete, matching capture. */
 function imageProjection(state: WindowStateOutput) {
   const { windowBounds: b, screenshotWidth: w, screenshotHeight: h } = state
   const frame = state.images[0]
@@ -172,11 +227,20 @@ export class WindowDriver {
   private readonly session = 'window-' + randomUUID().slice(0, 8)
   private readonly driver: ReturnType<typeof openBounded>
   private readonly target
-  private snapshot?: { id: string; hash: string; items: Map<string, WindowElement> }
+  private snapshot?: {
+    id: string
+    hash: string
+    items: Map<string, WindowElement>
+    visual: boolean
+    clipboard?: string
+    focus?: string
+  }
   constructor(
     private readonly window: Target,
     private readonly grant: ComputerGrant,
     private readonly check: () => Promise<void>,
+    private readonly guard: (command: string) => Promise<string> = async () => 'no',
+    private readonly revalidate: () => Promise<void> = async () => {},
   ) {
     this.driver = openBounded(window, grant)
     this.target = new ActionTarget.Window({ pid: window.pid, windowId: BigInt(window.hwnd) })
@@ -215,9 +279,19 @@ export class WindowDriver {
     const entries = controls(state)
     return { state, entries }
   }
-  private project(state: WindowStateOutput, entries: WindowElement[], query?: string, image?: boolean): ComputerView {
+  private async project(
+    state: WindowStateOutput,
+    entries: WindowElement[],
+    query?: string,
+    image?: boolean,
+  ): Promise<ComputerView> {
     const id = randomUUID()
     const items = new Map<string, WindowElement>()
+    const focused =
+      this.grant.write && entries.some((e) => e.role === 'Edit' || e.role === 'Document')
+        ? (await this.guard('current')).split('|')
+        : []
+    const box = focused[6]?.split(',').map(Number)
     const rows: unknown[] = []
     const visual = image && this.grant.vision && !query ? imageProjection(state) : undefined
     const matches = (s: string) => !query || s.toLowerCase().includes(query.toLowerCase())
@@ -225,12 +299,20 @@ export class WindowDriver {
       if (!matches([e.role, e.label, e.value].join(' '))) continue
       const actions =
         this.grant.write && !state.degraded && !state.truncated && state.elementsComplete !== false && rows.length < 100
-          ? permitted(e, this.window.calculator)
+          ? permitted(e)
           : []
       const ref = actions.length ? 'e' + (items.size + 1) : undefined
       if (ref) items.set(ref, e)
+      const selection =
+        box && e.frame && [e.frame.x, e.frame.y, e.frame.w, e.frame.h].every((x, i) => Math.abs(x - box[i]!) <= 2)
+          ? {
+              focused: true,
+              ...(Number(focused[3]) >= 0 ? { selection: [Number(focused[3]), Number(focused[4])] } : {}),
+            }
+          : undefined
       rows.push({
         ref,
+        ...selection,
         actions,
         role: e.role,
         label: e.label?.slice(0, 120),
@@ -244,10 +326,16 @@ export class WindowDriver {
         continue
       rows.push({ text: row.label.slice(0, 240) })
     }
+    const pixels = !!(visual && this.grant.write && this.grant.desktop)
+    const windowTarget = this.grant.write && !state.truncated && !state.degraded && state.elementsComplete !== false
     const view: ComputerView = {
       text: JSON.stringify({
         untrustedWindowData: true,
         observationId: id,
+        ...(visual ? { imageWidth: state.screenshotWidth, imageHeight: state.screenshotHeight } : {}),
+        ...(windowTarget
+          ? { window: { ref: 'e0', actions: pixels ? ['activate', 'click', 'drag'] : ['activate'] } }
+          : {}),
         truncated:
           !!state.truncated || !!state.observationsTruncated || state.elementsComplete === false || rows.length > 100,
         degraded: !!state.degraded,
@@ -255,50 +343,125 @@ export class WindowDriver {
       }),
     }
     if (visual) view.image = visual.image
-    this.snapshot = { id, items, hash: fingerprint(state) }
+    this.snapshot = {
+      id,
+      items,
+      hash: fingerprint(state),
+      visual: pixels,
+      focus: focused[0] === 'ok' ? focused.slice(0, 6).join('|') : undefined,
+    }
     return view
   }
-  preview(action: ComputerAction) {
-    const snap = this.snapshot
-    const e = snap?.items.get(action.ref)
-    if (
-      !this.grant.write ||
-      !snap ||
-      action.observationId !== snap.id ||
-      !e ||
-      !permitted(e, this.window.calculator).includes(action.action)
+  private async matches(e: WindowElement, value: string) {
+    const f = e.frame
+    if (!f) return false
+    return (
+      (await this.guard(['digest', f.x, f.y, f.w, f.h].join('|'))) ===
+      createHash('sha256').update(normalized(value)).digest('base64')
     )
-      return
-    return { label: e.label!.slice(0, 120), replaces: !!e.value, calculator: this.window.calculator }
   }
+  private focus(e: WindowElement, operation: 'focus' | 'inspect') {
+    const f = e.frame!
+    return this.guard([operation, f.x, f.y, f.w, f.h].join('|'))
+  }
+  async preview(action: ComputerAction) {
+    const snap = this.snapshot
+    if (!this.grant.write || !snap || action.observationId !== snap.id) return
+    if (action.action === 'activate' && action.ref === 'e0')
+      return { role: 'Window', effect: 'navigate' as const, foreground: true }
+    if (action.action === 'drag' || (action.action === 'click' && action.point)) {
+      if (snap.visual && action.ref === 'e0') return { role: 'Window', effect: 'unknown' as const, foreground: true }
+      return
+    }
+    const e = snap.items.get(action.ref)
+    if (!e || !permitted(e).includes(action.action)) return
+    let kind = effect(action, e, this.window.calculator)
+    if (action.action === 'fill' && !e.value && (await this.matches(e, ''))) kind = 'fill'
+    if (kind === 'clipboard') snap.clipboard = await this.guard('clipboard')
+    return { role: e.role, effect: kind, foreground: ['type', 'activate', 'press', 'hotkey'].includes(action.action) }
+  }
+
+  private call(
+    name: 'set_value' | 'type_text' | 'press_key' | 'hotkey' | 'drag' | 'click',
+    args: Record<string, unknown>,
+  ) {
+    // The SDK's typed keyboard calls omit delivery_mode. Never default to another window of this PID.
+    return this.driver.callTool(
+      name,
+      '{"window_id":' +
+        this.window.hwnd +
+        ',' +
+        JSON.stringify({
+          session: this.session,
+          pid: this.window.pid,
+          ...args,
+        }).slice(1),
+    )
+  }
+
   async execute(input: ComputerInput): Promise<Reply> {
     if (!('action' in input)) {
       this.snapshot = undefined
       const { state, entries } = await this.read(this.grant.vision && input.screenshot && !input.query)
-      return { status: 'observed', view: this.project(state, entries, input.query, input.screenshot) }
+      return { status: 'observed', view: await this.project(state, entries, input.query, input.screenshot) }
     }
     const old = this.snapshot
-    const valid = this.preview(input)
-    if (!valid || !old) return { status: 'stale' }
+    if (!old || !this.grant.write || old.id !== input.observationId) return { status: 'stale' }
     this.snapshot = undefined
-    const original = old.items.get(input.ref)!
-    const { state, entries } = await this.read()
-    const live = entries.find((e) => e.elementIndex === original.elementIndex)
+    const { state, entries } = await this.read(old.visual)
+    if (state.degraded || state.truncated || state.elementsComplete === false || fingerprint(state) !== old.hash)
+      return { status: 'stale' }
+    const original = old.items.get(input.ref)
+    const live = original && entries.find((e) => e.elementIndex === original.elementIndex)
+    const pixels = input.action === 'drag' || (input.action === 'click' && !!input.point)
+    const activateWindow = input.action === 'activate' && input.ref === 'e0'
     if (
-      state.degraded ||
-      state.truncated ||
-      state.elementsComplete === false ||
-      fingerprint(state) !== old.hash ||
-      !live?.elementToken ||
-      !permitted(live, this.window.calculator).includes(input.action)
+      !activateWindow &&
+      (pixels ? !old.visual || input.ref !== 'e0' : !live?.elementToken || !permitted(live).includes(input.action))
     )
       return { status: 'stale' }
     await this.check()
-    const session = this.session,
-      target = this.target,
-      deliveryMode = InputDeliveryMode.Background
+    const { session, target } = this
+    const deliveryMode = InputDeliveryMode.Background
     try {
-      if (input.action === 'click') {
+      await this.revalidate()
+    } catch {
+      return { status: 'stale' }
+    }
+    let expected: string | undefined
+    let started = false
+    let suppressView = false
+    try {
+      if (activateWindow) {
+        if ((await this.guard('activate')) !== 'ok') return { status: 'refused', reason: 'foreground' }
+      } else if (input.action === 'drag' || (input.action === 'click' && input.point)) {
+        const b = { width: state.screenshotWidth!, height: state.screenshotHeight! }
+        if (!imageProjection(state) || (await this.guard('activate')) !== 'ok') return { status: 'refused' }
+        await this.revalidate()
+        const bounds = state.windowBounds!
+        const points = input.action === 'drag' ? [input.from, input.to] : [input.point!]
+        const screen = points.flatMap(([x, y]) => [
+          Math.round(bounds.x + x * (bounds.width - 1)),
+          Math.round(bounds.y + y * (bounds.height - 1)),
+        ])
+        if ((await this.guard(['hit', ...screen].join('|'))) !== 'ok') return { status: 'stale' }
+        const x = (v: number) => Math.round(v * (b.width - 1)),
+          y = (v: number) => Math.round(v * (b.height - 1))
+        started = true
+        const r =
+          input.action === 'drag'
+            ? await this.call('drag', {
+                from_x: x(input.from[0]),
+                from_y: y(input.from[1]),
+                to_x: x(input.to[0]),
+                to_y: y(input.to[1]),
+                delivery_mode: 'foreground',
+              })
+            : await this.call('click', { x: x(input.point![0]), y: y(input.point![1]), delivery_mode: 'foreground' })
+        if (r.isError) return { status: refusal(r.errorCode) ? 'refused' : 'unknown' }
+      } else if (!live?.elementToken) return { status: 'stale' }
+      else if (input.action === 'click') {
+        started = true
         const r = await this.driver.click({
           session,
           target,
@@ -307,51 +470,172 @@ export class WindowDriver {
         })
         if (r.effect === ActionEffect.Refused) return { status: 'refused' }
         if (r.delivery?.mode === ActionDeliveryMode.Foreground) return { status: 'unknown' }
-      } else {
-        // Tool protocol requires a JSON integer. Interpolate only the validated decimal HWND.
-        const result =
-          input.action === 'fill'
-            ? await this.driver.callTool(
-                'set_value',
-                '{"window_id":' +
-                  this.window.hwnd +
-                  ',' +
-                  JSON.stringify({
-                    session,
-                    pid: this.window.pid,
-                    element_token: live.elementToken,
-                    value: input.value,
-                    delivery_mode: 'background',
-                  }).slice(1),
-              )
-            : await this.driver.scroll({
-                session,
-                target,
-                deliveryMode,
-                by: ScrollBy.Line,
-                amount: 3n,
-                direction: input.direction === 'up' ? ScrollDirection.Up : ScrollDirection.Down,
-                x: Math.floor(live.frame!.x + live.frame!.w / 2),
-                y: Math.floor(live.frame!.y + live.frame!.h / 2),
-              })
-        if (result.isError) return { status: refusal(result.errorCode) ? 'refused' : 'unknown' }
-      }
+      } else if (input.action === 'scroll') {
+        started = true
+        const r = await this.driver.scroll({
+          session,
+          target,
+          deliveryMode,
+          by: ScrollBy.Line,
+          amount: 3n,
+          direction: input.direction === 'up' ? ScrollDirection.Up : ScrollDirection.Down,
+          x: Math.floor(live.frame!.x + live.frame!.w / 2),
+          y: Math.floor(live.frame!.y + live.frame!.h / 2),
+        })
+        if (r.isError) return { status: refusal(r.errorCode) ? 'refused' : 'unknown' }
+      } else if (input.action === 'fill' || input.action === 'clear' || input.action === 'append') {
+        const originalValue = live.value ?? ''
+        if (input.action === 'append' && !(await this.matches(live, originalValue))) return { status: 'refused' }
+        expected = input.action === 'clear' ? '' : input.action === 'fill' ? input.value : originalValue + input.value
+        if (expected.length > 65536) return { status: 'refused' }
+        started = true
+        const r = await this.call('set_value', {
+          element_token: live.elementToken,
+          value: expected,
+          delivery_mode: 'background',
+        })
+        if (r.isError) return { status: refusal(r.errorCode) ? 'refused' : 'unknown' }
+      } else if (
+        input.action === 'type' ||
+        input.action === 'hotkey' ||
+        input.action === 'press' ||
+        input.action === 'activate'
+      ) {
+        const keys = input.action === 'hotkey' ? input.keys.map((k) => k.toLowerCase()) : []
+        const combo = chord(keys)
+        if (!this.grant.desktop && (keys.includes('alt') || /^(ctrl\+(shift\+)?(escape|tab|f4))$/.test(combo)))
+          return { status: 'refused' }
+        const clipboard = effect(input, live, false) === 'clipboard'
+        if (clipboard && (!old.clipboard || old.clipboard === '0' || old.clipboard !== (await this.guard('clipboard'))))
+          return { status: 'stale' }
+        if (input.action === 'type' && !old.focus?.startsWith('ok|')) return { status: 'focus' }
+        const focus = await this.focus(live, 'focus')
+        if (!focus.startsWith('ok|'))
+          return {
+            status: 'refused',
+            reason:
+              focus === 'background'
+                ? 'foreground'
+                : focus === 'input' || focus === 'notready' || focus === 'lost' || focus === 'composing'
+                  ? focus
+                  : 'field',
+          }
+        const [, , runtime, start, end, sequence] = focus.split('|')
+        if (clipboard && sequence !== old.clipboard) return { status: 'stale' }
+        if (input.action === 'type') {
+          if (old.focus!.split('|').slice(2, 5).join('|') !== [runtime, start, end].join('|'))
+            return { status: 'stale' }
+          const left = Number(start),
+            right = Number(end)
+          const value = live.value ?? ''
+          const known =
+            left >= 0 &&
+            right >= left &&
+            right <= value.length &&
+            (live.value !== undefined || (await this.matches(live, value)))
+          const before = known ? value.slice(0, left) : '',
+            after = known ? value.slice(right) : ''
+          if (known) expected = before + input.text + after
+          // Cua converts CR, LF and TAB to real key presses. Never send them as keyboard text.
+          if (/[\r\n\t]/.test(input.text)) {
+            if (
+              !known ||
+              !(await this.matches(live, value)) ||
+              !live.actions?.includes('set_value') ||
+              live.role !== 'Edit'
+            )
+              return { status: 'refused' }
+            await this.revalidate()
+            if (focus !== (await this.focus(live, 'inspect'))) return { status: 'stale' }
+            started = true
+            const r = await this.call('set_value', {
+              element_token: live.elementToken,
+              value: expected,
+              delivery_mode: 'background',
+            })
+            if (r.isError) return { status: refusal(r.errorCode) ? 'refused' : 'unknown' }
+          } else {
+            const parts = splitText(input.text)
+            if (!known && parts.length > 1) return { status: 'refused' }
+            let done = ''
+            for (const text of parts) {
+              await this.check()
+              await this.revalidate()
+              const check = await this.focus(live, 'inspect')
+              const same = done
+                ? check.split('|').slice(0, 3).join('|') === focus.split('|').slice(0, 3).join('|') &&
+                  check
+                    .split('|')
+                    .slice(3, 5)
+                    .every((v) => Number(v) === left + done.length)
+                : check === focus
+              if (!same) return { status: started ? 'unknown' : 'stale' }
+              started = true
+              const result = await this.call('type_text', { text, literal: true, delivery_mode: 'foreground' })
+              if (result.isError) return { status: !done && refusal(result.errorCode) ? 'refused' : 'unknown' }
+              done += text
+              if (done.length < input.text.length) {
+                const next = await this.read()
+                if (
+                  next.state.degraded ||
+                  next.entries.find((e) => e.elementIndex === live.elementIndex)?.value !== before + done + after
+                )
+                  return { status: 'unknown' }
+              }
+            }
+          }
+        } else if (input.action !== 'activate') {
+          await this.revalidate()
+          if (focus !== (await this.focus(live, 'inspect'))) return { status: 'stale' }
+          const name = (k: string) => (k.toLowerCase() === 'enter' ? 'return' : k.toLowerCase())
+          suppressView = clipboard
+          started = true
+          const result =
+            input.action === 'press'
+              ? await this.call('press_key', { key: name(input.key), delivery_mode: 'foreground' })
+              : await this.call('hotkey', { keys: keys.map(name), delivery_mode: 'foreground' })
+          if (result.isError) return { status: refusal(result.errorCode) ? 'refused' : 'unknown' }
+        }
+      } else return { status: 'refused' }
     } catch (e) {
-      if (DriverError.Tool.instanceOf(e) && refusal(e.inner.errorCode)) return { status: 'refused' }
+      if (!started || (DriverError.Tool.instanceOf(e) && refusal(e.inner.errorCode))) return { status: 'refused' }
       if (DriverError.ActionInterrupted.instanceOf(e) && e.inner.completion === ActionCompletion.NotStarted)
         return { status: 'refused' }
       return { status: 'unknown' }
     }
+    if (suppressView) return { status: 'delivered' }
     try {
       const next = await this.read()
-      const match = next.entries.filter((e) => e.role === live.role && e.label === live.label)
+      const match =
+        live &&
+        next.entries.find((e) => e.elementIndex === live.elementIndex && e.role === live.role && e.label === live.label)
       const verified =
-        input.action === 'fill' && match.length === 1 && match[0]?.value === input.value && !next.state.degraded
-      return { status: verified ? 'verified' : 'delivered', view: this.project(next.state, next.entries) }
+        expected !== undefined &&
+        !!match &&
+        ((typeof match.value === 'string' && normalized(match.value) === normalized(expected)) ||
+          (await this.matches(match, expected))) &&
+        !next.state.degraded &&
+        !next.state.truncated &&
+        next.state.elementsComplete !== false
+      return { status: verified ? 'verified' : 'delivered', view: await this.project(next.state, next.entries) }
     } catch {
       return { status: 'delivered' }
     }
   }
+}
+
+function splitText(value: string) {
+  const parts: string[] = []
+  let part = ''
+  for (const { segment } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value)) {
+    if (part && part.length + segment.length > 256) {
+      parts.push(part)
+      part = ''
+    }
+    part += segment
+  }
+  if (part) parts.push(part)
+  return parts
 }
 
 function refusal(code?: string) {

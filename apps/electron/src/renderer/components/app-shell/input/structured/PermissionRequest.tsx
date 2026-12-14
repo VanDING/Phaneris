@@ -26,6 +26,7 @@ interface PermissionRequestProps {
 export function PermissionRequest({ request, onResponse, unstyled = false }: PermissionRequestProps) {
   const { t } = useTranslation()
   const canRemember = request.canRemember !== false
+  const computer = request.toolName === 'mcp__session__computer_act'
   const riskLabels: Record<PermissionRisk, string> = {
     deletes: t('chat.permissionRisk.deletes'), sends: t('chat.permissionRisk.sends'),
     publishes: t('chat.permissionRisk.publishes'), credentials: t('chat.permissionRisk.credentials'),
@@ -63,7 +64,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
             <span>{t('chat.permissionRequired')}</span>
           </div>
           <div className="text-meta leading-[18px] text-muted-foreground">
-            <span className="font-medium text-foreground">{t('chat.permissionTool')}</span> {request.toolName}
+            <span className="font-medium text-foreground">{t('chat.permissionTool')}</span> {computer ? t('computer.window') : request.toolName}
             <br />
             {request.description}
           </div>
@@ -106,7 +107,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
             onClick={handleAlwaysAllow}
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            {t('chat.permissionAlwaysAllow')}
+            {computer ? t('computer.remember') : t('chat.permissionAlwaysAllow')}
           </Button>
         )}
         <Button
@@ -120,7 +121,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
         </Button>
 
         {/* Tip text */}
-        {canRemember && <span className="min-w-0 flex-1 basis-full text-micro text-muted-foreground sm:basis-auto sm:text-right">
+        {canRemember && !computer && <span className="min-w-0 flex-1 basis-full text-micro text-muted-foreground sm:basis-auto sm:text-right">
           {request.type === 'bash' ? t('chat.permissionAlwaysAllowHint') : t('chat.permissionAlwaysAllowTip')}
         </span>}
       </div>

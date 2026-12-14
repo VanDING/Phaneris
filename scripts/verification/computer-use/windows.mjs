@@ -22,9 +22,10 @@ function run(exe, args, extra = {}) {
   if (result.status !== 0) throw new Error('Window check failed: ' + args[0])
 }
 run(process.execPath, ['--experimental-transform-types', join(import.meta.dirname, 'isolation.mjs')])
-run(electron, [
-  join(import.meta.dirname, 'desktop.cjs'),
-  '--user-data-dir=' + mkdtempSync(join(tmpdir(), 'phaneris-window-electron-')),
-])
+for (const script of ['desktop.cjs', 'groups.cjs'])
+  run(electron, [
+    join(import.meta.dirname, script),
+    '--user-data-dir=' + mkdtempSync(join(tmpdir(), 'phaneris-window-electron-')),
+  ])
 for (const vision of ['0', '1'])
   run(process.execPath, [join(import.meta.dirname, 'app.cjs')], { PHANERIS_TEST_VISION: vision })

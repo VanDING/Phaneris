@@ -19,7 +19,7 @@ import { createHash } from 'node:crypto';
 import { parsePrivilegedCommand, buildMacAdminCommand } from '../privileged-command';
 import { join, resolve } from 'node:path';
 import { expandPath } from '../../utils/paths.ts';
-import { PI_TOOL_NAME_MAP } from '../backend/pi/constants.ts';
+import { COMPUTER_ACT, PI_TOOL_NAME_MAP } from '../backend/pi/constants.ts';
 import { browserEffectRequiresApproval, getBrowserToolEffect } from '../browser-tool-effects.ts';
 import {
   detectConfigFileType,
@@ -610,6 +610,8 @@ export type PreToolUseCheckResult =
  * hook input. All fields needed for the pipeline are normalized here.
  */
 export interface PreToolUseInput {
+  /** Host-derived effect. Never take this value from model arguments. */
+  computer?: import('../computer-use.ts').ComputerPolicy;
   /** SDK-normalized tool name (PascalCase for built-in, mcp__server__tool for MCP) */
   toolName: string;
   /** Tool input object */
@@ -879,6 +881,7 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
       permissionsContext,
       plansFolderPath,
       onDebug,
+      ctx.computer,
     );
     if (promptInfo) {
       const adminWrappedInput =
@@ -984,8 +987,15 @@ export function shouldPromptInAskMode(
   permissionsContext: PermissionsContext,
   plansFolderPath?: string,
   onDebug?: (message: string) => void,
+  computer?: PreToolUseInput['computer'],
 ): PromptInfo | null {
   toolName = PI_TOOL_NAME_MAP[toolName] ?? toolName;
+  if (toolName === COMPUTER_ACT) {
+    const key = computer?.rememberKey;
+    if (key && permissionManager.isCommandWhitelisted(key)) return null;
+    return { promptType:'mcp_mutation', description: computer?.description ?? 'Computer Use',
+      remember: key ? { kind:'command', key } : undefined };
+  }
   const browserEffect = getBrowserToolEffect(toolName, input);
   if (browserEffect?.kind === 'invalid') return null; // The executor reports syntax errors before any browser effect.
   if (browserEffectRequiresApproval(browserEffect)) return {
