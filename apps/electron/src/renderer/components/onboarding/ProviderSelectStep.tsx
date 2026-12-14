@@ -24,11 +24,12 @@ type ProviderOption = (typeof subscriptions | typeof otherConnections)[number]
 export type ProviderChoice = ProviderOption['id']
 
 interface ProviderSelectStepProps {
+  embedded?: boolean
   onSelect: (choice: ProviderChoice) => void
   onSkip?: () => void
 }
 
-export function ProviderSelectStep({ onSelect, onSkip }: ProviderSelectStepProps) {
+export function ProviderSelectStep({ onSelect, onSkip, embedded }: ProviderSelectStepProps) {
   const { t } = useTranslation()
 
   function providerButton({ id, icon: Icon, label, detail }: ProviderOption) {
@@ -56,10 +57,10 @@ export function ProviderSelectStep({ onSelect, onSkip }: ProviderSelectStepProps
 
   return (
     <div className="@container/connect w-full max-w-[58rem] py-6">
-      <header className="mb-7 flex items-center gap-4">
+      {!embedded && <header className="mb-7 flex items-center gap-4">
         <PhanerisSymbol aria-hidden="true" className="size-10 shrink-0 text-accent" />
         <StepHeader centered={false} title={t("onboarding.providerSelect.title")} description={t("onboarding.providerSelect.description")} />
-      </header>
+      </header>}
 
       <div className="grid gap-6 @min-[46rem]/connect:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         {[

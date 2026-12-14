@@ -236,7 +236,7 @@ export function setBrowserToolEnabled(enabled: boolean): void {
  * desktop client's local browser. The check is enforced inside the local capability
  * dispatcher; the remote server cannot override it.
  *
- * Defaults to true. Users can flip it off in Settings → AI → Advanced if they don't
+ * Defaults to true. Users can flip it off in Settings → Tools & browser if they don't
  * trust the remote workspaces they connect to.
  */
 export function getAllowRemoteEvaluate(): boolean {
@@ -272,6 +272,20 @@ export function getRtkExcludeCommands(): string[] {
   const value = loadStoredConfig()?.rtkExcludeCommands;
   if (!Array.isArray(value)) return [];
   return value.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0).map(entry => entry.trim());
+}
+
+/** Each exception is an exact first token, never a shell expression or pattern. */
+export function setRtkExcludeCommands(input: unknown): string[] {
+  if (!Array.isArray(input) || input.some(value => typeof value !== 'string' || !value.trim() || /[\s\0]/.test(value.trim()))) {
+    throw new Error('Expected command names without arguments');
+  }
+  const config = loadStoredConfig();
+  if (!config) throw new Error('Cannot save RTK settings before setup');
+  const commands = [...new Set(input.map(value => value.trim()))];
+  if (commands.length) config.rtkExcludeCommands = commands;
+  else delete config.rtkExcludeCommands;
+  saveConfig(config);
+  return commands;
 }
 
 /**

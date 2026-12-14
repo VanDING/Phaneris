@@ -34,11 +34,8 @@ import css from './run-view.module.css'
 import './trajectory-theme.css'
 import './run-palette.css'
 
-const DURATION_PREFERENCE_KEY = 'craft.trajectory.duration'
-const VIEW_PREFERENCE_KEY = 'craft.trajectory.view'
-const RUN_VIEWS = ['overview', 'trajectory', 'decisions', 'context', 'map'] as const
-
-export type TrajectoryRunView = typeof RUN_VIEWS[number]
+import { readDurationPreference, readViewPreference, saveDurationPreference, saveViewPreference, RUN_VIEWS, type TrajectoryRunView } from './preferences'
+export type { TrajectoryRunView } from './preferences'
 
 /** A one-shot request from another Run view to focus a decision record. */
 export interface RunDecisionIntent {
@@ -57,26 +54,6 @@ export interface RunViewState {
   loading?: boolean
   error?: boolean
   onRetry?: () => void
-}
-
-function readDurationPreference(): boolean {
-  try {
-    return localStorage.getItem(DURATION_PREFERENCE_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-function readViewPreference(): TrajectoryRunView {
-  try {
-    const value = localStorage.getItem(VIEW_PREFERENCE_KEY)
-    if (value === 'prompt') return 'context'
-    if (value === 'timeline' || value === 'events') return 'trajectory'
-    if (value === 'overview' || value === 'trajectory' || value === 'decisions' || value === 'context' || value === 'map') return value
-  } catch {
-    // Best-effort preference only.
-  }
-  return 'overview'
 }
 
 export interface TrajectoryViewProps {
@@ -309,11 +286,7 @@ export function TrajectoryView({
     if (view !== 'context') setContextCategory(undefined)
     setVisitedViews(current => current.has(view) ? current : new Set([...current, view]))
     setRunView(view)
-    try {
-      localStorage.setItem(VIEW_PREFERENCE_KEY, view)
-    } catch {
-      // Best-effort preference only.
-    }
+    saveViewPreference(view)
   }
 
   const focusContext = (requestSeq: number | undefined, category?: string) => {
@@ -340,11 +313,7 @@ export function TrajectoryView({
 
   const handleActualDurationChange = (next: boolean) => {
     setActualDuration(next)
-    try {
-      localStorage.setItem(DURATION_PREFERENCE_KEY, next ? '1' : '0')
-    } catch {
-      // storage may be unavailable (private mode) — preference is best-effort
-    }
+    saveDurationPreference(next)
     setTimelineMode(next ? 'duration' : 'sequence')
   }
 

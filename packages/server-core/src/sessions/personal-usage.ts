@@ -329,6 +329,10 @@ export async function readPersonalUsage(
 const savedReportSchema = z.object({ version: z.literal(1), scope: z.string(), snapshot: personalUsageSnapshotSchema })
 type SavedReport = z.infer<typeof savedReportSchema>
 
+function reportScope(parts: unknown[]): string {
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex')
+}
+
 /** Cache aggregates in the app data root and reuse transcript contributions during refreshes. */
 export function createPersonalUsageReader(cacheFile: string) {
   const contributions: PersonalUsageCache = new Map()
@@ -342,15 +346,19 @@ export function createPersonalUsageReader(cacheFile: string) {
     decisionsFor: Parameters<typeof readPersonalUsage>[2],
     refresh = false,
   ): Promise<PersonalUsageSnapshot> => {
-    const scope = createHash('sha256').update(JSON.stringify([
-      Intl.DateTimeFormat().resolvedOptions().timeZone,
-      workspaces.filter(workspace => !workspace.remoteServer).map(({ id, name, rootPath }) => [id, name, normalize(rootPath)]),
-    ])).digest('hex')
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    const roots = workspaces.filter(workspace => !workspace.remoteServer)
+      .map(({ id, name, rootPath }) => [id, name, normalize(rootPath)])
+    const scope = reportScope([zone, roots])
     currentScope = scope
     stored ??= readFile(cacheFile, 'utf8').then(contents => savedReportSchema.safeParse(JSON.parse(contents)).data)
       .catch(() => undefined)
     const saved = await stored
-    if (!refresh && saved?.scope === scope) return saved.snapshot
+    // Reuse reports written with a date in the key, including across midnight.
+    // Freshness is checked after the renderer has received the cached report.
+    if (!refresh && saved && (saved.scope === scope || saved.scope === reportScope([zone, saved.snapshot.report.today, roots]))) {
+      return saved.snapshot
+    }
     const existing = pending.get(scope)
     if (existing) return existing
 

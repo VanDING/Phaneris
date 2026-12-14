@@ -125,7 +125,8 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
     try {
       const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
       const safePath = await validateFilePath(path, getWorkspaceAllowedDirs(workspaceId))
-      const size = Number.isFinite(maxSize) ? Math.max(16, Math.min(256, Math.floor(maxSize))) : 64
+      // The profile cover reuses the portrait. Small thumbnails still request 64 or 256.
+      const size = Number.isFinite(maxSize) ? Math.max(16, Math.min(768, Math.floor(maxSize))) : 64
       const preview = await deps.platform.imageProcessor.process(safePath, {
         resize: { width: size, height: size },
         fit: 'inside',

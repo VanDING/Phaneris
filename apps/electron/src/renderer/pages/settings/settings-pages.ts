@@ -11,19 +11,18 @@
  * 4. Add icon to SETTINGS_ICONS in components/icons/SettingsIcons.tsx
  */
 
-import { lazy, type ComponentType } from 'react'
+import { createElement, lazy, type ComponentType } from 'react'
 import type { SettingsSubpage } from '../../../shared/settings-registry'
 
+const UsageSettingsPage = lazy(() => import('./UsageSettingsPage'))
+const DefaultsSettingsPage = lazy(() => import('./DefaultsSettingsPage'))
+const ToolsSettingsPage = lazy(() => import('./ToolsSettingsPage'))
 const AppSettingsPage = lazy(() => import('./AppSettingsPage'))
 const AiSettingsPage = lazy(() => import('./AiSettingsPage'))
 const AppearanceSettingsPage = lazy(() => import('./AppearanceSettingsPage'))
-const InputSettingsPage = lazy(() => import('./InputSettingsPage'))
 const WorkspaceSettingsPage = lazy(() => import('./WorkspaceSettingsPage'))
 const PermissionsSettingsPage = lazy(() => import('./PermissionsSettingsPage'))
-const LabelsSettingsPage = lazy(() => import('./LabelsSettingsPage'))
 const MessagingSettingsPage = lazy(() => import('./MessagingSettingsPage'))
-const ServerSettingsPage = lazy(() => import('./ServerSettingsPage'))
-const ShortcutsPage = lazy(() => import('./ShortcutsPage'))
 const PreferencesPage = lazy(() => import('./PreferencesPage'))
 
 /**
@@ -31,16 +30,20 @@ const PreferencesPage = lazy(() => import('./PreferencesPage'))
  * TypeScript will error if a page from SETTINGS_PAGES is missing here.
  */
 export const SETTINGS_PAGE_COMPONENTS: Record<SettingsSubpage, ComponentType> = {
+  usage: UsageSettingsPage,
+  display: () => createElement(AppearanceSettingsPage, { initialSection: 'display' }),
+  defaults: DefaultsSettingsPage,
+  tools: ToolsSettingsPage,
   app: AppSettingsPage,
   ai: AiSettingsPage,
   appearance: AppearanceSettingsPage,
-  input: InputSettingsPage,
+  input: () => createElement(AppSettingsPage, { initialSection: 'input' }),
   workspace: WorkspaceSettingsPage,
   permissions: PermissionsSettingsPage,
-  labels: LabelsSettingsPage,
+  labels: () => createElement(DefaultsSettingsPage, { initialSection: 'labels' }),
   messaging: MessagingSettingsPage,
-  server: ServerSettingsPage,
-  shortcuts: ShortcutsPage,
+  server: () => createElement(AppSettingsPage, { initialSection: 'server' }),
+  shortcuts: () => createElement(AppSettingsPage, { initialSection: 'shortcuts' }),
   preferences: PreferencesPage,
 }
 

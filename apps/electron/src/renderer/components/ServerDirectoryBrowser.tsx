@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useContext, useState, useEffect, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Dialog,
@@ -6,7 +6,8 @@ import {
   DialogHeader,
   DialogTitle,
   DialogFooter,
-} from '@/components/ui/dialog'
+  InlineSettingsFlow,
+} from '@/components/settings/SettingsFlow'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useRegisterModal } from '@/context/ModalContext'
@@ -46,7 +47,8 @@ export function ServerDirectoryBrowser({
   onCancel,
   initialPath,
 }: ServerDirectoryBrowserProps) {
-  useRegisterModal(open, onCancel)
+  const inline = useContext(InlineSettingsFlow)
+  useRegisterModal(open && !inline, onCancel)
   const { t } = useTranslation()
   // Focus target for the path field; the hook is the explicit replacement for autoFocus.
   const initialFocusRef = useInitialFocus<HTMLInputElement>()

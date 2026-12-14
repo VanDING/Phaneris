@@ -59,11 +59,11 @@ const MODE_STYLES: Record<PermissionMode, { className: string; shadowVar: string
 
 // Localized labels for each mode (PERMISSION_MODE_CONFIG carries English-only
 // displayName/shortName/description — render via these keys instead).
-const MODE_LABEL_KEYS: Record<PermissionMode, { name: string; short: string; desc: string }> = {
-  'safe': { name: 'mode.explore', short: 'mode.exploreShort', desc: 'mode.exploreFullDesc' },
-  'ask': { name: 'mode.askToEdit', short: 'mode.askToEditShort', desc: 'mode.askFullDesc' },
-  'guarded': { name: 'mode.guarded', short: 'mode.guardedShort', desc: 'mode.guardedFullDesc' },
-  'allow-all': { name: 'mode.execute', short: 'mode.executeShort', desc: 'mode.executeFullDesc' },
+const MODE_LABEL_KEYS: Record<PermissionMode, { name: string; short: string }> = {
+  'safe': { name: 'mode.explore', short: 'mode.exploreShort' },
+  'ask': { name: 'mode.askToEdit', short: 'mode.askToEditShort' },
+  'guarded': { name: 'mode.guarded', short: 'mode.guardedShort' },
+  'allow-all': { name: 'mode.execute', short: 'mode.executeShort' },
 }
 
 // ============================================================================
@@ -139,10 +139,7 @@ export function CompactPermissionModeSelector({
                   <span className={cn("shrink-0", PERMISSION_MODE_CONFIG[mode].colorClass.text)}>
                     <ModeIcon mode={mode} className="h-5 w-5" />
                   </span>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-body font-medium">{t(MODE_LABEL_KEYS[mode].name)}</div>
-                    <div className="text-meta text-muted-foreground">{t(MODE_LABEL_KEYS[mode].desc)}</div>
-                  </div>
+                  <span className="flex-1 min-w-0 text-body font-medium">{t(MODE_LABEL_KEYS[mode].name)}</span>
                   {isSelected && (
                     <Check className="h-4 w-4 shrink-0 text-text-secondary" />
                   )}

@@ -185,10 +185,10 @@ export function PanelHeader({
       )}
     >
       <div className="flex min-w-0 max-w-full items-center justify-center gap-1">
-        <TitleHeading ref={titleRef} title={title || undefined} className={cn(
+        {title && <TitleHeading ref={titleRef} title={title || undefined} className={cn(
           "min-w-0 truncate font-sans text-title font-semibold leading-tight",
           isRegeneratingTitle && "animate-shimmer-text"
-        )}>{title}</TitleHeading>
+        )}>{title}</TitleHeading>}
         {badge}
       </div>
       {subtitle && (

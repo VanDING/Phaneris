@@ -2,9 +2,9 @@ import {
   ROOT_MENU,
   HELP_LINKS,
   DEBUG_MENU,
-  SETTINGS_ITEMS,
   type SettingsMenuItem,
 } from '../../../shared/menu-schema'
+import { VISIBLE_SETTINGS_ITEMS } from '../../lib/settings-menu'
 
 /** Identifies one of the mobile menu pages. */
 export type MobileMenuPageId = 'root' | 'settings' | 'help' | 'debug'
@@ -103,7 +103,7 @@ export function buildMobileMenuPages({ hasNewWindow, isDebugMode }: BuildOptions
       labelKey: 'menu.settings',
       action: { kind: 'callback', key: 'openSettings' },
     },
-    ...SETTINGS_ITEMS.map<MobileMenuRow>((item) => ({
+    ...VISIBLE_SETTINGS_ITEMS.map<MobileMenuRow>((item) => ({
       id: `settings-${item.id}`,
       iconName: item.icon,
       labelKey: item.labelKey,

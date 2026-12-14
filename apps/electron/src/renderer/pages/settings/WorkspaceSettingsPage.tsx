@@ -1,20 +1,12 @@
-/**
- * WorkspaceSettingsPage
- *
- * Workspace-level settings for the active workspace.
- *
- * Settings:
- * - Identity (Name, Icon)
- * - Permissions (Default mode, Mode cycling)
- * - Advanced (Working directory, Local MCP servers)
- *
- * Conversation overrides belong here; global defaults remain in AI settings.
- */
-
+import { InlineSettingsFlow } from '@/components/settings/SettingsFlow'
+import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
+import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
+import { NumberOverride } from './NumberOverride'
+import { SettingsHeading } from './SettingsHeading'
+import { useWorkspaceSettingWriter } from './WorkspaceSettingsLoader'
 import * as React from 'react'
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { WorkspaceConversationSettings } from '@/components/settings/WorkspaceConversationSettings'
 import { WorkspaceMemorySettings } from '@/components/settings/WorkspaceMemorySettings'
 import { AssistantBranchSettings } from '@/components/settings/AssistantBranchSettings'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
@@ -23,15 +15,9 @@ import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { cn } from '@/lib/utils'
 import { routes } from '@/lib/navigate'
-import { Button, InlineExpand, Spinner, Stack } from '@phaneris/ui'
-import { RenameDialog } from '@/components/ui/rename-dialog'
-import type { PermissionMode, WorkspaceSettings, LoadedSource } from '../../../shared/types'
-import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
-import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
-import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
-import { PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER } from '@phaneris/shared/agent/mode-types'
+import { Button, Spinner, Stack } from '@phaneris/ui'
+import { InlineRename } from './InlineRename'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
-import { SourceAvatar } from '@/components/ui/source-avatar'
 import { toast } from '@phaneris/ui/ui/toast'
 
 import {
@@ -39,10 +25,7 @@ import {
   SettingsCard,
   SettingsRow,
   SettingsToggle,
-  SettingsMenuSelectRow,
 } from '@/components/settings'
-import { ChatStartersSection } from './ChatStartersSection'
-import { announceWorkspaceSettingsChanged } from '@/lib/workspace-settings-events'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -61,8 +44,7 @@ export default function WorkspaceSettingsPage() {
 function WorkspaceSettings() {
   const { t } = useTranslation()
   const { activeWorkspaceId, onRefreshWorkspaces } = useAppShellContext()
-  const pending = useRef(new Set<keyof WorkspaceSettings>())
-  const [pendingSettings, setPendingSettings] = useState(new Set<keyof WorkspaceSettings>())
+  const { updateWorkspaceSetting, pendingSettings } = useWorkspaceSettingWriter(activeWorkspaceId)
 
   // Workspace settings state
   const [wsName, setWsName] = useState('')
@@ -70,23 +52,36 @@ function WorkspaceSettings() {
   const [renameDialogOpen, setRenameDialogOpen] = useState(false)
   const [wsIconUrl, setWsIconUrl] = useState<string | null>(null)
   const [isUploadingIcon, setIsUploadingIcon] = useState(false)
-  const [permissionMode, setPermissionMode] = useState<PermissionMode>('ask')
+  const [concurrency, setConcurrency] = useState<number>()
+  const [defaultConcurrency, setDefaultConcurrency] = useState<number>()
   const [workingDirectory, setWorkingDirectory] = useState('')
+  const handleWorkingDirectorySelected = useCallback(async (selectedPath: string) => {
+    const saved = await updateWorkspaceSetting('workingDirectory', selectedPath)
+    if (saved) {
+      setWorkingDirectory(selectedPath)
+    }
+  }, [updateWorkspaceSetting])
+
+  const {
+    pickDirectory: handleChangeWorkingDirectory,
+    showServerBrowser: showWdBrowser,
+    serverBrowserMode: wdBrowserMode,
+    cancelServerBrowser: cancelWdBrowser,
+    confirmServerBrowser: confirmWdBrowser,
+  } = useDirectoryPicker(handleWorkingDirectorySelected)
+
+  const handleClearWorkingDirectory = useCallback(async () => {
+    if (!window.electronAPI) return
+
+    const saved = await updateWorkspaceSetting('workingDirectory', undefined)
+    if (saved) {
+      setWorkingDirectory('')
+    }
+  }, [updateWorkspaceSetting])
   const [localMcpEnabled, setLocalMcpEnabled] = useState(true)
   const [isLoadingWorkspace, setIsLoadingWorkspace] = useState(true)
   const [readFailed, setReadFailed] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
-
-  // Default sources state
-  const [availableSources, setAvailableSources] = useState<LoadedSource[]>([])
-  const [enabledSourceSlugs, setEnabledSourceSlugs] = useState<string[]>([])
-
-  // Mode cycling state
-  const [enabledModes, setEnabledModes] = useState<PermissionMode[]>(['safe', 'ask', 'allow-all'])
-  const [modeCyclingError, setModeCyclingError] = useState<string | null>(null)
-  // Guarded is offered only while its decision-model feature is on (or already chosen here)
-  const defaultModeOptions = useAvailablePermissionModes(permissionMode)
-  const cyclingModeOptions = useAvailablePermissionModes(enabledModes.includes('guarded') ? 'guarded' : undefined)
 
   // Load workspace settings when active workspace changes
   useEffect(() => {
@@ -103,28 +98,12 @@ function WorkspaceSettings() {
         const settings = await window.electronAPI.getWorkspaceSettings(activeWorkspaceId)
         if (cancelled) return
         if (!settings) throw new Error('Workspace settings unavailable')
-        {
-          setWsName(settings.name || '')
-          setWsNameEditing(settings.name || '')
-          setPermissionMode(settings.permissionMode || 'ask')
-          setWorkingDirectory(settings.workingDirectory || '')
-          setLocalMcpEnabled(settings.localMcpEnabled ?? true)
-          // Load cyclable permission modes from workspace settings
-          if (settings.cyclablePermissionModes && settings.cyclablePermissionModes.length >= 2) {
-            setEnabledModes(settings.cyclablePermissionModes)
-          }
-
-          // Load default source slugs
-          const savedSlugs = settings.enabledSourceSlugs ?? []
-
-          // Display only sources that still exist in this workspace.
-          const sources = await window.electronAPI.getSources(activeWorkspaceId)
-          if (cancelled) return
-          setAvailableSources(sources)
-          const validSlugs = new Set(sources.map(s => s.config.slug))
-          const healedSlugs = savedSlugs.filter(s => validSlugs.has(s))
-          setEnabledSourceSlugs(healedSlugs)
-        }
+        setWsName(settings.name || '')
+        setWorkingDirectory(settings.workingDirectory ?? '')
+        setWsNameEditing(settings.name || '')
+        setConcurrency(settings.assistantTaskConcurrency)
+        setDefaultConcurrency(settings.assistantTaskConcurrencyDefault)
+        setLocalMcpEnabled(settings.localMcpEnabled ?? true)
 
         // Try to load workspace icon (check common extensions)
         const ICON_EXTENSIONS = ['png', 'jpg', 'jpeg', 'svg', 'webp', 'gif']
@@ -163,44 +142,6 @@ function WorkspaceSettings() {
     void loadWorkspaceSettings()
     return () => { cancelled = true }
   }, [activeWorkspaceId, loadAttempt])
-
-  // Subscribe to live source changes (additions/removals)
-  useEffect(() => {
-    if (!window.electronAPI) return
-    const cleanup = window.electronAPI.onSourcesChanged((workspaceId: string, sources: LoadedSource[]) => {
-      if (workspaceId !== activeWorkspaceId) return
-      setAvailableSources(sources)
-      // Auto-heal: remove slugs for sources that no longer exist
-      const validSlugs = new Set(sources.map(s => s.config.slug))
-      setEnabledSourceSlugs(prev => prev.filter(slug => validSlugs.has(slug)))
-    })
-    return cleanup
-  }, [activeWorkspaceId])
-
-  // Save workspace setting
-  const updateWorkspaceSetting = useCallback(
-    async <K extends keyof WorkspaceSettings>(key: K, value: WorkspaceSettings[K]) => {
-      if (!activeWorkspaceId || pending.current.has(key)) return false
-      pending.current.add(key)
-      setPendingSettings(new Set(pending.current))
-
-      try {
-        await window.electronAPI.updateWorkspaceSetting(activeWorkspaceId, key, value)
-        return true
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error'
-        console.error(`Failed to save ${String(key)}:`, error)
-        toast.error(t("settings.workspace.failedToSave", { setting: String(key) }), {
-          description: message,
-        })
-        return false
-      } finally {
-        pending.current.delete(key)
-        setPendingSettings(new Set(pending.current))
-      }
-    },
-    [activeWorkspaceId, t]
-  )
 
   // Workspace icon upload handler
   const handleIconUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -257,37 +198,6 @@ function WorkspaceSettings() {
   }, [activeWorkspaceId, onRefreshWorkspaces])
 
   // Workspace settings handlers
-  const handlePermissionModeChange = useCallback(
-    async (newMode: PermissionMode) => {
-      if (await updateWorkspaceSetting('permissionMode', newMode)) setPermissionMode(newMode)
-    },
-    [updateWorkspaceSetting]
-  )
-
-  const handleWorkingDirectorySelected = useCallback(async (selectedPath: string) => {
-    const saved = await updateWorkspaceSetting('workingDirectory', selectedPath)
-    if (saved) {
-      setWorkingDirectory(selectedPath)
-    }
-  }, [updateWorkspaceSetting])
-
-  const {
-    pickDirectory: handleChangeWorkingDirectory,
-    showServerBrowser: showWdBrowser,
-    serverBrowserMode: wdBrowserMode,
-    cancelServerBrowser: cancelWdBrowser,
-    confirmServerBrowser: confirmWdBrowser,
-  } = useDirectoryPicker(handleWorkingDirectorySelected)
-
-  const handleClearWorkingDirectory = useCallback(async () => {
-    if (!window.electronAPI) return
-
-    const saved = await updateWorkspaceSetting('workingDirectory', undefined)
-    if (saved) {
-      setWorkingDirectory('')
-    }
-  }, [updateWorkspaceSetting])
-
   const handleLocalMcpEnabledChange = useCallback(
     async (enabled: boolean) => {
       if (await updateWorkspaceSetting('localMcpEnabled', enabled)) setLocalMcpEnabled(enabled)
@@ -295,39 +205,6 @@ function WorkspaceSettings() {
     [updateWorkspaceSetting]
   )
 
-  const handleSourceToggle = useCallback(
-    async (slug: string, checked: boolean) => {
-      const newSlugs = checked
-        ? [...enabledSourceSlugs, slug]
-        : enabledSourceSlugs.filter(s => s !== slug)
-      if (await updateWorkspaceSetting('enabledSourceSlugs', newSlugs)) setEnabledSourceSlugs(newSlugs)
-    },
-    [enabledSourceSlugs, updateWorkspaceSetting]
-  )
-
-  const handleModeToggle = useCallback(
-    async (mode: PermissionMode, checked: boolean) => {
-      if (!window.electronAPI) return
-
-      // Calculate what the new modes would be
-      // Keep the cycle in strictness order (Explore → Ask → Guarded → Execute)
-      const newModes = PERMISSION_MODE_ORDER.filter((m) => (m === mode ? checked : enabledModes.includes(m)))
-
-      // Validate: at least 2 modes required
-      if (newModes.length < 2) {
-        setModeCyclingError(t('settings.workspace.atLeast2Modes'))
-        // Auto-dismiss after 2 seconds
-        setTimeout(() => {
-          setModeCyclingError(null)
-        }, 2000)
-        return
-      }
-
-      setModeCyclingError(null)
-      if (await updateWorkspaceSetting('cyclablePermissionModes', newModes)) setEnabledModes(newModes)
-    },
-    [enabledModes, updateWorkspaceSetting, t]
-  )
 
   // Show empty state if no workspace is active
   if (!activeWorkspaceId) {
@@ -367,222 +244,150 @@ function WorkspaceSettings() {
 
   return (
     <div className="h-full flex flex-col">
-      <PanelHeader title={t("settings.workspace.workspaceSettings")} actions={<HeaderMenu route={routes.view.settings('workspace')} helpFeature="workspaces" />} />
+      <PanelHeader actions={<HeaderMenu route={routes.view.settings('workspace')} helpFeature="workspaces" />} />
       <div className="flex-1 min-h-0">
         <ScrollArea className="h-full" viewportClassName="mask-fade-y">
-          <div className="px-5 py-7 max-w-3xl mx-auto">
-          <div className="space-y-8">
-            {/* Workspace Info */}
-            <SettingsSection title={t("settings.workspace.workspaceInfo")}>
-              <SettingsCard>
-                <SettingsRow
-                  label={t("common.name")}
-                  description={wsName || t("settings.workspace.untitled")}
-                  action={
-                    <Button variant="outline" size="sm"
-                      onClick={() => {
-                        setWsNameEditing(wsName)
-                        setRenameDialogOpen(true)
-                      }}
-                    >
-                      {t("common.edit")}
-                    </Button>
-                  }
-                />
-                <SettingsRow
-                  label={t("settings.workspace.icon")}
-                  action={
-                    <Button asChild variant="outline" size="sm" className={cn('cursor-pointer focus-within:outline-2 focus-within:outline-ring', isUploadingIcon && 'opacity-50')}>
-                      <label>
-                        <input
-                          type="file"
-                          accept="image/png,image/jpeg,image/svg+xml,image/webp,image/gif"
-                          onChange={handleIconUpload}
-                          className="sr-only"
-                          disabled={isUploadingIcon}
-                        />
-                        {isUploadingIcon ? t("common.uploading") : t("common.change")}
-                      </label>
-                    </Button>
-                  }
-                >
-                  <div
-                    className={cn(
-                      'w-6 h-6 rounded-full overflow-hidden bg-foreground/5 flex items-center justify-center',
-                      'ring-1 ring-border/50'
-                    )}
-                  >
-                    {isUploadingIcon ? (
-                      <Spinner className="text-text-secondary text-micro" />
-                    ) : wsIconUrl ? (
-                      <img src={wsIconUrl} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="text-meta font-medium text-text-secondary">
-                        {wsName?.charAt(0)?.toUpperCase() || 'W'}
-                      </span>
-                    )}
-                  </div>
-                </SettingsRow>
-              </SettingsCard>
-
-              <RenameDialog
-                open={renameDialogOpen}
-                onOpenChange={setRenameDialogOpen}
-                title={t("settings.workspace.renameWorkspace")}
-                value={wsNameEditing}
-                onValueChange={setWsNameEditing}
-                onSubmit={async () => {
-                  const newName = wsNameEditing.trim()
-                  if (newName && newName !== wsName) {
-                    if (!(await updateWorkspaceSetting('name', newName))) return
-                    setWsName(newName)
-                    onRefreshWorkspaces?.()
-                  }
-                  setRenameDialogOpen(false)
-                }}
-                placeholder={t("settings.workspace.enterWorkspaceName")}
-              />
-            </SettingsSection>
-
-            <WorkspaceConversationSettings key={activeWorkspaceId} workspaceId={activeWorkspaceId} />
-            <WorkspaceMemorySettings key={`memory:${activeWorkspaceId}`} workspaceId={activeWorkspaceId} />
-            <AssistantBranchSettings key={activeWorkspaceId} workspaceId={activeWorkspaceId} />
-
-            {/* Chat starters — new-chat prompt chips (max 3) */}
-            <SettingsSection title={t('settings.workspace.chatStartersTitle')}>
-              <SettingsCard>
-                <div className="px-4 py-3">
-                  <ChatStartersSection
-                    key={`starters-${activeWorkspaceId}`}
-                    workspaceId={activeWorkspaceId}
-                    onSaved={() => announceWorkspaceSettingsChanged(activeWorkspaceId)}
-                  />
-                </div>
-              </SettingsCard>
-            </SettingsSection>
-
-            {/* Permissions */}
-            <SettingsSection title={t("settings.workspace.permissionsSection")}>
-              <SettingsCard>
-                <SettingsMenuSelectRow
-                  label={t("settings.workspace.defaultMode")}
-                  value={permissionMode}
-                  disabled={pendingSettings.has('permissionMode')}
-                  onValueChange={(v) => handlePermissionModeChange(v as PermissionMode)}
-                  options={defaultModeOptions.map((m) => {
-                    const option: Record<PermissionMode, { label: string; description: string }> = {
-                      'safe': { label: t("mode.explore"), description: t("mode.exploreDesc") },
-                      'ask': { label: t("mode.ask"), description: t("mode.askDesc") },
-                      'guarded': { label: t("mode.guarded"), description: t("mode.guardedDesc") },
-                      'allow-all': { label: t("mode.execute"), description: t("mode.executeDesc") },
-                    }
-                    return { value: m, ...option[m] }
-                  })}
-                />
-              </SettingsCard>
-            </SettingsSection>
-
-            {/* Mode Cycling */}
-            <SettingsSection
-              title={t("settings.workspace.modeCycling")}
-              description={t("settings.workspace.modeCyclingDesc")}
-            >
-              <SettingsCard>
-                {cyclingModeOptions.map((m) => {
-                  const modeTranslations: Record<PermissionMode, { label: string; desc: string }> = {
-                    'safe': { label: t("mode.explore"), desc: t("mode.exploreFullDesc") },
-                    'ask': { label: t("mode.askToEdit"), desc: t("mode.askFullDesc") },
-                    'guarded': { label: t("mode.guarded"), desc: t("mode.guardedFullDesc") },
-                    'allow-all': { label: t("mode.execute"), desc: t("mode.executeFullDesc") },
-                  }
-                  const isEnabled = enabledModes.includes(m)
-                  return (
-                    <SettingsToggle
-                      key={m}
-                      label={modeTranslations[m].label}
-                      description={modeTranslations[m].desc}
-                      checked={isEnabled}
-                      onCheckedChange={(checked) => handleModeToggle(m, checked)}
-                    />
-                  )
-                })}
-              </SettingsCard>
-              <InlineExpand isOpen={!!modeCyclingError} className="text-meta text-destructive-text mt-1">
-                {modeCyclingError}
-              </InlineExpand>
-            </SettingsSection>
-
-            {/* Default Sources */}
-            <SettingsSection title={t("settings.workspace.defaultSources")}>
-              {availableSources.length > 0 ? (
+          <div className="settings-page-body">
+            <SettingsHeading page="workspace" />
+            <div className="space-y-8">
+              <div data-setting="settings.workspace.workspaceInfo">
                 <SettingsCard>
-                  {availableSources.map((source) => (
-                    <SettingsToggle
-                      key={source.config.slug}
-                      label={
-                        <span className="inline-flex items-center gap-2">
-                          <SourceAvatar source={source} size="xs" />
-                          {source.config.name}
-                        </span>
-                      }
-                      description={source.config.tagline}
-                      checked={enabledSourceSlugs.includes(source.config.slug)}
-                      disabled={pendingSettings.has('enabledSourceSlugs')}
-                      onCheckedChange={(checked) => handleSourceToggle(source.config.slug, checked)}
+                  {renameDialogOpen ? (
+                    <InlineRename
+                      open={renameDialogOpen}
+                      onOpenChange={setRenameDialogOpen}
+                      title={t("settings.workspace.renameWorkspace")}
+                      value={wsNameEditing}
+                      onValueChange={setWsNameEditing}
+                      onSubmit={async () => {
+                        const newName = wsNameEditing.trim()
+                        if (newName && newName !== wsName) {
+                          if (!(await updateWorkspaceSetting('name', newName))) return
+                          setWsName(newName)
+                          onRefreshWorkspaces?.()
+                        }
+                        setRenameDialogOpen(false)
+                      }}
+                      placeholder={t("settings.workspace.enterWorkspaceName")}
                     />
-                  ))}
-                </SettingsCard>
-              ) : (
-                <p className="text-body text-text-secondary">{t("settings.workspace.noSourcesConfigured")}</p>
-              )}
-            </SettingsSection>
-
-            {/* Advanced */}
-            <SettingsSection title={t("settings.workspace.advanced")}>
-              <SettingsCard>
-                <SettingsRow
-                  label={t("settings.workspace.defaultWorkingDir")}
-                  description={workingDirectory ? <span className="select-text">{workingDirectory}</span> : t("settings.workspace.defaultWorkingDirDesc")}
-                  action={
-                    <div className="flex items-center gap-2">
-                      {workingDirectory && (
+                  ) : (
+                  <SettingsRow
+                    label={t("common.name")}
+                    description={wsName || t("settings.workspace.untitled")}
+                    action={
+                      <Button variant="outline" size="sm"
+                        onClick={() => {
+                          setWsNameEditing(wsName)
+                          setRenameDialogOpen(true)
+                        }}
+                      >
+                        {t("common.edit")}
+                      </Button>
+                    }
+                  />
+                  )}
+                  <SettingsRow
+                    label={t("settings.workspace.icon")}
+                    action={
+                      <Button asChild variant="outline" size="sm" className={cn('cursor-pointer focus-within:outline-2 focus-within:outline-ring', isUploadingIcon && 'opacity-50')}>
+                        <label>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/svg+xml,image/webp,image/gif"
+                            onChange={handleIconUpload}
+                            className="sr-only"
+                            disabled={isUploadingIcon}
+                          />
+                          {isUploadingIcon ? t("common.uploading") : t("common.change")}
+                        </label>
+                      </Button>
+                    }
+                  >
+                    <div
+                      className={cn(
+                        'w-6 h-6 rounded-full overflow-hidden bg-foreground/5 flex items-center justify-center',
+                        'ring-1 ring-border/50'
+                      )}
+                    >
+                      {isUploadingIcon ? (
+                        <Spinner className="text-text-secondary text-micro" />
+                      ) : wsIconUrl ? (
+                        <img src={wsIconUrl} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        <span className="text-meta font-medium text-text-secondary">
+                          {wsName?.charAt(0)?.toUpperCase() || 'W'}
+                        </span>
+                      )}
+                    </div>
+                  </SettingsRow>
+                  <SettingsRow
+                    label={t("settings.workspace.defaultWorkingDir")}
+                    description={workingDirectory ? <span className="select-text">{workingDirectory}</span> : t("settings.workspace.defaultWorkingDirDesc")}
+                    action={
+                      <div className="flex items-center gap-2">
+                        {workingDirectory && (
+                          <Button variant="outline" size="sm"
+                            onClick={handleClearWorkingDirectory}
+                            disabled={pendingSettings.has('workingDirectory')}
+                          >
+                            {t("common.clear")}
+                          </Button>
+                        )}
                         <Button variant="outline" size="sm"
-                          onClick={handleClearWorkingDirectory}
+                          onClick={handleChangeWorkingDirectory}
                           disabled={pendingSettings.has('workingDirectory')}
                         >
-                          {t("common.clear")}
+                          {t('settings.general.chooseDirectory')}
                         </Button>
-                      )}
-                      <Button variant="outline" size="sm"
-                        onClick={handleChangeWorkingDirectory}
-                        disabled={pendingSettings.has('workingDirectory')}
-                      >
-                        {t("common.change")}
-                      </Button>
-                    </div>
-                  }
+                      </div>
+                    }
+                  />
+                </SettingsCard>
+                <InlineSettingsFlow.Provider value={true}>
+                <ServerDirectoryBrowser
+                  open={showWdBrowser}
+                  mode={wdBrowserMode}
+                  onSelect={confirmWdBrowser}
+                  onCancel={cancelWdBrowser}
+                  initialPath={workingDirectory || undefined}
                 />
-                <SettingsToggle
-                  label={t("settings.workspace.localMcpServers")}
-                  description={t("settings.workspace.localMcpServersDesc")}
-                  checked={localMcpEnabled}
-                  disabled={pendingSettings.has('localMcpEnabled')}
-                  onCheckedChange={handleLocalMcpEnabledChange}
-                />
-              </SettingsCard>
-            </SettingsSection>
+                </InlineSettingsFlow.Provider>
+              </div>
+              <WorkspaceMemorySettings key={`memory:${activeWorkspaceId}`} workspaceId={activeWorkspaceId}>
+                {defaultConcurrency !== undefined && (
+                  <NumberOverride
+                    label={t('settings.extra.concurrency')}
+                    description={t('settings.extra.queue')}
+                    min={1}
+                    value={concurrency}
+                    automatic={t('settings.extra.defaultLimit', { limit: defaultConcurrency })}
+                    disabled={pendingSettings.has('assistantTaskConcurrency')}
+                    onChange={async value => {
+                      const saved = await updateWorkspaceSetting('assistantTaskConcurrency', value)
+                      if (saved) setConcurrency(value)
+                      return saved
+                    }}
+                  />
+                )}
+                <AssistantBranchSettings key={activeWorkspaceId} workspaceId={activeWorkspaceId} />
+              </WorkspaceMemorySettings>
 
+              {/* Advanced */}
+              <SettingsSection title={t("settings.workspace.advanced")}>
+                <SettingsCard>
+                  <SettingsToggle
+                    label={t("settings.workspace.localMcpServers")}
+                    description={t("settings.workspace.localMcpServersDesc")}
+                    checked={localMcpEnabled}
+                    disabled={pendingSettings.has('localMcpEnabled')}
+                    onCheckedChange={handleLocalMcpEnabledChange}
+                  />
+                </SettingsCard>
+              </SettingsSection>
+            </div>
           </div>
-        </div>
         </ScrollArea>
       </div>
-      <ServerDirectoryBrowser
-        open={showWdBrowser}
-        mode={wdBrowserMode}
-        onSelect={confirmWdBrowser}
-        onCancel={cancelWdBrowser}
-        initialPath={workingDirectory || undefined}
-      />
     </div>
   )
 }

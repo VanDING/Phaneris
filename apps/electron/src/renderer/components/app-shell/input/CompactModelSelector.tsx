@@ -281,6 +281,7 @@ export function CompactModelSelector({
                   <button
                     type="button"
                     disabled={!isAuthenticated}
+                    aria-label={!isAuthenticated ? `${conn.name}, ${t('settings.ai.notAuthenticated')}` : undefined}
                     data-selected={isCurrentConnection || undefined}
                     onClick={() =>
                       setExpandedConnection(prev => (prev === conn.slug ? null : conn.slug))
@@ -293,14 +294,7 @@ export function CompactModelSelector({
                     )}
                   >
                     <ConnectionIcon connection={conn} size={14} />
-                    <div className="flex-1 min-w-0">
-                      <div className="text-body font-medium truncate">{conn.name}</div>
-                      {!isAuthenticated && (
-                        <div className="text-meta text-muted-foreground">
-                          {t('settings.ai.notAuthenticated')}
-                        </div>
-                      )}
-                    </div>
+                    <div className="flex-1 min-w-0 text-body font-medium truncate">{conn.name}</div>
                     {isCurrentConnection && (
                       <Check className="h-3 w-3 text-text-secondary shrink-0" />
                     )}
@@ -370,15 +364,6 @@ export function CompactModelSelector({
                 ? stripPiPrefixForDisplay(getModelShortName(model))
                 : (model.name ?? stripPiPrefixForDisplay(model.id))
               const isSelected = currentModel === modelId
-              const descriptionKey =
-                typeof model !== 'string' && 'descriptionKey' in model
-                  ? (model.descriptionKey as string)
-                  : undefined
-              const description = descriptionKey
-                ? t(descriptionKey)
-                : (typeof model !== 'string' && 'description' in model
-                    ? (model.description as string)
-                    : '')
               const showVision =
                 !!effectiveConnectionDetails &&
                 isCompatProvider(effectiveConnectionDetails.providerType)
@@ -395,14 +380,7 @@ export function CompactModelSelector({
                       isSelected ? 'bg-foreground/5' : 'hover:bg-foreground/5',
                     )}
                   >
-                    <div className="min-w-0">
-                      <div className="text-body font-medium truncate">{modelName}</div>
-                      {description && (
-                        <div className="text-meta text-text-secondary truncate">
-                          {description}
-                        </div>
-                      )}
-                    </div>
+                    <div className="min-w-0 text-body font-medium truncate">{modelName}</div>
                     <div className="flex items-center gap-1 ml-3 shrink-0">
                       {showVision && effectiveConnectionDetails && (
                         <VisionToggle
@@ -434,13 +412,14 @@ export function CompactModelSelector({
               <div className="px-3 pt-4 pb-1 text-meta font-medium text-text-secondary uppercase tracking-wide select-none">
                 {t('chat.modelPicker.thinkingSection')}
               </div>
-              {availableThinkingLevels.map(({ id, nameKey, descriptionKey }) => {
+              {availableThinkingLevels.map(({ id, nameKey }) => {
                 const isSelected = thinkingLevel === id
                 return (
                   <DrawerClose asChild key={id}>
                     <button
                       type="button"
                       disabled={thinkingDisabled}
+                      aria-label={thinkingDisabled ? `${t(nameKey)}, ${t('thinking.notSupported')}` : undefined}
                       data-selected={isSelected || undefined}
                       onClick={() => onThinkingLevelChange?.(id)}
                       className={cn(
@@ -450,12 +429,7 @@ export function CompactModelSelector({
                         !thinkingDisabled && !isSelected && 'hover:bg-foreground/5',
                       )}
                     >
-                      <div className="min-w-0">
-                        <div className="text-body font-medium">{t(nameKey)}</div>
-                        <div className="text-meta text-text-secondary">
-                          {t(descriptionKey)}
-                        </div>
-                      </div>
+                      <span className="text-body font-medium">{t(nameKey)}</span>
                       {isSelected && (
                         <Check className="h-3 w-3 text-text-secondary shrink-0 ml-3" />
                       )}
@@ -499,15 +473,11 @@ function LockedSingleRow({
   connection: LlmConnectionWithStatus | null
   onToggleVision: (connectionSlug: string, modelId: string, enabled: boolean) => Promise<void>
 }) {
-  const { t } = useTranslation()
   const showVision = !!connection && isCompatProvider(connection.providerType)
   const visionOn = !!(showVision && connection && modelSupportsImages(connection, modelId))
   return (
     <div className="flex items-center justify-between px-3 py-2 rounded-lg opacity-80 select-none">
-      <div className="min-w-0">
-        <div className="text-body font-medium truncate">{stripPiPrefixForDisplay(modelId)}</div>
-        <div className="text-meta text-text-secondary">{t('chat.connectionDefault')}</div>
-      </div>
+      <div className="min-w-0 text-body font-medium truncate">{stripPiPrefixForDisplay(modelId)}</div>
       <div className="flex items-center gap-1 ml-3 shrink-0">
         {showVision && connection && (
           <VisionToggle

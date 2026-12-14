@@ -21,6 +21,14 @@ const period = z.object({
   decisions: z.object({ changed: number, unchanged: number, fallback: number, discarded: number, unconfirmed: number }),
 })
 
+// The profile only needs session counts by local day and time of day.
+export interface ProfileActivity {
+  today: string
+  timeZone: string
+  sessions: number[]
+  hours: number[]
+}
+
 const report = z.object({ today: z.iso.date(), all: period, recent: period, incomplete: z.boolean() })
 
 export const personalUsageSnapshotSchema = z.object({ computedAt: z.number().int().nonnegative(), report })

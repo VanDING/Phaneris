@@ -39,6 +39,13 @@ describe('normalizeDecisionLayerSettings', () => {
 });
 
 describe('mergeDecisionLayerSettings', () => {
+  it('can reset a hard deadline without changing feature settings', () => {
+    const explicit = mergeDecisionLayerSettings({ enabled: true }, { deadlineMs: 1500 })
+    expect(explicit.deadlineMs).toBe(1500)
+    expect(mergeDecisionLayerSettings(explicit, { deadlineMs: null })).toEqual({ enabled: true })
+  })
+
+
   it('merges features key-wise and lets null clear optional strings', () => {
     const current = { enabled: true, provider: 'openrouter' as const, connectionSlug: 'openrouter-main', features: { decideTool: false } };
     const merged = mergeDecisionLayerSettings(current, { connectionSlug: null, model: ' typesafe/jev-1.13 ', features: { taskVerdicts: false } });

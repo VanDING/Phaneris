@@ -914,6 +914,9 @@ export interface WorkspaceSettings {
   thinkingLevel?: ThinkingLevel
   workingDirectory?: string
   localMcpEnabled?: boolean
+  /** Missing means the scheduler's default is in effect. */
+  assistantTaskConcurrency?: number
+  readonly assistantTaskConcurrencyDefault?: number
   defaultLlmConnection?: string
   enabledSourceSlugs?: string[]
   /** Workspace-level prompt chips (max 3); validated by the settings RPC. */

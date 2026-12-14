@@ -18,7 +18,7 @@ import {
   DialogTitle,
   DialogDescription,
   DialogFooter,
-} from '@/components/ui/dialog'
+} from '@/components/settings/SettingsFlow'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@phaneris/ui'
 import { SettingsSecretInput } from '@/components/settings'

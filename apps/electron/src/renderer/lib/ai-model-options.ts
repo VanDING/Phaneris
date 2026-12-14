@@ -5,15 +5,10 @@ import { getModelsForProviderType, getStoredModelCatalog } from '@config/llm-con
 /** Connection catalogs are authoritative; otherwise use the provider registry. */
 export function getModelOptionsForConnection(connection: LlmConnectionWithStatus | undefined) {
   if (!connection) return []
-  const stored = getStoredModelCatalog(connection)
-  if (stored) {
-    return stored.map(model => typeof model === 'string'
-      ? { value: model, label: getModelShortName(model), description: '', descriptionKey: undefined }
-      : { value: model.id, label: model.name, description: model.description, descriptionKey: model.descriptionKey })
-  }
-  return getModelsForProviderType(connection.providerType, connection.piAuthProvider).map(model => ({
-    value: model.id, label: model.name, description: model.description, descriptionKey: model.descriptionKey,
-  }))
+  const models = getStoredModelCatalog(connection) ?? getModelsForProviderType(connection.providerType, connection.piAuthProvider)
+  return models.map(model => typeof model === 'string'
+    ? { value: model, label: getModelShortName(model) }
+    : { value: model.id, label: model.name || getModelShortName(model.id) })
 }
 
 /** Unknown capabilities must never imply image support across a whole catalog. */

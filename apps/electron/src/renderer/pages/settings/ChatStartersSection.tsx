@@ -40,6 +40,15 @@ function WorkspaceChatStarters({ workspaceId, onSaved }: ChatStartersSectionProp
   const [starters, setStarters] = React.useState<ChatStarter[]>([])
   const [label, setLabel] = React.useState('')
   const [prompt, setPrompt] = React.useState('')
+  const [editing, setEditing] = React.useState<number | null>(null)
+  const [removing, setRemoving] = React.useState<number | null>(null)
+  const cancel = () => {
+    setEditing(null)
+    setRemoving(null)
+    setLabel('')
+    setPrompt('')
+    setError(null)
+  }
   const [error, setError] = React.useState<string | null>(null)
   const [saving, setSaving] = React.useState(false)
   const [loading, setLoading] = React.useState(true)
@@ -107,30 +116,27 @@ function WorkspaceChatStarters({ workspaceId, onSaved }: ChatStartersSectionProp
     }
   }
 
-  const add = async () => {
+  const submit = async () => {
     const trimmedLabel = label.trim()
     const trimmedPrompt = prompt.trim()
     if (!trimmedLabel || !trimmedPrompt) {
       setError(t('settings.workspace.chatStartersRequired'))
       return
     }
-    if (starters.length >= MAX_CHAT_STARTERS) {
+    if (editing === null && starters.length >= MAX_CHAT_STARTERS) {
       setError(t('settings.workspace.chatStartersLimit', { count: MAX_CHAT_STARTERS }))
       return
     }
-    const saved = await save([...starters, { label: trimmedLabel, prompt: trimmedPrompt }])
-    // Clear only when the write actually landed, so a rejected add keeps the text.
-    if (saved) {
-      setLabel('')
-      setPrompt('')
-    }
+    const next = { label: trimmedLabel, prompt: trimmedPrompt }
+    const rows = editing === null ? [...starters, next] : starters.map((item, i) => i === editing ? next : item)
+    if (await save(rows)) cancel()
   }
 
   const remove = async (index: number) => {
-    await save(starters.filter((_starter, position) => position !== index))
+    if (await save(starters.filter((_starter, position) => position !== index))) setRemoving(null)
   }
 
-  const atLimit = starters.length >= MAX_CHAT_STARTERS
+  const atLimit = editing === null && starters.length >= MAX_CHAT_STARTERS
   const editDisabled = loading || readFailed || saving || atLimit
 
   return (
@@ -156,16 +162,19 @@ function WorkspaceChatStarters({ workspaceId, onSaved }: ChatStartersSectionProp
                 <p className="truncate text-body font-medium">{starter.label}</p>
                 <p className="truncate text-meta text-text-secondary">{starter.prompt}</p>
               </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                disabled={saving}
-                aria-label={t('settings.workspace.chatStartersRemove')}
-                onClick={() => void remove(index)}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
+              {removing === index ? <div className="flex gap-1">
+                <Button size="sm" variant="ghost" disabled={saving} onClick={() => setRemoving(null)}>{t('common.cancel')}</Button>
+                <Button size="sm" variant="destructive" disabled={saving} onClick={() => void remove(index)}>{t('common.delete')}</Button>
+              </div> : <div className="flex gap-1">
+                <Button size="sm" variant="ghost" disabled={saving || editing !== null || !!label || !!prompt}
+                  onClick={() => { setRemoving(null); setEditing(index); setLabel(starter.label); setPrompt(starter.prompt) }}>
+                  {t('common.edit')}
+                </Button>
+                <Button type="button" variant="ghost" size="icon" disabled={saving || editing !== null}
+                  aria-label={t('settings.workspace.chatStartersRemove')} onClick={() => setRemoving(index)}>
+                  <Trash2 className="size-4" />
+                </Button>
+              </div>}
             </li>
           ))}
         </ul>
@@ -191,7 +200,7 @@ function WorkspaceChatStarters({ workspaceId, onSaved }: ChatStartersSectionProp
           disabled={editDisabled}
           placeholder={t('settings.workspace.chatStartersPromptPlaceholder')}
           aria-label={t('settings.workspace.chatStartersPromptPlaceholder')}
-          className="craft-control craft-field-input min-h-16 rounded-shape-md px-3 py-2 text-body"
+          className="craft-control craft-field-input min-h-16 w-full border border-border rounded-shape-md px-3 py-2 text-body"
           onChange={value => setPrompt(value.slice(0, MAX_CHAT_STARTER_PROMPT_LENGTH))}
           onInput={(value, cursor) => inlineMention.handleInputChange(value, cursor)}
           data-testid="chat-starter-prompt-input"
@@ -218,16 +227,17 @@ function WorkspaceChatStarters({ workspaceId, onSaved }: ChatStartersSectionProp
               {t('common.retry')}
             </Button>
           )}
+          {editing !== null && <Button size="sm" variant="ghost" disabled={saving} onClick={cancel}>{t('common.cancel')}</Button>}
           <Button
             type="button"
             variant="secondary"
             size="sm"
             disabled={editDisabled}
-            onClick={() => void add()}
+            onClick={() => void submit()}
             data-testid="chat-starter-add"
           >
-            {saving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Plus className="mr-1.5 h-4 w-4" />}
-            {t('settings.workspace.chatStartersAdd')}
+            {saving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : editing === null && <Plus className="mr-1.5 h-4 w-4" />}
+            {editing === null ? t('settings.workspace.chatStartersAdd') : t('common.save')}
           </Button>
         </div>
       </div>

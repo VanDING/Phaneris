@@ -1,0 +1,156 @@
+import { settingsEscape } from '@/components/settings/settings-escape'
+import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from '@phaneris/ui/ui/toast'
+import { SettingsInputRow, SettingsRow, SettingsToggle } from '@/components/settings'
+import { Button } from '@/components/ui/button'
+
+export function RemoteScriptPermission() {
+  const { t } = useTranslation()
+  const [allowed, setAllowed] = useState<boolean>()
+  const [confirming, setConfirming] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    let disposed = false
+    setFailed(false)
+    window.electronAPI
+      .getAllowRemoteEvaluate?.()
+      .then((value) => {
+        if (!disposed) setAllowed(value)
+      })
+      .catch(() => {
+        if (!disposed) setFailed(true)
+      })
+    return () => {
+      disposed = true
+    }
+  }, [attempt])
+
+  const save = async (value: boolean) => {
+    if (!window.electronAPI.setAllowRemoteEvaluate || saving) return
+    setSaving(true)
+    try {
+      setAllowed(await window.electronAPI.setAllowRemoteEvaluate(value))
+      setConfirming(false)
+    } catch {
+      toast.error(t('toast.failedToSaveSetting', { setting: t('settings.extra.remoteScripts') }))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (failed)
+    return (
+      <SettingsRow label={t('settings.extra.remoteScripts')}>
+        <Button variant="outline" onClick={() => setAttempt((n) => n + 1)}>
+          {t('common.retry')}
+        </Button>
+      </SettingsRow>
+    )
+  return (
+    <>
+      <SettingsToggle
+        label={t('settings.extra.remoteScripts')}
+        description={confirming ? undefined : t('settings.extra.remoteWarning')}
+        checked={allowed ?? false}
+        disabled={allowed === undefined || saving}
+        onCheckedChange={(value) => (value ? setConfirming(true) : void save(false))}
+      />
+      {confirming && (
+        <div
+          className="settings-inline-form"
+          role="group"
+          aria-label={t('settings.extra.remoteScripts')}
+          {...settingsEscape(() => {
+            if (!saving) setConfirming(false)
+          })}
+        >
+          <p>{t('settings.extra.remoteWarning')}</p>
+          <Button variant="outline" onClick={() => setConfirming(false)} disabled={saving}>
+            {t('common.cancel')}
+          </Button>
+          <Button onClick={() => void save(true)} disabled={saving}>
+            {t('settings.extra.allow')}
+          </Button>
+        </div>
+      )}
+    </>
+  )
+}
+
+export function RtkExceptions() {
+  const { t } = useTranslation()
+  const [saved, setSaved] = useState<string>()
+  const [draft, setDraft] = useState('')
+  const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    let disposed = false
+    window.electronAPI
+      .getRtkExcludeCommands()
+      .then((commands) => {
+        if (disposed) return
+        const value = commands.join(', ')
+        setDraft(value)
+        setSaved(value)
+      })
+      .catch(() => {
+        /* Older servers may not expose command exceptions. */
+      })
+    return () => {
+      disposed = true
+    }
+  }, [])
+
+  const save = async () => {
+    if (saving || saved === draft) return
+    const names = draft
+      .split(/[,，]/)
+      .map((name) => name.trim())
+      .filter(Boolean)
+    if (names.some((name) => /\s/.test(name))) {
+      toast.error(t('settings.extra.commandHint'))
+      return
+    }
+    setSaving(true)
+    try {
+      const commands = await window.electronAPI.setRtkExcludeCommands(names)
+      const value = commands.join(', ')
+      setSaved(value)
+      setDraft(value)
+    } catch {
+      toast.error(t('toast.failedToSaveSetting', { setting: t('settings.extra.fullOutput') }))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (saved === undefined) return null
+  return (
+    <div>
+      <SettingsInputRow
+        label={t('settings.extra.fullOutput')}
+        description={t('settings.extra.commandHint')}
+        value={draft}
+        onChange={setDraft}
+        disabled={saving}
+        controlWidth="long"
+        placeholder="git, npm"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) void save()
+        }}
+      />
+      {draft !== saved && (
+        <div className="flex justify-end gap-2 pb-3">
+          <Button variant="ghost" size="sm" disabled={saving} onClick={() => setDraft(saved)}>
+            {t('common.cancel')}
+          </Button>
+          <Button size="sm" disabled={saving} onClick={save}>
+            {t('common.save')}
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}

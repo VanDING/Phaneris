@@ -176,6 +176,8 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // rtk — token-optimization opt-in
   RPC_CHANNELS.rtk.GET_ENABLED,
   RPC_CHANNELS.rtk.SET_ENABLED,
+  RPC_CHANNELS.rtk.GET_EXCLUSIONS,
+  RPC_CHANNELS.rtk.SET_EXCLUSIONS,
   RPC_CHANNELS.rtk.GET_STATUS,
   RPC_CHANNELS.rtk.GET_GAIN,
 

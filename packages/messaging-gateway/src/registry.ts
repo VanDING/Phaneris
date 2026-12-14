@@ -102,6 +102,8 @@ export interface MessagingGatewayRegistryOptions {
 }
 
 interface WorkspaceState {
+  /** Invalidates in-flight adapter initialization when the workspace is paused. */
+  connectionEpoch: number
   gateway: MessagingGateway
   configStore: ConfigStore
   topicRegistry: TopicRegistry
@@ -164,6 +166,10 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
     if (this.workspaces.has(workspaceId)) return
 
     const state = this.bootstrapWorkspace(workspaceId)
+    await this.restoreConfiguredAdapters(workspaceId, state)
+  }
+
+  private async restoreConfiguredAdapters(workspaceId: string, state: WorkspaceState): Promise<void> {
     const config = state.configStore.get()
     if (!config.enabled) return
 
@@ -312,13 +318,19 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
     partial: Partial<MessagingConfigInfo>,
   ): Promise<void> {
     const state = this.workspaces.get(workspaceId) ?? this.bootstrapWorkspace(workspaceId)
+    const wasEnabled = state.configStore.get().enabled
     state.configStore.update({
       enabled: partial.enabled,
       platforms: partial.platforms,
     } as never)
 
     const cfg = state.configStore.get()
+    if (!wasEnabled && cfg.enabled) {
+      await this.restoreConfiguredAdapters(workspaceId, state)
+      return
+    }
     if (!cfg.enabled) {
+      state.connectionEpoch++
       await state.gateway.unregisterAdapter('telegram').catch(() => {})
       await state.gateway.unregisterAdapter('whatsapp').catch(() => {})
       await state.gateway.unregisterAdapter('lark').catch(() => {})
@@ -982,6 +994,7 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
     state: WorkspaceState,
     options: { persistConfig: boolean; reason: 'restore' | 'user_connect' },
   ): Promise<void> {
+    const epoch = state.connectionEpoch
     const waConfig = this.opts.whatsapp
     if (!waConfig) {
       throw new Error('WhatsApp support is not configured on this server')
@@ -1017,6 +1030,10 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
       }),
     })
 
+    if (epoch !== state.connectionEpoch || this.workspaces.get(workspaceId) !== state) {
+      await adapter.destroy().catch(() => {})
+      return
+    }
     state.gateway.registerAdapter(adapter)
     if (options.persistConfig) {
       state.configStore.update({
@@ -1173,6 +1190,7 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
     )
 
     const state: WorkspaceState = {
+      connectionEpoch: 0,
       gateway,
       configStore,
       topicRegistry,
@@ -1192,6 +1210,7 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
   }
 
   private async tryConnectLark(workspaceId: string, state: WorkspaceState): Promise<void> {
+    const epoch = state.connectionEpoch
     const cred = await this.opts.credentialManager
       .get({ type: 'messaging_bearer', workspaceId, name: 'lark' })
       .catch(() => null)
@@ -1245,6 +1264,10 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
         // non-fatal
       }
 
+      if (epoch !== state.connectionEpoch || this.workspaces.get(workspaceId) !== state) {
+        await adapter.destroy().catch(() => {})
+        return
+      }
       state.gateway.registerAdapter(adapter)
       this.setPlatformRuntime(workspaceId, state, 'lark', {
         configured: true,
@@ -1270,6 +1293,7 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
   }
 
   private async tryConnectWeCom(workspaceId: string, state: WorkspaceState): Promise<void> {
+    const epoch = state.connectionEpoch
     const cred = await this.opts.credentialManager
       .get({ type: 'messaging_bearer', workspaceId, name: 'wecom' })
       .catch(() => null)
@@ -1309,6 +1333,10 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
         logger: this.log.child({ component: 'wecom-adapter', workspaceId, platform: 'wecom' }),
       })
       state.botUsernames.wecom = creds.botId
+      if (epoch !== state.connectionEpoch || this.workspaces.get(workspaceId) !== state) {
+        await adapter.destroy().catch(() => {})
+        return
+      }
       state.gateway.registerAdapter(adapter)
       this.setPlatformRuntime(workspaceId, state, 'wecom', {
         configured: true,
@@ -1359,6 +1387,7 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
   }
 
   private async tryConnectTelegram(workspaceId: string, state: WorkspaceState): Promise<void> {
+    const epoch = state.connectionEpoch
     const cred = await this.opts.credentialManager
       .get({ type: 'messaging_bearer', workspaceId, name: 'telegram' })
       .catch(() => null)
@@ -1401,6 +1430,10 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
         // non-fatal
       }
 
+      if (epoch !== state.connectionEpoch || this.workspaces.get(workspaceId) !== state) {
+        await adapter.destroy().catch(() => {})
+        return
+      }
       state.gateway.registerAdapter(adapter)
       this.setPlatformRuntime(workspaceId, state, 'telegram', {
         configured: true,
@@ -1842,6 +1875,7 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
   }
 
   private async tryConnectWeChat(workspaceId: string, state: WorkspaceState): Promise<void> {
+    const epoch = state.connectionEpoch
     const cred = await this.opts.credentialManager
       .get({ type: 'messaging_bearer', workspaceId, name: 'wechat' })
       .catch(() => null)
@@ -1899,6 +1933,10 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
         }),
       })
       state.botUsernames.wechat = adapter.getBotInfo().name
+      if (epoch !== state.connectionEpoch || this.workspaces.get(workspaceId) !== state) {
+        await adapter.destroy().catch(() => {})
+        return
+      }
       state.gateway.registerAdapter(adapter)
       this.setPlatformRuntime(workspaceId, state, 'wechat', {
         configured: true,

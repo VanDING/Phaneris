@@ -13,7 +13,6 @@
  */
 
 import { RPC_CHANNELS } from './types'
-import { FEATURE_FLAGS } from '@phaneris/shared/feature-flags'
 import { DEEPLINK_SCHEME_PREFIX } from '@phaneris/shared'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -370,11 +369,12 @@ export const DEBUG_MENU: MenuSection = {
  * Settings item definition
  * Used by both AppMenu (logo dropdown) and SettingsNavigator (sidebar panel)
  */
-import { SETTINGS_PAGES, type SettingsSubpage } from './settings-registry'
+import { settingsDestination, SETTINGS_PAGES, type SettingsSubpage } from './settings-registry'
 
 export interface SettingsMenuItem {
   id: SettingsSubpage
   labelKey: string    // i18n key - resolve with t() at render time
+  group: 'personal' | 'application' | 'workspace'
   icon: string        // Lucide icon name for AppMenu
 }
 
@@ -383,6 +383,10 @@ export interface SettingsMenuItem {
  * Only icons need to be defined here - page data comes from settings-registry
  */
 const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
+  usage: 'Activity',
+  display: 'FileDiff',
+  defaults: 'MessageSquare',
+  tools: 'Terminal',
   app: 'ToggleRight',
   ai: 'Sparkles',
   appearance: 'Palette',
@@ -401,10 +405,11 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
  * Order is determined by SETTINGS_PAGES in settings-registry.ts
  */
 export const SETTINGS_ITEMS: SettingsMenuItem[] = SETTINGS_PAGES
-  .filter(page => page.id !== 'server' || FEATURE_FLAGS.embeddedServer)
+  .filter(page => settingsDestination(page.id) === page.id)
   .map(page => ({
     id: page.id,
     labelKey: page.labelKey,
+    group: page.group,
     icon: SETTINGS_ICONS[page.id],
   }))
 

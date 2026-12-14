@@ -4,11 +4,10 @@ import { SettingsInput, SettingsMenuSelectRow } from '@/components/settings'
 import type { ImageGenerationSettings, ImageGenerationStatus } from '../../../shared/types'
 
 /** Native image catalogs and arbitrary Images API model IDs have different editors. */
-export function ImageGenerationModelSetting({ connection, settings, disabled, onSave, effectiveModel }: {
+export function ImageGenerationModelSetting({ connection, settings, disabled, onSave }: {
   connection?: ImageGenerationStatus['connections'][number]
   settings: ImageGenerationSettings
   disabled: boolean
-  effectiveModel?: string
   onSave: (settings: ImageGenerationSettings) => Promise<void>
 }) {
   const { t } = useTranslation()
@@ -21,9 +20,9 @@ export function ImageGenerationModelSetting({ connection, settings, disabled, on
     onBlur={() => { if (draft.trim() !== (settings.model ?? '')) void onSave({ ...settings, model: draft.trim() || undefined }) }} />
   return <SettingsMenuSelectRow label={t('settings.ai.model')} controlWidth="long" value={settings.model || 'provider-default'} disabled={disabled}
     onValueChange={model => void onSave({ ...settings, model: model === 'provider-default' ? undefined : model })}
-    options={[{ value: 'provider-default', label: t('settings.ai.useConnectionDefault'), description: effectiveModel },
+    options={[{ value: 'provider-default', label: t('settings.ai.useConnectionDefault') },
       ...(settings.model && !connection.models.some(model => model.id === settings.model)
-        ? [{ value: settings.model, label: settings.model, description: t('settings.ai.unavailableModel') }] : []),
+        ? [{ value: settings.model, label: settings.model }] : []),
       ...connection.models.map(model => ({ value: model.id, label: model.name })),
     ]} />
 }

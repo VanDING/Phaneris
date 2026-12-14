@@ -1,18 +1,11 @@
-/**
- * AppSettingsPage
- *
- * Global app-level settings that apply across all workspaces.
- *
- * Settings:
- * - Notifications
- * - Network (proxy)
- * - Version and updates
- *
- * Note: AI settings (connections, model, thinking) have been moved to AiSettingsPage.
- * Note: Appearance settings (theme, font) have been moved to AppearanceSettingsPage.
- */
-
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { LANGUAGES, changeAppLanguage, type LanguageCode } from '@phaneris/shared/i18n'
+import { FEATURE_FLAGS } from '@phaneris/shared/feature-flags'
+import InputSettingsPage from './InputSettingsPage'
+import ServerSettingsPage from './ServerSettingsPage'
+import { SettingsHeading } from './SettingsHeading'
+import { useAtom } from 'jotai'
+import { showBackgroundFinishedChipAtom } from '@/atoms/background-finished'
+import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -23,15 +16,13 @@ import { routes } from '@/lib/navigate'
 import * as storage from '@/lib/local-storage'
 import { DocumentFormattedMarkdownOverlay, Spinner } from '@phaneris/ui'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
-import type { NetworkProxySettings } from '../../../shared/types'
 
 import {
   SettingsSection,
   SettingsCard,
-  SettingsCardFooter,
   SettingsRow,
+  SettingsMenuSelectRow,
   SettingsToggle,
-  SettingsInput,
 } from '@/components/settings'
 import { useUpdateChecker } from '@/hooks/useUpdateChecker'
 import { getClientPlatform } from '@/platform/client'
@@ -41,62 +32,8 @@ export const meta: DetailsPageMeta = {
   slug: 'app',
 }
 
-// ============================================
-// Proxy form helpers
-// ============================================
-
-interface ProxyFormState {
-  enabled: boolean
-  httpProxy: string
-  httpsProxy: string
-  noProxy: string
-}
-
-const EMPTY_PROXY_FORM: ProxyFormState = {
-  enabled: false,
-  httpProxy: '',
-  httpsProxy: '',
-  noProxy: '',
-}
-
-function toProxyFormState(settings?: NetworkProxySettings): ProxyFormState {
-  if (!settings) return EMPTY_PROXY_FORM
-  return {
-    enabled: settings.enabled,
-    httpProxy: settings.httpProxy ?? '',
-    httpsProxy: settings.httpsProxy ?? '',
-    noProxy: settings.noProxy ?? '',
-  }
-}
-
-function toNetworkProxySettings(form: ProxyFormState): NetworkProxySettings {
-  return {
-    enabled: form.enabled,
-    httpProxy: form.httpProxy.trim() || undefined,
-    httpsProxy: form.httpsProxy.trim() || undefined,
-    noProxy: form.noProxy.trim() || undefined,
-  }
-}
-
-function validateProxyUrl(url: string): string | undefined {
-  if (!url.trim()) return undefined
-  try {
-    const parsed = new URL(url.trim())
-    if (!['http:', 'https:', 'socks4:', 'socks5:'].includes(parsed.protocol)) {
-      return 'proxyErrorProtocol'
-    }
-    return undefined
-  } catch {
-    return 'proxyErrorFormat'
-  }
-}
-
-// ============================================
-// Main Component
-// ============================================
-
-export default function AppSettingsPage() {
-  const { t } = useTranslation()
+export default function AppSettingsPage({ initialSection }: { initialSection?: 'input' | 'shortcuts' | 'server' }) {
+  const { t, i18n } = useTranslation()
 
   // Notifications state
   const [notificationsEnabled, setNotificationsEnabled] = useState(true)
@@ -104,17 +41,30 @@ export default function AppSettingsPage() {
   // Power state
   const [keepAwakeEnabled, setKeepAwakeEnabled] = useState(false)
 
-  // Tools state
-  const [browserToolEnabled, setBrowserToolEnabled] = useState(true)
-
-  // Proxy state
-  const [proxyForm, setProxyForm] = useState<ProxyFormState>(EMPTY_PROXY_FORM)
-  const [savedProxyForm, setSavedProxyForm] = useState<ProxyFormState>(EMPTY_PROXY_FORM)
-  const [proxyError, setProxyError] = useState<string | undefined>()
-  const [isSavingProxy, setIsSavingProxy] = useState(false)
-
+  const [showBackgroundFinishedChip, setShowBackgroundFinishedChip] = useAtom(showBackgroundFinishedChipAtom)
   // Auto-update state (Check Now / Update Ready only shown in Electron, not WebUI)
   const isElectron = getClientPlatform().kind === 'electron'
+  const [dismissed, setDismissed] = useState<string | null>(null)
+  useEffect(() => {
+    if (!isElectron || !window.electronAPI.clearDismissedUpdateVersion) return
+    const refresh = () => {
+      window.electronAPI.getDismissedUpdateVersion().then(setDismissed).catch(() => setDismissed(null))
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [isElectron])
+
+  const restoreReminders = async () => {
+    if (!dismissed || !window.electronAPI.clearDismissedUpdateVersion) return
+    try {
+      await window.electronAPI.clearDismissedUpdateVersion(dismissed)
+      setDismissed(await window.electronAPI.getDismissedUpdateVersion())
+    } catch {
+      toast.error(t('toast.failedToSaveSetting', { setting: t('settings.extra.reminders') }))
+    }
+  }
+
   const updateChecker = useUpdateChecker()
   const [isCheckingForUpdates, setIsCheckingForUpdates] = useState(false)
 
@@ -157,18 +107,12 @@ export default function AppSettingsPage() {
   const loadSettings = useCallback(async () => {
     if (!isElectron) return
     try {
-      const [notificationsOn, keepAwakeOn, browserToolOn, proxySettings] = await Promise.all([
+      const [notificationsOn, keepAwakeOn] = await Promise.all([
         window.electronAPI.getNotificationsEnabled(),
         window.electronAPI.getKeepAwakeWhileRunning(),
-        window.electronAPI.getBrowserToolEnabled(),
-        window.electronAPI.getNetworkProxySettings(),
       ])
       setNotificationsEnabled(notificationsOn)
       setKeepAwakeEnabled(keepAwakeOn)
-      setBrowserToolEnabled(browserToolOn)
-      const form = toProxyFormState(proxySettings)
-      setProxyForm(form)
-      setSavedProxyForm(form)
     } catch (error) {
       console.error('Failed to load settings:', error)
     }
@@ -194,157 +138,57 @@ export default function AppSettingsPage() {
     await window.electronAPI.setKeepAwakeWhileRunning(enabled)
   }, [])
 
-  const handleBrowserToolEnabledChange = useCallback(async (enabled: boolean) => {
-    setBrowserToolEnabled(enabled)
-    await window.electronAPI.setBrowserToolEnabled(enabled)
-  }, [])
-
-  // Proxy handlers
-  const isProxyDirty = useMemo(() => {
-    return JSON.stringify(proxyForm) !== JSON.stringify(savedProxyForm)
-  }, [proxyForm, savedProxyForm])
-
-  const handleSaveProxy = useCallback(async () => {
-    // Validate URLs
-    const httpErr = validateProxyUrl(proxyForm.httpProxy)
-    const httpsErr = validateProxyUrl(proxyForm.httpsProxy)
-    if (httpErr || httpsErr) {
-      setProxyError(httpErr || httpsErr)
-      return
-    }
-    setProxyError(undefined)
-    setIsSavingProxy(true)
-    try {
-      const settings = toNetworkProxySettings(proxyForm)
-      await window.electronAPI.setNetworkProxySettings(settings)
-      // Re-read persisted state to confirm
-      const persisted = await window.electronAPI.getNetworkProxySettings()
-      const form = toProxyFormState(persisted)
-      setProxyForm(form)
-      setSavedProxyForm(form)
-    } catch (error) {
-      setProxyError(error instanceof Error ? error.message : 'Failed to save')
-    } finally {
-      setIsSavingProxy(false)
-    }
-  }, [proxyForm])
-
-  const handleResetProxy = useCallback(() => {
-    setProxyForm(savedProxyForm)
-    setProxyError(undefined)
-  }, [savedProxyForm])
-
   return (
     <div className="h-full flex flex-col">
-      <PanelHeader title={t("settings.app.title")} actions={<HeaderMenu route={routes.view.settings('app')} helpFeature="app-settings" />} />
+      <PanelHeader actions={<HeaderMenu route={routes.view.settings('app')} helpFeature="app-settings" />} />
       <div className="flex-1 min-h-0">
         <ScrollArea className="h-full" viewportClassName="mask-fade-y">
-          <div className="px-5 py-7 max-w-3xl mx-auto">
+          <div className="settings-page-body">
+            <SettingsHeading initialSection={initialSection} page="app" />
             <div className="space-y-8">
-              {isElectron && <>
-              {/* Notifications */}
-              <SettingsSection title={t("settings.notifications.title")}>
-                <SettingsCard>
-                  <SettingsToggle
-                    label={t("settings.notifications.desktopNotifications")}
-                    checked={notificationsEnabled}
-                    onCheckedChange={handleNotificationsEnabledChange}
-                  />
-                </SettingsCard>
-              </SettingsSection>
 
-              {/* Power */}
-              <SettingsSection title={t("settings.power.title")}>
-                <SettingsCard>
-                  <SettingsToggle
-                    label={t("settings.power.keepScreenAwake")}
-                    description={t("settings.power.keepScreenAwakeDesc")}
-                    checked={keepAwakeEnabled}
-                    onCheckedChange={handleKeepAwakeEnabledChange}
+              <SettingsCard>
+                  <SettingsMenuSelectRow
+                    label={t("settings.appearance.language")}
+                    description={t('settings.appearance.languageHint')}
+                    value={(i18n.resolvedLanguage ?? i18n.language) as LanguageCode}
+                    onValueChange={(value) => {
+                      void changeAppLanguage(value)
+                      window.electronAPI?.changeLanguage?.(value)
+                    }}
+                    options={Object.entries(LANGUAGES).map(([code, config]) => ({
+                      value: code,
+                      label: config.nativeName,
+                    }))}
                   />
-                </SettingsCard>
-              </SettingsSection>
-
-              {/* Tools */}
-              <SettingsSection title={t("settings.tools.title")}>
-                <SettingsCard>
-                  <SettingsToggle
-                    label={t("settings.tools.builtInBrowser")}
-                    description={t("settings.tools.builtInBrowserDesc")}
-                    checked={browserToolEnabled}
-                    onCheckedChange={handleBrowserToolEnabledChange}
-                  />
-                </SettingsCard>
-              </SettingsSection>
-
-              {/* Network */}
-              <SettingsSection title={t("settings.network.title")}>
-                <SettingsCard>
-                  <SettingsToggle
-                    label={t("settings.network.httpProxy")}
-                    checked={proxyForm.enabled}
-                    onCheckedChange={(enabled) => setProxyForm(prev => ({ ...prev, enabled }))}
-                  />
-                  {proxyForm.enabled && (
-                    <>
-                      <SettingsInput
-                        label={t("settings.network.httpProxyLabel")}
-                        value={proxyForm.httpProxy}
-                        onChange={(value) => setProxyForm(prev => ({ ...prev, httpProxy: value }))}
-                        placeholder={t("settings.network.proxyPlaceholder")}
-                        inCard
-                      />
-                      <SettingsInput
-                        label={t("settings.network.httpsProxyLabel")}
-                        value={proxyForm.httpsProxy}
-                        onChange={(value) => setProxyForm(prev => ({ ...prev, httpsProxy: value }))}
-                        placeholder={t("settings.network.proxyPlaceholder")}
-                        inCard
-                      />
-                      <SettingsInput
-                        label={t("settings.network.bypassRules")}
-                        value={proxyForm.noProxy}
-                        onChange={(value) => setProxyForm(prev => ({ ...prev, noProxy: value }))}
-                        placeholder={t("settings.network.bypassPlaceholder")}
-                        inCard
-                      />
-                    </>
+                  {isElectron && (
+                    <SettingsToggle
+                      label={t("settings.notifications.desktopNotifications")}
+                      checked={notificationsEnabled}
+                      onCheckedChange={handleNotificationsEnabledChange}
+                    />
                   )}
-                  {(isProxyDirty || proxyError) && (
-                    <SettingsCardFooter>
-                      {proxyError && (
-                        <span className="text-destructive-text text-body mr-auto">{proxyError === 'proxyErrorProtocol' ? t("settings.network.proxyErrorProtocol") : proxyError === 'proxyErrorFormat' ? t("settings.network.proxyErrorFormat") : proxyError}</span>
-                      )}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={handleResetProxy}
-                        disabled={!isProxyDirty || isSavingProxy}
-                      >
-                        {t("common.reset")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        onClick={handleSaveProxy}
-                        disabled={!isProxyDirty || isSavingProxy}
-                      >
-                        {isSavingProxy ? (
-                          <>
-                            <Spinner className="mr-1.5" />
-                            {t("common.saving")}
-                          </>
-                        ) : (
-                          t("common.save")
-                        )}
-                      </Button>
-                    </SettingsCardFooter>
-                  )}
-                </SettingsCard>
-              </SettingsSection>
-
-              </>}
-              {/* Version and updates */}
-              <SettingsSection title={t("settings.about.versionAndUpdates")}>
+                  <SettingsToggle
+                    label={t("settings.appearance.backgroundFinishedChip")}
+                    checked={showBackgroundFinishedChip}
+                    onCheckedChange={setShowBackgroundFinishedChip}
+                  />
+                {isElectron && (
+                    <SettingsToggle
+                      label={t("settings.power.keepScreenAwake")}
+                      checked={keepAwakeEnabled}
+                      onCheckedChange={handleKeepAwakeEnabledChange}
+                    />
+                )}
+              </SettingsCard>
+              <InputSettingsPage />
+              <SettingsSection title={t("settings.general.system")}>
+                {(isElectron || FEATURE_FLAGS.embeddedServer) && (
+                  <details data-section="server" className="settings-fold">
+                    <summary>{t('settings.server.title')}</summary>
+                    <ServerSettingsPage />
+                  </details>
+                )}
                 <SettingsCard>
                   <SettingsRow label={t("settings.about.version")}>
                     <div className="flex items-center gap-2">
@@ -369,7 +213,7 @@ export default function AppSettingsPage() {
                       {hasUnseenReleaseNotes && (
                         <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-accent" />
                       )}
-                      {t("common.open")}
+                      {t('common.open')}
                     </Button>
                   </SettingsRow>
                   {isElectron && updateChecker.selfUpdateEnabled && (
@@ -400,6 +244,11 @@ export default function AppSettingsPage() {
                       </span>
                     </SettingsRow>
                   )}
+                  {dismissed && (
+                    <SettingsRow label={t('settings.extra.reminders')} description={dismissed}>
+                      <Button size="sm" variant="outline" onClick={restoreReminders}>{t('settings.extra.restore')}</Button>
+                    </SettingsRow>
+                  )}
                   {isElectron && updateChecker.isReadyToInstall && updateChecker.updateInfo?.latestVersion && (
                     <SettingsRow label={t("settings.about.updateReady")}>
                       <Button
@@ -416,8 +265,6 @@ export default function AppSettingsPage() {
           </div>
         </ScrollArea>
       </div>
-
-      {/* What's New overlay */}
       <DocumentFormattedMarkdownOverlay
         isOpen={showWhatsNew}
         onClose={() => setShowWhatsNew(false)}

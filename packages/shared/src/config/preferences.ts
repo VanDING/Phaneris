@@ -5,7 +5,7 @@ import { CONFIG_DIR } from './paths.ts';
 import { readJsonFileSync } from '../utils/files.ts';
 import { SUPPORTED_LANGUAGE_CODES } from '../i18n/index.ts';
 import { LOCALE_REGISTRY, type LanguageCode } from '../i18n/registry.ts';
-import { sanitizePromptBody, sanitizePromptLine } from '../prompts/prompt-sanitize.ts';
+import { preferencePromptFields } from './preferences-prompt.ts';
 
 export interface UserLocation {
   city?: string;
@@ -26,7 +26,8 @@ export interface DiffViewerPreferences {
 
 export interface UserPreferences {
   name?: string;
-  /** Local UI-only profile image. Never included in the agent prompt. */
+  /** Local display only. Neither bio nor avatar is included in model requests. */
+  bio?: string;
   avatar?: { kind: 'image'; dataUrl: string };
   timezone?: string;
   location?: UserLocation;
@@ -37,7 +38,7 @@ export interface UserPreferences {
   // Legacy persisted field; no longer used to generate prompts or exposed as a tool option.
   includeCoAuthoredBy?: boolean;
   /**
-   * Internal: persisted UI language code (mirrors Appearance → Language).
+   * Internal: persisted UI language code (mirrors General → Language).
    * Maintained only by the main-process `i18n:changeLanguage` IPC handler.
    * Not user-editable; not exposed via the `update_user_preferences` tool.
    */
@@ -140,45 +141,20 @@ export function resolveTitleLanguageName(): string | undefined {
  */
 export function formatPreferencesForPrompt(prefs: UserPreferences = loadPreferences()): string {
 
-  // Derive language from the app's i18n setting (Appearance > Language).
-  const langCode = getPersistedUiLanguage() ?? 'en';
-  const langEntry = LOCALE_REGISTRY[langCode];
-  const langName = langEntry?.nativeName ?? 'English';
-
-  if (Object.keys(prefs).length === 0 ||
-      (!prefs.name && !prefs.timezone && !prefs.location && !prefs.notes && langCode === 'en')) {
-    return '';
-  }
-
-  const tags = ['user_preferences'] as const;
+  // Derive language from the app's i18n setting (General > Language).
+  const fields = preferencePromptFields(prefs, getPersistedUiLanguage() ?? 'en');
+  if (!fields) return '';
   const lines: string[] = [
     '<user_preferences>',
     'The user/app supplied these preferences. Follow them unless they conflict with higher-priority system, developer, tool, safety, or permission instructions.',
     '',
   ];
 
-  if (prefs.name) {
-    lines.push(`- Name: ${sanitizePromptLine(prefs.name, tags)}`);
-  }
-
-  if (prefs.timezone) {
-    lines.push(`- Timezone: ${sanitizePromptLine(prefs.timezone, tags)}`);
-  }
-
-  if (prefs.location) {
-    const loc = prefs.location;
-    const parts = [loc.city, loc.region, loc.country].filter(Boolean).map((part) => sanitizePromptLine(part!, tags));
-    if (parts.length > 0) {
-      lines.push(`- Location: ${parts.join(', ')}`);
-    }
-  }
-
-  // Always include language so the AI knows which language to respond in.
-  lines.push(`- Preferred language: ${sanitizePromptLine(langName, tags)}`);
-
-  if (prefs.notes) {
-    lines.push('', '### Notes about this user', sanitizePromptBody(prefs.notes, tags));
-  }
+  if (fields.name) lines.push(`- Name: ${fields.name}`);
+  if (fields.timezone) lines.push(`- Timezone: ${fields.timezone}`);
+  if (fields.location) lines.push(`- Location: ${fields.location}`);
+  lines.push(`- Preferred language: ${fields.language}`);
+  if (fields.notes) lines.push('', '### Notes about this user', fields.notes);
 
   lines.push('</user_preferences>', '');
   return lines.join('\n');

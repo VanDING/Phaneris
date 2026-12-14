@@ -39,7 +39,7 @@ export function SettingsCard({ children, className, divided = true }: SettingsCa
       {divided && childArray.length > 1
         ? childArray.map((child, index) => (
             <React.Fragment key={index}>
-              {index > 0 && <div className="h-px bg-border/50 mx-4" />}
+              {index > 0 && <div className="settings-separator-line h-px bg-border/50 mx-4" />}
               {child}
             </React.Fragment>
           ))

@@ -1,0 +1,217 @@
+.usage-page {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  .settings-page-heading {
+    margin-bottom: 0;
+  }
+  .usage-totals {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px 0;
+    padding: 24px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .usage-totals > div + div {
+    border-left: 1px solid var(--border);
+    padding-left: 14%;
+  }
+  .usage-totals dt,
+  .usage-models th,
+  .usage-reading {
+    color: var(--text-secondary);
+    font-weight: 400;
+    font-size: 13px;
+  }
+  .usage-totals dd {
+    font-size: 27px;
+    letter-spacing: -0.03em;
+    font-weight: 600;
+    margin-top: 6px;
+  }
+  .usage-trend {
+    padding: 30px 0 24px;
+  }
+  .usage-trend h2 {
+    font-size: 17px;
+  }
+  .usage-reading {
+    margin-top: 8px;
+  }
+  .usage-reading b {
+    margin-left: 8px;
+    color: var(--foreground);
+    font-weight: 550;
+  }
+  .usage-plot {
+    position: relative;
+    height: 174px;
+    margin: 24px 0 22px 65px;
+    color: var(--text-secondary);
+    font-size: 12px;
+  }
+  .usage-axis {
+    border-bottom: 1px dashed var(--border);
+    width: 100%;
+    position: absolute;
+  }
+  .usage-axis span {
+    position: absolute;
+    right: calc(100% + 10px);
+    transform: translateY(-50%);
+    white-space: nowrap;
+  }
+  .usage-columns {
+    position: absolute;
+    inset: 0;
+    display: flex;
+  }
+  .usage-columns button {
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    flex: 1;
+  }
+  .usage-columns span {
+    background: var(--accent);
+    border-radius: 4px 4px 0 0;
+    width: 72%;
+    max-width: 45px;
+    opacity: 0.65;
+  }
+  .usage-columns button[aria-pressed='true'] span {
+    opacity: 1;
+  }
+  .usage-columns button:focus-visible {
+    outline: 1px solid var(--accent);
+  }
+  .usage-dates {
+    position: absolute;
+    top: calc(100% + 9px);
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+  }
+  .usage-tabs {
+    display: flex;
+    gap: 28px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 14px;
+  }
+  .usage-tabs button {
+    padding: 12px 0;
+    color: var(--text-secondary);
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+  .usage-tabs button[aria-pressed='true'] {
+    color: var(--accent);
+    font-weight: 600;
+    border-color: currentColor;
+  }
+  .usage-tabs button:hover,
+  .usage-models button:hover {
+    color: var(--accent);
+  }
+  .usage-models {
+    width: 100%;
+    text-align: end;
+    white-space: nowrap;
+  }
+  .usage-models :is(td, th) {
+    padding-block: 10px;
+    text-align: end;
+    border-bottom: 1px solid var(--border);
+  }
+  .usage-models :is(td, th):first-child {
+    text-align: start;
+    white-space: normal;
+    min-width: 90px;
+  }
+  .usage-models :is(td, th):not(:first-child) {
+    padding-inline-start: 18px;
+  }
+  .usage-models small {
+    display: block;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .usage-models button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .usage-share {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .usage-share div {
+    border-radius: 4px;
+    height: 6px;
+    background: var(--accent);
+  }
+  .usage-share > div {
+    flex: 1;
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+  @container settings-page (max-width: 510px) {
+    .usage-models {
+      white-space: normal;
+      table-layout: fixed;
+    }
+    .usage-models th button {
+      overflow-wrap: anywhere;
+    }
+    .usage-models :is(td, th):first-child {
+      width: 29%;
+    }
+    .usage-models :is(td, th):nth-child(3) {
+      display: none;
+    }
+    .usage-models :is(td, th):nth-child(4) {
+      width: 20%;
+    }
+    .usage-models small {
+      font-size: 11px;
+    }
+    .usage-tabs {
+      row-gap: 0;
+    }
+  }
+  @container settings-page (max-width: 650px) {
+    .usage-totals {
+      grid-template-columns: 1fr 1fr;
+    }
+    .usage-totals > div:nth-child(odd) {
+      border: none;
+      padding: 0;
+    }
+    .usage-totals dd {
+      font-size: 22px;
+    }
+    .usage-tabs {
+      gap: 0 16px;
+    }
+    .usage-share > div {
+      display: none;
+    }
+    .usage-share {
+      justify-content: flex-end;
+    }
+    .usage-plot {
+      margin-left: 56px;
+      font-size: 11px;
+    }
+    .usage-columns span {
+      border-radius: 2px 2px 0 0;
+    }
+    .usage-models {
+      font-size: 13px;
+    }
+    .usage-models :is(td, th):not(:first-child) {
+      padding-inline-start: 10px;
+    }
+  }
+}

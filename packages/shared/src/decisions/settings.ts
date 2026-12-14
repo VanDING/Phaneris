@@ -102,14 +102,14 @@ export interface DecisionLayerStoredSettings {
   features?: Partial<DecisionLayerFeatureToggles>;
 }
 
-/** Patch accepted by `setDecisionLayerSettings`: `null` clears an optional string. */
+/** Patch accepted by `setDecisionLayerSettings`: `null` clears an override. */
 export interface DecisionLayerSettingsPatch {
   enabled?: boolean;
   provider?: DecisionProviderId;
   connectionSlug?: string | null;
   baseUrl?: string | null;
   model?: string | null;
-  deadlineMs?: number;
+  deadlineMs?: number | null;
   features?: Partial<DecisionLayerFeatureToggles>;
 }
 
@@ -183,7 +183,8 @@ export function mergeDecisionLayerSettings(
 
   if (typeof patch.enabled === 'boolean') next.enabled = patch.enabled;
   if (isDecisionProviderId(patch.provider)) next.provider = patch.provider;
-  if (typeof patch.deadlineMs === 'number') next.deadlineMs = cleanDeadline(patch.deadlineMs);
+  if (patch.deadlineMs === null) delete next.deadlineMs;
+  else if (typeof patch.deadlineMs === 'number') next.deadlineMs = cleanDeadline(patch.deadlineMs);
 
   for (const key of ['connectionSlug', 'baseUrl', 'model'] as const) {
     if (!(key in patch)) continue;

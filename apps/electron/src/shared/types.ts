@@ -642,6 +642,11 @@ export interface ElectronAPI {
 
   // User Preferences
   readPreferences(): Promise<{ content: string; exists: boolean; path: string }>
+  // Trusted desktop window operations. A remote server cannot call these.
+  getAllowRemoteEvaluate?(): Promise<boolean>
+  setAllowRemoteEvaluate?(allowed: boolean): Promise<boolean>
+  clearDismissedUpdateVersion?(version: string): Promise<void>
+  getProfileActivity?(timeZone?: string): Promise<import('@phaneris/shared/protocol').ProfileActivity | null>
   getPersonalUsage?(refresh?: boolean): Promise<import('@phaneris/shared/protocol').PersonalUsageSnapshot | null>
   writePreferences(content: string, expectedContent?: string): Promise<{ success: boolean; error?: string; conflict?: boolean }>
 
@@ -826,6 +831,8 @@ export interface ElectronAPI {
   // RTK token optimization
   getRtkEnabled(): Promise<boolean>
   setRtkEnabled(enabled: boolean): Promise<void>
+  getRtkExcludeCommands(): Promise<string[]>
+  setRtkExcludeCommands(commands: string[]): Promise<string[]>
   getRtkStatus(opts?: { forceRecheck?: boolean }): Promise<RtkStatus>
   getRtkGain(): Promise<{ totalCommands: number; totalInput: number; totalOutput: number; totalSaved: number; avgSavingsPct: number; totalTimeMs: number; avgTimeMs: number } | null>
 

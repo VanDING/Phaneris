@@ -2119,10 +2119,7 @@ export function FreeFormInput({
                       disabled
                       className="flex items-center justify-between px-2 py-2 rounded-lg"
                     >
-                      <div className="text-left">
-                        <div className="font-medium text-body">{stripPiPrefixForDisplay(connectionDefaultModel)}</div>
-                        <div className="text-meta text-muted-foreground">{t('chat.connectionDefault')}</div>
-                      </div>
+                      <div className="font-medium text-body truncate min-w-0">{stripPiPrefixForDisplay(connectionDefaultModel)}</div>
                       <div className="flex items-center gap-1 ml-3 shrink-0">
                         {showVisionToggle && effectiveConnectionDetails && (
                           <Tooltip>
@@ -2174,6 +2171,7 @@ export function FreeFormInput({
                     <DropdownMenuSub key={conn.slug} open={modelConnectionSubmenu === conn.slug} onOpenChange={(open) => setModelConnectionSubmenu(open ? conn.slug : null)}>
                       <StyledDropdownMenuSubTrigger
                         disabled={!isAuthenticated}
+                        aria-label={!isAuthenticated ? `${conn.name}, ${t('settings.ai.notAuthenticated')}` : undefined}
                         data-selected={isCurrentConnection || undefined}
                         className={cn(
                           "flex items-center justify-between px-2 py-2 rounded-lg",
@@ -2186,9 +2184,6 @@ export function FreeFormInput({
                             {conn.name}
                             {isCurrentConnection && <Check className="h-3 w-3 text-foreground" />}
                           </div>
-                          {!isAuthenticated && (
-                            <div className="text-meta text-muted-foreground">{t('settings.ai.notAuthenticated')}</div>
-                          )}
                         </div>
                       </StyledDropdownMenuSubTrigger>
                       {isAuthenticated && (
@@ -2281,8 +2276,6 @@ export function FreeFormInput({
                       ? stripPiPrefixForDisplay(getModelShortName(model))
                       : (model.name ?? stripPiPrefixForDisplay(model.id))
                     const isSelected = currentModel === modelId
-                    const descriptionKey = typeof model !== 'string' && 'descriptionKey' in model ? (model.descriptionKey as string) : undefined
-                    const description = descriptionKey ? t(descriptionKey) : (typeof model !== 'string' && 'description' in model ? (model.description as string) : '')
                     const showVisionToggle =
                       !!effectiveConnectionDetails && isCompatProvider(effectiveConnectionDetails.providerType)
                     const visionOn = showVisionToggle && modelSupportsImages(effectiveConnectionDetails!, modelId)
@@ -2293,12 +2286,7 @@ export function FreeFormInput({
                         onSelect={(event) => { event.preventDefault(); onModelChange(modelId, effectiveConnection) }}
                         className="flex items-center justify-between px-2 py-2 rounded-lg cursor-pointer"
                       >
-                        <div className="text-left">
-                          <div className="font-medium text-body truncate min-w-0">{modelName}</div>
-                          {description && (
-                            <div className="text-meta text-muted-foreground">{description}</div>
-                          )}
-                        </div>
+                        <div className="font-medium text-body truncate min-w-0">{modelName}</div>
                         <div className="flex items-center gap-1 ml-3 shrink-0">
                           {showVisionToggle && effectiveConnectionDetails && (
                             <Tooltip>
@@ -2352,14 +2340,15 @@ export function FreeFormInput({
                   <StyledDropdownMenuSeparator className="my-1" />
 
                   <DropdownMenuSub>
-                    <StyledDropdownMenuSubTrigger disabled={thinkingDisabled} className={cn("flex items-center justify-between px-2 py-2 rounded-lg", thinkingDisabled && "opacity-50 cursor-not-allowed")}>
-                      <div className="text-left flex-1">
-                        <div className="font-medium text-body">{t(getThinkingLevelNameKey(thinkingLevel))}</div>
-                        <div className="text-meta text-muted-foreground">{thinkingDisabled ? t('thinking.notSupported') : t('thinking.extendedDesc')}</div>
-                      </div>
+                    <StyledDropdownMenuSubTrigger
+                      disabled={thinkingDisabled}
+                      aria-label={thinkingDisabled ? `${t(getThinkingLevelNameKey(thinkingLevel))}, ${t('thinking.notSupported')}` : undefined}
+                      className={cn("flex items-center justify-between px-2 py-2 rounded-lg", thinkingDisabled && "opacity-50 cursor-not-allowed")}
+                    >
+                      <span className="font-medium text-body">{t(getThinkingLevelNameKey(thinkingLevel))}</span>
                     </StyledDropdownMenuSubTrigger>
                     <StyledDropdownMenuSubContent className="min-w-[220px]">
-                      {availableThinkingLevels.map(({ id, nameKey, descriptionKey }) => {
+                      {availableThinkingLevels.map(({ id, nameKey }) => {
                         const isSelected = thinkingLevel === id
                         return (
                           <StyledDropdownMenuItem
@@ -2368,10 +2357,7 @@ export function FreeFormInput({
                             onSelect={() => onThinkingLevelChange?.(id)}
                             className="flex items-center justify-between px-2 py-2 rounded-lg cursor-pointer"
                           >
-                            <div className="text-left">
-                              <div className="font-medium text-body">{t(nameKey)}</div>
-                              <div className="text-meta text-muted-foreground">{t(descriptionKey)}</div>
-                            </div>
+                            <span className="font-medium text-body">{t(nameKey)}</span>
                             {isSelected && (
                               <Check className="h-3 w-3 text-foreground shrink-0 ml-3" />
                             )}

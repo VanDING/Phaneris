@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { getMiniModel, isDeniedMiniModelId } from '@config/llm-connections'
+import { isDeniedMiniModelId } from '@config/llm-connections'
 import { getModelOptionsForConnection } from '@/lib/ai-model-options'
 import { SettingsCard, SettingsMenuSelectRow, SettingsSection } from '@/components/settings'
 import type { LlmConnectionWithStatus } from '../../../shared/types'
@@ -16,7 +16,6 @@ export function UtilityModelSettings({ connections, onSaved }: {
   const [error, setError] = useState<string>()
   const connection = connections.find(item => item.slug === selectedSlug)
     ?? connections.find(item => item.isDefault) ?? connections[0]
-  const automaticModel = connection ? getMiniModel({ ...connection, utilityModel: undefined }) : undefined
   const options = getModelOptionsForConnection(connection)
     .filter(model => !isDeniedMiniModelId(model.value, connection?.piAuthProvider))
 
@@ -53,8 +52,7 @@ export function UtilityModelSettings({ connections, onSaved }: {
             disabled={saving || !connection}
             onValueChange={value => void save(value)}
             options={[
-              { value: 'automatic', label: t('settings.ai.utility.automatic'),
-                description: options.find(model => model.value === automaticModel)?.label ?? automaticModel },
+              { value: 'automatic', label: t('settings.ai.utility.automatic') },
               ...options,
             ]}
           />

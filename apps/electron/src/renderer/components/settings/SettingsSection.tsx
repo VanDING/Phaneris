@@ -43,8 +43,8 @@ export function SettingsSection({
   action,
 }: SettingsSectionProps) {
   return (
-    <section className={cn('space-y-3', className)}>
-      <div className="flex items-start justify-between gap-4 pl-1">
+    <section className={cn('settings-section space-y-3', className)}>
+      <div className="settings-section-heading flex items-start justify-between gap-4 pl-1">
         <div className="min-w-0 space-y-0.5">
           <h2
             className={cn(

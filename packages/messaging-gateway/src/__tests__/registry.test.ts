@@ -137,6 +137,31 @@ function injectAdapter(harness: Harness, adapter: PlatformAdapter): void {
   state.gateway.registerAdapter(adapter)
 }
 
+describe('MessagingGatewayRegistry pause and resume', () => {
+  it('preserves channel settings and retries configured adapters, reporting missing credentials', async () => {
+    const h = makeRegistry()
+    await pairSupergroup(h)
+    injectAdapter(h, makeFakeTelegramAdapter().adapter)
+    const { registry, workspaceId } = h
+    const original = registry.getConfig(workspaceId)!
+    try {
+      await registry.updateConfig(workspaceId, { enabled: false })
+      const paused = registry.getConfig(workspaceId)!
+      expect(paused.platforms).toEqual(original.platforms)
+      expect(paused.runtime.telegram?.state).toBe('disconnected')
+      await registry.updateConfig(workspaceId, { enabled: true })
+      await new Promise(resolve => setTimeout(resolve, 0))
+      const resumed = registry.getConfig(workspaceId)!
+      expect(resumed.enabled).toBe(true)
+      expect(resumed.platforms).toEqual(original.platforms)
+      expect(resumed.runtime.telegram?.state).toBe('error')
+      expect(resumed.runtime.telegram?.lastError).toBeTruthy()
+    } finally {
+      await registry.stopAll()
+    }
+  })
+})
+
 describe('MessagingGatewayRegistry.bindAutomationSession', () => {
   it('returns invalid-name for empty / whitespace / overlong topic names', async () => {
     const h = makeRegistry()

@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-} from '@/components/ui/dialog'
+} from '@/components/settings/SettingsFlow'
 import { Button } from '@/components/ui/button'
 import { Spinner, useInitialFocus } from '@phaneris/ui'
 import { useActiveWorkspace } from '@/context/AppShellContext'

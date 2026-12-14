@@ -8,8 +8,8 @@ import { SIDEBAR_RAIL_WIDTH } from '@/components/app-shell/panel-constants'
 import { SessionList, type ChatGroupingMode } from '@/components/app-shell/SessionList'
 import { AppShellProvider, useAppShellContext } from '@/context/AppShellContext'
 import type { SessionMeta } from '@/atoms/sessions'
-import { ProfileActivityHeatmap } from '@/pages/settings/ProfileActivityHeatmap'
-import { computeProfileActivity } from '@/pages/settings/profile-activity'
+import { ActivityCalendar } from '@/pages/settings/ProfileActivityHeatmap'
+import '@/pages/settings/profile.css'
 import { MobilePlaygroundProviders } from './mobile-webui/MobilePlaygroundProviders'
 import { MOBILE_WORKSPACE_ID, MOCK_SESSION_STATUSES } from './mobile-webui/mock-mobile-data'
 
@@ -31,7 +31,10 @@ function PreviewContent() {
   const [items, setItems] = useState(demoSessions)
   const [grouping, setGrouping] = useState<ChatGroupingMode>('date')
   const reduceMotion = useReducedMotionConfig()
-  const activity = useMemo(() => computeProfileActivity(Array.from({ length: 160 }, (_, i) => ({ createdAt: now - ((i * 17) % 365) * 86400000 }))), [])
+  const activity = useMemo(() => ({
+    today: new Date(now).toISOString().slice(0, 10), timeZone: 'UTC', incomplete: false,
+    sessions: Array.from({ length: 182 }, (_, i) => (i * 17) % 9), hours: [0, 0, 7, 22, 12, 5, 1, 10],
+  }), [])
   return (
     <AppShellProvider value={desktop}>
       <div className="w-full max-w-[1024px] overflow-hidden rounded-xl border border-border bg-background text-foreground">
@@ -60,7 +63,7 @@ function PreviewContent() {
           </div>
           <div className="min-w-0 flex-1 p-5" aria-live="polite"><p className="text-sm">{items.find(item => item.id === selected)?.name}</p><p className="mt-2 text-xs text-muted-foreground">{selected}</p></div>
         </div>
-        <div className="border-t border-border px-5"><ProfileActivityHeatmap calendar={activity.calendar} locale="zh-CN" /></div>
+        <div className="profile-page border-t border-border px-5"><ActivityCalendar data={activity} /></div>
       </div>
     </AppShellProvider>
   )

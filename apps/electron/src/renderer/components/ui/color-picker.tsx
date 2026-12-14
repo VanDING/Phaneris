@@ -1,3 +1,4 @@
+import { settingsEscape } from '@/components/settings/settings-escape'
 /**
  * ColorPicker - Hex color picker in a Popover.
  *
@@ -16,6 +17,7 @@ import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover
 import { cn } from '@/lib/utils'
 
 interface ColorPickerProps {
+  inline?: boolean
   value: string
   onChange: (hex: string) => void
   /** Optional preset swatches shown above the picker for quick selection. */
@@ -37,6 +39,7 @@ interface ColorPickerProps {
 }
 
 export function ColorPicker({
+  inline = false,
   value,
   onChange,
   presets,
@@ -51,10 +54,8 @@ export function ColorPicker({
   const { t } = useTranslation()
   const displayColor = value || fallbackColor
 
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        {trigger ?? (
+  const [open, setOpen] = React.useState(false)
+  const button = trigger ?? (
           <button
             type="button"
             aria-label={ariaLabel}
@@ -64,13 +65,8 @@ export function ColorPicker({
             )}
             style={{ backgroundColor: value || 'transparent' }}
           />
-        )}
-      </PopoverTrigger>
-      <PopoverContent
-        align={align}
-        sideOffset={6}
-        className="w-auto p-3 font-sans"
-      >
+  )
+  const controls = (
         <div className="flex flex-col gap-3">
           <HexColorPicker
             color={displayColor}
@@ -131,6 +127,18 @@ export function ColorPicker({
             </button>
           )}
         </div>
+  )
+  if (inline && React.isValidElement<React.ButtonHTMLAttributes<HTMLButtonElement>>(button)) {
+    return <>
+      {React.cloneElement(button, { 'aria-expanded': open, onClick: () => setOpen(!open) })}
+      {open && <div className="settings-inline-color" {...settingsEscape(() => setOpen(false))}>{controls}</div>}
+    </>
+  }
+  return (
+    <Popover>
+      <PopoverTrigger asChild>{button}</PopoverTrigger>
+      <PopoverContent align={align} sideOffset={6} className="w-auto p-3 font-sans">
+        {controls}
       </PopoverContent>
     </Popover>
   )

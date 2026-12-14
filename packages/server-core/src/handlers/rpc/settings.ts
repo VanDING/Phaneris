@@ -1,3 +1,4 @@
+import { DEFAULT_ASSISTANT_TASK_CONCURRENCY } from '@phaneris/session-tools-core/delegation-contracts'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { atomicWriteFileSync } from '@phaneris/shared/utils/files'
@@ -58,6 +59,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.dialog.OPEN_FOLDER,
   RPC_CHANNELS.rtk.GET_ENABLED,
   RPC_CHANNELS.rtk.SET_ENABLED,
+  RPC_CHANNELS.rtk.GET_EXCLUSIONS,
+  RPC_CHANNELS.rtk.SET_EXCLUSIONS,
   RPC_CHANNELS.rtk.GET_STATUS,
   RPC_CHANNELS.rtk.GET_GAIN,
 ] as const
@@ -149,6 +152,8 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       thinkingLevel: normalizeThinkingLevel(config?.defaults?.thinkingLevel),
       workingDirectory: config?.defaults?.workingDirectory,
       localMcpEnabled: config?.localMcpServers?.enabled ?? true,
+      assistantTaskConcurrency: config?.assistantTasks?.concurrency,
+      assistantTaskConcurrencyDefault: DEFAULT_ASSISTANT_TASK_CONCURRENCY,
       defaultLlmConnection: config?.defaults?.defaultLlmConnection,
       enabledSourceSlugs: config?.defaults?.enabledSourceSlugs ?? [],
       // Top-level, not under defaults. An invalid stored value reads as "none".
@@ -164,7 +169,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       : value
 
     // Validate key is a known workspace setting
-    const validKeys = ['name', 'model', 'enabledSourceSlugs', 'permissionMode', 'cyclablePermissionModes', 'thinkingLevel', 'workingDirectory', 'localMcpEnabled', 'defaultLlmConnection', 'chatStarters', 'assistantMemory']
+    const validKeys = ['name', 'model', 'enabledSourceSlugs', 'permissionMode', 'cyclablePermissionModes', 'thinkingLevel', 'workingDirectory', 'localMcpEnabled', 'defaultLlmConnection', 'chatStarters', 'assistantMemory', 'assistantTaskConcurrency']
     if (!validKeys.includes(key)) {
       throw new Error(`Invalid workspace setting key: ${key}. Valid keys: ${validKeys.join(', ')}`)
     }
@@ -208,6 +213,16 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       config.assistantMemory = normalizedMemoryPolicy!
     } else if (key === 'name') {
       config.name = String(normalizedValue).trim()
+    } else if (key === 'assistantTaskConcurrency') {
+      if (normalizedValue == null) {
+        delete config.assistantTasks?.concurrency
+        if (config.assistantTasks && !Object.keys(config.assistantTasks).length) delete config.assistantTasks
+      } else {
+        if (typeof normalizedValue !== 'number' || !Number.isSafeInteger(normalizedValue) || normalizedValue < 1) {
+          throw new Error('Assistant task concurrency must be a positive integer')
+        }
+        config.assistantTasks = { ...config.assistantTasks, concurrency: normalizedValue }
+      }
     } else if (key === 'localMcpEnabled') {
       // Store in localMcpServers.enabled (top-level, not in defaults)
       config.localMcpServers = config.localMcpServers || { enabled: true }
@@ -452,6 +467,16 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.rtk.SET_ENABLED, async (_ctx, enabled: boolean) => {
     const { setRtkEnabled } = await import('@phaneris/shared/config/storage')
     setRtkEnabled(enabled)
+  })
+
+  server.handle(RPC_CHANNELS.rtk.GET_EXCLUSIONS, async () => {
+    const { getRtkExcludeCommands } = await import('@phaneris/shared/config/appearance')
+    return getRtkExcludeCommands()
+  })
+
+  server.handle(RPC_CHANNELS.rtk.SET_EXCLUSIONS, async (_ctx, commands: unknown) => {
+    const { setRtkExcludeCommands } = await import('@phaneris/shared/config/appearance')
+    return setRtkExcludeCommands(commands)
   })
 
   // Detect rtk installation (used by Settings UI to swap install prompt ↔ toggle)

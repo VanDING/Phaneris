@@ -1,0 +1,783 @@
+.profile-page {
+  --profile-secondary: var(--text-secondary);
+  --profile-soft: color-mix(in srgb, var(--accent) 9%, var(--background));
+  font-size: 14px;
+  color: var(--foreground);
+  padding-block-start: 0;
+
+  h2 {
+    font-weight: 600;
+    font-size: 18px;
+  }
+  .open-person,
+  .square {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border-radius: 7px;
+  }
+  .open-person:hover,
+  .square:hover {
+    background: var(--profile-soft);
+  }
+  .open-person svg,
+  .metadata svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+  }
+  .calendar-block {
+    --cal-color: var(--profile-light, var(--accent));
+  }
+  .dark & .calendar-block {
+    --cal-color: var(--profile-dark, var(--accent));
+  }
+  .personal-form input,
+  .notebook {
+    padding: 7px 11px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--background);
+  }
+  .profile-timezone {
+    max-width: 100%;
+  }
+  .notebook {
+    field-sizing: content;
+    display: block;
+    width: 100%;
+  }
+  @supports not (field-sizing: content) {
+    .notebook {
+      overflow: auto;
+      resize: vertical;
+    }
+  }
+  .reading ul {
+    list-style: disc;
+  }
+  .reading h3 {
+    scroll-margin-top: 92px;
+  }
+  .doc-index button {
+    padding-block: 4px;
+    text-align: start;
+  }
+  .doc-index button:hover {
+    color: var(--accent);
+  }
+  .doc-head {
+    position: sticky;
+    top: -1px;
+    z-index: 3;
+    background: var(--background);
+    margin-bottom: 7px;
+  }
+  .docbar,
+  .doc-title,
+  .form-line,
+  .inline-meta,
+  .inline-meta > button,
+  .editor-foot,
+  .shared h3,
+  .doc-index,
+  .labeled,
+  .personal-form {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .docbar,
+  .form-line,
+  .inline-meta,
+  .editor-foot {
+    justify-content: space-between;
+  }
+  .docbar {
+    padding: 19px 0 15px;
+    flex-wrap: wrap;
+    gap: 9px;
+  }
+  .doc-title {
+    gap: 6px;
+  }
+  .doc-title h2 {
+    font-size: 18px;
+  }
+  .doc-title .square {
+    height: 28px;
+    width: 28px;
+  }
+  .doc-index {
+    padding: 0 0 12px;
+    gap: 2px 20px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--border);
+    max-height: 33vh;
+    overflow: auto;
+  }
+
+  .reading {
+    font-size: 15px;
+    line-height: 1.83;
+    letter-spacing: 0.002em;
+  }
+  .reading p,
+  .reading li {
+    white-space: pre-wrap;
+  }
+  .reading h3 {
+    font-size: 16px;
+    margin: 26px 0 10px;
+    font-weight: 630;
+  }
+  .reading h3:first-child {
+    margin-top: 4px;
+  }
+  .reading p + p {
+    margin-top: 0.65em;
+  }
+  .reading p,
+  .reading ul {
+    color: color-mix(in srgb, var(--foreground) 92%, var(--profile-secondary));
+  }
+  .reading ul {
+    padding-left: 1.45em;
+    margin: 8px 0 0;
+  }
+  .reading li + li {
+    margin-top: 3px;
+  }
+  .reading li::marker {
+    color: var(--profile-secondary);
+    font-size: 0.87em;
+  }
+  .reading code {
+    font:
+      14px/1.6 Consolas,
+      monospace;
+    background: var(--profile-soft);
+    padding: 2px 4px;
+  }
+  .reading .blank {
+    padding: 30px 0;
+  }
+  .reading .blank button {
+    margin: auto;
+  }
+
+  .notebook {
+    font-size: 15px;
+    line-height: 1.83;
+    border-radius: 10px;
+    min-height: 260px;
+    overflow: hidden;
+    resize: none;
+    padding: 17px 20px;
+    overflow-wrap: break-word;
+    white-space: pre-wrap;
+  }
+  .editor-foot {
+    color: var(--profile-secondary);
+    font-size: 12px;
+    margin-top: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+  .shared h3 {
+    margin: 14px 0 12px;
+    font-weight: 550;
+    font-size: 15px;
+  }
+  .shared dl > div {
+    display: grid;
+    grid-template-columns: 100px minmax(0, 1fr);
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+    gap: 14px;
+    line-height: 1.8;
+  }
+  .shared dt {
+    color: var(--profile-secondary);
+  }
+  .shared dd {
+    white-space: pre-wrap;
+  }
+  .personal-form {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 20px;
+    padding-top: 21px;
+  }
+
+  .twocol,
+  .trio {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: 1fr 2fr;
+  }
+  .trio {
+    grid-template-columns: 1.2fr 1fr 1fr;
+  }
+  .labeled {
+    align-items: stretch;
+    flex-direction: column;
+    min-width: 0;
+    gap: 6px;
+  }
+  .labeled span {
+    font-size: 13px;
+    color: var(--profile-secondary);
+  }
+  .labeled input {
+    width: 100%;
+  }
+  .inline-meta {
+    border-top: 1px solid var(--border);
+    padding-top: 15px;
+    flex-wrap: wrap;
+    font-weight: 500;
+  }
+  .inline-meta > button {
+    font-weight: 400;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    max-width: 100%;
+    padding: 5px 0;
+  }
+  .inline-meta > button:hover {
+    color: var(--accent);
+  }
+
+  .identity {
+    min-width: 0;
+  }
+  .person {
+    min-height: 264px;
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: flex-end;
+    border-radius: 16px 16px 0 0;
+  }
+  .hero-art {
+    pointer-events: none;
+    inset: 0;
+    position: absolute;
+    z-index: -1;
+    border-radius: inherit;
+    overflow: hidden;
+    isolation: isolate;
+    mask-image: linear-gradient(180deg, #000 0 50%, #000e 63%, #0007 83%, transparent 100%);
+  }
+  .hero-art .ambience,
+  .portrait,
+  .portrait img {
+    position: absolute;
+    display: block;
+    height: 100%;
+    width: 100%;
+    object-fit: cover;
+    inset: 0;
+  }
+  .hero-art .ambience {
+    transform: scale(1.16);
+    filter: blur(32px) saturate(1.05);
+    object-position: 50% 27%;
+  }
+  .portrait {
+    left: auto;
+    width: 58%;
+    mask-image: linear-gradient(90deg, transparent 0%, #0002 8%, #000a 24%, black 39%);
+    overflow: hidden;
+  }
+  .portrait img {
+    object-position: 50% 29%;
+  }
+  .hero-art:after {
+    position: absolute;
+    content: '';
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--background) 90%, transparent),
+      color-mix(in srgb, var(--background) 78%, transparent) 37%,
+      color-mix(in srgb, var(--background) 69%, transparent) 52%,
+      transparent 69%
+    );
+  }
+  .hero-art:has(.initials) {
+    background: linear-gradient(
+      125deg,
+      var(--background),
+      var(--profile-soft) 46%,
+      color-mix(in srgb, var(--accent) 18%, var(--background))
+    );
+  }
+  .hero-art .initials {
+    position: absolute;
+    right: 8%;
+    top: 49%;
+    transform: translateY(-50%);
+    font-size: 152px;
+    font-weight: 700;
+    letter-spacing: -0.075em;
+    color: color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  .person-body {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    min-width: 0;
+    width: 100%;
+    padding: 38px 32px 13px;
+  }
+  .byline {
+    width: 53%;
+    overflow-wrap: anywhere;
+  }
+  .byline h1 {
+    font-size: 42px;
+    letter-spacing: -0.052em;
+    font-weight: 660;
+    line-height: 1.18;
+  }
+  .byline p {
+    font-size: 15px;
+    line-height: 1.63;
+    margin-top: 9px;
+    text-wrap: pretty;
+  }
+  .metadata {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    gap: 7px 19px;
+    flex-wrap: wrap;
+    color: color-mix(in srgb, var(--foreground) 68%, var(--profile-secondary));
+    font-size: 13px;
+    max-width: 54%;
+    overflow-wrap: anywhere;
+  }
+  .metadata li {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    max-width: 100%;
+  }
+  .metadata time {
+    font-variant-numeric: tabular-nums;
+  }
+  .open-person {
+    margin-top: 9px;
+    background: color-mix(in srgb, var(--background) 75%, transparent);
+    color: var(--foreground);
+    border: 1px solid color-mix(in srgb, var(--foreground) 15%, transparent);
+    font-size: 13px;
+    min-height: 32px;
+    padding: 7px 12px;
+  }
+  .avatar-label {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  .avatar-label small {
+    display: block;
+    margin-top: 4px;
+    color: var(--profile-secondary);
+    font-size: 13px;
+    line-height: 1.6;
+    font-weight: 400;
+  }
+  .tiny-portrait {
+    width: 52px;
+    height: 52px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    background: var(--profile-soft);
+    border-radius: 50%;
+    overflow: hidden;
+    font-size: 17px;
+  }
+  .tiny-portrait img {
+    object-fit: cover;
+    width: 100%;
+    height: 100%;
+  }
+  .personal-activity {
+    display: grid;
+    grid-template-columns: 184px minmax(0, 1fr);
+    gap: 30px;
+    align-items: center;
+    padding: 26px 0 27px;
+    font-variant-numeric: tabular-nums;
+  }
+  .activity-stat h2 {
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: normal;
+  }
+  .activity-count {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 16px;
+    font-weight: 500;
+    margin: 6px 0 19px;
+  }
+  .activity-count b {
+    font-size: 36px;
+    line-height: 1.15;
+    font-weight: 620;
+    letter-spacing: -0.04em;
+  }
+  .activity-stat dl {
+    display: flex;
+    gap: 0;
+  }
+  .activity-stat dl > div + div {
+    margin-left: 21px;
+    border-left: 1px solid var(--border);
+    padding-left: 21px;
+  }
+  .activity-stat dt,
+  .usual span {
+    color: var(--profile-secondary);
+    font-size: 13px;
+  }
+  .activity-stat dd {
+    font-size: 13px;
+    margin-top: 2px;
+  }
+  .activity-stat dd b {
+    font-size: 17px;
+    font-weight: 570;
+  }
+  .usual {
+    display: flex;
+    gap: 10px;
+    margin-top: 14px;
+    font-size: 13px;
+  }
+  .calendar-block {
+    --cells: repeat(var(--cols), minmax(0, 1fr));
+    --grid-gap: 4px;
+    display: grid;
+    grid-template-columns: 19px minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    gap: 7px 8px;
+    align-items: stretch;
+    min-width: 0;
+  }
+  .calendar,
+  .months {
+    display: grid;
+    gap: var(--grid-gap);
+    grid-column: 2;
+    grid-template-columns: var(--cells);
+  }
+  .calendar {
+    grid-row: 2;
+  }
+  .months {
+    grid-row: 1;
+    color: var(--profile-secondary);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .cal-days {
+    font-size: 11px;
+    grid-column: 1;
+    grid-row: 2;
+    display: grid;
+    row-gap: var(--grid-gap);
+    grid-template-rows: repeat(7, 1fr);
+    color: var(--profile-secondary);
+    line-height: 1;
+    align-items: center;
+    justify-content: center;
+  }
+  [data-level] {
+    --tone: 11%;
+    background: color-mix(in srgb, var(--cal-color) var(--tone), var(--background));
+    border-radius: 4px;
+    aspect-ratio: 1;
+    min-width: 0;
+  }
+  [data-level='0'] {
+    background: color-mix(in srgb, var(--profile-secondary) 10%, var(--background));
+  }
+  [data-level='1'] {
+    --tone: 25%;
+  }
+  [data-level='2'] {
+    --tone: 48%;
+  }
+  [data-level='3'] {
+    --tone: 72%;
+  }
+  [data-level='4'] {
+    --tone: 100%;
+  }
+  .calendar button[aria-pressed='true'] {
+    outline: 1.5px solid var(--foreground);
+    outline-offset: 1.3px;
+  }
+  .calendar-info,
+  .key {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--profile-secondary);
+    font-size: 12px;
+  }
+  .calendar-info {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    grid-column: 2;
+    grid-row: 3;
+    margin-top: 2px;
+  }
+  .key i {
+    width: 10px;
+    border-radius: 2px;
+  }
+  .key i:first-child {
+    margin-left: 2px;
+  }
+  .key i:last-child {
+    margin-right: 2px;
+  }
+  .papercol {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .doc {
+    border-top: 1px solid var(--border);
+  }
+  .personal-form {
+    border-top: 1px solid var(--border);
+    margin-top: 16px;
+  }
+  .editing .person {
+    min-height: 224px;
+  }
+  .editing .metadata {
+    max-width: 54%;
+  }
+  @container settings-page (max-width:815px) {
+    .personal-activity {
+      gap: 16px;
+      grid-template-columns: 169px minmax(0, 1fr);
+    }
+    .person-body {
+      padding: 36px 24px 9px;
+    }
+    .byline {
+      width: 56%;
+    }
+    .calendar-block {
+      --grid-gap: 3px;
+    }
+    .cal-days {
+      font-size: 10px;
+    }
+    [data-level] {
+      border-radius: 3px;
+    }
+    .metadata {
+      max-width: 56%;
+    }
+  }
+  @container settings-page (max-width:675px) {
+    .personal-activity {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 17px;
+      padding: 24px 0;
+    }
+    .activity-stat {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px 20px;
+    }
+    .activity-stat h2 {
+      width: 100%;
+      font-size: 14px;
+    }
+    .activity-count {
+      margin: 2px 0 0;
+    }
+    .activity-count b {
+      font-size: 30px;
+    }
+    .activity-stat dl {
+      margin-left: auto;
+    }
+    .activity-stat dl > div + div {
+      margin-left: 17px;
+      padding-left: 17px;
+    }
+    .activity-stat dd {
+      margin-top: 0;
+      line-height: 1.2;
+    }
+    .activity-stat dd b {
+      font-size: 15px;
+    }
+    .usual {
+      margin: 0;
+    }
+    .person-body {
+      padding: 35px 19px 6px;
+    }
+    .person .metadata {
+      max-width: 57%;
+      gap: 6px 12px;
+    }
+    .byline h1 {
+      font-size: 35px;
+    }
+    .byline p {
+      font-size: 14px;
+    }
+    .form-line {
+      flex-wrap: wrap;
+    }
+    .twocol,
+    .trio {
+      grid-template-columns: 1fr;
+    }
+  }
+  @container settings-page (max-width:530px) {
+    .person {
+      display: block;
+      min-height: 0;
+      border-radius: 12px 12px 0 0;
+    }
+    .hero-art {
+      height: 219px;
+      mask-image: linear-gradient(to bottom, black 0 42%, #000e 57%, #0006 79%, transparent);
+    }
+    .hero-art .ambience,
+    .hero-art:after {
+      display: none;
+    }
+    .portrait {
+      width: 100%;
+      mask-image: none;
+    }
+    .portrait img {
+      object-position: 50% 24%;
+    }
+    .hero-art .initials {
+      font-size: 96px;
+      right: 50%;
+      transform: translate(50%, -60%);
+    }
+    .person-body {
+      position: relative;
+      display: block;
+      padding: 192px 0 0;
+    }
+    .byline {
+      width: 100%;
+    }
+    .byline h1 {
+      font-size: 30px;
+      max-width: calc(100% - 102px);
+    }
+    .byline p {
+      margin-top: 9px;
+    }
+    .person .metadata {
+      max-width: 100%;
+      margin-top: 11px;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .open-person {
+      position: absolute;
+      top: 192px;
+      right: 0;
+      margin: 0;
+      font-size: 12px;
+      padding: 6px 9px;
+    }
+    .editing .byline h1 {
+      max-width: 100%;
+    }
+    .docbar {
+      padding-block: 14px 10px;
+      gap: 5px;
+    }
+    .doc-title h2 {
+      font-size: 16px;
+    }
+    .docbar [role='radio'] {
+      font-size: 12px;
+      padding: 5px 8px;
+    }
+    .shared dl > div {
+      grid-template-columns: 1fr;
+      gap: 4px;
+    }
+    .notebook {
+      padding: 12px;
+    }
+    .usual {
+      margin: 5px 0 0;
+      width: 100%;
+      font-size: 12px;
+    }
+    .usual span {
+      font-size: 12px;
+    }
+    .calendar-block {
+      --grid-gap: 2.5px;
+      gap: 7px 4px;
+      grid-template-columns: 15px minmax(0, 1fr);
+    }
+    .calendar-info {
+      grid-column: 1/-1;
+      gap: 5px;
+      font-size: 11px;
+    }
+    .months {
+      font-size: 10px;
+    }
+    .key {
+      gap: 3px;
+      font-size: 11px;
+    }
+    .key i {
+      width: 8px;
+    }
+    .cal-days {
+      font-size: 9px;
+    }
+    [data-level] {
+      border-radius: 2px;
+    }
+  }
+  @container settings-page (max-width:360px) {
+    .cal-days {
+      font-size: 8px;
+    }
+    .calendar-block {
+      --grid-gap: 2px;
+    }
+    .key {
+      display: none;
+    }
+    .metadata li {
+      flex-wrap: wrap;
+    }
+  }
+}

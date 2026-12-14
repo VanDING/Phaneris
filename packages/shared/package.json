@@ -15,6 +15,7 @@
     "./utils/browser-input-privacy": "./src/utils/browser-input-privacy.ts",
     ".": "./src/index.ts",
     "./config/edit-contexts": "./src/config/edit-contexts.ts",
+    "./config/preferences-prompt": "./src/config/preferences-prompt.ts",
     "./config/settings-pages": "./src/config/settings-pages.ts",
     "./navigation": "./src/navigation.ts",
     "./agent": "./src/agent/index.ts",

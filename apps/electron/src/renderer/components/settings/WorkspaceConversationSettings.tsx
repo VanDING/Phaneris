@@ -57,30 +57,30 @@ export function WorkspaceConversationSettings({ workspaceId }: { workspaceId: st
 
   const connection = settings?.defaultLlmConnection ? llmConnections.find(c => c.slug === settings.defaultLlmConnection) : llmConnections.find(c => c.isDefault)
   const models = getModelOptionsForConnection(connection)
-  const effectiveModel = settings?.model || connection?.defaultModel || models[0]?.value
-  const level = THINKING_LEVELS.find(l => l.id === (settings?.thinkingLevel || thinking))
-  const effective = [connection?.name || settings?.defaultLlmConnection, effectiveModel && getModelShortName(effectiveModel), level && t(level.nameKey)].filter(Boolean).join(' · ')
+  const globalConnection = llmConnections.find(c => c.isDefault)
+  const defaultModel = connection?.defaultModel || models[0]?.value
+  const globalLevel = THINKING_LEVELS.find(l => l.id === thinking)
+  const inherited = (value?: string) => value ? t('settings.general.inherited', { value }) : t('settings.ai.useDefault')
   return <div data-workspace-conversation-settings>
     <SettingsSection title={t('settings.ai.workspaceModels')}>
       <SettingsCard>
         {settings ? <>
           <SettingsMenuSelectRow label={t('settings.ai.connection')} value={settings.defaultLlmConnection || 'global'} disabled={loading || saving}
             onValueChange={v => void update('defaultLlmConnection', v === 'global' ? undefined : v)}
-            options={[{ value: 'global', label: t('settings.ai.useDefault'), description: t('settings.ai.inheritFromApp') },
-              ...(settings.defaultLlmConnection && !connection ? [{ value: settings.defaultLlmConnection, label: settings.defaultLlmConnection, description: t('settings.ai.notAuthenticated') }] : []),
-              ...llmConnections.map(c => ({ value: c.slug, label: c.name, description: c.authType === 'oauth' ? t('settings.ai.authSubscription') : t('settings.ai.authApiKey') }))]} />
+            options={[{ value: 'global', label: inherited(globalConnection?.name) },
+              ...(settings.defaultLlmConnection && !connection ? [{ value: settings.defaultLlmConnection, label: settings.defaultLlmConnection }] : []),
+              ...llmConnections.map(c => ({ value: c.slug, label: c.name }))]} />
           <SettingsMenuSelectRow label={t('settings.ai.model')} controlWidth="long" value={settings.model || 'global'} disabled={loading || saving}
             onValueChange={v => void update('model', v === 'global' ? undefined : v)}
-            options={[{ value: 'global', label: t('settings.ai.useConnectionDefault'), description: connection?.name },
-              ...(settings.model && !models.some(m => m.value === settings.model) ? [{ value: settings.model, label: getModelShortName(settings.model), description: t('settings.ai.unavailableModel') }] : []),
-              ...models.map(m => ({ ...m, description: m.descriptionKey ? t(m.descriptionKey) : m.description }))]} />
+            options={[{ value: 'global', label: defaultModel ? inherited(getModelShortName(defaultModel)) : t('settings.ai.useConnectionDefault') },
+              ...(settings.model && !models.some(m => m.value === settings.model) ? [{ value: settings.model, label: getModelShortName(settings.model) }] : []),
+              ...models]} />
           <SettingsMenuSelectRow label={t('settings.ai.thinking')} value={settings.thinkingLevel || 'global'} disabled={loading || saving}
             onValueChange={v => void update('thinkingLevel', v === 'global' ? undefined : v)}
-            options={[{ value: 'global', label: t('settings.ai.useDefault'), description: t('settings.ai.inheritFromApp') },
-              ...THINKING_LEVELS.map(l => ({ value: l.id, label: t(l.nameKey), description: t(l.descriptionKey) }))]} />
+            options={[{ value: 'global', label: inherited(globalLevel && t(globalLevel.nameKey)) },
+              ...THINKING_LEVELS.map(l => ({ value: l.id, label: t(l.nameKey) }))]} />
         </> : <SettingsRow label={t('settings.ai.workspaceModels')} description={loading ? t('common.loading') : t('settings.ai.workspaceLoadFailed')} />}
       </SettingsCard>
-      {settings && <p data-workspace-effective className="text-meta text-text-secondary px-1">{t('settings.ai.workspaceEffective', { value: effective })}</p>}
       {error && <div role="alert" className="flex items-center justify-between gap-3 px-1 text-body text-destructive-text"><span>{error}</span>
         {!settings && <Button variant="outline" size="sm" onClick={() => setRetry(n => n + 1)}>{t('common.retry')}</Button>}
       </div>}

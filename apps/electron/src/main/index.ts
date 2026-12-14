@@ -1455,6 +1455,28 @@ app.whenReady().then(async () => {
     // Create initial windows (restores from saved state or opens first workspace)
     // In headless mode the server runs without any UI — skip window creation.
     if (!isHeadless) {
+      // Permission for remote agents to run local page scripts belongs to this host.
+      // Keep it outside the server RPC surface, including in client-only mode.
+      ipcMain.handle('__preferences:getAllowRemoteEvaluate', async event => {
+        if (!isTrustedWindowSender(event)) throw new Error('Untrusted preferences request')
+        return (await import('@phaneris/shared/config/appearance')).getAllowRemoteEvaluate()
+      })
+      ipcMain.handle('__preferences:setAllowRemoteEvaluate', async (event, allowed: unknown) => {
+        if (!isTrustedWindowSender(event) || typeof allowed !== 'boolean') throw new Error('Invalid permission change')
+        const { getAllowRemoteEvaluate, setAllowRemoteEvaluate } = await import('@phaneris/shared/config/appearance')
+        setAllowRemoteEvaluate(allowed)
+        if (getAllowRemoteEvaluate() !== allowed) throw new Error('Failed to persist browser permission')
+        return allowed
+      })
+      ipcMain.handle('__preferences:clearDismissedUpdateVersion', async (event, version: unknown) => {
+        if (!isTrustedWindowSender(event) || typeof version !== 'string') throw new Error('Invalid update preference')
+        const { getDismissedUpdateVersion, clearDismissedUpdateVersion } = await import('@phaneris/shared/config/appearance')
+        if (getDismissedUpdateVersion() === version) clearDismissedUpdateVersion()
+      })
+      ipcMain.handle('__preferences:activity', (event, timeZone: unknown) => {
+        if (!isTrustedWindowSender(event)) throw new Error('Profile activity request rejected: untrusted sender')
+        return sessionManager?.getProfileActivity(typeof timeZone === 'string' ? timeZone : undefined) ?? null
+      })
       ipcMain.handle('__preferences:usage', (event, refresh: unknown) => {
         if (!isTrustedWindowSender(event)) throw new Error('Personal usage request rejected: untrusted sender')
         return sessionManager?.getPersonalUsage(refresh === true) ?? null

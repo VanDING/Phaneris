@@ -22,7 +22,7 @@ export function DecisionModelSetting({ preset, savedModel, draft, disabled, onCh
         value={savedModel || preset.defaultModel}
         placeholder={t('settings.ai.decisions.chooseModel')}
         disabled={disabled}
-        options={preset.models.map(model => ({ value: model.id, label: model.name, description: model.id }))}
+        options={preset.models.map(model => ({ value: model.id, label: model.name || model.id }))}
         onValueChange={value => onCommit(value === preset.defaultModel ? '' : value)}
       />
     )

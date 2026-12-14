@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { Check, ChevronDown, Lock, Globe, ShieldCheck } from '@phaneris/ui/icons'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { settingsEscape } from '@/components/settings/settings-escape'
 import type { BindingAccess, BindingAccessMode, PlatformOwner } from './types'
 
 interface Props {
@@ -51,9 +51,8 @@ export function BindingAllowListPopover({ access, workspaceOwners, onChange }: P
   const triggerLabel = buildTriggerLabel(access, workspaceOwners.length, t)
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
+    <>
+        <Button aria-expanded={open} onClick={() => setOpen(!open)}
           variant="ghost"
           size="sm"
           className="gap-1.5 text-meta text-text-secondary hover:text-foreground"
@@ -61,8 +60,7 @@ export function BindingAllowListPopover({ access, workspaceOwners, onChange }: P
           {triggerLabel}
           <ChevronDown className="h-3 w-3" />
         </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-0">
+      {open && <div className="order-last basis-full" {...settingsEscape(() => setOpen(false))}>
         <div className="px-3 py-2.5">
           <div className="text-meta font-medium">
             {t('settings.messaging.telegram.access.bindingPopover.title')}
@@ -133,8 +131,8 @@ export function BindingAllowListPopover({ access, workspaceOwners, onChange }: P
             </div>
           </div>
         )}
-      </PopoverContent>
-    </Popover>
+      </div>}
+    </>
   )
 }
 

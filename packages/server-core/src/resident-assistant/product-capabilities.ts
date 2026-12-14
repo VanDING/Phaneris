@@ -113,9 +113,11 @@ const routes = [
 ] as const
 
 const pageTerms: Partial<Record<SettingsSubpage, string>> = {
-  app: '应用 更新 网络代理', ai: '模型 连接 缓存 辅助决策', appearance: '外观 主题 字体 语言 看板 头像 language',
-  input: '输入 拼写 快捷发送', workspace: '工作区 新会话 记忆 分支', permissions: '权限',
-  labels: '标签', messaging: '消息渠道 配对', server: '服务器 远程访问', shortcuts: '快捷键', preferences: '个人偏好',
+  app: '应用 更新 通知 电源', ai: '模型 连接 缓存 辅助决策', appearance: '外观 主题 字体 语言 看板 头像 language',
+  input: '输入 拼写 快捷发送 快捷键', workspace: '工作区 记忆 分支', permissions: '权限',
+  labels: '标签', messaging: '消息渠道 配对', server: '服务器 远程访问 网络代理', shortcuts: '快捷键', preferences: '个人资料 偏好 称呼 时区',
+  defaults: '工作区 新会话 默认模型 目录 数据源', tools: '工具 浏览器 RTK Git Bash',
+  display: '文件对比 运行视图', usage: '用量 活动 统计',
 }
 
 /** The generic tool can carry a double-quoted enum. Free text stays literal. */

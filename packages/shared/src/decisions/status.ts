@@ -2,6 +2,7 @@
  * Decision layer — status + connectivity test for the Settings UI (and RPC).
  */
 
+import { loadStoredConfig } from '../config/repository.ts';
 import { getLlmConnections } from '../config/connections.ts';
 import { DECISION_PROVIDER_IDS, toDecisionFailure, type DecisionFailure, type DecisionProviderId, type DecisionRequest } from './types.ts';
 import { DECISION_PROVIDER_PRESETS, decisionProviderForConnection, isPiDecisionProvider } from './providers.ts';
@@ -32,6 +33,8 @@ export interface DecisionReusableConnection {
 }
 
 export interface DecisionLayerStatus {
+  /** Distinguish a hard deadline from an automatic cold-start budget. */
+  deadlineIsExplicit?: boolean;
   settings: DecisionLayerSettings;
   /** Providers with a stored `decision_api_key`. */
   providersWithKey: DecisionProviderId[];
@@ -57,7 +60,8 @@ export async function getDecisionLayerStatus(credentialManager: DecisionCredenti
     if (available) reusableConnections.push({ slug: connection.slug, name: connection.name, provider });
   }
 
-  const settings = readDecisionLayerSettings();
+  const stored = loadStoredConfig()?.decisionLayer;
+  const settings = normalizeDecisionLayerSettings(stored);
   // Startup also checks guarded-mode readiness. Load a catalog only for its actual picker.
   let models = isPiDecisionProvider(settings.provider) && settings.provider !== 'github-copilot'
     ? (await import('./pi-classifier.ts')).getPiClassifierModels(settings.provider).map(({ id, name }) => ({ id, name }))
@@ -81,6 +85,7 @@ export async function getDecisionLayerStatus(credentialManager: DecisionCredenti
 
   return {
     settings,
+    deadlineIsExplicit: stored?.deadlineMs !== undefined,
     guardedMode,
     providersWithKey,
     reusableConnections,

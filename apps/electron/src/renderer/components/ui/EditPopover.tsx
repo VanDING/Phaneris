@@ -1,3 +1,4 @@
+import { settingsEscape } from '@/components/settings/settings-escape'
 /**
  * EditPopover
  *
@@ -71,6 +72,8 @@ export interface SecondaryAction {
 }
 
 export interface EditPopoverProps {
+  /** Render the editor below a settings section heading. */
+  embedded?: boolean
   /** Trigger element that opens the popover */
   trigger: React.ReactNode
   /** Example text shown in placeholder (e.g., "Allow 'make build' command") */
@@ -206,7 +209,8 @@ export function EditPopover({
   onOpenChange: controlledOnOpenChange,
   modal = false,
   defaultValue = '',
-  inlineExecution = false,
+  embedded = false,
+  inlineExecution = embedded,
 }: EditPopoverProps) {
   const { t } = useTranslation()
   const { onOpenFile, onOpenUrl } = usePlatform()
@@ -476,6 +480,45 @@ export function EditPopover({
     setOpen(false)
   }, [context, displayLabel, workingDirectory, model, systemPromptPreset, permissionMode, setOpen])
 
+  const editor = <>
+      {secondaryAction && onOpenFile && <div className="border-b border-border px-3 pb-1 pt-5">
+        <Button type="button" variant="ghost" size="sm" onClick={() => onOpenFile(secondaryAction.filePath)}>
+          {t('fileReader.viewConfiguration')}
+        </Button>
+      </div>}
+
+      {/* Content area - always uses compact ChatDisplay */}
+      <div className="flex h-full min-h-0 flex-col bg-foreground-2">
+        <ChatDisplay
+          session={displaySession}
+          onSendMessage={inlineExecution ? handleInlineSendMessage : handleLegacySendMessage}
+          onOpenFile={onOpenFile || (() => {})}
+          onOpenUrl={onOpenUrl || (() => {})}
+          currentModel={currentModel}
+          onModelChange={setCurrentModel}
+          pendingPermission={pendingPermission}
+          onRespondToPermission={onRespondToPermission}
+          pendingCredential={pendingCredential}
+          onRespondToCredential={onRespondToCredential}
+          pendingQuestion={pendingQuestion}
+          onRespondToAskUser={onRespondToAskUser}
+          variant="edit"
+          compactMode={true}
+          placeholder={placeholder}
+        />
+      </div>
+  </>
+
+  if (embedded) return <>
+    <Button size="sm" variant="outline" aria-expanded={open} onClick={() => setOpen(!open)} disabled={isProcessing}>
+      {open ? t('common.close') : t('common.edit')}
+    </Button>
+    {open && <div className="settings-inline-editor" {...settingsEscape(event => {
+      if (isProcessing) handleEscapeKeyDown(event.nativeEvent)
+      else setOpen(false)
+    })}>{editor}</div>}
+  </>
+
   return (
     <>
       {/* Full-screen backdrop - rendered BEHIND the popover during processing */}
@@ -547,32 +590,7 @@ export function EditPopover({
                 <GripHorizontal className="w-4 h-4 text-text-secondary" />
               </div>
 
-              {secondaryAction && onOpenFile && <div className="border-b border-border px-3 pb-1 pt-5">
-                <Button type="button" variant="ghost" size="sm" onClick={() => onOpenFile(secondaryAction.filePath)}>
-                  {t('fileReader.viewConfiguration')}
-                </Button>
-              </div>}
-
-              {/* Content area - always uses compact ChatDisplay */}
-              <div className="flex h-full min-h-0 flex-col bg-foreground-2">
-                <ChatDisplay
-                  session={displaySession}
-                  onSendMessage={inlineExecution ? handleInlineSendMessage : handleLegacySendMessage}
-                  onOpenFile={onOpenFile || (() => {})}
-                  onOpenUrl={onOpenUrl || (() => {})}
-                  currentModel={currentModel}
-                  onModelChange={setCurrentModel}
-                  pendingPermission={pendingPermission}
-                  onRespondToPermission={onRespondToPermission}
-                  pendingCredential={pendingCredential}
-                  onRespondToCredential={onRespondToCredential}
-                  pendingQuestion={pendingQuestion}
-                  onRespondToAskUser={onRespondToAskUser}
-                  variant="edit"
-                  compactMode={true}
-                  placeholder={placeholder}
-                />
-              </div>
+              {editor}
             </div>
 
             {/* Bottom-right resize handle - outside overflow-hidden container */}

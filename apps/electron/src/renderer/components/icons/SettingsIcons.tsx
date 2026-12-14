@@ -7,6 +7,9 @@
  */
 
 import {
+  Activity,
+  FileDiff,
+  Terminal,
   Building2,
   Keyboard,
   MessageSquare,
@@ -39,6 +42,10 @@ export const PreferencesIcon = ({ className }: IconProps) => <UserCircle classNa
  * Used by both AppMenu and SettingsNavigator for consistent icons.
  */
 export const SETTINGS_ICONS: Record<SettingsSubpage, React.ComponentType<IconProps>> = {
+  usage: Activity,
+  display: FileDiff,
+  defaults: MessageSquare,
+  tools: Terminal,
   app: AppSettingsIcon,
   ai: AiSettingsIcon,
   appearance: AppearanceIcon,

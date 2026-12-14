@@ -1,3 +1,6 @@
+import { WorkspacePermissionModes } from './WorkspacePermissionModes'
+import { WorkspaceSettingsLoader } from './WorkspaceSettingsLoader'
+import { SettingsHeading } from './SettingsHeading'
 /**
  * PermissionsSettingsPage
  *
@@ -203,11 +206,17 @@ export default function PermissionsSettingsPage() {
 
   return (
     <div className="h-full flex flex-col">
-      <PanelHeader title={t("settings.permissions.title")} actions={<HeaderMenu route={routes.view.settings('permissions')} helpFeature="permissions" />} />
+      <PanelHeader actions={<HeaderMenu route={routes.view.settings('permissions')} helpFeature="permissions" />} />
       <div className="flex-1 min-h-0">
         <ScrollArea className="h-full" viewportClassName="mask-fade-y">
-          <div className="px-5 py-7 max-w-3xl mx-auto">
+          <div className="settings-page-body">
+            <SettingsHeading page="permissions" />
             <div className="space-y-8">
+              {activeWorkspaceId && (
+                <WorkspaceSettingsLoader key={activeWorkspaceId} workspaceId={activeWorkspaceId}>
+                  {settings => <WorkspacePermissionModes workspaceId={activeWorkspaceId} settings={settings} />}
+                </WorkspaceSettingsLoader>
+              )}
               {isLoading ? (
                 <div className="flex items-center justify-center py-12">
                   <Loader2 className="w-5 h-5 animate-spin text-text-secondary" />
@@ -220,7 +229,7 @@ export default function PermissionsSettingsPage() {
                     action={
                       // EditPopover for AI-assisted default permissions editing
                       defaultPermissionsPath ? (
-                        <EditPopover
+                        <EditPopover embedded
                           trigger={<EditButton />}
                           {...getEditConfig('default-permissions', defaultPermissionsPath)}
                           secondaryAction={{
@@ -259,7 +268,7 @@ export default function PermissionsSettingsPage() {
                         // Get centralized edit config - all strings defined in EditPopover.tsx
                         const { context, example, displayLabel } = getEditConfig('workspace-permissions', activeWorkspace?.rootPath || '')
                         return (
-                          <EditPopover
+                          <EditPopover embedded
                             trigger={<EditButton />}
                             example={example}
                             context={context}

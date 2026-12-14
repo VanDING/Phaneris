@@ -21,6 +21,8 @@ export interface SettingsPageDefinition {
   id: string
   /** i18n key for display label in settings navigator */
   labelKey: string
+  alias?: string
+  group: 'personal' | 'application' | 'workspace'
 }
 
 /**
@@ -33,17 +35,21 @@ export interface SettingsPageDefinition {
  * time via t(). Do NOT call i18n.t() here — this module loads before i18n init.
  */
 export const SETTINGS_PAGES = [
-  { id: 'app' as const, labelKey: 'settings.app.title' },
-  { id: 'ai' as const, labelKey: 'settings.ai.title' },
-  { id: 'appearance' as const, labelKey: 'settings.appearance.title' },
-  { id: 'input' as const, labelKey: 'settings.input.title' },
-  { id: 'workspace' as const, labelKey: 'settings.workspace.title' },
-  { id: 'permissions' as const, labelKey: 'settings.permissions.title' },
-  { id: 'labels' as const, labelKey: 'settings.labels.title' },
-  { id: 'messaging' as const, labelKey: 'settings.messaging.title' },
-  { id: 'server' as const, labelKey: 'settings.server.title' },
-  { id: 'shortcuts' as const, labelKey: 'settings.shortcuts.title' },
-  { id: 'preferences' as const, labelKey: 'settings.preferences.title' },
+  { id: 'preferences' as const, labelKey: 'settings.nav.preferences', alias: 'settings.preferences.title', group: 'personal' as const },
+  { id: 'usage' as const, labelKey: 'settings.nav.usage', alias: 'settings.pages.usage', group: 'personal' as const },
+  { id: 'app' as const, labelKey: 'settings.nav.app', alias: 'settings.app.title', group: 'application' as const },
+  { id: 'appearance' as const, labelKey: 'settings.nav.appearance', alias: 'settings.appearance.title', group: 'application' as const },
+  { id: 'display' as const, labelKey: 'settings.pages.display', group: 'application' as const },
+  { id: 'input' as const, labelKey: 'settings.input.title', group: 'application' as const },
+  { id: 'ai' as const, labelKey: 'settings.nav.ai', alias: 'settings.ai.title', group: 'application' as const },
+  { id: 'tools' as const, labelKey: 'settings.nav.tools', alias: 'settings.pages.tools', group: 'application' as const },
+  { id: 'server' as const, labelKey: 'settings.server.title', group: 'application' as const },
+  { id: 'workspace' as const, labelKey: 'settings.nav.overview', alias: 'settings.pages.workspace', group: 'workspace' as const },
+  { id: 'defaults' as const, labelKey: 'settings.nav.defaults', alias: 'settings.pages.defaults', group: 'workspace' as const },
+  { id: 'permissions' as const, labelKey: 'settings.nav.permissions', alias: 'settings.permissions.title', group: 'workspace' as const },
+  { id: 'labels' as const, labelKey: 'settings.labels.title', group: 'workspace' as const },
+  { id: 'messaging' as const, labelKey: 'settings.nav.messaging', alias: 'settings.messaging.title', group: 'workspace' as const },
+  { id: 'shortcuts' as const, labelKey: 'settings.shortcuts.title', group: 'application' as const },
 ] satisfies readonly SettingsPageDefinition[]
 
 /**
@@ -71,4 +77,20 @@ export function getSettingsPage(id: SettingsSubpage): SettingsPageDefinition {
   const page = SETTINGS_PAGES.find(p => p.id === id)
   if (!page) throw new Error(`Unknown settings page: ${id}`)
   return page
+}
+
+/** Old URLs and command links still address a specific section. */
+export function settingsDestination(page: SettingsSubpage): SettingsSubpage {
+  switch (page) {
+    case 'input':
+    case 'shortcuts':
+    case 'server':
+      return 'app'
+    case 'display':
+      return 'appearance'
+    case 'labels':
+      return 'defaults'
+    default:
+      return page
+  }
 }

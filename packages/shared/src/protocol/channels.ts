@@ -426,6 +426,8 @@ export const RPC_CHANNELS = {
   rtk: {
     GET_ENABLED: 'rtk:getEnabled',
     SET_ENABLED: 'rtk:setEnabled',
+    GET_EXCLUSIONS: 'rtk:getExclusions',
+    SET_EXCLUSIONS: 'rtk:setExclusions',
     GET_STATUS: 'rtk:getStatus',
     GET_GAIN: 'rtk:getGain',
   },

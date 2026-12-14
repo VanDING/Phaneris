@@ -214,6 +214,10 @@ client.handleCapability(CLIENT_BROWSER_INVOKE, async (req: BrowserCapabilityRequ
 
 const api = buildClientApi(client, CHANNEL_MAP, (ch) => client.isChannelAvailable(ch))
 api.openFileCopy = (name, bytes) => ipcRenderer.invoke('__fileReader:openCopy', name, bytes)
+api.getAllowRemoteEvaluate = () => ipcRenderer.invoke('__preferences:getAllowRemoteEvaluate')
+api.setAllowRemoteEvaluate = allowed => ipcRenderer.invoke('__preferences:setAllowRemoteEvaluate', allowed)
+api.clearDismissedUpdateVersion = version => ipcRenderer.invoke('__preferences:clearDismissedUpdateVersion', version)
+api.getProfileActivity = timeZone => ipcRenderer.invoke('__preferences:activity', timeZone)
 api.getPersonalUsage = refresh => ipcRenderer.invoke('__preferences:usage', refresh)
 api.completeStartup = () => ipcRenderer.invoke('__startup:ready')
 api.startupManaged = ipcRenderer.sendSync('__startup:managed')

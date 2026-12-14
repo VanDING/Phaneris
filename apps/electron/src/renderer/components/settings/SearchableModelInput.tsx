@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@phaneris/ui'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { settingsEscape } from './settings-escape'
 
 export interface ModelOption {
   id: string
@@ -86,6 +86,7 @@ export function SearchableModelInput({
     setIsOpen(false)
     setSearchQuery('')
     onBlur?.()
+    browse.current?.focus()
   }
 
   const handleOpenChange = (open: boolean) => {
@@ -101,6 +102,11 @@ export function SearchableModelInput({
     }
   }
 
+  const browse = React.useRef<HTMLButtonElement>(null)
+  React.useLayoutEffect(() => {
+    if (isOpen) searchInputRef.current?.focus()
+  }, [isOpen])
+
   return (
     <div className={cn('relative', className)}>
       <Input
@@ -114,9 +120,8 @@ export function SearchableModelInput({
         onBlur={onBlur}
         className={canBrowse ? "pr-12" : undefined}
       />
-      {canBrowse && <Popover open={isOpen} onOpenChange={handleOpenChange}>
-        <PopoverTrigger asChild>
-          <Button
+      {canBrowse && <>
+          <Button type="button" ref={browse} aria-expanded={isOpen} onClick={() => handleOpenChange(!isOpen)}
             aria-label={t("apiSetup.searchModels")}
             aria-busy={isLoading || undefined}
             variant="outline"
@@ -126,15 +131,7 @@ export function SearchableModelInput({
           >
             {isLoading ? <Spinner className="size-3" /> : '▼'}
           </Button>
-        </PopoverTrigger>
-        <PopoverContent
-          initialFocus={searchInputRef}
-          align="end"
-          sideOffset={4}
-          collisionPadding={8}
-          className="p-1.5 w-[var(--anchor-width)]"
-          style={{ minWidth: 'min(280px, var(--available-width))' }}
-        >
+        {isOpen && <div className="pt-3" {...settingsEscape(() => { handleOpenChange(false); browse.current?.focus() })}>
           {fetchError && <p role="status" className="craft-field-error px-2 py-2">{t("common.errorLoadingContent")}</p>}
           <Autocomplete.Root<ModelOption> inline open autoHighlight="always" keepHighlight items={filteredModels}
             filter={null} value={searchQuery} onValueChange={setSearchQuery} itemToStringValue={model => model.id}>
@@ -175,8 +172,8 @@ export function SearchableModelInput({
               )}
             </Autocomplete.List>
           </Autocomplete.Root>
-        </PopoverContent>
-      </Popover>}
+        </div>}
+      </>}
     </div>
   )
 }

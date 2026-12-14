@@ -11,7 +11,7 @@ type FunctionKeys<T> = {
 type BrowserPaneKeys = `browserPane.${FunctionKeys<ElectronAPI['browserPane']>}`
 
 // Methods excluded from CHANNEL_MAP because they are implemented directly in the preload
-// (no IPC round-trip to the main process). Each reads local state or orchestrates client-side.
+// or in trusted, device-only main-frame IPC. They must never be routed to a remote server.
 type ApiToChannelMapKeys = Exclude<
   FunctionKeys<ElectronAPI>,
   | 'performOAuth'
@@ -19,6 +19,10 @@ type ApiToChannelMapKeys = Exclude<
   | 'getRuntimeEnvironment'
   | 'openFileCopy' // trusted IPC writes a named, device-local temporary copy
   | 'registerPageDocument' // local document protocol, including remote workspaces
+  | 'getAllowRemoteEvaluate'
+  | 'setAllowRemoteEvaluate'
+  | 'clearDismissedUpdateVersion'
+  | 'getProfileActivity'
   | 'getPersonalUsage' // trusted Electron main-frame IPC for local workspace aggregates
   | 'releasePageDocument'
   | 'onTransportConnectionStateChanged'
@@ -50,6 +54,12 @@ void _missingFromMap
 void _extraInMap
 
 describe('CHANNEL_MAP runtime contract', () => {
+  it('keeps local settings and personal statistics off the server transport', () => {
+    for (const method of ['getAllowRemoteEvaluate', 'setAllowRemoteEvaluate', 'clearDismissedUpdateVersion', 'getProfileActivity', 'getPersonalUsage']) {
+      expect(method in CHANNEL_MAP).toBe(false)
+    }
+  })
+
   it('has valid entry kinds and channels', () => {
     for (const [method, entry] of Object.entries(CHANNEL_MAP)) {
       expect(typeof method).toBe('string')

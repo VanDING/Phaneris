@@ -23,12 +23,12 @@ import {
   EDIT_MENU,
   VIEW_MENU,
   WINDOW_MENU,
-  SETTINGS_ITEMS,
   ROOT_MENU,
   HELP_LINKS,
   DEBUG_MENU,
   getShortcutDisplay,
 } from "../../../shared/menu-schema"
+import { VISIBLE_SETTINGS_ITEMS } from "../../lib/settings-menu"
 import type { MenuItem, MenuSection } from "../../../shared/menu-schema"
 import type { AppMenuProps } from "./types"
 
@@ -203,7 +203,7 @@ export function DesktopAppMenu({
               {settingsHotkey && <DropdownMenuShortcut className="pl-6">{settingsHotkey}</DropdownMenuShortcut>}
             </StyledDropdownMenuItem>
             <StyledDropdownMenuSeparator />
-            {SETTINGS_ITEMS.map((item) => {
+            {VISIBLE_SETTINGS_ITEMS.map((item) => {
               const Icon = SETTINGS_ICONS[item.id]
               return (
                 <StyledDropdownMenuItem

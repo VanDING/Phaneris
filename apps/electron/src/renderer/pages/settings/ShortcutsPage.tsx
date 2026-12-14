@@ -1,3 +1,4 @@
+
 /**
  * ShortcutsPage
  *
@@ -6,19 +7,13 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { PanelHeader } from '@/components/app-shell/PanelHeader'
-import { ScrollArea } from '@/components/ui/scroll-area'
+
 import { SettingsSection, SettingsCard, SettingsRow } from '@/components/settings'
-import type { DetailsPageMeta } from '@/lib/navigation-registry'
+
 import { isMac } from '@/lib/platform'
 import { actionsByCategory, ACTION_CATEGORY_LABEL_KEYS, useActionLabel, type ActionId } from '@/actions'
 import type { ActionCategory } from '@/actions'
 import type { ActionDefinition } from '@/actions/types'
-
-export const meta: DetailsPageMeta = {
-  navigator: 'settings',
-  slug: 'shortcuts',
-}
 
 interface ShortcutItem {
   keys: string[]
@@ -127,47 +122,40 @@ function ActionShortcutRow({ actionId }: { actionId: ActionId }) {
   )
 }
 
-export default function ShortcutsPage() {
+export function ShortcutSections() {
   const { t } = useTranslation()
   const componentSpecificSections = useComponentSpecificSections()
   return (
-    <div className="h-full flex flex-col">
-      <PanelHeader title={t("settings.shortcuts.title")} />
-      <div className="flex-1 min-h-0">
-        <ScrollArea className="h-full" viewportClassName="mask-fade-y">
-          <div className="px-5 py-7 max-w-3xl mx-auto space-y-8">
-            {/* Registry-driven sections. The label key is resolved through the
-                literal map in actions/definitions so a missing translation fails
-                `lint:i18n:coverage` instead of rendering the raw key. */}
-            {(Object.entries(actionsByCategory) as [ActionCategory, ActionDefinition[]][]).map(([category, actions]) => (
-              <SettingsSection key={category} title={t(ACTION_CATEGORY_LABEL_KEYS[category])}>
-                <SettingsCard>
-                  {actions.map(action => (
-                    <ActionShortcutRow key={action.id} actionId={action.id as ActionId} />
-                  ))}
-                </SettingsCard>
-              </SettingsSection>
+    <>
+      {/* Registry-driven sections. The label key is resolved through the
+          literal map in actions/definitions so a missing translation fails
+          `lint:i18n:coverage` instead of rendering the raw key. */}
+      {(Object.entries(actionsByCategory) as [ActionCategory, ActionDefinition[]][]).map(([category, actions]) => (
+        <SettingsSection key={category} title={t(ACTION_CATEGORY_LABEL_KEYS[category])}>
+          <SettingsCard>
+            {actions.map(action => (
+              <ActionShortcutRow key={action.id} actionId={action.id as ActionId} />
             ))}
+          </SettingsCard>
+        </SettingsSection>
+      ))}
 
-            {/* Component-specific sections */}
-            {componentSpecificSections.map((section) => (
-              <SettingsSection key={section.title} title={section.title}>
-                <SettingsCard>
-                  {section.shortcuts.map((shortcut, index) => (
-                    <SettingsRow key={index} label={shortcut.description}>
-                      <div className="flex items-center gap-1">
-                        {shortcut.keys.map((key, keyIndex) => (
-                          <Kbd key={keyIndex}>{key}</Kbd>
-                        ))}
-                      </div>
-                    </SettingsRow>
+      {/* Component-specific sections */}
+      {componentSpecificSections.map((section) => (
+        <SettingsSection key={section.title} title={section.title}>
+          <SettingsCard>
+            {section.shortcuts.map((shortcut, index) => (
+              <SettingsRow key={index} label={shortcut.description}>
+                <div className="flex items-center gap-1">
+                  {shortcut.keys.map((key, keyIndex) => (
+                    <Kbd key={keyIndex}>{key}</Kbd>
                   ))}
-                </SettingsCard>
-              </SettingsSection>
+                </div>
+              </SettingsRow>
             ))}
-          </div>
-        </ScrollArea>
-      </div>
-    </div>
+          </SettingsCard>
+        </SettingsSection>
+      ))}
+    </>
   )
 }

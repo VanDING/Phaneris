@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { announceWorkspaceSettingsChanged } from '@/lib/workspace-settings-events'
 
 /** One mounted workspace owns requests; mode changes do not delete records. */
-export function WorkspaceMemorySettings({ workspaceId }: { workspaceId: string }) {
+export function WorkspaceMemorySettings({ workspaceId, children }: { workspaceId: string; children?: React.ReactNode }) {
   const { t } = useTranslation()
   const [policy, setPolicy] = React.useState<AssistantMemoryPolicy>()
   const [busy, setBusy] = React.useState(false)
@@ -36,13 +36,14 @@ export function WorkspaceMemorySettings({ workspaceId }: { workspaceId: string }
     setBusy(false)
   }
   return <div data-testid="workspace-memory-settings">
-    <SettingsSection title={t('settings.memory.title')}>
+    <SettingsSection title={t('settings.general.assistant')}>
       <SettingsCard>
         <SettingsMenuSelectRow label={t('settings.memory.learning')} ariaLabel={t('settings.memory.learning')}
           value={policy?.learning ?? 'paused'} disabled={!policy || busy}
           onValueChange={learning => void update({ learning: learning as AssistantMemoryPolicy['learning'] })}
-          options={(['automatic', 'explicit', 'paused'] as const).map(value => ({ value, label: t(`settings.memory.mode.${value}`), description: t(`settings.memory.modeHint.${value}`) }))} />
+          options={(['automatic', 'explicit', 'paused'] as const).map(value => ({ value, label: t(`settings.memory.mode.${value}`) }))} />
         <SettingsToggle label={t('settings.memory.use')} description={t('settings.memory.useHint')} checked={policy?.use ?? false} disabled={!policy || busy} onCheckedChange={use => void update({ use })} />
+        {children}
       </SettingsCard>
       {error && <div role="alert" className="mt-2 text-label text-destructive-text break-words">{error}<Button variant="ghost" size="sm" disabled={busy} onClick={() => setRetry(value => value + 1)}>{t('common.retry')}</Button></div>}
     </SettingsSection>

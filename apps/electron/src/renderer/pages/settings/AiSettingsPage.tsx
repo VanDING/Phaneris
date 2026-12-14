@@ -1,3 +1,9 @@
+import { settingsEscape } from '@/components/settings/settings-escape'
+import { useAtomValue } from 'jotai'
+import { settingsTargetAtom } from './settings-search'
+import { DECISION_MIN_DEADLINE_MS, DECISION_MAX_DEADLINE_MS } from '@phaneris/shared/decisions/types'
+import { NumberOverride } from './NumberOverride'
+import { SettingsHeading } from './SettingsHeading'
 import { RETIRED_DECISION_FEATURES, type DecisionLayerFeature } from '@phaneris/shared/decisions/settings'
 import { CompactionThresholdSetting } from '@/components/settings/CompactionThresholdSetting'
 import { DECISION_SETTINGS_CHANGED_EVENT, guardedModeAvailableAtom } from "@/atoms/permission-modes"
@@ -26,26 +32,15 @@ import { getModelOptionsForConnection, connectionImageUnderstanding } from '@/li
 import { SettingsDisclosure } from '@/components/settings/SettingsDisclosure'
 import { X, MoreHorizontal, Pencil, Trash2, Star, ChevronRight, CheckCircle2, AlertTriangle, RefreshCcw, Settings2, MessageSquareMore, Zap, Clock, Check } from '@phaneris/ui/icons'
 import type { CredentialHealthStatus, CredentialHealthIssue } from '../../../shared/types'
-import { Spinner, FullscreenOverlayBase, Tooltip, TooltipTrigger, TooltipContent } from '@phaneris/ui'
+import { Spinner, Tooltip, TooltipTrigger, TooltipContent } from '@phaneris/ui'
 import { useSetAtom } from 'jotai'
-import { fullscreenOverlayOpenAtom } from '@/atoms/overlay'
+
 import type { LlmConnectionWithStatus, ThinkingLevel, WorkspaceSettings } from '../../../shared/types'
 import type { DecisionTestResult } from '../../../shared/types'
 import { DEFAULT_THINKING_LEVEL, THINKING_LEVELS } from '@phaneris/shared/agent/thinking-levels'
 import { type ContextPolicy } from '@phaneris/shared/agent/context-policy'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import {
-  StyledDropdownMenuContent,
-  StyledDropdownMenuItem,
-  StyledDropdownMenuSeparator,
-  DropdownMenuSub,
-  StyledDropdownMenuSubTrigger,
-  StyledDropdownMenuSubContent,
-} from '@/components/ui/styled-dropdown'
+
 import { cn } from '@/lib/utils'
 import { ConnectionIcon } from '@/components/icons/ConnectionIcon'
 
@@ -58,8 +53,6 @@ import {
   SettingsInput,
 } from '@/components/settings'
 import { useOnboarding } from '@/hooks/useOnboarding'
-import { RtkUpdateDialog } from '@/components/RtkUpdateDialog'
-import { useRtkSettings } from './useRtkSettings'
 import { useDecisionLayerSettings } from './useDecisionLayerSettings'
 import { usePerformanceSettings } from './usePerformanceSettings'
 import { useImageSettings } from './useImageSettings'
@@ -68,22 +61,11 @@ import { UtilityModelSettings } from './UtilityModelSettings'
 import { DecisionModelSetting } from './DecisionModelSetting'
 import { ImageGenerationModelSetting } from './ImageGenerationModelSetting'
 import { OnboardingWizard, type ApiSetupMethod } from '@/components/onboarding'
-import { RenameDialog } from '@/components/ui/rename-dialog'
+import { InlineRename } from './InlineRename'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { getModelShortName, type ModelDefinition } from '@config/models'
 import { resolveMidStreamBehavior, type CustomEndpointApi, type MidStreamBehavior } from '@config/llm-connections'
 import { toast } from '@phaneris/ui/ui/toast'
-
-/**
- * Compact token count: 1234 → "1.2K", 1234567 → "1.2M". Used by the RTK
- * efficiency meter. Locale-agnostic — the suffix is universal across the
- * 7 supported locales.
- */
-function formatTokenCount(n: number): string {
-  if (n < 1000) return String(n)
-  if (n < 1_000_000) return `${(n / 1000).toFixed(1)}K`
-  return `${(n / 1_000_000).toFixed(1)}M`
-}
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -173,15 +155,8 @@ function ConnectionRow({ connection, usedForImages, isLastConnection, onRenameCl
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
 
-  // Opening dialog/overlay flows directly from a dropdown item can race with
-  // menu teardown and leave a transient interaction lock behind on some systems.
-  // Force menu close first, then trigger action on next frame.
-  const runAfterMenuClose = useCallback((action: () => void) => {
-    setMenuOpen(false)
-    requestAnimationFrame(() => {
-      action()
-    })
-  }, [])
+  const [deleting, setDeleting] = useState(false)
+  const currentBehavior = resolveMidStreamBehavior(connection)
 
   const imageUnderstanding = connectionImageUnderstanding(connection)
   const needsChatModel = (connection.providerType === 'pi_compat' || !!connection.accountCatalogId) && !connection.defaultModel && !connection.models?.length
@@ -226,79 +201,60 @@ function ConnectionRow({ connection, usedForImages, isLastConnection, onRenameCl
       )}
       description={description}
     >
-      <DropdownMenu modal={false} onOpenChange={setMenuOpen}>
-        <DropdownMenuTrigger asChild>
-          <button
-            className="craft-control p-1.5 rounded-md hover:bg-foreground/[0.04] data-popup-open:bg-foreground/[0.04] transition-colors"
-            data-state={menuOpen ? 'open' : 'closed'}
-          >
-            <MoreHorizontal className="h-4 w-4 text-text-secondary" />
-          </button>
-        </DropdownMenuTrigger>
-        <StyledDropdownMenuContent align="end">
-          <StyledDropdownMenuItem onClick={() => runAfterMenuClose(onRenameClick)}>
+      <Button size="sm" variant="ghost" aria-expanded={menuOpen} aria-label={t('common.moreActions')}
+        onClick={() => { setMenuOpen(!menuOpen); setDeleting(false) }}>
+        <MoreHorizontal className="size-4" />
+      </Button>
+    </SettingsRow>
+    {menuOpen && <div className="settings-inline-form" {...settingsEscape(() => { setMenuOpen(false); setDeleting(false) })}>
+      {deleting ? <>
+        <p>{t('common.delete')} · {connection.name}</p>
+        <Button size="sm" variant="outline" onClick={() => setDeleting(false)}>{t('common.cancel')}</Button>
+        <Button size="sm" variant="destructive" onClick={() => { setMenuOpen(false); setDeleting(false); onDelete() }}>{t('common.delete')}</Button>
+      </> : <>
+          <Button variant="ghost" size="sm" onClick={() => { setMenuOpen(false); onRenameClick() }}>
             <Pencil className="h-3.5 w-3.5" />
             <span>{t("common.rename")}</span>
-          </StyledDropdownMenuItem>
+          </Button>
           {!connection.isDefault && (
-            <StyledDropdownMenuItem onClick={onSetDefault}>
+            <Button variant="ghost" size="sm" onClick={onSetDefault}>
               <Star className="h-3.5 w-3.5" />
               <span>{t("settings.ai.setAsDefault")}</span>
-            </StyledDropdownMenuItem>
+            </Button>
           )}
           {connection.authType === 'oauth' ? (
-            <StyledDropdownMenuItem onClick={() => runAfterMenuClose(onReauthenticate)}>
+            <Button variant="ghost" size="sm" onClick={() => { setMenuOpen(false); onReauthenticate() }}>
               <RefreshCcw className="h-3.5 w-3.5" />
               <span>{t("settings.ai.reAuthenticate")}</span>
-            </StyledDropdownMenuItem>
+            </Button>
           ) : (
-            <StyledDropdownMenuItem onClick={() => runAfterMenuClose(onEdit)}>
+            <Button variant="ghost" size="sm" onClick={() => { setMenuOpen(false); onEdit() }}>
               <Settings2 className="h-3.5 w-3.5" />
               <span>{t("common.edit")}</span>
-            </StyledDropdownMenuItem>
+            </Button>
           )}
-          <StyledDropdownMenuItem
+          <Button variant="ghost" size="sm"
             onClick={onValidate}
             disabled={validationState === 'validating'}
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
             <span>{t("settings.ai.validateConnection")}</span>
-          </StyledDropdownMenuItem>
-          {(() => {
-            const currentBehavior = resolveMidStreamBehavior(connection)
-            return (
-              <DropdownMenuSub>
-                <StyledDropdownMenuSubTrigger>
-                  <MessageSquareMore className="h-3.5 w-3.5" />
-                  <span>{t("settings.ai.midStream.title")}</span>
-                </StyledDropdownMenuSubTrigger>
-                <StyledDropdownMenuSubContent>
-                  <StyledDropdownMenuItem onClick={() => onSetMidStreamBehavior('steer')}>
-                    <Zap className="h-3.5 w-3.5" />
-                    <span className="flex-1">{t("settings.ai.midStream.steer")}</span>
-                    {currentBehavior === 'steer' && <Check className="h-3.5 w-3.5" />}
-                  </StyledDropdownMenuItem>
-                  <StyledDropdownMenuItem onClick={() => onSetMidStreamBehavior('queue')}>
-                    <Clock className="h-3.5 w-3.5" />
-                    <span className="flex-1">{t("settings.ai.midStream.queue")}</span>
-                    {currentBehavior === 'queue' && <Check className="h-3.5 w-3.5" />}
-                  </StyledDropdownMenuItem>
-                </StyledDropdownMenuSubContent>
-              </DropdownMenuSub>
-            )
-          })()}
-          <StyledDropdownMenuSeparator />
-          <StyledDropdownMenuItem
-            onClick={onDelete}
-            variant="destructive"
-            disabled={isLastConnection}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            <span>{t("common.delete")}</span>
-          </StyledDropdownMenuItem>
-        </StyledDropdownMenuContent>
-      </DropdownMenu>
-    </SettingsRow></div>
+          </Button>
+        <Button size="sm" variant="ghost" className="text-destructive-text" disabled={isLastConnection} onClick={() => setDeleting(true)}>
+          <Trash2 className="size-4" />{t('common.delete')}
+        </Button>
+        <div className="flex flex-wrap items-center gap-2 basis-full">
+          <MessageSquareMore className="size-4" />{t('settings.ai.midStream.title')}
+          <Button size="sm" variant="ghost" onClick={() => onSetMidStreamBehavior('steer')}>
+            <Zap className="size-4" />{t('settings.ai.midStream.steer')}{currentBehavior === 'steer' && <Check className="size-4" />}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => onSetMidStreamBehavior('queue')}>
+            <Clock className="size-4" />{t('settings.ai.midStream.queue')}{currentBehavior === 'queue' && <Check className="size-4" />}
+          </Button>
+        </div>
+      </>}
+    </div>}
+    </div>
   )
 }
 
@@ -345,7 +301,7 @@ export default function AiSettingsPage() {
     models?: string[]
     customApi?: CustomEndpointApi
   } | undefined>(undefined)
-  const setFullscreenOverlayOpen = useSetAtom(fullscreenOverlayOpenAtom)
+
   const setGuardedAvailable = useSetAtom(guardedModeAvailableAtom)
 
   const [workspaceSettings, setWorkspaceSettings] = useState<WorkspaceSettings | null>(null)
@@ -381,22 +337,6 @@ export default function AiSettingsPage() {
     { value: 'handoff', label: t("settings.ai.context.autoHandoff"), description: t("settings.ai.context.autoHandoffDesc") },
     { value: 'manual', label: t("settings.ai.context.manual"), description: t("settings.ai.context.manualDesc") },
   ]
-  // RTK owns its own state, effects and handlers (see useRtkSettings): the row
-  // only shares the workspace id and nothing else on this page.
-  const {
-    rtkEnabled,
-    savingRtk,
-    rtkStatus,
-    setRtkStatus,
-    rtkRechecking,
-    rtkUpdateOpen,
-    setRtkUpdateOpen,
-    rtkGain,
-    refreshRtkGain,
-    handleRtkToggle,
-    handleRecheckRtk,
-    handleGetRtk,
-  } = useRtkSettings(activeWorkspaceId)
 
   // Decision layer: state, effects and handlers live in useDecisionLayerSettings.
   // The derived view data below (feature groups, key-source options, probe and
@@ -473,21 +413,19 @@ export default function AiSettingsPage() {
     load()
   }, [activeWorkspaceId])
 
-  // Helpers to open/close the fullscreen API setup overlay
+  // Account setup stays inside the settings panel.
   const openApiSetup = useCallback((connectionSlug?: string) => {
     setEditingConnectionSlug(connectionSlug || null)
     setShowApiSetup(true)
-    setFullscreenOverlayOpen(true)
-  }, [setFullscreenOverlayOpen])
+  }, [])
 
   const closeApiSetup = useCallback(() => {
     setShowApiSetup(false)
-    setFullscreenOverlayOpen(false)
     setEditingConnectionSlug(null)
     setImageConnectionSetup(false)
     setIsDirectEdit(false)
     setEditInitialValues(undefined)
-  }, [setFullscreenOverlayOpen])
+  }, [])
 
   // Derive existing slugs for unique slug generation
   const existingSlugs = useMemo(
@@ -771,14 +709,10 @@ export default function AiSettingsPage() {
       ...decisionStatus.presets.filter(p => p.id !== 'github-copilot').map(p => ({
         value: `provider:${p.id}`,
         label: p.label,
-        description: p.local
-          ? (p.id === 'custom' ? t("settings.ai.decisions.customProviderDesc") : t("settings.ai.decisions.localProviderDesc"))
-          : p.baseUrl,
       })),
       ...decisionStatus.reusableConnections.map(c => ({
         value: `connection:${c.slug}`,
         label: t("settings.ai.decisions.reuseConnection", { name: c.name }),
-        description: decisionStatus.presets.find(p => p.id === c.provider)?.label ?? c.provider,
       })),
     ]
   }, [decisionStatus, t])
@@ -835,14 +769,24 @@ export default function AiSettingsPage() {
     : decisionStatus.settings.features.guardedMode && !decisionStatus.guardedMode?.available ? t("settings.ai.guarded.notReadySummary")
     : !decisionStatus.settings.model && !decisionPreset?.defaultModel ? t("settings.ai.decisions.chooseModel")
     : t("settings.ai.decisionConfigured", { provider: decisionPreset?.label, model: decisionStatus.settings.model || decisionPreset?.defaultModel })
-  const performanceSummary = [extendedPromptCache && t("settings.ai.extendedPromptCache"), promptCacheWarming && t("settings.ai.promptCacheWarming"), rtkEnabled && rtkStatus?.installed && !rtkStatus.outdated && 'RTK'].filter(Boolean).join(' · ') || t("settings.ai.usingDefaults")
+  const target = useAtomValue(settingsTargetAtom)
+  useEffect(() => {
+    if (target?.page !== 'ai') return
+    if (target.key === 'settings.extra.deadline') setDecisionConfigurationOpen(true)
+    if (target.key === 'settings.ai.promptCacheWarming' || target.key === 'settings.ai.extendedPromptCache') {
+      setPerformanceOpen(true)
+    }
+  }, [target, setDecisionConfigurationOpen, setPerformanceOpen])
+
+  const performanceSummary = [extendedPromptCache && t("settings.ai.extendedPromptCache"), promptCacheWarming && t("settings.ai.promptCacheWarming")].filter(Boolean).join(' · ') || t("settings.ai.usingDefaults")
 
   return (
     <div className="h-full flex flex-col">
-      <PanelHeader title={t("settings.ai.title")} actions={<HeaderMenu route={routes.view.settings('ai')} />} />
+      <PanelHeader actions={<HeaderMenu route={routes.view.settings('ai')} />} />
       <div className="flex-1 min-h-0">
         <ScrollArea className="h-full" viewportClassName="mask-fade-y">
-          <div className="px-5 py-7 max-w-3xl mx-auto">
+          <div className="settings-page-body">
+            <SettingsHeading page="ai" />
             {/* Credential Health Warning Banner */}
             <CredentialHealthBanner
               issues={credentialHealthIssues}
@@ -865,8 +809,8 @@ export default function AiSettingsPage() {
                         return a.name.localeCompare(b.name)
                       })
                       .map((conn) => (
+                      <div key={conn.slug}>
                       <ConnectionRow
-                        key={conn.slug}
                         connection={conn}
                         usedForImages={imageStatus?.effective?.connectionSlug === conn.slug}
                         isLastConnection={false}
@@ -881,6 +825,18 @@ export default function AiSettingsPage() {
                         validationError={validationStates[conn.slug]?.error}
                         isDuplicateAccount={!!conn.oauthAccountUuid && duplicateAccountUuids.has(conn.oauthAccountUuid)}
                       />
+                      {renamingConnection?.slug === conn.slug &&
+              <InlineRename
+                open={renameDialogOpen}
+                onOpenChange={setRenameDialogOpen}
+                title={t("settings.ai.renameConnection")}
+                value={renameValue}
+                onValueChange={setRenameValue}
+                onSubmit={handleRenameSubmit}
+                placeholder={t("settings.ai.enterConnectionName")}
+              />
+                      }
+                      </div>
                     ))
                   )}
                 </SettingsCard>
@@ -891,6 +847,34 @@ export default function AiSettingsPage() {
                     {t("settings.ai.addConnection")}
                   </Button>
                 </div>
+              {showApiSetup && <div className="settings-setup" ref={node => { if (node && !node.dataset.shown) {
+                node.dataset.shown = 'true'
+                node.scrollIntoView({ block: 'start' })
+              } }} {...settingsEscape(handleCloseApiSetup)}>
+                <div className="flex justify-between items-center">
+                  <h3 className="text-title font-semibold">
+                    {apiSetupOnboarding.state.step === 'provider-select' ? t('onboarding.providerSelect.description') : t('settings.ai.connection')}
+                  </h3>
+                  <Button size="sm" variant="ghost" onClick={handleCloseApiSetup}><X className="size-4" />{t('common.cancel')}</Button>
+                </div>
+                <OnboardingWizard embedded
+                  state={apiSetupOnboarding.state}
+                  onContinue={apiSetupOnboarding.handleContinue}
+                  onBack={isDirectEdit || imageConnectionSetup ? handleCloseApiSetup : apiSetupOnboarding.handleBack}
+                  onSelectProvider={apiSetupOnboarding.handleSelectProvider}
+                  onSelectApiSetupMethod={apiSetupOnboarding.handleSelectApiSetupMethod}
+                  onSubmitCredential={apiSetupOnboarding.handleSubmitCredential}
+                  onSubmitLocalModel={apiSetupOnboarding.handleSubmitLocalModel}
+                  onStartOAuth={apiSetupOnboarding.handleStartOAuth}
+                  onFinish={handleApiSetupFinish}
+                  isWaitingForCode={apiSetupOnboarding.isWaitingForCode}
+                  onSubmitAuthCode={apiSetupOnboarding.handleSubmitAuthCode}
+                  onCancelOAuth={apiSetupOnboarding.handleCancelOAuth}
+                  copilotDeviceCode={apiSetupOnboarding.copilotDeviceCode}
+                  editInitialValues={editInitialValues}
+                  allowedApiKeyPresets={imageConnectionSetup ? ['openai', 'openrouter', 'custom'] : undefined}
+                />
+              </div>}
               </SettingsSection></div>
 
               <div data-ai-settings-section="conversation">
@@ -905,7 +889,6 @@ export default function AiSettingsPage() {
                     options={llmConnections.map((conn) => ({
                       value: conn.slug,
                       label: conn.name,
-                      description: conn.authType === 'oauth' ? t("settings.ai.authSubscription") : t("settings.ai.authApiKey"),
                     }))}
                   />
                   <SettingsMenuSelectRow
@@ -914,19 +897,16 @@ export default function AiSettingsPage() {
                     value={defaultModel}
                     disabled={!defaultConnection}
                     onValueChange={handleDefaultModelChange}
-                    options={getModelOptionsForConnection(defaultConnection).map(o => ({
-                      ...o, description: o.descriptionKey ? t(o.descriptionKey) : o.description,
-                    }))}
+                    options={getModelOptionsForConnection(defaultConnection)}
                   />
                   <SettingsMenuSelectRow
                     label={t("settings.ai.thinking")}
                     controlWidth="short"
                     value={defaultThinking}
                     onValueChange={(v) => handleDefaultThinkingChange(v as ThinkingLevel)}
-                    options={THINKING_LEVELS.map(({ id, nameKey, descriptionKey }) => ({
+                    options={THINKING_LEVELS.map(({ id, nameKey }) => ({
                       value: id,
                       label: t(nameKey),
-                      description: t(descriptionKey),
                     }))}
                   />
                   <SettingsMenuSelectRow
@@ -942,9 +922,9 @@ export default function AiSettingsPage() {
 
                 </SettingsCard>
                 {activeWorkspace && <div data-workspace-conversation-link><SettingsCard>
-                  <SettingsRow label={t("settings.ai.workspaceModels")} onClick={() => navigate(routes.view.settings('workspace'))}
+                  <SettingsRow label={t("settings.ai.workspaceModels")} onClick={() => navigate(routes.view.settings('defaults'))}
                     description={workspaceLoadError ? t("settings.ai.workspaceLoadFailed") : !workspaceSettings ? t("common.loading") : workspaceSettings.defaultLlmConnection || workspaceSettings.model || workspaceSettings.thinkingLevel ? t("settings.ai.workspaceOverrideStatus", { name: activeWorkspace.name }) : t("settings.ai.workspaceInherited")}>
-                    <Button variant="ghost" size="sm" onClick={() => navigate(routes.view.settings('workspace'))} aria-label={t("settings.ai.workspaceModels")}><ChevronRight className="size-4" /></Button>
+                    <Button variant="ghost" size="sm" onClick={() => navigate(routes.view.settings('defaults'))} aria-label={t("settings.ai.workspaceModels")}><ChevronRight className="size-4" /></Button>
                   </SettingsRow>
                 </SettingsCard></div>}
               </SettingsSection></div>
@@ -957,10 +937,10 @@ export default function AiSettingsPage() {
                       {imageStatus && (imageStatus.connections.length > 0 || imageStatus.settings.connectionSlug) ? <>
                         <SettingsMenuSelectRow label={t("settings.ai.connection")} value={imageStatus.settings.connectionSlug || 'automatic'} disabled={savingImages}
                           onValueChange={slug => void saveImageSettings(slug === 'automatic' ? {} : { connectionSlug: slug })}
-                          options={[{ value: 'automatic', label: t("settings.ai.images.automatic"), description: imageEffective ? `${imageEffective.connectionName} · ${imageEffective.model}` : t("settings.ai.images.automaticDesc") },
-                            ...(imageStatus.settings.connectionSlug && !imageSelected ? [{ value: imageStatus.settings.connectionSlug, label: imageSelectedName || imageStatus.settings.connectionSlug, description: t("settings.ai.notAuthenticated") }] : []),
-                            ...imageStatus.connections.map(c => ({ value: c.slug, label: c.name, description: c.available ? c.provider : t("settings.ai.notAuthenticated") }))]} />
-                        <ImageGenerationModelSetting connection={imageModelConnection} settings={imageStatus.settings} disabled={savingImages} onSave={saveImageSettings} effectiveModel={imageEffective?.model} />
+                          options={[{ value: 'automatic', label: t("settings.ai.images.automatic") },
+                            ...(imageStatus.settings.connectionSlug && !imageSelected ? [{ value: imageStatus.settings.connectionSlug, label: imageSelectedName || imageStatus.settings.connectionSlug }] : []),
+                            ...imageStatus.connections.map(c => ({ value: c.slug, label: c.name }))]} />
+                        <ImageGenerationModelSetting connection={imageModelConnection} settings={imageStatus.settings} disabled={savingImages} onSave={saveImageSettings} />
                         {imageStatus.settings.connectionSlug && <p className="px-4 pb-4 text-meta text-text-secondary">{t("settings.ai.images.selectionNote")}</p>}
                       </> : !imageStatus && !imageSettingsError ? <SettingsRow label={t("settings.ai.images.effective")} description={t("common.loading")} /> : null}
                       {imageStatus && !imageStatus.connections.length && !imageStatus.settings.connectionSlug && <SettingsRow label={t("settings.ai.images.notConfigured")} description={t("settings.ai.images.setupGuidance")}>
@@ -989,6 +969,17 @@ export default function AiSettingsPage() {
                       disabled={savingDecisions}
                       onCheckedChange={(enabled) => { void updateDecisionSettings({ enabled }) }}
                     />
+                    {decisionStatus.settings.enabled && decisionStatus.deadlineIsExplicit !== undefined && (
+                      <NumberOverride
+                        label={t('settings.extra.deadline')}
+                        description={t('settings.extra.coldStart')}
+                        automatic={t('settings.extra.automatic')}
+                        value={decisionStatus.deadlineIsExplicit ? decisionStatus.settings.deadlineMs : undefined}
+                        min={DECISION_MIN_DEADLINE_MS} max={DECISION_MAX_DEADLINE_MS} unit="ms"
+                        disabled={savingDecisions}
+                        onChange={value => updateDecisionSettings({ deadlineMs: value ?? null })}
+                      />
+                    )}
                     <SettingsMenuSelectRow
                       label={t("settings.ai.decisions.keySource")}
                       controlWidth="long"
@@ -1146,130 +1137,12 @@ export default function AiSettingsPage() {
                     disabled={savingCacheWarming}
                     onCheckedChange={handlePromptCacheWarmingChange}
                   />
-                  {rtkStatus?.installed ? (
-                    <>
-                      <SettingsToggle
-                        label={t("settings.ai.rtk.title")}
-                        description={t("settings.ai.rtk.description")}
-                        checked={rtkEnabled && !rtkStatus.outdated}
-                        disabled={rtkStatus.outdated || savingRtk}
-                        onCheckedChange={handleRtkToggle}
-                      />
-                      {rtkStatus.outdated && (
-                        <SettingsRow
-                          label={t('settings.ai.rtk.outdated')}
-                          description={t('settings.ai.rtk.outdatedDesc', { version: rtkStatus.version ?? '?', min: rtkStatus.minSafeVersion })}
-                        >
-                          <Button variant="outline" size="sm" onClick={() => setRtkUpdateOpen(true)}>
-                            {t('settings.ai.rtk.update')}
-                          </Button>
-                        </SettingsRow>
-                      )}
-                      <RtkUpdateDialog open={rtkUpdateOpen} onOpenChange={setRtkUpdateOpen} status={rtkStatus} onStatusChange={setRtkStatus} />
-                      {!rtkStatus.outdated && rtkEnabled && rtkGain && rtkGain.totalCommands > 0 && (
-                        <div className="px-4 pb-4 -mt-1">
-                          <div className="flex items-center justify-between text-meta text-text-secondary">
-                            <span>
-                              {t("settings.ai.rtk.gainSummary", {
-                                saved: formatTokenCount(rtkGain.totalSaved),
-                                count: rtkGain.totalCommands,
-                                pct: rtkGain.avgSavingsPct.toFixed(1),
-                              })}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={refreshRtkGain}
-                              className="craft-control text-text-secondary hover:text-foreground transition-colors"
-                              aria-label={t("settings.ai.rtk.gainRefresh")}
-                            >
-                              <RefreshCcw className="size-3" />
-                            </button>
-                          </div>
-                          <div className="mt-2 h-1.5 rounded-full bg-foreground/10 overflow-hidden">
-                            <div
-                              className="motion-content h-full origin-left bg-foreground/60 transition-transform"
-                              style={{ transform: `scaleX(${Math.min(100, Math.max(0, rtkGain.avgSavingsPct)) / 100})` }}
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <SettingsRow
-                      label={t("settings.ai.rtk.title")}
-                      description={rtkStatus === null ? t("common.checking") : t("settings.ai.rtk.notInstalledDesc")}
-                    >
-                      <Button
-                        size="sm"
-                        onClick={handleGetRtk}
-                        className="bg-background shadow-minimal text-foreground hover:bg-foreground/5 rounded-lg"
-                      >
-                        {t("settings.ai.rtk.getRtk")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        onClick={handleRecheckRtk}
-                        disabled={rtkRechecking || rtkStatus === null}
-                        className="bg-background shadow-minimal text-foreground hover:bg-foreground/5 rounded-lg"
-                      >
-                        {rtkRechecking ? t("common.checking") : t("settings.ai.rtk.recheck")}
-                      </Button>
-                    </SettingsRow>
-                  )}
                     </SettingsDisclosure>
                   </div>
                 </div>
               </SettingsSection></div>
 
-              {/* API Setup Fullscreen Overlay */}
-              <FullscreenOverlayBase
-                isOpen={showApiSetup}
-                onClose={handleCloseApiSetup}
-                className="z-splash flex flex-col bg-foreground-2"
-              >
-                <OnboardingWizard
-                  state={apiSetupOnboarding.state}
-                  onContinue={apiSetupOnboarding.handleContinue}
-                  onBack={isDirectEdit || imageConnectionSetup ? handleCloseApiSetup : apiSetupOnboarding.handleBack}
-                  onSelectProvider={apiSetupOnboarding.handleSelectProvider}
-                  onSelectApiSetupMethod={apiSetupOnboarding.handleSelectApiSetupMethod}
-                  onSubmitCredential={apiSetupOnboarding.handleSubmitCredential}
-                  onSubmitLocalModel={apiSetupOnboarding.handleSubmitLocalModel}
-                  onStartOAuth={apiSetupOnboarding.handleStartOAuth}
-                  onFinish={handleApiSetupFinish}
-                  isWaitingForCode={apiSetupOnboarding.isWaitingForCode}
-                  onSubmitAuthCode={apiSetupOnboarding.handleSubmitAuthCode}
-                  onCancelOAuth={apiSetupOnboarding.handleCancelOAuth}
-                  copilotDeviceCode={apiSetupOnboarding.copilotDeviceCode}
-                  editInitialValues={editInitialValues}
-                  allowedApiKeyPresets={imageConnectionSetup ? ['openai', 'openrouter', 'custom'] : undefined}
-                  className="h-full"
-                />
-                <div
-                  className="fixed top-0 right-0 h-[50px] flex items-center pr-5 [-webkit-app-region:no-drag]"
-                  style={{ zIndex: 'var(--z-fullscreen, 350)' }}
-                >
-                  <button
-                    data-onboarding-close
-                    onClick={handleCloseApiSetup}
-                    className="craft-control motion-interactive p-1.5 rounded-shape-md transition-[color,background-color,box-shadow,opacity,transform] bg-background shadow-minimal text-text-secondary hover:text-foreground focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    title={t("common.closeEsc")}
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </FullscreenOverlayBase>
 
-              {/* Rename Connection Dialog */}
-              <RenameDialog
-                open={renameDialogOpen}
-                onOpenChange={setRenameDialogOpen}
-                title={t("settings.ai.renameConnection")}
-                value={renameValue}
-                onValueChange={setRenameValue}
-                onSubmit={handleRenameSubmit}
-                placeholder={t("settings.ai.enterConnectionName")}
-              />
             </div>
           </div>
         </ScrollArea>

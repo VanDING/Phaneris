@@ -1,3 +1,5 @@
+import DisplaySettingsPage from './DisplaySettingsPage'
+import { SettingsHeading } from './SettingsHeading'
 /**
  * AppearanceSettingsPage
  *
@@ -7,7 +9,6 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { LANGUAGES, changeAppLanguage, type LanguageCode } from '@phaneris/shared/i18n'
 import { DATA_DIR_NAME } from '@phaneris/shared/identity.generated'
 import type { ColumnDef } from '@/components/ui/data-table-features'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
@@ -17,7 +18,6 @@ import { EditPopover, EditButton, getEditConfig } from '@/components/ui/EditPopo
 import { useTheme } from '@/context/ThemeContext'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { routes } from '@/lib/navigate'
-import { Monitor, Sun, Moon } from '@phaneris/ui/icons'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type { ToolIconMapping } from '../../../shared/types'
 
@@ -36,7 +36,6 @@ import { WorkspaceAvatar } from '@/components/ui/workspace-avatar'
 import { ColorPicker } from '@/components/ui/color-picker'
 import { workspaceAvatarColorsAtom } from '@/atoms/workspace-avatar-colors'
 import { kanbanColumnColorsAtom, kanbanColumnStatusAtom, kanbanLivePulseAtom } from '@/atoms/kanban'
-import { showBackgroundFinishedChipAtom } from '@/atoms/background-finished'
 import { KANBAN_COLUMNS } from '@/components/app-shell/kanban/status-column'
 import { DEFAULT_KANBAN_COLUMN_COLORS } from '@/components/app-shell/kanban/kanban-colors'
 import type { KanbanColumnId } from '@/components/app-shell/kanban/types'
@@ -108,8 +107,8 @@ const getToolIconColumns = (t: (key: string) => string): ColumnDef<ToolIconMappi
 // Main Component
 // ============================================
 
-export default function AppearanceSettingsPage() {
-  const { t, i18n } = useTranslation()
+export default function AppearanceSettingsPage({ initialSection }: { initialSection?: 'display' }) {
+  const { t } = useTranslation()
   const toolIconColumns = useMemo(() => getToolIconColumns(t), [t])
 
   const {
@@ -221,20 +220,6 @@ export default function AppearanceSettingsPage() {
     [sessionStatuses, t]
   )
 
-  // Rich tool descriptions toggle (persisted in config.json, read by SDK subprocess)
-  const [richToolDescriptions, setRichToolDescriptions] = useState(true)
-  useEffect(() => {
-    window.electronAPI?.getRichToolDescriptions?.().then(setRichToolDescriptions)
-  }, [])
-  const handleRichToolDescriptionsChange = useCallback(async (checked: boolean) => {
-    setRichToolDescriptions(checked)
-    await window.electronAPI?.setRichToolDescriptions?.(checked)
-  }, [])
-
-  // "Background session finished" chip toggle (renderer-only appearance pref,
-  // persisted in localStorage via atomWithStorage — read by App.tsx + ChatPage).
-  const [showBackgroundFinishedChip, setShowBackgroundFinishedChip] = useAtom(showBackgroundFinishedChipAtom)
-
   // Load tool icon mappings and resolve the config file path on mount
   useEffect(() => {
     const load = async () => {
@@ -255,28 +240,27 @@ export default function AppearanceSettingsPage() {
 
   return (
     <div className="h-full flex flex-col">
-      <PanelHeader
-        title={t("settings.appearance.title")}
-        actions={<HeaderMenu route={routes.view.settings('appearance')} helpFeature="themes" />}
+      <PanelHeader actions={<HeaderMenu route={routes.view.settings('appearance')} helpFeature="themes" />}
       />
       <div className="flex-1 min-h-0">
         <ScrollArea className="h-full" viewportClassName="mask-fade-y">
-          <div className="px-5 py-7 max-w-3xl mx-auto">
+          <div className="settings-page-body">
+            <SettingsHeading initialSection={initialSection} page="appearance" />
             <div className="space-y-8">
 
-              {/* Default Theme */}
-              <SettingsSection title={t("settings.appearance.defaultTheme")}>
+              <div>
                 <SettingsCard>
                   <SettingsRow label={t("settings.appearance.mode")}>
                     <SettingsSegmentedControl
+                      className="mode-picker"
                       aria-label={t("settings.appearance.mode")}
                       value={mode}
                       onValueChange={setMode}
-                      options={[
-                        { value: 'system', label: t("settings.appearance.system"), icon: <Monitor className="w-4 h-4" /> },
-                        { value: 'light', label: t("settings.appearance.light"), icon: <Sun className="w-4 h-4" /> },
-                        { value: 'dark', label: t("settings.appearance.dark"), icon: <Moon className="w-4 h-4" /> },
-                      ]}
+                      options={(['light', 'dark', 'system'] as const).map(value => ({
+                        value,
+                        label: t(`settings.appearance.${value}`),
+                        icon: <span aria-hidden="true" className={'mode-art mode-art-' + value}><span className="mode-window" /></span>,
+                      }))}
                     />
                   </SettingsRow>
                   <SettingsMenuSelectRow
@@ -286,33 +270,15 @@ export default function AppearanceSettingsPage() {
                     onValueChange={setColorTheme}
                     options={themeOptions}
                   />
-                  <SettingsRow label={t("settings.appearance.font")}>
-                    <SettingsSegmentedControl
-                      aria-label={t("settings.appearance.font")}
-                      value={font}
-                      onValueChange={setFont}
-                      options={[
-                        { value: 'theme', label: t("settings.appearance.fontTheme") },
-                        { value: 'inter', label: t("settings.appearance.fontInter") },
-                        { value: 'system', label: t("settings.appearance.fontSystem") },
-                      ]}
-                    />
-                  </SettingsRow>
                   <SettingsMenuSelectRow
-                    label={t("settings.appearance.language")}
-                    value={(i18n.resolvedLanguage ?? i18n.language) as LanguageCode}
-                    onValueChange={(value) => {
-                      console.info('[i18n] Appearance dropdown change', {
-                        from: i18n.resolvedLanguage ?? null,
-                        to: value,
-                      })
-                      void changeAppLanguage(value)
-                      window.electronAPI?.changeLanguage?.(value)
-                    }}
-                    options={Object.entries(LANGUAGES).map(([code, config]) => ({
-                      value: code,
-                      label: config.nativeName,
-                    }))}
+                    label={t("settings.appearance.font")}
+                    value={font}
+                    onValueChange={value => setFont(value as typeof font)}
+                    options={[
+                      { value: 'theme', label: t("settings.appearance.fontTheme") },
+                      { value: 'inter', label: t("settings.appearance.fontInter") },
+                      { value: 'system', label: t("settings.appearance.fontSystem") },
+                    ]}
                   />
                 </SettingsCard>
                 {themeLoadError && (
@@ -332,8 +298,29 @@ export default function AppearanceSettingsPage() {
                     </li>)}
                   </ul>
                 )}
+              </div>
+              <SettingsSection title={t("settings.appearance.interface")}>
+                <SettingsCard>
+                  <SettingsToggle
+                    label={t("settings.appearance.connectionIcons")}
+                    checked={showConnectionIcons}
+                    onCheckedChange={handleConnectionIconsChange}
+                  />
+                  <SettingsMenuSelectRow
+                    label={t("settings.appearance.projectColorTreatment")}
+                    value={projectColorTreatment}
+                    onValueChange={handleProjectColorTreatmentChange}
+                    options={[
+                      { value: 'stripe', label: t("settings.appearance.projectColorStripe") },
+                      { value: 'stripe-tint', label: t("settings.appearance.projectColorStripeTint") },
+                    ]}
+                  />
+                </SettingsCard>
               </SettingsSection>
-
+              <DisplaySettingsPage />
+              <details className="settings-fold">
+                <summary>{t('settings.general.colors')}</summary>
+                <div className="space-y-8">
               {/* Workspace identity */}
               {workspaces.length > 0 && (
                 <SettingsSection title={t("settings.appearance.workspaceAvatarColor")}>
@@ -353,7 +340,7 @@ export default function AppearanceSettingsPage() {
                             <span className="truncate" title={workspace.name}>{workspace.name}</span>
                           </div>
                         }>
-                          <ColorPicker
+                          <ColorPicker inline
                             value={color}
                             onChange={hex => setWorkspaceAvatarColor(workspace.id, hex)}
                             onClear={color ? () => clearWorkspaceAvatarColor(workspace.id) : undefined}
@@ -375,37 +362,6 @@ export default function AppearanceSettingsPage() {
                   </SettingsCard>
                 </SettingsSection>
               )}
-
-              {/* Interface */}
-              <SettingsSection title={t("settings.appearance.interface")}>
-                <SettingsCard>
-                  <SettingsToggle
-                    label={t("settings.appearance.connectionIcons")}
-                    checked={showConnectionIcons}
-                    onCheckedChange={handleConnectionIconsChange}
-                  />
-                  <SettingsToggle
-                    label={t("settings.appearance.richToolDescriptions")}
-                    checked={richToolDescriptions}
-                    onCheckedChange={handleRichToolDescriptionsChange}
-                  />
-                  <SettingsToggle
-                    label={t("settings.appearance.backgroundFinishedChip")}
-                    checked={showBackgroundFinishedChip}
-                    onCheckedChange={setShowBackgroundFinishedChip}
-                  />
-                  <SettingsMenuSelectRow
-                    label={t("settings.appearance.projectColorTreatment")}
-                    value={projectColorTreatment}
-                    onValueChange={handleProjectColorTreatmentChange}
-                    options={[
-                      { value: 'stripe', label: t("settings.appearance.projectColorStripe") },
-                      { value: 'stripe-tint', label: t("settings.appearance.projectColorStripeTint") },
-                    ]}
-                  />
-                </SettingsCard>
-              </SettingsSection>
-
               {/* Kanban board — column colors + live-pulse toggle */}
               <SettingsSection title={t("settings.appearance.kanbanBoard")}>
                 <SettingsCard>
@@ -413,7 +369,7 @@ export default function AppearanceSettingsPage() {
                     const merged = kanbanColumnColors[column.id] ?? DEFAULT_KANBAN_COLUMN_COLORS[column.id]
                     return (
                       <SettingsRow key={column.id} label={t(column.labelKey)}>
-                        <ColorPicker
+                        <ColorPicker inline
                           value={merged}
                           onChange={(hex) => setKanbanColumnColor(column.id, hex)}
                           onClear={kanbanColumnColors[column.id] ? () => resetKanbanColumnColor(column.id) : undefined}
@@ -452,14 +408,16 @@ export default function AppearanceSettingsPage() {
                   ))}
                 </SettingsCard>
               </SettingsSection>
-
-              {/* Tool Icons — shows the command → icon mapping used in turn cards */}
+                </div>
+              </details>
+              <details className="settings-fold">
+                <summary>{t('settings.appearance.toolIcons')}</summary>
               <SettingsSection
                 title={t("settings.appearance.toolIcons")}
                 description={t("settings.appearance.toolIconsDesc")}
                 action={
                   toolIconsJsonPath ? (
-                    <EditPopover
+                    <EditPopover embedded
                       trigger={<EditButton />}
                       {...getEditConfig('edit-tool-icons', toolIconsJsonPath)}
                       secondaryAction={{
@@ -480,7 +438,7 @@ export default function AppearanceSettingsPage() {
                   />
                 </SettingsCard>
               </SettingsSection>
-
+              </details>
             </div>
           </div>
         </ScrollArea>

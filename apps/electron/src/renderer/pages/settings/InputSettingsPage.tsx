@@ -1,3 +1,4 @@
+import { ShortcutSections } from './ShortcutsPage'
 /**
  * InputSettingsPage
  *
@@ -11,93 +12,83 @@
 
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PanelHeader } from '@/components/app-shell/PanelHeader'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { HeaderMenu } from '@/components/ui/HeaderMenu'
-import { routes } from '@/lib/navigate'
+
 import { isMac } from '@/lib/platform'
 import { useInputPreferences } from '@/hooks/useInputPreferences'
-import type { DetailsPageMeta } from '@/lib/navigation-registry'
 
 import {
   SettingsSection,
   SettingsCard,
   SettingsToggle,
-  SettingsMenuSelectRow,
+  SettingsRow,
+  SettingsSegmentedControl,
 } from '@/components/settings'
-
-export const meta: DetailsPageMeta = {
-  navigator: 'settings',
-  slug: 'input',
-}
-
-// ============================================
-// Main Component
-// ============================================
-
 export default function InputSettingsPage() {
   const { t } = useTranslation()
 
   const [{ autoCapitalisation, spellCheck, sendMessageKey }, setPreferences] = useInputPreferences()
 
-  const handleAutoCapitalisationChange = useCallback(async (enabled: boolean) => {
-    setPreferences(current => ({ ...current, autoCapitalisation: enabled }))
-    await window.electronAPI.setAutoCapitalisation(enabled)
-  }, [setPreferences])
+  const handleAutoCapitalisationChange = useCallback(
+    async (enabled: boolean) => {
+      setPreferences((current) => ({ ...current, autoCapitalisation: enabled }))
+      await window.electronAPI.setAutoCapitalisation(enabled)
+    },
+    [setPreferences]
+  )
 
-  const handleSpellCheckChange = useCallback(async (enabled: boolean) => {
-    setPreferences(current => ({ ...current, spellCheck: enabled }))
-    await window.electronAPI.setSpellCheck(enabled)
-  }, [setPreferences])
+  const handleSpellCheckChange = useCallback(
+    async (enabled: boolean) => {
+      setPreferences((current) => ({ ...current, spellCheck: enabled }))
+      await window.electronAPI.setSpellCheck(enabled)
+    },
+    [setPreferences]
+  )
 
-  const handleSendMessageKeyChange = useCallback((value: string) => {
-    const key = value as 'enter' | 'cmd-enter'
-    setPreferences(current => ({ ...current, sendMessageKey: key }))
-    window.electronAPI.setSendMessageKey(key)
-  }, [setPreferences])
+  const handleSendMessageKeyChange = useCallback(
+    (value: string) => {
+      const key = value as 'enter' | 'cmd-enter'
+      setPreferences((current) => ({ ...current, sendMessageKey: key }))
+      window.electronAPI.setSendMessageKey(key)
+    },
+    [setPreferences]
+  )
 
   return (
-    <div className="h-full flex flex-col">
-      <PanelHeader title={t("settings.input.title")} actions={<HeaderMenu route={routes.view.settings('input')} />} />
-      <div className="flex-1 min-h-0">
-        <ScrollArea className="h-full" viewportClassName="mask-fade-y">
-          <div className="px-5 py-7 max-w-3xl mx-auto">
-            <div className="space-y-8">
-              {/* Typing Behavior */}
-              <SettingsSection title={t("settings.input.typing")}>
-                <SettingsCard>
-                  <SettingsToggle
-                    label={t("settings.input.autoCapitalisation")}
-                    checked={autoCapitalisation}
-                    onCheckedChange={handleAutoCapitalisationChange}
-                  />
-                  <SettingsToggle
-                    label={t("settings.input.spellCheck")}
-                    checked={spellCheck}
-                    onCheckedChange={handleSpellCheckChange}
-                  />
-                </SettingsCard>
-              </SettingsSection>
-
-              {/* Send Behavior */}
-              <SettingsSection title={t("settings.input.sending")}>
-                <SettingsCard>
-                  <SettingsMenuSelectRow
-                    label={t("settings.input.sendMessageWith")}
-                    controlWidth="short"
-                    value={sendMessageKey}
-                    onValueChange={handleSendMessageKeyChange}
-                    options={[
-                      { value: 'enter', label: t("settings.input.enterKey"), description: t("settings.input.enterKeyDesc") },
-                      { value: 'cmd-enter', label: isMac ? t("settings.input.cmdEnterKey") : t("settings.input.ctrlEnterKey"), description: t("settings.input.cmdEnterKeyDesc") },
-                    ]}
-                  />
-                </SettingsCard>
-              </SettingsSection>
-            </div>
+    <div data-section="input" data-setting="settings.input.title">
+      <SettingsSection title={t('settings.input.typing')}>
+        <SettingsCard>
+          <SettingsRow label={t('settings.input.sendMessageWith')}>
+            <SettingsSegmentedControl
+              aria-label={t('settings.input.sendMessageWith')}
+              value={sendMessageKey}
+              onValueChange={handleSendMessageKeyChange}
+              options={[
+                { value: 'enter', label: t('settings.input.enterKey') },
+                {
+                  value: 'cmd-enter',
+                  label: isMac ? t('settings.input.cmdEnterKey') : t('settings.input.ctrlEnterKey'),
+                },
+              ]}
+            />
+          </SettingsRow>
+          <SettingsToggle
+            label={t('settings.input.autoCapitalisation')}
+            checked={autoCapitalisation}
+            onCheckedChange={handleAutoCapitalisationChange}
+          />
+          <SettingsToggle
+            label={t('settings.input.spellCheck')}
+            checked={spellCheck}
+            onCheckedChange={handleSpellCheckChange}
+          />
+        </SettingsCard>
+        <details data-section="shortcuts" className="settings-fold">
+          <summary>{t('settings.shortcuts.title')}</summary>
+          <div className="space-y-6">
+            <ShortcutSections />
           </div>
-        </ScrollArea>
-      </div>
+        </details>
+      </SettingsSection>
     </div>
   )
 }

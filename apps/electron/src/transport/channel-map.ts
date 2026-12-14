@@ -422,6 +422,8 @@ export const CHANNEL_MAP = {
   // RTK token optimization
   getRtkEnabled: invoke(RPC_CHANNELS.rtk.GET_ENABLED),
   setRtkEnabled: invoke(RPC_CHANNELS.rtk.SET_ENABLED),
+  getRtkExcludeCommands: invoke(RPC_CHANNELS.rtk.GET_EXCLUSIONS),
+  setRtkExcludeCommands: invoke(RPC_CHANNELS.rtk.SET_EXCLUSIONS),
   getRtkStatus: invoke(RPC_CHANNELS.rtk.GET_STATUS),
   getRtkGain: invoke(RPC_CHANNELS.rtk.GET_GAIN),
 

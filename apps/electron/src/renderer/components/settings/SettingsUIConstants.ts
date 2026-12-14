@@ -8,6 +8,7 @@ export const settingsControlWidths = {
   short: 'w-36',
   medium: 'w-48',
   long: 'w-72',
+  extended: 'w-96',
 } as const
 
 export type SettingsControlWidth = keyof typeof settingsControlWidths

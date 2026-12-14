@@ -14,7 +14,8 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@phaneris/ui/ui/toast'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/settings/SettingsFlow'
+import { InlineSettingsFlow } from '@/components/settings/SettingsFlow'
 import { useRegisterModal } from '@/context/ModalContext'
 import { readAfterReconnect } from '@/lib/read-after-reconnect'
 
@@ -58,7 +59,8 @@ interface RtkUpdateDialogProps {
 export function RtkUpdateDialog({ open, onOpenChange, status, onStatusChange, onDismiss }: RtkUpdateDialogProps) {
   const { t } = useTranslation()
   const [rechecking, setRechecking] = React.useState(false)
-  useRegisterModal(open, () => onOpenChange(false))
+  const inline = React.useContext(InlineSettingsFlow)
+  useRegisterModal(open && !inline, () => onOpenChange(false))
 
   const copyCommand = React.useCallback(() => {
     navigator.clipboard.writeText(status.updateCommand).then(

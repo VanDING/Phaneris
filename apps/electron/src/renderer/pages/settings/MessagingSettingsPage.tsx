@@ -1,3 +1,6 @@
+import { InlineSettingsFlow } from '@/components/settings/SettingsFlow'
+import { GatewaySwitch } from './GatewaySwitch'
+import { SettingsHeading } from './SettingsHeading'
 /**
  * MessagingSettingsPage
  *
@@ -39,16 +42,8 @@ import {
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import {
-  StyledDropdownMenuContent,
-  StyledDropdownMenuItem,
-  StyledDropdownMenuSeparator,
-} from '@/components/ui/styled-dropdown'
-import { SettingsSection, SettingsCard } from '@/components/settings'
+import { settingsEscape } from '@/components/settings/settings-escape'
+import { SettingsCard } from '@/components/settings'
 import { MessagingPlatformIcon } from '@/components/messaging/MessagingPlatformIcon'
 import { TelegramConnectDialog } from '@/components/messaging/TelegramConnectDialog'
 import { LarkConnectDialog } from '@/components/messaging/LarkConnectDialog'
@@ -82,7 +77,6 @@ export const meta: DetailsPageMeta = {
 }
 
 export default function MessagingSettingsPage() {
-  const { t } = useTranslation()
   const activeWorkspace = useActiveWorkspace()
   const setBindings = useSetAtom(setMessagingBindingsAtom)
   const workspaceId = activeWorkspace?.id
@@ -114,26 +108,29 @@ export default function MessagingSettingsPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <PanelHeader title={t('settings.messaging.title')} />
+      <PanelHeader />
       <ScrollArea className="flex-1">
-        <div className="px-5 py-7 max-w-3xl mx-auto">
-          <SettingsSection title={t('settings.messaging.title')}>
-            <SettingsCard>
-              <PlatformRow platform="telegram" workspaceId={activeWorkspace.id} />
-            </SettingsCard>
-            <SettingsCard>
-              <PlatformRow platform="whatsapp" workspaceId={activeWorkspace.id} />
-            </SettingsCard>
-            <SettingsCard>
-              <PlatformRow platform="lark" workspaceId={activeWorkspace.id} />
-            </SettingsCard>
-            <SettingsCard>
-              <PlatformRow platform="wechat" workspaceId={activeWorkspace.id} />
-            </SettingsCard>
-            <SettingsCard>
-              <PlatformRow platform="wecom" workspaceId={activeWorkspace.id} />
-            </SettingsCard>
-          </SettingsSection>
+        <div className="settings-page-body">
+          <SettingsHeading page="messaging" />
+          <GatewaySwitch workspaceId={activeWorkspace.id} key={activeWorkspace.id}>
+            <div className="space-y-2">
+              <SettingsCard>
+                <PlatformRow platform="telegram" workspaceId={activeWorkspace.id} />
+              </SettingsCard>
+              <SettingsCard>
+                <PlatformRow platform="whatsapp" workspaceId={activeWorkspace.id} />
+              </SettingsCard>
+              <SettingsCard>
+                <PlatformRow platform="lark" workspaceId={activeWorkspace.id} />
+              </SettingsCard>
+              <SettingsCard>
+                <PlatformRow platform="wechat" workspaceId={activeWorkspace.id} />
+              </SettingsCard>
+              <SettingsCard>
+                <PlatformRow platform="wecom" workspaceId={activeWorkspace.id} />
+              </SettingsCard>
+            </div>
+          </GatewaySwitch>
         </div>
       </ScrollArea>
     </div>
@@ -280,12 +277,12 @@ function PlatformRow({ platform, workspaceId }: { platform: Platform; workspaceI
     }
   }, [platform, workspaceId])
 
-  // Mirror AI Settings pattern: close menu first, then fire the action on the
-  // next frame — avoids a known menu/dialog teardown race.
-  const runAfterMenuClose = React.useCallback((action: () => void) => {
+  const [pendingAction, setPendingAction] = React.useState<'unlock' | 'disable' | 'disconnect' | null>(null)
+  const [busy, setBusy] = React.useState(false)
+  function closeActions() {
     setMenuOpen(false)
-    requestAnimationFrame(action)
-  }, [])
+    setPendingAction(null)
+  }
 
   const handleConnect = () => {
     setReconfigure(false)
@@ -358,68 +355,49 @@ function PlatformRow({ platform, workspaceId }: { platform: Platform; workspaceI
             </div>
           </div>
 
+
           {runtime.connected ? (
-            <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
-              <DropdownMenuTrigger asChild>
-                <button
-                  className="craft-control rounded-md p-1.5 transition-colors hover:bg-foreground/[0.04] data-popup-open:bg-foreground/[0.04]"
-                  data-state={menuOpen ? 'open' : 'closed'}
-                  aria-label={t('common.more')}
-                >
-                  <MoreHorizontal className="h-4 w-4 text-text-secondary" />
-                </button>
-              </DropdownMenuTrigger>
-              <StyledDropdownMenuContent align="end">
-                {platform === 'telegram' ? (
-                  <>
-                    <StyledDropdownMenuItem onClick={() => runAfterMenuClose(handleReconfigure)}>
-                      <Settings2 className="h-3.5 w-3.5" />
-                      <span>{t('common.reconfigure')}</span>
-                    </StyledDropdownMenuItem>
-                    {platformAccessMode === 'owner-only' && (
-                      <StyledDropdownMenuItem onClick={() => runAfterMenuClose(handleUnlock)}>
-                        <LockOpen className="h-3.5 w-3.5" />
-                        <span>{t('settings.messaging.telegram.unlock')}</span>
-                      </StyledDropdownMenuItem>
-                    )}
-                    <StyledDropdownMenuSeparator />
-                    <StyledDropdownMenuItem onClick={handleDisconnect} variant="destructive">
-                      <PowerOff className="h-3.5 w-3.5" />
-                      <span>{t('common.disconnect')}</span>
-                    </StyledDropdownMenuItem>
-                  </>
-                ) : (
-                  <>
-                    {platform === 'wecom' && platformAccessMode === 'owner-only' && (
-                      <StyledDropdownMenuItem onClick={() => runAfterMenuClose(handleUnlock)}>
-                        <LockOpen className="h-3.5 w-3.5" />
-                        <span>{t('settings.messaging.telegram.unlock')}</span>
-                      </StyledDropdownMenuItem>
-                    )}
-                    <StyledDropdownMenuItem onClick={() => runAfterMenuClose(handleConnect)}>
-                      <RefreshCcw className="h-3.5 w-3.5" />
-                      <span>{t('common.reconnect')}</span>
-                    </StyledDropdownMenuItem>
-                    <StyledDropdownMenuItem onClick={handleDisconnect}>
-                      <PowerOff className="h-3.5 w-3.5" />
-                      <span>{t('common.disable')}</span>
-                    </StyledDropdownMenuItem>
-                    <StyledDropdownMenuSeparator />
-                    <StyledDropdownMenuItem onClick={handleForget} variant="destructive">
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span>{t('common.disconnect')}</span>
-                    </StyledDropdownMenuItem>
-                  </>
-                )}
-              </StyledDropdownMenuContent>
-            </DropdownMenu>
-          ) : (
-            <Button variant="outline" size="sm" onClick={handleConnect}>
-              <Plus className="h-3.5 w-3.5" />
-              {t('common.connect')}
+            <Button variant="ghost" size="sm" aria-label={t('common.more')} aria-expanded={menuOpen}
+              disabled={busy} onClick={() => menuOpen ? closeActions() : setMenuOpen(true)}>
+              <MoreHorizontal className="size-4" />
             </Button>
-          )}
+          ) : <Button variant="outline" size="sm" onClick={() => connectOpen ? setConnectOpen(false) : handleConnect()} aria-expanded={connectOpen}>
+            <Plus className="size-4" />{t('common.connect')}
+          </Button>}
         </div>
+        {runtime.connected && menuOpen && <div className="settings-inline-form" {...settingsEscape(() => { if (!busy) closeActions() })}>
+          {pendingAction ? <>
+            <p>{pendingAction === 'unlock' ? t('settings.messaging.unlockHint', { name: label })
+              : pendingAction === 'disable' ? t('settings.messaging.disableHint', { name: label })
+              : t('settings.messaging.disconnectHint', { name: label })}</p>
+            <Button size="sm" variant="outline" disabled={busy} onClick={closeActions}>{t('common.cancel')}</Button>
+            <Button size="sm" variant="destructive" disabled={busy} onClick={async () => {
+              setBusy(true)
+              try {
+                if (pendingAction === 'unlock') await handleUnlock()
+                else if (pendingAction === 'disable' || platform === 'telegram') await handleDisconnect()
+                else await handleForget()
+              } finally { setBusy(false); closeActions() }
+            }}>{pendingAction === 'unlock' ? t('settings.messaging.telegram.unlock') : pendingAction === 'disable' ? t('common.disable') : t('common.disconnect')}</Button>
+          </> : <>
+            {platform === 'telegram' ? <Button variant="outline" size="sm" onClick={() => { closeActions(); handleReconfigure() }}>
+              <Settings2 className="size-4" />{t('common.reconfigure')}
+            </Button> : <Button variant="outline" size="sm" onClick={() => { closeActions(); handleConnect() }}>
+              <RefreshCcw className="size-4" />{t('common.reconnect')}
+            </Button>}
+            {(platform === 'telegram' || platform === 'wecom') && platformAccessMode === 'owner-only' && (
+              <Button variant="outline" size="sm" onClick={() => setPendingAction('unlock')}>
+                <LockOpen className="size-4" />{t('settings.messaging.telegram.unlock')}
+              </Button>
+            )}
+            {platform !== 'telegram' && <Button variant="outline" size="sm" onClick={() => setPendingAction('disable')}>
+              <PowerOff className="size-4" />{t('common.disable')}
+            </Button>}
+            <Button size="sm" className="text-destructive-text" variant="ghost" onClick={() => setPendingAction('disconnect')}>
+              <Trash2 className="size-4" />{t('common.disconnect')}
+            </Button>
+          </>}
+        </div>}
 
         {platform === 'telegram' && runtime.connected ? (
           <>
@@ -476,6 +454,7 @@ function PlatformRow({ platform, workspaceId }: { platform: Platform; workspaceI
         )}
       </div>
 
+      <InlineSettingsFlow.Provider value={true}>
       {platform === 'telegram' && (
         <>
           <TelegramConnectDialog
@@ -503,6 +482,7 @@ function PlatformRow({ platform, workspaceId }: { platform: Platform; workspaceI
       {platform === 'wecom' && (
         <WeComConnectDialog open={connectOpen} onOpenChange={setConnectOpen} reconfigure={reconfigure} />
       )}
+      </InlineSettingsFlow.Provider>
     </>
   )
 }
@@ -637,7 +617,7 @@ function DirectSessionRow({
   // ("Direct message session") is the primary label, the session name drops
   // to the subtitle. Keeps Direct and Supergroup rows visually parallel.
   return (
-    <div className="flex items-center gap-3 px-4 py-2.5">
+    <div className="flex flex-wrap items-center gap-3 px-4 py-2.5">
       <SubRowIcon icon={MessageSquare} />
       <div className="min-w-0 flex-1">
         <div className="truncate text-body">
@@ -660,7 +640,7 @@ function DirectSessionRow({
 function UnpairedSupergroupRow({ onPair }: { onPair: () => void }) {
   const { t } = useTranslation()
   return (
-    <div className="flex items-center gap-3 px-4 py-2.5">
+    <div className="flex flex-wrap items-center gap-3 px-4 py-2.5">
       <SubRowIcon icon={MessagesSquare} />
       <div className="min-w-0 flex-1">
         <div className="text-body">
@@ -798,7 +778,7 @@ function TopicBindingRow({
   const sessionLabel = meta ? getSessionTitle(meta) : binding.channelName || binding.channelId
   const topicName = binding.channelName || binding.channelId
   return (
-    <div className="flex items-center gap-3 px-4 py-2.5">
+    <div className="flex flex-wrap items-center gap-3 px-4 py-2.5">
       <IconSpacer />
       <div className="min-w-0 flex-1">
         <div className="truncate text-body">{sessionLabel}</div>
@@ -844,8 +824,13 @@ function FlatBindingRow({
 
 function RowActions({ onOpen, onUnbind }: { onOpen: () => void; onUnbind: () => void }) {
   const { t } = useTranslation()
+  const [confirm, setConfirm] = React.useState(false)
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center gap-1" {...settingsEscape(() => setConfirm(false))}>
+      {confirm ? <>
+        <Button size="sm" variant="outline" onClick={() => setConfirm(false)}>{t('common.cancel')}</Button>
+        <Button size="sm" variant="destructive" onClick={onUnbind}>{t('common.disconnect')}</Button>
+      </> : <>
       <Button variant="ghost" size="sm" onClick={onOpen}>
         <ArrowUpRight className="h-3.5 w-3.5" />
         {t('settings.messaging.bindings.openSession')}
@@ -854,10 +839,11 @@ function RowActions({ onOpen, onUnbind }: { onOpen: () => void; onUnbind: () => 
         variant="ghost"
         size="sm"
         className="text-destructive-text hover:text-destructive-text"
-        onClick={onUnbind}
+        onClick={() => setConfirm(true)}
       >
         {t('common.disconnect')}
       </Button>
+      </>}
     </div>
   )
 }
@@ -881,12 +867,12 @@ function buildDescription(
     return t(`settings.messaging.${platform}.connected`, { defaultValue: 'Connected' })
   }
   if (runtime.state === 'connecting') {
-    return t(`dialog.${platform}.starting`, { defaultValue: 'Connecting…' })
+    return t(`dialog.${platform}.starting`, { defaultValue: t('common.connecting') })
   }
   if (runtime.state === 'error' && runtime.lastError) {
     return runtime.lastError
   }
-  return t(`settings.messaging.${platform}.notConnected`, { defaultValue: 'Not connected' })
+  return t(`settings.messaging.${platform}.notConnected`, { defaultValue: t('settings.messaging.offline') })
 }
 
 function defaultRuntime(platform: Platform): MessagingPlatformRuntimeInfo {

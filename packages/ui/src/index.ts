@@ -67,6 +67,10 @@ export {
   type InlineActivityItem,
 } from './components/chat'
 
+export {
+  readDurationPreference, readViewPreference, saveDurationPreference, saveViewPreference, RUN_VIEWS,
+} from './components/trajectory/preferences'
+
 // Trajectory (DSH-style turn-aware ledger)
 export {
   TrajectoryView,

@@ -89,6 +89,7 @@ interface OnboardingWizardProps {
     customApi?: CustomEndpointApi
   }
 
+  embedded?: boolean
   className?: string
 }
 
@@ -130,8 +131,10 @@ export function OnboardingWizard({
   // Edit mode
   editInitialValues,
   allowedApiKeyPresets,
-  className
+  className,
+  embedded = false,
 }: OnboardingWizardProps) {
+  const Content = embedded ? "div" : "main"
   const renderStep = () => {
     switch (state.step) {
       case 'welcome':
@@ -159,7 +162,7 @@ export function OnboardingWizard({
 
       case 'provider-select':
         return (
-          <ProviderSelectStep
+          <ProviderSelectStep embedded={embedded}
             onSelect={onSelectProvider!}
             onSkip={onSkipSetup}
           />
@@ -211,23 +214,23 @@ export function OnboardingWizard({
   return (
     <div
       className={cn(
-        "bg-foreground-2 overflow-y-auto",
-        !className?.includes('h-full') && "h-dvh",
+        !embedded && "bg-foreground-2 overflow-y-auto",
+        !embedded && !className?.includes('h-full') && "h-dvh",
         className
       )}
     >
       {/* Draggable title bar region for transparent window (macOS) */}
-      <div className="titlebar-drag-region fixed top-0 left-0 right-0 h-[50px] z-titlebar" />
+      {!embedded && <div className="titlebar-drag-region fixed top-0 left-0 right-0 h-[50px] z-titlebar" />}
 
       {/* Main content — min-h-full + flex center means: center when content fits,
           natural flow + scroll when content is taller than the viewport (mobile). */}
-      <main className="relative flex min-h-full items-center justify-center p-4 sm:p-8">
+      <Content className={cn("relative flex items-center justify-center", !embedded && "min-h-full p-4 sm:p-8")}>
         {/* A step owns the form and focus immediately. Overlapping fades at
             different form heights made provider navigation flash and jump. */}
         <div key={state.step} data-onboarding-step={state.step} className="flex w-full justify-center">
           {renderStep()}
         </div>
-      </main>
+      </Content>
     </div>
   )
 }

@@ -1,66 +1,173 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@phaneris/ui'
-import type { ProfileActivityDay } from './profile-activity'
+import { Button } from '@phaneris/ui'
+import { computeProfileActivity, type Activity } from './profile-activity'
+import { useAtomValue } from 'jotai'
+import { sessionMetaMapAtom } from '@/atoms/sessions'
 
-const LEVELS = ['bg-foreground/5', 'bg-accent/20', 'bg-accent/40', 'bg-accent/70', 'bg-accent'] as const
-
-/** Full-width local-day calendar. Details are available on hover and keyboard focus. */
-export function ProfileActivityHeatmap({ calendar, locale }: { calendar: ProfileActivityDay[]; locale: string }) {
+export function ProfileActivityHeatmap({ zone }: { zone: string }) {
   const { t } = useTranslation()
-  const today = new Date().toLocaleDateString('en-CA')
-  const [focusedKey, setFocusedKey] = useState(today)
-  const [selectedKey, setSelectedKey] = useState<string | null>(null)
-  const weeks = useMemo(() => Array.from({ length: Math.ceil(calendar.length / 7) }, (_, i) => calendar.slice(i * 7, i * 7 + 7)), [calendar])
-  const dayLabel = (day: ProfileActivityDay) => t('settings.preferences.activityDay', {
-    date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(day.date), count: day.count,
-  })
-  const selected = calendar.find(day => day.key === selectedKey)
-  const focusKey = calendar.some(day => day.key === focusedKey && !day.isFuture)
-    ? focusedKey : calendar.findLast(day => !day.isFuture)?.key
+  const sessions = useAtomValue(sessionMetaMapAtom)
+  const [data, setData] = useState<Activity | null>()
+  const [failed, setFailed] = useState(false)
+  const [attempt, retry] = useState(0)
+  useEffect(() => {
+    const read = window.electronAPI.getProfileActivity
+    if (!read) return
+    let current = 0
+    const refresh = async () => {
+      const request = ++current
+      try {
+        const result = await read(zone)
+        if (request !== current) return
+        setData(result)
+        setFailed(false)
+      } catch {
+        if (request === current) setFailed(true)
+      }
+    }
+    void refresh()
+    // Also cover midnight and activity in a different workspace window.
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refresh()
+    }, 60_000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      current++
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [zone, sessions, attempt])
 
+  if (!window.electronAPI.getProfileActivity || data === null) return <div className="h-6" />
   return (
-    <div className="min-w-0">
-      <div className="overflow-x-auto py-1" role="group" aria-label={t('settings.preferences.activityAriaLabel')}>
-        <div className="min-w-[560px]">
-          <div className="grid grid-flow-col grid-rows-7 gap-[3px]" style={{ gridTemplateColumns: `repeat(${weeks.length},minmax(0,1fr))` }}>
-            {calendar.map((day, index) => day.isFuture ? <span key={day.key} aria-hidden="true" /> : (
-              <Tooltip key={day.key}>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    data-activity-day={day.key}
-                    aria-label={dayLabel(day)}
-                    aria-pressed={selectedKey === day.key}
-                    tabIndex={day.key === focusKey ? 0 : -1}
-                    onFocus={() => setFocusedKey(day.key)}
-                    onClick={() => setSelectedKey(day.key)}
-                    onKeyDown={event => {
-                      const offset = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 }[event.key]
-                      if (offset === undefined) return
-                      event.preventDefault()
-                      const next = calendar[index + offset]
-                      if (next && !next.isFuture) {
-                        event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-activity-day="${next.key}"]`)?.focus()
-                      }
-                    }}
-                    className={`craft-control aspect-square w-full rounded-shape-sm ${LEVELS[day.level]} transition-[transform,box-shadow] duration-150 hover:z-component-chrome hover:scale-125 focus-visible:z-component-chrome focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none motion-reduce:hover:scale-100 ${day.key === today || day.key === selectedKey ? 'ring-1 ring-accent ring-offset-1 ring-offset-background' : ''}`}
-                  />
-                </TooltipTrigger>
-                <TooltipContent>{dayLabel(day)}</TooltipContent>
-              </Tooltip>
-            ))}
+    <div data-setting="settings.preferences.activity">
+      {data && <ActivityCalendar key={data.today} data={data} />}
+      {failed && (
+        <p className="py-4" role="alert">
+          {t('settings.profile.activityError')}{' '}
+          <Button variant="outline" onClick={() => retry((n) => n + 1)}>
+            {t('common.retry')}
+          </Button>
+        </p>
+      )}
+    </div>
+  )
+}
+
+export function ActivityCalendar({ data }: { data: Activity }) {
+  const { t, i18n } = useTranslation()
+  const locale = i18n.resolvedLanguage ?? i18n.language
+  const { days, active, streak, best, offset, columns, usual } = useMemo(
+    () => computeProfileActivity(data),
+    [data]
+  )
+  const [selected, setSelected] = useState(days.length - 1)
+  const month = new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' })
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'narrow', timeZone: 'UTC' })
+  const stamp = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  const dates = Array.from(
+    { length: columns },
+    (_, i) => days[Math.min(days.length - 1, Math.max(0, i * 7 - offset + 3))].date
+  )
+  const caption = (i: number) =>
+    !days[i].count
+      ? t('settings.profile.noPosts', { date: stamp.format(days[i].date) })
+      : t('settings.preferences.activityDay', {
+          date: stamp.format(days[i].date),
+          count: days[i].count,
+        })
+  const stat = (n: number) => (
+    <>
+      <b>{n}</b> {n === 1 ? t('settings.profile.oneDay') : t('settings.profile.days')}
+    </>
+  )
+  return (
+    <section className="personal-activity" aria-label={t('settings.preferences.activityAriaLabel')}>
+      <div className="activity-stat">
+        <h2 title={t('settings.preferences.activityDesc')}>{t('settings.preferences.activity')}</h2>
+        <div className="activity-count">{stat(active)}</div>
+        <dl>
+          <div>
+            <dt>{t('settings.profile.streak')}</dt>
+            <dd>{stat(streak)}</dd>
           </div>
-          <div className="text-meta mt-2 grid gap-[3px] text-text-secondary" style={{ gridTemplateColumns: `repeat(${weeks.length},minmax(0,1fr))` }} aria-hidden="true">
-            {weeks.map((week, i) => {
-              const month = week.find(day => day.date.getDate() === 1)?.date
-              // Keep the final label inside the calendar instead of clipping it.
-              return <span key={week[0]?.key ?? i} className="whitespace-nowrap">{month && i < weeks.length - 2 ? new Intl.DateTimeFormat(locale, { month: 'short' }).format(month) : ''}</span>
-            })}
+          <div>
+            <dt>{t('settings.profile.best')}</dt>
+            <dd>{stat(best)}</dd>
+          </div>
+        </dl>
+        {usual && (
+          <div className="usual">
+            <span>{t('settings.profile.usual')}</span> {usual}
+          </div>
+        )}
+      </div>
+      <div className="calendar-block" style={{ '--cols': columns } as React.CSSProperties}>
+        <div className="months" aria-hidden="true">
+          {dates.map((date, i) => {
+            if (
+              i === columns - 1 ||
+              (i === 0
+                ? dates[2]?.getUTCMonth() !== date.getUTCMonth()
+                : dates[i - 1].getUTCMonth() === date.getUTCMonth())
+            )
+              return null
+            return (
+              <span key={i} style={{ gridColumn: `${i + 1} / span 2` }}>
+                {month.format(date)}
+              </span>
+            )
+          })}
+        </div>
+        <div className="cal-days" aria-hidden="true">
+          {Array.from({ length: 7 }, (_, i) => (
+            <span key={i}>{i % 2 === 0 && weekday.format(Date.UTC(2024, 0, 1 + i))}</span>
+          ))}
+        </div>
+        <div className="calendar" role="group" aria-label={t('settings.preferences.activityAriaLabel')}>
+          {days.map(({ level, date }, i) => (
+            <button
+              className="craft-control"
+              key={i}
+              type="button"
+              data-activity-day={date.toISOString().slice(0, 10)}
+              style={{ gridColumn: Math.floor((offset + i) / 7) + 1, gridRow: ((offset + i) % 7) + 1 }}
+              data-level={level}
+              aria-pressed={selected === i}
+              aria-label={caption(i)}
+              tabIndex={selected === i ? 0 : -1}
+              onFocus={() => setSelected(i)}
+              onPointerEnter={() => setSelected(i)}
+              onClick={() => setSelected(i)}
+              onKeyDown={(event) => {
+                const next = {
+                  ArrowLeft: i - 7,
+                  ArrowRight: i + 7,
+                  ArrowUp: i - 1,
+                  ArrowDown: i + 1,
+                  Home: 0,
+                  End: days.length - 1,
+                }[event.key]
+                if (next === undefined) return
+                event.preventDefault()
+                const cell = event.currentTarget.parentElement?.children[next] as HTMLElement | undefined
+                cell?.focus({ preventScroll: true })
+              }}
+            />
+          ))}
+        </div>
+        <div className="calendar-info">
+          <span aria-live="polite">{caption(selected)}</span>
+          <div className="key" aria-hidden="true">
+            {t('settings.profile.less')}
+            {[0, 1, 2, 3, 4].map((n) => (
+              <i key={n} data-level={n} />
+            ))}
+            {t('settings.profile.more')}
           </div>
         </div>
       </div>
-      {selected && <div className="mt-3 text-meta text-text-secondary" aria-live="polite">{dayLabel(selected)}</div>}
-    </div>
+    </section>
   )
 }

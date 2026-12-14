@@ -42,7 +42,7 @@ export interface DecisionLayerSettings {
   decisionProbe: DecisionServerProbe | null
   decisionProbing: boolean
   refreshDecisionStatus: (seedDrafts: boolean) => Promise<void>
-  updateDecisionSettings: (patch: DecisionLayerSettingsPatch) => Promise<void>
+  updateDecisionSettings: (patch: DecisionLayerSettingsPatch) => Promise<boolean>
   probeDecisionServer: (baseUrl?: string) => Promise<void>
   /** Drop the cached probe result (called when the selected provider stops being local). */
   clearDecisionProbe: () => void
@@ -133,9 +133,11 @@ export function useDecisionLayerSettings(refreshToken: unknown): DecisionLayerSe
       const providerChanged = 'provider' in patch || 'connectionSlug' in patch
       if (providerChanged || 'model' in patch) setDecisionModelDraft(next.model ?? '')
       if (providerChanged) setDecisionBaseUrlDraft(next.baseUrl ?? '')
+      return true
     } catch (error) {
       console.error('Failed to update decision model settings:', error)
       toast.error(t('settings.ai.decisions.saveFailed'))
+      return false
     } finally { setSavingDecisions(false) }
   }, [t, refreshDecisionStatus])
 

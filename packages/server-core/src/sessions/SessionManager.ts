@@ -82,6 +82,7 @@ import { createMessageDeliveryReconciliationAdapter } from '../runtime-adapters/
 import { reportLegacyProjectionParity } from '../runtime-adapters/projection-audit'
 import { annotateToolSources, indexSessionMessages, projectCanonicalSessionMessages, projectDurableUsage } from '../runtime-adapters/session-projection'
 import { createPersonalUsageReader } from './personal-usage'
+import { summarizeSessionDates } from './profile-activity'
 import { CONFIG_DIR } from '@phaneris/shared/config/paths'
 import { i18n } from '@phaneris/shared/i18n'
 import { getWorkspaces, getWorkspaceByNameOrId, migrateRemoteServerTokens } from '@phaneris/shared/config/workspace-selection';
@@ -2816,6 +2817,10 @@ export class SessionManager implements ISessionManager {
 
   getSessionWorkspaceId(sessionId: string): string | null {
     return this.sessions.get(sessionId)?.workspace.id ?? null
+  }
+
+  getProfileActivity(timeZone?: string) {
+    return summarizeSessionDates(this.sessions.values(), timeZone)
   }
 
   getPersonalUsage(refresh = false) {
