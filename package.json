@@ -104,6 +104,8 @@
     "check:file-size": "bun run scripts/check-file-size.ts",
     "check:design-drift": "bun run scripts/check-design-drift.ts",
     "check:contrast-floor": "bun run scripts/check-contrast-floor.ts",
+    "test:computer-use": "bun run --cwd packages/pi-agent-server build && bun test packages/shared/src/agent/__tests__/computer-use.test.ts && bun run scripts/verification/computer-use/session.ts",
+    "test:computer-use:windows": "bun run electron:build:main && bun run electron:build:preload && bun run electron:build:renderer && bun run electron:build:assets && node scripts/verification/computer-use/windows.mjs",
     "test:theme-native": "bun run build:runtime && bun run electron:build:main && bun run electron:build:preload && bun run electron:build:renderer && bun run electron:build:assets && bun run scripts/verification/theme-native-workflow.ts",
     "test:shell-visual": "bun run build:runtime && bun run electron:build:main && bun run electron:build:preload && bun run electron:build:renderer && bun run electron:build:assets && bun run scripts/verification/shell-visual-workflow.ts",
     "test:theme-startup": "bun run scripts/verification/theme-startup-workflow.ts",

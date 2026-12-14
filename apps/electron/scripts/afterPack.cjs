@@ -26,6 +26,20 @@ module.exports = async function afterPack(context) {
   // without failing the build.
   const productFilename = context.packager?.appInfo?.productFilename;
 
+  // Generic resource globs omit nested node_modules. Keep the complete,
+  // version-checked ESM runtime outside resources/app on Windows x64 only.
+  if (context.electronPlatformName === 'win32' && context.arch === 1) {
+    const runtime = path.join(context.appOutDir, 'resources', 'computer-use');
+    fs.cpSync(path.join(context.packager.projectDir, 'dist', 'computer-use'), runtime, { recursive: true });
+    const native = path.join(runtime, 'node_modules', '@trycua', 'cua-driver-win32-x64-msvc');
+    for (const entry of ['worker.mjs', 'WindowGuard.exe', 'integrity.json', 'NOTICE.txt']) {
+      if (!fs.statSync(path.join(runtime, entry)).size) throw new Error('Incomplete window runtime');
+    }
+    for (const entry of ['cua_driver_sdk.dll', 'cua_driver_node_runtime.node']) {
+      if (!fs.statSync(path.join(native, entry)).size) throw new Error('Incomplete window bindings');
+    }
+  }
+
   if (context.electronPlatformName !== 'win32') {
     const prebuilds = path.join(
       context.appOutDir,

@@ -12,6 +12,11 @@ import { BUILTIN_THEMES } from '../../../packages/shared/src/config/theme';
 const DIST = join(import.meta.dir, '..', 'dist');
 
 const required = [
+  ...(process.platform === 'win32' && process.arch === 'x64' ? [
+    'computer-use/worker.mjs', 'computer-use/WindowGuard.exe', 'computer-use/NOTICE.txt', 'computer-use/integrity.json',
+    'computer-use/node_modules/@trycua/cua-driver-win32-x64-msvc/cua_driver_sdk.dll',
+    'computer-use/node_modules/@trycua/cua-driver-win32-x64-msvc/cua_driver_node_runtime.node',
+  ] : []),
   'main.cjs',
   'assistant-history-worker.cjs',
   'office-text-worker.cjs',

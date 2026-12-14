@@ -4,6 +4,10 @@ const BROWSER_TOOL = /(?:^|__)browser_tool$/i;
 const TEXT_ENTRY = /(?:^|[;\s"'])(?:fill|type|paste|set-clipboard)\b/i;
 
 export function redactBrowserToolArguments(toolName: string, input: unknown): unknown {
+  if (/^(?:mcp__session__)?computer_(?:observe|act)$/.test(toolName)) {
+    const { action } = (input ?? {}) as { action?: string };
+    return action && ['click', 'fill', 'scroll'].includes(action) ? { action } : {};
+  }
   if (!BROWSER_TOOL.test(toolName.trim()) || !input || typeof input !== 'object' || Array.isArray(input)) return input;
   const args = input as Record<string, unknown>;
   const command = args.command;
@@ -22,7 +26,7 @@ export function redactBrowserHistory<T>(value: T, depth = 0): T {
   const output: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(record)) output[key] = redactBrowserHistory(item, depth + 1);
   const toolName = typeof record.toolName === 'string' ? record.toolName : typeof record.name === 'string' ? record.name : '';
-  if (BROWSER_TOOL.test(toolName)) {
+  if (BROWSER_TOOL.test(toolName) || /^(?:mcp__session__)?computer_(?:observe|act)$/.test(toolName)) {
     for (const key of ['args', 'arguments', 'input', 'toolInput']) {
       if (output[key]) output[key] = redactBrowserToolArguments(toolName, output[key]);
     }

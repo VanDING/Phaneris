@@ -78,6 +78,11 @@ import { getCurrentTools } from '@earendil-works/pi-ai';
 import { registerPiSdkRuntime } from './sdk-registration.ts';
 import type { StreamFn } from '@earendil-works/pi-agent-core';
 import { wrapDurableModelStream } from './durable-model-stream.ts';
+import { ComputerViews, omitWindowInputs } from './computer-view.ts';
+const desktopViews = new ComputerViews();
+const directDesktopCalls = new Set<string>();
+class UnknownDesktopEffect extends Error {}
+class WindowHandoff extends Error {}
 import { installCacheWarmingAccounting } from './cache-warming-accounting.ts';
 import { withCustomEndpointOutputPolicy } from './custom-endpoint-output-policy.ts';
 import { streamSimple } from '@earendil-works/pi-ai/compat';
@@ -92,7 +97,7 @@ let piCacheRetention: CacheRetention = 'short';
 const boundedResidentRequests = new WeakSet<object>();
 const privateReviewAttempts = new PrivateReviewAttempts();
 
-function withDurableAccounting(stream: StreamFn, purposeInput?: 'cache_warm' | (() => 'compaction' | undefined)): StreamFn {
+function withDurableAccounting(stream: StreamFn, purposeInput?: 'cache_warm' | (() => 'compaction' | undefined), primary = false): StreamFn {
   const metered = wrapDurableModelStream(stream, async (model, context, requestObservation) => {
     const purpose = typeof purposeInput === 'function' ? purposeInput() : purposeInput;
     const contextScope = initConfig ? JSON.stringify([initConfig.workspaceRootPath, initConfig.sessionId]) : undefined;
@@ -131,10 +136,16 @@ function withDurableAccounting(stream: StreamFn, purposeInput?: 'cache_warm' | (
       });
       if (!purpose) rememberDurableToolBatch(message, prepared.operationId, capacity);
     };
-  }, () => piCacheRetention, () => initConfig?.sessionKind === 'resident_assistant' || contextFenced);
+  }, () => piCacheRetention, () => initConfig?.sessionKind === 'resident_assistant' || contextFenced || (primary && proxyToolDefs.some(t=>isDesktopTool(t.name))));
   return withCustomEndpointOutputPolicy((model, context, options) => {
     const purpose = typeof purposeInput === 'function' ? purposeInput() : purposeInput;
     const blocked = !purpose && privateReviewAttempts.blocker(currentDurableRunOperationId);
+    context = omitWindowInputs(context);
+    if (primary && purpose==='compaction') desktopViews.clear();
+    if (primary && !purpose && currentDurableRunOperationId && currentDurableModelRun()?.runOperationId===currentDurableRunOperationId
+      && !context.messages.some(m=>m.role==='system' && m.content==='Do not use tools during handoff generation.')) {
+      context = desktopViews.project(context,currentDurableRunOperationId,model.input.includes('image'));
+    }
     if (blocked) throw new Error('Private review stopped after repeated unsuccessful attempts. The original result remains available for review: ' + blocked);
     if (purpose || initConfig?.sessionKind !== 'resident_assistant' || !residentContext) return metered(model, context, options);
     if (residentContext.reviewScope) {
@@ -226,7 +237,7 @@ import { setLargeResultFilter } from '@phaneris/shared/utils/large-response';
 import { getSessionPlansPath, getSessionPath } from '@phaneris/shared/sessions/paths';
 import { buildCallLlmRequest } from '@phaneris/shared/agent/llm-tool';
 import type { LLMQueryRequest, LLMQueryResult } from '@phaneris/shared/agent/llm-tool';
-import { PI_TOOL_NAME_MAP, THINKING_TO_PI } from '@phaneris/shared/agent/backend/pi/constants';
+import { PI_TOOL_NAME_MAP, THINKING_TO_PI, isDesktopTool } from '@phaneris/shared/agent/backend/pi/constants';
 import { getDefaultSummarizationModel } from '@phaneris/shared/config/models';
 import { createWebFetchTool } from './tools/web-fetch.ts';
 import { modelMetering } from './model-metering.ts';
@@ -374,6 +385,8 @@ const toolResultBudgets = new Map<string, ResultBudget>();
 function rememberDurableToolBatch(message: AssistantMessage, toolBatchId: string, capacity: ReturnType<typeof requestCapacity>): void {
   const calls = message.content.filter(part => part.type === 'toolCall');
   durableToolAccounting.rememberBatch(calls, toolBatchId);
+  directDesktopCalls.clear();
+  for (const c of calls) if (isDesktopTool(c.name)) directDesktopCalls.add(c.id);
   const output = message.usage.output || 0;
   // Native writes return an acknowledgement; reads/queries need content space.
   // These tool semantics are known, rather than inferred from task intent.
@@ -995,7 +1008,7 @@ async function createSession(): Promise<AgentSession> {
   contextPolicy = initConfig?.contextPolicy ?? 'compact';
   session.setAutoCompactionEnabled(contextPolicy === 'compact');
   session.agent.streamFunction = createContextPolicyStream(
-    withDurableAccounting(sessionStream, () => session.isCompacting ? 'compaction' : undefined),
+    withDurableAccounting(sessionStream, () => session.isCompacting ? 'compaction' : undefined, true),
     () => contextPolicy,
     signal => send({ type: 'context_handoff', signal }),
     () => { const forced = forcedContextHandoff; forcedContextHandoff = false; return forced },
@@ -1323,6 +1336,9 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
       resolvedCwd(),
       tool.name.startsWith('mcp__session__') && proxyToolDefs.some(def => def.name === tool.name && def.readOnly === true));
     const preflight = async () => {
+      if (isDesktopTool(tool.name) && !directDesktopCalls.delete(toolCallId)) throw new Error('Desktop operations require a direct, fresh model call.');
+      if (isDesktopTool(tool.name) && inputObj.screenshot && !sessionLifecycle.current?.model?.input.includes('image'))
+        throw new Error('This model does not accept screenshots. Observe text only.');
       // Reject stale SDK definitions before host preflight can auto-activate a
       // source the user just disabled while this session was still busy.
       assertToolAvailable();
@@ -1389,6 +1405,11 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
         implementationInvoked = true;
         result = await readCapture.run(capturedRead, () => originalExecute(toolCallId, inputObj, signal, onUpdate, executionContext));
       } catch (error) {
+        if (error instanceof UnknownDesktopEffect) {
+          desktopViews.clear();
+          sessionLifecycle.current?.agent.abort();
+          throw error; // No invented failed T2. The host must reconcile this dispatch.
+        }
         // An aborted proxy may still be executing in the host/provider. Leave T1
         // pending for reconciliation rather than assert an unobserved T2 failure.
         if (signal?.aborted) {
@@ -1403,6 +1424,10 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
           { error: error instanceof Error ? error.message : String(error) },
           true,
         );
+        if (error instanceof WindowHandoff) {
+          desktopViews.clear();
+          sessionLifecycle.current?.agent.abort();
+        }
         throw error;
       }
       // --- Post-execute: deterministic model view and original evidence ---
@@ -1446,6 +1471,12 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
         // Even when both ledger and receipt storage are unavailable, preserve
         // the actually observed tool result in the SDK transcript and UI.
         debugLog(`Observed tool result could not be retained for ledger backfill: ${String(error)}`);
+      }
+      if (isDesktopTool(sdkToolName)) {
+        if (outcomeSeq===undefined || !currentDurableRunOperationId) {
+          desktopViews.clear();
+          sessionLifecycle.current?.agent.abort();
+        } else desktopViews.commit(currentDurableRunOperationId,toolCallId);
       }
       // Public result details survive the SDK's tool-message journal adapter.
       // This receipt describes the represented outcome, never input delivery.
@@ -1555,9 +1586,16 @@ function buildProxyTools(definitions: PiProxyToolDefinition[]): ToolDefinition<a
         });
       });
 
+      if (isDesktopTool(def.name)) {
+        if (result.computerUnknown) throw new UnknownDesktopEffect('Window delivery unknown. Inspect the application before proceeding.');
+        if (result.computerView && !signal?.aborted) desktopViews.stage(toolCallId,result.computerView);
+      }
       if (reviewRun && reviewRun === currentDurableRunOperationId)
         privateReviewAttempts.record(reviewRun, params.command, result.isError ? result.content : undefined);
-      if (result.isError) throw new Error(result.content);
+      if (result.isError) {
+        if (isDesktopTool(def.name) && result.continuation === 'await_user') throw new WindowHandoff(result.content);
+        throw new Error(result.content);
+      }
 
       return proxyResultToSdk(def, result);
     },
@@ -1844,7 +1882,7 @@ const adaptSessionEvent = createSessionEventAdapter({
       prefetchCache.set(tc.id!, promise);
     }
   },
-  settled() { currentDurableRunOperationId = undefined; currentDurableTurnId = undefined; },
+  settled() { desktopViews.clear(); directDesktopCalls.clear(); currentDurableRunOperationId = undefined; currentDurableTurnId = undefined; },
 });
 
 function handleSessionEvent(event: AgentSessionEvent): void {
@@ -1917,6 +1955,8 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
   durableToolAccounting.resetBatches();
   toolResultBudgets.clear();
   currentDurableRunOperationId = msg.durableRunOperationId;
+  desktopViews.clear();
+  directDesktopCalls.clear();
   currentDurableTurnId = msg.durableTurnId ?? msg.id;
 
   try {
@@ -2508,6 +2548,7 @@ async function processMessage(msg: InboundMessage): Promise<void> {
       break;
 
     case 'abort':
+      desktopViews.clear();
       try {
         // session.abort() drains the SDK, including each durable T2/ACK, before
         // resolving. A restart must await this boundary, not a host queue close.

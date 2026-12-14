@@ -87,6 +87,8 @@ import { delimiter } from 'path'
 import { existsSync, readFileSync } from 'fs'
 import { RPC_CHANNELS, REMOTE_ELIGIBLE_CHANNELS } from '@phaneris/shared/protocol'
 import { SessionManager, setSessionPlatform, setSessionRuntimeHooks } from '@phaneris/server-core/sessions'
+import { accessReaderFollowUps } from '@phaneris/shared/sessions'
+import { registerComputerUse } from './computer-use/broker'
 import { installProcessLifecycle } from '@phaneris/server-core/runtime'
 import { PageThumbnailer } from './page-thumbnailer'
 import { registerAllRpcHandlers } from './handlers/index'
@@ -1071,6 +1073,16 @@ app.whenReady().then(async () => {
 
       // Capture module-level references for before-quit cleanup and deep-link handlers
       sessionManager = instance.sessionManager
+      registerComputerUse(instance.sessionManager, isTrustedWindowSender, id => windowManager?.getWorkspaceForWindow(id),
+        resolveClientId, (sessionId, items) => {
+          const id = instance.sessionManager.getSessionWorkspaceId(sessionId)
+          const workspace = id && getWorkspaceByNameOrId(id)
+          if (!workspace) return
+          try {
+            const state = accessReaderFollowUps(workspace.rootPath, sessionId, {type:'remove',items})
+            instance.wsServer.push(RPC_CHANNELS.drafts.READER_FOLLOW_UPS_CHANGED, {to:'workspace',workspaceId:workspace.id}, sessionId,state.version)
+          } catch { mainLog.warn('Could not clear submitted reader follow-ups') }
+        })
       stopLocalRpc = instance.quiesce
       oauthFlowStore = instance.oauthFlowStore
       moduleSink = instance.wsServer.push.bind(instance.wsServer)

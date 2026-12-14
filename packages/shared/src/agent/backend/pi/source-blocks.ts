@@ -1,4 +1,5 @@
 import type { TrajectorySourceBlock } from '@phaneris/core/types';
+import { redactBrowserToolArguments } from '../../../utils/browser-input-privacy.ts';
 
 export function extractPiSourceBlocks(message: unknown): TrajectorySourceBlock[] | undefined {
     if (!message || typeof message !== 'object') return undefined;
@@ -29,7 +30,7 @@ export function extractPiSourceBlocks(message: unknown): TrajectorySourceBlock[]
           type: 'tool-call',
           callId: typeof block.id === 'string' ? block.id : undefined,
           toolName: typeof block.name === 'string' ? block.name : undefined,
-          content: JSON.stringify(block.arguments ?? block.input ?? {}),
+          content: JSON.stringify(redactBrowserToolArguments(typeof block.name === 'string' ? block.name : '', block.arguments ?? block.input ?? {})),
         });
       } else if (type === 'tool_result') {
         const content = block.content;

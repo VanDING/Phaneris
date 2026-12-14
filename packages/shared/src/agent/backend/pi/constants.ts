@@ -8,6 +8,11 @@
 import type { ThinkingLevel as PiThinkingLevel } from '@earendil-works/pi-agent-core';
 import type { ThinkingLevel } from '../../thinking-levels.ts';
 
+// Only wire names belong in the subprocess. Grants and validators stay in the host.
+export const COMPUTER_OBSERVE = 'mcp__session__computer_observe';
+export const COMPUTER_ACT = 'mcp__session__computer_act';
+export const isDesktopTool = (name: string) => name === COMPUTER_OBSERVE || name === COMPUTER_ACT;
+
 /**
  * Map Craft's {@link ThinkingLevel} to Pi's `ThinkingLevel`.
  * All levels pass through 1:1 — Pi clamps per model internally

@@ -1616,13 +1616,19 @@ export default function App({ onReady }: { onReady?: () => void }) {
           )
         }
       }
-      const receipt = await window.electronAPI.sendMessage(sessionId, message, processedAttachments, storedAttachments, {
+      const attached = window.computerUse?.selected(sessionId)
+      const sender = attached ? window.computerUse!.submit : window.electronAPI.sendMessage
+      const receipt = await sender(sessionId, message, processedAttachments, storedAttachments, {
         skillSlugs,
         badges: badges.length > 0 ? badges : undefined,
         optimisticMessageId: userMessage.id,
         clientInputId: inputId,
         readerFollowUps,
       })
+      if (attached && !receipt) {
+        updateSessionById(sessionId, current => ({ messages: current.messages.filter(m => m.id !== inputId || m.backendMessageId) }))
+        return false
+      }
       if (!receipt?.accepted) throw new Error('Host did not acknowledge the input')
       updateSessionById(sessionId, current => ({
         messages: current.messages.map(item => item.id === inputId && item.isPending

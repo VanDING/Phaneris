@@ -19,6 +19,7 @@
 import '@sentry/electron/preload'
 import { contextBridge, ipcRenderer, shell, webUtils } from 'electron'
 import type { IpcRendererEvent } from 'electron'
+import type { WindowBridge, WindowState } from '../shared/computer-use'
 import { WsRpcClient, type TransportConnectionState } from '@phaneris/server-core/transport/client'
 import { RoutedClient } from '../transport/routed-client'
 import { buildClientApi } from '../transport/build-api'
@@ -522,3 +523,23 @@ client.onConnectionStateChanged((state) => {
 }
 
 contextBridge.exposeInMainWorld('electronAPI', api)
+
+if (process.isMainFrame && !isClientOnly && process.platform === 'win32' && process.arch === 'x64') {
+  const listeners = new Set<(state: WindowState) => void>()
+  let selected: string | undefined
+  ipcRenderer.on('__windowControl:changed', (_event, state: WindowState) => {
+    if (state.phase === 'selected') selected = state.sessionId
+    else if (selected === state.sessionId) selected = undefined
+    for (const listener of listeners) listener(state)
+  })
+  contextBridge.exposeInMainWorld('computerUse', {
+    state: id => ipcRenderer.invoke('__windowControl:state', id),
+    control: (id, action) => ipcRenderer.invoke('__windowControl:control', id, action),
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    selected: id => id === selected,
+    submit: (...args) => ipcRenderer.invoke('__windowControl:submit', ...args),
+  } satisfies WindowBridge)
+}

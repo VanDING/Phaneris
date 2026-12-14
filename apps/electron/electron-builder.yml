@@ -31,6 +31,7 @@ directories:
 
 files:
   - dist/**/*
+  - "!dist/computer-use/**"
   - "!dist/renderer/src/**"
   - "!**/*.map"
   - package.json

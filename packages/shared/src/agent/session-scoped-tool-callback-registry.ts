@@ -73,6 +73,7 @@ export interface SessionScopedToolCallbacks {
    * with the session's bound browser instance.
    */
   browserPaneFns?: BrowserPaneFns;
+  computerTurn?: import('./computer-use.ts').ComputerTurnFactory;
   terminalReadFn?: (maxChars?: number) => import('@phaneris/shared/protocol').TerminalReadResult | null;
 
   /** Set labels on a session (defaults to current). */

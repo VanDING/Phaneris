@@ -78,6 +78,7 @@ Historical upstream integration (October 2026): [0.15.0 / 0.15.1 non-UI implemen
 
 | Document | Status | Scope |
 | --- | --- | --- |
+| [原生电脑操作与 Cua Driver 集成](design/computer-use-native-integration-2026-12-14.md) | Windows x64 首版，默认关闭 | 本机选窗、Pi 会话工具、后台写入、截图授权、测试与发布限制。 |
 | [OpenUI reply presentation assessment and plan](design/openui-reply-presentation-plan-2026-10-13.md) | Proposed — documentation only; not approved for implementation | Optional generated reply blocks, custom Phaneris components, text fallback, compatibility and evidence gates. Proposal status is recorded in the [value register](process/implementation-value-register-2026-10-13.md); no prototype or dependency installation is authorized. |
 | [AI settings replan](design/ai-settings-replan.md) | Implemented | Connections → Conversation → Advanced structure, verified by 20 acceptance scenarios. |
 | [Decision assistance and Run](design/decision-assistance-run-plan.md) | Implemented | Configuration responsibilities, session decisions, application evidence and accounting; current results in verification. |

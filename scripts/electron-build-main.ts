@@ -6,6 +6,7 @@
 import { spawn } from "bun";
 import * as esbuild from "esbuild";
 import { buildOfficeTextWorker } from "./build/office-text-worker";
+import { buildComputerUse } from "./build/computer-use";
 import { existsSync, readFileSync, statSync, mkdirSync, copyFileSync, rmSync, cpSync } from "fs";
 import { join } from "path";
 
@@ -291,6 +292,7 @@ async function main(): Promise<void> {
       logLevel: "warning",
     });
     await buildOfficeTextWorker(ROOT_DIR, join(DIST_DIR, OFFICE_OUTPUT));
+    await buildComputerUse(ROOT_DIR);
     for (const { dependency, output, exports } of messagingCompanions) {
       await esbuild.build({
         stdin: { contents: "export { " + exports + " } from " + JSON.stringify(dependency), resolveDir: ROOT_DIR },

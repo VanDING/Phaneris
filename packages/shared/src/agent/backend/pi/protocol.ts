@@ -34,6 +34,9 @@ export interface PiProxyToolDefinition {
 }
 
 export interface PiProxyToolResult {
+  /** Transient only. Never copy to content, durable receipts or error objects. */
+  computerView?: import('../../computer-use.ts').ComputerView;
+  computerUnknown?: true;
   continuation?: 'continue' | 'await_user' | 'complete_assignment';
   content: string;
   isError: boolean;

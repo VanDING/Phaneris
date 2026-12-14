@@ -61,6 +61,7 @@ import {
   type PostInitResult,
 } from '@phaneris/shared/agent/backend'
 import { getLlmConnection, getLlmConnections, getDefaultLlmConnection, getDefaultThinkingLevel } from '@phaneris/shared/config/connections';
+import { modelSupportsImages } from '@phaneris/shared/config/llm-connections'
 import { resolveMidStreamBehavior, getPersistedUiLanguage, resolveTitleLanguageName } from '@phaneris/shared/config';
 import type { MidStreamBehavior } from '@phaneris/shared/config';
 import { PrivilegedExecutionBroker } from '@phaneris/server-core/services'
@@ -1209,6 +1210,10 @@ export function canSteerTextPayload(attachments?: FileAttachment[], storedAttach
   })
 }
 
+function directInputId(sessionId: string, channel: string, clientInputId: string) {
+  return 'client-input:' + createHash('sha256').update(canonicalJson([sessionId, 'direct_user', channel, clientInputId])).digest('hex')
+}
+
 export class SessionManager implements ISessionManager {
   private sessions: Map<string, ManagedSession> = new Map()
   private readonly readPersonalUsage = createPersonalUsageReader(join(CONFIG_DIR, 'personal-usage.json'))
@@ -1494,6 +1499,41 @@ export class SessionManager implements ISessionManager {
   }
 
   private browserPaneManager: IBrowserPaneManager | null = null
+  private readonly computerInputs = new Map<string, { id: string, take: import('@phaneris/shared/agent/computer-use').ComputerTurnFactory }>()
+
+  /** Main-process only. This capability never enters a WS request, session option or replay. */
+  computerSession(sessionId: string) {
+    const s = this.sessions.get(sessionId)
+    if (!s || s.sessionKind || s.parentSessionId || s.activePlugin || s.workspace.remoteServer ||
+        s.messages.some(m => m.delegationInput)) return
+    const {connection, resolvedModel} = resolveBackendContext({sessionConnectionSlug:s.llmConnection,
+      workspaceDefaultConnectionSlug:loadWorkspaceConfig(s.workspace.rootPath)?.defaults?.defaultLlmConnection,
+      managedModel:s.model})
+    if (!connection) return
+    const mode = this.getSessionPermissionModeState(sessionId)!
+    const vision = modelSupportsImages(connection,resolvedModel)
+    return {workspaceId:s.workspace.id, connection:connection.name || connection.slug, model:resolvedModel,vision,
+      binding:createHash('sha256').update(canonicalJson([s.workspace.id,vision,connection.providerType,connection.slug,connection.baseUrl,connection.customEndpoint,
+        connection.piAuthProvider,resolvedModel,mode.modeVersion,mode.permissionMode])).digest('hex'),
+      mode:mode.permissionMode, busy:s.runtime.isProcessing || s.runtime.messageQueue.length > 0}
+  }
+
+  submitComputerInput(sessionId:string, input:Pick<SessionInputIntent,'text'|'options'|'attachments'|'storedAttachments'>,
+    take: import('@phaneris/shared/agent/computer-use').ComputerTurnFactory, callerClientId?:string) {
+    const session = this.computerSession(sessionId)
+    if (!session || session.busy || this.computerInputs.has(sessionId) || input.options?.hidden)
+      throw new Error('An idle local conversation is required.')
+    const clientInputId = input.options?.clientInputId
+    const id = clientInputId ? directInputId(sessionId, 'rpc', clientInputId) : randomUUID()
+    const managed = this.sessions.get(sessionId)!
+    if (this.durableRuntime.queries.inputAdmission(managed.workspace.rootPath,sessionId,id))
+      throw new Error('This input was already submitted. Window authorization cannot be reused.')
+    this.computerInputs.set(sessionId,{id,take})
+    const turn = this.submitInput(sessionId,{...input,messageId:id},{kind:'direct_user',channel:'rpc',callerClientId})
+    const clear = () => { if (this.computerInputs.get(sessionId)?.id===id) this.computerInputs.delete(sessionId) }
+    void turn.finished.then(clear,clear)
+    return turn
+  }
   private terminalReader: ((workspaceId: string, maxChars?: number) => import('@phaneris/shared/protocol').TerminalReadResult | null) | null = null
   private enqueuePageThumbnailFn?: (req: { workspaceId: string; workspaceRootPath: string; slug: string }) => void
   private rpcServer: RpcServer | null = null
@@ -6463,6 +6503,16 @@ initialSources: {
         managed.mcpPool.setSummarizeCallback(backend.getSummarizeCallback())
       }
 
+      mergeSessionScopedToolCallbacks(managed.id, {
+        computerTurn: (inputId,runId) => {
+          const entry = this.computerInputs.get(managed.id)
+          if (!entry || entry.id !== inputId) return
+          const turn = managed.runtime.activeDurableRunOperationId === runId && !managed.runtime.stopRequested
+            ? entry.take(inputId,runId) : undefined
+          if (!turn) throw new Error('Window permission expired before this turn started.')
+          return turn
+        },
+      })
       // Wire up browser pane tools — merge BrowserPaneFns into session callbacks
       // so browser_* tools can delegate to BrowserPaneManager.
       //
@@ -8849,8 +8899,8 @@ initialSources: {
   private async runInputSubmission(sessionId: string, input: SessionInputIntent, origin: InputOrigin, onAck: (messageId: string, ownerSessionId?: string) => void): Promise<void> {
     const { text: message, attachments, storedAttachments, options } = input
     const clientInputId = origin.kind === 'direct_user' ? input.clientInputId ?? options?.clientInputId : undefined
-    const admissionMessageId = input.messageId ?? (clientInputId && 'client-input:' + createHash('sha256')
-      .update(canonicalJson([sessionId, origin.kind, origin.kind === 'direct_user' ? origin.channel : null, clientInputId])).digest('hex'))
+    const admissionMessageId = input.messageId ?? (clientInputId && origin.kind === 'direct_user'
+      ? directInputId(sessionId, origin.channel, clientInputId) : undefined)
     const fingerprint = clientInputId ? createHash('sha256').update(canonicalJson({
       message, skills: options?.skillSlugs, thinking: options?.thinkingLevel, hidden: options?.hidden,
       attachments: (attachments?.length ? attachments : storedAttachments)?.map(attachment => [
@@ -9079,12 +9129,14 @@ initialSources: {
     const waitingForQueue = !request.fromQueue && !managed.runtime.isProcessing
       && managed.runtime.messageQueue.length > 0
     if (managed.runtime.isProcessing || waitingForQueue) {
+      if (admissionMessageId && this.computerInputs.get(sessionId)?.id===admissionMessageId)
+        throw new Error('An attached window cannot be queued.')
       const connection = resolveSessionConnection(managed.llmConnection, undefined)
       // Fallback to 'steer' when no connection is resolvable — preserves
       // today's exact behavior (call redirect, take whatever it returns).
       // During a handoff the turn is the handoff's, not the user's: queue so the
       // message is forwarded to the successor instead of interrupting generation.
-      const behavior = managed.contextHandoff && CONTEXT_HANDOFF_ACTIVE_PHASES[managed.contextHandoff.phase]
+      const behavior = this.computerInputs.has(sessionId) || managed.contextHandoff && CONTEXT_HANDOFF_ACTIVE_PHASES[managed.contextHandoff.phase]
         ? 'queue' : this.getPendingInputRequests(sessionId).length > 0 || managed.sessionKind === 'resident_assistant' || inputSource?.kind === 'runtime_continuation' && inputSource.reason === 'worker_control'
           ? 'queue' : connection ? resolveMidStreamBehavior(connection) : 'steer'
 

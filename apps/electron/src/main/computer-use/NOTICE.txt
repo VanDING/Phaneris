@@ -1,0 +1,34 @@
+Cua Driver SDK 0.73.7
+https://github.com/trycua/cua/tree/cua-driver-rs-v0.73.7/libs/cua-driver
+
+MIT License
+
+Copyright (c) 2025 Cua AI, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+The Windows native package also includes MPL-2.0 software. See
+node_modules/@trycua/cua-driver-win32-x64-msvc/node-runtime-NOTICE.md.
+@ubjs/core and @ubjs/node 0.31.0-3 and the Node runtime are distributed
+under MPL 2.0. Obtain the license and corresponding sources at
+https://www.mozilla.org/MPL/2.0/
+https://github.com/jhugman/uniffi-bindgen-react-native
+https://registry.npmjs.org/uniffi-bindgen-react-native/-/uniffi-bindgen-react-native-0.31.0-3.tgz
+https://github.com/trycua/cua/tree/cua-driver-rs-v0.73.7/libs/cua-driver/scripts

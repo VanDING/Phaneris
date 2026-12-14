@@ -11,9 +11,21 @@ import {
   type JsonSchemaToolDef,
 } from '@phaneris/session-tools-core';
 import { FEATURE_FLAGS } from '../../../feature-flags.ts';
+import { ACT, OBSERVE, type ComputerGrant } from '../../computer-use.ts';
+import type { PiProxyToolDefinition } from './protocol.ts';
 import { isDecisionFeatureActive } from '../../../decisions/resolve.ts';
 import { getCapabilityPromptSections } from '../../../prompts/system.ts';
 import { isResidentAssistantToolAllowed, isDeferredResidentTaskTool } from '../../resident-role.ts';
+
+export function computerToolDefs(grant?: ComputerGrant): PiProxyToolDefinition[] {
+  if (!grant) return [];
+  return getToolDefsAsJsonSchema({ prefix: 'mcp__session__' })
+    .filter(def => def.name === OBSERVE || (grant.write && def.name === ACT))
+    .map(def => {
+      if (!grant.vision && def.name === OBSERVE) delete (def.inputSchema.properties as Record<string,unknown>).screenshot;
+      return { ...def, exposure: 'model-only' as const, namespace: undefined };
+    });
+}
 
 export type SessionToolProxyDef = JsonSchemaToolDef;
 
@@ -27,7 +39,7 @@ export function getSessionToolProxyDefs(workspaceRootPath?: string, role?: strin
     // Same gate as the Claude path (session-scoped-tools.ts): advertise `decide`
     // only while the decision layer is on.
     includeDecide: isDecisionFeatureActive('decideTool'),
-  }).filter(def => role === 'resident_assistant'
+  }).filter(def => !def.name.startsWith('mcp__session__computer_')).filter(def => role === 'resident_assistant'
     ? isResidentAssistantToolAllowed(role, def.name)
     : !def.name.startsWith('mcp__session__assistant_')).map(def => {
     const family = def.namespace?.name.replace('phaneris:', '');

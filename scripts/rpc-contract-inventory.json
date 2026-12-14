@@ -6894,7 +6894,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/index.ts",
-          "line": 1347,
+          "line": 1359,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -6913,7 +6913,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/index.ts",
-          "line": 1369,
+          "line": 1381,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -6995,7 +6995,7 @@
       "sites": [
         {
           "file": "apps/electron/src/main/index.ts",
-          "line": 1352,
+          "line": 1364,
           "args": [
             "config: unknown"
           ],

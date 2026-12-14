@@ -1,0 +1,216 @@
+/** A real admission, Pi child, loopback model, session log and SQLite. No user desktop or provider access. */
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { Database } from 'bun:sqlite'
+
+const fixture = mkdtempSync(join(tmpdir(), 'phaneris-window-test-'))
+const root = resolve(import.meta.dir, '../../..')
+process.env.PHANERIS_CONFIG_DIR = join(fixture, 'config')
+process.env.HOME = process.env.USERPROFILE = fixture
+process.env.NODE_ENV = 'test'
+const { saveConfig } = await import('../../../packages/shared/src/config/storage')
+const { createWorkspaceAtPath } = await import('../../../packages/shared/src/workspaces/storage')
+const { SessionManager, setSessionPlatform } = await import('../../../packages/server-core/src/sessions/SessionManager')
+const { createDurableRuntime } = await import('../../../packages/server-core/src/durable-runtime')
+const { OBSERVE, ACT } = await import('../../../packages/shared/src/agent/computer-use')
+const quiet = () => {}
+setSessionPlatform({
+  appRootPath: root,
+  isPackaged: false,
+  nodeRuntimePath: process.execPath,
+  logger: { debug: quiet, info: quiet, warn: quiet, error: console.error },
+} as any)
+
+const requests: any[] = [],
+  events: any[] = [],
+  calls: string[] = []
+const readMarker = randomUUID(),
+  writeMarker = randomUUID(),
+  observationId = randomUUID()
+const queue: { name: string; args: object }[] = []
+const provider = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 0,
+  async fetch(req) {
+    const body = (await req.json()) as any
+    requests.push(body)
+    const call = queue.shift()
+    const chunk = (delta: object, finish_reason: string | null = null) =>
+      'data: ' +
+      JSON.stringify({
+        id: 'test-' + requests.length,
+        object: 'chat.completion.chunk',
+        created: 1,
+        model: 'fixture',
+        choices: [{ index: 0, delta, finish_reason }],
+        ...(finish_reason ? { usage: { prompt_tokens: 1000, completion_tokens: 20, total_tokens: 1020 } } : {}),
+      }) +
+      '\n\n'
+    const content = call
+      ? {
+          tool_calls: [
+            {
+              index: 0,
+              id: 'call-' + requests.length,
+              type: 'function',
+              function: { name: call.name, arguments: JSON.stringify(call.args) },
+            },
+          ],
+        }
+      : { content: 'Window test completed.' }
+    return new Response(
+      chunk({ role: 'assistant' }) + chunk(content) + chunk({}, call ? 'tool_calls' : 'stop') + 'data: [DONE]\n\n',
+      { headers: { 'Content-Type': 'text/event-stream' } },
+    )
+  },
+})
+const ws = join(fixture, 'workspace')
+const workspace = { id: 'fixture', slug: 'fixture', createdAt: 1, name: 'Window test', rootPath: ws }
+mkdirSync(ws, { recursive: true })
+createWorkspaceAtPath(ws, workspace.name, { permissionMode: 'ask' })
+saveConfig({
+  workspaces: [workspace],
+  activeWorkspaceId: workspace.id,
+  activeSessionId: null,
+  defaultLlmConnection: 'fixture',
+  llmConnections: [
+    {
+      slug: 'fixture',
+      name: 'Window fixture',
+      providerType: 'pi_compat',
+      authType: 'api_key',
+      createdAt: 1,
+      baseUrl: provider.url.href,
+      customEndpoint: { api: 'openai-completions' },
+      defaultModel: 'pi/fixture',
+      models: [
+        {
+          id: 'fixture',
+          name: 'Fixture',
+          shortName: 'Fixture',
+          description: 'Local model',
+          provider: 'pi',
+          contextWindow: 128000,
+          maxTokens: 4096,
+        },
+      ],
+    },
+  ],
+})
+const runtime = createDurableRuntime(),
+  manager = new SessionManager(runtime)
+manager.setEventSink((_name, _target, ...args) => {
+  events.push(args)
+})
+let closed = 0
+const deadline = setTimeout(() => {
+  console.error('Window turn timed out', calls, requests.length)
+  process.exit(1)
+}, 60_000)
+try {
+  await runtime.admin.start([ws], () => {})
+  const session = await manager.createSession(workspace.id, {
+    name: 'Window check',
+    model: 'pi/fixture',
+    llmConnection: 'fixture',
+    permissionMode: 'ask',
+  })
+  const id = session.id
+  assert.equal(manager.computerSession(id)?.workspaceId, workspace.id)
+  function submit(write: boolean, clientInputId = randomUUID()) {
+    return manager.submitComputerInput(
+      id,
+      { text: 'Exercise the attached form.', options: { clientInputId } },
+      (inputId, runId) => ({
+        grant: { write, vision: false },
+        available: () => true,
+        approve: async () => true,
+        close: () => {
+          closed++
+        },
+        async run(input, identity) {
+          assert.ok(inputId)
+          assert.equal(identity.runOperationId, runId)
+          if ('action' in input) {
+            assert.equal(input.value, writeMarker)
+            calls.push(input.action)
+            return { isError: false, content: 'Field verified.' }
+          }
+          calls.push('observe')
+          return {
+            isError: false,
+            content: 'Observed.',
+            computerView: { text: JSON.stringify({ readMarker, observationId, ref: 'e1' }) },
+          }
+        },
+      }),
+    )
+  }
+  const action = { name: ACT, args: { action: 'fill', observationId, ref: 'e1', value: writeMarker } }
+  queue.push({ name: OBSERVE, args: {} }, action)
+  const clientId = randomUUID()
+  const first = submit(true, clientId)
+  assert.throws(() => submit(true))
+  assert((await first.accepted).accepted)
+  await first.finished
+  assert.throws(() => submit(true, clientId), /already submitted/)
+  const tools = (body: any) => body?.tools?.map((tool: any) => tool.function?.name ?? tool.name) ?? []
+  if (calls.length !== 2)
+    console.error({
+      fixture,
+      calls,
+      requests: requests.map((x) => [
+        tools(x).filter((s: string) => s.includes('computer')),
+        JSON.stringify(x.messages.at(-1)).slice(-240),
+      ]),
+      events: events
+        .flat()
+        .map((x) => (x?.type === 'error' ? x.error : x?.type))
+        .slice(-18),
+    })
+  assert.deepEqual(calls, ['observe', 'fill'])
+  assert.equal(closed, 1)
+  assert(tools(requests[0]).includes(ACT))
+  assert(JSON.stringify(requests[1]).includes(readMarker))
+  assert(!JSON.stringify(requests[2]).includes(readMarker))
+  assert.equal(
+    runtime.queries.events(ws, { sessionId: id }).filter((e) => e.type === 'tool_outcome_committed').length,
+    2,
+  )
+  queue.push({ name: OBSERVE, args: {} })
+  await submit(false).finished
+  assert(!tools(requests.at(-1)).includes(ACT))
+  assert(tools(requests.at(-1)).includes(OBSERVE))
+  await manager.submitInput(id, { text: 'An ordinary turn.' }, { kind: 'direct_user', channel: 'rpc' }).finished
+  assert(!tools(requests.at(-1)).some((s: string) => [ACT, OBSERVE].includes(s)))
+  assert(!JSON.stringify(requests.at(-1)).includes(readMarker))
+  assert.equal(closed, 2)
+  assert(!JSON.stringify(requests).includes(writeMarker))
+  const sql = new Database(join(ws, 'runtime/runtime.db'))
+  sql.exec(
+    "CREATE TRIGGER fail_t2 BEFORE INSERT ON runtime_events WHEN NEW.event_type='tool_outcome_committed' BEGIN SELECT RAISE(ABORT, 'injected T2 failure'); END",
+  )
+  const before = requests.length
+  queue.push({ name: OBSERVE, args: {} })
+  await submit(true).finished
+  assert.equal(requests.length, before + 1, 'Uncommitted observation must not be sent')
+  assert.equal(closed, 3)
+  sql.close()
+  await manager.flushSession(id)
+  for (const marker of [readMarker, writeMarker, observationId]) {
+    assert(!JSON.stringify(events).includes(marker), 'Sensitive value in events')
+    for (const entry of readdirSync(fixture, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue
+      assert(!readFileSync(join(entry.parentPath, entry.name)).includes(marker), 'Sensitive value in ' + entry.name)
+    }
+  }
+  console.log('PASS: SessionManager → Pi → T1/T2, private model view, write/read/plain turns, disk and event scan')
+} finally {
+  clearTimeout(deadline)
+  provider.stop(true)
+  await manager.cleanup()
+  await runtime.close()
+}

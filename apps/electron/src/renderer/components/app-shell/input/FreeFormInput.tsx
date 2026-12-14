@@ -78,6 +78,7 @@ import { CompactSourceSelector } from '@/components/ui/CompactSourceSelector'
 import { CompactWorkingDirectorySelector } from '@/components/ui/CompactWorkingDirectorySelector'
 import { ConnectionIcon } from '@/components/icons/ConnectionIcon'
 import { FreeFormInputContextBadge } from './FreeFormInputContextBadge'
+import { useWindowControl } from './use-window-control'
 import { derivePickerMode } from './picker-mode'
 import type { FileAttachment, LoadedSource, LoadedSkill, PluginSummary } from '../../../../shared/types'
 import { planExecutionMode, type PermissionMode } from '@phaneris/shared/agent/modes'
@@ -464,6 +465,7 @@ export function FreeFormInput({
   const [attachments, setAttachments] = React.useState<FileAttachment[]>(attachmentsValue ?? [])
   const submissionsInFlight = React.useRef(new Set<string>())
   const draftSessionRef = React.useRef(sessionId)
+  const windowControl = useWindowControl(sessionId, !!disabled || !!isProcessing, currentModel)
   draftSessionRef.current = sessionId
 
   // Ref to track current attachments for use in event handlers (avoids stale closure issues)
@@ -1648,6 +1650,7 @@ export function FreeFormInput({
           />
         )}
 
+        {windowControl.bar}
         {/* Attachment Preview */}
         <AttachmentPreview
           attachments={attachments}
@@ -1828,6 +1831,7 @@ export function FreeFormInput({
             tooltip={t("chat.attachFilesTooltip")}
             disabled={disabled}
           />
+          {windowControl.picker}
           {onSourcesChange && (
             <div className="composer-source-badge relative shrink min-w-0">
               <FreeFormInputContextBadge
@@ -1930,6 +1934,7 @@ export function FreeFormInput({
             tooltip={t("chat.attachFilesTooltip")}
             disabled={disabled}
           />
+          {windowControl.picker}
 
           {/* 2. Source Selector Badge - only show if onSourcesChange is provided */}
           {onSourcesChange && (

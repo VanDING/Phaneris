@@ -1,5 +1,5 @@
 /** A single immutable catalog drives first-turn SDK construction and subsequent activation. */
-const UI_HANDOFF_TOOLS = new Set(['SubmitPlan', 'source_oauth_trigger', 'source_google_oauth_trigger',
+const UI_HANDOFF_TOOLS = new Set(['computer_observe', 'computer_act', 'SubmitPlan', 'source_oauth_trigger', 'source_google_oauth_trigger',
   'source_slack_oauth_trigger', 'source_microsoft_oauth_trigger', 'source_credential_prompt'])
 
 export function handsControlToUI(name: string): boolean {
