@@ -1,3 +1,4 @@
+import { AdminWindow } from './admin'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { basename, join } from 'node:path'
@@ -9,11 +10,14 @@ type Request =
   | { type: 'start'; grant: ComputerGrant }
   | { type: 'preview'; input: ComputerAction }
   | { type: 'execute'; input: ComputerInput; fenced?: boolean }
+  | { type: 'endpoint'; id: string }
+  | { type: 'selection' }
   | { type: 'live'; live: boolean }
   | { type: 'close' }
 const port = process.parentPort
 let guard: ReturnType<typeof startGuard> | undefined
 let driver: WindowDriver | undefined
+let admin: AdminWindow | undefined
 let closing = false
 let fenced = false
 let resume: ((live: boolean) => void) | undefined
@@ -30,6 +34,7 @@ function startGuard(hwnd: string, member?: 'app' | 'window') {
   if (!/^[1-9]\d{0,19}$/.test(hwnd)) throw new Error()
   const child = spawn(join(import.meta.dirname, 'WindowGuard.exe'), member ? [hwnd, '--' + member] : [hwnd], {
     windowsHide: true,
+    env: { ...process.env, PHANERIS_WINDOW_PARENT: String(process.pid) },
     stdio: ['pipe', 'pipe', 'ignore'],
   })
   const reader = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
@@ -43,14 +48,14 @@ function startGuard(hwnd: string, member?: 'app' | 'window') {
     async identify() {
       const line = (await reader.next()).value
       if (!line) throw new Error()
-      const [p, birth, path, title, kind] = line.split('|')
+      const [p, birth, path, title, kind, level] = line.split('|')
       const exe = Buffer.from(path, 'base64').toString('utf8')
       const app = basename(exe)
       const pid = Number(p)
-      if (!pid || !app || !birth || !['calculator', 'native'].includes(kind)) throw new Error()
+      if (!pid || !app || !birth || !['calculator', 'native', 'explorer'].includes(kind)) throw new Error()
       const calculator = kind === 'calculator'
       return {
-        target: { pid, hwnd, calculator },
+        target: { pid, hwnd, calculator, explorer: kind === 'explorer', elevated: level === 'admin' },
         birth,
         app,
         title: Buffer.from(title, 'base64').toString('utf8'),
@@ -59,7 +64,15 @@ function startGuard(hwnd: string, member?: 'app' | 'window') {
     async command(command: string) {
       if (closing || !child.stdin.writable) throw new Error()
       child.stdin.write(command + '\n')
-      return (await reader.next()).value || 'no'
+      const reply = (await reader.next()).value
+      if (reply !== 'confirm') return reply || 'no'
+      try {
+        await revalidate()
+        child.stdin.write('live\n')
+      } catch {
+        child.stdin.write('cancel\n')
+      }
+      return (await reader.next()).value || 'unknown'
     },
     async check() {
       if (closing || !child.stdin.writable) throw new Error()
@@ -90,10 +103,32 @@ async function handle(req: Request) {
   if (!guard || !identity || closing) throw new Error()
   await guard.check()
   if (req.type === 'start' && !driver) {
+    if (identity.target.elevated) {
+      if (admin || !req.grant.write || req.grant.desktop) throw Error()
+      admin = new AdminWindow(guard.command, revalidate)
+      return true
+    }
     const { WindowDriver } = await import('./driver')
     driver = new WindowDriver(identity.target, req.grant, guard.check, guard.command, revalidate)
     await driver.start()
     return true
+  }
+  if (admin) {
+    if (req.type === 'preview') return admin.preview(req.input) ?? null
+    if (req.type === 'execute') {
+      fenced = true
+      return admin.execute(req.input)
+    }
+    throw Error()
+  }
+  if (req.type === 'endpoint') return driver?.takeEndpoint(req.id)
+  if (req.type === 'selection' && identity.target.explorer) {
+    try {
+      const items = JSON.parse(Buffer.from(await guard.command('selection'), 'base64').toString('utf8'))
+      return Array.isArray(items) && items.every((p) => typeof p === 'string') ? items : []
+    } catch {
+      return []
+    }
   }
   if (req.type === 'preview') return driver?.preview(req.input) ?? null
   if (req.type === 'execute' && driver) {

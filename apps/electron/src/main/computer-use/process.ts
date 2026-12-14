@@ -3,8 +3,10 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { execFile, spawn } from 'node:child_process'
+import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
 import type { ComputerAction, ComputerGrant, ComputerInput, ComputerFacts } from '@phaneris/shared/agent/computer-use'
+import type { Endpoint } from './geometry'
 import type { Reply, Target } from './driver'
 
 export type BoundWindow = { target: Target; app: string; title: string; birth: string }
@@ -22,6 +24,12 @@ function minimalEnvironment() {
 
 export async function checkRuntime(root: string) {
   const pins = JSON.parse(await readFile(join(root, 'integrity.json'), 'utf8'))
+  if (
+    createHash('sha256')
+      .update(await readFile(join(root, 'WindowGuard.exe')))
+      .digest('hex') !== pins['WindowGuard.exe']
+  )
+    throw new Error('Invalid window guard')
   for (const file of ['cua_driver_sdk.dll', 'cua_driver_node_runtime.node']) {
     const native = join(root, 'node_modules', '@trycua', 'cua-driver-win32-x64-msvc', file)
     if (
@@ -36,7 +44,7 @@ export async function checkRuntime(root: string) {
 export async function eligibleWindows(handles: string[]) {
   const root = join(app.isPackaged ? process.resourcesPath : __dirname, 'computer-use')
   const own = new Set(app.getAppMetrics().map((m) => m.pid))
-  const allowed = new Map<string, { fingerprint: string; owner: string }>()
+  const allowed = new Map<string, { fingerprint: string; owner: string; elevated: boolean; explorer: boolean }>()
   // All identities remain in the main process. Bind checks the fingerprint again after selection.
   const { stdout } = await promisify(execFile)(join(root, 'WindowGuard.exe'), ['--filter', ...handles.slice(0, 500)], {
     windowsHide: true,
@@ -44,11 +52,62 @@ export async function eligibleWindows(handles: string[]) {
     env: minimalEnvironment(),
   })
   for (const line of stdout.trim().split(/\r?\n/)) {
-    const [handle, pid, birth, owner] = line.split('|')
+    const [handle, pid, birth, owner, kind, level] = line.split('|')
     if (handle && pid && birth && !own.has(Number(pid)))
-      allowed.set(handle, { fingerprint: pid + '|' + birth, owner: owner ?? '0' })
+      allowed.set(handle, {
+        fingerprint: pid + '|' + birth,
+        owner: owner ?? '0',
+        elevated: level === 'admin',
+        explorer: kind === 'explorer',
+      })
   }
   return allowed
+}
+
+/** No files, handles or coordinates in the command line. EOF cancels an in-flight gesture. */
+export async function runTransfer(
+  payload: object,
+  live: () => boolean,
+): Promise<'delivered' | 'stale' | 'refused' | 'unknown'> {
+  const root = join(app.isPackaged ? process.resourcesPath : __dirname, 'computer-use')
+  const child = spawn(join(root, 'WindowGuard.exe'), ['--transfer'], {
+    windowsHide: true,
+    env: minimalEnvironment(),
+    stdio: ['pipe', 'pipe', 'ignore'],
+  })
+  const lines = createInterface({ input: child.stdout })
+  let started = false
+  child.stdin.on('error', () => {})
+  child.on('error', () => lines.close())
+  const alive = () => {
+    try {
+      return live() && child.stdin.writable
+    } catch {
+      return false
+    }
+  }
+  const watch = setInterval(() => {
+    if (!alive()) child.stdin.end()
+  }, 40)
+  const limit = setTimeout(() => child.kill(), 12000)
+  child.once('close', () => clearTimeout(limit))
+  try {
+    child.stdin.write(Buffer.from(JSON.stringify(payload)).toString('base64') + '\n')
+    for await (const msg of lines) {
+      if (msg === 'ready' || msg === 'commit') {
+        if (!alive()) {
+          child.stdin.end()
+          continue
+        }
+        started = true
+        child.stdin.write('ok\n')
+      } else if (msg === 'delivered' || msg === 'stale' || msg === 'refused' || msg === 'unknown') return msg
+    }
+  } finally {
+    clearInterval(watch)
+    child.stdin.end()
+  }
+  return started ? 'unknown' : 'stale'
 }
 
 /** Hold the per-desktop mutex across every target in one turn, even before a desktop window is opened. */
@@ -121,10 +180,10 @@ export class WindowProcess {
     await checkRuntime(root)
     return new WindowProcess(onExit, root)
   }
-  private request<T>(message: object): Promise<T> {
+  private request<T>(message: object, timeout = 15000): Promise<T> {
     if (this.closed || this.pending) return Promise.reject(new Error('Window worker unavailable'))
     return new Promise<T>((resolve, reject) => {
-      this.watchdog = setTimeout(() => this.close(), 15_000)
+      this.watchdog = setTimeout(() => this.close(), timeout)
       this.pending = (ok, data) => {
         clearTimeout(this.watchdog)
         this.watchdog = undefined
@@ -145,6 +204,12 @@ export class WindowProcess {
   start(grant: ComputerGrant) {
     return this.request<boolean>({ type: 'start', grant })
   }
+  endpoint(id: string) {
+    return this.request<Endpoint | undefined>({ type: 'endpoint', id })
+  }
+  selection() {
+    return this.request<string[]>({ type: 'selection' })
+  }
   preview(input: ComputerAction) {
     return this.request<Preview | null>({ type: 'preview', input })
   }
@@ -152,7 +217,10 @@ export class WindowProcess {
     if (this.pending) throw Error('Window busy')
     this.beforeDispatch = beforeDispatch
     try {
-      return await this.request<Reply>({ type: 'execute', input, fenced: true })
+      return await this.request<Reply>(
+        { type: 'execute', input, fenced: true },
+        'action' in input && input.action === 'elevate' ? 100000 : 15000,
+      )
     } finally {
       this.beforeDispatch = undefined
     }

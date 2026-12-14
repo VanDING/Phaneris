@@ -1520,6 +1520,19 @@ export class SessionManager implements ISessionManager {
       mode:effective, modeVersion:mode.modeVersion, busy:s.runtime.isProcessing || s.runtime.messageQueue.length > 0}
   }
 
+  /** Local Electron only, after session policy and the durable write claim. */
+  computerAdminLease(sessionId: string, binding: string, runId: string, requestId: string, identity: string, deadline: number) {
+    if (process.platform !== 'win32') return
+    const entry = this.computerInputs.get(sessionId)
+    if (!entry) return
+    return this.privilegedExecutionBroker.createWindowLease({ sessionId, runId, requestId, identity, deadline }, () => {
+      const context = this.computerSession(sessionId)
+      const runtime = this.sessions.get(sessionId)?.runtime
+      return this.computerInputs.get(sessionId) === entry && context?.binding === binding && context.mode !== 'safe' &&
+        runtime?.activeDurableRunOperationId === runId && !runtime.stopRequested
+    })
+  }
+
   submitComputerInput(sessionId:string, input:Pick<SessionInputIntent,'text'|'options'|'attachments'|'storedAttachments'>,
     take: import('@phaneris/shared/agent/computer-use').ComputerTurnFactory, callerClientId?:string) {
     const session = this.computerSession(sessionId)

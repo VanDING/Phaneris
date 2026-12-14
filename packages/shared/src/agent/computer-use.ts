@@ -16,6 +16,13 @@ export type ComputerEffect =
   | 'unknown'
   | 'clipboard'
   | 'launch'
+  | 'drag'
+  | 'copy'
+  | 'move'
+  | 'import'
+  | 'upload'
+  | 'elevate'
+  | 'admin'
 export interface ComputerFacts {
   target: string
   effect: ComputerEffect
@@ -31,7 +38,7 @@ export type ComputerAction = z.infer<typeof action>
 export type ComputerRead = z.infer<typeof observe>
 export type ComputerInput = ComputerAction | ComputerRead
 export type ComputerView = { text: string; image?: { data: string; mimeType: string } }
-export type ComputerGrant = { write: boolean; vision: boolean; desktop?: boolean }
+export type ComputerGrant = { write: boolean; vision: boolean; desktop?: boolean; elevated?: boolean }
 export interface ComputerTurn {
   grant: ComputerGrant
   available(): boolean
@@ -54,10 +61,34 @@ const key = z
     /^(?:tab|return|enter|escape|backspace|delete|left|right|up|down|home|end|pageup|pagedown|space|f(?:[1-9]|1[0-2])|[a-z0-9])$/i,
   )
 const point = z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)])
+const windowRef = z.string().regex(/^w[1-9]\d{0,3}$/)
+const fileRefs = z
+  .array(z.string().regex(/^f[1-9]\d{0,5}$/))
+  .min(1)
+  .max(32)
+  .refine((ids) => new Set(ids).size === ids.length)
 const action = z.discriminatedUnion('action', [
   z.strictObject({ ...ref, action: z.literal('click'), point: point.optional() }),
   z.strictObject({ ...ref, action: z.literal('drag'), from: point, to: point }),
   z.strictObject({ ...ref, action: z.literal('activate') }),
+  z.strictObject({
+    ...ref,
+    ref: z.literal('e0'),
+    action: z.literal('drag_to'),
+    from: point,
+    to: point,
+    destination: windowRef,
+    destinationObservationId: z.string().uuid(),
+  }),
+  z.strictObject({
+    ...ref,
+    ref: z.literal('e0'),
+    action: z.literal('drop_files'),
+    files: fileRefs,
+    to: point,
+    intent: z.enum(['copy', 'move', 'import', 'upload']),
+  }),
+  z.strictObject({ ...ref, ref: z.literal('e0'), action: z.literal('elevate') }),
   z.strictObject({ ...ref, action: z.literal('launch') }),
   z.strictObject({ ...ref, action: z.literal('fill'), value }),
   z.strictObject({ ...ref, action: z.literal('append'), value }),
@@ -84,10 +115,8 @@ const action = z.discriminatedUnion('action', [
   z.strictObject({ ...ref, action: z.literal('scroll'), direction: z.enum(['up', 'down']) }),
 ])
 const observe = z.strictObject({
-  target: z
-    .string()
-    .regex(/^w[1-9]\d{0,3}$/)
-    .optional(),
+  target: windowRef.optional(),
+  selectedFiles: z.boolean().optional(),
   list: z.boolean().optional(),
   query: z.string().trim().min(1).max(100).optional(),
   screenshot: z.boolean().optional(),
@@ -95,10 +124,17 @@ const observe = z.strictObject({
 export function computerInput(name: string, args: unknown, grant: ComputerGrant): ComputerInput | undefined {
   if (name === OBSERVE) {
     const read = observe.safeParse(args)
-    if (read.success && (!read.data.screenshot || grant.vision)) return read.data
+    if (
+      read.success &&
+      (!read.data.screenshot || grant.vision) &&
+      (!read.data.selectedFiles || (grant.write && grant.vision && !read.data.list && !!read.data.target))
+    )
+      return read.data
   }
   if (name === ACT && grant.write) {
     const parsed = action.safeParse(args).data
+    if ((parsed?.action === 'drag_to' || parsed?.action === 'drop_files') && !grant.vision) return
+    if (parsed?.action === 'elevate' && !grant.elevated) return
     if (parsed?.action === 'launch' && !grant.desktop) return
     if (
       (!grant.desktop || !grant.vision) &&

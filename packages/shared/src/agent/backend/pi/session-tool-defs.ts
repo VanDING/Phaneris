@@ -24,12 +24,18 @@ export function computerToolDefs(grant?: ComputerGrant): PiProxyToolDefinition[]
     .map(def => {
       const properties = def.inputSchema.properties as Record<string,unknown>;
       if (!grant.vision && def.name === OBSERVE) delete properties.screenshot;
+      if ((!grant.vision || !grant.write) && def.name === OBSERVE) delete properties.selectedFiles;
       if (def.name === ACT) {
         const action = properties.action as { enum: string[] };
+        if (!grant.elevated) action.enum = action.enum.filter(name => name !== 'elevate');
         if (!grant.desktop) action.enum = action.enum.filter(name => name !== 'launch');
         if (!grant.desktop || !grant.vision) {
           action.enum = action.enum.filter(name => name !== 'drag');
-          for (const key of ['point','from','to']) delete properties[key];
+          delete properties.point;
+        }
+        if (!grant.vision) {
+          action.enum = action.enum.filter(name => !['drag_to', 'drop_files'].includes(name));
+          for (const key of ['from','to','destination','destinationObservationId','files','intent']) delete properties[key];
         }
       }
       return { ...def, exposure: 'model-only' as const, namespace: undefined };

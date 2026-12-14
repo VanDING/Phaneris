@@ -81,6 +81,80 @@ app
         assert.equal((await g.execute(stopped, () => false)).status, 'stale')
         assert.equal((await f.check()).text, '')
       })
+      console.log('Testing file delivery and physical cross-window drag')
+      await group(false, async (g) => {
+        await g.select(a, false)
+        await g.select(b, false)
+        const file = join(f.dir, 'file-test.txt')
+        require('fs').writeFileSync(file, 'example')
+        await g.attach([file])
+        await g.start({ ...grant, vision: true })
+        const catalog = view(await g.execute({ list: true }))
+        assert.equal(catalog.files[0].name, 'file-test.txt')
+        await f.check('pair')
+        // Wait for Windows to finish the monitor/DPI transition before snapshotting.
+        await new Promise((r) => setTimeout(r, 550))
+        const dest = view(await g.execute({ target: 'w2', screenshot: true }))
+        assert(dest.location && dest.window.actions.includes('drop_files'), JSON.stringify(dest.location))
+        const drop = {
+          action: 'drop_files',
+          ref: 'e0',
+          files: [catalog.files[0].ref],
+          intent: 'import',
+          observationId: dest.observationId,
+          to: [0.5, 0.72],
+        }
+        assert.equal((await g.preview(drop))?.effect, 'import')
+        await f.check('quiet')
+        const result = await g.execute(drop)
+        assert.equal(result.status, 'delivered', JSON.stringify(result))
+        await new Promise((r) => setTimeout(r, 250))
+        assert.equal((await f.check()).bLength, 12)
+        assert.equal((await g.execute(drop)).status, 'stale')
+        const to = view(await g.execute({ target: 'w2', screenshot: true }))
+        const from = view(await g.execute({ target: 'w1', screenshot: true }))
+        if (from.location.displays.length > 1) assert.notEqual(from.location.display, to.location.display)
+        console.log('Dragging between', from.location.display, 'and', to.location.display)
+        const drag = {
+          action: 'drag_to',
+          ref: 'e0',
+          destination: 'w2',
+          destinationObservationId: to.observationId,
+          observationId: from.observationId,
+          from: [0.5, 0.72],
+          to: [0.5, 0.72],
+        }
+        assert(!(await g.preview({ ...drag, destination: 'w1' })))
+        assert(!(await g.preview({ ...drag, destinationObservationId: from.observationId })))
+        assert.equal((await g.preview(drag))?.effect, 'drag')
+        await f.check('quiet')
+        const moved = await g.execute(drag)
+        assert.equal(moved.status, 'delivered', JSON.stringify(moved))
+        await new Promise((r) => setTimeout(r, 350))
+        assert.equal((await f.check()).bLength, 7)
+        assert.equal((await g.execute(drag)).status, 'stale')
+      })
+      await group(false, async (g) => {
+        console.log('Testing changed file')
+        await g.select(b, false)
+        const file = join(f.dir, 'file-test.txt')
+        await g.attach([file])
+        await g.start({ ...grant, vision: true })
+        const catalog = view(await g.execute({ list: true }))
+        require('fs').appendFileSync(file, ' changed')
+        const dest = view(await g.execute({ target: 'w1', screenshot: true }))
+        const drop = {
+          action: 'drop_files',
+          ref: 'e0',
+          files: [catalog.files[0].ref],
+          intent: 'move',
+          observationId: dest.observationId,
+          to: [0.5, 0.72],
+        }
+        assert.equal((await g.execute(drop)).status, 'stale')
+        assert.equal((await f.check()).bLength, 7)
+        assert(require('fs').existsSync(file))
+      })
       console.log('Testing desktop catalog')
       await group(true, async (g) => {
         await g.start({ ...grant, desktop: true })
@@ -88,6 +162,7 @@ app
         assert.equal(list.windows.length, 2)
         const program = list.apps.find((p) => p.name === 'notepad')
         assert(program)
+        assert(list.apps.some((p) => p.name === 'explorer'))
         const launch = { action: 'launch', observationId: list.observationId, ref: program.ref }
         assert.equal((await g.preview(launch)).effect, 'launch')
         assert.equal((await g.execute(launch)).status, 'delivered')
@@ -157,4 +232,4 @@ app
       app.exit(1)
     },
   )
-setTimeout(() => app.exit(2), 80000)
+setTimeout(() => app.exit(2), 145000)

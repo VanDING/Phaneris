@@ -123,8 +123,9 @@ export function getGuardedModeCall(
     const {effect, role, foreground, description} = ctx.computer ?? {effect:'unknown', role:'unknown', foreground:false, description:'Computer Use'};
     return { toolName, promptType:'mcp_mutation', description, command: toolName, workingDirectory,
       arguments:{effect, role, foreground},
-      alwaysAsk: effect === 'external' || effect === 'clipboard' ? 'external'
-        : effect === 'destructive' ? 'irreversible' : undefined };
+      alwaysAsk: ['external','clipboard','upload','import','drag'].includes(effect) ? 'external'
+        : ['destructive','move'].includes(effect) ? 'irreversible'
+        : ['admin','elevate','copy'].includes(effect) ? 'outside_workspace' : undefined };
   }
   const effect = getBrowserToolEffect(toolName, input);
   if (effect?.kind === 'invalid') return null;

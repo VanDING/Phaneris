@@ -4,6 +4,7 @@ import { readdir, realpath, stat } from 'node:fs/promises'
 import { basename, join, sep } from 'node:path'
 import type { ComputerAction, ComputerGrant, ComputerInput, ComputerFacts } from '@phaneris/shared/agent/computer-use'
 import { WindowProcess, eligibleWindows, lockDesktop, type BoundWindow } from './process'
+import { transfer, TransferFiles, type Transfer } from './transfers'
 import type { Reply } from './driver'
 
 export interface Candidate {
@@ -11,13 +12,18 @@ export interface Candidate {
   title: string
   fingerprint: string
   owner: string
+  elevated: boolean
+  explorer: boolean
 }
+type AdminLease = { valid(): boolean; connected(): boolean; close(): void }
 type Member = Candidate & {
   alias: string
   application: boolean
   worker?: WindowProcess
   bound?: BoundWindow
   started?: boolean
+  visual?: string
+  admin?: AdminLease
   dynamic: boolean
 }
 type Program = { name: string; path: string; stamp: string }
@@ -62,6 +68,7 @@ async function programs() {
       /* Missing installation. */
     }
   }
+  await add('explorer', join(process.env.SystemRoot!, 'explorer.exe'), true)
   for (const tool of ['notepad', 'calc'])
     await add(tool, join(process.env.SystemRoot!, 'System32', tool + '.exe'), true)
   if (root) {
@@ -81,6 +88,14 @@ async function programs() {
 
 /** One desktop lock. Each member has its own bounded worker and independent element tokens. */
 export class WindowGroup {
+  private readonly files = new TransferFiles()
+  get attached() {
+    return this.files.list().map((f) => f.name)
+  }
+  async attach(paths: string[]) {
+    if (this.closed || this.grant) throw Error()
+    await this.files.set(paths)
+  }
   private members = new Map<string, Member>()
   private unlock?: () => void
   private closed = false
@@ -89,8 +104,16 @@ export class WindowGroup {
   private active?: Member
   private launch?: { id: string; apps: Program[] }
   desktop = false
+  get hasAdmin() {
+    return [...this.members.values()].some((m) => m.elevated)
+  }
+  get hasOrdinary() {
+    return this.desktop || [...this.members.values()].some((m) => !m.elevated)
+  }
   get labels() {
-    return [...this.members.values()].filter((m) => !m.dynamic).map((m) => m.bound!.app)
+    return [...this.members.values()]
+      .filter((m) => !m.dynamic)
+      .map((m) => ({ app: m.bound!.app, elevated: m.elevated }))
   }
   get titles() {
     return [...this.members.values()]
@@ -112,7 +135,7 @@ export class WindowGroup {
   async select(source: Candidate, application: boolean) {
     if (this.closed || this.grant || this.desktop || [...this.members.values()].some((m) => m.hwnd === source.hwnd))
       throw Error()
-    const item = this.add(source, application, false)
+    const item = this.add(source, application && !source.elevated, false)
     try {
       await this.bind(item)
     } catch (err) {
@@ -136,6 +159,8 @@ export class WindowGroup {
       const bound = await worker.bind(item.hwnd, item.application ? 'app' : 'window')
       if (
         bound.title !== item.title ||
+        !!bound.target.elevated !== item.elevated ||
+        !!bound.target.explorer !== item.explorer ||
         item.fingerprint !== bound.target.pid + '|' + bound.birth ||
         app.getAppMetrics().some((m) => m.pid === bound.target.pid)
       )
@@ -149,6 +174,7 @@ export class WindowGroup {
     return item.worker
   }
   private remove(item: Member) {
+    item.admin?.close()
     this.members.delete(item.alias)
     const worker = item.worker
     item.worker = undefined
@@ -159,6 +185,42 @@ export class WindowGroup {
     this.grant = grant
     for (const item of this.members.values()) await this.bind(item)
   }
+  private endpoints(src: Member, input: Transfer) {
+    if (
+      !this.grant?.vision ||
+      !this.grant.write ||
+      input.ref !== 'e0' ||
+      src.visual !== input.observationId ||
+      !src.worker ||
+      src.elevated
+    )
+      return
+    if (input.action === 'drop_files') {
+      if (!this.files.has(input.files)) return
+      return { to: src, effect: input.intent }
+    }
+    const to = this.members.get(input.destination)
+    if (!to?.worker || to.elevated || src === to || to.visual !== input.destinationObservationId) return
+    return { to, effect: 'drag' as const }
+  }
+  private async send(src: Member, input: Transfer, live: () => boolean): Promise<Reply> {
+    const pair = this.endpoints(src, input)
+    if (!pair || !live()) return { status: 'stale' }
+    const { to } = pair
+    src.visual = to.visual = undefined
+    const [destination, origin] = await Promise.all([
+      to.worker!.endpoint(input.action === 'drag_to' ? input.destinationObservationId : input.observationId),
+      input.action === 'drag_to' ? src.worker!.endpoint(input.observationId) : undefined,
+    ])
+    if (!destination || (input.action === 'drag_to' && !origin)) return { status: 'stale' }
+    return transfer(
+      input,
+      { bound: to.bound!, endpoint: destination },
+      origin ? { bound: src.bound!, endpoint: origin } : undefined,
+      this.files,
+      () => !this.closed && !!src.worker && !!to.worker && live(),
+    )
+  }
   async preview(input: ComputerAction): Promise<ComputerFacts | undefined> {
     if (input.action === 'launch') {
       const app = this.launch?.apps[Number(input.ref.slice(1)) - 1]
@@ -168,12 +230,23 @@ export class WindowGroup {
     }
     const item = this.active
     if (!item?.worker) return
+    if (input.action === 'drag_to' || input.action === 'drop_files') {
+      const pair = this.endpoints(item, input)
+      if (pair)
+        return {
+          target: input.action === 'drag_to' ? item.alias + ' → ' + pair.to.alias : item.alias,
+          role: input.action === 'drag_to' ? 'Window' : 'Files × ' + input.files.length,
+          effect: pair.effect,
+          foreground: true,
+        }
+      return
+    }
     const p = await item.worker.preview(input)
     if (p) return { ...p, target: item.alias }
   }
   private async refresh() {
     if (!this.desktop && ![...this.members.values()].some((m) => m.application)) return
-    const all = await candidates()
+    const all = (await candidates()).filter((c) => !c.elevated)
     const roots = [...this.members.values()].filter((m) => m.application && !m.dynamic)
     const allowed = all.filter(
       (c) =>
@@ -207,6 +280,8 @@ export class WindowGroup {
         target: m.alias,
         app: m.bound?.app,
         title: m.title.slice(0, 150),
+        elevated: m.elevated || undefined,
+        explorer: m.explorer || undefined,
       }))
     const apps = this.desktop && this.grant?.write ? (await programs()).filter((p) => matches(p.name)) : []
     this.launch = { id, apps }
@@ -217,12 +292,17 @@ export class WindowGroup {
           untrustedWindowData: true,
           observationId: id,
           windows,
+          files: this.grant?.write && this.grant.vision ? this.files.list() : undefined,
           apps: apps.map((p, i) => ({ ref: 'e' + (i + 1), name: p.name, actions: ['launch'] })),
         }),
       },
     }
   }
-  async execute(input: ComputerInput, beforeDispatch: () => boolean): Promise<Reply> {
+  async execute(
+    input: ComputerInput,
+    beforeDispatch: () => boolean,
+    requestAdmin?: (identity: string) => AdminLease | undefined,
+  ): Promise<Reply> {
     if (!this.grant || this.closed) throw Error()
     const launch = this.launch
     this.launch = undefined
@@ -230,6 +310,7 @@ export class WindowGroup {
       const program = launch?.apps[Number(input.ref.slice(1)) - 1]
       if (!this.desktop || !this.grant.write || launch?.id !== input.observationId || !program)
         return { status: 'stale' }
+      this.invalidate()
       const current = await stat(program.path)
       if (this.closed || !beforeDispatch() || program.stamp !== [current.ino, current.size, current.mtimeMs].join('|'))
         return { status: 'stale' }
@@ -241,10 +322,31 @@ export class WindowGroup {
     this.active = undefined
     try {
       const worker = await this.bind(item)
-      const result = await worker.execute(input, beforeDispatch)
+      if ('action' in input && (input.action === 'drag_to' || input.action === 'drop_files'))
+        return this.send(item, input, beforeDispatch)
+      if ('action' in input) this.invalidate()
+      item.visual = undefined
+      const elevate = 'action' in input && input.action === 'elevate'
+      if (elevate) {
+        if (!item.elevated || item.dynamic || item.admin || this.desktop || !this.grant.write || !beforeDispatch())
+          return { status: 'stale' }
+        item.admin = requestAdmin?.(item.hwnd + '|' + item.fingerprint)
+        if (!item.admin) return { status: 'stale' }
+      }
+      if (item.admin && !item.admin.valid()) throw Error()
+      const result = await worker.execute(input, () => beforeDispatch() && (!item.admin || item.admin.valid()))
+      if (elevate && (result.status !== 'delivered' || !item.admin?.connected())) {
+        item.admin?.close()
+        return { status: 'refused', denied: true }
+      }
       if (result.view) {
         this.active = item
-        result.view.text = JSON.stringify({ target: item.alias, ...JSON.parse(result.view.text) })
+        const data = JSON.parse(result.view.text)
+        if (result.view.image && data.window?.actions.includes('drag_to')) item.visual = data.observationId
+        if (!('action' in input) && input.selectedFiles && item.explorer && this.grant.vision && this.grant.write) {
+          data.files = await this.files.set(await worker.selection(), true).catch(() => [])
+        }
+        result.view.text = JSON.stringify({ target: item.alias, ...data })
       }
       return result
     } catch (error) {
@@ -255,11 +357,17 @@ export class WindowGroup {
       throw error
     }
   }
+  invalidate() {
+    this.active = undefined
+    this.launch = undefined
+    for (const item of this.members.values()) item.visual = undefined
+  }
   close() {
     if (this.closed) return
     this.closed = true
     for (const m of this.members.values()) this.remove(m)
     this.launch = undefined
+    this.files.clear()
     this.unlock?.()
   }
 }

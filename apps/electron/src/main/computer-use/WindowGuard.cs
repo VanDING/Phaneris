@@ -11,7 +11,7 @@ using System.Windows.Forms;
 using System.Windows.Automation;
 using System.Globalization;
 
-class WindowGuard {
+partial class WindowGuard {
     delegate void EventCallback(IntPtr hook, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint time);
     delegate bool EnumCallback(IntPtr hwnd, IntPtr data);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
@@ -44,11 +44,12 @@ class WindowGuard {
     // Count physical input only. Never request, copy or retain any keystroke data.
     sealed class InputWatcher:NativeWindow {
         public readonly bool watching;
-        public InputWatcher() {
+        public InputWatcher(bool mouse=false) {
             CreateHandle(new CreateParams { Parent=new IntPtr(-3) });
             watching=RegisterRawInputDevices(new[] {
-                new Device { page=1,usage=6,flags=256,destination=Handle }
-            },1,(uint)Marshal.SizeOf(typeof(Device)));
+                new Device { page=1,usage=6,flags=256,destination=Handle },
+                new Device { page=1,usage=2,flags=256,destination=Handle }
+            },mouse?2u:1u,(uint)Marshal.SizeOf(typeof(Device)));
         }
         protected override void WndProc(ref Message m) {
             if(m.Msg==0x00ff) {
@@ -64,7 +65,6 @@ class WindowGuard {
     static bool application;
     static IntPtr window;
     static uint pid, thread;
-    static Process owner;
     static long birth;
     static IntPtr hosted;
     static uint hostedPid;
@@ -82,6 +82,7 @@ class WindowGuard {
     }
     static string Classify(IntPtr h, ref string path, bool bind) {
         if(!IsWindowVisible(h) || !IsWindowEnabled(h) || IsIconic(h)) return null;
+        if(Explorer(h,path))return "explorer";
         if(Regex.IsMatch(Path.GetFileName(path),@"phaneris|powershell|pwsh|terminal|cmd\.exe|conhost|wsl|chrome|firefox|brave|msedge|vivaldi|opera|browser|password|keepass|bitwarden|lastpass|dashlane|authenticat|credential|consent|logonui|taskmgr|regedit|explorer\.exe|rundll32|mstsc",RegexOptions.IgnoreCase)) return null;
         if(Calculator(path)) return "calculator";
         // UWP Calculator has a frame owned by ApplicationFrameHost. Pin both processes.
@@ -123,7 +124,7 @@ class WindowGuard {
         if(hosted!=IntPtr.Zero && (hostedOwner.HasExited || !IsWindowVisible(hosted) ||
             GetWindowThreadProcessId(hosted,out current)==0 || current!=hostedPid || GetWindowParent(hosted)!=window)) return false;
         if(GetWindowThreadProcessId(window,out current)!=thread || current!=pid || !IsWindowVisible(window)
-            || IsIconic(window) || owner.HasExited || owner.StartTime.ToFileTimeUtc()!=birth) return false;
+            || IsIconic(window) || !SameProcess(pid,birth,elevated)) return false;
         if(application) return polling || IsWindowEnabled(window);
         if(!IsWindowEnabled(window)) {
             if(!polling || hosted==IntPtr.Zero) return false;
@@ -226,22 +227,39 @@ class WindowGuard {
         return info+"|"+String.Join(",",new[]{(int)box.X,(int)box.Y,(int)box.Width,(int)box.Height});
     }
     [STAThread] static int Main(string[] args) {
-        SetProcessDPIAware();
+        PhysicalCoordinates();
+        long ownBirth; bool ownHigh;
+        if(Inspect((uint)Process.GetCurrentProcess().Id,out ownBirth,out ownHigh)==null)return 1;
+        if(ownHigh) {
+            try {return args.Length==6 && args[0]=="--admin"?ElevatedMain(args):1;}
+            catch{return 1;}
+        }
+        if(!Interactive())return 1;
+        if(args.Length==1 && args[0]=="--transfer")return Transfer();
         if(args.Length>0 && args[0]=="--filter") {
             for(int i=1;i<args.Length;i++) {
                 try {
                     var h=new IntPtr(long.Parse(args[i]));
                     uint id;
                     if(GetWindowThreadProcessId(h,out id)==0) continue;
-                    using(var p=Process.GetProcessById((int)id)) {
-                        var exe=p.MainModule.FileName;
-                        if(Classify(h,ref exe,false)!=null) Console.WriteLine("{0}|{1}|{2}|{3}",args[i],id,p.StartTime.ToFileTimeUtc(),GetWindow(h,4).ToInt64());
-                    }
+                    long created; bool high;
+                    var exe=Inspect(id,out created,out high);
+                    if(exe==null)continue;
+                    string category=Classify(h,ref exe,false);
+                    if(category!=null && (!high || category=="native"))
+                        Console.WriteLine("{0}|{1}|{2}|{3}|{4}|{5}",args[i],id,created,GetWindow(h,4).ToInt64(),category,high?"admin":"user");
                 } catch { /* An inaccessible or closed window is ineligible. */ }
             }
             return 0;
         }
         if(args.Length<1 || args.Length>2) return 1;
+        int workerPid;
+        if(Int32.TryParse(Environment.GetEnvironmentVariable("PHANERIS_WINDOW_PARENT"),out workerPid)) {
+            // Stop even if a UIA provider or the OS consent call blocks the reader.
+            var worker=Process.GetProcessById(workerPid);
+            var monitor=new Thread(()=>{worker.WaitForExit();Environment.Exit(0);});
+            monitor.IsBackground=true;monitor.Start();
+        }
         application=args.Length==2 && args[1]=="--app";
         bool acquired;
         using(var mutex=new Mutex(true,args.Length==2 ? null : @"Local\Phaneris.WindowControl.1",out acquired)) {
@@ -250,23 +268,27 @@ class WindowGuard {
             window=new IntPtr(long.Parse(args[0]));
             thread=GetWindowThreadProcessId(window,out pid);
             if(thread==0 || pid==0) return 3;
-            owner=Process.GetProcessById((int)pid);
-            birth=owner.StartTime.ToFileTimeUtc();
-            var path=owner.MainModule.FileName;
-            var kind=Classify(window,ref path,true);
+            var path=Inspect(pid,out birth,out elevated);
+            if(path==null)return 3;
+            kind=Classify(window,ref path,true);
+            if(elevated && kind!="native")return 3;
             if(kind==null) return 3;
             var hook=SetWinEventHook(0x8001,0x8003,IntPtr.Zero,notify,pid,0,0);
             if(hook==IntPtr.Zero || !Valid()) return 4;
             var title=new StringBuilder(1024);
             GetWindowText(window,title,title.Capacity);
             Console.OutputEncoding=new UTF8Encoding(false);
-            Console.WriteLine("{0}|{1}|{2}|{3}|{4}", pid,birth,Convert.ToBase64String(Encoding.UTF8.GetBytes(path)),Convert.ToBase64String(Encoding.UTF8.GetBytes(title.ToString())),kind);
+            Console.WriteLine("{0}|{1}|{2}|{3}|{4}|{5}", pid,birth,Convert.ToBase64String(Encoding.UTF8.GetBytes(path)),Convert.ToBase64String(Encoding.UTF8.GetBytes(title.ToString())),kind,elevated?"admin":"user");
             watcher=new InputWatcher();
             var reader=new Thread(()=>{
                 string command;
                 while((command=Console.ReadLine())!=null) {
                     try {
-                        if(command=="check") Console.WriteLine(Valid() ? "ok" : "no");
+                        if(command=="check") Console.WriteLine(Valid() && Interactive() ? "ok" : "no");
+                        else if(elevated)Console.WriteLine(AdminCommand(command));
+                        else if(command.StartsWith("admin-"))Console.WriteLine("no");
+                        else if(command=="layout")Console.WriteLine(Layout(window));
+                        else if(command=="selection")Console.WriteLine(SelectedFiles());
                         else if(command=="clipboard") Console.WriteLine(GetClipboardSequenceNumber());
                         else if(command.StartsWith("digest|"))Console.WriteLine(ValueDigest(command.Split('|')));
                         else Console.WriteLine(Focus(command.Split('|')));

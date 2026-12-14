@@ -1,7 +1,7 @@
 import type { ElectronAPI } from './types'
 
 /** Private to the local Electron main frame. Never add these to the transport channel map. */
-export type WindowControl = 'pick' | 'review' | 'pause' | 'resume' | 'release' | 'stop'
+export type WindowControl = 'pick' | 'files' | 'clearFiles' | 'review' | 'pause' | 'resume' | 'release' | 'stop'
 export type WindowState = {
   sessionId: string
   phase: 'available' | 'selected' | 'starting' | 'active' | 'paused'
@@ -15,6 +15,7 @@ export type WindowState = {
   shortcut?: boolean
   write?: boolean
   vision?: boolean
+  files?: number
 }
 
 export interface WindowBridge {

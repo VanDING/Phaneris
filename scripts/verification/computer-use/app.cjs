@@ -207,6 +207,29 @@ const { firstBusinessWindow } = require('../fixtures/electron-windows.cjs')
     const attached = await page.evaluate((id) => window.computerUse.state(id), id)
     assert.equal(attached.vision, vision)
     assert.match(attached.recipient, /Local test/)
+    const filesButton = page.getByRole('button', { name: /^(选择投递文件|Choose files)$/ })
+    if (vision) {
+      const file = join(f.dir, 'picker-fixture.txt')
+      writeFileSync(file, 'fixture')
+      await app.evaluate(({ dialog }, path) => {
+        const original = dialog.showOpenDialog.bind(dialog)
+        dialog.showOpenDialog = async (...args) => {
+          if (!args[1]?.properties?.includes('noResolveAliases')) return original(...args)
+          dialog.showOpenDialog = original
+          return { canceled: false, filePaths: [path] }
+        }
+      }, file)
+      await filesButton.click({ timeout: 5000 })
+      const clear = page.getByRole('button', { name: /^(清除选中的投递文件|Clear selected files)$/ })
+      await clear.waitFor({ timeout: 5000 })
+      const selected = await page.evaluate((id) => window.computerUse.state(id), id)
+      assert.equal(selected.files, 1)
+      assert(selected.titles.includes('picker-fixture.txt'))
+      assert(!selected.titles.includes(f.dir))
+      await clear.click()
+      await filesButton.waitFor({ timeout: 5000 })
+      assert.equal((await page.evaluate((id) => window.computerUse.state(id), id)).files, 0)
+    } else assert.equal(await filesButton.count(), 0)
     const composer = page.locator('[contenteditable="true"][role="textbox"]').last()
     await composer.fill('Fill the attached draft title.', { timeout: 5000 })
     await composer.press('Enter')

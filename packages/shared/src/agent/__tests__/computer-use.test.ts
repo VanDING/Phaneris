@@ -79,6 +79,48 @@ describe('session-controlled computer use', () => {
       expect(computerInput(ACT, { ...base, ...op }, { ...grant, desktop: true })).toBeDefined()
     }
   })
+  it('binds gestures to image refs and elevation to a window without accepting paths or commands', () => {
+    const base = { observationId: randomUUID(), ref: 'e0' }
+    const drag = {
+      ...base,
+      action: 'drag_to',
+      destination: 'w2',
+      destinationObservationId: randomUUID(),
+      from: [0.25, 1],
+      to: [0.5, 0],
+    }
+    const drop = { ...base, action: 'drop_files', intent: 'copy', files: ['f1', 'f22'], to: [0.2, 0.7] }
+    const elevate = { ...base, action: 'elevate' }
+    expect(computerInput(ACT, elevate, grant)).toBeUndefined()
+    for (const input of [drag, drop, elevate]) {
+      expect<unknown>(computerInput(ACT, input, { ...grant, elevated: true })).toEqual(input)
+      expect(computerInput(ACT, input, { ...grant, write: false })).toBeUndefined()
+      expect<unknown>(redactBrowserHistory({ name: ACT, type: 'toolCall', arguments: input }).arguments).toEqual({
+        action: input.action,
+      })
+    }
+    for (const invalid of [
+      { ...drag, from: [-1, 0.5] },
+      { ...drag, destination: '1' },
+      { ...drag, destinationObservationId: undefined },
+      { ...drop, files: ['C:\\private.txt'] },
+      { ...drop, files: ['f1', 'f1'] },
+      { ...drop, intent: 'unknown' },
+      { ...elevate, command: 'cmd' },
+      { ...elevate, ref: 'e5' },
+    ])
+      expect(computerInput(ACT, invalid, grant)).toBeUndefined()
+    for (const input of [drag, drop]) expect(computerInput(ACT, input, { write: true, vision: false })).toBeUndefined()
+    expect(
+      computerInput(OBSERVE, { target: 'w1', selectedFiles: true }, { write: false, vision: true }),
+    ).toBeUndefined()
+    const textOnly = computerToolDefs({ write: true, vision: false })
+    expect(textOnly.find((d) => d.name === ACT)?.inputSchema.properties).not.toHaveProperty('files')
+    expect(textOnly.find((d) => d.name === OBSERVE)?.inputSchema.properties).not.toHaveProperty('selectedFiles')
+    expect(computerToolDefs(grant).find((d) => d.name === ACT)?.inputSchema.properties).toHaveProperty(
+      'destinationObservationId',
+    )
+  })
   it('uses live session modes and scopes remembered edits by run, mode, target and effect', async () => {
     const sessionId = randomUUID()
     const permissionManager = new PermissionManager({ sessionId })
@@ -143,7 +185,19 @@ describe('session-controlled computer use', () => {
         },
       })
       expect(guarded.type).toBe('allow')
-      for (const effect of ['unknown', 'external', 'destructive', 'clipboard'] as const)
+      for (const effect of [
+        'unknown',
+        'external',
+        'destructive',
+        'clipboard',
+        'drag',
+        'upload',
+        'copy',
+        'move',
+        'import',
+        'admin',
+        'elevate',
+      ] as const)
         expect(
           (await applyGuardedModeCheck(check(), { ...ctx, computer: { ...facts!.policy!, effect } }, guard)).type,
         ).toBe('prompt')

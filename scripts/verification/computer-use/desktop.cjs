@@ -64,7 +64,7 @@ app
       console.log(
         'Desktop fixture passed: background fill, click, read-back, focus, sibling, stale refs, user edit, image.',
       )
-      const act = async (action, args = {}) => {
+      const act = async (action, args = {}, waits = 0) => {
         let view = await observe()
         if (action === 'type' && !view.rows.some((row) => row.label === 'Draft title' && row.focused)) {
           // Request a fresh, verified focus before attempting to type. Never replay an input.
@@ -76,6 +76,12 @@ app
         const effect = await request({ type: 'preview', input: d })
         assert.ok(effect, 'No effect for ' + action)
         const result = await execute(d)
+        // A held mouse button or modifier is rejected before any dispatch. On a
+        // shared test desktop, wait for quiet and get an entirely new reference.
+        if (result.status === 'refused' && result.reason === 'notready' && waits < 2) {
+          await f.check('quiet')
+          return act(action, args, waits + 1)
+        }
         console.log(action, result.status, result.reason ?? '')
         return result.status
       }
@@ -136,4 +142,4 @@ app
       app.exit(1)
     },
   )
-setTimeout(() => app.exit(2), 80000)
+setTimeout(() => app.exit(2), 145000)

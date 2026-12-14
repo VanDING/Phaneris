@@ -15,17 +15,19 @@ class Fixture {
     [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput input);
     static void WaitForQuietDesktop(){
         var start=System.Diagnostics.Stopwatch.StartNew();
-        while(start.ElapsedMilliseconds<30000){
+        while(start.ElapsedMilliseconds<65000){
             var state=new LastInput {size=8};
             if(!GetLastInputInfo(ref state) || unchecked((uint)Environment.TickCount-state.tick)>=1800)return;
             Thread.Sleep(150);
         }
+        throw new TimeoutException("Desktop is busy. No foreground test dispatched.");
     }
     static TextBox[] edits = new TextBox[2];
     static int[] calls = new int[2];
     static Window[] windows = new Window[2];
     static Window modal;
-    static bool sendWithCtrl;
+    static bool sendWithCtrl,dragging;
+
     static void Create(int i) {
         var window = new Window { Title="Phaneris test form", Width=320, Height=260, Top=80, Left=40+i*340, ShowActivated=false, ShowInTaskbar=true };
         var panel = new StackPanel();
@@ -45,6 +47,25 @@ class Fixture {
         panel.Children.Add(button);
         panel.Children.Add(status);
         panel.Children.Add(new Button { Content="Submit" });
+        var zone=new Border { Height=64, Background=System.Windows.Media.Brushes.LightGray, AllowDrop=true, Child=new TextBlock{Text="Drop here"} };
+        zone.MouseMove+=(s,e)=>{
+            if(i==0 && e.LeftButton==System.Windows.Input.MouseButtonState.Pressed && !dragging) {
+                dragging=true;
+                try { DragDrop.DoDragDrop(zone,"fixture",DragDropEffects.Copy); }
+                finally {dragging=false;}
+            }
+        };
+        window.AllowDrop=true;
+        window.DragOver+=(s,e)=>{e.Effects=e.AllowedEffects & (DragDropEffects.Copy|DragDropEffects.Move); e.Handled=true;};
+        window.Drop+=(s,e)=>{
+            if(e.Data.GetDataPresent(DataFormats.FileDrop)) {
+                var files=(string[])e.Data.GetData(DataFormats.FileDrop);
+                if(files.Length==1 && System.IO.Path.GetFileName(files[0])=="file-test.txt")edits[i].Text="fixture file";
+            } else if(e.Data.GetDataPresent(DataFormats.StringFormat))edits[i].Text=(string)e.Data.GetData(DataFormats.StringFormat);
+            e.Effects=e.AllowedEffects & (DragDropEffects.Copy|DragDropEffects.Move);
+            e.Handled=true;
+        };
+        panel.Children.Add(zone);
         window.Content=panel;
         windows[i]=window;
         edits[i]=input;
@@ -58,10 +79,19 @@ class Fixture {
         var reader = new Thread(()=> {
             string cmd;
             while ((cmd=Console.ReadLine()) != null) {
-                if(cmd=="focus")WaitForQuietDesktop();
+                if(cmd=="focus"||cmd=="pair"||cmd=="quiet")WaitForQuietDesktop();
                 app.Dispatcher.Invoke(new Action(()=> {
                     if(cmd=="dialog") { modal = new Window { Owner=windows[0], Title="test dialog", Width=150, Height=100, ShowActivated=false }; modal.Show(); }
                     if(cmd=="password") ((StackPanel)windows[0].Content).Children.Add(new PasswordBox { Password="hidden-fixture-secret" });
+                    if(cmd=="pair"){
+                        var screens=System.Windows.Forms.Screen.AllScreens;
+                        var first=System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(windows[0]).Handle);
+                        foreach(var other in screens)if(!first.Equals(other)) {
+                            var pos=PresentationSource.FromVisual(windows[1]).CompositionTarget.TransformFromDevice.Transform(new Point(other.WorkingArea.Left+48,other.WorkingArea.Top+80));
+                            windows[1].Left=pos.X;windows[1].Top=pos.Y;break;
+                        }
+                        windows[1].Topmost=true;windows[0].Topmost=true;windows[0].Activate();edits[0].Focus();
+                    }
                     if(cmd=="focus") { windows[0].ShowActivated=true; windows[0].Activate(); edits[0].Focus(); }
                     if(cmd=="ctrl")sendWithCtrl=true;
                     if(cmd=="move")edits[0].Select(0,0);
@@ -72,7 +102,7 @@ class Fixture {
             app.Dispatcher.BeginInvoke(new Action(()=>app.Shutdown()));
         });
         reader.IsBackground=true; reader.Start();
-        var limit=new DispatcherTimer { Interval=TimeSpan.FromSeconds(90) };
+        var limit=new DispatcherTimer { Interval=TimeSpan.FromSeconds(175) };
         limit.Tick += (s,e)=>app.Shutdown(); limit.Start();
         app.Run();
     }

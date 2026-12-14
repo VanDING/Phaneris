@@ -1,3 +1,4 @@
+import { geometry, type Endpoint, type Box } from './geometry.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdtempSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -30,10 +31,14 @@ export interface Target {
   pid: number
   hwnd: string
   calculator: boolean
+  explorer?: boolean
+  elevated?: boolean
 }
 export type Reply = {
   status: 'observed' | 'verified' | 'delivered' | 'refused' | 'stale' | 'focus' | 'unknown'
   view?: ComputerView
+  transfer?: 'copy' | 'move' | 'import' | 'upload' | 'drag'
+  denied?: boolean
   reason?: 'foreground' | 'input' | 'notready' | 'lost' | 'composing' | 'field'
 }
 
@@ -87,9 +92,11 @@ export function openBounded(target: Target, grant: ComputerGrant) {
 
 const secret =
   /password|passcode|one.time|verification code|security code|\b(?:pin|otp|cvv|token|secret|2fa)\b|密码|口令|验证码|密钥|令牌|助记词|支付/i
-function permitted(e: WindowElement): ComputerAction['action'][] {
+function permitted(e: WindowElement, explorer = false): ComputerAction['action'][] {
   if (!e.elementToken || !e.enabled || e.inWebContent || e.isPassword || secret.test(e.label ?? '')) return []
   const out: ComputerAction['action'][] = []
+  if (explorer && e.frame && ['ListItem', 'TreeItem', 'DataItem'].includes(e.role))
+    out.push('activate', 'press', 'hotkey')
   if (e.role === 'Edit' && e.isPassword === false) {
     if (e.actions?.includes('set_value')) {
       out.push('fill', 'clear')
@@ -232,6 +239,7 @@ export class WindowDriver {
     hash: string
     items: Map<string, WindowElement>
     visual: boolean
+    endpoint?: Endpoint
     clipboard?: string
     focus?: string
   }
@@ -299,7 +307,7 @@ export class WindowDriver {
       if (!matches([e.role, e.label, e.value].join(' '))) continue
       const actions =
         this.grant.write && !state.degraded && !state.truncated && state.elementsComplete !== false && rows.length < 100
-          ? permitted(e)
+          ? permitted(e, this.window.explorer)
           : []
       const ref = actions.length ? 'e' + (items.size + 1) : undefined
       if (ref) items.set(ref, e)
@@ -326,15 +334,31 @@ export class WindowDriver {
         continue
       rows.push({ text: row.label.slice(0, 240) })
     }
-    const pixels = !!(visual && this.grant.write && this.grant.desktop)
+    const b = state.windowBounds
+    const layout = b ? await this.guard('layout') : undefined
+    const rect: Box | undefined = b && [b.x, b.y, b.width, b.height]
+    const location = layout?.startsWith('{') && rect ? geometry(layout, rect) : undefined
+    const endpoint = visual && location && layout && rect && this.grant.write ? { layout, rect } : undefined
+    const pixels = !!(endpoint && this.grant.desktop)
     const windowTarget = this.grant.write && !state.truncated && !state.degraded && state.elementsComplete !== false
     const view: ComputerView = {
       text: JSON.stringify({
         untrustedWindowData: true,
         observationId: id,
+        location,
+        explorer: this.window.explorer || undefined,
         ...(visual ? { imageWidth: state.screenshotWidth, imageHeight: state.screenshotHeight } : {}),
         ...(windowTarget
-          ? { window: { ref: 'e0', actions: pixels ? ['activate', 'click', 'drag'] : ['activate'] } }
+          ? {
+              window: {
+                ref: 'e0',
+                actions: [
+                  'activate',
+                  ...(pixels ? ['click', 'drag'] : []),
+                  ...(endpoint ? ['drag_to', 'drop_files'] : []),
+                ],
+              },
+            }
           : {}),
         truncated:
           !!state.truncated || !!state.observationsTruncated || state.elementsComplete === false || rows.length > 100,
@@ -348,9 +372,23 @@ export class WindowDriver {
       items,
       hash: fingerprint(state),
       visual: pixels,
+      endpoint,
       focus: focused[0] === 'ok' ? focused.slice(0, 6).join('|') : undefined,
     }
     return view
+  }
+  async takeEndpoint(id: string): Promise<Endpoint | undefined> {
+    const snap = this.snapshot
+    this.snapshot = undefined
+    if (!snap?.endpoint || snap.id !== id || !this.grant.write || !this.grant.vision) return
+    const { state } = await this.read(true)
+    if (
+      !imageProjection(state) ||
+      fingerprint(state) !== snap.hash ||
+      snap.endpoint.layout !== (await this.guard('layout'))
+    )
+      return
+    return snap.endpoint
   }
   private async matches(e: WindowElement, value: string) {
     const f = e.frame
@@ -374,7 +412,7 @@ export class WindowDriver {
       return
     }
     const e = snap.items.get(action.ref)
-    if (!e || !permitted(e).includes(action.action)) return
+    if (!e || !permitted(e, this.window.explorer).includes(action.action)) return
     let kind = effect(action, e, this.window.calculator)
     if (action.action === 'fill' && !e.value && (await this.matches(e, ''))) kind = 'fill'
     if (kind === 'clipboard') snap.clipboard = await this.guard('clipboard')
@@ -409,6 +447,7 @@ export class WindowDriver {
     if (!old || !this.grant.write || old.id !== input.observationId) return { status: 'stale' }
     this.snapshot = undefined
     const { state, entries } = await this.read(old.visual)
+    if (old.endpoint && old.endpoint.layout !== (await this.guard('layout'))) return { status: 'stale' }
     if (state.degraded || state.truncated || state.elementsComplete === false || fingerprint(state) !== old.hash)
       return { status: 'stale' }
     const original = old.items.get(input.ref)
@@ -417,7 +456,9 @@ export class WindowDriver {
     const activateWindow = input.action === 'activate' && input.ref === 'e0'
     if (
       !activateWindow &&
-      (pixels ? !old.visual || input.ref !== 'e0' : !live?.elementToken || !permitted(live).includes(input.action))
+      (pixels
+        ? !old.visual || input.ref !== 'e0'
+        : !live?.elementToken || !permitted(live, this.window.explorer).includes(input.action))
     )
       return { status: 'stale' }
     await this.check()

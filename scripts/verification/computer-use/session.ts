@@ -24,6 +24,56 @@ setSessionPlatform({
   logger: { debug: quiet, info: quiet, warn: quiet, error: console.error },
 } as any)
 
+// Validate negative origins, mixed scale, monitor gaps and window staleness without OS input.
+const { physicalPoint } = await import('../../../apps/electron/src/main/computer-use/geometry')
+{
+  const rect: [number, number, number, number] = [-1920, -400, 800, 640]
+  const layout = JSON.stringify({
+    display: 'd2',
+    dpi: 144,
+    outer: rect,
+    frame: rect,
+    displays: [
+      { id: 'd1', dpi: 96, xywh: [0, 0, 1920, 1080] },
+      { id: 'd2', dpi: 144, xywh: [-1920, -400, 1600, 1200] },
+    ],
+  })
+  assert.deepEqual(physicalPoint({ rect, layout }, [0, 0]), [-1920, -400])
+  assert.deepEqual(physicalPoint({ rect, layout }, [1, 1]), [-1121, 239])
+  assert.equal(physicalPoint({ rect: [0, 0, 800, 640], layout }, [0, 0]), undefined)
+  assert.equal(physicalPoint({ rect, layout }, [NaN, 1]), undefined)
+  const gap: [number, number, number, number] = [-400, 0, 500, 220]
+  assert.equal(
+    physicalPoint({ rect: gap, layout: JSON.stringify({ ...JSON.parse(layout), outer: gap }) }, [0.6, 0.8]),
+    undefined,
+  )
+}
+const { PrivilegedExecutionBroker } = await import(
+  '../../../packages/server-core/src/services/privileged-execution-broker'
+)
+{
+  const broker = new PrivilegedExecutionBroker({ warn: quiet } as any)
+  const audit: string[] = []
+  broker.auditEvent = (event, details) => audit.push(JSON.stringify([event, details]))
+  let valid = true
+  const binding = {
+    sessionId: 'local',
+    runId: 'turn',
+    requestId: 'op',
+    identity: 'private-target',
+    deadline: Date.now() + 10000,
+  }
+  const grant = broker.createWindowLease(binding, () => valid)
+  assert(grant)
+  assert(grant.connected())
+  assert(!broker.createWindowLease(binding, () => true))
+  valid = false
+  assert(!grant.valid())
+  grant.close()
+  assert(!broker.createWindowLease({ ...binding, deadline: Date.now() - 10 }, () => true))
+  assert(!audit.join('').includes(binding.identity))
+  assert.equal(audit.length, 3)
+}
 const requests: any[] = [],
   events: any[] = [],
   calls: string[] = []
@@ -146,6 +196,18 @@ try {
           if ('action' in input) {
             assert(input.action === 'fill')
             assert.equal(input.value, writeMarker)
+            if (process.platform === 'win32') {
+              const binding = manager.computerSession(id)!.binding
+              const request = (run: string, context: string) =>
+                manager.computerAdminLease(id, context, run, identity.operationId, 'fixture', Date.now() + 5000)
+              assert(!request('different-run', binding))
+              assert(!request(runId, 'changed'))
+              const lease = request(runId, binding)
+              assert(lease)
+              assert(lease.valid())
+              lease.close()
+              assert(!lease.valid())
+            }
             calls.push(input.action)
             return { isError: false, content: 'Field verified.' }
           }

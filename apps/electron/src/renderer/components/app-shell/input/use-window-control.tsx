@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@phaneris/ui'
-import { Monitor, X } from '@phaneris/ui/icons'
+import { Minus, Monitor, X } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'
 import type { WindowControl, WindowState } from '../../../../shared/computer-use'
@@ -37,7 +37,11 @@ export function useWindowControl(sessionId: string | undefined, disabled: boolea
   const control = (action: WindowControl) => {
     void bridge.control(sessionId, action).catch((e: unknown) => {
       toast.error(
-        e instanceof Error && e.message.includes(t('computer.busy')) ? t('computer.busy') : t('computer.unavailable'),
+        action === 'files'
+          ? t('computer.filesUnavailable')
+          : e instanceof Error && e.message.includes(t('computer.busy'))
+            ? t('computer.busy')
+            : t('computer.unavailable'),
       )
     })
   }
@@ -86,6 +90,31 @@ export function useWindowControl(sessionId: string | undefined, disabled: boolea
           >
             {t('computer.add')}
           </button>
+        )}
+        {selected && live.write && live.vision && (
+          <button
+            type="button"
+            className="craft-control rounded-shape-md px-2 py-1 hover:bg-foreground/5"
+            onClick={() => control('files')}
+          >
+            {t('computer.files')}
+            {live.files ? ' (' + live.files + ')' : ''}
+          </button>
+        )}
+        {selected && !!live.files && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={t('computer.clearFiles')}
+                className="craft-control rounded-shape-md px-1 py-1 hover:bg-foreground/5"
+                onClick={() => control('clearFiles')}
+              >
+                <Minus aria-hidden className="h-4 w-4" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>{t('computer.clearFiles')}</TooltipContent>
+          </Tooltip>
         )}
         {active && (
           <>

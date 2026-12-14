@@ -17,11 +17,19 @@ export async function buildComputerUse(root: string) {
       '/nologo',
       '/target:exe',
       '/r:System.Windows.Forms.dll',
+      '/r:System.Drawing.dll',
+      '/r:System.Web.Extensions.dll',
+      '/r:Microsoft.CSharp.dll',
       ...['UIAutomationClient', 'UIAutomationTypes', 'WindowsBase'].map(
         (lib) => '/r:' + join(process.env.SystemRoot!, 'Microsoft.NET/Framework64/v4.0.30319/WPF', lib + '.dll'),
       ),
       '/out:' + join(dest, 'WindowGuard.exe'),
       join(src, 'WindowGuard.cs'),
+      join(src, 'WindowIdentity.cs'),
+      join(src, 'WindowTransfer.cs'),
+      join(src, 'WindowAdmin.cs'),
+      join(src, 'AdminPipe.cs'),
+      join(src, 'AdminControls.cs'),
     ],
     { windowsHide: true, stdio: 'inherit' },
   )
@@ -55,7 +63,15 @@ export async function buildComputerUse(root: string) {
     external: ['@trycua/cua-driver'],
   })
   cpSync(join(src, 'NOTICE.txt'), join(dest, 'NOTICE.txt'))
-  writeFileSync(join(dest, 'integrity.json'), JSON.stringify(pins))
+  writeFileSync(
+    join(dest, 'integrity.json'),
+    JSON.stringify({
+      ...pins,
+      'WindowGuard.exe': createHash('sha256')
+        .update(readFileSync(join(dest, 'WindowGuard.exe')))
+        .digest('hex'),
+    }),
+  )
 }
 
 if (import.meta.main) await buildComputerUse(join(import.meta.dir, '../..'))

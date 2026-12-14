@@ -5,6 +5,7 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 ## Features
 
 - On Windows x64, attach windows, an application with its dialogs, or the local desktop for one turn. Computer Use follows the session permission mode for typing, shortcuts and other actions. The composer shows which model can receive text and screenshots. Pause, take over or stop at any time.
+- On Windows x64, drag between visible windows across monitors and drop files from the picker or File Explorer. Select an elevated window explicitly and confirm Windows UAC to let Computer Use work with its controls for the current turn.
 - Sign in to a Radius membership with a device code. Phaneris loads the chat models enabled for that account.
 - Choose GPT-6.3 Astra with an OpenAI API key or a ChatGPT account.
 

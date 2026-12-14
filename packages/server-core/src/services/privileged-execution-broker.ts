@@ -36,6 +36,38 @@ export class PrivilegedExecutionBroker {
 
   constructor(private logger: Logger) {}
 
+  /** One explicitly bound elevated window per request. The OS owns consent.
+   * This lease never produces shell arguments or a remembered approval. */
+  createWindowLease(
+    input: { sessionId: string; runId: string; requestId: string; identity: string; deadline: number },
+    current: () => boolean,
+  ) {
+    const expires = Math.min(input.deadline, Date.now() + 600_000)
+    if (!Number.isFinite(expires) || expires <= Date.now() || !current() || this.windows.has(input.requestId)) return
+    const key = createHash('sha256')
+      .update(JSON.stringify([input.sessionId, input.runId, input.requestId, input.identity]))
+      .digest('hex')
+    this.windows.add(input.requestId)
+    const valid = () => this.windows.has(input.requestId) && Date.now() < expires && current()
+    let closed = false
+    this.auditEvent('window_elevation_requested', { key, expires })
+    return {
+      valid: () => !closed && valid(),
+      connected: () => {
+        if (closed || !valid()) return false
+        this.auditEvent('window_elevation_connected', { key })
+        return true
+      },
+      close: () => {
+        if (closed) return
+        closed = true
+        this.windows.delete(input.requestId)
+        this.auditEvent('window_elevation_closed', { key })
+      },
+    }
+  }
+  private readonly windows = new Set<string>()
+
   createRequest(input: {
     requestId: string
     sessionId: string
