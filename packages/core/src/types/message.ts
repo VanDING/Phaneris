@@ -86,7 +86,10 @@ export interface RequestContextSnapshot {
   provider: string;
   model: string;
   capacity?: { usedTokens: number; windowTokens: number; reserveTokens: number; availableInputTokens: number; basis: string };
-  system: { hash: string; chars: number; textChars?: number };
+  system: { hash: string; chars: number; textChars?: number;
+    modules?: Array<{ id: string; source: string; chars: number; hash: string; change: 'new' | 'same' | 'changed'; duplicateOf?: string }>;
+    removedModules?: string[];
+  };
   messages: Array<{
     role: string;
     /** Legacy diagnostic digest/size includes transport data and runtime metadata. */

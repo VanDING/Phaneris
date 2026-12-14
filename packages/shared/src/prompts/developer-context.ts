@@ -89,7 +89,7 @@ export function formatStableGitDeveloperContext(workingDirectory?: string): stri
   lines.push('', 'Guidance:');
   lines.push('- Treat uncommitted changes as user work; inspect before overwriting.');
   lines.push('- Prefer minimal, reviewable diffs.');
-  lines.push('- Read the root AGENTS.md/CLAUDE.md first, then path-specific context files when relevant.');
+  lines.push('- Use prepared root AGENTS.md/CLAUDE.md ranges first. Read missing or applicable path-specific instructions before changing files.');
   lines.push('- Update the nearest AGENTS.md/CLAUDE.md when behavior or conventions change.');
   lines.push('- Do not switch branches, reset, rebase, force-push, or delete work unless explicitly requested.');
   lines.push('- When creating a git worktree, create it as a sibling of repoRoot inside repoParent unless the user explicitly asks for another location.');

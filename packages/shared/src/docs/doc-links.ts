@@ -90,7 +90,7 @@ export const DOCS: Record<DocFeature, DocInfo> = {
     slug: 'core-concepts/permissions',
     title: 'Permissions',
     summary:
-      'Control how much autonomy your agent has. Explore mode is read-only, Ask to Edit prompts before changes, and Execute mode runs without prompts.',
+      'Choose Explore, Ask to Edit, Guarded when available, or Execute. The mode controls how actions are checked. Tool restrictions and user-only decisions still apply.',
   },
   labels: {
     slug: 'labels/overview',

@@ -133,7 +133,7 @@ export function loadConfigDefaults(): ConfigDefaults {
 
 /**
  * Ensure config-defaults.json exists and is up-to-date.
- * Syncs from bundled assets on every launch (like docs and permissions).
+ * Syncs from bundled assets on every launch, like the Agent manuals.
  */
 export function ensureConfigDefaults(): void {
   syncConfigDefaults();

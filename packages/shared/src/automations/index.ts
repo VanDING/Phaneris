@@ -55,6 +55,7 @@ export { UNEMITTED_AGENT_EVENTS, EMITTED_AGENT_EVENTS } from './emitted-events.t
 // ============================================================================
 
 export {
+  loadAutomationsConfigLenient,
   validateAutomationsConfig,
   validateAutomationsContent,
   validateAutomations,

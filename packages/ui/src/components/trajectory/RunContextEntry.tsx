@@ -61,6 +61,18 @@ export function ContextEntry({ item, categoryLabel, mode, copied, copyError, pre
             <button type="button" className={`${css.iconButton} craft-control`} onClick={() => onCopy(text)} aria-label={copied ? t('run.context.copied') : t('run.context.copy')}>{copied ? <Check /> : <Copy />}</button>
           </div>
         </div>
+        {item.promptDetails?.modules?.length ? <details className={css.miniNote}>
+          <summary>{t('run.context.systemPromptModules')}</summary>
+          <dl className={css.contextArguments}>
+            {item.promptDetails.modules.map(part => <div key={part.id}>
+              <dt title={part.hash}>{part.id} · {part.source}</dt>
+              <dd>{part.chars.toLocaleString()}{part.change === 'new' ? ' · ' + t('run.context.change.added')
+                : part.change === 'changed' ? ' · ' + t('run.context.change.modified') : ''}
+                {part.duplicateOf && ' = ' + part.duplicateOf}</dd>
+            </div>)}
+            {item.promptDetails.removedModules?.map(id => <div key={id}><dt>{id}</dt><dd>{t('run.context.change.removed')}</dd></div>)}
+          </dl>
+        </details> : null}
         {copyError && <p className={css.miniNote} role="status">{t('run.context.copyFailed')}</p>}
         <div className={css.readerContent}>
           {comparing ? <>

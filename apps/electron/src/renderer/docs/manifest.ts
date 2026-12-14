@@ -64,6 +64,9 @@ export const DOCS_SECTIONS: DocsSection[] = [
       { slug: 'core-concepts/working-directory', title: 'Working Directory', titleZh: '工作目录' },
       { slug: 'core-concepts/permissions', title: 'Permissions', titleZh: '权限' },
       { slug: 'core-concepts/interactions', title: 'Interactions', titleZh: '交互请求' },
+      { slug: 'core-concepts/assistant', title: 'Workspace Assistant', titleZh: '工作区助手' },
+      { slug: 'core-concepts/memory', title: 'Memory and Learning', titleZh: '记忆与学习' },
+      { slug: 'core-concepts/computer-use', title: 'Computer Use', titleZh: '电脑操作' },
     ],
   },
   {
@@ -71,6 +74,7 @@ export const DOCS_SECTIONS: DocsSection[] = [
     title: 'Sources', titleZh: '来源',
     pages: [
       { slug: 'sources/overview', title: 'Sources', titleZh: '来源' },
+      { slug: 'sources/discovery', title: 'Tool Discovery', titleZh: '工具发现' },
       { slug: 'sources/mcp-servers', title: 'MCP Servers', titleZh: 'MCP 服务器' },
       { slug: 'sources/apis', title: 'APIs', titleZh: 'API 接口' },
       { slug: 'sources/local-filesystems', title: 'Local Folders', titleZh: '本地文件夹' },
@@ -150,6 +154,8 @@ export const DOCS_SECTIONS: DocsSection[] = [
       { slug: 'go-further/pages', title: 'Pages', titleZh: '页面' },
       { slug: 'go-further/kanban', title: 'Kanban Board', titleZh: '看板' },
       { slug: 'go-further/tasks', title: 'Tasks', titleZh: '任务' },
+      { slug: 'go-further/file-reader', title: 'File Reader', titleZh: '文件阅读器' },
+      { slug: 'go-further/run', title: 'Run', titleZh: '运行记录' },
       { slug: 'go-further/rich-output', title: 'Rich Output', titleZh: '丰富输出' },
       { slug: 'go-further/document-tools', title: 'Document Tools', titleZh: '文档工具' },
       { slug: 'go-further/connect-to-anything', title: 'Connect to Anything', titleZh: '连接外部系统' },

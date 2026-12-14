@@ -123,7 +123,7 @@ export class PromptBuilder {
     const parts: string[] = [];
 
     // Date/time first (kept on the user tail to preserve prompt caching)
-    parts.push(getDateTimeContext());
+    parts.push(getDateTimeContext(new Date(), options.userTimeZone));
 
     // Session state (permission mode, plans folder path, data folder path).
     // Only this volatile builder may consume the one-shot mode-change signal.
@@ -176,24 +176,17 @@ export class PromptBuilder {
    * number of times per turn.
    */
   buildStableContextParts(): string[] {
-    const parts: string[] = [];
+    return this.buildStableContextSections().map(section => section.content);
+  }
 
-    // Workspace capabilities
-    parts.push(this.formatWorkspaceCapabilities());
-
-    // Working directory context
-    const workingDirContext = this.getWorkingDirectoryContext();
-    if (workingDirContext) {
-      parts.push(workingDirContext);
-    }
-
-    // Stable git developer context (repository identity + standing guidance).
-    const stableDeveloperContext = this.getStableDeveloperContext();
-    if (stableDeveloperContext) {
-      parts.push(stableDeveloperContext);
-    }
-
-    return parts;
+  /** Name each block at its source. Either optional block can be absent. */
+  buildStableContextSections(): { id: string; content: string }[] {
+    const parts = [{ id: 'workspace', content: this.formatWorkspaceCapabilities() }];
+    const directory = this.getWorkingDirectoryContext();
+    if (directory) parts.push({ id: 'directory', content: directory });
+    const repository = this.getStableDeveloperContext();
+    if (repository) parts.push({ id: 'repository', content: repository });
+    return parts.filter(section => section.content.length > 0);
   }
 
   /**

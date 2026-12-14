@@ -270,6 +270,7 @@ export interface CoreBackendConfig {
   getRecoveryMessages?: () => RecoveryMessage[];
 
   /** Live product task projection. This port supplies data, never runtime authority. */
+  getExecutionRole?: () => 'worker' | 'unattended' | undefined;
   getSessionTaskContext?: () => import('../../sessions/types.ts').SessionTaskContext | undefined;
   getTaskContinuityContext?: (budgetChars?: number) => import('../core/task-continuity.ts').TaskContinuityContext;
 

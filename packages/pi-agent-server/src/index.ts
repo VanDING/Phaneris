@@ -11,7 +11,7 @@ import { composeToolCatalog, handsControlToUI } from './tool-composition.ts';
 import { ToolExecutionScheduler, toolExecutionResources } from './tool-execution-scheduler.ts';
 import { createContextPolicyStream, type HandoffSignal } from './context-policy-stream'
 import { isContextPolicy, type ContextPolicy } from '@phaneris/shared/agent/context-policy'
-import { prepareRequestDiagnostics } from './request-diagnostics.ts';
+import { prepareRequestDiagnostics, PromptModuleTrace, type PromptModule } from './request-diagnostics.ts';
 import { prepareToolResultView, readCapture, readFileWithEvidence, type ReadCapture } from './tool-result-view.ts';
 import { editOperations, writeOperations } from './file-mutation-capture.ts';
 import { SOURCE_RESOURCE_READ_TOOL, verifiedResourceRead, type SourceResourceRead } from '@phaneris/shared/durable-runtime/source-resource-read';
@@ -110,6 +110,9 @@ function withDurableAccounting(stream: StreamFn, purposeInput?: 'cache_warm' | (
     const reserve = occupancy?.compactionSettings?.reserveTokens;
     const bounded = boundedResidentRequests.has(context);
     const { canonicalRequestHash, contextSnapshot, systemPrompt } = prepareRequestDiagnostics(model, context, reserve, bounded ? undefined : occupancy?.contextUsage?.tokens);
+    if (!purpose) Object.assign(contextSnapshot.system, promptTrace.capture(
+      systemPrompt, getPhanerisSystemPrompt(), promptModules, currentCapabilitySections(),
+    ));
     const capacity = contextSnapshot.capacity;
     if (!purpose) rememberPromptSnapshot(requestSeq, systemPrompt, contextSnapshot);
     const providerRequestId = String(requestSeq);
@@ -247,7 +250,7 @@ import { isResidentAssistantToolAllowed } from '@phaneris/shared/agent/resident-
 import { resolveSearchProvider } from './tools/search/resolve-provider.ts';
 import { createSearchTool } from './tools/search/create-search-tool.ts';
 import { stripPhanerisMetadata } from './phaneris-metadata-schema.ts';
-import { createPhanerisResourceLoader, getPhanerisSystemPrompt, setPhanerisSystemPrompt, setPhanerisTaskInstructions } from './phaneris-resource-loader.ts';
+import { createPhanerisResourceLoader, currentCapabilitySections, getPhanerisSystemPrompt, setPhanerisSystemPrompt, setPhanerisTaskInstructions } from './phaneris-resource-loader.ts';
 import { observeNativeSessionEvent } from './native-lifecycle-observation.ts';
 import { readContextUsage, deferContextUsage } from './context-usage.ts';
 import { waitForCompaction, MANUAL_COMPACT_WAIT_MS, PROMPT_COMPACT_WAIT_MS, type CompactionWaitResult } from './compaction-wait.ts';
@@ -322,6 +325,8 @@ let workingContextApplied = false;
 let workingInput = '';
 let residentConversationOnly = false;
 let baseTaskInstructions: string[] = [];
+const promptTrace = new PromptModuleTrace();
+let promptModules: PromptModule[] = [];
 let nativeCompactedSelection: DurableCanonicalModelContext | undefined;
 
 // Mutable state
@@ -462,6 +467,8 @@ function capturePromptSnapshot(): number {
 /** Reset snapshot state (session teardown / init). */
 function clearPromptSnapshots(): void {
   promptSnapshots.clear();
+  promptTrace.reset();
+  promptModules = [];
   promptSnapshotSeq = 0;
 }
 
@@ -898,6 +905,7 @@ async function createSession(): Promise<AgentSession> {
       },
       wrapOrchestrationTool: wrapSingleTool,
       productTools: () => proxyToolDefs,
+      privateReview: () => !!residentContext?.reviewScope,
       workingContext: messages => {
         if (!refreshedWorkingContext) return messages;
         // A native summary may stand in for the current run only after the exact
@@ -2014,9 +2022,8 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
     // Supply the Phaneris-built system prompt via the loader's before_agent_start
     // hook — re-applied every turn, surviving the SDK's per-turn reset and
     // tool-change rebuilds (see phaneris-resource-loader.ts).
-    if (msg.systemPrompt) {
-      setPhanerisSystemPrompt(msg.systemPrompt);
-    }
+    promptModules = msg.promptModules ?? [];
+    setPhanerisSystemPrompt(msg.systemPrompt || getPhanerisSystemPrompt(), msg.taskPreparation?.capabilityFamilies);
     setPhanerisTaskInstructions([msg.taskPreparation?.instructions ?? '', msg.taskPreparation?.sourceContext ?? '', residentContext?.contextText ?? '']);
     const selectedFamilies = new Set(msg.taskPreparation?.capabilityFamilies ?? []);
     const selectedSources = new Set(msg.taskPreparation?.sourceSlugs ?? []);

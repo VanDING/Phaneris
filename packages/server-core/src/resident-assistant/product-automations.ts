@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { canonicalJson } from '@phaneris/shared/durable-runtime/identity'
-import { MessageActionSchema, MissedScheduleSchema, APP_EVENTS, validateAutomationsConfig, type AppEvent, type AutomationMatcher } from '@phaneris/shared/automations'
+import { MessageActionSchema, MissedScheduleSchema, APP_EVENTS, loadAutomationsConfigLenient, validateAutomationsConfig, type AppEvent, type AutomationMatcher } from '@phaneris/shared/automations'
 import { join } from 'node:path'
 import { readOccurrenceReceipt } from '../automations/occurrences'
 import { openSqliteDatabase } from '../runtime/sqlite'
@@ -109,9 +109,12 @@ export async function runSavedAutomation(root: string, sessionId: string, inputI
       if (!receipt) throw new Error('Manual run already claimed. Inspect automation history for its outcome before starting another run.')
       return reportManualRun(receipt)
     }
-    const matcher = savedAutomations(root).find(rule => rule.id === automationId)
-    if (!matcher) throw new Error('Select one runnable workspace automation by its exact ID')
-    const { event } = matcher
+    // Match the scheduler's validated revision. Display rules add event, a
+    // derived name and enabled defaults, which change the occurrence digest.
+    const { config } = loadAutomationsConfigLenient(readAutomationConfig(root).raw)
+    const event = APP_EVENTS.find(key => config?.automations[key]?.some(rule => rule.id === automationId))
+    const matcher = event && config?.automations[event]?.find(rule => rule.id === automationId)
+    if (!event || !matcher) throw new Error('Select one runnable workspace automation by its exact ID')
     db.prepare('INSERT INTO manual_runs (id) VALUES (?)').run(key)
     let receipt: ManualRunReceipt
     try {

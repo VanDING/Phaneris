@@ -66,7 +66,7 @@ await verificationWorkflow('model-harness-contract', async evidence => {
   await scenario('silent-oauth-continues-without-ui', async () => {
     let ui = 0
     const ctx = { sessionId: 'fixture', workspacePath: fixture, loadSourceConfig: () => source,
-      credentialManager: { refresh: async () => 'fixture-token' }, callbacks: { onAuthRequest: () => { ui++ } } } as unknown as SessionToolContext
+      credentialManager: { getToken: async () => null, refresh: async () => 'fixture-token' }, callbacks: { onAuthRequest: () => { ui++ } } } as unknown as SessionToolContext
     const result = await handleSourceOAuthTrigger(ctx, { sourceSlug: 'fixture' })
     assert.equal(result.isError, false)
     assert.equal(ui, 0)

@@ -61,7 +61,8 @@ describe('deriveRequestContexts', () => {
           capturedAt: 1,
           provider: 'anthropic',
           model: 'test',
-          system: { hash: 'system', chars: 8 },
+          system: { hash: 'system', chars: 8, removedModules: ['retired'],
+            modules: [{ id: 'identity', source: 'product-contract', chars: 8, hash: 'sample', change: 'same' }] },
           messages: [{ role: 'user', hash: 'user', chars: 120 }],
           tools: [{ name: 'Read', description: 'Read files', hash: 'read', schemaChars: 80 }],
         },
@@ -70,6 +71,9 @@ describe('deriveRequestContexts', () => {
     const context = deriveRequestContexts(snapshot)[0]!
     expect(context.captured).toBe(true)
     expect(context.provider).toBe('anthropic')
+    const prompt = context.groups.find(group => group.category === 'system')?.items[0]?.promptDetails
+    expect(prompt?.modules?.[0]?.id).toBe('identity')
+    expect(prompt?.removedModules).toEqual(['retired'])
     // Legacy JSON sizes cannot stand in for unavailable user text.
     expect(context.groups.find(group => group.category === 'user')).toBeUndefined()
     expect(context.groups.find(group => group.category === 'schemas')?.items[0]?.label).toContain('Read')

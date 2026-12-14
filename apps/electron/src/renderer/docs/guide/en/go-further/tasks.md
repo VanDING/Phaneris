@@ -1,5 +1,15 @@
 # Tasks
 
+## Choose the right kind of task
+
+| What you want | Where to start |
+| --- | --- |
+| Track work in the board | Set planning fields on a session or use `create_task` to add a backlog entry. Creating the entry does not start execution. |
+| Delegate an outcome, amend the brief or review progress | Give a commission to the [Workspace Assistant](phaneris://docs/core-concepts/assistant). It coordinates worker sessions and reviews the returned revisions. |
+| Run a reusable dependency graph | Define a Task, check the permissions and explicitly start a run. |
+
+## A reusable Task definition
+
 A Task describes a goal as a DAG of child sessions in `task.yaml`. Ask the
 orchestrator to author a draft, or edit the YAML yourself. Creating a definition
 does not start a run: review the goal, permissions, inputs, scope and acceptance

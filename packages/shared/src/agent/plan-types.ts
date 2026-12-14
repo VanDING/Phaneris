@@ -11,8 +11,8 @@ import { randomUUID } from 'crypto';
  * The current state of a plan
  */
 export type PlanState =
-  | 'creating'    // Claude is generating the plan
-  | 'refining'    // User is providing feedback, Claude is refining
+  | 'creating'    // the agent is generating the plan
+  | 'refining'    // User is providing feedback, the agent is refining
   | 'ready'       // Plan is approved and ready to execute
   | 'executing'   // Plan is being executed
   | 'completed'   // Plan execution finished
@@ -66,7 +66,7 @@ export interface Plan {
 export interface PlanRefinementEntry {
   /** Round number */
   round: number;
-  /** Questions Claude asked */
+  /** Questions the agent asked */
   questions: string[];
   /** User's feedback/answers */
   feedback: string;
@@ -80,7 +80,7 @@ export interface PlanRefinementEntry {
 export interface PlanRefinementRequest {
   /** The current plan */
   plan: Plan;
-  /** Questions from Claude that need user input */
+  /** Questions from the agent that need user input */
   questions: string[];
   /** Optional suggestions for improvement */
   suggestions?: string[];
@@ -131,7 +131,7 @@ export interface PlanReviewRequest {
   requestId: string;
   /** The plan to review */
   plan: Plan;
-  /** Optional questions from Claude that need user input */
+  /** Optional questions from the agent that need user input */
   questions?: string[];
 }
 
@@ -215,18 +215,12 @@ export function addRefinementEntry(
 import type { PermissionMode } from './mode-manager.ts';
 import { PERMISSION_MODE_CONFIG } from './mode-types.ts';
 
-/** User-visible messages for each permission mode */
-export const PERMISSION_MODE_MESSAGES: Record<PermissionMode, string> = {
-  'safe': `${PERMISSION_MODE_CONFIG['safe'].displayName} mode active. Read-only exploration enabled.`,
-  'ask': `${PERMISSION_MODE_CONFIG['ask'].displayName} mode active. Prompts for dangerous operations.`,
-  'guarded': `${PERMISSION_MODE_CONFIG['guarded'].displayName} mode active. Operations run without prompts unless the decision model flags one as risky.`,
-  'allow-all': `${PERMISSION_MODE_CONFIG['allow-all'].displayName} mode active. All operations permitted.`,
-};
+/** Keep transition copy in sync with the same mode descriptions used by clients. */
+function modeNotices(prefix: (name: string) => string): Record<PermissionMode, string> {
+  return Object.fromEntries(Object.entries(PERMISSION_MODE_CONFIG).map(([mode, { displayName, description }]) =>
+    [mode, prefix(displayName) + ' ' + description]
+  )) as Record<PermissionMode, string>;
+}
 
-/** System prompts sent to Claude when mode changes */
-export const PERMISSION_MODE_PROMPTS: Record<PermissionMode, string> = {
-  'safe': `The user has switched to ${PERMISSION_MODE_CONFIG['safe'].displayName} mode (read-only). You can read files, search, and explore the codebase, but write operations (Bash, Write, Edit, API calls) are blocked. Focus on understanding and explaining rather than making changes.`,
-  'ask': `The user has switched to ${PERMISSION_MODE_CONFIG['ask'].displayName} mode. Most operations are allowed, but dangerous bash commands will prompt for user approval. You have access to write operations.`,
-  'guarded': `The user has switched to ${PERMISSION_MODE_CONFIG['guarded'].displayName} mode. Operations run without prompts, like ${PERMISSION_MODE_CONFIG['allow-all'].displayName}, except that a command or tool call the decision model judges hard to undo, reaching outside the project, or reaching other people or services asks the user first. A denied call means the user declined it.`,
-  'allow-all': `The user has switched to ${PERMISSION_MODE_CONFIG['allow-all'].displayName} mode. All operations are permitted without prompts. Use with care.`,
-};
+export const PERMISSION_MODE_MESSAGES = modeNotices(name => `${name} mode active.`);
+export const PERMISSION_MODE_PROMPTS = modeNotices(name => `The user has switched to ${name} mode. Current tool restrictions and task scope still apply.`);

@@ -13,6 +13,7 @@ Where a workspace answers "whose credentials and which sources", a project answe
 ~/.phaneris/workspaces/{workspaceId}/projects/{slug}/
   config.json     name, description, defaults, board columns
   assets/         files you attached to the project
+  MEMORY.md       shared notes when present
 ```
 
 The parts that actually change behaviour:
@@ -65,6 +66,10 @@ which is how the board and the inbox stay in agreement instead of drifting.
 Cards on the board are work items, and an item can be tied to the sessions that
 implement it. See the task and board pages under Go Further for how work flows
 through it.
+
+## Shared memory
+
+A project can retain decisions and reusable lessons in `MEMORY.md`. The prompt can include a bounded excerpt. For an exact detail, ask the agent to check the current entry. Corrections should preserve the source and date. Project notes grant no permission to act. See [Memory and Learning](phaneris://docs/core-concepts/memory) for the workspace controls.
 
 ## Archiving
 

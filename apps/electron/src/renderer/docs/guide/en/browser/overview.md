@@ -51,20 +51,9 @@ Whether the agent may drive the browser at all is a setting
 script inside a page is separately gated, because that is the step that turns
 "read this page" into "execute code in a logged-in session".
 
-**Explore mode does not block browser interactions.** The browser tool is
-available in Explore, and the runtime does not classify its commands as
-read-only or mutating — a click that submits a form is the same kind of command
-as a click that opens a menu. What bounds it in Explore is an instruction to the
-agent: inspect only, do not use clicks, typing, paste, uploads, or script to edit
-external records, send messages, or submit a form that creates a commitment. In
-the execution modes, the agent is told to present consequential actions for
-confirmation first.
+Explore blocks file upload, clipboard writes and paste, and unrestricted JavaScript evaluation. Ask to Edit and Guarded require confirmation for these operations. Limited read-only expressions can still run when supported.
 
-That is a real difference from file writes, where Explore mode refuses the
-operation outright. **Treat Explore as a strong default rather than a hard
-boundary for browser work.** If you want a hard boundary, the lever is the
-setting, not the mode: turn the browser off, and use a
-[source](phaneris://docs/sources/overview) whose reach you can name.
+A click that opens a menu and one that submits an order can look identical to the tool. For a strict boundary, disable the browser or use a source with limited access. Specify when to stop and review actions involving payments, publication, deletion or sending.
 
 ## Reviewing what it did
 

@@ -4,7 +4,7 @@ import { createPhanerisToolSearch } from './tool-discovery.ts';
 import { registerNativeLifecycle, type ObserveLifecycle } from './native-lifecycle-observation.ts';
 import { createPhanerisSettingsManager } from './session-settings.ts';
 import type { SettingsManager, ExtensionAPI } from '@earendil-works/pi-coding-agent';
-import { getCurrentTools } from '@earendil-works/pi-ai';
+import { getCurrentSystemMessage } from '@earendil-works/pi-ai';
 import { completeToolResultContext } from './canonical-model-context.ts';
 
 /**
@@ -16,12 +16,45 @@ let currentPhanerisPrompt = '';
 let currentTaskInstructions: string[] = [];
 export function setPhanerisTaskInstructions(instructions: string | string[]): void { currentTaskInstructions = (Array.isArray(instructions) ? instructions : [instructions]).filter(Boolean); }
 
-export function setPhanerisSystemPrompt(prompt: string): void {
+type ProductTool = { name: string; sourceSlug?: string; availability?: { status: string; reason?: string }; namespace?: { name: string; instructions?: string } };
+const usedTools = new Set<string>();
+let liveSections: Record<string, string | null> = {};
+export function currentCapabilitySections() { return liveSections; }
+let selectedFamilies = new Set<string>();
+
+export function setPhanerisSystemPrompt(prompt: string, families: readonly string[] = []): void {
   currentPhanerisPrompt = prompt;
+  selectedFamilies = new Set(families);
+  usedTools.clear();
+  liveSections = {};
+}
+
+/** Catalog visibility alone never opts a session into a complete workflow.
+ * Null deltas explicitly retract prior guidance after a tool or scope change. */
+export function capabilitySections(tools: readonly ProductTool[], declared: ReadonlySet<string>,
+  selected: ReadonlySet<string>, used: ReadonlySet<string>, review = false,
+  previous: Record<string, string | null> = {}): Record<string, string | null> {
+  const sections: Record<string, string | null> = {};
+  // A disabled family can disappear from the catalog altogether. Retract
+  // just our own SDK sections, even across a transcript restore.
+  for (const key of Object.keys(previous)) if (key.startsWith('phaneris-capability:')) sections[key] = null;
+  for (const tool of tools) {
+    if (tool.sourceSlug || !tool.name.startsWith('mcp__session__') || !tool.namespace?.instructions) continue;
+    const key = `phaneris-capability:${tool.namespace.name}`;
+    sections[key] ??= null;
+    if (review || !declared.has(tool.name) || (tool.availability && tool.availability.status !== 'ready')) continue;
+    if (selected.has(tool.namespace.name.replace(/^phaneris:/, '')) || used.has(tool.name)) {
+      sections[key] = tool.namespace.instructions;
+    }
+  }
+  sections['phaneris-orchestration'] = !review && declared.has('codemode')
+    ? 'Use codemode to batch or filter results. Every nested call requires host permission. structuredContent preserves MCP data. Never replay a script after partial effects. The models global is disabled.'
+    : null;
+  return sections;
 }
 
 /**
- * Resident product prompt. Main requests additionally carry SDK cwd facts and
+ * Stable product prompt. Main requests additionally carry SDK cwd facts and
  * active capability sections; actual request diagnostics replay the transcript.
  */
 export function getPhanerisSystemPrompt(): string {
@@ -57,7 +90,8 @@ export async function createPhanerisResourceLoader(options: {
   /** Main sessions only. Ephemeral utility queries never get orchestration tools. */
   wrapOrchestrationTool?: (tool: ToolDefinition<any, any>) => ToolDefinition<any, any>;
   gateToolCall?: (toolName: string, input: Record<string, unknown>, toolCallId: string) => Promise<void>;
-  productTools?: () => readonly { name: string; sourceSlug?: string; availability?: { status: string; reason?: string }; namespace?: { name: string; instructions?: string } }[];
+  productTools?: () => readonly ProductTool[];
+  privateReview?: () => boolean;
   workingContext?: (messages: import('@earendil-works/pi-agent-core').AgentMessage[]) => import('@earendil-works/pi-agent-core').AgentMessage[];
 }): Promise<DefaultResourceLoader> {
   mkdirSync(options.agentDir, { recursive: true });
@@ -90,7 +124,7 @@ export async function createPhanerisResourceLoader(options: {
               previous = definitions;
             }
             return byName.get(name)?.availability;
-          })));
+          }, name => usedTools.add(name))));
         } },
       ] : []),
       {
@@ -100,16 +134,14 @@ export async function createPhanerisResourceLoader(options: {
           options.installCompaction?.(pi);
           if (options.observeLifecycle) registerNativeLifecycle(pi, options.observeLifecycle);
           pi.on('context_with_system', event => {
-            const declared = new Set(getCurrentTools(event.messages).map(t => t.name));
-            const sections: Record<string, string | null> = {};
-            // Only host-owned definitions contribute privileged product guidance.
-            for (const tool of options.productTools?.() ?? []) {
-              if (tool.sourceSlug || !tool.name.startsWith('mcp__session__') || !tool.namespace?.instructions) continue;
-              const key = `phaneris-capability:${tool.namespace.name}`;
-              sections[key] ??= null;
-              if (declared.has(tool.name)) sections[key] = tool.namespace.instructions;
-            }
+            const system = options.wrapOrchestrationTool ? getCurrentSystemMessage(event.messages) : undefined;
+            const declared = new Set(system?.toolsAdded?.map(tool => tool.name) ?? []);
+            const sections = options.wrapOrchestrationTool
+              ? capabilitySections(options.productTools?.() ?? [], declared, selectedFamilies, usedTools,
+                options.privateReview?.(), system?.sections)
+              : {};
             const messages = options.workingContext?.(event.messages) ?? [...event.messages];
+            if (options.wrapOrchestrationTool) liveSections = sections;
             if (Object.keys(sections).length) messages.push({ role: 'system' as const, content: '', sections, timestamp: 0 });
             // Rehydrate the host's explicit selection after native compression,
             // without granting external instructions privileged system scope.
@@ -120,21 +152,21 @@ export async function createPhanerisResourceLoader(options: {
             return { messages: options.wrapOrchestrationTool ? completeToolResultContext(messages) : messages };
           });
           if (options.gateToolCall) pi.on('tool_call', async event => {
-            try { await options.gateToolCall!(event.toolName, event.input, event.toolCallId); }
+            try {
+              await options.gateToolCall!(event.toolName, event.input, event.toolCallId);
+              if (event.toolName.startsWith('mcp__session__')) usedTools.add(event.toolName);
+            }
             catch (error) { return { block: true, reason: error instanceof Error ? error.message : String(error) }; }
           });
           pi.on('before_agent_start', event => {
             const prompt = getPrompt();
-            const orchestration = options.wrapOrchestrationTool
-              ? '\n\nUse tool_search to discover connected source tools by name, namespace or purpose. Use codemode to batch or filter tool results. Scripts run in a sandbox; every nested call still requires host permission. structuredContent preserves full MCP data. Never replay a script with partially completed effects. The models global is disabled; use the managed host tools for model requests.'
-              : '';
             if (!prompt) return {};
             if (!options.wrapOrchestrationTool) return { systemPrompt: prompt };
-            // A forced opaque prompt discards request-time sections in Pi 1.3.
+            // A forced opaque prompt discards request-time sections.
             // Public structured options preserve our custom identity and dynamic
             // capability guidance without inheriting Pi's default coding rules.
             event.systemPromptOptions.forceSystemPrompt = undefined;
-            event.systemPromptOptions.customPrompt = prompt + orchestration;
+            event.systemPromptOptions.customPrompt = prompt;
             event.systemPromptOptions.contextFiles = [];
             event.systemPromptOptions.skills = [];
             event.systemPromptOptions.appendSystemPrompt = '';

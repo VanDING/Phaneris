@@ -9,7 +9,7 @@
 | 验证改动 | [验证入口和证据](verification/README.md) · [根脚本](../package.json) · [主线 CI](../.github/workflows/validate.yml) |
 | 确认当前工作和历史决定 | [已批准工作与重启条件](process/implementation-value-register-2026-10-13.md) · [版本记录](../apps/electron/resources/release-notes/) · [历次实施与审查](archive/development-history.md) |
 
-应用内帮助随客户端分发，原文在[内置文档](../apps/electron/resources/docs/)。[研究报告](../analysis/README.md)和[交互原型](prototypes/README.md)记录各自的评审基线。
+模型请求的组装与复核见[系统提示词与产品文档](architecture/prompt-and-documentation.md)。应用内帮助由[双语页面](../apps/electron/src/renderer/docs/guide/)和[导航清单](../apps/electron/src/renderer/docs/manifest.ts)编译。供 Agent 查阅的[内置手册](../apps/electron/resources/docs/)在启动时同步。[研究报告](../analysis/README.md)和[交互原型](prototypes/README.md)记录各自的评审基线。
 
 ## Collections
 
@@ -43,7 +43,8 @@ Historical upstream integration (October 2026): [0.15.0 / 0.15.1 non-UI implemen
 | [Chat popout card failure matrix](verification/markdown-popout-card-failure-matrix-2026-10-12.md) | Written before implementation; browser verified | Restore centered cards and Markdown source mode; 18 browser scenes and archived before/after evidence. [Results](verification/results/markdown-popout-card-2026-10-12/README.md). |
 | [Governance domain ownership](architecture/governance-domain-ownership.md) | Accepted | Configuration, protocol, Pi and product assembly ownership. |
 | [常驻助手 0.6.x 产品复盘与下一阶段主规划](architecture/resident-assistant-product-plan-2026-12-03.md) | 工作区可显式启用 | 从开发原意和实际 Worker 记录确定协调职责。默认入口实测通过七场、两场需介入，已恢复兼容默认。[桌面基线与实施验收](verification/assistant-commission-2026-12-03.md) |
-| [Model-facing harness](architecture/model-facing-harness.md) | Implemented on branch; local verification | Prompt compilation, tool contracts/discovery/effects, task continuity, explicit skills and source/plugin boundaries; evidence limits are explicit. |
+| [系统提示词与产品文档](architecture/prompt-and-documentation.md) | Accepted | 角色选择、动态说明、请求诊断、手册与帮助的维护入口。 |
+| [Model-facing harness](architecture/model-facing-harness.md) | Accepted in 0.5.0 | Prompt compilation, tool contracts/discovery/effects, task continuity, explicit skills and source/plugin boundaries; evidence limits are explicit. |
 | [Architecture overview](architecture/overview.md) | Current baseline | Structural map; §10 lists the known drift and tech debt without owners. |
 | [Durable Agent Runtime ADR](architecture/durable-agent-runtime.md) | Accepted, implemented baseline | Runtime Host authority, T1/T2 effects, recovery and projections. Compatibility storage remains; target expansions and read-model retirement are governed by the value register. |
 | [Authentication and process lifecycle](architecture/authentication-process-lifecycle.md) | Accepted, implemented | Persistent cookie revocation scope, exact Origin/proxy trust, fail-closed storage and bounded global-failure shutdown. Native-platform limits are explicit. |
@@ -182,7 +183,10 @@ Twenty-three former plans, placeholders and dated research documents were moved 
 
 - a broken relative Markdown link in the maintained docs, root documents, workspace READMEs, [research index](../analysis/README.md) or bundled help, or a machine-specific absolute path;
 - an architecture document without a rule-2 `Status:` line;
-- a maintained Markdown file under `docs/` that is unreachable from this index.
+- a maintained Markdown file under `docs/` that is unreachable from this index
+- stale README version pins, missing bundled references or translated topics, and selected obsolete platform or permission claims.
+
+Use `bun run check:docs --changed` for local review suggestions. The CI task `bun run test:prompt-contract` also checks live tool schemas, role selection, help links and request metadata.
 
 Both text and `--json` output return a nonzero exit code for a failed check.
 

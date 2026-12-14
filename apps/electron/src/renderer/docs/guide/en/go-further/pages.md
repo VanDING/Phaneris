@@ -55,16 +55,11 @@ which is intentional: the thing you approved is no longer the thing that exists.
 A page with a **script** grant cannot be published at all, even a stale one — the
 remedy is to remove the grant, never to bypass the check.
 
-## Sharing is disabled in this build
+## Sharing
 
-Upstream can publish a page to a hosted worker so it has a public URL. **This
-build does not.** Publishing is off, the publish controls are absent, and nothing
-about a page leaves your machine. Unpublishing still works, so a page published by
-an older version can be withdrawn.
+Page publication is disabled by default. When the host enables sharing, an eligible page can be published by the user to a third-party service. Check what content and data would leave the workspace before publishing. A script grant prevents publication. You can withdraw an existing publication even when new publishing is disabled.
 
-That also means a page is only reachable from inside the app, in the workspace
-that owns it. There is no public URL to send anyone — if you need to share the
-result, export the underlying data instead.
+If sharing is unavailable, you can export permitted data separately. Connected sources and refresh scripts can still contact external services.
 
 ## Keeping pages honest
 

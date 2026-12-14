@@ -97,8 +97,9 @@ export const EDIT_CONFIGS: Record<EditContextKey, (location: string) => EditConf
       label: 'Permission Settings',
       filePath: `${location}/permissions.json`,
       context:
-        'The permissions.json file configures Explore mode rules. It can contain: allowedBashPatterns, ' +
-        'allowedMcpPatterns, allowedApiEndpoints, blockedTools, and allowedWritePaths. ' +
+        'The permissions.json file extends Explore allow rules. Supported fields include allowedBashPatterns, ' +
+        'allowedMcpPatterns, allowedApiEndpoints, and allowedWritePaths. ' +
+        'For explicit blocks use workspace tool-call-rules.json only when that change is in scope. ' +
         'After editing, call config_validate with target "permissions" to verify the changes. ' +
         'Confirm clearly when done.',
     },
@@ -117,9 +118,9 @@ export const EDIT_CONFIGS: Record<EditContextKey, (location: string) => EditConf
       context:
         'The user is editing app-level default permissions (~/.phaneris/permissions/default.json). ' +
         'This file configures Explore mode rules that apply to ALL workspaces. ' +
-        'It can contain: allowedBashPatterns, allowedMcpPatterns, allowedApiEndpoints, blockedTools, and allowedWritePaths. ' +
+        'It can contain: allowedBashPatterns, allowedMcpPatterns, allowedApiEndpoints, and allowedWritePaths. ' +
         'Each pattern can be a string or an object with pattern and comment fields. ' +
-        'Be careful - these are app-wide defaults. ' +
+        'These are app-wide defaults. A newer bundled version can merge additional patterns and hints. ' +
         'After editing, call config_validate with target "permissions" to verify the changes. ' +
         'Confirm clearly when done.',
     },
@@ -158,7 +159,7 @@ export const EDIT_CONFIGS: Record<EditContextKey, (location: string) => EditConf
       filePath: `${location}/SKILL.md`,
       context:
         'The user is editing skill metadata in the YAML frontmatter of SKILL.md. ' +
-        'Frontmatter fields: name (required), description (required), globs (optional array), alwaysAllow (optional array), requiredSources (optional array of source slugs), icon (optional string — emoji or URL). ' +
+        'Frontmatter fields: name (required), description (required), globs and alwaysAllow (optional compatibility arrays, no activation or permission effect), requiredSources (optional array of source slugs), icon (optional string — emoji or URL). ' +
         'For a workspace skill with original artwork, save icon.svg next to SKILL.md and omit the icon field so the file is discovered. ' +
         'Keep the content after the frontmatter unchanged unless specifically requested. ' +
         'After editing, call skill_validate with the skill slug to verify the changes. ' +
@@ -236,8 +237,8 @@ export const EDIT_CONFIGS: Record<EditContextKey, (location: string) => EditConf
       filePath: `${location}/permissions.json`,
       context:
         'Edit the permissions.json file to control which tools are allowed in Explore mode. ' +
-        'Use allowedMcpPatterns to allow specific tools (e.g., ["list_*", "get_*"] for read-only). ' +
-        'Use blockedTools to explicitly block specific tools. ' +
+        'Use allowedMcpPatterns to allow specific tools (e.g., ["list_", "get_"] for read-only). ' +
+        'Custom permission files only extend allow rules. For a deny request explain workspace tool-call-rules.json and confirm scope before editing another file. ' +
         'Patterns are auto-scoped to this source. ' +
         'After editing, call config_validate with target "permissions" and the source slug to verify the changes. ' +
         'Confirm clearly when done.',

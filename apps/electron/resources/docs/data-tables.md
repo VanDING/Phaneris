@@ -2,7 +2,9 @@
 
 > **Delivery boundary:** These examples cover displaying existing files or temporary analysis results. When creating or changing a user deliverable, first follow [artifacts.md](./artifacts.md): generate into the managed draft (or import a temporary file), inspect, and submit for user review. Do not write over the final destination or repeat a submitted Artifact with a Preview block.
 
-This guide covers how to present structured data using datatable and spreadsheet blocks, and how to use the `transform_data` tool for large datasets.
+This guide covers how to present structured data using datatable and spreadsheet blocks, and file-backed JSON for large datasets.
+
+**Platform check.** Windows does not support `transform_data`. Use an authorized file tool or PowerShell to write UTF-8 JSON under the actual session data directory (`dataFolderPath`). Verify the file, row count and schema, then use its absolute path as `src`. On other platforms use the script examples below only when `transform_data` is exposed and an isolation backend is available. A permission denial still applies to alternative tools.
 
 ## Overview
 
@@ -14,7 +16,7 @@ Phaneris supports three ways to display tabular data:
 | **`datatable` block** | Query results, comparisons, any data users may sort/filter | Sort, filter, group-by, search |
 | **`spreadsheet` block** | Financial reports, exports, data users may download as .xlsx | Sort, export to Excel/CSV |
 
-**Key principle:** For datasets with 20+ rows, use the `transform_data` tool to write data to a JSON file and reference it via `"src"` instead of inlining all rows. This dramatically reduces token usage and cost.
+**Key principle:** For datasets with 20+ rows, prefer a JSON file referenced via `"src"` to keep large outputs out of the conversation.
 
 ## Inline Tables (Small Datasets)
 
@@ -81,14 +83,14 @@ For datasets under 20 rows, inline the data directly in the markdown block:
 
 ### When to Use
 
-Use the `transform_data` tool + `"src"` field when:
+Use a file and the `"src"` field when:
 - Dataset has **20+ rows** — inlining costs ~$1+ in tokens for 100 rows
 - Data comes from a **large API response** or tool result
 - You need to **filter, reshape, or aggregate** raw data before display
 - Data is in **CSV, TSV, or unstructured text** that needs parsing
 - You want to **join data from multiple sources**
 
-### The transform_data Tool
+### Optional transform_data workflow on supported hosts
 
 `transform_data` runs a script in an isolated subprocess that reads input files and writes structured JSON output.
 
@@ -169,7 +171,7 @@ After `transform_data` succeeds, it returns the **absolute path** to the output 
 ```
 ````
 
-**Important:** Always use the absolute path from the `transform_data` tool result. Do not construct relative paths manually.
+**Important:** Use the verified absolute output path. Do not construct relative paths manually.
 
 ### Complete Workflow Example
 
@@ -336,7 +338,7 @@ fs.writeFileSync(process.argv.at(-1), JSON.stringify({ rows }));
 - **Subprocess environment:** Known credential variables are removed and runtime cache/temp paths are redirected into session data. This is a denylist, not a guarantee that every possible secret name or file is inaccessible. Never pass credentials to a transform.
 - **30-second timeout:** Scripts that exceed 30 seconds are killed
 - **Path validation:** Inputs must be within the session or configured skills directory; output must remain in the session `data/` directory. Do not construct paths that escape those roots.
-- **OS isolation:** macOS/Linux require usable network and filesystem isolation backends, deny network access, and limit writes to session data; execution fails closed if a backend is unavailable. The Windows branch does not apply those OS sandbox wrappers. In every mode/platform, fetch data through sources first and transform locally; do not use scripts to bypass permissions.
+- **OS isolation:** macOS/Linux require usable network and filesystem isolation backends, deny network access, and limit writes to session data; execution fails closed if a backend is unavailable. Windows does not support this tool. In every mode/platform, fetch data through sources first and transform locally; do not use scripts to bypass permissions.
 - **Blocked env vars:** `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `GITHUB_TOKEN`, `GH_TOKEN`, `OPENAI_API_KEY`, `GOOGLE_API_KEY`, `STRIPE_SECRET_KEY`, `NPM_TOKEN`
 
 ### Recovery
@@ -352,7 +354,7 @@ fs.writeFileSync(process.argv.at(-1), JSON.stringify({ rows }));
 ```
 Is the data < 20 rows?
   → YES: Inline it directly in the datatable/spreadsheet block
-  → NO: Use transform_data + "src" field
+  → NO: Use file-backed JSON + "src" field
 
 Is the data already structured JSON?
   → YES: Write a simple extraction script

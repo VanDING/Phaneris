@@ -6,6 +6,14 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 ## Improvements
 
+- Inspect the source, size and changes of system prompt modules in Run. Conversations load detailed tool instructions for the current task. Quick edits focus on configuration tools.
+- Read English and Simplified Chinese help on the workspace Assistant, task types, memory, the unified reader, Run, tool discovery and Windows Computer Use.
+
 ## Bug Fixes
+
+- The workspace Assistant can run a separately authorized copy of a scheduled action using the saved schedule revision. Rechecking an existing occurrence retains its original receipt.
+
+- Computer Use instructions follow the current turn’s available actions. Permission guidance now reflects Guarded confirmation and supported configuration rules.
+- Remote handoff summaries prioritize the original goal and recent corrections. Relative dates distinguish the user’s time zone from the host clock.
 
 ## Breaking Changes

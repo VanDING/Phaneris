@@ -123,6 +123,9 @@ Pi 的 `appendUsage()` 写入其会话统计。Phaneris 已按操作记录子任
 
 ## 请求上下文与系统提示
 
+- [系统提示词与产品文档](../architecture/prompt-and-documentation.md)记录当前各角色、动态说明和验证入口。工具目录可见性、操作说明激活与执行授权分别处理。显式选中的能力、成功搜索并激活的工具或本轮已获准调用的工具，可在后续请求获得对应说明。失效时用 section 增量撤回，保留工具的正常发现流程。
+- Run 中的模块来源和长度按实际请求中能匹配的文本记录。没有明细的旧请求仍可查看原有上下文。不要把离线导出的前缀长度作为实际请求用量。
+
 - provider 请求上下文是 Pi 归一化后的 transcript：系统提示与工具声明位于 system 消息内，指令与工具变化以 section 增量补丁下发。loader 的 `systemPromptOverride` 提供 Phaneris 基础 prompt；主会话在公开 `before_agent_start` 的结构化选项中设置 `customPrompt`，并在 `context_with_system` 同步活跃能力指导。这样保留产品身份、SDK 的 cwd 事实与工具声明，不引入默认 coding prompt，也避免 forced prompt 清除动态 sections。独立 utility 请求仍可使用完整 forced prompt。禁止改写 SDK 私有字段。
 - 请求诊断从 transcript 回放当前 prompt 与工具声明（`getCurrentSystemPrompt` / `getCurrentTools`），因此 `canonicalRequestHash` 与 manifest 不依赖 SDK 的传输形式；conversation 消息只统计 system 消息之外的条目，避免提示与工具被重复计数。请求期 prompt 快照读取 provider 实际收到的 Phaneris prompt，不读取 SDK 结构化 base prompt 的渲染结果（其中含 SDK 自带的 `<cwd>` section）。
 - canonical context 恢复（`canonicalContextToPiMessages`）写回的 transcript 不含 system 消息；公开 prompt/loadout 组装保证恢复后的请求重新携带产品契约与工具指导。工具调用参数按 JSON 值建模（`DurableJsonObject`），与 SDK 的 `ToolCall.arguments` 约束一致。

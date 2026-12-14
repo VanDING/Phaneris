@@ -88,7 +88,10 @@ await verificationWorkflow('durable-continuation-pi', async evidence => {
     check('RC05 next native boundary backfills the original result exactly once', () => {
       const facts = rt.queries.events(workspace, { sessionId }).filter(event => event.type === 'tool_outcome_committed')
       assert.equal(facts.length, 1)
-      assert(JSON.stringify(facts).includes('KNOWN_NATIVE_DRAFT') === false) // native write acknowledgement, not file content
+      const outcome = facts[0]!.payload as { result: unknown; fileMutation?: { after: string } }
+      assert.equal(outcome.fileMutation?.after, 'KNOWN_NATIVE_DRAFT') // local file history
+      assert.match(JSON.stringify(outcome.result), /Successfully wrote/)
+      assert.doesNotMatch(JSON.stringify(outcome.result), /KNOWN_NATIVE_DRAFT/) // provider acknowledgement
     })
     check('RC07 actual model outcomes record consumed input identities', () => {
       assert(rt.queries.events(workspace, { sessionId }).some(event => event.type === 'model_outcome_committed' && (event.payload as { consumedInputIds?: string[] }).consumedInputIds?.includes('input-1')))

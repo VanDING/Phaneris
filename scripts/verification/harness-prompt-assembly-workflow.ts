@@ -19,7 +19,6 @@ await verificationWorkflow('harness-prompt-assembly', async run => {
     catch (error) { results.push({ id, passed: false, error: String(error) }) }
   }
   const hash = (value: string) => createHash('sha256').update(value).digest('hex')
-  const previousDismissal = 'If the user dismisses a question unanswered, treat it as "do not block on this": proceed with what is unaffected, state the assumption you made, and do not ask the same question again.'
   const reviewedDismissal = 'If a question is dismissed unanswered, continue unaffected work. For an optional preference, state a reasonable assumption. Required facts and approvals remain unresolved: do not infer consent or take the dependent action. Do not repeat the same question unless new information makes it necessary.'
   await scene('prompt-inspection-cli-reports-budgets-with-opt-in-content', () => {
     const invoke = (args: string[]) => {
@@ -39,7 +38,7 @@ await verificationWorkflow('harness-prompt-assembly', async run => {
     assert(summary.scope.includes('not a captured provider request'))
     run.json('prompt-cli-summary.json', summary)
   })
-  await scene('product-prompt-keeps-all-48-platform-feature-baselines', async () => {
+  await scene('product-prompt-validates-48-platform-and-feature-contracts', async () => {
     const { buildAssistantPromptModules } = await import('../../packages/shared/src/prompts/assistant-prompt')
     const { DOC_REFS } = await import('../../packages/shared/src/docs')
     const { PERMISSION_MODE_CONFIG } = await import('../../packages/shared/src/agent/mode-types')
@@ -50,15 +49,29 @@ await verificationWorkflow('harness-prompt-assembly', async run => {
         developerFeedback: item.feedback, decideTool: item.decide, docs: DOC_REFS, permissionModes: PERMISSION_MODE_CONFIG })
       const content = sections.map(section => section.content).join('')
       assert.equal(new Set(sections.map(section => section.id)).size, sections.length)
-      // One separately reviewed behavior correction after the byte-identical
-      // extraction: dismissing an optional question cannot imply authorization.
-      const normalized = content.replace(reviewedDismissal, previousDismissal)
-      assert.equal(hash(normalized), item.sha256, JSON.stringify(item))
-      assert.equal(normalized.length, item.characters)
-      return { ...item, currentSha256: hash(content), reviewedChange: content.includes(reviewedDismissal) ? 'question-dismissal' : null,
+      // The October snapshot is a historical cost comparator. Test live semantics
+      // in addition to tracking the reviewed, intentionally smaller corpus.
+      assert(content.includes('analysis-only') && content.includes('dispatching implementation'))
+      assert(content.includes(reviewedDismissal))
+      assert.equal(content.includes('unavailable on Windows'), item.platform === 'win32')
+      assert.equal(content.includes('browser-tools.md'), item.browser)
+      assert(content.includes('phaneris-pages/v1') && !content.includes('craft-pages/v1'))
+      assert.equal(content.includes('phaneris-cli.md'), item.cli)
+      assert.equal(content.includes('send_developer_feedback'), item.feedback)
+      assert.equal(content.includes('decisions.md'), item.decide)
+      assert(content.length < item.characters)
+      assert(!content.includes('read its `config.json` and `guide.md` before first use'))
+      return { ...item, currentSha256: hash(content), currentCharacters: content.length,
         modules: sections.map(section => ({ id: section.id, characters: section.content.length, sha256: hash(section.content) })) }
     })
+    assert.equal(matrix.length, 48)
+    assert.equal(new Set(matrix.map((item: any) => JSON.stringify([item.platform, item.browser, item.cli, item.feedback, item.decide]))).size, 48)
     run.json('product-prompt-matrix.json', matrix)
+    // Preserve the old per-case baseline for comparisons, and pin the complete
+    // ordered set of reviewed outputs independently of those historical sizes.
+    assert.equal(hash(JSON.stringify(matrix.map((item: { currentSha256: string }) => item.currentSha256))),
+      '874043a00822210f2a16b389d3764609498f73579caebeb24534699d36071af8',
+      'Review the 48 generated product prompts before accepting a new digest')
   })
   await scene('compiled-sections-are-the-exact-public-system-prompt', async () => {
     const { compileSystemPrompt, getSystemPrompt } = await import('../../packages/shared/src/prompts/system')

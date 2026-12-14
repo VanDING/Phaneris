@@ -39,6 +39,10 @@ does not know is not assumed to support anything.
 Secrets go into the encrypted credential vault, never into `config.json`. See
 [Credentials](phaneris://docs/reference/credentials).
 
+### Radius membership
+
+Select Radius under subscriptions, complete the device-code sign-in and check the models enabled for the account. New connections prefer `deepseek-v4.1-flash` when available. If an older session is pinned to the retired `balanced` model, select an available replacement in the model menu. Check image support before switching a session with images.
+
 ## Mid-stream messages
 
 While the agent is working, you can still type. What happens next is per

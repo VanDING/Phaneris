@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- **[Bun](https://bun.sh/) 1.4.2** — the version pinned in `package.json`. Bun
+- **[Bun](https://bun.sh/) 1.4.5** — the version pinned in `package.json`. Bun
   installs dependencies and runs the repository's tooling.
 - **Credentials for at least one model provider.** Phaneris drives a model; it
   does not include one.

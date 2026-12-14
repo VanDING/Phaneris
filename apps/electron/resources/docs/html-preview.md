@@ -2,7 +2,9 @@
 
 > **Delivery boundary:** These examples cover displaying existing files or temporary analysis results. When creating or changing a user deliverable, first follow [artifacts.md](./artifacts.md): generate into the managed draft (or import a temporary file), inspect, and submit for user review. Do not write over the final destination or repeat a submitted Artifact with a Preview block.
 
-This guide covers how to render rich HTML content inline using `html-preview` code blocks, and how to use `transform_data` to prepare HTML files from various sources.
+This guide covers how to render rich HTML content inline using `html-preview` code blocks, and how to prepare HTML files from various sources.
+
+**Platform check.** On Windows, `transform_data` is unsupported. Use permitted file tools or PowerShell to write UTF-8 HTML to the current session data directory, check its contents and reference the verified absolute path. Script examples below apply only where the tool and its isolation backend are available.
 
 ## Overview
 
@@ -74,13 +76,13 @@ Content loads lazily on tab switch and is cached once loaded.
 
 *Either `src` (single) or `items` (multiple) is required. If both are present, `items` takes precedence.
 
-**Important:** The `src` path must be an **absolute path** — use the exact path returned by `transform_data` or construct one using the session data folder path.
+**Important:** The `src` path must be an **absolute path** — use the verified output path or construct one using the session data folder path.
 
 ## Preparing HTML Content
 
 ### Using transform_data
 
-The `transform_data` tool is the primary way to extract and write HTML files. It runs a script that reads input files and writes output.
+On a supported host, `transform_data` can extract and write HTML files. It runs a script that reads input files and writes output.
 
 **Key difference from datatable usage:** For `html-preview`, the output file is `.html` (not `.json`). The script writes raw HTML content, not JSON.
 
@@ -359,7 +361,7 @@ Is the content rich HTML with important styling/layout?
   → NO: Convert to markdown
 
 Is the HTML content large (> 1KB)?
-  → YES: Use transform_data to write file, reference via src
+  → YES: Write an authorized HTML file and reference it via src
   → NO: Consider just summarizing in markdown
 
 Does the user explicitly want to SEE the email/HTML?
@@ -382,9 +384,9 @@ Does the user explicitly want to SEE the email/HTML?
 ## Troubleshooting
 
 ### "Loading..." shown indefinitely
-- The `"src"` path must be an **absolute path** — use the exact path returned by `transform_data`
+- The `"src"` path must be an **absolute path** — use the verified output path
 - Do not construct relative paths or guess the data folder location
-- Verify `transform_data` succeeded (check the tool result message)
+- Verify the file-writing operation succeeded
 
 ### Blank/white iframe
 - The HTML file may be empty — check `transform_data` output for errors

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createLLMTool } from '../../agent/llm-tool.ts'
+import { ToolCallRulesSchema } from '../../agent/core/tool-call-rules.ts'
 import { PermissionsConfigSchema } from '../../agent/mode-types.ts'
 import { ScriptActionSchema } from '../../automations/schemas.ts'
 import { DOC_REFS } from '../../docs/index.ts'
@@ -33,7 +34,12 @@ describe('bundled documentation contracts', () => {
   })
 
   it('validates every permissions JSON example against the live schema', () => {
-    const examples = jsonExamples(readDoc('permissions.md'))
+    const permissions = readDoc('permissions.md')
+    const restriction = permissions.split('### Workspace restrictions')[1]!.split('### Approval policy')[0]!
+    const policies = jsonExamples(restriction)
+    expect(policies).toHaveLength(1)
+    expect(ToolCallRulesSchema.safeParse(policies[0]).success).toBe(true)
+    const examples = jsonExamples(permissions.replace(restriction, ''))
     expect(examples.length).toBeGreaterThan(0)
     for (const example of examples) {
       expect(PermissionsConfigSchema.strict().safeParse(example).success).toBe(true)

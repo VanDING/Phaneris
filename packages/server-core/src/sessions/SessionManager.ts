@@ -6402,6 +6402,8 @@ debugMode: _platform?.isDebugMode ? { enabled: true, logFilePath: _platform.getL
 },
 callbacks: {
 ...productCallbacks,
+getExecutionRole: () => this.activeDelegationInput(managed) ? 'worker'
+  : isAttendedSession(managed) ? undefined : 'unattended',
 onImageResize: async (filePath: string, maxSizeBytes: number): Promise<string | null> => {
           try {
             const buffer = await readFile(filePath)
@@ -12889,7 +12891,7 @@ initialSources: {
 
     const messages = managed.messages
       .filter(m => m.role === 'user' || m.role === 'assistant')
-      .filter(m => !m.isIntermediate)
+      .filter(m => !m.isIntermediate && !m.hidden && !m.isQueued)
       .map(m => ({
         type: m.role as 'user' | 'assistant',
         content: m.content,

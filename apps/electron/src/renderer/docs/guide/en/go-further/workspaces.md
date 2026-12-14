@@ -20,7 +20,7 @@ has access to my work GitHub while I am doing personal work".
   labels/            the label tree
   automations.json   scheduled and event-driven rules
   projects/ pages/ work-items/   project and page data
-  artifacts/         files the agent produced for you
+  sessions/<id>/artifacts/   managed file revisions for that session
 ```
 
 The workspace's **root path** is where its work happens by default — the
@@ -37,14 +37,9 @@ you notice that an automation in another workspace did something.
 
 ## Moving work between workspaces
 
-A session can be sent to another workspace. The receiving workspace gets a copy
-with its own sources and permissions applied — which is the interesting part: a
-session that used a work credential arrives without it, and will ask for the
-equivalent in the destination rather than carrying access across the boundary.
+Use the session transfer action. The destination applies its own sources, credentials, permissions and paths. Recheck these before continuing. A remote handoff can supply a one-time summary on the first turn. It condenses the original goal, recent corrections and unresolved work. Check consequential details against the original conversation.
 
-This is the intended way to move a piece of work from personal to work or the
-reverse. Copying the directory by hand skips the credential handling and is not
-recommended.
+Open managed files from the session in the [File Reader](phaneris://docs/go-further/file-reader). Older workspaces may retain a top-level artifacts folder from before migration.
 
 ## Remote workspaces
 

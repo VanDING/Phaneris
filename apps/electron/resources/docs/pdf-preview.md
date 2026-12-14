@@ -15,7 +15,7 @@ The `pdf-preview` block renders PDF files inline in chat messages — showing th
 | **`image-preview` block** | Screenshots, captures, visual diffs | Inline fit-to-container + fullscreen viewer |
 | **`datatable`/`spreadsheet`** | Structured data, tables | Interactive sortable/filterable tables |
 
-**Key principle:** Unlike `html-preview` which needs `transform_data` to extract HTML, PDFs are already files on disk. Just reference the file path directly — no extraction step needed.
+**Key principle:** Existing PDFs are already files on disk. Just reference the file path directly — no extraction step needed.
 
 ## When to Use
 
@@ -124,12 +124,12 @@ pdf.cell(text='Hello World')
 pdf.output(sys.argv[-1])
 ```
 
-For a temporary preview, call via `transform_data`, then reference the output. For a user deliverable, generate into the Artifact `editablePath`, or import this temporary output as `initialPath`, then inspect and submit as described in [artifacts.md](./artifacts.md).
+For a temporary preview, use an available document tool and verify the absolute output path. Windows does not support `transform_data`. Use that tool only on hosts with a supported isolation backend. For a user deliverable, generate into the Artifact `editablePath`, or import this temporary output as `initialPath`, then inspect and submit as described in [artifacts.md](./artifacts.md).
 
 ````
 ```pdf-preview
 {
-  "src": "/absolute/path/from/transform_data/report.pdf",
+  "src": "/absolute/path/to/report.pdf",
   "title": "Generated Report"
 }
 ```

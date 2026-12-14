@@ -1,7 +1,7 @@
 /**
  * Documentation Utilities
  *
- * Provides access to built-in documentation that Claude can reference
+ * Provides access to built-in documentation that Phaneris can reference
  * when performing configuration tasks (sources, agents, permissions, etc.).
  *
  * Docs are stored at `<config-dir>/docs/` (see config/paths.ts) and synced from
@@ -110,7 +110,10 @@ export const DOC_REFS = {
   toolIcons: `${APP_ROOT}/docs/tool-icons.md`,
   automations: `${APP_ROOT}/docs/automations.md`,
   hooks: `${APP_ROOT}/docs/automations.md`,
-  tasks: `${APP_ROOT}/docs/automations.md`,
+  tasks: `${APP_ROOT}/docs/tasks.md`,
+  fileReader: `${APP_ROOT}/docs/file-reader.md`,
+  projectMemory: `${APP_ROOT}/docs/project-memory.md`,
+  computerUse: `${APP_ROOT}/docs/computer-use.md`,
   artifacts: `${APP_ROOT}/docs/artifacts.md`,
   pages: `${APP_ROOT}/docs/pages.md`,
   mermaid: `${APP_ROOT}/docs/mermaid.md`,

@@ -16,9 +16,12 @@ describe('conversation-summary helpers', () => {
       }))
     )
 
-    expect(transcript).toStartWith(`User: ${'0'.repeat(500)}`)
-    expect(transcript).toContain(`Assistant: ${'1'.repeat(500)}`)
-    expect(transcript.length).toBe(12_000)
+    expect(transcript).toStartWith('User: 000000')
+    expect(transcript).toContain('User: 383838')
+    expect(transcript).toContain('Assistant: 393939')
+    expect(transcript).toContain('[Earlier messages omitted]')
+    expect(transcript.length).toBeLessThanOrEqual(12_000)
+    expect(buildConversationSummaryTranscript([{ type: 'user', content: '0123456789' }], {maxMessageChars: 5})).toBe('User: 56789')
   })
 
   it('builds the same reusable summary prompt used by branch fallback', () => {

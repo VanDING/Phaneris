@@ -1,6 +1,6 @@
 # Model-facing harness：职责、实现与审查结论
 
-Status: accepted — implementation baseline on the working branch; merge and release are separate.
+Status: accepted — 0.5.0 的设计与实施基线。后续的角色分工、能力说明激活和请求级诊断见[系统提示词与产品文档](./prompt-and-documentation.md)。
 
 日期：2026-10-22；当前状态更新于 2026-10-28。状态：accepted — 已合入 main，后续系统演进随 0.5.0 交付；原分支的实施与验收记录保留当时口径。逐批证据与未验证范围见[实施记录](../process/model-harness-implementation-2026-10-22.md)。
 

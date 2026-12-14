@@ -8,6 +8,7 @@
 
 | 修改范围 | 工作流 | 主要产物 |
 | --- | --- | --- |
+| 系统提示词与产品文档 | [角色前缀、实际请求与帮助回归](prompt-and-documentation-2026-12-14.md) | 不同角色的前缀长度、验证口径与未验证范围 |
 | 常驻助手整项委托、原生处置与跨会话交付 | [桌面实测与故障注入记录](assistant-commission-2026-12-03.md) | 原话、Worker 回执、Goal 验收、文件修订 |
 | 助手派工、范围取消与重启恢复 | [任务生命周期控制](../../scripts/verification/assistant-lifecycle-control-workflow.ts) | `control-evidence.json` |
 | Worker 需要的资源及其实际调用 | [资源回执](../../scripts/verification/worker-resource-receipts-workflow.ts) | `resource-receipts.json` |

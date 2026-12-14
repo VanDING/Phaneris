@@ -49,6 +49,7 @@ export interface TrajectoryContextItem {
   introducedSeq?: number
   /** Prompt version for the system-prompt item. */
   promptVersion?: number
+  promptDetails?: NonNullable<Message['contextSnapshot']>['system']
 }
 
 export interface TrajectoryContextGroup {
@@ -250,6 +251,7 @@ export function deriveRequestContexts(snapshot: TrajectorySnapshot): readonly Tr
         estimatedTokens: charsToTokens(prompt.length),
         introducedSeq: requestOrdinal,
         promptVersion,
+        promptDetails: message.contextSnapshot?.system,
       }
       const manifest = message.contextSnapshot
       const registeredTools: TrajectoryContextItem[] = (manifest?.tools ?? []).map((tool, index) => {

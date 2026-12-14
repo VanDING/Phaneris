@@ -56,7 +56,7 @@ macOS and Linux, `%USERPROFILE%\.phaneris\` on Windows:
   preferences.json     your name, timezone, language, free-form notes
   credentials.enc      encrypted secrets for sources and connections
   workspaces/          one directory per workspace
-  docs/                these guides, for the agent to read
+  docs/                Agent reference manuals, refreshed at launch
   themes/              your themes
   logs/                runtime logs
 ```
@@ -73,13 +73,16 @@ policy. Persisted transcripts and Run facts provide a record you can inspect.
 
 - In **Explore**, tool policy blocks recognized write operations.
 - In **Ask to Edit**, actions that require approval wait for confirmation.
-- In **Execute**, actions can proceed without individual tool confirmations.
+- In **Guarded**, risky or unavailable assessments require confirmation.
+- In **Execute**, more actions can proceed automatically. Explicit blocks still apply.
 
 These modes govern supported tool execution; they are not an operating-system
 sandbox. Task runs must declare their permission modes explicitly.
 
 Start in Explore. Escalate when you have seen enough to trust the plan. See
 [Permissions](phaneris://docs/core-concepts/permissions).
+
+See the [Workspace Assistant](phaneris://docs/core-concepts/assistant) for delegation, [Memory and Learning](phaneris://docs/core-concepts/memory) for retained context and [Run](phaneris://docs/go-further/run) for request details.
 
 ## Next steps
 

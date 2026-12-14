@@ -16,7 +16,8 @@ function terms(text: string): string[] {
 }
 
 /** Uses the SDK active-set API so loading remains recorded in its canonical transcript. */
-export function createPhanerisToolSearch(tools: Catalog, availability: (name: string) => { status: string; reason?: string } | undefined = () => undefined): ToolDefinition<typeof schema> {
+export function createPhanerisToolSearch(tools: Catalog, availability: (name: string) => { status: string; reason?: string } | undefined = () => undefined,
+  onDiscovered?: (name: string) => void): ToolDefinition<typeof schema> {
   type Document = { parametersJson: string; description: string; namespace: string; text: string; words: Set<string> };
   let documents = new Map<string, Document>();
   return {
@@ -60,7 +61,9 @@ export function createPhanerisToolSearch(tools: Catalog, availability: (name: st
           name: tool.name,
           description: tool.description.split(/\r?\n/)[0], namespace: tool.namespace?.name,
           parameters: normalized ? tool.parameters : undefined,
-          instructions: normalized ? tool.namespace?.instructions : undefined,
+          // Host-owned workflows are projected once in the next system section.
+          instructions: normalized && !(onDiscovered && tool.name.startsWith('mcp__session__'))
+            ? tool.namespace?.instructions : undefined,
           availability: state,
           status: state.status !== 'ready' ? state.status : active.includes(tool.name) ? 'already_available' : 'loaded_now',
         };
@@ -68,6 +71,9 @@ export function createPhanerisToolSearch(tools: Catalog, availability: (name: st
       // A directory is observational; it does not activate every listed tool.
       const loaded = normalized ? matches.filter(match => match.status === 'loaded_now' && candidates.some(tool => tool.name === match.name)).map(match => match.name) : [];
       if (loaded.length) tools.setActiveTools([...active, ...loaded]);
+      if (normalized) for (const match of matches) {
+        if (match.availability.status === 'ready') onDiscovered?.(match.name);
+      }
       const directory = !normalized;
       return {
         content: [{ type: 'text', text: matches.length ? JSON.stringify({ directory, totalMatches: ranked.length, offset, hasMore: offset + matches.length < ranked.length,

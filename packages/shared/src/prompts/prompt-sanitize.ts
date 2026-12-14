@@ -52,6 +52,12 @@ export function escapePromptXmlAttr(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
+/** Keep JSON data from terminating a surrounding context block.
+ * JSON.parse restores the exact original text, including markup in examples. */
+export function promptJson(value: object): string {
+  return JSON.stringify(value).replaceAll('<', '\\u003c');
+}
+
 /** Redact credentials embedded in URL authority components before prompt use. */
 export function redactPromptUrlCredentials(value: string): string {
   return value.replace(/([a-z][a-z0-9+.-]*:\/\/)([^\s/@]+)@/gi, '$1***@');

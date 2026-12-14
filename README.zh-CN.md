@@ -11,7 +11,7 @@
 让 AI Agent 在文件、工具、服务和文档之间完成真正的工作，并让每个关键动作都可以检查、理解和确认。
 
 [![版本](https://img.shields.io/badge/版本-0.7.0-6d5bd0?style=flat-square)](apps/electron/resources/release-notes/0.7.0.md)
-[![Pi SDK](https://img.shields.io/badge/Pi%20SDK-1.8.0-5b7cfa?style=flat-square)](docs/guides/pi-kernel.md)
+[![Pi SDK](https://img.shields.io/badge/Pi%20SDK-1.10.0-5b7cfa?style=flat-square)](docs/guides/pi-kernel.md)
 [![Bun](https://img.shields.io/badge/Bun-1.4.5-f9f1e1?style=flat-square&logo=bun&logoColor=000)](https://bun.sh/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-2f80ed?style=flat-square)](LICENSE)
 [![English](https://img.shields.io/badge/README-English-2f855a?style=flat-square)](README.md)
@@ -64,9 +64,11 @@ Agent 的工作不应该消失在一个加载动画后面。每个会话都有�
 
 在界面之下，每个工作空间都有本地 SQLite/WAL 运行时，以明确的 T1/T2 边界记录模型和工具副作用。无法确定的副作用会停留在 `unknown`，不会被静默重试，也不会被伪装成已经完成。
 
-## 文件会成为可审阅的 Artifact
+[工作区助手](apps/electron/src/renderer/docs/guide/zh-Hans/core-concepts/assistant.md)负责协调委托、记录要求变化、审阅执行会话交回的结果。可以先讨论设计，确认后再启动执行。[运行记录](apps/electron/src/renderer/docs/guide/zh-Hans/go-further/run.md)可以查看已记录的动作、模型请求和可用的上下文明细。
 
-Phaneris 把生成或修改的文件看作有生命周期的交付物，而不是不透明的附件。会话触碰过的每个文件都会出现在工作台的 Changed 视图里，并带上自己的改动量，让“接受改动”成为一次明确的决定，而不是读完回答后的副作用。
+## 文件阅读与审阅
+
+文件阅读器可以打开现有文件和 Artifact 的指定修订。对报告、表格等托管交付物，Agent 可以先创建草稿，检查后提交审阅。经授权的代码仓库编辑可以直接改变工作树，请通过 Changed 和版本控制核对改动。
 
 <img src="docs/assets/readme/workbench-changed-files.png" alt="Changed 视图：列出本次会话改动的全部文件与增删行数" width="100%" />
 
@@ -80,7 +82,7 @@ Markdown 草稿在能够无损往返时提供可视化编辑，复杂语法保�
 
 MCP 工具保留输出 Schema 和结构化结果；`tool_search` 按需发现工具，沙箱 `codemode` 的每次嵌套调用都经过宿主权限与持久执行边界，模型访问关闭。配置、记账及条件式迁移结论见[能力采用指南](docs/architecture/capability-adoption-2026-10.md)，实测收益与验收范围见[闭合记录](docs/archive/capability-completion-2026-10-04.md)。
 
-Pi SDK 1.8.0 提供原生 Source 工具、更多决策分类器，以及 OpenRouter 生图和参考图编辑。[Pi 内核维护基线](docs/guides/pi-kernel.md)
+Pi SDK 1.10.0 提供原生 Source 工具、更多决策分类器，以及 OpenRouter 生图和参考图编辑。[Pi 内核维护基线](docs/guides/pi-kernel.md)
 
 ## 真正属于个人的工作空间
 
@@ -109,7 +111,7 @@ Electron Desktop  ·  Web UI  ·  phaneris CLI
 
 | 层级 | 基线 |
 | --- | --- |
-| Agent 内核 | Pi SDK `1.8.0` |
+| Agent 内核 | Pi SDK `1.10.0` |
 | 桌面端 | Electron `45.6.1`、内嵌 Node.js `24.23.0`、React `19.3.1` |
 | 运行时与工具链 | Bun `1.4.5`、TypeScript `7.0.2`、Vite `8.4.1` |
 | 文档工具 | uv `0.13.12`、CPython `3.13.18` |

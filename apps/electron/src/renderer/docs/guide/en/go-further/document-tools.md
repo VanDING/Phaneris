@@ -1,5 +1,7 @@
 # Document Tools
 
+For an existing document, open the [File Reader](phaneris://docs/go-further/file-reader). To request an edited copy, specify the format, content and any layout checks. Review the submitted revision before accepting it.
+
 Alongside editing text, the agent can read and produce real document formats —
 PDF, Word, PowerPoint, Excel, and calendar files. That capability runs through a
 set of Python tools bundled with the app, not through a cloud service, so

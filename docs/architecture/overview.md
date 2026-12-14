@@ -1,7 +1,7 @@
 # Phaneris 架构总览
 
 Status: accepted — 当前实现基线
-最后核对：2026-10-11
+2026-12-14 复核了请求组装、能力发现、交接和文档入口。图中计数、依赖扫描及第 10 节的治理数据保留 2026-10-11 快照口径。
 适用范围：仓库结构、运行时拓扑、协议边界、持久化、构建发布
 不在范围内：版本升级建议（见 [dependency-graph-2026-10-06.md](../dependencies/dependency-graph-2026-10-06.md)）、durable runtime 的设计论证（见 [durable-agent-runtime.md](./durable-agent-runtime.md)）
 
@@ -61,7 +61,7 @@ Status: accepted — 当前实现基线
 
 ## 1. 仓库拓扑
 
-Bun workspace，14 个 `package.json`（根 + 13 个成员）。**清单中 workspace 包依赖无环；包内源码仍有循环候选，见治理计划与扫描证据。**
+Bun workspace，成员范围见[根清单](../../package.json)。**清单中 workspace 包依赖无环；包内源码仍有循环候选，见治理计划与扫描证据。**
 
 ```
 apps/                          packages/
@@ -76,7 +76,7 @@ apps/                          packages/
                                └── messaging-whatsapp-worker/ WhatsApp 子进程（8 文件）
 ```
 
-### 内部依赖图（27 条 `workspace:*` 边）
+### 内部依赖图（2026-10-11 快照）
 
 以下图表达主要消费方向；完整清单边、源码依赖和循环候选见 [10-11 扫描证据](../verification/results/architecture-code-governance-2026-10-11/README.md)。
 
@@ -197,6 +197,8 @@ const child = spawn(nodePath, args, { cwd, stdio: ['pipe','pipe','pipe'], env: {
 
 ## 4. 一次对话的完整链路
 
+会话编排、模型请求与执行记录分别由宿主、Pi 和耐久运行时协作完成。各角色、工具说明的激活与撤回、请求归因和回归入口见[系统提示词与产品文档](./prompt-and-documentation.md)。
+
 ```
 ① 用户在 renderer 输入
       │ window.electronAPI.sendMessage(...)   （RoutedClient → WS）
@@ -206,7 +208,7 @@ const child = spawn(nodePath, args, { cwd, stdio: ['pipe','pipe','pipe'], env: {
       ▼
 ③ SessionManager（编排）
       ├─ 权限判定（mode / permissions）
-      ├─ 组装系统提示与工具集
+      ├─ 提供会话角色、委托、权限和工作区上下文
       └─ 打开 durable operation，phase = accepted
       ▼
 ④ Durable Runtime ── T1 事务提交「派发意图」
@@ -215,13 +217,14 @@ const child = spawn(nodePath, args, { cwd, stdio: ['pipe','pipe','pipe'], env: {
       ▼
 ⑤ agent backend 驱动（durable runtime 路径：runtime-adapters/pi-driver.ts；
       shared/agent/backend/internal/drivers/pi.ts 仍是底层的 SDK 接线）
-      │  经 JSONL stdio 下发到 pi-agent-server
+      │  PiAgent 编译分段系统前缀和本轮材料，经 JSONL stdio 发送至 pi-agent-server
       ▼
 ⑥ pi-agent-server → Pi SDK → provider API / 本地工具
+      │  按当前工具声明和本轮选择更新说明，记录实际请求上下文
       │  流式回传 text_delta / tool_start / tool_result …
       ▼
 ⑦ Durable Runtime ── T2 事务提交「结果 + 用量 + 下一个 state」
-      │  ⚠ 提交之后事件才推给客户端
+      │  原生执行结果与耐久事实提交可能暂时不同步，恢复时核对并补记
       ▼
 ⑧ server-core push → WS → preload → renderer
       │  App.tsx: onSessionEvent → useEventProcessor().processAgentEvent
@@ -248,18 +251,13 @@ const child = spawn(nodePath, args, { cwd, stdio: ['pipe','pipe','pipe'], env: {
 | 客户端 | 本质 | 入口 | 状态层 | 数据来源 |
 | --- | --- | --- | --- | --- |
 | **electron** | 桌面主程序；**几乎所有客户端代码的源头** | `src/main/index.ts` / `src/preload/bootstrap.ts` / `src/renderer/main.tsx` | **Jotai 3**：`atoms/sessions.ts`（核心）、`atoms/workbench.ts`（面板布局） | `window.electronAPI` → WS JSON-RPC + 服务端推送 |
-| **webui** | **薄壳**（16 个文件），渲染 Electron 的 renderer | `src/main.tsx` → `src/App.tsx`（149 行）→ 懒加载 `@/App` | 与 electron 同一批 atoms（共享 `getDefaultStore()`） | `GET /api/config` 拿 wsUrl，再走浏览器原生 WS + 会话 cookie |
+| **webui** | **薄壳**，渲染 Electron 的 renderer | `src/main.tsx` → `src/App.tsx`→ 懒加载 `@/App` | 与 electron 同一批 atoms（共享 `getDefaultStore()`） | `GET /api/config` 拿 wsUrl，再走浏览器原生 WS + 会话 cookie |
 | **viewer** | 只读会话分享页，独立部署 | `src/main.tsx` → `src/App.tsx` | 局部 `useState`，无全局状态 | 路由 `/s/{id}` → `GET /s/api/{id}`；或本地 `.json` 上传 |
-| **cli** | 终端客户端，14 个命令 | `src/index.ts`（bin `phaneris`） | 无（每命令无状态） | 自己的 `CliRpcClient`，或 **自 spawn 一个 server** |
+| **cli** | 终端客户端 | `src/index.ts`（bin `phaneris`） | 无（每命令无状态） | 自己的 `CliRpcClient`，或 **自 spawn 一个 server** |
 
 ### 共享关系
 
-```
-packages/ui  ── electron 139 个文件引用 · viewer 2 · webui 1（+ 间接复用整个 electron renderer）
-packages/shared ── electron 132 · webui 2 · viewer 1 · cli 2
-```
-
-`packages/ui` 是**无构建步骤的 TS 源码**，通过 25 个 `peerDependencies` 声明契约（仅 5 个 optional）。因此**每个消费方都必须自己声明并 dedupe** react / shiki / katex 等——webui 与 viewer 的 vite 配置里有几乎相同的 alias + `dedupe` 块，原因就在这里。少一个或重复一个 → 两份 React（invalid hook call）。
+Electron、Web UI 和 Viewer 复用 `packages/ui` 中的 TS 源码。客户端依赖以[共享 UI 清单](../../packages/ui/package.json)的 `peerDependencies` 为准。复用渲染组件时需要保持 React、Shiki、KaTeX 等依赖解析一致，避免重复加载 React。
 
 ### 桌面 renderer 的内部结构
 
@@ -338,6 +336,7 @@ accepted → model_effect_pending → tool_planned → tool_effect_pending
 | **Plugins** | `shared/plugins/` | Agent Plugins 1.0.0：bundle 内的 skills/MCP 物化进原生层级 |
 | **Tools** | `session-tools-core/tool-defs.ts` | Zod schema + handler 单一来源，经 `sync_tools` 同步给 Pi；相同定义不重复同步 |
 | **Automations** | `shared/automations/` | 触发器 + 脚本动作 |
+| **工作区助手** | `server-core/src/resident-assistant/` | 协调委托、修改、依赖、回执和任务审阅。看板待办和可重复运行的 DAG 有各自的生命周期。 |
 | **Tasks** | `shared/tasks/`（规格）+ `server-core/tasks/`（运行器） | `task.yaml` DAG，Conductor 执行 |
 | **Themes** | `shared/config/theme.ts` | 语义主题引擎，39 个 token，应用级默认 + 工作区级覆盖 |
 | **IM 平台** | `messaging-gateway/adapters/` | Lark / Telegram / WeChat / WeCom / WhatsApp |
@@ -376,7 +375,7 @@ bun run build:wa-worker            WhatsApp worker（--target=node）
 1. **只有一个 agent 后端。** Anthropic / Claude 模型、OAuth 连接名、`CLAUDE.md` 属于 provider 兼容，**不代表存在第二套后端**。不要在 Electron 里引入第二条 provider 专用事件路径。
 2. **T1 失败 → 零实现调用。** 任何情况下不得放宽。
 3. **有 T1 无 T2 ≠ "未执行"。** 只能走恢复判定。
-4. **事件在事务提交后才推送给客户端。**
+4. **以已提交的执行事实核对耐久状态。** 流式展示或原生工具返回可以先于结果补记，缺失回执时先核查副作用。
 5. **operation ID 不得以不同工具身份或参数哈希复用。**
 6. **恢复必须 fail closed。** `indeterminate` / `reconcile_required` / `corruption` 绝不因缺少结果而变成自动重试。
 7. **`runtime.db` 不能被当作可删除的回滚手段。**
@@ -385,7 +384,7 @@ bun run build:wa-worker            WhatsApp worker（--target=node）
 
 ---
 
-## 10. 已知漂移与技术债
+## 10. 已知漂移与技术债（2026-10-11 治理快照）
 
 按"是否影响正确性"排序。
 

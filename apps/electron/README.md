@@ -45,7 +45,7 @@ apps/electron/
 └── electron-builder.yml
 ```
 
-`resources/AGENTS.md` defines the rules for bundled resources. In particular, user-visible changes go to `resources/release-notes/next.md`; versioned release-note files are release-owned history.
+[Bundled resource rules](resources/AGENTS.md) cover the files synchronized at launch. Edit [Agent manuals](resources/docs/) here. User help is compiled from [localized guides](src/renderer/docs/guide/) and registered in the [manifest](src/renderer/docs/manifest.ts). Record user-visible changes in [next.md](resources/release-notes/next.md). Keep versioned notes intact.
 
 ## Build and verification
 

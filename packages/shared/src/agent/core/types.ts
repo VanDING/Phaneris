@@ -90,6 +90,7 @@ export interface PromptBuilderConfig {
  * Context block options for building system prompt context
  */
 export interface ContextBlockOptions {
+  userTimeZone?: string;
   /** Current permission mode (optional - included in session state via formatSessionState) */
   permissionMode?: string;
   /** Plans folder path */

@@ -1,9 +1,48 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { validateAutomationsConfig, type MessageAction } from '@phaneris/shared/automations'
-import { changeSchedule, inspectSchedules } from './product-automations'
+import { changeSchedule, inspectSchedules, runSavedAutomation } from './product-automations'
+import { AutomationOccurrences } from '../automations/occurrences'
+
+test('manual runs keep the scheduler revision, deduplicate an input and reject a changed revision', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'phaneris-assistant-schedule-'))
+  mkdirSync(join(root, 'assistant'))
+  const ledger = new AutomationOccurrences(root, 'workspace')
+  try {
+    const rule = { id: '1a4f0c', cron: '0 8 * * *', timezone: 'UTC',
+      actions: [{ type: 'prompt' as const, prompt: 'Produce the summary' }] }
+    const path = join(root, 'automations.json')
+    const config = { automations: { SchedulerTick: [rule] } }
+    writeFileSync(path, JSON.stringify(config))
+    const now = Date.parse('2026-12-14T08:00:00Z')
+    ledger.synchronize(validateAutomationsConfig(config).config!.automations.SchedulerTick!, now)
+    let executions = 0
+    const run = (id: string) => runSavedAutomation(root, 'session', id, rule.id, (event, matcher) => {
+      expect(event).toBe('SchedulerTick')
+      expect(matcher).not.toHaveProperty('configuredName')
+      expect(matcher).not.toHaveProperty('event')
+      return ledger.runAdditional(matcher, id, async () => {
+        executions++
+        return { type: 'prompt', sessionId: 'child' }
+      }, now)
+    })
+    await run('one')
+    await run('one')
+    expect(executions).toBe(1)
+    await run('two')
+    expect(executions).toBe(2)
+    rule.cron = '0 9 * * *'
+    writeFileSync(path, JSON.stringify(config))
+    await expect(run('three')).rejects.toThrow(/inactive/)
+    expect(executions).toBe(2)
+  } finally {
+    await ledger.drain()
+    ledger.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 test('replace a single existing send by target-bound actions with an original-revision precondition', async () => {
   const root=mkdtempSync(join(tmpdir(),'phaneris-replace-'))

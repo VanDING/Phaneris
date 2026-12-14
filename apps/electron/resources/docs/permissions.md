@@ -2,7 +2,7 @@
 
 This guide explains how to configure custom permission rules for Explore mode.
 
-> **CLI-first workflow (recommended):** Use `phaneris permission ...` commands instead of editing JSON directly.
+> When the CLI is enabled, use its supported permission commands. Otherwise follow the tools and current scope exposed by the host.
 > - `phaneris permission --help`
 > - Canonical command reference: [phaneris-cli.md](./phaneris-cli.md)
 
@@ -11,7 +11,8 @@ This guide explains how to configure custom permission rules for Explore mode.
 Explore mode is a read-only mode that blocks potentially destructive operations.
 Custom permission rules let you allow specific operations that would otherwise be blocked.
 
-Permission files are located at:
+The application installs `~/.phaneris/permissions/default.json` if missing or invalid. A newer bundle can merge new patterns and hints. For narrower changes use the relevant workspace or source.
+
 - Workspace: `~/.phaneris/workspaces/{slug}/permissions.json`
 - Source: `~/.phaneris/workspaces/{slug}/sources/{source}/permissions.json`
 
@@ -141,7 +142,31 @@ Regex patterns for bash commands to allow.
 
 ### Legacy blockedTools field
 
-`blockedTools` is accepted by the configuration schema for compatibility but is not applied by the current custom-permission parser/merger. Do not use it to enforce a custom deny rule. Core blocked tools come from the built-in mode policy; custom permission files extend allow rules. A custom deny policy requires runtime support, not just a JSON entry.
+`blockedTools` is accepted by the configuration schema for compatibility but is not applied by the current custom-permission parser/merger. Do not use it to enforce a custom deny rule. Core blocked tools come from the built-in mode policy; custom permission files extend allow rules. For an explicit restriction use the supported `tool-call-rules.json` policy. Check scope, tool and argument matches in the current schema. Execute and codemode do not override an applicable block.
+
+### Workspace restrictions
+
+Only edit the workspace's `tool-call-rules.json` if the user authorized this scope. The schema takes `version: 1` and a `rules` list. Each rule blocks a matching tool by exact name (or `*`). The optional `when` condition checks a top-level argument by `equals` or `startsWith`. An invalid rules file blocks calls. A successful `config_validate` check on permissions.json does not validate this separate policy.
+
+Example for a specific tool and target argument, using illustrative names. Check the actual tool name and arguments before applying it.
+
+```json
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "hold-public-export",
+      "tool": "example_export",
+      "when": { "field": "visibility", "equals": "public" },
+      "reason": "Keep this workspace's exports private."
+    }
+  ]
+}
+```
+
+### Approval policy
+
+Ask to Edit can skip prompts for explicitly allowed paths and approved folders. Guarded allows ordinary project edits but asks about writes outside the working directory and session plans/data. Guarded requires confirmation on a risky, missing or timed-out decision for assessed operations. If Guarded is disabled it falls back to Ask to Edit. Do not assume an unattended worker can approve its own actions. See [tasks.md](./tasks.md) and [computer-use.md](./computer-use.md).
 
 ### allowedWritePaths
 

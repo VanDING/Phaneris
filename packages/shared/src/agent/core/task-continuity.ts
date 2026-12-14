@@ -1,3 +1,4 @@
+import { promptJson } from '../../prompts/prompt-sanitize.ts';
 import type { SessionTaskContext } from '../../sessions/types.ts';
 import type { SessionHistoryQuery } from '@phaneris/session-tools-core';
 export type { SessionHistoryQuery } from '@phaneris/session-tools-core';
@@ -41,7 +42,7 @@ export function projectTaskContinuity(input: { task: SessionTaskContext; message
 
 export function formatTaskContinuity(context: TaskContinuityContext | undefined): string {
   if (!context) return '';
-  return `<task_continuity>\nCurrent product/user records, not model conclusions or new approval. Read partial/omitted bodies using get_session_info with sessionId=task.id and history.messageId plus character ranges; legacy messages without IDs use history.offset=historyOffset. Omitted inputs remain in paginated original history. Current task fields supersede old product fields; current user corrections govern subsequent work. Artifact revisions are current product facts, not proof of validation. Use existing plan/work files for optional working notes; short tasks need no checkpoint ritual.\n${JSON.stringify(context)}\n</task_continuity>`;
+  return `<task_continuity>\nCurrent product/user records, not model conclusions or new approval. Read partial/omitted bodies using get_session_info with sessionId=task.id and history.messageId plus character ranges; legacy messages without IDs use history.offset=historyOffset. Omitted inputs remain in paginated original history. Current task fields supersede old product fields; current user corrections govern subsequent work. Artifact revisions are current product facts, not proof of validation. Use existing plan/work files for optional working notes; short tasks need no checkpoint ritual.\n${promptJson(context)}\n</task_continuity>`;
 }
 
 /** Exact ranges from existing history; never silently substitute a different message. */

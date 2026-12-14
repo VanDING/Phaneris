@@ -13,6 +13,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { createHash } from 'node:crypto';
+import { changedProductDocs, checkProductDocs } from './check-product-docs';
 
 const ROOT = resolve(import.meta.dir, '..');
 const DOCS = join(ROOT, 'docs');
@@ -192,6 +193,11 @@ if (!indexDoc) {
 // ---------------------------------------------------------------------------
 // report
 // ---------------------------------------------------------------------------
+failures.push(...checkProductDocs(ROOT));
+if (process.argv.includes('--changed')) {
+  for (const target of changedProductDocs(ROOT)) warnings.push('Review affected documentation: ' + target);
+}
+
 if (process.argv.includes('--json')) {
   console.log(JSON.stringify({ documents: docs.length, links: linkCount, failures, warnings }, null, 2));
 } else {

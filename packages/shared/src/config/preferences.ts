@@ -138,8 +138,7 @@ export function resolveTitleLanguageName(): string | undefined {
 /**
  * Format preferences for inclusion in system prompt
  */
-export function formatPreferencesForPrompt(): string {
-  const prefs = loadPreferences();
+export function formatPreferencesForPrompt(prefs: UserPreferences = loadPreferences()): string {
 
   // Derive language from the app's i18n setting (Appearance > Language).
   const langCode = getPersistedUiLanguage() ?? 'en';

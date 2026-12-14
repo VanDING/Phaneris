@@ -24,9 +24,8 @@ import { z } from 'zod';
  *
  * `guarded` runs like Execute, except that a call the decision model flags as
  * risky becomes a permission prompt (`core/guarded-mode.ts`). It is offered only
- * while the decision layer's `guardedMode` feature is on; without an answer from
- * the model a call runs as it would in Execute. Execute itself never asks the
- * model.
+ * while the decision layer's `guardedMode` feature is on; an unavailable risk verdict requires
+ * confirmation. Unattended guarded mutations are blocked.
  */
 export type PermissionMode = 'safe' | 'ask' | 'guarded' | 'allow-all';
 
@@ -56,7 +55,7 @@ export function availablePermissionModes(guardedAvailable: boolean, current?: Pe
 
 /**
  * Modes that run tool calls without Ask-mode prompts: Execute, and Guarded
- * (whose only prompts come from the decision model's risk check).
+ * (risk checks and mandatory confirmation still apply).
  */
 export function isAutonomousPermissionMode(mode: PermissionMode): boolean {
   return mode === 'allow-all' || mode === 'guarded';
@@ -366,7 +365,7 @@ export const PERMISSION_MODE_CONFIG: Record<PermissionMode, {
   'safe': {
     displayName: 'Explore',
     shortName: 'Explore',
-    description: 'Read-only exploration. Blocks writes, never prompts.',
+    description: 'Investigate and plan. Only explicitly permitted writes can proceed.',
     // Compass icon from Lucide
     svgPath: 'M16.24 7.76l-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z',
     colorClass: {
@@ -378,7 +377,7 @@ export const PERMISSION_MODE_CONFIG: Record<PermissionMode, {
   'ask': {
     displayName: 'Ask to Edit',
     shortName: 'Ask',
-    description: 'Prompts before making edits.',
+    description: 'Requests approval for edits outside allowed paths and approved folders.',
     // Info icon from Lucide
     svgPath: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 8v4m0 4h.01',
     colorClass: {
@@ -390,7 +389,7 @@ export const PERMISSION_MODE_CONFIG: Record<PermissionMode, {
   'guarded': {
     displayName: 'Guarded',
     shortName: 'Guarded',
-    description: 'Automatic execution; risky actions ask first.',
+    description: 'Requires confirmation for risky or unavailable assessments.',
     // Shield-check icon from Lucide
     svgPath: 'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z M9 12l2 2 4-4',
     colorClass: {
@@ -402,7 +401,7 @@ export const PERMISSION_MODE_CONFIG: Record<PermissionMode, {
   'allow-all': {
     displayName: 'Execute',
     shortName: 'Execute',
-    description: 'Automatic execution, no prompts.',
+    description: 'Runs authorized actions automatically within active restrictions.',
     // Repeat icon from Lucide (loop)
     svgPath: 'm17 1 4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3',
     colorClass: {

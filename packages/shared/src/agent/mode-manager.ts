@@ -7,7 +7,7 @@
  * Available Permission Modes:
  * - 'safe': Read-only exploration mode (blocks writes, never prompts)
  * - 'ask': Ask for permission on dangerous operations (default interactive behavior)
- * - 'allow-all': Skip all permission checks (everything allowed)
+ * - 'allow-all': Skip ordinary prompts. Restrictive tool rules still apply.
  * - 'guarded': Like 'allow-all', plus the decision model's risk check (core/guarded-mode.ts)
  */
 
@@ -468,8 +468,8 @@ export function setGuardedModeActiveResolver(resolver: (() => boolean) | null): 
 /**
  * The mode permission checks apply. Guarded promises "risky actions ask first"; when its
  * check cannot run at all (feature or decision layer off), it keeps that promise by
- * behaving as Ask instead of silently running as Execute. A one-off missing answer while
- * the check is on still runs the call (the model only ever adds prompts).
+ * behaving as Ask instead of silently running as Execute. An unavailable risk verdict
+ * requires confirmation in an attended session.
  */
 export function resolveEffectivePermissionMode(mode: PermissionMode): PermissionMode {
   if (mode !== 'guarded') return mode;
