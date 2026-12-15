@@ -14,7 +14,7 @@ import { redactSensitiveHeadersInPlace, redactSensitiveKeysInPlace } from '@phan
 import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import './index.css'
-import { StartupBoundary } from './components/SplashScreen'
+import { StartupBoundary } from './components/StartupBoundary'
 
 // Initialize i18n before any React rendering
 setupI18n([LanguageDetector, initReactI18next])

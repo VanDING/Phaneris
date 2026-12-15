@@ -47,6 +47,34 @@ afterEach(() => {
 });
 
 describe('user theme storage', () => {
+  test('startup resolves explicit, system and restricted preset modes before the renderer loads', () => {
+    const configDir = makeConfigDir();
+    const appearance = pathToFileURL(join(import.meta.dir, '..', 'appearance.ts')).href;
+    const themes = join(configDir, 'themes');
+    writeFileSync(join(themes, 'night.json'), validTheme('Night', { supportedModes: ['dark'] }));
+    writeFileSync(join(themes, 'day.json'), validTheme('Day', { supportedModes: ['light'] }));
+    writeFileSync(join(themes, 'sky.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    writeFileSync(join(themes, 'sky.json'), validTheme('Sky', { mode: 'scenic', backgroundImage: 'sky.png' }));
+    writeFileSync(join(themes, 'broken.json'), validTheme('Broken', { mode: 'scenic', backgroundImage: 'missing.png' }));
+    const result = runStorageScript(configDir, `
+      import { resolveStartupThemeMode as mode } from '${appearance}';
+      console.log(JSON.stringify({
+        defaults: [mode(null, true), mode({}, false)],
+        system: [mode({ themeMode: 'system' }, true), mode({ themeMode: 'system' }, false)],
+        explicit: [mode({ themeMode: 'light' }, true), mode({ themeMode: 'dark' }, false)],
+        darkOnly: mode({ themeMode: 'light', colorTheme: 'night' }, false),
+        lightOnly: mode({ themeMode: 'dark', colorTheme: 'day' }, true),
+        scenic: mode({ themeMode: 'light', colorTheme: 'sky' }, false),
+        missingImage: mode({ themeMode: 'light', colorTheme: 'broken' }, true),
+        missingTheme: mode({ themeMode: 'dark', colorTheme: 'missing' }, false),
+      }));
+    `);
+    expect(result).toEqual({
+      defaults: ['dark', 'light'], system: ['dark', 'light'], explicit: ['light', 'dark'],
+      darkOnly: 'dark', lightOnly: 'light', scenic: 'dark', missingImage: 'light', missingTheme: 'dark',
+    });
+  });
+
   test('lists built-ins and confines lookups of user theme files', () => {
     const configDir = makeConfigDir();
     const themesDir = join(configDir, 'themes');

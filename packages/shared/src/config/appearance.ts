@@ -16,7 +16,8 @@ import { mergeDecisionLayerSettings, normalizeDecisionLayerSettings, type Decisi
 
 import { normalizeImageGenerationSettings, type ImageGenerationSettings } from './image-generation.ts';
 
-import { BUILTIN_THEMES, DEFAULT_THEME_FILE, normalizeBuiltinThemeId, resolveProductThemeId, DEFAULT_THEME_PREFERENCES, isValidUserThemeId, resolveTheme, type ThemeOverrides, type ThemeFile, type PresetTheme, type ThemePreferences, type ThemeSummary } from './theme.ts';
+import { BUILTIN_THEMES, DEFAULT_THEME_FILE, normalizeBuiltinThemeId, resolveProductThemeId, DEFAULT_THEME_PREFERENCES, isValidUserThemeId, resolveTheme, resolveThemeMode, type ThemeOverrides, type ThemeFile, type PresetTheme, type ThemePreferences, type ThemeSummary } from './theme.ts';
+import type { StoredConfig } from './persisted-types.ts';
 import type { ThemeDiagnostic } from './theme-manifest.ts';
 
 import { type NetworkProxySettings } from './types.ts';
@@ -546,15 +547,19 @@ export function loadPresetThemes(): ThemeSummary[] {
   return [...builtins, ...userThemes.sort((a, b) => a.name.localeCompare(b.name))];
 }
 
+type ThemeImageMode = 'validate' | 'inline';
+
 /**
- * Resolve relative backgroundImage paths to data URLs.
+ * Validate relative backgroundImage paths and optionally convert them to data URLs.
  * If the backgroundImage is a relative path (no protocol), resolve it relative to the theme's directory,
  * read the file, and convert it to a data URL. This is necessary because the renderer process
  * cannot access file:// URLs directly when running on localhost in dev mode.
  * @param theme - Theme object to process
  * @param themePath - Absolute path to the theme's JSON file
  */
-function resolveThemeBackgroundImage(theme: ThemeFile, themePath: string, diagnostics: ThemeDiagnostic[]): ThemeFile {
+function resolveThemeBackgroundImage(
+  theme: ThemeFile, themePath: string, diagnostics: ThemeDiagnostic[], imageMode: ThemeImageMode,
+): ThemeFile {
   const fail = (message: string): ThemeFile => {
     diagnostics.push({ path: 'backgroundImage', code: 'image', severity: 'error', message });
     return { ...theme, backgroundImage: undefined };
@@ -607,6 +612,7 @@ function resolveThemeBackgroundImage(theme: ThemeFile, themePath: string, diagno
       return fail('Theme background image exceeds 20 MiB');
     }
 
+    if (imageMode === 'validate') return theme;
     const imageBuffer = readFileSync(realImagePath);
     const base64 = imageBuffer.toString('base64');
     const dataUrl = `data:${mimeType};base64,${base64}`;
@@ -626,13 +632,17 @@ function resolveThemeBackgroundImage(theme: ThemeFile, themePath: string, diagno
  * @param id - Theme ID (filename without .json)
  */
 export function loadPresetTheme(id: string): PresetTheme | null {
+  return readPresetTheme(id, 'inline');
+}
+
+function readPresetTheme(id: string, imageMode: ThemeImageMode): PresetTheme | null {
   const builtinId = normalizeBuiltinThemeId(id);
   if (Object.hasOwn(BUILTIN_THEMES, builtinId)) {
     return { id: builtinId, path: `builtin:${builtinId}`, theme: BUILTIN_THEMES[builtinId]! };
   }
   if (!isValidUserThemeId(id)) return null;
 
-  ensureUserThemesDir();
+  if (imageMode === 'inline') ensureUserThemesDir();
   const path = join(APP_THEMES_DIR, `${id}.json`);
 
   if (!existsSync(path)) {
@@ -646,7 +656,8 @@ export function loadPresetTheme(id: string): PresetTheme | null {
     const diagnostics: ThemeDiagnostic[] = [];
     const theme = readValidatedThemeFile(realThemePath, id, diagnostics);
     if (!theme) return { id, path, theme: DEFAULT_THEME_FILE, diagnostics };
-    const materialized = resolveThemeBackgroundImage(theme, realThemePath, diagnostics);
+    const materialized = resolveThemeBackgroundImage(theme, realThemePath, diagnostics, imageMode);
+    if (imageMode === 'validate') return { id, path, theme: materialized, diagnostics };
     const revision = createHash('sha256').update(JSON.stringify(materialized)).digest('hex');
     return { id, path, theme: materialized, revision, diagnostics };
   } catch {
@@ -671,6 +682,22 @@ export function resetPresetTheme(_id: string): boolean {
 // ============================================
 // Color Theme Selection (stored in config)
 // ============================================
+
+/** Match the workspace's mode before first paint without loading scenic image data. */
+export function resolveStartupThemeMode(
+  config: Pick<StoredConfig, 'themeMode' | 'colorTheme'> | null,
+  systemDark: boolean,
+): 'light' | 'dark' {
+  const preference = config?.themeMode;
+  const requested = preference === 'dark' || preference === 'light' ? preference : systemDark ? 'dark' : 'light';
+  const preset = readPresetTheme(resolveProductThemeId(config?.colorTheme), 'validate');
+  if (!preset || preset.diagnostics?.some(issue => issue.severity === 'error')) return requested;
+  const { theme } = preset;
+  return resolveThemeMode({
+    mode: theme.mode === 'scenic' && theme.backgroundImage ? 'scenic' : 'solid',
+    supportedModes: theme.supportedModes,
+  }, requested);
+}
 
 /** Load the authoritative app-level theme preferences from config.json. */
 export function getThemePreferences(): ThemePreferences {

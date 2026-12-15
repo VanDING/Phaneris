@@ -1,5 +1,6 @@
-import { app, type BrowserWindow, nativeTheme, WebContentsView } from 'electron'
+import { app, type BrowserWindow, WebContentsView } from 'electron'
 import { join } from 'node:path'
+import { BACKGROUND_HEX } from '@phaneris/shared/config/theme'
 import { windowLog } from './logger'
 
 interface StartupTarget {
@@ -18,29 +19,30 @@ export class StartupPresentation {
   private shown = false
   private finished = false
   private readonly loaded: Promise<void>
-  titleBarOverlay = { color: 'rgba(0, 0, 0, 0)', symbolColor: nativeTheme.shouldUseDarkColors ? '#f5f5f7' : '#1a1625', height: 48 }
+  titleBarOverlay: { color: string; symbolColor: string; height: number }
 
   constructor(
     private readonly primary: BrowserWindow,
     maximized: boolean,
+    mode: 'light' | 'dark',
     private readonly onSettled: () => void,
   ) {
-    // Both the view and its document must be transparent behind the white artwork.
-    this.view.setBackgroundColor('#00000000')
+    // Cover the window with the selected paper color even before the first canvas frame.
+    this.view.setBackgroundColor(BACKGROUND_HEX[mode])
     primary.contentView.addChildView(this.view)
     primary.contentView.on('bounds-changed', this.layout)
     this.layout()
     primary.once('closed', this.cancel)
-    if (process.platform === 'win32') {
-      primary.setTitleBarOverlay({ ...this.titleBarOverlay, symbolColor: '#1a1625' })
-    }
+    this.titleBarOverlay = { color: 'rgba(0, 0, 0, 0)', symbolColor: mode === 'dark' ? '#f5f5f7' : '#1a1625', height: 48 }
+    if (process.platform === 'win32') primary.setTitleBarOverlay(this.titleBarOverlay)
     const contents = this.view.webContents
     contents.setWindowOpenHandler(() => ({ action: 'deny' }))
     contents.on('will-navigate', event => event.preventDefault())
     contents.once('render-process-gone', () => this.finish())
+    // The sandbox needs only a resolved light/dark value, never workspace or theme files.
     const page = process.env.VITE_DEV_SERVER_URL
-      ? contents.loadURL(new URL('startup.html', process.env.VITE_DEV_SERVER_URL).href)
-      : contents.loadFile(join(__dirname, 'renderer/startup.html'))
+      ? contents.loadURL(new URL(`startup.html?theme=${mode}`, process.env.VITE_DEV_SERVER_URL).href)
+      : contents.loadFile(join(__dirname, 'renderer/startup.html'), { query: { theme: mode } })
     this.loaded = page.then(() => {
       if (this.finished || primary.isDestroyed()) return
       if (maximized) primary.maximize()
@@ -137,6 +139,8 @@ export class StartupPresentation {
     await this.loaded
     await this.waitForRestore()
     if (this.finished) return
+    // The CSS surface is now fully painted. Its fade must expose the workspace underneath.
+    this.view.setBackgroundColor('#00000000')
     await this.view.webContents.executeJavaScript('window.playStartupLogo()')
     // Minimized during the animation: never raise a restored sibling over the desktop.
     await this.waitForRestore()

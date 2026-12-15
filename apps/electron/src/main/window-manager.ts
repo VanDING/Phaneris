@@ -62,9 +62,9 @@ export class WindowManager {
   private startupPresentation: StartupPresentation | null = null
 
   /** Create the real frame now, but defer workspace navigation and preload until RPC is ready. */
-  prepareStartup(title: string, saved?: SavedWindow): void {
+  prepareStartup(title: string, mode: 'light' | 'dark', saved?: SavedWindow): void {
     this.initialWindow = this.createNativeWindow(saved ?? {}, title)
-    this.startupPresentation = new StartupPresentation(this.initialWindow, !!saved?.maximized, () => {
+    this.startupPresentation = new StartupPresentation(this.initialWindow, !!saved?.maximized, mode, () => {
       this.startupPresentation = null
     })
   }

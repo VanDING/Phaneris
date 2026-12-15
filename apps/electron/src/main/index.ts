@@ -113,7 +113,7 @@ import { initializeDocs } from '@phaneris/shared/docs'
 import { initializeReleaseNotes } from '@phaneris/shared/release-notes'
 import { ensureDefaultPermissions } from '@phaneris/shared/agent/permissions-config'
 import { ensureToolIcons } from '@phaneris/shared/config/bundled-assets';
-import { initializeThemeStorage } from '@phaneris/shared/config/appearance';
+import { initializeThemeStorage, resolveStartupThemeMode } from '@phaneris/shared/config/appearance';
 import { setBundledAssetsRoot } from '@phaneris/shared/utils'
 import { initializeBackendHostRuntime } from '@phaneris/shared/agent/backend'
 import { setPowerShellValidatorRoot } from '@phaneris/shared/agent'
@@ -655,9 +655,9 @@ app.whenReady().then(async () => {
     if (!isHeadless) {
       // Use the same saved bounds as the first restorable workspace. Never move
       // the visible frame later, even if the user resizes it during bootstrap.
-      const workspaces = savedState?.windows.length ? loadStoredConfig()?.workspaces : undefined
-      const primary = savedState?.windows.find(saved => workspaces?.some(ws => ws.id === saved.workspaceId))
-      windowManager.prepareStartup(PRODUCT_NAME, primary)
+      const config = loadStoredConfig()
+      const primary = savedState?.windows.find(saved => config?.workspaces.some(ws => ws.id === saved.workspaceId))
+      windowManager.prepareStartup(PRODUCT_NAME, resolveStartupThemeMode(config, nativeTheme.shouldUseDarkColors), primary)
     }
 
     if (isClientOnly) {

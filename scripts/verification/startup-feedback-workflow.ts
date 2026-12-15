@@ -21,7 +21,8 @@ await verificationWorkflow('startup-feedback', async evidence => {
     app.whenReady().then(() => {
       const primary = new BrowserWindow({ show: false, width: 1100, height: 720, webPreferences: { sandbox: true },
         ...(process.platform === 'win32' && { titleBarStyle: 'hidden', titleBarOverlay: true }) });
-      const presentation = new StartupPresentation(primary, false, () => { globalThis.startupTest.settled = true });
+      const mode = process.argv.includes('--dark-startup') ? 'dark' : 'light';
+      const presentation = new StartupPresentation(primary, false, mode, () => { globalThis.startupTest.settled = true });
       const overlay = primary.contentView.children[0].webContents;
       const targets = [];
       globalThis.startupTest = { presentation, primary, overlay, targets, create: async (count = 1) => {

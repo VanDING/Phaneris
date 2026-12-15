@@ -44,7 +44,12 @@ function loadingState() {
     const profile = join(fixture.output, scene); mkdirSync(profile)
     const env = { ...process.env, PHANERIS_CONFIG_DIR: profile }
     delete env.ELECTRON_RUN_AS_NODE; delete env.VITE_DEV_SERVER_URL
-    const application = await _electron.launch({ args: [fixture.entry, ...(scene === 'no-webgl' ? ['--no-webgl'] : [])], env, timeout: 30000 })
+    const dark = ['fast', 'reduced', 'no-webgl'].includes(scene)
+    const paper = dark ? 'rgb(8, 9, 10)' : 'rgb(255, 255, 255)'
+    const args = [fixture.entry]
+    if (dark) args.push('--dark-startup')
+    if (scene === 'no-webgl') args.push('--no-webgl')
+    const application = await _electron.launch({ args, env, timeout: 30000 })
     const nativeProcess = application.process()
     let nativeLog = ''
     nativeProcess.stderr.on('data', data => { nativeLog += data.toString() })
@@ -62,14 +67,16 @@ function loadingState() {
       const isolated = await page.evaluate(() => ({ node: typeof window.require, api: typeof window.electronAPI,
         paper: getComputedStyle(document.querySelector('.startup-surface')).backgroundColor,
         logo: !!document.querySelector('[data-testid="startup-logo"]'), overflow: document.body.scrollWidth > innerWidth }))
-      assert.deepEqual(isolated, { node: 'undefined', api: 'undefined', paper: 'rgb(255, 255, 255)', logo: false, overflow: false })
+      assert.deepEqual(isolated, { node: 'undefined', api: 'undefined', paper, logo: false, overflow: false })
+      assert.equal(new URL(page.url()).search, dark ? '?theme=dark' : '?theme=light')
       if (scene !== 'no-webgl') {
         await page.waitForFunction(loadingState)
         const word = await page.evaluate(loadingState)
         assert.equal(word.visibility, 1)
         assert.deepEqual(word.glyphs, [11, 14, 0, 3, 8, 13, 6])
         assert(Math.abs(word.dx) <= 1 && Math.abs(word.dy) <= 1 && word.cols % 2 && word.rows % 2)
-        for (let i = 0; i < 3; i++) assert(Math.abs(word.color[i] - [76, 41, 111][i] / 255) < 0.000001)
+        assert.deepEqual(word.color.map(value => Math.round(value * 255)), dark ? [225, 210, 255] : [76, 41, 111])
+        assert.deepEqual(word.background.map(value => Math.round(value * 255)), dark ? [161, 150, 186] : [118, 106, 131])
       }
       if (scene === 'cancel') {
         const closed = new Promise(resolve => nativeProcess.once('exit', resolve))
@@ -123,6 +130,8 @@ function loadingState() {
         await page.locator('.startup-fallback').waitFor()
         await page.getByTestId('startup-loading-fallback').waitFor()
         assert.equal(await page.getByTestId('startup-loading-fallback').textContent(), 'LOADING')
+        assert.equal(await page.getByTestId('startup-loading-fallback').evaluate(node => getComputedStyle(node).color), 'rgb(225, 210, 255)')
+        assert.equal(await page.locator('.startup-fallback').evaluate(node => getComputedStyle(node).color), 'rgb(161, 150, 186)')
         await page.screenshot({ path: join(fixture.output, 'webgl-fallback.png') })
       }
       if (scene === 'context-lost') {
@@ -130,6 +139,7 @@ function loadingState() {
         await page.locator('.startup-fallback').waitFor()
         await page.locator('canvas').waitFor({ state: 'detached' })
         await page.getByTestId('startup-loading-fallback').waitFor()
+        assert.equal(await page.getByTestId('startup-loading-fallback').evaluate(node => getComputedStyle(node).color), 'rgb(76, 41, 111)')
         await page.evaluate(() => { window.startupCanvas = null })
       }
       if (scene === 'reduced') {
@@ -165,6 +175,8 @@ function loadingState() {
         if (scene !== 'reduced') {
           await page.locator('[data-startup-phase="revealing"]').waitFor()
           assert(await page.evaluate(() => window.startupCanvas === document.querySelector('canvas')))
+          assert.equal(await page.getByTestId('startup-logo').evaluate(node => getComputedStyle(node).color),
+            dark ? 'rgb(177, 148, 223)' : 'rgb(120, 81, 169)')
           assert(await application.evaluate(covered))
           if (scene === 'slow') {
             await page.evaluate(() => {
@@ -242,13 +254,13 @@ function loadingState() {
     }
   }
   // Exercise the real main/preload/App readiness path with disposable profiles.
-  for (const mode of ['dark-workspace', 'light-onboarding']) {
+  for (const mode of ['dark-workspace', 'light-onboarding', 'system-workspace']) {
     const profile = join(fixture.output, mode), workspace = join(profile, 'workspace')
     mkdirSync(workspace, { recursive: true })
     writeFileSync(join(profile, 'config.json'), JSON.stringify({
       workspaces: [{ id: 'startup-fixture', name: 'Startup workspace', rootPath: workspace, createdAt: 1 }],
-      activeWorkspaceId: 'startup-fixture', activeSessionId: null, setupDeferred: mode === 'dark-workspace', llmConnections: [],
-      themeMode: mode === 'dark-workspace' ? 'dark' : 'light', colorTheme: 'default', themeFont: 'inter',
+      activeWorkspaceId: 'startup-fixture', activeSessionId: null, setupDeferred: mode !== 'light-onboarding', llmConnections: [],
+      themeMode: mode.split('-')[0], colorTheme: 'default', themeFont: 'inter',
     }))
     if (mode === 'dark-workspace') {
       writeFileSync(join(profile, 'window-state.json'), JSON.stringify({ windows: [
@@ -264,6 +276,9 @@ function loadingState() {
     application.process().stderr.on('data', data => { diagnostics += data.toString() })
     try {
       const startup = await startupPage(application)
+      const dark = mode === 'system-workspace'
+        ? await application.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors)
+        : mode === 'dark-workspace'
       await startup.locator('[data-startup-phase="loading"]').waitFor()
       const frame = await application.browserWindow(startup)
       const initialId = await frame.evaluate(async window => {
@@ -278,7 +293,8 @@ function loadingState() {
         return { logo: !!document.querySelector('[data-testid="startup-logo"]'),
           paper: getComputedStyle(document.querySelector('.startup-surface')).backgroundColor }
       })
-      assert.deepEqual(initial, { logo: false, paper: 'rgb(255, 255, 255)' })
+      assert.deepEqual(initial, { logo: false, paper: dark ? 'rgb(8, 9, 10)' : 'rgb(255, 255, 255)' })
+      if (mode === 'dark-workspace') await startup.screenshot({ path: join(fixture.output, 'dark-loading.png') })
       await revealing
       assert(await startup.evaluate(() => window.startupCanvas === document.querySelector('canvas')))
       const business = application.windows().find(page => /\/renderer\/index\.html/.test(page.url()))
@@ -288,7 +304,7 @@ function loadingState() {
       const state = await business.evaluate(() => ({ theme: document.documentElement.dataset.theme,
         status: document.documentElement.dataset.themeStatus, dark: document.documentElement.classList.contains('dark'), fonts: document.fonts.status,
         startupManaged: window.electronAPI.startupManaged, splashCanvases: document.querySelectorAll('.startup-field canvas').length }))
-      assert.equal(state.status, 'ready'); assert.equal(state.fonts, 'loaded'); assert.equal(state.dark, mode === 'dark-workspace')
+      assert.equal(state.status, 'ready'); assert.equal(state.fonts, 'loaded'); assert.equal(state.dark, dark)
       assert.equal(state.startupManaged, true); assert.equal(state.splashCanvases, 0)
       await startup.waitForEvent('close', { timeout: 10000 })
       assert(await frame.evaluate(window => window.isVisible() && window.contentView.children.length === 0))
@@ -302,7 +318,7 @@ function loadingState() {
       }
       assert.equal(application.windows().filter(page => /\/startup\.html/.test(page.url())).length, 0)
       await business.screenshot({ path: join(fixture.output, `${mode}.png`) })
-      samples.push({ mode, state, text: (await business.locator('body').innerText()).slice(0, 800) })
+      samples.push({ mode, initial, state, text: (await business.locator('body').innerText()).slice(0, 800) })
       checks.push(`real application ${mode}: final theme/fonts readiness triggers logo and preserves destination theme`)
     } finally {
       writeFileSync(join(fixture.output, `${mode}.log`), diagnostics)

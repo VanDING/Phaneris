@@ -18,7 +18,7 @@ import { Button, Center, Cluster, Stack } from '@phaneris/ui'
 import { ThemeProvider } from '@/context/ThemeContext'
 import { windowWorkspaceIdAtom } from '@/atoms/sessions'
 import { Toaster } from '@phaneris/ui/ui/toast'
-import { StartupBoundary } from '@/components/SplashScreen'
+import { StartupBoundary } from '@/components/StartupBoundary'
 
 // Lazy-load the Electron App after window.electronAPI is set up.
 // This prevents any Electron component from accessing window.electronAPI

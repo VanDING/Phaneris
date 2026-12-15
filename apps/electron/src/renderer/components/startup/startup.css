@@ -1,9 +1,7 @@
-/* Approved startup artwork: intentionally independent of user theme tokens. */
+/* Match the Default light/dark canvas while keeping the brand artwork independent of custom themes. */
 .startup-surface {
   --startup-paper: #fff;
   --startup-brand: #7851a9;
-  --startup-muted: #766a83;
-  --startup-loading-ink: #4c296f;
   position: fixed;
   inset: 0;
   z-index: var(--z-splash, 600);
@@ -13,16 +11,20 @@
   user-select: none;
   color-scheme: light;
 }
+.startup-surface[data-startup-theme="dark"] {
+  --startup-paper: #08090a;
+  --startup-brand: #b194df;
+  color-scheme: dark;
+}
 .startup-field { position: absolute; inset: 0; }
 .startup-fallback {
-  position: absolute; inset: 0; overflow: hidden; opacity: .17;
-  color: var(--startup-muted);
+  position: absolute; inset: 0; overflow: hidden;
   font: 15px/1.65 ui-monospace, Consolas, monospace;
   letter-spacing: 4px; white-space: nowrap;
 }
 .startup-loading-fallback {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  pointer-events: none; color: var(--startup-loading-ink); background: var(--startup-paper);
+  pointer-events: none; background: var(--startup-paper);
   font: 15px/24px ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   transition: opacity 200ms cubic-bezier(.23, 1, .32, 1);
 }
