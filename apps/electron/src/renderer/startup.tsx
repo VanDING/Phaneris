@@ -16,7 +16,7 @@ function Startup() {
     setReady(true)
   })
   const onComplete = useCallback(() => complete(), [complete])
-  return <SplashScreen ready={ready} native onExitComplete={onComplete} />
+  return <SplashScreen ready={ready} onExitComplete={onComplete} />
 }
 
 flushSync(() => createRoot(document.getElementById('root')!).render(<Startup />))

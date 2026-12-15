@@ -9,7 +9,7 @@ import { classifyExternalUrl, formatBlockedUrlError } from '@phaneris/shared/uti
 import { RPC_CHANNELS, type WindowCloseRequestSource } from '../shared/types'
 import type { SavedWindow, WindowBounds } from './window-state'
 import { defaultWindowBounds, fitWindowBounds } from './window-geometry'
-import type { StartupPresentation } from './startup-window'
+import { StartupPresentation } from './startup-window'
 
 // Vite dev server URL for hot reload
 const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL
@@ -58,10 +58,15 @@ export interface CreateWindowOptions {
 }
 
 export class WindowManager {
+  private initialWindow: BrowserWindow | null = null
   private startupPresentation: StartupPresentation | null = null
 
-  setStartupPresentation(presentation: StartupPresentation): void {
-    this.startupPresentation = presentation
+  /** Create the real frame now, but defer workspace navigation and preload until RPC is ready. */
+  prepareStartup(title: string, saved?: SavedWindow): void {
+    this.initialWindow = this.createNativeWindow(saved ?? {}, title)
+    this.startupPresentation = new StartupPresentation(this.initialWindow, !!saved?.maximized, () => {
+      this.startupPresentation = null
+    })
   }
 
   completeStartup(webContentsId: number): boolean {
@@ -71,6 +76,7 @@ export class WindowManager {
   isStartupManaged(webContentsId: number): boolean {
     return this.startupPresentation?.manages(webContentsId) ?? false
   }
+
   private windows: Map<number, ManagedWindow> = new Map()  // webContents.id → ManagedWindow
   private focusedModeWindows: Set<number> = new Set()  // webContents.id of windows in focused mode
   private pendingCloseTimeouts: Map<number, NodeJS.Timeout> = new Map()  // Fallback timeouts for window close
@@ -205,13 +211,7 @@ export class WindowManager {
     }
   }
 
-  /**
-   * Create a new window for a workspace
-   * @param options - Window creation options
-   */
-  createWindow(options: CreateWindowOptions): BrowserWindow {
-    const { workspaceId, focused = false, initialDeepLink, restoreUrl } = options
-
+  private createNativeWindow(options: Pick<CreateWindowOptions, 'bounds' | 'focused'>, title = ''): BrowserWindow {
     // Load platform-specific app icon
     // In packaged app, resources are at dist/resources/ (same level as __dirname)
     // In dev, resources are at ../resources/ (sibling of dist/)
@@ -239,7 +239,7 @@ export class WindowManager {
       : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
     const bounds = validBounds
       ? fitWindowBounds(savedBounds, display.workArea)
-      : defaultWindowBounds(display.workArea, focused)
+      : defaultWindowBounds(display.workArea, options.focused)
 
     // Platform-specific window options
     const isMac = process.platform === 'darwin'
@@ -248,12 +248,12 @@ export class WindowManager {
     const initialTitleBarColor = 'rgba(0, 0, 0, 0)'
     const initialTitleBarSymbolColor = nativeTheme.shouldUseDarkColors ? '#f5f5f7' : '#1a1625'
 
-    const window = new BrowserWindow({
+    return new BrowserWindow({
       ...bounds,
       minWidth: Math.min(800, display.workArea.width),
       minHeight: Math.min(600, display.workArea.height),
-      show: false, // Don't show until ready-to-show event (faster perceived startup)
-      title: '',
+      show: false,
+      title,
       icon: iconExists ? iconPath : undefined,
       // macOS-specific: hidden title bar with inset traffic lights
       ...(isMac && {
@@ -290,13 +290,20 @@ export class WindowManager {
         webviewTag: false // Browser integration uses WebContentsView, not <webview>
       }
     })
+  }
 
-    const startupManaged = this.startupPresentation?.attach(window, !!options.maximized) ?? false
-    // Initial windows wait behind the continuous startup surface until the UI is ready.
-    window.once('ready-to-show', () => {
-      if (options.maximized) window.maximize()
-      if (!startupManaged) window.show()
-    })
+  /** Bind the first workspace to the frame already on screen. */
+  createWindow(options: CreateWindowOptions): BrowserWindow {
+    const { workspaceId, focused = false, initialDeepLink, restoreUrl } = options
+    const window = this.initialWindow ?? this.createNativeWindow(options)
+    this.initialWindow = null
+    // During startup even maximize() can expose a restored window prematurely.
+    if (!this.startupPresentation?.attach(window, !!options.maximized)) {
+      window.once('ready-to-show', () => {
+        if (options.maximized) window.maximize()
+        window.show()
+      })
+    }
 
     // Diagnostics for "the process is running but nothing appeared": without
     // these, a renderer that dies or never finishes loading leaves no trace in
@@ -507,9 +514,11 @@ export class WindowManager {
     // Handle window close request (traffic-light button, menu close, Cmd/Ctrl+W)
     // and send source metadata so renderer can decide layered dismiss vs direct close.
     window.on('close', (event) => {
-      // During app quit, bypass layered close behavior and allow native close flow.
-      // This preserves expected Cmd+Q semantics (quit app instead of closing overlays/panels first).
-      if (this.isAppQuitting) {
+      // Quit before removing the covered window so its saved state survives cancellation.
+      if (this.isAppQuitting) return
+      if (this.startupPresentation?.covers(window)) {
+        event.preventDefault()
+        app.quit()
         return
       }
 
@@ -858,10 +867,11 @@ export class WindowManager {
       ? Math.max(32, Math.min(64, Math.round(options.height)))
       : 48
 
-    managed.window.setTitleBarOverlay({
-      color: options.color,
-      symbolColor: options.symbolColor,
-      height,
-    })
+    const overlay = { color: options.color, symbolColor: options.symbolColor, height }
+    if (this.startupPresentation?.covers(managed.window)) {
+      this.startupPresentation.titleBarOverlay = overlay
+      return
+    }
+    managed.window.setTitleBarOverlay(overlay)
   }
 }

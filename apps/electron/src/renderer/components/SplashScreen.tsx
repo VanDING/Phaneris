@@ -8,8 +8,6 @@ import './startup/startup.css'
 interface SplashScreenProps {
   ready: boolean
   onExitComplete: () => void
-  /** The early native surface fades its whole window at handoff. */
-  native?: boolean
   skipReveal?: boolean
 }
 
@@ -26,7 +24,8 @@ export function StartupBoundary({ children }: { children: (onReady: () => void) 
     void (async () => {
       const native = await window.electronAPI.completeStartup?.()
       if (cancelled) return
-      if (native) setHidden(true)
+      // If the sandbox failed after preload, don't replay the logo over the live workspace.
+      if (native || window.electronAPI.startupManaged) setHidden(true)
       else { setHidden(false); setReady(true) }
     })()
     return () => { cancelled = true }
@@ -35,7 +34,7 @@ export function StartupBoundary({ children }: { children: (onReady: () => void) 
 }
 
 /** Fixed white brand surface; it never changes the workspace's theme. */
-export function SplashScreen({ ready, onExitComplete, native = false, skipReveal = false }: SplashScreenProps) {
+export function SplashScreen({ ready, onExitComplete, skipReveal = false }: SplashScreenProps) {
   const [reduced, setReduced] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [painted, setPainted] = useState(false)
   const [contextLost, setContextLost] = useState(false)
@@ -55,9 +54,9 @@ export function SplashScreen({ ready, onExitComplete, native = false, skipReveal
     return () => media.removeEventListener('change', update)
   }, [])
   const entranceComplete = useCallback(() => {
-    if (native || reduced) onExitComplete()
+    if (reduced) onExitComplete()
     else setExiting(true)
-  }, [native, reduced, onExitComplete])
+  }, [reduced, onExitComplete])
   useEffect(() => {
     if (!ready) return
     if (skipReveal) onExitComplete()
@@ -79,7 +78,7 @@ export function SplashScreen({ ready, onExitComplete, native = false, skipReveal
           fontSize={15} spacing={0.65} density={0.85} baseOpacity={0.17} glitchAmount={0.2076}
           speed={reduced ? 0 : 0.55} smooth interactive={!reduced} cursorRadius={140} clickEffect="tear"
           loading={!ready} loadingColor="#4c296f"
-          flow={0.4} edgeFade={0.08} centerFade={0} intro={!reduced} paused={reduced && painted}
+          flow={0.4} edgeFade={0.08} centerFade={0} intro={!reduced} paused={exiting || (reduced && painted)}
           onFrame={paintedFrame} dpr={Math.min(devicePixelRatio || 1, 1.5)}
           backgroundColor={undefined} style={undefined} />}
       </div>

@@ -16,13 +16,17 @@ await verificationWorkflow('startup-feedback', async evidence => {
     createHash('sha256').update(readFileSync(resolve(file))).digest('hex')])))
   const entry = join(evidence.directory, 'entry.ts'), output = join(evidence.directory, 'entry.cjs')
   const source = resolve('apps/electron/src/main/startup-window.ts').replaceAll('\\', '/')
-  writeFileSync(entry, `import { app, BrowserWindow } from 'electron'; import { createStartupWindow } from ${JSON.stringify(source)};
+  writeFileSync(entry, `import { app, BrowserWindow } from 'electron'; import { StartupPresentation } from ${JSON.stringify(source)};
     app.setPath('userData', process.env.PHANERIS_CONFIG_DIR);
     app.whenReady().then(() => {
-      const presentation = createStartupWindow('Phaneris'); const targets = [];
-      globalThis.startupTest = { presentation, targets, create: async (count = 1) => {
+      const primary = new BrowserWindow({ show: false, width: 1100, height: 720, webPreferences: { sandbox: true },
+        ...(process.platform === 'win32' && { titleBarStyle: 'hidden', titleBarOverlay: true }) });
+      const presentation = new StartupPresentation(primary, false, () => { globalThis.startupTest.settled = true });
+      const overlay = primary.contentView.children[0].webContents;
+      const targets = [];
+      globalThis.startupTest = { presentation, primary, overlay, targets, create: async (count = 1) => {
         for (let i = 0; i < count; i++) {
-          const window = new BrowserWindow({show:false, ...presentation.window.getBounds(), webPreferences:{sandbox:true}});
+          const window = targets.length ? new BrowserWindow({ show:false, ...primary.getBounds(), webPreferences:{sandbox:true} }) : primary;
           presentation.attach(window, false); targets.push(window);
           await window.loadURL('data:text/html,<body style="background:%23171a21;color:white">Workspace ready</body>');
         }
@@ -31,7 +35,7 @@ await verificationWorkflow('startup-feedback', async evidence => {
   await build({ entryPoints: [entry], outfile: output, bundle: true, minify: true, platform: 'node', format: 'cjs',
     define: { __dirname: JSON.stringify(resolve('apps/electron/dist')) }, external: ['electron'],
     // Only the native capability boundary is varied: render the same production
-    // page in an Electron window with WebGL disabled. No product test flags.
+    // page in a WebContentsView with WebGL disabled. No product test flags.
     plugins: [{ name: 'startup-webgl-capability', setup(builder) {
       builder.onLoad({ filter: /[\\/]startup-window\.ts$/ }, args => {
         const source = readFileSync(args.path, 'utf8')

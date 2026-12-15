@@ -3,6 +3,25 @@ const assert = require('node:assert/strict')
 const { mkdirSync, readFileSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 
+// Playwright exposes both WebContents as pages. Their creation order can vary.
+async function startupPage(application) {
+  const deadline = Date.now() + 30000
+  while (Date.now() < deadline) {
+    const page = application.windows().find(page => /\/startup\.html(?:[?#]|$)/.test(page.url()))
+    if (page) return page
+    await new Promise(resolve => setTimeout(resolve, 25))
+  }
+  throw new Error('The startup view did not load')
+}
+
+function covered({ BrowserWindow }) {
+  const { primary, overlay, targets } = globalThis.startupTest
+  return primary === targets[0] && primary.isVisible() && primary.getOpacity() === 1
+    && primary.contentView.children.some(child => child.webContents === overlay && child.getVisible())
+    && targets.slice(1).every(window => !window.isVisible())
+    && BrowserWindow.getAllWindows().length === targets.length
+}
+
 // Read the actual running shader, without a diagnostic API in the product.
 function loadingState() {
   const canvas = document.querySelector('canvas')
@@ -31,7 +50,7 @@ function loadingState() {
     nativeProcess.stderr.on('data', data => { nativeLog += data.toString() })
     let tracing = false
     try {
-      const page = await application.firstWindow()
+      const page = await startupPage(application)
       page.on('pageerror', error => errors.push({ scene, message: error.message }))
       if (scene === 'slow') { await page.context().tracing.start({ screenshots: true, snapshots: true }); tracing = true }
       await page.emulateMedia({ reducedMotion: scene === 'reduced' ? 'reduce' : 'no-preference' })
@@ -58,15 +77,27 @@ function loadingState() {
         await closed
         checks.push('closing the startup surface cancels the process'); continue
       }
+      if (scene === 'slow') {
+        const size = await native.evaluate(window => {
+          window.setBounds({ x: 34, y: 48, width: 964, height: 654 })
+          return window.getContentSize()
+        })
+        await page.waitForFunction(([width, height]) => innerWidth === width && innerHeight === height, size)
+      }
+      const initialBounds = await native.evaluate(window => window.getBounds())
       await application.evaluate(async () => globalThis.startupTest.create(1))
       if (scene.startsWith('multiple')) await application.evaluate(async () => globalThis.startupTest.create(1))
-      assert(await native.evaluate(window => window.isVisible()))
-      assert(await application.evaluate(() => globalThis.startupTest.targets.every(window => !window.isVisible())))
+      assert(await application.evaluate(covered))
       assert(await application.evaluate(() => {
         const { presentation, targets } = globalThis.startupTest
-        return presentation.focusPending(targets[0]) && !targets[0].isVisible()
+        return presentation.focusPending(targets.at(-1))
       }))
+      assert(await application.evaluate(covered))
       assert.equal(await application.evaluate(() => globalThis.startupTest.presentation.ready(-100)), false)
+      assert.equal(await application.evaluate(() => {
+        const { presentation, overlay } = globalThis.startupTest
+        return presentation.ready(overlay.id)
+      }), false, 'The unprivileged overlay cannot declare the workspace ready')
       if (scene === 'slow') {
         await page.waitForTimeout(700)
         assert.equal(await page.locator('[data-testid="startup-logo"]').count(), 0)
@@ -115,9 +146,10 @@ function loadingState() {
         assert.equal(await page.locator('[data-testid="startup-logo"]').count(), 0)
       }
       if (scene === 'crash') {
-        await application.evaluate(() => globalThis.startupTest.presentation.window.webContents.forcefullyCrashRenderer())
+        await application.evaluate(() => globalThis.startupTest.overlay.forcefullyCrashRenderer())
       } else {
         if (scene === 'minimized') await native.evaluate(window => window.minimize())
+        const closed = page.waitForEvent('close', { timeout: 15000 })
         const start = Date.now()
         await application.evaluate(() => {
           const { presentation, targets } = globalThis.startupTest
@@ -133,7 +165,7 @@ function loadingState() {
         if (scene !== 'reduced') {
           await page.locator('[data-startup-phase="revealing"]').waitFor()
           assert(await page.evaluate(() => window.startupCanvas === document.querySelector('canvas')))
-          assert(await application.evaluate(() => globalThis.startupTest.targets.every(window => !window.isVisible())))
+          assert(await application.evaluate(covered))
           if (scene === 'slow') {
             await page.evaluate(() => {
               for (const animation of document.querySelector('[data-testid="startup-logo"]').getAnimations({ subtree: true })) {
@@ -146,10 +178,29 @@ function loadingState() {
             })
             await page.screenshot({ path: join(fixture.output, 'white-logo-fill.png') })
             await page.evaluate(() => {
+              const surface = document.querySelector('.startup-surface')
+              surface.addEventListener('animationstart', event => {
+                if (event.target !== surface) return
+                const fade = surface.getAnimations()[0]
+                fade.pause()
+                fade.currentTime = fade.effect.getTiming().duration / 2
+              })
               for (const animation of document.querySelector('[data-testid="startup-logo"]').getAnimations({ subtree: true })) {
                 animation.currentTime = 0; animation.play()
               }
             })
+            await page.waitForFunction(() => document.querySelector('.startup-surface').getAnimations()[0]?.playState === 'paused')
+            const fade = await page.evaluate(() => ({
+              opacity: Number(getComputedStyle(document.querySelector('.startup-surface')).opacity),
+              html: getComputedStyle(document.documentElement).backgroundColor,
+              body: getComputedStyle(document.body).backgroundColor,
+            }))
+            assert(fade.opacity > 0 && fade.opacity < 1)
+            assert.equal(fade.html, 'rgba(0, 0, 0, 0)')
+            assert.equal(fade.body, 'rgba(0, 0, 0, 0)')
+            assert(await application.evaluate(covered), 'Only the overlay should fade, never the native window')
+            checks.push('transparent document reveals the workspace inside a fully opaque frame')
+            await page.evaluate(() => document.querySelector('.startup-surface').getAnimations()[0].play())
           }
           if (scene === 'no-webgl' || scene === 'context-lost') {
             await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-testid="startup-loading-fallback"]')).opacity === '0')
@@ -158,7 +209,7 @@ function loadingState() {
             return gl.getUniform(program, gl.getUniformLocation(program, 'uLoading')) === 0
           })
         }
-        await page.waitForEvent('close', { timeout: 10000 })
+        await closed
         const elapsed = Date.now() - start
         console.log(JSON.stringify({ scene, elapsed }))
         if (scene === 'reduced') assert(elapsed < 1500, 'Reduced motion must not wait for the logo animation')
@@ -166,9 +217,11 @@ function loadingState() {
         samples.push({ scene, elapsed, logoClockControlled: scene === 'slow', webglCapabilityEmulated: scene === 'no-webgl', isolated })
       }
       const deadline = Date.now() + 10000
-      while (!await application.evaluate(() => globalThis.startupTest.presentation.window.isDestroyed())) {
+      while (!await application.evaluate(() => globalThis.startupTest.overlay.isDestroyed())) {
         assert(Date.now() < deadline); await new Promise(resolve => setTimeout(resolve, 30))
       }
+      assert.deepEqual(await native.evaluate(window => window.getBounds()), initialBounds)
+      assert(await native.evaluate(window => window.isVisible() && window.getOpacity() === 1 && window.contentView.children.length === 0))
       if (scene !== 'crash') assert.equal(await application.evaluate(() => globalThis.startupTest.readyResult), true)
       if (scene === 'multiple-late') {
         assert.equal(await application.evaluate(() => globalThis.startupTest.targets[1].isVisible()), false)
@@ -178,8 +231,9 @@ function loadingState() {
         }), true)
       }
       assert(await application.evaluate(() => globalThis.startupTest.targets.every(window => window.isVisible())))
+      assert(await application.evaluate(() => globalThis.startupTest.settled))
       assert.equal(await application.evaluate(() => globalThis.startupTest.presentation.ready(-100)), false)
-      checks.push(`${scene}: readiness ownership, continuous canvas and native handoff without residual window`)
+      checks.push(`${scene}: same native window and bounds, continuous canvas, isolated overlay released`)
       if (tracing) { await page.context().tracing.stop({ path: join(fixture.output, 'startup-trace.zip') }); tracing = false }
     } finally {
       writeFileSync(join(fixture.output, `${scene}-native.log`), nativeLog)
@@ -196,6 +250,12 @@ function loadingState() {
       activeWorkspaceId: 'startup-fixture', activeSessionId: null, setupDeferred: mode === 'dark-workspace', llmConnections: [],
       themeMode: mode === 'dark-workspace' ? 'dark' : 'light', colorTheme: 'default', themeFont: 'inter',
     }))
+    if (mode === 'dark-workspace') {
+      writeFileSync(join(profile, 'window-state.json'), JSON.stringify({ windows: [
+        { type: 'main', workspaceId: 'removed', bounds: { x: 0, y: 0, width: 800, height: 600 } },
+        { type: 'main', workspaceId: 'startup-fixture', bounds: { x: 40, y: 40, width: 980, height: 680 }, maximized: true },
+      ] }))
+    }
     const env = { ...process.env, PHANERIS_CONFIG_DIR: profile, PHANERIS_RPC_PORT: '0', PHANERIS_DISABLE_MESSAGING: '1',
       PHANERIS_TELEMETRY_ENABLED: '0', NODE_ENV: 'production' }
     delete env.ELECTRON_RUN_AS_NODE; delete env.VITE_DEV_SERVER_URL; delete env.PHANERIS_SERVER_URL
@@ -203,9 +263,15 @@ function loadingState() {
     let diagnostics = ''
     application.process().stderr.on('data', data => { diagnostics += data.toString() })
     try {
-      const startup = await application.firstWindow()
-      assert(/\/startup\.html/.test(startup.url()))
+      const startup = await startupPage(application)
       await startup.locator('[data-startup-phase="loading"]').waitFor()
+      const frame = await application.browserWindow(startup)
+      const initialId = await frame.evaluate(async window => {
+        if (!window.isVisible()) await new Promise(resolve => window.once('show', resolve))
+        return window.id
+      })
+      if (mode === 'dark-workspace') assert(await frame.evaluate(window => window.isMaximized()))
+      assert.deepEqual(await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(w => w.id)), [initialId])
       const revealing = startup.locator('[data-startup-phase="revealing"]').waitFor({ timeout: 60000 })
       const initial = await startup.evaluate(() => {
         window.startupCanvas = document.querySelector('canvas')
@@ -217,6 +283,7 @@ function loadingState() {
       assert(await startup.evaluate(() => window.startupCanvas === document.querySelector('canvas')))
       const business = application.windows().find(page => /\/renderer\/index\.html/.test(page.url()))
       assert(business, 'The actual workspace renderer must exist before logo entry')
+      assert.equal(await (await application.browserWindow(business)).evaluate(window => window.id), initialId)
       business.on('pageerror', error => errors.push({ mode, message: error.message }))
       const state = await business.evaluate(() => ({ theme: document.documentElement.dataset.theme,
         status: document.documentElement.dataset.themeStatus, dark: document.documentElement.classList.contains('dark'), fonts: document.fonts.status,
@@ -224,7 +291,9 @@ function loadingState() {
       assert.equal(state.status, 'ready'); assert.equal(state.fonts, 'loaded'); assert.equal(state.dark, mode === 'dark-workspace')
       assert.equal(state.startupManaged, true); assert.equal(state.splashCanvases, 0)
       await startup.waitForEvent('close', { timeout: 10000 })
-      assert(await (await application.browserWindow(business)).evaluate(window => window.isVisible()))
+      assert(await frame.evaluate(window => window.isVisible() && window.contentView.children.length === 0))
+      assert.deepEqual(await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(w => w.id)), [initialId])
+      if (mode === 'dark-workspace') assert(await frame.evaluate(window => window.isMaximized()))
       await business.locator('[data-testid="app-splash"]').waitFor({ state: 'detached' })
       if (mode === 'light-onboarding') await business.locator('[data-onboarding-step]').waitFor()
       else {

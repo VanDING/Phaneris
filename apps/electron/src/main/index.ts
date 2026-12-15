@@ -105,7 +105,7 @@ import { initModelRefreshService, getModelRefreshService, setFetcherPlatform } f
 import { setSearchPlatform, setImageProcessor } from '@phaneris/server-core/services'
 import { createApplicationMenu, rebuildMenu } from './menu'
 import { WindowManager } from './window-manager'
-import { loadWindowState, saveWindowState } from './window-state'
+import { loadWindowState, saveWindowState, type WindowState } from './window-state'
 import { getWorkspaces, getWorkspaceByNameOrId, addWorkspace, getRemoteServerTokenSync, hydrateRemoteServerTokenCache } from '@phaneris/shared/config/workspace-selection';
 import { loadStoredConfig, saveConfig } from '@phaneris/shared/config/repository';
 import { getDefaultWorkspacesDir } from '@phaneris/shared/workspaces'
@@ -247,7 +247,6 @@ let pendingDeepLink: string | null = null
 let isQuitting = false
 let relaunchQueued = false
 let startupWindowsReady = false
-let startupWindow: import('./startup-window').StartupPresentation | null = null
 
 // Set app name early (before app.whenReady) to ensure correct macOS menu bar title
 // Supports multi-instance dev: PHANERIS_APP_NAME env var (e.g., "Phaneris [1]")
@@ -483,11 +482,9 @@ function restoreApplicationWindow(): BrowserWindow | null {
 }
 
 // Helper to create initial windows on startup
-async function createInitialWindows(): Promise<void> {
+async function createInitialWindows(savedState: WindowState | null): Promise<void> {
   if (!windowManager) return
 
-  // Load saved window state
-  const savedState = loadWindowState()
   let workspaces = getWorkspaces()
 
   // If no workspaces exist, create default "My Workspace" on first run
@@ -653,11 +650,14 @@ app.whenReady().then(async () => {
     // Skip server-side initialization (SessionManager, model refresh, platform injection).
     const isClientOnly = !!process.env.PHANERIS_SERVER_URL
     const isHeadless = !!process.env.PHANERIS_HEADLESS
+
+    const savedState = isHeadless ? null : loadWindowState()
     if (!isHeadless) {
-      const { createStartupWindow } = await import('./startup-window')
-      startupWindow = createStartupWindow(PRODUCT_NAME)
-      windowManager.setStartupPresentation(startupWindow)
-      startupWindow.window.once('closed', () => { startupWindow = null })
+      // Use the same saved bounds as the first restorable workspace. Never move
+      // the visible frame later, even if the user resizes it during bootstrap.
+      const workspaces = savedState?.windows.length ? loadStoredConfig()?.workspaces : undefined
+      const primary = savedState?.windows.find(saved => workspaces?.some(ws => ws.id === saved.workspaceId))
+      windowManager.prepareStartup(PRODUCT_NAME, primary)
     }
 
     if (isClientOnly) {
@@ -1454,7 +1454,7 @@ app.whenReady().then(async () => {
 
     // Create initial windows (restores from saved state or opens first workspace)
     // In headless mode the server runs without any UI — skip window creation.
-    if (!isHeadless) {
+    if (!isHeadless && !isQuitting) {
       // Permission for remote agents to run local page scripts belongs to this host.
       // Keep it outside the server RPC surface, including in client-only mode.
       ipcMain.handle('__preferences:getAllowRemoteEvaluate', async event => {
@@ -1481,7 +1481,7 @@ app.whenReady().then(async () => {
         if (!isTrustedWindowSender(event)) throw new Error('Personal usage request rejected: untrusted sender')
         return sessionManager?.getPersonalUsage(refresh === true) ?? null
       })
-      await createInitialWindows()
+      await createInitialWindows(savedState)
       startupWindowsReady = true
     }
 
