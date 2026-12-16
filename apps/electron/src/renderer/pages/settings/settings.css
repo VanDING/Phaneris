@@ -83,11 +83,8 @@
   outline-offset: 2px;
 }
 .settings-page-body .craft-settings-card:has(.craft-settings-row) { overflow: visible; }
-.settings-page-body .settings-choice {
-  width: fit-content;
-  max-width: min(55%, 320px);
-}
-.settings-page-body .settings-choice > button { width: fit-content; max-width: 100%; }
+/* The row owns the control width, so changing the selected label cannot shift it. */
+.settings-page-body .settings-choice > button { width: 100%; max-width: 100%; }
 .settings-page-body .settings-choice > button > span { min-width: 0; }
 
 @container settings-page (max-width: 480px) {
@@ -102,13 +99,8 @@
     max-width: 100%;
     flex-wrap: wrap;
   }
-  .settings-page-body .craft-settings-row:has(> .settings-choice) {
-    flex-direction: row;
-    align-items: center;
-  }
   .settings-page-body .craft-settings-row > [data-layout="settings-control"].settings-choice {
-    width: fit-content;
-    max-width: 52%;
+    width: 100%;
   }
 }
 

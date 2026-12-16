@@ -45,6 +45,8 @@ await verificationWorkflow('settings-actions', async run => {
     await menu.getByRole('menuitemradio', { name: 'Queue until ready', checked: true }).waitFor()
     await item('Rename').click()
     const rename = page.getByRole('textbox', { name: 'Rename Connection' })
+    // Check focus after menu teardown so transient focus cannot pass the assertion.
+    await page.locator('[role="menu"]').waitFor({ state: 'detached' })
     await focus(rename)
     await rename.press('Escape')
     await rename.waitFor({ state: 'detached' })

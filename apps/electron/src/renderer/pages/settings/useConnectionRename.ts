@@ -1,13 +1,4 @@
-/**
- * Connection rename dialog, extracted from AiSettingsPage.
- *
- * Three `useState` hooks and the two handlers that open and submit the dialog.
- * The open is deferred one frame on purpose: the dialog is launched from a
- * dropdown item, and opening it before that menu unmounts makes the focus
- * restore fight the menu's own teardown.
- *
- * Returns the page's original names so the JSX stays byte-identical.
- */
+/** Inline connection name editing on the models page. */
 import { useCallback, useState } from 'react'
 import type { LlmConnectionWithStatus } from '../../../shared/types'
 
@@ -29,10 +20,8 @@ export function useConnectionRename(refreshLlmConnections?: () => void): Connect
   const handleRenameClick = useCallback((connection: LlmConnectionWithStatus) => {
     setRenamingConnection({ slug: connection.slug, name: connection.name })
     setRenameValue(connection.name)
-    // Defer dialog open to next frame to let dropdown fully unmount first
-    requestAnimationFrame(() => {
-      setRenameDialogOpen(true)
-    })
+    // Let the inline field take focus before the menu finishes closing.
+    setRenameDialogOpen(true)
   }, [])
 
   const handleRenameSubmit = useCallback(async () => {

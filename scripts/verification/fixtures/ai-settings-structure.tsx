@@ -15,7 +15,10 @@ import AiSettingsPage from '../../../apps/electron/src/renderer/pages/settings/A
 import MessagingSettingsPage from '../../../apps/electron/src/renderer/pages/settings/MessagingSettingsPage'
 import { NavigationContext } from '../../../apps/electron/src/renderer/context/NavigationContext'
 import WorkspaceSettingsPage from '../../../apps/electron/src/renderer/pages/settings/WorkspaceSettingsPage'
+import DefaultsSettingsPage from '../../../apps/electron/src/renderer/pages/settings/DefaultsSettingsPage'
+import ToolsSettingsPage from '../../../apps/electron/src/renderer/pages/settings/ToolsSettingsPage'
 import PermissionsSettingsPage from '../../../apps/electron/src/renderer/pages/settings/PermissionsSettingsPage'
+import { createClientPlatform, initializeClient } from '../../../apps/electron/src/renderer/platform/client'
 import { DEFAULT_THEME_FILE } from '../../../packages/shared/src/config/theme'
 import { navigate, routes, NAVIGATE_EVENT } from '../../../apps/electron/src/renderer/lib/navigate'
 import '../../../apps/electron/src/renderer/index.css'
@@ -34,8 +37,10 @@ const state = {
   connections: scenario === 'subscription' ? [{ ...catalog[2], isDefault: true }] : catalog,
   compactionThreshold: null as { percent: number } | number | null, failThreshold: false,
   activeWorkspaceId: 'workspace-0', contextPolicy: 'compact', thinking: 'medium', extendedCache: false, warming: false, rtk: false,
-  failContext: false, failImages: false, failWorkspace: false, failWorkspaceLoad: scenario === 'workspace-error', failCache: false,
-  failDecisions: scenario === 'decision-error', failImageLoad: scenario === 'image-error', delayWorkspace: false,
+  failContext: false, failImages: false, failWorkspace: false, failWorkspaceLoad: scenario === 'workspace-error', failCache: false, failRtk: false,
+  failDecisions: scenario === 'decision-error', failImageLoad: scenario === 'image-error',
+  delayWorkspace: false,
+  releaseWorkspace: null as (() => void) | null,
   image: (scenario === 'broken' ? { connectionSlug: 'openai', model: 'gpt-image-2' } : scenario === 'deleted' ? { connectionSlug: 'deleted-account', model: 'gpt-image-2' } : {}) as { connectionSlug?: string; model?: string },
   workspaceById: Object.fromEntries(workspaces.map(w => [w.id, { name: w.name, permissionMode: 'ask', ...(w.id === 'workspace-0' ? { defaultLlmConnection: 'router', model: 'anthropic/claude-sonnet-4.6' } : {}) }])) as Record<string, any>,
   calls: [] as Array<{ method: string; args: any[] }>,
@@ -54,8 +59,20 @@ const imageStatus = () => {
   return clone({ settings: state.image, connections, ...(selected?.available ? { effective: { connectionSlug: selected.slug, connectionName: selected.name, model: state.image.model ?? selected.models[0]?.id } } : state.image.connectionSlug ? { error: 'The selected image account is unavailable. Update its key or choose another connection.' } : { error: 'No image-capable API-key connection is configured. Add an OpenAI or OpenRouter API connection in AI Settings.' }) })
 }
 const handlers: Record<string, (...args: any[]) => any> = {
+  getTransportConnectionState: () => ({ status: 'connected' }),
+  getRtkExcludeCommands: () => [], getRichToolDescriptions: () => true, getSkills: () => [], listLabels: () => [],
   checkGitBash: () => ({ platform: 'darwin', found: true }), getWorkspaces: () => workspaces,
-  getWorkspaceSettings: async id => { if (state.failWorkspaceLoad) throw Error('Fixture workspace unavailable'); const snapshot = clone(state.workspaceById[id]); if (state.delayWorkspace && id === 'workspace-0') await new Promise(r => setTimeout(r, 650)); return snapshot },
+  getWorkspaceSettings: async id => {
+    if (state.failWorkspaceLoad) throw Error('Fixture workspace unavailable')
+    const snapshot = clone(state.workspaceById[id])
+    if (state.delayWorkspace && id === 'workspace-0') {
+      // Hold the next settings read until the test switches to a different workspace.
+      state.delayWorkspace = false
+      await new Promise<void>(resolve => { state.releaseWorkspace = resolve })
+      state.releaseWorkspace = null
+    }
+    return snapshot
+  },
   updateWorkspaceSetting: (id, key, value) => {
     if (state.failWorkspace) throw Error('Fixture workspace save failed')
     const ws = state.workspaceById[id]; ws[key] = value
@@ -66,7 +83,7 @@ const handlers: Record<string, (...args: any[]) => any> = {
   getPromptCacheWarming: () => state.warming, setPromptCacheWarming: value => { if (state.failCache) throw Error('Fixture cache save failed'); state.warming = value },
   getCompactionThreshold: () => state.compactionThreshold, setCompactionThreshold: value => { if (state.failThreshold) throw Error('Fixture threshold save failed'); state.compactionThreshold = value },
   getContextPolicy: () => state.contextPolicy, setContextPolicy: policy => { if (state.failContext) throw Error('Fixture save failed'); state.contextPolicy = policy },
-  getRtkEnabled: () => state.rtk, setRtkEnabled: value => { if (state.failCache) throw Error('Fixture RTK save failed'); state.rtk = value },
+  getRtkEnabled: () => state.rtk, setRtkEnabled: value => { if (state.failRtk) throw Error('Fixture RTK save failed'); state.rtk = value },
   getRtkStatus: () => ({ installed: true, path: '/fixture/rtk', version: '0.31.0', outdated: false }), getRtkGain: () => null, getCredentialHealth: () => ({ issues: [], healthy: true }),
   getDecisionLayerStatus: () => { if (state.failDecisions) throw Error('Fixture decision unavailable'); return clone(state.decision) },
   setDecisionLayerSettings: patch => { Object.assign(state.decision.settings, { ...patch, features: { ...state.decision.settings.features, ...patch.features } }); return clone(state.decision.settings) },
@@ -118,16 +135,23 @@ const handlers: Record<string, (...args: any[]) => any> = {
   },
   getLlmConnectionApiKey: slug => slug === 'compatible' ? 'synthetic-stored-key' : '', deleteLlmConnection: slug => { state.connections = state.connections.filter(c => c.slug !== slug); refresh(); return { success: true } },
 }
+const pages = { ai: AiSettingsPage, workspace: WorkspaceSettingsPage, defaults: DefaultsSettingsPage, permissions: PermissionsSettingsPage, tools: ToolsSettingsPage }
+type Page = keyof typeof pages
 Object.assign(window, {
   electronAPI: new Proxy({}, { get: (_target, key: string) => key.startsWith('on') ? () => () => {} : async (...args: any[]) => { state.calls.push({ method: key, args }); return handlers[key]?.(...args) } }),
   aiStructureState: () => state, aiStructureRefresh: refresh,
-  aiStructureNavigate: (page: 'ai' | 'workspace' | 'permissions') => navigate(routes.view.settings(page)),
+  aiStructureNavigate: (page: Page) => navigate(routes.view.settings(page)),
 })
+await initializeClient(createClientPlatform('web', window.electronAPI), window.electronAPI)
 function App() {
   const [route, setRoute] = React.useState(params.get('page') ?? 'ai')
   const [, render] = React.useReducer(n => n + 1, 0)
   React.useEffect(() => {
-    const onNavigate = (event: Event) => { const value = (event as CustomEvent).detail.route as string; setRoute(value.includes('workspace') ? 'workspace' : value.includes('permissions') ? 'permissions' : 'ai') }
+    const onNavigate = (event: Event) => {
+      const value = (event as CustomEvent).detail.route
+      const page = (Object.keys(pages) as Page[]).find(key => routes.view.settings(key) === value)
+      if (page) setRoute(page)
+    }
     window.addEventListener(NAVIGATE_EVENT, onNavigate); window.addEventListener('fixture-refresh', render)
     return () => { window.removeEventListener(NAVIGATE_EVENT, onNavigate); window.removeEventListener('fixture-refresh', render) }
   }, [])
@@ -140,6 +164,11 @@ function App() {
       <MessagingSettingsPage />
     </NavigationContext.Provider>
   )
-  return <AppShellProvider value={shell}><div className="h-screen flex flex-col bg-background">{messaging || (route === 'workspace' ? <WorkspaceSettingsPage key={state.activeWorkspaceId} /> : route === 'permissions' ? <PermissionsSettingsPage /> : <AiSettingsPage />)}</div></AppShellProvider>
+  const SettingsPage = pages[route as Page] ?? AiSettingsPage
+  return <AppShellProvider value={shell}>
+    <div className="h-screen flex flex-col bg-background">
+      {messaging || <SettingsPage key={route === 'workspace' ? state.activeWorkspaceId : route} />}
+    </div>
+  </AppShellProvider>
 }
 createRoot(document.getElementById('root')!).render(<Provider><I18nextProvider i18n={i18next}><TooltipProvider><ModalProvider><EscapeInterruptProvider><ThemeProvider defaultMode={mode}><App /></ThemeProvider></EscapeInterruptProvider></ModalProvider></TooltipProvider></I18nextProvider></Provider>)
