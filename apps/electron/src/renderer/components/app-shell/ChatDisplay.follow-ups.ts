@@ -17,7 +17,7 @@
  */
 
 import { normalizeFollowUpText } from '@phaneris/ui/annotations/follow-up-state'
-import type { FileAttachment, ReaderFollowUp } from '@phaneris/shared/protocol'
+import { FILE_FOLLOW_UP_HEADING, imageFollowUpInstruction, parseImageFollowUps, type FileAttachment, type ReaderFollowUp } from '@phaneris/shared/protocol'
 
 export type PendingFollowUpAnnotation = {
   messageId: string
@@ -31,11 +31,15 @@ export type PendingFollowUpAnnotation = {
 
 /** A file quotation can contain Markdown, source code or the chat annotation
  * delimiters. Preserve it verbatim, outside the chat annotation normalizer. */
-const FILE_FOLLOW_UP_HEADING = '**File follow-ups**'
-
 export function formatReaderFollowUps(items: ReaderFollowUp[], firstIndex: number) {
   if (!items.length) return ''
-  const body = items.map(({ source, note, quote }, i) => {
+  const body = items.map((item, i) => {
+    const { source, note, quote } = item
+    const instruction = imageFollowUpInstruction(item)
+    if (instruction) {
+      const title = [source.title, source.location].filter(Boolean).join(' · ').replace(/[\r\n]+/g, ' ')
+      return ['[#' + (firstIndex + i) + '] ' + title, instruction, '→ ' + note].join('\n')
+    }
     const heading = ['[#' + (firstIndex + i) + '] ' + source.title, source.location, source.revision, source.modifiedAt && new Date(source.modifiedAt).toISOString()].filter(Boolean).join(' · ')
     const fence = '~'.repeat((quote.match(/~+/g) ?? []).reduce((size, run) => Math.max(size, run.length + 1), 3))
     return [heading, source.path, source.artifactId && 'Artifact ' + source.artifactId,
@@ -45,9 +49,15 @@ export function formatReaderFollowUps(items: ReaderFollowUp[], firstIndex: numbe
   return FILE_FOLLOW_UP_HEADING + '\n\n' + body
 }
 
+/** The transcript keeps the pinned IDs for replay. Don't show raw routing data in the bubble. */
+export function displayImageFollowUps(text: string) {
+  const parsed = parseImageFollowUps(text)
+  return parsed ? parsed.lines.filter((_, i) => !parsed.hidden.has(i)).join('\n') : text
+}
+
 export function readerImageAttachments(items: ReaderFollowUp[]): FileAttachment[] {
   return items.flatMap(item => {
-    if (!item.image) return []
+    if (!item.image || item.editRegion) return []
     const name = item.source.title + '-' + item.id + '.jpg'
     return [{ type: 'image', mimeType: 'image/jpeg', path: name, name, base64: item.image,
       size: Math.floor(item.image.length * 3 / 4) - (item.image.match(/=*$/)?.[0].length ?? 0) }]

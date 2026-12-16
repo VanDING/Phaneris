@@ -17,6 +17,10 @@ Reading an existing file leaves its ownership and delivery state intact. After s
 
 For an OpenRouter image connection, pass `aspectRatio` (for example `"16:9"`) and a resolution tier in `size` (for example `"2K"`). Available sizes depend on the model. OpenAI image connections accept pixel dimensions such as `"1536x1024"` in `size`.
 
+Use `image_generate` for an edit only when the user asks to change the image. A quotation or a question about a region can be answered directly. To edit, pass the current session's `referenceArtifactId` and exact `referenceRevision`. An OpenAI Images connection must support `/images/edits`. OpenRouter requires a model that accepts images.
+
+For a region edit, copy the three fields on the `image_generate` line in the file follow-up exactly. The `editRegion` fields `x`, `y`, `width` and `height` are percentages from the top left. Add the user's requested change as the prompt. Omit size, format and destination. The host creates a new PNG at the original dimensions and preserves the pixels outside the rectangle. Never expand the selection, switch to text-only generation or repeat a potentially billed operation automatically.
+
 ## Paths and revisions
 
 - `sourcePath`: intended final destination. Creating or submitting a draft does **not** write this path. Relative target paths resolve from the session working directory; use an absolute path to avoid ambiguity.

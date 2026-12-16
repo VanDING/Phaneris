@@ -1799,9 +1799,15 @@ export class PiAgent extends BaseAgent {
         });
 
         try {
+          const imageParam = (key: string) => typeof input[key] === 'string' ? input[key].trim() || undefined : undefined;
           this.onPermissionRequest({
             requestId: permRequestId,
             toolName,
+            ...(toolName === 'mcp__session__image_generate' && { imageRequest: {
+              prompt: imageParam('prompt') ?? '', model: imageParam('model'), connectionSlug: imageParam('connectionSlug'),
+              size: imageParam('size'), aspectRatio: imageParam('aspectRatio'), quality: imageParam('quality'),
+              edit: !!input.referenceArtifactId, region: !!input.editRegion,
+            } }),
             command: checkResult.command,
             description: checkResult.description,
             type: checkResult.promptType,

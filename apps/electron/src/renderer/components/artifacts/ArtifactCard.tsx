@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { ImageArtifact } from './ImageArtifact'
+import type { ReaderOwner } from '@/atoms/reader-follow-ups'
 import { AlertCircle, Check, ChevronRight } from '@phaneris/ui/icons'
 import { useTranslation } from 'react-i18next'
 import { artifactRevision, getRegisteredExtension, type ArtifactEventSnapshot, type ResolvedArtifact } from '@phaneris/shared/artifacts/browser'
@@ -6,37 +7,9 @@ import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { getPathBasename } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 
-const thumbnails = new Map<string, Promise<string>>()
-
-function ArtifactThumbnail({ path, prominent }: { path: string; prominent: boolean }) {
-  const target = useRef<HTMLSpanElement>(null)
-  const [image, setImage] = useState<string>()
-  useEffect(() => {
-    let active = true
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry?.isIntersecting) return
-      observer.disconnect()
-      let preview = thumbnails.get(path)
-      if (!preview) {
-        if (thumbnails.size >= 24) thumbnails.delete(thumbnails.keys().next().value!)
-        preview = window.electronAPI.readFilePreviewDataUrl(path, 256)
-        thumbnails.set(path, preview)
-      }
-      void preview.then(value => { if (active) setImage(value) }, () => {
-        if (thumbnails.get(path) === preview) thumbnails.delete(path)
-      })
-    })
-    if (target.current) observer.observe(target.current)
-    return () => { active = false; observer.disconnect() }
-  }, [path])
-
-  return <span ref={target} className={cn('flex shrink-0 items-center overflow-hidden rounded-shape-md', prominent && image && 'bg-muted')}>
-    {image && <img src={image} alt="" draggable={false}
-      className={prominent ? 'max-h-36 max-w-full object-contain' : 'size-control-xl object-cover'} />}
-  </span>
-}
-
-export function ArtifactCard({ event, live, prominent, disambiguate, onOpen }: {
+export function ArtifactCard({ event, live, prominent, disambiguate, onOpen, owner, onReuse }: {
+  owner?: ReaderOwner
+  onReuse?: (params: Record<string, unknown>) => void
   event: ArtifactEventSnapshot
   live?: ResolvedArtifact
   prominent: boolean
@@ -66,14 +39,15 @@ export function ArtifactCard({ event, live, prominent, disambiguate, onOpen }: {
   // for current and copied sessions, whose on-disk path may have changed.
   const imagePath = event.kind === 'image' && event.revision
     ? (isLive ? live?.activePath ?? event.previewPath : event.previewPath) : undefined
+  if (imagePath && status !== 'discarded') {
+    return <ImageArtifact key={imagePath} event={event} path={imagePath} multiple={!prominent} label={label} action={action} warning={warning}
+      owner={owner} onOpen={onOpen} provenance={isLive ? current.provenance : undefined} onReuse={onReuse} />
+  }
 
   return <li data-artifact-id={event.artifactId} className="min-w-0 border-b border-border/60 last:border-b-0">
     <button type="button" onClick={e => onOpen(e.currentTarget)}
       className="craft-control craft-focus flex w-full min-w-0 flex-col gap-2 rounded-shape-md px-3 py-2 text-left hover:bg-foreground/5 active:bg-foreground/10">
-      {imagePath && prominent && <ArtifactThumbnail key={imagePath} path={imagePath} prominent />}
       <span className="flex min-h-control-xl w-full min-w-0 items-center gap-2">
-        {imagePath && !prominent
-          ? <ArtifactThumbnail key={imagePath} path={imagePath} prominent={false} /> : null}
         <FileTypeIcon name={name} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-body font-semibold" title={event.title}>{event.title}</span>

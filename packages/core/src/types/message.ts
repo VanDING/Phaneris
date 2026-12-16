@@ -658,6 +658,11 @@ export type PermissionRisk = 'deletes' | 'sends' | 'publishes' | 'credentials' |
 export interface PermissionRequest {
   requestId: string;
   toolName: string;
+  /** Display-only parameters. Never put binary data or credentials in an approval. */
+  imageRequest?: {
+    prompt: string; connectionSlug?: string; model?: string; size?: string;
+    aspectRatio?: string; quality?: string; edit: boolean; region: boolean;
+  };
   command?: string;  // Optional: bash commands have it, MCP tools may not
   description: string;
   type?: PermissionRequestType;  // Type of permission request

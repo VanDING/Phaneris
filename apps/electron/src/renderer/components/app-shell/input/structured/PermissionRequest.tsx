@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { ImageGenerationStatus } from '../../../../../shared/types'
 import { ShieldAlert, Check, X, RefreshCw } from '@phaneris/ui/icons'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -11,6 +13,29 @@ interface PermissionRequestProps {
   onResponse: (response: PermissionResponse) => void
   /** When true, removes container styling (shadow, rounded) - used when wrapped by InputContainer */
   unstyled?: boolean
+}
+
+function ImageApproval({ input }: { input: NonNullable<PermissionRequestType['imageRequest']> }) {
+  const { t } = useTranslation()
+  const [status, setStatus] = useState<ImageGenerationStatus>()
+  useEffect(() => {
+    let active = true
+    void window.electronAPI.getImageGenerationSettings().then(value => {
+      if (active) setStatus(value)
+    }).catch(() => { /* Keep the cost warning and explicit choices visible. */ })
+    return () => { active = false }
+  }, [])
+  const explicit = status?.connections.find(c => c.slug === input.connectionSlug)
+  const connection = input.connectionSlug ? explicit?.name ?? input.connectionSlug : status?.effective?.connectionName
+  const model = input.model ?? (input.connectionSlug && input.connectionSlug !== status?.settings.connectionSlug
+    ? explicit?.defaultModel : status?.effective?.model)
+  return <div className="space-y-1.5 text-meta text-text-secondary" data-image-approval>
+    <p className="break-words text-foreground">{[connection, model || t('settings.ai.images.notConfigured'),
+      input.size && input.size !== 'auto' ? input.size : input.region ? t('imageFlow.originalSize') : t('imageFlow.autoSize'),
+      input.aspectRatio, input.quality].filter(x => x && x !== 'auto').join(' · ')}</p>
+    <p className="text-info-text">{t('imageFlow.cost')}</p>
+    <p className="max-h-20 overflow-auto whitespace-pre-wrap break-words rounded-shape-md bg-foreground/5 px-3 py-2 text-foreground">{input.prompt}</p>
+  </div>
 }
 
 /**
@@ -61,13 +86,14 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
         <div className="space-y-2 pb-1">
           <div className="flex items-center gap-1.5 text-body font-medium text-foreground">
             <ShieldAlert className="h-3.5 w-3.5 text-info" />
-            <span>{t('chat.permissionRequired')}</span>
+            <span>{request.imageRequest ? t(request.imageRequest.region ? 'imageFlow.editRegion'
+              : request.imageRequest.edit ? 'imageFlow.edit' : 'imageFlow.generate') : t('chat.permissionRequired')}</span>
           </div>
-          <div className="text-meta leading-[18px] text-muted-foreground">
+          {request.imageRequest ? <ImageApproval input={request.imageRequest} /> : <div className="text-meta leading-[18px] text-muted-foreground">
             <span className="font-medium text-foreground">{t('chat.permissionTool')}</span> {computer ? t('computer.window') : request.toolName}
             <br />
             {request.description}
-          </div>
+          </div>}
           {risks.length > 0 && (
             <div className="flex flex-wrap gap-1" title={t('chat.permissionRiskHint')}>
               {risks.map((risk) => (
@@ -80,7 +106,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
         </div>
 
         {/* Command preview */}
-        {request.command && (
+        {request.command && !request.imageRequest && (
           <div className="bg-foreground/5 rounded-md p-3 font-mono text-meta text-foreground/90 whitespace-pre-wrap break-all max-h-24 overflow-y-auto">
             {request.command}
           </div>

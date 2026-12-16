@@ -1,10 +1,13 @@
-import OpenAI from 'openai';
+import OpenAI, { toFile } from 'openai';
+import { prepareImageRegion } from './image-region';
 import { open } from 'node:fs/promises';
+import { relative } from 'node:path';
 import { createHash } from 'node:crypto';
 import { getArtifact, type ArtifactStorageScope } from '@phaneris/shared/artifacts';
 import type { ImageContent } from '@earendil-works/pi-ai';
 import { OPENROUTER_IMAGE_RESOLUTIONS, type ImageGenerateInput } from '@phaneris/session-tools-core';
 import type {
+  ImageEditParamsNonStreaming,
   ImageGenerateParamsNonStreaming,
   ImagesResponse,
 } from 'openai/resources/images';
@@ -14,12 +17,12 @@ import { supportsNativeImageGeneration, type ImageGenerationSettings, type Image
 import { getCredentialManager } from '@phaneris/shared/credentials';
 export { supportsNativeImageGeneration } from '@phaneris/shared/config/image-generation';
 
-export const DEFAULT_IMAGE_GENERATION_MODEL = 'gpt-image-2';
+export const DEFAULT_IMAGE_GENERATION_MODEL = 'gpt-image-2.6-sunburst';
 export const MAX_GENERATED_IMAGE_BYTES = 50 * 1024 * 1024;
 
 export type GeneratedImageFormat = 'png' | 'jpeg' | 'webp';
 
-export type GenerateImageRequest = Pick<ImageGenerateInput, 'prompt' | 'model' | 'size' | 'aspectRatio' | 'quality' | 'background' | 'outputFormat'> & { referenceImage?: ImageContent };
+export type GenerateImageRequest = Pick<ImageGenerateInput, 'prompt' | 'model' | 'size' | 'aspectRatio' | 'quality' | 'background' | 'outputFormat' | 'editRegion'> & { referenceImage?: ImageContent };
 
 export interface GeneratedImage {
   bytes: Buffer;
@@ -54,7 +57,8 @@ export interface ImageProviderConfig extends OpenAIImageProviderConfig {
 
 export interface ImageApiClient {
   images: {
-    generate(params: ImageGenerateParamsNonStreaming): Promise<ImagesResponse>;
+    generate(params: ImageGenerateParamsNonStreaming, options?: { signal?: AbortSignal }): Promise<ImagesResponse>;
+    edit?(params: ImageEditParamsNonStreaming, options?: { signal?: AbortSignal }): Promise<ImagesResponse>;
   };
 }
 
@@ -68,7 +72,7 @@ function createClient(config: OpenAIImageProviderConfig): ImageApiClient {
     apiKey: config.apiKey,
     baseURL: config.baseUrl?.trim() || undefined,
     timeout: config.timeoutMs ?? 300_000,
-    maxRetries: config.maxRetries ?? 2,
+    maxRetries: config.maxRetries ?? 0,
   });
 }
 
@@ -84,8 +88,11 @@ export async function getImageModels(connection: LlmConnection): Promise<Array<{
     return (connection.customEndpoint?.imageModelIds ?? []).map(id => ({ id, name: id }));
   }
   if (connection.piAuthProvider === 'openai') return [
-    { id: 'gpt-image-2', name: 'GPT Image 2' }, { id: 'gpt-image-1.5', name: 'GPT Image 1.5' },
-    { id: 'gpt-image-1-mini', name: 'GPT Image 1 Mini' },
+    { id: DEFAULT_IMAGE_GENERATION_MODEL, name: 'GPT Image 2.6 Sunburst' },
+    { id: 'gpt-image-2.6-flare', name: 'GPT Image 2.6 Flare' },
+    { id: 'gpt-image-2.5-sunburst', name: 'GPT Image 2.5 Sunburst' },
+    { id: 'gpt-image-2.5-flare', name: 'GPT Image 2.5 Flare' },
+    { id: 'gpt-image-2', name: 'GPT Image 2' },
   ];
   const { getBuiltinImageModels } = await import('@earendil-works/pi-ai/providers/all');
   return getBuiltinImageModels('openrouter').map(model => ({ id: model.id, name: model.name }));
@@ -108,7 +115,14 @@ export async function resolveConfiguredImageGeneration(input: ImageResolutionOpt
   // A one-off account override also uses that account's model default.
   const model = input.model?.trim() || (!explicitSlug || explicitSlug === settings.connectionSlug ? settings.model : undefined) || getDefaultImageModel(selected.connection);
   if (!model) throw new Error('Choose an image model ID for the OpenAI-compatible Images API in AI Settings.');
+  if (selected.connection.providerType === 'pi' && selected.connection.piAuthProvider === 'openai') assertCurrentImageModel(model);
   return { ...selected, model };
+}
+
+function assertCurrentImageModel(model: string) {
+  if (/^gpt-image-1(?:\.5|-mini)?(?:-\d{4}-\d{2}-\d{2})?$/.test(model)) {
+    throw new Error(`OpenAI retired ${model}. Select a supported image model in AI Settings.`);
+  }
 }
 
 export async function getImageGenerationStatus(input: Partial<Pick<ImageResolutionOptions, 'connections' | 'getApiKey' | 'preferredConnection'>> = {}): Promise<ImageGenerationStatus> {
@@ -194,11 +208,14 @@ function assertImageSignature(bytes: Buffer, format: GeneratedImageFormat): void
 }
 
 /** Read the managed revision by identity. A mutable checkout or destination path cannot be used as input. */
-export async function readArtifactImage(scope: Pick<ArtifactStorageScope, 'workspaceRootPath'>, sessionId: string, id: string, requestedRevision?: string) {
+export async function readArtifactImage(scope: Pick<ArtifactStorageScope, 'workspaceRootPath'>, sessionId: string, id: string, requestedRevision?: string, editDestination?: string) {
   const { artifact, activePath, viewedRevision } = getArtifact(scope, id, requestedRevision, sessionId);
   const revision = viewedRevision ?? (artifact.status === 'accepted' ? artifact.currentRevision : artifact.draftRevision ?? artifact.currentRevision);
   if (artifact.sessionId !== sessionId || artifact.kind !== 'image' || !activePath || !revision || artifact.status === 'discarded') {
     throw new Error('Select an available image Artifact from this session.');
+  }
+  if (editDestination && relative(artifact.sourcePath, editDestination) === '') {
+    throw new Error('Choose a new image destination or omit outputPath to keep the reference image intact.');
   }
   const format = artifact.mimeType === 'image/png' ? 'png' : artifact.mimeType === 'image/jpeg' ? 'jpeg' : artifact.mimeType === 'image/webp' ? 'webp' : undefined;
   if (!format) throw new Error('Reference image must be PNG, JPEG, or WebP.');
@@ -255,7 +272,41 @@ export async function generateImageWithOpenAI(
     stream: false,
   };
 
-  const response = await (client.images.generate as (params: ImageGenerateParamsNonStreaming, options?: { signal?: AbortSignal }) => Promise<ImagesResponse>)(params, { signal: config.signal });
+  if (!config.compatible) assertCurrentImageModel(model);
+  const reference = request.referenceImage;
+  if (request.editRegion && !reference) throw new Error('A region edit requires the original image.');
+  let response: ImagesResponse;
+  let selection: Awaited<ReturnType<typeof prepareImageRegion>> | undefined;
+  if (reference) {
+    if (!client.images.edit) throw new Error('This connection does not support /images/edits.');
+    const source = decodeBase64Image(reference.data);
+    if (request.editRegion) {
+      if (outputFormat !== 'png') throw new Error('Region edits require lossless PNG output.');
+      selection = await prepareImageRegion(source, request.editRegion);
+    }
+    const mime = selection ? 'image/png' : reference.mimeType;
+    const image = await toFile(selection?.image ?? source, 'original.' + mime.split('/')[1], { type: mime });
+    const mask = selection && await toFile(selection.mask, 'mask.png', { type: 'image/png' });
+    // Reuse supported input dimensions to avoid a framing change on rectangular
+    // images. A gateway may implement a smaller, provider-specific size catalog.
+    let size = params.size;
+    if (selection && !config.compatible && (!size || size === 'auto')) {
+      const { width, height } = selection;
+      if (width % 16 === 0 && height % 16 === 0 && Math.max(width, height) <= Math.min(3840, 3 * Math.min(width, height))
+        && width * height >= 655_360 && width * height <= 8_294_400) size = `${width}x${height}`;
+    }
+    const edit: ImageEditParamsNonStreaming = {
+      image, ...(mask && { mask }), prompt, model, n: 1,
+      ...(size && { size }),
+      ...(params.background && { background: params.background }),
+      ...(params.quality && { quality: request.quality ?? 'auto' }),
+      ...(config.compatible ? { response_format: 'b64_json' as const } : { output_format: outputFormat, stream: false as const }),
+    };
+    config.signal?.throwIfAborted();
+    response = await client.images.edit(edit, { signal: config.signal });
+  } else {
+    response = await client.images.generate(params, { signal: config.signal });
+  }
   const usage = response.usage ? { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens } : undefined;
   try {
   if (response.data?.length !== 1) throw new Error('The image provider must return exactly one image.');
@@ -274,7 +325,11 @@ export async function generateImageWithOpenAI(
   assertImageSignature(bytes, actualFormat);
   let output = bytes;
   let format: GeneratedImageFormat = actualFormat;
-  if (config.compatible && request.outputFormat && actualFormat !== request.outputFormat) {
+  if (selection) {
+    output = await selection.apply(bytes);
+    format = 'png';
+    if (output.length > MAX_GENERATED_IMAGE_BYTES) throw new Error('Edited image exceeds 50 MB.');
+  } else if (config.compatible && request.outputFormat && actualFormat !== request.outputFormat) {
     if (request.outputFormat === 'webp') throw new Error('This compatible endpoint did not return WebP. Choose PNG or JPEG output.');
     const { convertGeneratedImage } = await import('./image-utils');
     output = await convertGeneratedImage(bytes, request.outputFormat);
@@ -296,7 +351,6 @@ export async function generateImageWithOpenAI(
 
 /** Native Pi image models remain separate from the chat catalog. Auth is explicit. */
 export async function generateImage(config: ImageProviderConfig, request: GenerateImageRequest): Promise<GeneratedImage> {
-  if (request.referenceImage && config.provider !== 'openrouter') throw new Error('Reference image editing requires an OpenRouter connection.');
   if (config.provider === 'openai') return generateImageWithOpenAI(config, request);
   if (config.provider === 'openai-compatible') {
     if (!config.baseUrl?.trim()) throw new Error('An OpenAI-compatible Images API requires an endpoint URL.');
@@ -320,10 +374,19 @@ export async function generateImage(config: ImageProviderConfig, request: Genera
   const nativeModel = getBuiltinImageModels('openrouter').find(model => model.id === modelId);
   if (!nativeModel) throw new Error(`No Pi image model "${modelId}" exists for OpenRouter. Chat models cannot be used for image generation.`);
   if (request.referenceImage && !nativeModel.input.includes('image')) throw new Error(`Image model ${modelId} does not accept reference images.`);
+  if (request.editRegion && (!request.referenceImage || (request.outputFormat && request.outputFormat !== 'png'))) {
+    throw new Error('A region edit requires a reference image and PNG output.');
+  }
+  // Pi has no mask parameter. Guide the model with the rectangle, then constrain its output locally.
+  const selection = request.editRegion && request.referenceImage
+    ? await prepareImageRegion(decodeBase64Image(request.referenceImage.data), request.editRegion) : undefined;
+  const instruction = selection
+    ? `Preserve the original framing and dimensions. Change only this rectangle (percent from top left): ${JSON.stringify(request.editRegion)}. ${prompt}`
+    : prompt;
   const { InMemoryCredentialStore } = await import('@earendil-works/pi-ai');
   const models = builtinModels({ credentials: new InMemoryCredentialStore() });
   const model = config.baseUrl ? { ...nativeModel, baseUrl: config.baseUrl } : nativeModel;
-  const result = await models.generateImages(model, { input: [{ type: 'text', text: prompt }, ...(request.referenceImage ? [request.referenceImage] : [])] }, {
+  const result = await models.generateImages(model, { input: [{ type: 'text', text: instruction }, ...(request.referenceImage ? [request.referenceImage] : [])] }, {
     apiKey: config.apiKey, signal: config.signal, timeoutMs: config.timeoutMs ?? 300_000, size, aspectRatio,
     // An image request is a paid effect. Retry belongs to the caller, never hidden replay.
     maxRetries: config.maxRetries ?? 0,
@@ -348,7 +411,11 @@ export async function generateImage(config: ImageProviderConfig, request: Genera
   const bytes = decodeBase64Image(image.data); assertImageSignature(bytes, format);
   let output = bytes;
   let outputFormat: GeneratedImageFormat = format;
-  if (request.outputFormat && request.outputFormat !== format) {
+  if (selection) {
+    output = await selection.apply(bytes);
+    outputFormat = 'png';
+    if (output.length > MAX_GENERATED_IMAGE_BYTES) throw new Error('Edited image exceeds 50 MB.');
+  } else if (request.outputFormat && request.outputFormat !== format) {
     const { convertGeneratedImage } = await import('./image-utils');
     output = await convertGeneratedImage(bytes, request.outputFormat); outputFormat = request.outputFormat;
     assertImageSignature(output, outputFormat);

@@ -13,6 +13,7 @@ import type { ActivityItem } from './TurnCard'
 
 export function getToolDisplayName(name: string): string {
   const stripped = name.replace(/^mcp__[^_]+__/, '')
+  if (stripped === 'image_generate') return i18n.t('imageFlow.generate')
 
   // Friendly display names for specific tools
   const displayNames: Record<string, string> = {
@@ -140,6 +141,9 @@ export function formatToolDisplay(
   activity: ActivityItem
 ): { name: string; icon?: string; description?: string } {
   const { toolName, displayName, toolInput, toolDisplayMeta } = activity
+  if (toolName?.split('__').at(-1) === 'image_generate') {
+    return { name: i18n.t(toolInput?.referenceArtifactId ? 'imageFlow.edit' : 'imageFlow.generate') }
+  }
 
   // Primary: Use embedded toolDisplayMeta (works in both Electron and viewer)
   if (toolDisplayMeta) {

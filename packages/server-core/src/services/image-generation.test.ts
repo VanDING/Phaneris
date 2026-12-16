@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'bun:test';
+import sharp from 'sharp';
 import type { LlmConnection } from '@phaneris/shared/config';
 import {
   DEFAULT_IMAGE_GENERATION_MODEL,
+  generateImage,
+  getImageModels,
   generateImageWithOpenAI,
   resolveImageGenerationConnection,
   supportsNativeImageGeneration,
@@ -14,6 +17,69 @@ const pngBytes = Buffer.from([
 ]);
 
 describe('native image generation provider', () => {
+  it('uses the current OpenAI default, retains explicit GPT Image 2 and excludes retired models', async () => {
+    const models = await getImageModels({ providerType: 'pi', piAuthProvider: 'openai' } as LlmConnection);
+    expect(DEFAULT_IMAGE_GENERATION_MODEL).toBe('gpt-image-2.6-sunburst');
+    expect(models.map(m => m.id)).toContain('gpt-image-2.6-flare');
+    expect(models.map(m => m.id)).toContain('gpt-image-2');
+    expect(models.some(m => m.id.startsWith('gpt-image-1'))).toBe(false);
+    await expect(generateImageWithOpenAI({ apiKey: 'fixture' }, { model: 'gpt-image-1.5', prompt: 'test' },
+      { images: { generate: async () => { throw new Error('unexpected API request'); } } })).rejects.toThrow('retired');
+  });
+
+  it('sends the full version and an alpha mask to edits, preserving all pixels outside it', async () => {
+    const original = await sharp({ create: { width: 64, height: 32, channels: 4, background: '#12345680' } }).png().toBuffer();
+    const replacement = await sharp({ create: { width: 128, height: 64, channels: 3, background: '#ff0000' } }).png().toBuffer();
+    const requests: string[] = [];
+    let mask: Buffer | undefined;
+    let source: Buffer | undefined;
+    const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
+      requests.push(new URL(request.url).pathname);
+      const form = await request.formData();
+      source = Buffer.from(await (form.get('image') as File).arrayBuffer());
+      mask = Buffer.from(await (form.get('mask') as File).arrayBuffer());
+      return Response.json({ created: 1, data: [{ b64_json: replacement.toString('base64') }] });
+    } });
+    try {
+      const config = { provider: 'openai' as const, apiKey: 'fixture', baseUrl: new URL('v1', server.url).href };
+      const input = { prompt: 'change the selected area', referenceImage: {
+        type: 'image' as const, mimeType: 'image/png', data: original.toString('base64'),
+      }, editRegion: { x: 25, y: 25, width: 50, height: 50 } };
+      await expect(generateImage(config, { ...input, editRegion: { ...input.editRegion, width: 90 } })).rejects.toThrow('rectangle');
+      const edited = await generateImage(config, input);
+      expect(requests).toEqual(['/v1/images/edits']);
+      expect(edited.format).toBe('png');
+      const pixels = await sharp(edited.bytes).raw().toBuffer();
+      const old = await sharp(original).raw().toBuffer();
+      expect(await sharp(source!).raw().toBuffer()).toEqual(old);
+      const alpha = await sharp(mask!).extractChannel('alpha').raw().toBuffer();
+      const expected = Buffer.from(old);
+      const expectedAlpha = Buffer.alloc(64 * 32, 255);
+      for (let y = 8; y < 24; y++) {
+        expectedAlpha.fill(0, y * 64 + 16, y * 64 + 48);
+        expected.fill(Buffer.from([255, 0, 0, 255]), (y * 64 + 16) * 4, (y * 64 + 48) * 4);
+      }
+      expect(alpha).toEqual(expectedAlpha);
+      expect(pixels).toEqual(expected);
+    } finally { server.stop(true); }
+  });
+  it('requests the original dimensions when supported and rejects a reframed response without retrying', async () => {
+    const source = await sharp({ create: { width: 1536, height: 1024, channels: 3, background: '#233645' } }).png().toBuffer();
+    const square = await sharp({ create: { width: 512, height: 512, channels: 3, background: '#112233' } }).png().toBuffer();
+    const sizes: unknown[] = [];
+    const client: ImageApiClient = { images: {
+      generate: async () => { throw new Error('Unexpected generation fallback'); },
+      edit: async params => { sizes.push(params.size); return { created: 1, data: [{ b64_json: square.toString('base64') }] }; },
+    } };
+    const request = {
+      prompt: 'edit the selected area', editRegion: { x: 25, y: 25, width: 25, height: 25 },
+      referenceImage: { type: 'image' as const, mimeType: 'image/png', data: source.toString('base64') },
+    };
+    await expect(generateImageWithOpenAI({ apiKey: 'fixture' }, { ...request, outputFormat: 'jpeg' }, client)).rejects.toThrow('PNG');
+    await expect(generateImageWithOpenAI({ apiKey: 'fixture' }, request, client)).rejects.toThrow('aspect ratio');
+    expect(sizes).toEqual(['1536x1024']);
+  });
+
   it('generates one inline image with bounded native defaults', async () => {
     let received: Record<string, unknown> | undefined;
     const client: ImageApiClient = {

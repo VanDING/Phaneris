@@ -40,6 +40,7 @@ export {
   acquireArtifactLease,
   applyArtifactDraft,
   createArtifactDraft,
+  preflightArtifactDestination,
   discardArtifact,
   getArtifact,
   inspectArtifact,

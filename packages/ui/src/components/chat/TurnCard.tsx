@@ -1979,10 +1979,11 @@ export function ResponseCard({
               >
                 {text}
               </MemoizedMarkdown>
-              {supplementaryContent}
               {annotationOverlayLayer}
             </div>
           </div>
+          {/* Scroll long prose independently. Image controls and file actions stay accessible. */}
+          {supplementaryContent && <div className="pl-[22px] pr-4 pb-3">{supplementaryContent}</div>}
 
           {/* Desktop footer with actions (Copy / Markdown / Accept Plan / Branch).
               Compact mode falls through to the slim Accept-Plan-only footer below. */}
@@ -2136,14 +2137,14 @@ export function ResponseCard({
             >
               {displayedText}
             </MemoizedMarkdown>
-            {supplementaryContent}
             {annotationOverlayLayer}
           </div>
         </div>
+        {supplementaryContent && <div className="pl-[22px] pr-4 pb-3">{supplementaryContent}</div>}
 
         {/* Desktop streaming footer; compact mode renders nothing here
             (the Accept-Plan footer only applies to completed plans). */}
-        {!compactMode && (
+        {!compactMode && (!supplementaryContent || displayedText) && (
           <div className={cn("px-4 py-2 border-t border-border/50 flex items-center bg-muted/20", SIZE_CONFIG.fontSize)}>
             <div className="flex items-center gap-2 text-muted-foreground">
               <ThinkingIndicator className={SIZE_CONFIG.spinnerSize} />

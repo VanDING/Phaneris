@@ -5,6 +5,7 @@ import type { ReaderOwner } from '@/atoms/reader-follow-ups'
 import { Button } from '@/components/ui/button'
 import { toast } from '@phaneris/ui/ui/toast'
 import { ReaderFollowUpMenu } from './ReaderFollowUpMenu'
+import { ImageEditButton } from '@/components/artifacts/ImageRegionEditor'
 import { capturePixels, revealReaderLocation, selectedPassage, type SelectedPassage } from './reader-selection'
 
 export const ReaderOwnerContext = createContext<ReaderOwner | undefined>(undefined)
@@ -150,6 +151,7 @@ export function FileQuoteSurface({ source, format, children, onSource, location 
           {t(format === 'pdf' ? 'fileReader.askPage' : 'fileReader.askImage')}</Button>
         <Button size="compact" variant="ghost" aria-pressed={selecting} onClick={() => { setSelecting(!selecting); setBox(undefined); start.current = null }}>
           {t(selecting ? 'common.cancel' : 'fileReader.selectRegion')}</Button>
+        {format === 'image' && !selecting && <ImageEditButton source={source} owner={owner} />}
       </>}
       {format === 'media' && <>
         <Button size="compact" variant="ghost" onClick={e => quoteTime({ x: e.currentTarget.getBoundingClientRect().left, y: e.currentTarget.getBoundingClientRect().top })}>{t('fileReader.askTime')}</Button>

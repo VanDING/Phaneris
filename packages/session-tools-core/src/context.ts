@@ -659,6 +659,8 @@ export const OPENROUTER_IMAGE_RESOLUTIONS = ['512', '768', '1K', '1.5K', '2K', '
 export interface ImageGenerateInput {
   referenceArtifactId?: string;
   referenceRevision?: string;
+  /** Rectangle in percentages of the oriented original, starting at top left. */
+  editRegion?: { x: number; y: number; width: number; height: number };
   aspectRatio?: string;
   prompt: string;
   outputPath?: string;

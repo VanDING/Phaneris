@@ -125,6 +125,16 @@ function resolveContentPath(scope: ArtifactStorageScope, input: string, field: s
   return canonicalPath(candidate);
 }
 
+/** Check the destination before a paid operation. Creation and acceptance still recheck it. */
+export function preflightArtifactDestination(scope: ArtifactStorageScope, path: string): string {
+  const target = resolveContentPath(scope, path, 'sourcePath');
+  if (existsSync(target) && !statSync(target).isFile()) throw new Error('Artifact destination must be a file.');
+  let parent = dirname(target);
+  while (!existsSync(parent) && dirname(parent) !== parent) parent = dirname(parent);
+  if (!existsSync(parent) || !statSync(parent).isDirectory()) throw new Error('Artifact destination has no valid parent directory.');
+  return target;
+}
+
 function optionalText(value: string | undefined): string | undefined {
   return value?.trim() || undefined;
 }

@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'bun:test'
 import type { ActivityItem } from '@phaneris/ui'
 import { ARTIFACT_EVENT_PREFIX, type ArtifactEventSnapshot } from '@phaneris/shared/artifacts/browser'
-import { artifactEventsForTurn } from './artifact-events'
+import { artifactEventsForTurn, imageActivitiesForTurn } from './artifact-events'
+
+it('shows active and failed image operations once without reviving a spinner from history', () => {
+  const base = activity('mcp__session__image_generate', event())
+  const running = { ...base, status: 'running' as const }
+  const error = { ...base, status: 'error' as const }
+  const activities = [base, running, error, { ...error, toolName: 'artifact_inspect' }]
+  expect(imageActivitiesForTurn(activities, false)).toEqual([running, error])
+  expect(imageActivitiesForTurn(activities, true)).toEqual([error])
+})
 
 function event(overrides: Partial<ArtifactEventSnapshot> = {}): ArtifactEventSnapshot {
   return {

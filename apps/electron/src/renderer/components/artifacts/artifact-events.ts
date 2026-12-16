@@ -1,6 +1,13 @@
 import { parseArtifactEvent, type ArtifactEventSnapshot } from '@phaneris/shared/artifacts/browser'
 import type { ActivityItem } from '@phaneris/ui'
 
+/** Successful calls are represented by their Artifact. Stale running states can
+ * survive an interrupted turn in history and should never display as live. */
+export function imageActivitiesForTurn(activities: readonly ActivityItem[], complete: boolean) {
+  return activities.filter(item => (item.status === 'error' || (!complete && item.status === 'running'))
+    && item.toolName?.split('__').at(-1) === 'image_generate')
+}
+
 /** Extract structured Artifact events from canonical tool results, never Bash prose. */
 export function artifactEventsForTurn(activities: readonly ActivityItem[]): ArtifactEventSnapshot[] {
   const byArtifact = new Map<string, ArtifactEventSnapshot>()

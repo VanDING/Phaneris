@@ -82,6 +82,7 @@ export type PermissionRequestType = 'bash' | 'file_write' | 'mcp_mutation' | 'ap
 export type PermissionCallback = (request: {
   requestId: string;
   toolName: string;
+  imageRequest?: import('@phaneris/core/types').PermissionRequest['imageRequest'];
   command?: string;
   description: string;
   type?: PermissionRequestType;

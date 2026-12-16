@@ -78,6 +78,8 @@ Artifact revision 带有校验结果和来源信息；支持的格式可以安�
 
 原生生图也遵循同一流程：一次工具调用生成一个经过验证的图片 Artifact，并记录 provider、model、connection、prompt、参数和 revision 来源。
 
+可以在聊天中对比多张图片，引用图片继续提问，或框选区域并描述要修改的内容。局部修改会生成独立的 PNG 草稿，框外像素保持原样。
+
 Markdown 草稿在能够无损往返时提供可视化编辑，复杂语法保留源码编辑入口。生图支持 OpenAI Images API 和 Pi 的 OpenRouter 图像模型。模型图像限制只调整请求副本，原始文件保持完整；历史图像恢复由用户明确发起，并创建关联的纯文本会话。
 
 MCP 工具保留输出 Schema 和结构化结果；`tool_search` 按需发现工具，沙箱 `codemode` 的每次嵌套调用都经过宿主权限与持久执行边界，模型访问关闭。配置、记账及条件式迁移结论见[能力采用指南](docs/architecture/capability-adoption-2026-10.md)，实测收益与验收范围见[闭合记录](docs/archive/capability-completion-2026-10-04.md)。

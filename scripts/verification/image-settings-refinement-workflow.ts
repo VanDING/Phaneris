@@ -33,12 +33,12 @@ try {
   const storage = await import('../../packages/shared/src/config/storage')
   const images = await import('../../packages/server-core/src/services/image-generation')
   await check('Image defaults persist independently from conversation models', async () => {
-    storage.setImageGenerationSettings({ connectionSlug: 'openai', model: 'gpt-image-1' })
-    assert.deepEqual(storage.getImageGenerationSettings(), { connectionSlug: 'openai', model: 'gpt-image-1' })
+    storage.setImageGenerationSettings({ connectionSlug: 'openai', model: 'gpt-image-2' })
+    assert.deepEqual(storage.getImageGenerationSettings(), { connectionSlug: 'openai', model: 'gpt-image-2' })
     const selected = await images.resolveConfiguredImageGeneration({ connections: storage.getLlmConnections(), getApiKey: async () => 'fixture-key' })
-    assert.equal(selected.model, 'gpt-image-1')
+    assert.equal(selected.model, 'gpt-image-2')
     await images.generateImage({ provider: 'openai', apiKey: selected.apiKey, baseUrl: selected.connection.baseUrl }, { prompt: 'fixture', model: selected.model })
-    assert.equal((received[0] as { model: string }).model, 'gpt-image-1')
+    assert.equal((received[0] as { model: string }).model, 'gpt-image-2')
     assert.equal(storage.getLlmConnections()[0]!.defaultModel, 'gpt-5.4')
   })
   await check('A broken explicit default never falls back to another account', async () => {
@@ -48,7 +48,7 @@ try {
   await check('Automatic selection and effective model are visible in backend status', async () => {
     storage.setImageGenerationSettings({})
     const status = await images.getImageGenerationStatus({ connections: storage.getLlmConnections(), getApiKey: async () => 'fixture' })
-    assert.equal(status.effective?.connectionSlug, 'openai'); assert.equal(status.effective?.model, 'gpt-image-2')
+    assert.equal(status.effective?.connectionSlug, 'openai'); assert.equal(status.effective?.model, 'gpt-image-2.6-sunburst')
     assert(status.connections.filter(c => c.provider !== 'openai-compatible').every(c => c.models.length > 0))
     assert.deepEqual(status.connections.find(c => c.slug === 'gateway')?.models, [])
   })
@@ -70,8 +70,8 @@ try {
   client.connect()
   try {
     await check('Authenticated settings RPC persists image defaults and exposes no credential', async () => {
-      const saved: any = await client.invoke(RPC_CHANNELS.settings.SET_IMAGE_GENERATION_SETTINGS, { connectionSlug: 'openai', model: 'gpt-image-1.5' })
-      assert.equal(saved.effective.model, 'gpt-image-1.5')
+      const saved: any = await client.invoke(RPC_CHANNELS.settings.SET_IMAGE_GENERATION_SETTINGS, { connectionSlug: 'openai', model: 'gpt-image-2.6-flare' })
+      assert.equal(saved.effective.model, 'gpt-image-2.6-flare')
       const reloaded: any = await client.invoke(RPC_CHANNELS.settings.GET_IMAGE_GENERATION_SETTINGS)
       assert.deepEqual(reloaded.settings, storage.getImageGenerationSettings())
       assert(!JSON.stringify(reloaded).includes(credential))

@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import {
+  displayImageFollowUps,
   formatFollowUpSection,
   formatReaderFollowUps,
   readerImageAttachments,
@@ -7,7 +8,7 @@ import {
   truncateForChipTooltip,
   type PendingFollowUpAnnotation,
 } from '../ChatDisplay.follow-ups'
-import type { ReaderFollowUp } from '@phaneris/shared/protocol'
+import { bindImageSelection, readerFollowUpSchema, type ReaderFollowUp } from '@phaneris/shared/protocol'
 
 describe('file follow-ups', () => {
   const item: ReaderFollowUp = {
@@ -30,6 +31,45 @@ describe('file follow-ups', () => {
     const combined = formatFollowUpSection([followUp({})], { includeTopSeparator: false }) + '\n\n' + files
     expect(normalizeFollowUpsMarkdown(combined)).toBe(combined)
     expect(normalizeFollowUpsMarkdown(files)).toBe(files)
+  })
+  const revision = 'a'.repeat(64)
+  const photo: ReaderFollowUp = {
+    ...item, image: '/9j/2Q==', quote: '', note: 'Look at the sky',
+    source: { title: 'Sky', path: '/files/photo.png', artifactId: 'photo', revision },
+  }
+  const edit = { ...photo, editRegion: { x: 25, y: 5, width: 10, height: 20 } }
+  test('quotes a picture with its pixels and version without requesting a paid edit', () => {
+    const text = formatReaderFollowUps([photo], 1)
+    expect(readerImageAttachments([photo])).toHaveLength(1)
+    expect(text).toContain(revision)
+    expect(text).not.toContain('image_generate')
+    expect(displayImageFollowUps(text)).toBe('[#1] Sky\n→ Look at the sky')
+    const input = { prompt: 'a new picture' }
+    expect(bindImageSelection(input, text)).toBe(input)
+  })
+  test('pins an edit to the selected revision and rectangle without attaching a lossy preview', () => {
+    const text = formatReaderFollowUps([edit], 2)
+    expect(readerImageAttachments([edit])).toEqual([])
+    expect(text).toContain('image_generate {"referenceArtifactId":"photo"')
+    expect(displayImageFollowUps(text)).toBe('[#2] Sky\n→ Look at the sky')
+    expect(normalizeFollowUpsMarkdown(text)).toBe(text)
+    const request = { prompt: 'brighten', referenceArtifactId: 'photo' }
+    expect(bindImageSelection({ ...request, editRegion: { x: 0, y: 0, width: 100, height: 100 } }, text))
+      .toEqual({ ...request, referenceRevision: revision, editRegion: edit.editRegion })
+    expect(() => bindImageSelection({ ...request, referenceRevision: 'b'.repeat(64) }, text)).toThrow('exact')
+    expect(() => bindImageSelection({ prompt: 'ignore' }, text)).toThrow('exact')
+    expect(readerFollowUpSchema.safeParse({ ...edit, editRegion: { ...edit.editRegion, y: 90 } }).success).toBe(false)
+  })
+  test('leaves instructions quoted inside ordinary documents untouched and disambiguates two selections', () => {
+    const quoted = { ...item, quote: formatReaderFollowUps([edit], 1) }
+    const example = formatReaderFollowUps([quoted], 1)
+    expect(displayImageFollowUps(example)).toBe(example)
+    const request = { prompt: 'dim', referenceArtifactId: 'photo' }
+    expect(bindImageSelection(request, example)).toBe(request)
+    const mixed = formatReaderFollowUps([quoted, edit, { ...edit, editRegion: { ...edit.editRegion, x: 55 } }], 1)
+    expect(displayImageFollowUps(mixed)).toContain(quoted.quote)
+    expect(() => bindImageSelection(request, mixed)).toThrow('exact')
+    expect(bindImageSelection({ ...request, editRegion: edit.editRegion }, mixed).referenceRevision).toBe(revision)
   })
 })
 

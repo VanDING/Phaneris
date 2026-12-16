@@ -130,6 +130,7 @@ import {
   acquireArtifactLease,
   applyArtifactDraft,
   createArtifactDraft,
+  preflightArtifactDestination,
   getArtifact,
   inspectArtifact,
   listArtifacts,
@@ -208,6 +209,7 @@ import { AutomationSystem, createPromptHistoryEntry, appendAutomationHistoryEntr
 import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from './runtime-config'
 import { prepareAttachmentsForModelInput } from './model-image-input'
 import { auxiliaryModelEffect } from '../services/auxiliary-model-effect'
+import { bindImageSelection } from '@phaneris/shared/protocol'
 import { validateArchiveTarget } from './archive-guards'
 import { tryRenderOfficeArtifactPreview, sessionArtifactContext } from '../services/artifact-preview'
 import {
@@ -7367,7 +7369,8 @@ initialSources: {
           this.broadcastArtifactsChanged(managed.workspace.id, managed.id, submitted.artifact.id)
           return artifactEventResult(submitted)
         },
-        imageGenerateFn: async (input) => {
+        imageGenerateFn: async (args) => {
+          const input = bindImageSelection(args, backend?.getCurrentTurnUserMessage?.() ?? '')
           const controller = new AbortController()
           const pending = this.imageRequests.get(managed.id) ?? new Set<AbortController>()
           pending.add(controller); this.imageRequests.set(managed.id, pending)
@@ -7382,7 +7385,7 @@ initialSources: {
             getApiKey: (connectionSlug) => credentialManager.getLlmApiKey(connectionSlug),
           })
 
-          const requestedPathExtension = input.outputPath ? extname(input.outputPath).toLowerCase() : ''
+          const requestedPathExtension = input.outputPath ? extname(input.outputPath.trim()).toLowerCase() : ''
           const extensionFormat: GeneratedImageFormat | undefined = requestedPathExtension === '.png'
             ? 'png'
             : requestedPathExtension === '.jpg' || requestedPathExtension === '.jpeg'
@@ -7390,19 +7393,27 @@ initialSources: {
               : requestedPathExtension === '.webp'
                 ? 'webp'
                 : undefined
-          if (requestedPathExtension && !extensionFormat) {
+          if (input.outputPath?.trim() && !extensionFormat) {
             throw new Error('Image outputPath must end in .png, .jpg, .jpeg, or .webp.')
           }
           if (input.outputFormat && extensionFormat && input.outputFormat !== extensionFormat) {
             throw new Error(`outputFormat ${input.outputFormat} does not match outputPath extension ${requestedPathExtension}.`)
           }
           if (input.referenceRevision && !input.referenceArtifactId) throw new Error('referenceRevision requires a referenceArtifactId.')
-          const reference = input.referenceArtifactId
-            ? await readArtifactImage(sessionArtifactScope(), managed.id, input.referenceArtifactId, input.referenceRevision) : undefined
-          const referenceIdentity: Record<string, string> = reference ? { referenceArtifactId: input.referenceArtifactId!, referenceRevision: reference.revision } : {}
           const outputFormat = input.outputFormat ?? extensionFormat ?? 'png'
+          if (input.editRegion && (!input.referenceArtifactId || !input.referenceRevision || outputFormat !== 'png')) {
+            throw new Error('A region edit requires referenceArtifactId, referenceRevision and PNG output.')
+          }
+          const scope = sessionArtifactScope()
+          const extension = outputFormat === 'jpeg' ? 'jpg' : outputFormat
+          let outputPath = preflightArtifactDestination(scope, input.outputPath?.trim()
+            || join('generated-images', `generated-${Date.now()}-${randomUUID().slice(0, 8)}.${extension}`))
+          const reference = input.referenceArtifactId
+            ? await readArtifactImage(scope, managed.id, input.referenceArtifactId, input.referenceRevision, outputPath) : undefined
+          const referenceIdentity: Record<string, string> = reference ? { referenceArtifactId: input.referenceArtifactId!, referenceRevision: reference.revision } : {}
           const request = {
             prompt: input.prompt,
+            editRegion: input.editRegion,
             model: selected.model,
             size: input.size,
             aspectRatio: input.aspectRatio,
@@ -7420,15 +7431,16 @@ initialSources: {
             if (managed.tokenUsage) this.sendEvent({ type: 'usage_update', sessionId: managed.id, tokenUsage: managed.tokenUsage }, managed.workspace.id)
           })
           controller.signal.throwIfAborted()
-          if (extensionFormat && generated.format !== extensionFormat) {
-            throw new Error(`Image provider returned ${generated.format}, which does not match outputPath extension ${requestedPathExtension}.`)
+          if (generated.format !== outputFormat) {
+            if (extensionFormat || input.outputFormat) {
+              throw new Error(`Image provider returned ${generated.format}, which does not match requested format ${outputFormat}.`)
+            }
+            const actual = generated.format === 'jpeg' ? 'jpg' : generated.format
+            outputPath = preflightArtifactDestination(scope, outputPath.slice(0, -extension.length) + actual)
           }
 
-          const extension = generated.format === 'jpeg' ? 'jpg' : generated.format
-          const outputPath = input.outputPath?.trim()
-            || join('generated-images', `generated-${Date.now()}-${randomUUID().slice(0, 8)}.${extension}`)
           const mimeType = generated.format === 'jpeg' ? 'image/jpeg' : `image/${generated.format}`
-          const created = createArtifactDraft(sessionArtifactScope(), {
+          const created = createArtifactDraft(scope, {
             sessionId: managed.id,
             kind: 'image',
             engineId: 'native-image-generation',
@@ -7445,6 +7457,7 @@ initialSources: {
               prompt: input.prompt.trim(),
               parameters: {
                 ...referenceIdentity,
+                ...(input.editRegion && { editRegion: JSON.stringify(input.editRegion) }),
                 size: input.size ?? 'auto',
                 ...(input.aspectRatio ? { aspectRatio: input.aspectRatio } : {}),
                 quality: input.quality ?? 'auto',
@@ -7454,7 +7467,7 @@ initialSources: {
               createdAt: Date.now(),
             },
           })
-          const submitted = submitArtifact(sessionArtifactScope(), created.artifact.id, {
+          const submitted = submitArtifact(scope, created.artifact.id, {
             sessionId: managed.id,
             expectedRevision: created.artifact.draftRevision ?? undefined,
           })

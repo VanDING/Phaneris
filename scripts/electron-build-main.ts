@@ -332,7 +332,7 @@ async function main(): Promise<void> {
       // actually arrives. Inlining it would put a decoder nobody has loaded yet
       // into every app start and blow the main.cjs regression budget, so it is
       // required from node_modules at runtime (declared in apps/electron).
-      external: ["electron", "@aws-sdk/client-s3", "heic-convert"],
+      external: ["electron", "@aws-sdk/client-s3", "heic-convert", "sharp"],
       plugins: [{
         name: "runtime-companions",
         setup(build) {

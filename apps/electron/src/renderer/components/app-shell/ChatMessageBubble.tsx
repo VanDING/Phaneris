@@ -10,6 +10,7 @@ import { useAtomValue, useStore } from 'jotai'
 import type { AutomationInputSource } from '@phaneris/core/types'
 import type { Message, Session } from '../../../shared/types'
 import { AutomationRunCard, UserMessageBubble } from '@phaneris/ui'
+import { displayImageFollowUps } from './ChatDisplay.follow-ups'
 import { DelegatedTaskInputCard } from '@phaneris/ui/chat'
 import { automationsAtom } from '@/atoms/automations'
 import { chatFocusRequestAtom } from '@/atoms/content-panel-ui'
@@ -101,7 +102,7 @@ export function MessageBubble({
         ) : (
           <UserMessageBubble
             messageId={message.id}
-            content={message.content}
+            content={displayImageFollowUps(message.content)}
             attachments={message.attachments}
             badges={message.badges}
             isQueued={message.isQueued}

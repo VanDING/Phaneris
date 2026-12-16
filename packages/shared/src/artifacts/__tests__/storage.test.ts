@@ -11,6 +11,7 @@ import {
   getArtifact,
   inspectArtifact,
   listArtifacts,
+  preflightArtifactDestination,
   putArtifactTextPreview,
   releaseArtifactLease,
   registerCurrentArtifact,
@@ -208,10 +209,20 @@ describe('artifact revision storage', () => {
     })).toThrow('outside the session/workspace scope');
   });
 
+  it('preflights an image destination without creating a file or its directory', () => {
+    expect(preflightArtifactDestination(scope, 'images/new.png')).toBe(join(contentRoot, 'images', 'new.png'));
+    expect(existsSync(join(contentRoot, 'images'))).toBe(false);
+    expect(() => preflightArtifactDestination(scope, '../escape.png')).toThrow('outside the session/workspace scope');
+    expect(() => preflightArtifactDestination(scope, contentRoot)).toThrow('must be a file');
+    writeFileSync(join(contentRoot, 'images'), 'file');
+    expect(() => preflightArtifactDestination(scope, 'images/new.png')).toThrow('parent directory');
+  });
+
   it('rejects a target that escapes through a symlinked parent', () => {
     const outside = mkdtempSync(join(tmpdir(), 'craft-artifact-outside-'));
     try {
       symlinkSync(outside, join(contentRoot, 'escape'));
+      expect(() => preflightArtifactDestination(scope, 'escape/escaped.png')).toThrow('outside the session/workspace scope');
       expect(() => createArtifactDraft(scope, {
         sessionId: 'session-1',
         kind: 'text',

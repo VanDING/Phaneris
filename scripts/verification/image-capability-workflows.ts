@@ -17,7 +17,15 @@ let requests = 0, corrupt = false, delayed = false
 let reportedCost: number | undefined
 const wireBodies: Record<string, any>[] = []
 const api = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
-  requests++; const body = await req.json() as any
+  requests++
+  if (new URL(req.url).pathname === '/images/edits') {
+    const form = await req.formData()
+    const original = form.get('image')
+    assert(original instanceof File && image.equals(Buffer.from(await original.arrayBuffer())))
+    assert.equal(form.get('mask'), null)
+    return Response.json({ data: [{ b64_json: image.toString('base64') }] })
+  }
+  const body = await req.json() as any
   wireBodies.push(body)
   const path = new URL(req.url).pathname
   assert.equal(req.method, 'POST')
@@ -29,7 +37,7 @@ const api = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
   }
   assert.equal(path, '/chat/completions')
   assert.equal(body.model, 'google/gemini-2.5-flash-image')
-  assert(body.modalities.includes('image')); assert.equal(body.messages[0].content[0].text, 'Fixture image')
+  assert(body.modalities.includes('image')); assert(body.messages[0].content[0].text.endsWith('Fixture image'))
   if (delayed) await Bun.sleep(2000)
   const usage = { prompt_tokens: reportedCost === 0 ? 0 : 10, completion_tokens: reportedCost === 0 ? 0 : 20,
     ...(reportedCost === undefined ? {} : { cost: reportedCost, is_byok: false }) }
@@ -39,6 +47,24 @@ const records: any[] = []
 async function check(id: string, fn: () => any) { try { records.push({ id, pass: true, observation: await fn() }) } catch (e) { records.push({ id, pass: false, error: String(e) }) } }
 const generation = await import('../../packages/server-core/src/services/image-generation.ts')
 try {
+  await check('Chinese generation and editing queries find the deferred image tool first', async () => {
+    const { getSessionToolProxyDefs } = await import('../../packages/shared/src/agent/backend/pi/session-tool-defs')
+    const { createPhanerisToolSearch } = await import('../../packages/pi-agent-server/src/tool-discovery')
+    type SearchPort = Parameters<typeof createPhanerisToolSearch>[0]
+    const catalog = getSessionToolProxyDefs().map(d => ({ ...d, parameters: d.inputSchema })) as unknown as ReturnType<SearchPort['getAllTools']>
+    let active: string[] = []
+    const search = createPhanerisToolSearch({
+      getAllTools: () => catalog, getActiveTools: () => [], setActiveTools: names => { active = [...names] },
+    })
+    const queries = ['生图', '生成图片', '图像生成', '文生图', '图生图', '局部修改', '局部重绘']
+    for (const query of queries) {
+      active = []
+      await search.execute('search', { query, limit: 1 }, undefined, undefined, {} as never)
+      assert.deepEqual(active, ['mcp__session__image_generate'], query)
+    }
+    assert.equal(requests, 0)
+    return { queries }
+  })
   await check('Pi image model uses native adapter; invalid output and unsupported options fail explicitly', async () => {
     const config = { provider: 'openrouter' as const, apiKey: 'fixture', baseUrl: api.url.href }
     const result = await generation.generateImage(config, { prompt: 'Fixture image' })
@@ -49,7 +75,7 @@ try {
     corrupt = true; await assert.rejects(generation.generateImage(config, { prompt: 'Fixture image' }), /format|payload/); corrupt = false
     return { provider: result.provider, model: result.model, requests, costStatus: result.costStatus }
   })
-  await check('A reference image uses the owned immutable revision and a single native request', async () => {
+  await check('Each provider edits the owned immutable revision in a single native request', async () => {
     const { createArtifactDraft } = await import('../../packages/shared/src/artifacts')
     const scope = { workspaceRootPath: workspaceRoot, workspaceId: workspace.id, contentRootPath: workspaceRoot, allowedRoots: [workspaceRoot] }
     const draft = createArtifactDraft(scope, { sessionId: 'reference', kind: 'image', sourcePath: 'original.png', initialBase64: image.toString('base64') })
@@ -57,13 +83,30 @@ try {
     const ref = await generation.readArtifactImage(scope, 'reference', id, draft.artifact.draftRevision!)
     const before = requests
     await assert.rejects(generation.readArtifactImage(scope, 'other-session', id))
-    await assert.rejects(generation.generateImage({ provider: 'openai', apiKey: 'fixture', baseUrl: api.url.href }, { prompt: 'Fixture image', referenceImage: ref.content }), /OpenRouter/)
+    await assert.rejects(generation.readArtifactImage(scope, 'reference', id, ref.revision, join(workspaceRoot, 'original.png')), /new image destination/)
     assert.equal(requests, before)
-    await generation.generateImage({ provider: 'openrouter', apiKey: 'fixture', baseUrl: api.url.href }, { prompt: 'Fixture image', referenceImage: ref.content })
+    const edited = await generation.generateImage({ provider: 'openai', apiKey: 'fixture', baseUrl: api.url.href }, { prompt: 'Fixture image', referenceImage: ref.content })
+    assert(edited.bytes.equals(image))
     assert.equal(requests, before + 1)
+    await generation.generateImage({ provider: 'openrouter', apiKey: 'fixture', baseUrl: api.url.href }, { prompt: 'Fixture image', referenceImage: ref.content })
+    assert.equal(requests, before + 2)
     assert.equal(wireBodies.at(-1)!.messages[0].content[1].image_url.url, 'data:image/png;base64,' + image.toString('base64'))
     assert(readFileSync(draft.activePath!).equals(image))
     return { revision: ref.revision, requests: requests - before }
+  })
+  await check('OpenRouter uses the selected rectangle and constrains the result locally', async () => {
+    const source = await sharp({ create: { width: 320, height: 240, channels: 3, background: '#112233' } }).png().toBuffer()
+    const editRegion = { x: 25, y: 25, width: 50, height: 50 }
+    const before = requests
+    const result = await generation.generateImage({ provider: 'openrouter', apiKey: 'fixture', baseUrl: api.url.href }, {
+      prompt: 'Fixture image', referenceImage: { type: 'image', data: source.toString('base64'), mimeType: 'image/png' }, editRegion,
+    })
+    assert.equal(requests, before + 1)
+    assert(wireBodies.at(-1)!.messages[0].content[0].text.includes(JSON.stringify(editRegion)))
+    const rgba = await sharp(result.bytes).ensureAlpha().raw().toBuffer()
+    assert.equal(rgba.readUInt32BE(0), 0x112233ff)
+    assert.equal(rgba.readUInt32BE((120 * 320 + 160) * 4), 0x3485a8ff)
+    return { requests: requests - before, format: result.format }
   })
   await check('OpenRouter explicitly billed zero is recorded even without token counts', async () => {
     reportedCost = 0

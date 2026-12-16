@@ -386,8 +386,12 @@ export const ArtifactSubmitSchema = z.object({
 });
 
 export const ImageGenerateSchema = z.object({
-  referenceArtifactId: z.string().min(1).optional().describe('Session-owned image Artifact to edit with OpenRouter. The result is a new Artifact.'),
+  referenceArtifactId: z.string().min(1).optional().describe('Image Artifact in this session. Edits create a separate image.'),
   referenceRevision: z.string().regex(/^[a-f0-9]{64}$/).optional().describe('Immutable revision of the reference Artifact. Defaults to its active revision.'),
+  editRegion: z.object({
+    x: z.number().min(0).lt(100), y: z.number().min(0).lt(100),
+    width: z.number().positive().max(100), height: z.number().positive().max(100),
+  }).describe('Copy the selected rectangle in percent from the user’s image edit. Include referenceArtifactId and referenceRevision. Output is PNG.').optional(),
   prompt: z.string().min(1).max(32_000).describe('Detailed description of the image to generate'),
   outputPath: z.string().optional().describe('Final deliverable path. Defaults to generated-images/<timestamp>.<format>.'),
   title: z.string().optional().describe('Human-readable Artifact Card title'),
@@ -805,7 +809,7 @@ This does not write the final sourcePath. Only the user-facing Artifact Card/Wor
 
   image_generate: `Generate one image with a configured image-generation connection and return it as a ready-for-review Artifact Card.
 
-The generated binary is validated and kept in managed Artifact storage; the final outputPath is not written until the user accepts it. Use a descriptive prompt. OpenRouter accepts aspectRatio and a resolution tier in size. For image editing, pass referenceArtifactId from this session to an image-input model. OpenAI accepts pixel dimensions in size, quality and background. Transparent output requires png or webp. This is a cost-incurring operation and is unavailable in Explore/Safe mode.`,
+The generated binary is validated and kept in managed Artifact storage; the final outputPath is not written until the user accepts it. Use a descriptive prompt. OpenRouter accepts aspectRatio and a resolution tier in size. For image editing use an OpenAI Images edits connection or an image-input OpenRouter model. For a selected region copy referenceArtifactId, referenceRevision and editRegion exactly from the user's file follow-up. Leave outputPath and size unset for local edits. Never substitute text-to-image when editing fails. OpenAI accepts pixel dimensions in size, quality and background. Transparent output requires png or webp. This is a cost-incurring operation and is unavailable in Explore/Safe mode.`,
 
   list_pages: `List the workspace's Pages — persistent, agent-authored HTML mini dashboards/documents rendered in the app's Pages section (sidebar) and optionally shared via password-protected public links.
 
@@ -1278,7 +1282,10 @@ function capabilityMetadata({ name, family, exposure }: SessionToolDef): Pick<Js
   const aliases: Record<string, string[]> = { pages: ['页面', '小应用', 'dashboard'], deliverables: ['交付物', '文档', '图像', 'artifact'], resources: ['连接', '认证', '配置', '资源', '技能', '插件', '自动化', 'skills', 'plugins', 'automations'], 'secondary-models': ['辅助模型', '分析', '委派'], 'session-management': ['会话', '任务', '标签', '日程'], data: ['数据', '计算', '转换'], core: ['提问', '计划', '浏览器'] };
   const unsupported = process.platform === 'win32' && ['script_sandbox', 'transform_data'].includes(name);
   return { exposure: unsupported ? 'hidden' : exposure ?? (family === 'core' ? 'direct' : 'deferred'),
-    namespace: { name: `phaneris:${family}`, description: `${family} ${aliases[family]!.join(' ')}`, aliases: aliases[family]! },
+    namespace: { name: `phaneris:${family}`, description: `${family} ${aliases[family]!.join(' ')}`,
+      aliases: name === 'image_generate'
+        ? [...aliases[family]!, '生图', '生成图片', '生成图像', '图像生成', '画图', '绘图', '文生图', '图生图', '改图', '局部修改', '局部重绘', 'inpainting']
+        : aliases[family]! },
     availability: { status: unsupported ? 'unsupported' : 'ready', ...(unsupported ? { reason: 'Isolation backend unavailable on Windows. Use file/shell tools within authorization; isolation is not bypassed.' } : {}) } };
 }
 

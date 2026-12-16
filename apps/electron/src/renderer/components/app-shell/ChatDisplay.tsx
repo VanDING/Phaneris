@@ -92,6 +92,7 @@ import { MemoizedMessageBubble } from './ChatMessageBubble'
 import { nextMatchIndex, previousMatchIndex } from './search-navigation'
 import { openReaderAtom, type ReadingSnapshot } from "@/atoms/file-reader"
 import { accessReaderDraftAtom, useReaderDrafts, type SavedFollowUpRequest } from '@/atoms/reader-follow-ups'
+import { useImageActions } from '@/components/artifacts/useImageActions'
 import { ReaderFollowUpMenu } from '@/components/content-panels/ReaderFollowUpMenu'
 import { readerSourceLabel } from '@/components/content-panels/reader-selection'
 import { useMessageAnnotationActions } from '@/hooks/useMessageAnnotationActions'
@@ -102,7 +103,7 @@ import { useOpenFileChanges } from "@/lib/panel-triggers"
 import { useArtifacts } from "@/hooks/useArtifacts"
 import type { ArtifactEventSnapshot } from '@phaneris/shared/artifacts/browser'
 import { ArtifactTurnCards } from "@/components/artifacts/ArtifactTurnCards"
-import { artifactEventsForTurn } from "@/components/artifacts/artifact-events"
+import { artifactEventsForTurn, imageActivitiesForTurn } from "@/components/artifacts/artifact-events"
 import { dedupeArtifactPreviews } from "@/components/artifacts/artifact-preview-dedupe"
 
 // ============================================================================
@@ -804,9 +805,10 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const artifactStore = useArtifacts(workspaceId ?? session?.workspaceId ?? null, session?.id)
 
   const readerWorkspaceId = workspaceId ?? session?.workspaceId
+  const accessReaderDraft = useSetAtom(accessReaderDraftAtom)
+  const imageActions = useImageActions({ workspaceId: readerWorkspaceId, sessionId: session?.id, inputDraft, inputValue, onInputChange, textareaRef })
   const annotationActions = useMessageAnnotationActions(session?.id)
   const readerDrafts = useReaderDrafts(readerWorkspaceId, session?.id)
-  const accessReaderDraft = useSetAtom(accessReaderDraftAtom)
   const [editingFileNote, setEditingFileNote] = useState<{ id: string; anchor: { x: number; y: number } }>()
   const editingFileItem = readerDrafts.find(item => item.id === editingFileNote?.id)
   const openDiff = useOpenFileChanges(readerWorkspaceId, session?.id)
@@ -1722,6 +1724,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                     // Assistant turns - render with TurnCard (buffered streaming)
                     const assistantUiKey = getAssistantTurnUiKey(turn, index)
                     const turnArtifactEvents = artifactEventsForTurn(turn.activities).filter(event => event.sessionId === session.id)
+                    const imageActivities = imageActivitiesForTurn(turn.activities, turn.isComplete)
                     const response = turn.response && turnArtifactEvents.length > 0
                       ? {
                           ...turn.response,
@@ -1755,9 +1758,11 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                         turnId={turn.turnId}
                         activities={turn.activities}
                         response={response}
-                        responseSupplement={turnArtifactEvents.length > 0 ? (
+                        responseSupplement={turnArtifactEvents.length > 0 || imageActivities.length > 0 ? (
                           <ArtifactTurnCards
                             events={turnArtifactEvents}
+                            imageActivities={imageActivities}
+                            {...imageActions}
                             artifacts={artifactStore.artifacts}
                             onOpen={openArtifact}
                           />
