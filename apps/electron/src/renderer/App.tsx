@@ -487,29 +487,24 @@ export default function App({ onReady }: { onReady?: () => void }) {
   const sources = useAtomValue(sourcesAtom)
   const skills = useAtomValue(skillsAtom)
   const { shikiTheme, isDark, snapshot: themeSnapshot, startupReady: themeStartupReady, font: themeFont } = useTheme()
-  const [themeFontsReady, setThemeFontsReady] = useState(false)
-  useEffect(() => {
-    setThemeFontsReady(false)
-    if (!themeStartupReady) return
-    let cancelled = false
-    void (async () => {
-      // Let the committed font family request its faces before waiting for them.
-      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-      await document.fonts.ready
-      if (!cancelled) setThemeFontsReady(true)
-    })()
-    return () => { cancelled = true }
-  }, [themeStartupReady, themeSnapshot.revision, themeFont])
-
-  // Reveal only after final theme geometry and its fonts have settled. The
-  // startup cache can differ from config.json or the workspace's theme.
-  const isFullyReady = themeStartupReady && themeFontsReady && workspaceDraftRestore !== 'loading'
+  const startupReported = useRef(false)
+  const contentReady = themeStartupReady && workspaceDraftRestore !== 'loading'
     && (workspaceDraftRestore === 'failed' || (appState !== 'loading' && (appState !== 'ready' || sessionsLoaded)))
 
-  // Readiness belongs to the UI, not the first paint or a simulated startup timer.
   useEffect(() => {
-    if (isFullyReady) onReady?.()
-  }, [isFullyReady, onReady])
+    if (!contentReady || !onReady || startupReported.current) return
+    let cancelled = false
+    // ThemeProvider has applied the final CSS in its layout effect. Flush layout
+    // once to request the fonts in use. A covered window may never get a frame
+    // until the main process receives this very readiness signal.
+    void document.documentElement.offsetHeight
+    void document.fonts.ready.then(() => {
+      if (cancelled) return
+      startupReported.current = true
+      onReady()
+    })
+    return () => { cancelled = true }
+  }, [contentReady, themeSnapshot.revision, themeFont, onReady])
 
   // Ref for sessionOptions to access current value in event handlers without re-registering
   const sessionOptionsRef = useRef(sessionOptions)

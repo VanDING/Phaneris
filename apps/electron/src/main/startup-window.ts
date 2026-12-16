@@ -5,6 +5,10 @@ import { windowLog } from './logger'
 
 export type StartupStage = 'coverShown' | 'workspaceReady' | 'workspaceVisible'
 
+// The normal trace and fade take 660 ms. A suspended compositor can drop
+// animationend entirely. This limit applies only after the workspace is ready.
+const REVEAL_LIMIT_MS = 4000
+
 interface StartupTarget {
   window: BrowserWindow
   maximized: boolean
@@ -146,7 +150,20 @@ export class StartupPresentation {
     if (this.finished) return
     // The CSS surface is now fully painted. Its fade must expose the workspace underneath.
     this.view.setBackgroundColor('#00000000')
-    await this.view.webContents.executeJavaScript('window.playStartupLogo()')
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([
+        this.view.webContents.executeJavaScript('window.playStartupLogo()'),
+        new Promise<void>(resolve => {
+          timer = setTimeout(() => {
+            windowLog.warn('Startup animation did not finish; showing the ready workspace')
+            resolve()
+          }, REVEAL_LIMIT_MS)
+        }),
+      ])
+    } finally {
+      clearTimeout(timer)
+    }
     // Minimized during the animation: never raise a restored sibling over the desktop.
     await this.waitForRestore()
     if (this.finished || this.primary.isDestroyed()) return

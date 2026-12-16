@@ -40,7 +40,7 @@ function loadingState() {
 ;(async () => {
   const fixture = JSON.parse(readFileSync(process.argv[2], 'utf8'))
   const checks = [], samples = [], errors = []
-  for (const scene of ['slow', 'fast', 'reduced', 'no-webgl', 'context-lost', 'multiple', 'multiple-late', 'minimized', 'cancel', 'crash']) {
+  for (const scene of ['slow', 'fast', 'reduced', 'no-webgl', 'context-lost', 'no-animation-end', 'multiple', 'multiple-late', 'minimized', 'cancel', 'crash']) {
     const profile = join(fixture.output, scene); mkdirSync(profile)
     const env = { ...process.env, PHANERIS_CONFIG_DIR: profile }
     delete env.ELECTRON_RUN_AS_NODE; delete env.VITE_DEV_SERVER_URL
@@ -159,6 +159,9 @@ function loadingState() {
         await application.evaluate(() => globalThis.startupTest.overlay.forcefullyCrashRenderer())
       } else {
         if (scene === 'minimized') await native.evaluate(window => window.minimize())
+        if (scene === 'no-animation-end') {
+          await page.evaluate(() => document.addEventListener('animationend', event => event.stopPropagation(), true))
+        }
         const closed = page.waitForEvent('close', { timeout: 15000 })
         const start = Date.now()
         await application.evaluate(() => {

@@ -19,6 +19,7 @@ import { Provider } from 'jotai'
 import { ModalProvider } from '@/context/ModalContext'
 import { AppShellProvider, type AppShellContextType } from '@/context/AppShellContext'
 import AppearanceSettingsPage from '@/pages/settings/AppearanceSettingsPage'
+import toolIcons from '../../../apps/electron/resources/tool-icons/tool-icons.json'
 import en from '../../../packages/shared/src/i18n/locales/en.json'
 import zh from '../../../packages/shared/src/i18n/locales/zh-Hans.json'
 import { EscapeInterruptProvider } from '@/context/EscapeInterruptContext'
@@ -40,6 +41,10 @@ await i18n.init({ lng: params.get('appearance') === 'true' ? 'zh-Hans' : 'en', k
 const listeners = new Set<(value: ThemePreferences) => void>()
 let preferences: ThemePreferences = { mode: 'light', colorTheme: 'default', font: 'theme' }
 const definitions: Record<string, ThemeFile> = { ...BUILTIN_THEMES, owned: { name: 'Owned', accent: '#3b82f6' } }
+if (params.has('controls')) {
+  for (let i = 1; i <= 24; i++) definitions[`sample-${i}`] = { name: `Sample ${i}`, accent: '#3b82f6' }
+  preferences.colorTheme = 'sample-20'
+}
 const harness = {
   choose(id: string, mode: 'light' | 'dark', theme?: ThemeFile) {
     if (theme) definitions[id] = theme
@@ -52,12 +57,15 @@ const harness = {
 declare global { interface Window { themeContract: typeof harness } }
 window.themeContract = harness
 window.electronAPI = {
+  readPreferences: async () => ({ content: '{}', exists: false, path: 'E:/isolated-fixture/preferences.json' }),
   getThemePreferences: async () => preferences,
   setThemePreferences: async next => { preferences = next; return next },
   onThemePreferencesChange: callback => { listeners.add(callback); return () => { listeners.delete(callback) } },
   loadPresetThemes: async () => Object.entries(definitions).map(([id, { name }]) => ({ id, name })),
   loadPresetTheme: async id => definitions[id] ? { id, path: `fixture:${id}`, theme: definitions[id] } : null,
-  getToolIconMappings: async () => [],
+  getToolIconMappings: async () => params.has('controls') ? toolIcons.tools.map(({ icon, ...tool }) => ({
+    ...tool, iconDataUrl: new URL(`../../../apps/electron/resources/tool-icons/${icon}`, import.meta.url).href,
+  })) : [],
   getHomeDir: async () => 'E:/isolated-fixture',
 } satisfies Partial<ElectronAPI> as unknown as ElectronAPI
 function Surface() {

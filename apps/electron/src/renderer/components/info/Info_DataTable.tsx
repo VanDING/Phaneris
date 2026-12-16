@@ -27,6 +27,8 @@ export interface Info_DataTableProps<TData extends RowData> {
   }
   /** Max height with scroll (similar to Info_Markdown) */
   maxHeight?: number
+  /** Render only the visible part of a long list of equal-height rows. */
+  virtualizeRows?: boolean
   /** Show loading state */
   loading?: boolean
   /** Show error message */
@@ -71,6 +73,7 @@ export function Info_DataTable<TData extends RowData>({
   data,
   searchable = false,
   maxHeight,
+  virtualizeRows,
   loading = false,
   error,
   emptyContent,
@@ -80,6 +83,7 @@ export function Info_DataTable<TData extends RowData>({
 }: Info_DataTableProps<TData>) {
   const { t } = useTranslation()
   const [searchValue, setSearchValue] = React.useState('')
+  const viewport = React.useRef<HTMLDivElement>(null)
 
   // Parse searchable prop
   const searchConfig = React.useMemo(() => {
@@ -138,8 +142,9 @@ export function Info_DataTable<TData extends RowData>({
 
       {/* Inner wrapper handles horizontal overflow independently so the table
           can scroll horizontally without dragging the floating action along. */}
-      <div className="overflow-x-auto">
+      <div ref={viewport} className="overflow-x-auto" style={virtualizeRows ? { maxHeight } : undefined}>
         <DataTable
+          rowViewport={virtualizeRows && maxHeight ? viewport : undefined}
           columns={columns}
           data={data}
           globalFilter={searchConfig?.column ? undefined : searchValue}

@@ -215,9 +215,10 @@ export function PermissionsDataTable({
         data={data}
         searchable={searchable ? { placeholder: t("table.searchPatterns") } : false}
         maxHeight={maxHeight}
+        virtualizeRows
         emptyContent={t("table.noPermissionsConfigured")}
         floatingAction={fullscreenButton}
-        className={cn(fullscreen && 'group', className)}
+        className={cn('permission-rules', fullscreen && 'group', className)}
       />
 
       {/* Fullscreen overlay - renders the table without scroll constraints */}

@@ -132,18 +132,30 @@ export function SettingsInlineChoice({
       }}
       onItemHighlighted={(option) => onHover?.(option?.value ?? null)}
     >
-      <Combobox.Trigger render={<SelectTriggerButton />} {...trigger}>
+      <Combobox.Trigger
+        render={<SelectTriggerButton />}
+        {...trigger}
+        onKeyDown={event => {
+          if (event.currentTarget.getAttribute('aria-expanded') !== 'true') return
+          if (event.ctrlKey || event.metaKey || event.altKey || event.key === ' ') return
+          // Keep pointer browsing on the trigger. Move focus before the browser
+          // delivers the first typed character, including IME composition.
+          if (event.key.length === 1 || event.key === 'Process' || event.key === 'Dead') {
+            input.current?.focus({ preventScroll: true })
+          }
+        }}
+      >
         {label}
       </Combobox.Trigger>
       <Combobox.Portal>
         <Combobox.Positioner align="end" sideOffset={4} collisionPadding={8} style={{ zIndex: layer }}>
           <Combobox.Popup
-            initialFocus={input}
+            initialFocus={method => method === 'keyboard' ? input.current : false}
             style={style}
             onMouseLeave={() => onHover?.(null)}
-            className="craft-popover popover-styled flex max-h-(--available-height) flex-col overflow-hidden p-1"
+            className="craft-popover popover-styled flex max-h-(--available-height) flex-col overflow-clip p-1"
           >
-            <div className="craft-field-shell mb-1 flex shrink-0 items-center gap-2 rounded-md bg-foreground/5 px-2.5">
+            <div className="craft-field-shell mx-1 mt-1 mb-2 flex shrink-0 items-center gap-2 rounded-md bg-foreground/5 px-2.5">
               <Search aria-hidden="true" className="size-3.5 shrink-0 text-text-secondary" />
               <Combobox.Input
                 ref={input}
@@ -157,7 +169,9 @@ export function SettingsInlineChoice({
             </Combobox.Empty>
             <Combobox.List
               aria-label={aria['aria-label'] ?? searchLabel}
-              className="min-h-0 max-h-64 overflow-y-auto overscroll-contain"
+              className="min-h-0 overflow-y-auto overscroll-contain text-body"
+              // Fit eight single-line rows when the current selection scrolls into view.
+              style={{ maxHeight: 'calc(8lh + 16 * var(--theme-menu-item-padding-y))' }}
             >
               {(option: Option, i: number) => (
                 <React.Fragment key={option.value}>

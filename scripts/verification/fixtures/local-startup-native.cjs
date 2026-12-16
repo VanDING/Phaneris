@@ -15,6 +15,23 @@ const { firstBusinessWindow } = require('./electron-windows.cjs')
   const errors = [], checks = [], samples = []
   let diagnostics = '', tracing = false, page
   app.process().stderr.on('data', data => { diagnostics += data.toString() })
+  // Playwright disables Chromium's native occlusion handling. Withhold frames
+  // only in the covered workspace, leaving the separate startup page live.
+  function withholdWorkspaceFrames() {
+    if (!location.pathname.endsWith('/renderer/index.html') || window.resumeWorkspaceFrames) return
+    if (document.documentElement?.dataset.themeStatus === 'ready') throw new Error('Missed the workspace initialization')
+    const request = window.requestAnimationFrame, cancel = window.cancelAnimationFrame
+    const pending = new Map()
+    let id = 0
+    window.requestAnimationFrame = callback => { pending.set(--id, callback); return id }
+    window.cancelAnimationFrame = handle => handle < 0 ? pending.delete(handle) : cancel(handle)
+    window.resumeWorkspaceFrames = () => {
+      window.requestAnimationFrame = request
+      window.cancelAnimationFrame = cancel
+      for (const callback of pending.values()) request(callback)
+      delete window.resumeWorkspaceFrames
+    }
+  }
   // Observe actual server frames before the business window starts requesting.
   // This changes no handler/client behavior and records no message content.
   await app.evaluate(() => {
@@ -33,7 +50,20 @@ const { firstBusinessWindow } = require('./electron-windows.cjs')
     }
   })
   try {
+    await app.context().addInitScript(withholdWorkspaceFrames)
+    // A packaged app can commit the document before Playwright finishes
+    // attaching. Cover that document too, before its theme becomes ready.
+    for (const window of app.windows()) {
+      if (/\/renderer\/index\.html(?:[?#]|$)/.test(window.url())) await window.evaluate(withholdWorkspaceFrames)
+    }
     page = await firstBusinessWindow(app, { timeout: 60000 })
+    const handoff = await page.evaluate(() => {
+      const state = { theme: document.documentElement.dataset.themeStatus, fonts: document.fonts.status }
+      window.resumeWorkspaceFrames()
+      return state
+    })
+    assert.deepEqual(handoff, { theme: 'ready', fonts: 'loaded' })
+    checks.push('startup-reveals-themed-workspace-without-animation-frames')
     const resident = page.getByTestId('resident-assistant-surface')
     assert(await page.locator('.resident-workspace-background:not([inert])').isVisible(), 'Workspace must be interactive at the native handoff')
     assert.equal(await resident.count(), 0)
@@ -103,6 +133,42 @@ const { firstBusinessWindow } = require('./electron-windows.cjs')
     await page.waitForTimeout(1600)
     assert(!existsSync(join(fixture.workspace, 'runtime/backups')))
     checks.push('native-startup-does-not-create-runtime-backups')
+
+    // Exercise a real settings transition with the complete bundled rules, not
+    // the empty permission response used by the settings structure fixture.
+    await page.getByTestId('resident-close').click()
+    await resident.waitFor({ state: 'detached' })
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('phaneris-navigate', {
+      detail: { route: 'settings/tools' }, bubbles: true,
+    })))
+    const settingsTab = name => page.locator('.settings-nav-row').filter({ hasText: name }).first()
+    const permissionTab = settingsTab(/^(权限|Permissions)$/)
+    const rules = page.locator('.settings-page-body .permission-rules table').first()
+    const visibleRules = rules.locator('tbody tr[data-slot="table-row"]')
+    const { config } = await page.evaluate(() => window.electronAPI.getDefaultPermissionsConfig())
+    const ruleCount = ['allowedBashPatterns', 'allowedMcpPatterns', 'allowedApiEndpoints', 'allowedWritePaths']
+      .reduce((n, key) => n + (config[key]?.length ?? 0), 0)
+    assert(ruleCount > 200)
+    for (let visit = 0; visit < 2; visit++) {
+      await permissionTab.click()
+      await visibleRules.first().waitFor({ timeout: 6000 })
+      assert.equal(Number(await rules.getAttribute('aria-rowcount')), ruleCount + 1)
+      assert(await visibleRules.count() < 25, 'Opening settings should not mount the whole rule list')
+      const firstPattern = await visibleRules.first().locator('td').nth(2).textContent()
+      await rules.evaluate(table => {
+        const scroll = table.closest('.overflow-x-auto')
+        scroll.scrollTop = scroll.scrollHeight
+      })
+      await rules.locator(`tr[aria-rowindex="${ruleCount + 1}"]`).waitFor({ timeout: 3000 })
+      assert(await visibleRules.count() < 25)
+      await rules.evaluate(table => { table.closest('.overflow-x-auto').scrollTop = 0 })
+      await rules.locator('tr[aria-rowindex="2"]').waitFor({ timeout: 3000 })
+      await rules.locator('th').nth(2).locator('button').click()
+      assert.notEqual(await visibleRules.first().locator('td').nth(2).textContent(), firstPattern)
+      await settingsTab(/^(工具|Tools)$/).click()
+      await rules.waitFor({ state: 'detached', timeout: 3000 })
+    }
+    checks.push('full-permission-list-stays-bounded-scrollable-and-sortable-across-settings-visits')
     assert.deepEqual(errors, [])
     const identity = await app.evaluate(({ app }) => ({ packaged: app.isPackaged, version: app.getVersion(), executable: process.execPath }))
     assert.equal(identity.packaged, !!fixture.executablePath)

@@ -70,36 +70,36 @@ const getToolIconColumns = (t: (key: string) => string): ColumnDef<ToolIconMappi
         <img
           src={row.original.iconDataUrl}
           alt={row.original.displayName}
-          className="w-5 h-5 object-contain"
+          className="size-5 shrink-0 object-contain"
         />
       </div>
     ),
-    size: 60,
+    enableResizing: false,
     enableSorting: false,
   },
   {
     accessorKey: 'displayName',
     header: ({ column }) => <SortableHeader column={column} title={t("settings.appearance.toolHeader")} />,
     cell: ({ row }) => (
-      <div className="p-1.5 pl-2.5 font-medium">
+      <div className="truncate p-1.5 pl-2.5 font-medium" title={row.original.displayName}>
         {row.original.displayName}
       </div>
     ),
-    size: 150,
+    enableResizing: false,
   },
   {
     accessorKey: 'commands',
-    header: () => <span className="p-1.5 pl-2.5">{t("settings.appearance.commandsHeader")}</span>,
+    header: () => <span className="pl-1">{t("settings.appearance.commandsHeader")}</span>,
     cell: ({ row }) => (
-      <div className="p-1.5 pl-2.5 flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-2 py-1.5 pl-1">
         {row.original.commands.map(cmd => (
-          <Info_Badge key={cmd} color="muted" className="font-mono">
+          <Info_Badge key={cmd} color="muted" className="shrink-0 whitespace-nowrap px-2 font-mono">
             {cmd}
           </Info_Badge>
         ))}
       </div>
     ),
-    meta: { fillWidth: true },
+    enableResizing: false,
     enableSorting: false,
   },
 ]
@@ -415,6 +415,7 @@ export default function AppearanceSettingsPage({ initialSection }: { initialSect
               >
                 <SettingsCard>
                   <Info_DataTable
+                    className="settings-tool-icons"
                     columns={toolIconColumns}
                     data={toolIcons}
                     searchable={{ placeholder: t("settings.appearance.searchTools") }}

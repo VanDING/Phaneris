@@ -73,6 +73,26 @@
   border-block-end: 1px solid var(--border);
 }
 .settings-page-body .craft-settings-padding { padding-inline: 0; }
+
+/* Keep the three columns aligned across the whole panel. Only the commands
+   wrap onto additional lines as the panel narrows. */
+.settings-tool-icons { container-type: inline-size; }
+.settings-tool-icons table { table-layout: fixed; }
+.settings-tool-icons th:first-child { width: 20%; }
+.settings-tool-icons th:nth-child(2) { width: 32%; }
+@container (width < 24rem) {
+  .settings-tool-icons th:first-child { width: 3.5rem; }
+  .settings-tool-icons th:nth-child(2) { width: 7.75rem; }
+}
+
+/* Keep the permission columns stable as different patterns enter the viewport. */
+.settings-page-body .permission-rules table { table-layout: fixed; min-width: 36rem; }
+.settings-page-body .permission-rules th:nth-child(-n+2) { width: 6rem; }
+.settings-page-body .permission-rules th:nth-child(3) { width: 36%; }
+.settings-page-body .permission-rules th:last-child { width: auto; }
+.settings-page-body .permission-rules td button,
+.settings-page-body .permission-rules td button > span { max-width: 100%; }
+
 .settings-page-body .settings-separator-line { margin-inline: 0; }
 .settings-page-body .craft-settings-row {
   min-height: 60px;

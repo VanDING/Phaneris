@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { BUILTIN_THEMES, DEFAULT_THEME_FILE } from '../../packages/shared/src/config/theme'
+import zh from '../../packages/shared/src/i18n/locales/zh-Hans.json'
 import { verificationWorkflow } from './verification-artifacts'
 import { buildFixturePage } from './fixture-bundle'
 import { launchWorkflowBrowser } from './workflow-browser'
@@ -108,7 +109,7 @@ await verificationWorkflow('default-theme-refinement', async run => {
     })
     await check('D06-appearance-default-theme', async () => {
       await page.goto(`${server.url}?css=electron.css&appearance=true`, { waitUntil: 'networkidle', timeout: 120_000 })
-      const picker = page.getByRole('combobox', { name: '颜色主题' })
+      const picker = page.getByRole('combobox', { name: zh['settings.appearance.colorTheme'], exact: true })
       const choices = [...Object.entries(BUILTIN_THEMES), ['owned', { name: 'Owned' }], ['default', DEFAULT_THEME_FILE]] as const
       for (const [id, { name }] of choices) {
         await picker.click()
@@ -134,6 +135,91 @@ await verificationWorkflow('default-theme-refinement', async run => {
         await page.screenshot({ path: join(run.directory, `appearance-default-${mode}.png`) })
       }
       assert.equal(await page.getByText('工作区主题', { exact: true }).count(), 0)
+    })
+    const controls = `${server.url}?css=electron.css&appearance=true&controls`
+    await check('D10-tool-names-and-command-badges-fit', async () => {
+      await page.goto(controls, { waitUntil: 'networkidle' })
+      const table = page.getByRole('table').filter({ has: page.getByText('Phaneris', { exact: true }) })
+      await table.waitFor()
+      await page.evaluate(() => document.fonts.ready)
+      for (const width of [337, 390, 1040]) {
+        await page.setViewportSize({ width, height: 920 })
+        await page.waitForFunction(width => document.querySelector('.settings-tool-icons')?.clientWidth === Math.min(800, width - 40), width)
+        const layout = await table.evaluate(node => {
+          const rows = Array.from(node.querySelectorAll<HTMLTableRowElement>('tbody tr'))
+          const broken = rows.filter(row => {
+            const [icon, name, commands] = row.querySelectorAll('td')
+            const image = icon.querySelector('img')!
+            const label = name.firstElementChild!
+            const range = document.createRange()
+            range.selectNodeContents(label)
+            const badges = [...commands.querySelectorAll('span')]
+            return image.clientWidth < 18 || !image.naturalWidth || range.getClientRects().length !== 1
+              || label.scrollWidth > label.clientWidth + 1
+              || badges.some((badge, i) => {
+                const prev = badges[i - 1]?.getBoundingClientRect(), rect = badge.getBoundingClientRect()
+                range.selectNodeContents(badge)
+                if (range.getClientRects().length !== 1) return true
+                return prev && (prev.top === rect.top ? rect.left - prev.right : rect.top - prev.bottom) < 4
+              })
+          })
+          const [icon, name, commands] = Array.from(rows[0].cells, cell => cell.getBoundingClientRect())
+          const tableWidth = node.getBoundingClientRect().width
+          return { rows: rows.length, broken: broken.map(row => row.cells[1].textContent),
+            nameStart: (name.left - icon.left) / tableWidth,
+            commandsStart: (commands.left - icon.left) / tableWidth,
+            overflow: node.scrollWidth > node.parentElement!.clientWidth + 1 }
+        })
+        assert(layout.rows > 20)
+        assert.deepEqual(layout.broken, [], `Broken tool rows at ${width}px: ${layout.broken.join(', ')}`)
+        assert(!layout.overflow)
+        if (width >= 1000) {
+          assert(layout.nameStart >= 0.16 && layout.nameStart <= 0.25, 'Use the available space between the icon and tool name')
+          assert(layout.commandsStart >= 0.44 && layout.commandsStart <= 0.56, 'Commands should occupy the right half on desktop')
+        }
+        await page.locator('.settings-tool-icons').screenshot({ path: join(run.directory, `tools-${width}.png`) })
+      }
+    })
+    await check('D11-long-select-browsing-and-search', async () => {
+      await page.setViewportSize({ width: 1040, height: 920 })
+      await page.goto(controls, { waitUntil: 'networkidle' })
+      const picker = page.getByRole('combobox', { name: zh['settings.appearance.colorTheme'], exact: true })
+      const search = page.getByRole('dialog').locator('input')
+      const selected = page.getByRole('option', { name: 'Sample 20', exact: true })
+      await picker.click()
+      await search.waitFor()
+      await page.waitForFunction(() => (document.querySelector('[role="listbox"]')?.scrollTop ?? 0) > 0, null, { timeout: 3000 })
+      assert(!await search.evaluate(node => node === document.activeElement), 'Opening the menu must not focus search')
+      assert(await selected.evaluate(node => {
+        const item = node.getBoundingClientRect(), list = node.closest('[role="listbox"]')!.getBoundingClientRect()
+        return item.top >= list.top - 1 && item.bottom <= list.bottom + 1
+      }), 'The selected item must be in view')
+      assert(await page.getByRole('listbox').evaluate(list => {
+        const bounds = list.getBoundingClientRect()
+        return Array.from(list.querySelectorAll('[role="option"]')).every(option => {
+          const row = option.getBoundingClientRect()
+          return row.bottom <= bounds.top + 1 || row.top >= bounds.top - 1
+        })
+      }), 'Opening a long list should not leave a partial row under search')
+      await page.getByRole('dialog').screenshot({ path: join(run.directory, 'searchable-select.png') })
+      await page.keyboard.type('23')
+      assert.equal(await search.inputValue(), '23')
+      await page.getByRole('option', { name: 'Sample 23', exact: true }).click()
+      assert.equal(await picker.textContent(), 'Sample 23')
+      await picker.click()
+      assert.equal(await search.inputValue(), '')
+      assert(!await search.evaluate(node => node === document.activeElement))
+      await search.click()
+      await page.keyboard.type('Sample 14')
+      await page.keyboard.press('Enter')
+      assert.equal(await picker.textContent(), 'Sample 14')
+      await picker.focus()
+      await page.keyboard.press('Enter')
+      await search.waitFor()
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press('Escape')
+      await search.waitFor({ state: 'hidden' })
+      assert(await picker.evaluate(node => node === document.activeElement))
     })
     await check('D07-no-page-errors', () => assert.deepEqual(errors, []))
     await check('D09-status-actions-keyboard-and-touch', async () => {

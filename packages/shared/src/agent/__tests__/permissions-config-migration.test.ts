@@ -1,7 +1,8 @@
 import { describe, it, expect, afterEach } from 'bun:test';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { CLI_NAME, LEGACY_IDENTITY } from '../../identity.generated.ts';
 
 const originalCwd = process.cwd();
 const originalConfigDir = process.env.PHANERIS_CONFIG_DIR;
@@ -13,6 +14,43 @@ afterEach(() => {
 });
 
 describe('ensureDefaultPermissions migration', () => {
+  it('renames only stock CLI rules at the same version, backs up once and keeps edited entries', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'permissions-rename-'));
+    const dir = join(root, 'permissions');
+    const file = join(dir, 'default.json');
+    try {
+      mkdirSync(dir);
+      process.env.PHANERIS_CONFIG_DIR = root;
+      process.chdir(join(import.meta.dir, '../../../../../apps/electron'));
+      const shipped = readFileSync('resources/permissions/default.json', 'utf8');
+      const legacyCommand = LEGACY_IDENTITY.dataDirName.slice(1);
+      const legacy = JSON.parse(shipped.replaceAll(CLI_NAME, legacyCommand));
+      const current = JSON.parse(shipped);
+      const old = legacy.allowedBashPatterns.filter((r: { pattern: string }) => r.pattern.startsWith('^' + legacyCommand));
+      expect(old.length).toBe(10);
+      const edited = { ...old[0], comment: 'Locally customized' };
+      const extra = [edited, old[1].pattern, { pattern: '^local-tool$', comment: 'My rule' }];
+      const alreadyCurrent = current.allowedBashPatterns.find((r: { pattern: string }) => r.pattern.startsWith('^' + CLI_NAME));
+      legacy.allowedBashPatterns.push(...extra, alreadyCurrent);
+      const original = JSON.stringify(legacy);
+      writeFileSync(file, original);
+      const first = await import(`../permissions-config.ts?rename=${Date.now()}`);
+      first.ensureDefaultPermissions();
+      const result = JSON.parse(readFileSync(file, 'utf8'));
+      const expected = current.allowedBashPatterns.filter((r: unknown) => r !== alreadyCurrent);
+      expect(result).toEqual({ ...current, allowedBashPatterns: [...expected, ...extra, alreadyCurrent] });
+      const again = await import(`../permissions-config.ts?again=${Date.now()}`);
+      again.ensureDefaultPermissions();
+      expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(result);
+      const backups = readdirSync(dir).filter(f => f.endsWith('.bak'));
+      expect(backups).toHaveLength(1);
+      expect(readFileSync(join(dir, backups[0]!), 'utf8')).toBe(original);
+    } finally {
+      process.chdir(originalCwd);
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('merges new bundled defaults into existing installed file and preserves customizations', async () => {
     const tempRoot = mkdtempSync(join(tmpdir(), 'permissions-bundle-'));
     const tempConfig = mkdtempSync(join(tmpdir(), 'permissions-config-'));

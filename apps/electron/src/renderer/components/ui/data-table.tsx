@@ -39,6 +39,8 @@ interface DataTableProps<TData extends RowData> {
   noBorder?: boolean
   /** Skip the table overflow wrapper (required for sticky headers) */
   noWrapper?: boolean
+  /** Bounded scroll container for a large table with uniform, single-line rows. */
+  rowViewport?: React.RefObject<HTMLDivElement | null>
   /** Enable pagination */
   pagination?: boolean
   /** Page size when pagination is enabled (default: 50) */
@@ -52,6 +54,47 @@ interface DataTableProps<TData extends RowData> {
   defaultExpanded?: boolean
 }
 
+// Slice the final row model, so sorting and filtering still see the entire list.
+// Measure a real row to follow the active theme, font scale and window zoom.
+function useRowWindow(viewport: React.RefObject<HTMLDivElement | null> | undefined, count: number) {
+  const body = React.useRef<HTMLTableSectionElement>(null)
+  const [range, setRange] = React.useState({ start: 0, end: 16, height: 48 })
+  const enabled = !!viewport && count > 40
+  const start = enabled ? Math.min(range.start, Math.max(0, count - 1)) : 0
+  const end = enabled ? Math.min(range.end, count) : count
+  // The scroll container belongs to the parent. Its ref is attached after this
+  // table's layout effects, so subscribe once the whole tree has committed.
+  React.useEffect(() => {
+    const port = viewport?.current
+    const section = body.current
+    if (!enabled || !port || !section) return
+    let height = 0
+    const update = () => {
+      if (!height) return
+      const first = Math.floor(port.scrollTop / height)
+      const start = Math.max(0, first - 5)
+      const end = first + Math.ceil(port.clientHeight / height) + 5
+      setRange(prev => prev.start === start && prev.end === end && prev.height === height
+        ? prev : { start, end, height })
+    }
+    const measure = () => {
+      const row = section.querySelector('tr[data-slot="table-row"]')
+      height = row?.getBoundingClientRect().height ?? 0
+      update()
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(port)
+    observer.observe(section)
+    port.addEventListener('scroll', update, { passive: true })
+    return () => {
+      observer.disconnect()
+      port.removeEventListener('scroll', update)
+    }
+  }, [enabled, viewport, count])
+  return { body, start, end, height: range.height, enabled }
+}
+
 export function DataTable<TData extends RowData>({
   columns,
   data,
@@ -63,6 +106,7 @@ export function DataTable<TData extends RowData>({
   onTableReady,
   noBorder = false,
   noWrapper = false,
+  rowViewport,
   pagination: paginationEnabled = false,
   pageSize = 50,
   getSubRows,
@@ -132,8 +176,14 @@ export function DataTable<TData extends RowData>({
     onTableReady?.(table)
   }, [table, onTableReady])
 
+  const rows = table.getRowModel().rows
+  const { body, start, end, height, enabled } = useRowWindow(rowViewport, rows.length)
+  const visibleRows = enabled ? rows.slice(start, end) : rows
+  const spacer = (length: number) => length > 0 && (
+    <tr aria-hidden="true" style={{ height: length * height }}><td colSpan={columns.length} /></tr>
+  )
   const tableContent = (
-    <Table noWrapper={noWrapper}>
+    <Table noWrapper={noWrapper} aria-rowcount={enabled ? rows.length + 1 : undefined}>
       <TableHeader>
         {table.getHeaderGroups().map((headerGroup) => (
           <TableRow key={headerGroup.id}>
@@ -183,11 +233,13 @@ export function DataTable<TData extends RowData>({
           </TableRow>
         ))}
       </TableHeader>
-      <TableBody>
-        {table.getRowModel().rows?.length ? (
-          table.getRowModel().rows.map((row) => (
+      <TableBody ref={body}>
+        {spacer(start)}
+        {rows.length ? (
+          visibleRows.map((row, index) => (
             <TableRow
               key={row.id}
+              aria-rowindex={enabled ? start + index + 2 : undefined}
               data-state={row.getIsSelected() && 'selected'}
             >
               {row.getVisibleCells().map((cell) => {
@@ -226,6 +278,7 @@ export function DataTable<TData extends RowData>({
             </TableCell>
           </TableRow>
         )}
+        {spacer(rows.length - end)}
       </TableBody>
     </Table>
   )
