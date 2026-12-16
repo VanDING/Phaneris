@@ -1,4 +1,5 @@
-import { formatDistanceToNowStrict } from "date-fns"
+import { memo } from "react"
+import { formatDistanceStrict } from "date-fns"
 import type { Locale } from "date-fns"
 import { useTranslation } from 'react-i18next'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@phaneris/ui'
@@ -56,6 +57,17 @@ export interface SessionItemProps {
   containsActiveSubtask?: boolean
   onToggleSubtasks?: () => void
 }
+
+// Reuse the formatted label during bursts of list commits. Bucket relative
+// to the message timestamp so the seconds boundary stays exact.
+const SessionTime = memo(function SessionTime({ timestamp, elapsed }: { timestamp: number; elapsed: number }) {
+  useTranslation()
+  return (
+    <span className="block max-w-16 truncate text-meta text-text-secondary">
+      {formatDistanceStrict(timestamp, timestamp + elapsed * 1000, { locale: shortTimeLocale as Locale, roundingMethod: 'floor' })}
+    </span>
+  )
+})
 
 export function SessionItem({
   item,
@@ -300,9 +312,7 @@ export function SessionItem({
           <Flag className="h-3.5 w-3.5 text-info" />
         </div>
       ) : item.lastMessageAt ? (
-        <span className="block max-w-16 truncate text-meta text-text-secondary">
-          {formatDistanceToNowStrict(new Date(item.lastMessageAt), { locale: shortTimeLocale as Locale, roundingMethod: 'floor' })}
-        </span>
+        <SessionTime timestamp={item.lastMessageAt} elapsed={Math.trunc((Date.now() - item.lastMessageAt) / 1000)} />
       ) : undefined}
       badges={hasLabels || hasMessagingBinding ? (
         <>

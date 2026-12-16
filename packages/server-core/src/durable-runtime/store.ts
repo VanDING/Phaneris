@@ -10,7 +10,7 @@ import {
   type ToolRecoveryVerdict,
 } from '@phaneris/shared/durable-runtime'
 import { canonicalJson } from './canonical-json.js'
-import { openSqliteDatabase, type SqliteDatabase } from './sqlite-driver.js'
+import { openSqliteDatabase, sqliteChangeToken, type SqliteDatabase } from './sqlite-driver.js'
 
 import { performDatabaseTask } from './database-maintenance.js'
 import { RUNTIME_DATABASE_PATH } from './storage-location.js'
@@ -191,6 +191,15 @@ export function durableRuntimeDatabasePath(workspaceRootPath: string): string {
 export class DurableRuntimeStore {
   readonly databasePath: string
   private readonly db: SqliteDatabase
+  private revision?: { token: string }
+
+  /** Identity is local to this open connection. Reopen, restore, external
+   * commits and local writes all invalidate previously derived summaries. */
+  readRevision(): object {
+    const token = sqliteChangeToken(this.db)
+    if (token !== this.revision?.token) this.revision = Object.freeze({ token })
+    return this.revision
+  }
 
   constructor(workspaceRootPath: string, options: RuntimeStoreOptions = {}) {
     this.databasePath = options.databasePath ?? durableRuntimeDatabasePath(workspaceRootPath)

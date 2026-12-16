@@ -249,9 +249,10 @@ export function collapseTurnRecords(
   records: readonly TrajectoryRenderRecord[],
   collapsedTurns: ReadonlySet<number>,
 ): readonly TrajectoryRenderRecord[] {
+  if (!collapsedTurns.size) return records
   const recordsByTurn = new Map<number, TrajectoryRenderRecord[]>()
   for (const record of records) {
-    if (record.turn === null) continue
+    if (record.turn === null || !collapsedTurns.has(record.turn) || record.cell.kind === 'system') continue
     const list = recordsByTurn.get(record.turn) ?? []
     list.push(record)
     recordsByTurn.set(record.turn, list)
@@ -262,12 +263,11 @@ export function collapseTurnRecords(
       out.push(record)
       continue
     }
-    const turnRecords = recordsByTurn.get(record.turn) ?? [record]
     if (record.cell.kind === 'system') {
       out.push(record)
       continue
     }
-    const contentRecords = turnRecords.filter(candidate => candidate.cell.kind !== 'system')
+    const contentRecords = recordsByTurn.get(record.turn)!
     if (contentRecords.length <= 1) {
       out.push(record)
       continue

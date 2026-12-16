@@ -162,6 +162,17 @@ describe('folding', () => {
     const collapsed = collapseTurnRecords(flat, new Set())
     expect(collapsed.length).toBe(flat.length)
   })
+
+  it('visits each record a bounded number of times when folding a large turn', () => {
+    const flat = flattenTurnRecords(turns)
+    const tool = flat.find(record => record.cell.kind === 'tool')!
+    let visits = 0
+    const records = Array.from({ length: 4000 }, () => ({ ...tool, get turn() { visits++; return 1 } }))
+    const result = collapseTurnRecords(records, new Set([1]))
+    expect(result.length).toBe(2)
+    expect(result[1]?.collapsedSummary).toContain('3999')
+    expect(visits).toBeLessThan(records.length * 10)
+  })
 })
 
 describe('search', () => {

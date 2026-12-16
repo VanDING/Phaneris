@@ -30,7 +30,10 @@ export function useReaderDrafts(workspaceId?: string, sessionId?: string) {
     const unsubscribe = window.electronAPI.onReaderFollowUpsChanged((id, version) => {
       if (id === sessionId && version > store.get(target).version) refresh()
     })
-    const reconnect = window.electronAPI.onTransportConnectionStateChanged?.(s => { if (s.status === 'connected') refresh() })
+    // Routed and Web transports replay their current state during subscription.
+    let subscribed = false
+    const reconnect = window.electronAPI.onTransportConnectionStateChanged?.(s => { if (subscribed && s.status === 'connected') refresh() })
+    subscribed = true
     refresh()
     return () => { unsubscribe(); reconnect?.() }
   }, [workspaceId, sessionId, access, target, store])

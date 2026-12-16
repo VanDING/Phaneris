@@ -29,6 +29,31 @@ function setup() {
   return { root, coordinator }
 }
 
+test('read revisions cover external commits and projection cursors only reuse unchanged facts', () => {
+  const { root, coordinator } = setup()
+  const other = new DurableRuntimeCoordinator()
+  try {
+    const store = coordinator.storeFor(root)
+    const cursor = coordinator.getCanonicalModelContext(root, 'session-1').cursor
+    expect(coordinator.getCanonicalSessionCursor(root, 'session-1')).toBe(cursor)
+    const stable = store.readRevision()
+    expect(store.readRevision()).toBe(stable)
+    expect(coordinator.getCanonicalSessionCursor(root, 'session-1')).toBe(cursor)
+    other.completeRun(root, 'run-1', 'complete')
+    expect(store.readRevision()).not.toBe(stable)
+    const next = coordinator.getCanonicalSessionCursor(root, 'session-1')
+    expect(next).toBeGreaterThan(cursor)
+    expect(next).toBe(coordinator.getCanonicalModelContext(root, 'session-1').cursor)
+    expect(coordinator.getCanonicalSessionCursor(root, 'unrelated')).toBe(0)
+    const live = store.readRevision()
+    coordinator.closeAll()
+    expect(coordinator.storeFor(root).readRevision()).not.toBe(live)
+  } finally {
+    coordinator.closeAll()
+    other.closeAll()
+  }
+})
+
 describe('DurableRuntimeCoordinator', () => {
   test('persists native observations without changing execution state, context or usage', () => {
     const { root, coordinator } = setup()

@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SessionDraft } from '../config/persisted-types.ts'
-import { getSessionDraft as getLegacyDraft, archiveLegacySessionDraft,
+import { getSessionDraft as getLegacyDraft, getAllSessionDrafts as getLegacyDrafts, archiveLegacySessionDraft,
   isSessionDraft, isEmptyDraft, normalizeDraftAttachment } from '../config/drafts.ts'
 import { atomicWriteFileSync } from '../utils/files.ts'
 import { getSessionPath, getSessionFilePath } from './paths.ts'
@@ -17,14 +17,18 @@ function draftPath(workspaceRootPath: string, sessionId: string): string {
 }
 
 export function getSessionDraft(workspaceRootPath: string, sessionId: string): SessionDraft | null {
+  return readDraft(workspaceRootPath, sessionId, true)
+}
+
+function readDraft(workspaceRootPath: string, sessionId: string, checkLegacy: boolean): SessionDraft | null {
   const path = draftPath(workspaceRootPath, sessionId)
   if (existsSync(path)) {
     const draft: unknown = JSON.parse(expandSessionPath(readFileSync(path, 'utf8'), getSessionPath(workspaceRootPath, sessionId)))
     if (!isSessionDraft(draft)) throw new Error(`Invalid Session draft: ${sessionId}`)
-    archiveLegacySessionDraft(sessionId)
+    if (checkLegacy) archiveLegacySessionDraft(sessionId)
     return isEmptyDraft(draft) ? null : draft
   }
-  const legacy = getLegacyDraft(sessionId)
+  const legacy = checkLegacy ? getLegacyDraft(sessionId) : null
   if (legacy) setSessionDraft(workspaceRootPath, sessionId, legacy)
   return legacy
 }
@@ -45,8 +49,12 @@ export function deleteSessionDraft(workspaceRootPath: string, sessionId: string)
 
 export function getAllSessionDrafts(workspaceRootPath: string): Record<string, SessionDraft> {
   const result: Record<string, SessionDraft> = {}
-  for (const session of listSessions(workspaceRootPath)) {
-    const draft = getSessionDraft(workspaceRootPath, session.id)
+  // Use one index for negative lookups. Re-read each positive entry immediately
+  // before migration so each backup still captures the exact previous file.
+  const legacy = getLegacyDrafts()
+  const hasDraft = (id: string, path: string) => Object.hasOwn(legacy, id) || existsSync(join(path, 'draft.json'))
+  for (const session of listSessions(workspaceRootPath, undefined, hasDraft)) {
+    const draft = readDraft(workspaceRootPath, session.id, Object.hasOwn(legacy, session.id))
     if (draft) result[session.id] = draft
   }
   return result

@@ -16,25 +16,6 @@ function ScrollArea({
   viewportClassName,
   ...props
 }: ScrollAreaProps) {
-  const fallbackViewportRef = React.useRef<HTMLDivElement>(null)
-  const resolvedViewportRef = viewportRef ?? fallbackViewportRef
-
-  React.useLayoutEffect(() => {
-    const viewport = resolvedViewportRef.current
-    if (!viewport || !viewportClassName) return
-
-    // Base UI keeps overflow: scroll on its viewport. When content shrinks, its
-    // scroll timeline can retain the previous filled frame at a zero range.
-    const updateOverflow = () => {
-      viewport.dataset.scrollableY = String(viewport.scrollHeight > viewport.clientHeight)
-    }
-    const observer = new ResizeObserver(updateOverflow)
-    observer.observe(viewport)
-    if (viewport.firstElementChild) observer.observe(viewport.firstElementChild)
-    updateOverflow()
-    return () => { observer.disconnect() }
-  }, [resolvedViewportRef, viewportClassName])
-
   return (
     <ScrollAreaPrimitive.Root
       data-slot="scroll-area"
@@ -42,7 +23,7 @@ function ScrollArea({
       {...props}
     >
       <ScrollAreaPrimitive.Viewport
-        ref={resolvedViewportRef}
+        ref={viewportRef}
         data-slot="scroll-area-viewport"
         className={cn("h-full w-full rounded-[inherit]", viewportClassName)}
       >

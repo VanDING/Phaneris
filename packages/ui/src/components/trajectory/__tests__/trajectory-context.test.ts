@@ -4,6 +4,7 @@ import { buildTrajectorySnapshot } from '../trajectory-snapshot'
 import {
   bucketRequestContexts,
   deriveRequestContexts,
+  readRequestContexts,
   requestContextDelta,
   type TrajectoryRequestContext,
 } from '../trajectory-context'
@@ -11,6 +12,21 @@ import {
 function message(overrides: Partial<Message> & Pick<Message, 'id' | 'role'>): Message {
   return { content: '', timestamp: 1, ...overrides }
 }
+
+it('keeps request prefixes immutable across later turns and shares only the same Run snapshot', () => {
+  const messages = Array.from({ length: 400 }, (_, i) => i % 2
+    ? message({ id: 'a' + i, role: 'assistant', content: 'answer', requestSeq: (i + 1) / 2 })
+    : message({ id: 'u' + i, role: 'user', content: 'query ' + i }))
+  const snapshot = buildTrajectorySnapshot({ messages })
+  const contexts = readRequestContexts(snapshot)
+  expect(readRequestContexts(snapshot)).toBe(contexts)
+  const users = (index: number) => contexts[index]!.groups.find(group => group.category === 'user')!.items
+  expect(users(199)).toHaveLength(200)
+  expect(users(0).map(item => item.content)).toEqual(['query 0'])
+  expect(users(99)).toHaveLength(100)
+  expect(JSON.parse(JSON.stringify(contexts[0])).groups.find((g: { category: string }) => g.category === 'user').items).toHaveLength(1)
+  expect(readRequestContexts(buildTrajectorySnapshot({ messages: messages.slice(0, 6) }))).toHaveLength(3)
+})
 
 describe('deriveRequestContexts', () => {
   it('deduplicates prompt versions and accumulates observable request evidence', () => {

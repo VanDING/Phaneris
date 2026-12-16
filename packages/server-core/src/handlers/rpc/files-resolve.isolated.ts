@@ -21,7 +21,7 @@ afterAll(() => rm(root, { recursive: true, force: true }))
 
 it('resolves conversation links in that session directory and rejects other workspace sessions', async () => {
   const handlers = new Map<string, HandlerFn>()
-  let queriedWorkspace: string | undefined
+  let queriedSession: string | undefined
   registerFilesHandlers({
     handle: (channel, handler) => { handlers.set(channel, handler) },
     push() {},
@@ -31,12 +31,11 @@ it('resolves conversation links in that session directory and rejects other work
   } satisfies RpcServer, {
     sessionManager: {
       waitForInit: async () => {},
-      getSessions: (workspaceId: string | undefined) => {
-        queriedWorkspace = workspaceId
-        return [
-          { id: 'current', workspaceId: 'file-rpc-workspace', workingDirectory: root },
-          { id: 'foreign', workspaceId: 'other-workspace', workingDirectory: root },
-        ]
+      getSessionLocation: (sessionId: string) => {
+        queriedSession = sessionId
+        if (sessionId === 'current') return { workspaceId: 'file-rpc-workspace', workingDirectory: root }
+        if (sessionId === 'foreign') return { workspaceId: 'other-workspace', workingDirectory: root }
+        return undefined
       },
     },
   } as unknown as HandlerDeps)
@@ -44,7 +43,7 @@ it('resolves conversation links in that session directory and rejects other work
   const ctx = { webContentsId: 1, clientId: 'test', workspaceId: 'file-rpc-workspace' }
   const target = await resolve(ctx, '报告.md', 'current')
   expect(target).toMatchObject({ path: join(root, '报告.md'), type: 'file' })
-  expect(queriedWorkspace).toBe(ctx.workspaceId)
+  expect(queriedSession).toBe('current')
   await expect(resolve(ctx, '报告.md', 'foreign')).rejects.toThrow('current workspace')
   await expect(resolve(ctx, '报告.md', 'missing')).rejects.toThrow('current workspace')
 })

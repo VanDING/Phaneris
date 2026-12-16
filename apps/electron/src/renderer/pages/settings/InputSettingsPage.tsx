@@ -14,7 +14,7 @@ import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { isMac } from '@/lib/platform'
-import { useInputPreferences } from '@/hooks/useInputPreferences'
+import { useEditableInputPreferences } from '@/hooks/useInputPreferences'
 
 import {
   SettingsSection,
@@ -26,7 +26,7 @@ import {
 export default function InputSettingsPage() {
   const { t } = useTranslation()
 
-  const [{ autoCapitalisation, spellCheck, sendMessageKey }, setPreferences] = useInputPreferences()
+  const [{ autoCapitalisation, spellCheck, sendMessageKey }, setPreferences] = useEditableInputPreferences()
 
   const handleAutoCapitalisationChange = useCallback(
     async (enabled: boolean) => {

@@ -32,18 +32,29 @@ await verificationWorkflow('client-platform', async run => {
   const launched = await launchWorkflowBrowser()
   const errors: string[] = [], consoleTrace: { type: string; text: string; duringOffline: boolean }[] = [], traces: unknown[] = [], checks: string[] = []
   const errorStacks: string[] = []
+  const failedResources: { path: string; type: string; offline: boolean; error?: string }[] = []
   const pendingSessionReads = new Set<string>(), readReadiness: unknown[] = []
+  const requestCounts = new Map<string, number>()
   let networkOffline = false
   try {
     const base = child.url.replace(/^ws/, 'http')
     const page = await launched.browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' })
+    page.on('requestfailed', request => {
+      const url = new URL(request.url())
+      failedResources.push({ path: url.origin === new URL(base).origin ? url.pathname : 'external',
+        type: request.resourceType(), offline: networkOffline, error: request.failure()?.errorText })
+    })
     page.on('pageerror', error => { errors.push(error.message); errorStacks.push(error.stack ?? error.message) })
     page.on('console', message => consoleTrace.push({ type: message.type(), text: message.text().slice(0, 2000), duringOffline: networkOffline }))
     page.on('websocket', socket => {
       const socketReads = new Set<string>()
       socket.on('framesent', frame => { try {
         const message = JSON.parse(String(frame.payload)); traces.push({ direction: 'send', id: message.id, type: message.type, channel: message.channel })
-        if (message.type === 'request' && message.channel === 'sessions:readMessages') { socketReads.add(message.id); pendingSessionReads.add(message.id) }
+        if (message.type === 'request') requestCounts.set(message.channel, (requestCounts.get(message.channel) ?? 0) + 1)
+        if (message.type === 'request' && (message.channel === 'sessions:readMessages' || message.channel === 'sessions:readHistory')) {
+          socketReads.add(message.id)
+          pendingSessionReads.add(message.id)
+        }
       } catch {} })
       socket.on('framereceived', frame => { try {
         const message = JSON.parse(String(frame.payload)); traces.push({ direction: 'receive', id: message.id, type: message.type, channel: message.channel })
@@ -66,12 +77,23 @@ await verificationWorkflow('client-platform', async run => {
     assert(auth.ok())
     let release!: () => void
     const delayed = new Promise<void>(resolve => { release = resolve })
-    await page.route('**/api/config', async route => { await delayed; await route.continue() })
+    const workspaceFound = page.waitForResponse('**/api/config/workspaces')
+    await page.route('**/api/config', async route => {
+      await delayed
+      await route.fulfill({ status: 200, json: {} })
+    }, { times: 1 })
     await page.goto(base + '/?route=projects', { waitUntil: 'domcontentloaded' })
+    assert.equal((await workspaceFound).status(), 200)
+    checks.push('workspace lookup finishes independently of delayed transport configuration')
     assert.equal(await page.evaluate(() => document.documentElement.dataset.clientPlatform), undefined)
     checks.push('business renderer is absent while adapter configuration is delayed')
     release()
+    const retry = page.getByRole('button', { name: 'Retry', exact: true })
+    await retry.waitFor({ state: 'visible' })
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.clientPlatform), undefined)
+    await retry.click()
     await page.waitForFunction(() => document.documentElement.dataset.clientPlatform === 'web', null, { timeout: 60_000 })
+    checks.push('retry after incomplete config establishes a fresh authenticated binding')
     await waitForBrowserCondition(page, async () => (await window.electronAPI.getSessions()).length > 0)
     checks.push('authenticated transport is ready before business renderer mounts')
     const value = await page.evaluate(async () => ({ sessions: await window.electronAPI.getSessions(), state: await window.electronAPI.getTransportConnectionState() }))
@@ -93,6 +115,12 @@ await verificationWorkflow('client-platform', async run => {
     await page.getByText('Governance session', { exact: true }).first().click()
     await page.waitForFunction(() => document.querySelector('[contenteditable="true"]')?.textContent === 'Draft remains with its session')
     checks.push('session switching preserves separate persisted input drafts')
+    for (const channel of ['input:getAutoCapitalisation', 'input:getSendMessageKey', 'input:getSpellCheck',
+      'system:homeDir', 'labels:list', 'preferences:read', 'workspaceSettings:get', 'LLM_Connection:listWithStatus']) {
+      assert.equal(requestCounts.get(channel), 1, `Expected one ${channel} read across startup and repeated chat switches`)
+    }
+    assert.equal(requestCounts.get('window:setTitleBarOverlay') ?? 0, 0, 'Browser must not update a native title bar')
+    checks.push('one startup read per shell setting across session changes, without native window calls')
     const selectedRow = page.getByText('Other governance session', { exact: true }).first().locator('xpath=ancestor::*[@data-session-open][1]')
     assert.equal(await selectedRow.count(), 1, 'Session row exposes its actual keyboard target')
     await selectedRow.focus()
@@ -201,7 +229,7 @@ await verificationWorkflow('client-platform', async run => {
     run.complete(checks, ['live external provider and OAuth'])
   } finally {
     run.json('conversation-provider.json', conversation.report())
-    run.json('client-diagnostics.json', { checks, errors, errorStacks, consoleTrace, traces })
+    run.json('client-diagnostics.json', { checks, errors, errorStacks, consoleTrace, traces, failedResources })
     run.json('transport-readiness.json', { waits: readReadiness, pendingSessionReads: [...pendingSessionReads] })
     await launched.close(); await child.stop(); conversation.stop()
     run.json('server-output.json', { stdout: child.stdout(), stderr: child.stderr() })

@@ -4,7 +4,7 @@ import { createInstance } from 'i18next'
 import { I18nextProvider } from 'react-i18next'
 import { Provider, createStore } from 'jotai'
 import { projectsStateAtom } from '@/atoms/projects'
-import { Inbox, Tag, DatabaseZap, Zap, Shapes, FolderKanban, PanelsTopLeft, ListTodo } from 'lucide-react'
+import { Inbox, Tag, DatabaseZap, Zap, Shapes, FolderKanban, PanelsTopLeft, ListTodo } from '@phaneris/ui/icons'
 import { ThinkingIndicator, TooltipProvider } from '@phaneris/ui'
 import { LeftSidebar } from '@/components/app-shell/LeftSidebar'
 import { SessionMenu } from '@/components/app-shell/SessionMenu'
@@ -12,8 +12,8 @@ import { CircleEye } from '@/components/icons/TodoStateIcons'
 import { McpIcon } from '@/components/icons/McpIcon'
 import { FileTreeNode, type SessionFile } from '@/lib/session-file-tree'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
-import { ProfileActivityHeatmap } from '@/pages/settings/ProfileActivityHeatmap'
-import { computeProfileActivity } from '@/pages/settings/profile-activity'
+import { ActivityCalendar } from '@/pages/settings/ProfileActivityHeatmap'
+import '@/pages/settings/profile.css'
 import { NavigationContext } from '@/context/NavigationContext'
 import { DropdownMenuProvider } from '@/components/ui/menu-context'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent } from '@/components/ui/styled-dropdown'
@@ -38,6 +38,7 @@ store.set(projectsStateAtom, {
 })
 const allFileIconAssets = import.meta.glob<string>('../../../apps/electron/src/renderer/assets/file-icons/*.svg', { eager: true, query: '?url', import: 'default' })
 const navigation: NonNullable<React.ContextType<typeof NavigationContext>> = {
+  labelConfigs: [],
   navigate: noop, navigateToSession: noop, navigateToSource: noop, goBack: noop, goForward: noop,
   isReady: true, canGoBack: false, canGoForward: false,
   navigationState: { navigator: 'sessions', filter: { kind: 'allSessions' }, details: null },
@@ -53,8 +54,8 @@ const files = ['apply-renshou-sale.py', 'config_diff.py', 'probe1.txt', 'app.ts'
 const tree: SessionFile = { name: 'This session', type: 'directory', path: '/fixture', children: [
   { name: 'data', type: 'directory', path: '/fixture/data', children: files.map(name => ({ name, type: 'file', path: `/fixture/data/${name}`, size: 1024 })) },
 ] }
-const now = new Date(2026, 9, 15)
-const activity = computeProfileActivity(Array.from({ length: 200 }, (_, i) => ({ createdAt: +now - ((i * 17) % 78) * 86400000 })), now)
+const activity = { today: '2026-10-15', timeZone: 'UTC', sessions: Array<number>(26 * 7).fill(0), hours: [200, 0, 0, 0, 0, 0, 0, 0] }
+for (let i = 0; i < 200; i++) activity.sessions[activity.sessions.length - 1 - ((i * 17) % 78)]!++
 
 function Fixture() {
   const [collapsed, setCollapsed] = React.useState(false)
@@ -64,9 +65,9 @@ function Fixture() {
   return <main style={{ padding: 24, minHeight: '100vh', background: 'var(--background)', color: 'var(--foreground)' }}>
     <div data-all-file-icons style={{ display: 'none' }}>{Object.entries(allFileIconAssets).map(([name, src]) => <img key={name} data-name={name} src={src} alt="" />)}</div>
     <div data-native-icon aria-hidden="true" style={{ display: 'none' }}><span className="navigation-icon"><McpIcon /></span></div>
-    <section data-testid="activity" style={{ maxWidth: 760, marginBottom: 32 }}>
+    <section data-testid="activity" className="profile-page" style={{ maxWidth: 760, marginBottom: 32 }}>
       <h1 className="mb-4 text-sm font-medium">Activity</h1>
-      <ProfileActivityHeatmap calendar={activity.calendar} locale="en" />
+      <ActivityCalendar data={activity} />
     </section>
     <div style={{ display: 'grid', gridTemplateColumns: '200px minmax(200px, 360px) minmax(180px, 1fr)', gap: 24 }}>
       <section>

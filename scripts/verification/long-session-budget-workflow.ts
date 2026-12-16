@@ -89,7 +89,10 @@ await verificationWorkflow('long-session-budget', async run => {
     },
     server: {
       host: '127.0.0.1', port: 0, open: false,
-      watch: { ignored: ['**/runtimes/**', '**/.cache/**', '**/dist/**', `${run.directory}/**`] },
+      // The fixture is complete before listen(). Watching the entire repository
+      // makes first paint depend on the number of previous verification artifacts.
+      // Vite drops an inline null when merging the Electron config.
+      watch: { ignored: () => true },
     },
   })
   await server.listen()

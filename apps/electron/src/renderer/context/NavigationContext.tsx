@@ -115,6 +115,8 @@ export { isSessionsNavigation, isSourcesNavigation, isSettingsNavigation, isSkil
 // =============================================================================
 
 interface NavigationContextValue {
+  /** One workspace label subscription for route matching and the sidebar. */
+  labelConfigs: ReturnType<typeof useLabels>['labels']
   /** Navigate to a route */
   navigate: (route: Route, options?: NavigateOptions) => void | Promise<void>
   /** Check if navigation is ready */
@@ -1288,13 +1290,10 @@ export function NavigationProvider({
     })
   }, [store])
 
-  // =========================================================================
-  // CONTEXT VALUE
-  // =========================================================================
-
   return (
     <NavigationContext.Provider
       value={{
+        labelConfigs,
         navigate,
         isReady,
         navigationState,

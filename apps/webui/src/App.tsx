@@ -27,6 +27,24 @@ const ElectronApp = lazy(() => import('@/App'))
 
 type Phase = 'loading' | 'error' | 'ready'
 
+async function startupWorkspace(signal: AbortSignal): Promise<string | undefined> {
+  const params = new URLSearchParams(window.location.search)
+  const explicit = params.get('workspace')
+  if (explicit) return explicit
+  const linkedSlug = params.get('ws')
+  const query = linkedSlug ? `?ws=${encodeURIComponent(linkedSlug)}` : ''
+  try {
+    const res = await fetch(`/api/config/workspaces${query}`, { credentials: 'same-origin', signal })
+    if (res.ok) {
+      const { defaultWorkspaceId } = await res.json() as { defaultWorkspaceId?: string }
+      return defaultWorkspaceId || undefined
+    }
+  } catch {
+    // Non-fatal — switchWorkspace can still set the workspace after connection.
+  }
+  return undefined
+}
+
 /** Theme effects read and subscribe only after initializeClient installs the API. */
 function ConnectedApp() {
   const workspaceId = useAtomValue(windowWorkspaceIdAtom)
@@ -109,8 +127,12 @@ export default function App() {
     setError('')
 
     try {
-      // 1. Fetch WS URL from the server (cookie auth)
-      const configRes = await fetch('/api/config', { credentials: 'same-origin', signal: controller.signal })
+      // Both endpoints authenticate independently. Keep config authoritative
+      // for login redirects, even when the optional workspace lookup is slow.
+      const config = fetch('/api/config', { credentials: 'same-origin', signal: controller.signal })
+      const workspace = startupWorkspace(controller.signal)
+      const configRes = await config
+      if (controller.signal.aborted) return
       if (!configRes.ok) {
         if (configRes.status === 401) {
           // Session expired — redirect to login
@@ -123,27 +145,9 @@ export default function App() {
       const { wsUrl } = await configRes.json() as { wsUrl: string }
       if (!wsUrl) throw new Error('Server did not return a WebSocket URL')
 
-      // 2. Determine workspace — check URL params first
-      const params = new URLSearchParams(window.location.search)
-      let workspaceId = params.get('workspace') ?? undefined
+      const workspaceId = await workspace
+      if (controller.signal.aborted) return
 
-      // If no workspace in URL, fetch the default from the server
-      // so we can include it in the WebSocket handshake
-      if (!workspaceId) {
-        try {
-          const linkedSlug = params.get('ws')
-          const query = linkedSlug ? `?ws=${encodeURIComponent(linkedSlug)}` : ''
-          const wsRes = await fetch(`/api/config/workspaces${query}`, { credentials: 'same-origin', signal: controller.signal })
-          if (wsRes.ok) {
-            const { defaultWorkspaceId } = await wsRes.json() as { defaultWorkspaceId?: string }
-            if (defaultWorkspaceId) workspaceId = defaultWorkspaceId
-          }
-        } catch {
-          // Non-fatal — workspace will be set via switchWorkspace later
-        }
-      }
-
-      // 3. Create web API adapter
       // Destroy previous client on retry
       if (clientRef.current) {
         clientRef.current.destroy()
@@ -156,6 +160,7 @@ export default function App() {
       // Connect and initialize the finite platform before loading business components.
       client.connect()
       await initializeClient(createClientPlatform('web', api), api, controller.signal)
+      if (controller.signal.aborted) return
       setPhase('ready')
     } catch (err) {
       if (controller.signal.aborted) return

@@ -54,8 +54,8 @@ function workspaceRoot(workspaceId: string): string {
 
 function scopeForSession(deps: HandlerDeps, workspaceId: string, sessionId: string): ArtifactStorageScope {
   const rootPath = workspaceRoot(workspaceId)
-  const session = deps.sessionManager.getSessions(workspaceId).find((candidate) => candidate.id === sessionId)
-  if (!session) throw new Error(`Artifact session not found in workspace: ${sessionId}`)
+  const session = deps.sessionManager.getSessionLocation(sessionId)
+  if (!session || session.workspaceId !== workspaceId) throw new Error(`Artifact session not found in workspace: ${sessionId}`)
   const contentRootPath = resolveSessionWorkingDirectory(rootPath, sessionId, session.workingDirectory)
   return {
     workspaceRootPath: rootPath,

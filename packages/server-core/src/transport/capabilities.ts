@@ -5,6 +5,7 @@
  */
 
 import type { BrowserCapabilityRequest } from './browser-capability'
+import { SESSION_GZIP_CAPABILITY } from '@phaneris/shared/protocol'
 import type { RpcServer } from './types'
 
 /** Capability: open a URL in the client's default browser. */
@@ -33,6 +34,7 @@ export const LOCAL_CLIENT_CAPABILITIES: readonly string[] = [
   CLIENT_CONFIRM_DIALOG,
   CLIENT_OPEN_FILE_DIALOG,
   CLIENT_BROWSER_INVOKE,
+  ...(typeof DecompressionStream === 'function' ? [SESSION_GZIP_CAPABILITY] : []),
 ]
 
 // ---------------------------------------------------------------------------

@@ -291,7 +291,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     await deps.sessionManager.waitForInit()
     const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
     const workspace = getWorkspaceOrThrow(workspaceId ?? '')
-    if (sessionId && !deps.sessionManager.getSessions(workspace.id).some(session => session.id === sessionId)) {
+    if (sessionId && deps.sessionManager.getSessionWorkspaceId(sessionId) !== workspace.id) {
       throw new Error(`Session ${sessionId} not found in workspace`)
     }
     return workspace.rootPath
@@ -481,8 +481,8 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
 
   // Detect rtk installation (used by Settings UI to swap install prompt ↔ toggle)
   server.handle(RPC_CHANNELS.rtk.GET_STATUS, async (_ctx, opts?: { forceRecheck?: boolean }) => {
-    const { getRtkStatus } = await import('@phaneris/shared/agent')
-    return getRtkStatus(opts)
+    const { getRtkStatusAsync } = await import('@phaneris/shared/agent')
+    return getRtkStatusAsync(opts)
   })
 
   // Token-savings summary from `rtk gain --format json` (efficiency meter)

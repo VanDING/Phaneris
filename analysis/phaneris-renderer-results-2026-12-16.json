@@ -1,0 +1,5245 @@
+{
+  "version": 1,
+  "baseRevision": "ed2a48db3b232a17bb6a1811c3d7d894d4cb8b9d",
+  "uncommitted": true,
+  "machine": {
+    "platform": "win32",
+    "release": "10.0.26300",
+    "arch": "x64",
+    "cpu": "13th Gen Intel(R) Core(TM) i5-1340P",
+    "logicalCpus": 16,
+    "totalMemoryBytes": 16836726784,
+    "bun": "1.4.5",
+    "bunExecutableArch": "x64",
+    "node": "v24.23.0"
+  },
+  "chromium": "159.0.4402.55",
+  "options": {
+    "sizes": [
+      100,
+      1000,
+      5000
+    ],
+    "sessions": 24,
+    "repeats": 5,
+    "deltas": 200,
+    "soakSeconds": 60,
+    "writes": 10
+  },
+  "description": "Local WebUI with real host and deterministic fixtures. Timings in ms, memory in bytes. Nearest-rank P95 and midpoint median. Interaction sum per run = first navigation + three first visits + 15 timed warm switches + three inputs through two animation frames. Not a whole-application speedup.",
+  "regression": {
+    "production": {
+      "total": {
+        "cold": {
+          "n": 4,
+          "min": 1627.92,
+          "median": 2353.86,
+          "p95": 3016.54,
+          "max": 3016.54,
+          "mean": 2338.04
+        },
+        "second": {
+          "n": 4,
+          "min": 1118.53,
+          "median": 1351.54,
+          "p95": 1645.18,
+          "max": 1645.18,
+          "mean": 1366.7
+        },
+        "firstVisit": {
+          "n": 12,
+          "min": 201.11,
+          "median": 306.22,
+          "p95": 522.71,
+          "max": 522.71,
+          "mean": 326.79
+        },
+        "warm": {
+          "n": 60,
+          "min": 183.43,
+          "median": 270.99,
+          "p95": 373.65,
+          "max": 398.52,
+          "mean": 276.22
+        },
+        "input": {
+          "n": 12,
+          "min": 30.95,
+          "median": 34.86,
+          "p95": 69.6,
+          "max": 69.6,
+          "mean": 41.26
+        },
+        "stream": {
+          "n": 4,
+          "min": 207.23,
+          "median": 267.19,
+          "p95": 402.8,
+          "max": 402.8,
+          "mean": 286.1
+        },
+        "interactionSum": {
+          "n": 4,
+          "min": 5952.08,
+          "median": 7802.06,
+          "p95": 8785.9,
+          "max": 8785.9,
+          "mean": 7585.52
+        },
+        "perSwitch": {
+          "LayoutCount": 25.81,
+          "RecalcStyleCount": 41.48,
+          "LayoutDuration": 13.02,
+          "RecalcStyleDuration": 24.41,
+          "ScriptDuration": 191.02,
+          "TaskDuration": 272.84
+        },
+        "firstKey": {
+          "n": 4,
+          "min": 46.99,
+          "median": 51.42,
+          "p95": 69.6,
+          "max": 69.6,
+          "mean": 54.86
+        },
+        "followingKeys": {
+          "n": 8,
+          "min": 30.95,
+          "median": 33.66,
+          "p95": 43.21,
+          "max": 43.21,
+          "mean": 34.46
+        }
+      },
+      "runs": [
+        {
+          "key": "after",
+          "createdAt": "2026-12-16T00:48:07.500Z",
+          "webHash": "3c2bcbd1c120f6bc78467998004105b9c3c39d4902092eef8d64fc022d180064",
+          "status": "passed",
+          "series": {
+            "cold": [
+              1627.92
+            ],
+            "second": [
+              1118.53
+            ],
+            "firstVisit": [
+              201.11,
+              260.52,
+              294.4
+            ],
+            "warm": [
+              233.86,
+              235.05,
+              237.06,
+              272.31,
+              223.25,
+              224.12,
+              221.28,
+              220.07,
+              217.39,
+              214.64,
+              292.35,
+              248.3,
+              199.27,
+              183.43,
+              220.01
+            ],
+            "input": [
+              46.99,
+              43.21,
+              35.53
+            ],
+            "stream": [
+              207.23
+            ]
+          },
+          "interactionSumMs": 5952.08,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 25.7,
+              "RecalcStyleCount": 41.07,
+              "LayoutDuration": 10.67,
+              "RecalcStyleDuration": 20.22,
+              "ScriptDuration": 157.14,
+              "TaskDuration": 223.67
+            },
+            "perInput": null
+          },
+          "errors": 0,
+          "budgets": {
+            "status": "passed",
+            "checks": [
+              {
+                "id": "navigation",
+                "max": 1627.92,
+                "limit": 3000,
+                "pass": true
+              },
+              {
+                "id": "firstVisit",
+                "max": 294.4,
+                "limit": 3000,
+                "pass": true
+              },
+              {
+                "id": "warmSwitch",
+                "max": 292.35,
+                "limit": 2000,
+                "pass": true
+              },
+              {
+                "id": "inputTwoFrames",
+                "max": 46.99,
+                "limit": 250,
+                "pass": true
+              },
+              {
+                "id": "firstStreamTwoFrames",
+                "max": 207.23,
+                "limit": 1500,
+                "pass": true
+              },
+              {
+                "id": "rendererHeapBytes",
+                "max": 62244004,
+                "limit": 268435456,
+                "pass": true
+              },
+              {
+                "id": "backendRssBytes",
+                "max": 185389056,
+                "limit": 1073741824,
+                "pass": true
+              }
+            ]
+          }
+        },
+        {
+          "key": "repeat",
+          "createdAt": "2026-12-16T01:33:22.329Z",
+          "webHash": "3c2bcbd1c120f6bc78467998004105b9c3c39d4902092eef8d64fc022d180064",
+          "status": "failed",
+          "series": {
+            "cold": [
+              3016.54
+            ],
+            "second": [
+              1645.18
+            ],
+            "firstVisit": [
+              332.09,
+              359.39,
+              376.71
+            ],
+            "warm": [
+              331.65,
+              343.09,
+              310.1,
+              397.57,
+              327.71,
+              256.3,
+              290.79,
+              293.59,
+              304.04,
+              300.57,
+              247.19,
+              269.03,
+              312.42,
+              276.58,
+              323.08
+            ],
+            "input": [
+              49.52,
+              33.75,
+              34.18
+            ],
+            "stream": [
+              259.26
+            ]
+          },
+          "interactionSumMs": 8785.9,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 25.8,
+              "RecalcStyleCount": 41.5,
+              "LayoutDuration": 14.46,
+              "RecalcStyleDuration": 27.1,
+              "ScriptDuration": 215.6,
+              "TaskDuration": 305.56
+            },
+            "perInput": null
+          },
+          "errors": 0,
+          "budgets": {
+            "status": "failed",
+            "checks": [
+              {
+                "id": "navigation",
+                "max": 3016.54,
+                "limit": 3000,
+                "pass": false
+              },
+              {
+                "id": "firstVisit",
+                "max": 376.71,
+                "limit": 3000,
+                "pass": true
+              },
+              {
+                "id": "warmSwitch",
+                "max": 397.57,
+                "limit": 2000,
+                "pass": true
+              },
+              {
+                "id": "inputTwoFrames",
+                "max": 49.52,
+                "limit": 250,
+                "pass": true
+              },
+              {
+                "id": "firstStreamTwoFrames",
+                "max": 259.26,
+                "limit": 1500,
+                "pass": true
+              },
+              {
+                "id": "rendererHeapBytes",
+                "max": 60022964,
+                "limit": 268435456,
+                "pass": true
+              },
+              {
+                "id": "backendRssBytes",
+                "max": 183812096,
+                "limit": 1073741824,
+                "pass": true
+              }
+            ]
+          }
+        },
+        {
+          "key": "repeat-b",
+          "createdAt": "2026-12-16T01:40:19.412Z",
+          "webHash": "3c2bcbd1c120f6bc78467998004105b9c3c39d4902092eef8d64fc022d180064",
+          "status": "passed",
+          "series": {
+            "cold": [
+              2723.04
+            ],
+            "second": [
+              1328.73
+            ],
+            "firstVisit": [
+              272.45,
+              310.56,
+              410.31
+            ],
+            "warm": [
+              268.88,
+              276.62,
+              237.77,
+              319.48,
+              268.09,
+              231.87,
+              290.14,
+              219.07,
+              306.98,
+              398.52,
+              362.89,
+              282.55,
+              397.4,
+              233.03,
+              283.89
+            ],
+            "input": [
+              53.32,
+              30.95,
+              33.51
+            ],
+            "stream": [
+              402.8
+            ]
+          },
+          "interactionSumMs": 8211.31,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 25.8,
+              "RecalcStyleCount": 42,
+              "LayoutDuration": 14.16,
+              "RecalcStyleDuration": 26.65,
+              "ScriptDuration": 202.58,
+              "TaskDuration": 294.07
+            },
+            "perInput": null
+          },
+          "errors": 0,
+          "budgets": {
+            "status": "passed",
+            "checks": [
+              {
+                "id": "navigation",
+                "max": 2723.04,
+                "limit": 3000,
+                "pass": true
+              },
+              {
+                "id": "firstVisit",
+                "max": 410.31,
+                "limit": 3000,
+                "pass": true
+              },
+              {
+                "id": "warmSwitch",
+                "max": 398.52,
+                "limit": 2000,
+                "pass": true
+              },
+              {
+                "id": "inputTwoFrames",
+                "max": 53.32,
+                "limit": 250,
+                "pass": true
+              },
+              {
+                "id": "firstStreamTwoFrames",
+                "max": 402.8,
+                "limit": 1500,
+                "pass": true
+              },
+              {
+                "id": "rendererHeapBytes",
+                "max": 65497356,
+                "limit": 268435456,
+                "pass": true
+              },
+              {
+                "id": "backendRssBytes",
+                "max": 188076032,
+                "limit": 1073741824,
+                "pass": true
+              }
+            ]
+          }
+        },
+        {
+          "key": "repeat-c",
+          "createdAt": "2026-12-16T01:41:59.883Z",
+          "webHash": "3c2bcbd1c120f6bc78467998004105b9c3c39d4902092eef8d64fc022d180064",
+          "status": "passed",
+          "series": {
+            "cold": [
+              1984.67
+            ],
+            "second": [
+              1374.35
+            ],
+            "firstVisit": [
+              279.37,
+              301.88,
+              522.71
+            ],
+            "warm": [
+              280.37,
+              263.46,
+              273.03,
+              344.35,
+              282.53,
+              266.13,
+              269.66,
+              257.69,
+              279.66,
+              373.65,
+              312.71,
+              263.46,
+              239.32,
+              230.88,
+              233.11
+            ],
+            "input": [
+              69.6,
+              31,
+              33.56
+            ],
+            "stream": [
+              275.11
+            ]
+          },
+          "interactionSumMs": 7392.81,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 25.93,
+              "RecalcStyleCount": 41.37,
+              "LayoutDuration": 12.8,
+              "RecalcStyleDuration": 23.68,
+              "ScriptDuration": 188.75,
+              "TaskDuration": 268.06
+            },
+            "perInput": null
+          },
+          "errors": 0,
+          "budgets": {
+            "status": "passed",
+            "checks": [
+              {
+                "id": "navigation",
+                "max": 1984.67,
+                "limit": 3000,
+                "pass": true
+              },
+              {
+                "id": "firstVisit",
+                "max": 522.71,
+                "limit": 3000,
+                "pass": true
+              },
+              {
+                "id": "warmSwitch",
+                "max": 373.65,
+                "limit": 2000,
+                "pass": true
+              },
+              {
+                "id": "inputTwoFrames",
+                "max": 69.6,
+                "limit": 250,
+                "pass": true
+              },
+              {
+                "id": "firstStreamTwoFrames",
+                "max": 275.11,
+                "limit": 1500,
+                "pass": true
+              },
+              {
+                "id": "rendererHeapBytes",
+                "max": 99615276,
+                "limit": 268435456,
+                "pass": true
+              },
+              {
+                "id": "backendRssBytes",
+                "max": 199794688,
+                "limit": 1073741824,
+                "pass": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "renderOnly": {
+      "total": {
+        "cold": {
+          "n": 4,
+          "min": 1313.09,
+          "median": 1579.91,
+          "p95": 1638.85,
+          "max": 1638.85,
+          "mean": 1527.94
+        },
+        "second": {
+          "n": 4,
+          "min": 962.49,
+          "median": 1087.59,
+          "p95": 1178.79,
+          "max": 1178.79,
+          "mean": 1079.11
+        },
+        "firstVisit": {
+          "n": 12,
+          "min": 154.1,
+          "median": 240.78,
+          "p95": 327.24,
+          "max": 327.24,
+          "mean": 240.47
+        },
+        "warm": {
+          "n": 60,
+          "min": 137.49,
+          "median": 187.72,
+          "p95": 273.36,
+          "max": 336.71,
+          "mean": 200.96
+        },
+        "input": {
+          "n": 12,
+          "min": 30.74,
+          "median": 33.33,
+          "p95": 56.57,
+          "max": 56.57,
+          "mean": 38.83
+        },
+        "interactionSum": {
+          "n": 4,
+          "min": 4608.62,
+          "median": 5493.73,
+          "p95": 5925.09,
+          "max": 5925.09,
+          "mean": 5380.29
+        },
+        "perSwitch": {
+          "LayoutCount": 25.5,
+          "RecalcStyleCount": 40.74,
+          "LayoutDuration": 9.21,
+          "RecalcStyleDuration": 17.45,
+          "ScriptDuration": 132.52,
+          "TaskDuration": 194.37
+        },
+        "perInput": {
+          "LayoutCount": 2.58,
+          "RecalcStyleCount": 4,
+          "LayoutDuration": 5.94,
+          "RecalcStyleDuration": 1.03,
+          "ScriptDuration": 2.87,
+          "TaskDuration": 18.35
+        },
+        "firstKey": {
+          "n": 4,
+          "min": 42.58,
+          "median": 52.97,
+          "p95": 56.57,
+          "max": 56.57,
+          "mean": 51.27
+        },
+        "followingKeys": {
+          "n": 8,
+          "min": 30.74,
+          "median": 32.76,
+          "p95": 33.6,
+          "max": 33.6,
+          "mean": 32.61
+        }
+      },
+      "runs": [
+        {
+          "key": "control-1",
+          "createdAt": "2026-12-16T01:48:58.619Z",
+          "webHash": "3c2bcbd1c120f6bc78467998004105b9c3c39d4902092eef8d64fc022d180064",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              1313.09
+            ],
+            "second": [
+              962.49
+            ],
+            "firstVisit": [
+              154.1,
+              194.66,
+              279.64
+            ],
+            "warm": [
+              154.07,
+              145.97,
+              148.41,
+              186.23,
+              137.49,
+              155.66,
+              164.16,
+              157.29,
+              164.6,
+              200.91,
+              183.14,
+              232.12,
+              215.82,
+              161.77,
+              150.94
+            ],
+            "input": [
+              42.58,
+              32.79,
+              33.18
+            ]
+          },
+          "interactionSumMs": 4608.62,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 25.47,
+              "RecalcStyleCount": 40.67,
+              "LayoutDuration": 7.89,
+              "RecalcStyleDuration": 15.05,
+              "ScriptDuration": 114.7,
+              "TaskDuration": 170.42
+            },
+            "perInput": {
+              "LayoutCount": 2.33,
+              "RecalcStyleCount": 3.67,
+              "LayoutDuration": 4.76,
+              "RecalcStyleDuration": 0.86,
+              "ScriptDuration": 2.5,
+              "TaskDuration": 16.19
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 63,
+            "second": 63,
+            "switchesAndInput": 699
+          }
+        },
+        {
+          "key": "control-2",
+          "createdAt": "2026-12-16T01:49:14.886Z",
+          "webHash": "3c2bcbd1c120f6bc78467998004105b9c3c39d4902092eef8d64fc022d180064",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              1574.47
+            ],
+            "second": [
+              1077.3
+            ],
+            "firstVisit": [
+              275.18,
+              248.32,
+              277.21
+            ],
+            "warm": [
+              202.62,
+              189.53,
+              215.04,
+              268.89,
+              179.17,
+              182.76,
+              196.64,
+              167.99,
+              185.05,
+              183.46,
+              180.7,
+              307.89,
+              196.78,
+              221.92,
+              172.72
+            ],
+            "input": [
+              56.57,
+              30.74,
+              32.61
+            ]
+          },
+          "interactionSumMs": 5546.24,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 25.3,
+              "RecalcStyleCount": 40.77,
+              "LayoutDuration": 8.7,
+              "RecalcStyleDuration": 16.82,
+              "ScriptDuration": 128.35,
+              "TaskDuration": 190.47
+            },
+            "perInput": {
+              "LayoutCount": 3,
+              "RecalcStyleCount": 4.33,
+              "LayoutDuration": 6.06,
+              "RecalcStyleDuration": 1.16,
+              "ScriptDuration": 2.7,
+              "TaskDuration": 19.18
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 61,
+            "second": 64,
+            "switchesAndInput": 700
+          }
+        },
+        {
+          "key": "control-3",
+          "createdAt": "2026-12-16T01:49:32.737Z",
+          "webHash": "3c2bcbd1c120f6bc78467998004105b9c3c39d4902092eef8d64fc022d180064",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              1638.85
+            ],
+            "second": [
+              1178.79
+            ],
+            "firstVisit": [
+              233.24,
+              208.65,
+              327.24
+            ],
+            "warm": [
+              201.66,
+              186.67,
+              183.39,
+              299.36,
+              166.1,
+              181.21,
+              181.73,
+              223.9,
+              214.76,
+              235.95,
+              158.96,
+              165.42,
+              168.53,
+              183.7,
+              164.08
+            ],
+            "input": [
+              50.77,
+              33.47,
+              33.6
+            ]
+          },
+          "interactionSumMs": 5441.22,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 25.6,
+              "RecalcStyleCount": 40.7,
+              "LayoutDuration": 8.57,
+              "RecalcStyleDuration": 16,
+              "ScriptDuration": 130.03,
+              "TaskDuration": 187.81
+            },
+            "perInput": {
+              "LayoutCount": 2.67,
+              "RecalcStyleCount": 4,
+              "LayoutDuration": 5.52,
+              "RecalcStyleDuration": 1.03,
+              "ScriptDuration": 2.63,
+              "TaskDuration": 16.82
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 62,
+            "second": 65,
+            "switchesAndInput": 693
+          }
+        },
+        {
+          "key": "control-4",
+          "createdAt": "2026-12-16T01:49:50.584Z",
+          "webHash": "3c2bcbd1c120f6bc78467998004105b9c3c39d4902092eef8d64fc022d180064",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              1585.36
+            ],
+            "second": [
+              1097.87
+            ],
+            "firstVisit": [
+              180.85,
+              221.47,
+              285.05
+            ],
+            "warm": [
+              254.55,
+              262.31,
+              273.36,
+              257.18,
+              188.78,
+              167.99,
+              336.71,
+              254.62,
+              238.39,
+              211.33,
+              212.62,
+              200.54,
+              214.64,
+              221.91,
+              237.8
+            ],
+            "input": [
+              55.17,
+              31.74,
+              32.73
+            ]
+          },
+          "interactionSumMs": 5925.09,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 25.63,
+              "RecalcStyleCount": 40.83,
+              "LayoutDuration": 11.67,
+              "RecalcStyleDuration": 21.94,
+              "ScriptDuration": 157,
+              "TaskDuration": 228.76
+            },
+            "perInput": {
+              "LayoutCount": 2.33,
+              "RecalcStyleCount": 4,
+              "LayoutDuration": 7.43,
+              "RecalcStyleDuration": 1.08,
+              "ScriptDuration": 3.65,
+              "TaskDuration": 21.21
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 63,
+            "second": 63,
+            "switchesAndInput": 691
+          }
+        }
+      ]
+    },
+    "profile": {
+      "key": "profile-old-1",
+      "createdAt": "2026-12-16T01:48:34.193Z",
+      "webHash": "3c2bcbd1c120f6bc78467998004105b9c3c39d4902092eef8d64fc022d180064",
+      "status": "diagnostic",
+      "series": {
+        "cold": [
+          1328.71
+        ],
+        "second": [
+          969.46
+        ],
+        "firstVisit": [
+          177.46,
+          213.72,
+          207.45
+        ],
+        "warm": [
+          174.73,
+          191.28,
+          169.6,
+          171.05,
+          166.84,
+          167.4,
+          163.26,
+          139.7,
+          148.96,
+          151.09,
+          197.29,
+          134.26,
+          151.43,
+          155.37,
+          160.67
+        ],
+        "input": [
+          43.19,
+          33.02,
+          33.34
+        ]
+      },
+      "interactionSumMs": 4479.83,
+      "counters": {
+        "timedAndReturnSwitches": 30,
+        "perSwitch": {
+          "LayoutCount": 25.43,
+          "RecalcStyleCount": 40.83,
+          "LayoutDuration": 7.14,
+          "RecalcStyleDuration": 14.04,
+          "ScriptDuration": 108.21,
+          "TaskDuration": 157.9
+        },
+        "perInput": {
+          "LayoutCount": 2.33,
+          "RecalcStyleCount": 4,
+          "LayoutDuration": 3.96,
+          "RecalcStyleDuration": 0.89,
+          "ScriptDuration": 2.48,
+          "TaskDuration": 13.96
+        }
+      },
+      "errors": 0,
+      "rpc": {
+        "first": 62,
+        "second": 64,
+        "switchesAndInput": 689
+      },
+      "commits": 207,
+      "unmounted": 79446,
+      "requests": {
+        "first": {
+          "theme:getPreferences": 1,
+          "window:setTitleBarOverlay": 2,
+          "onboarding:getAuthState": 1,
+          "LLM_Connection:listWithStatus": 2,
+          "workspaceSettings:get": 2,
+          "theme:getWorkspaceColorTheme": 1,
+          "projects:get": 1,
+          "sources:get": 1,
+          "skills:get": 2,
+          "plugins:list": 1,
+          "preferences:read": 2,
+          "automations:listRules": 1,
+          "pages:get": 1,
+          "decisions:getStatus": 1,
+          "sessions:getUnreadSummary": 2,
+          "rtk:getEnabled": 1,
+          "rtk:getStatus": 1,
+          "labels:list": 2,
+          "workspaces:get": 1,
+          "notification:getEnabled": 1,
+          "sessions:get": 1,
+          "drafts:getAll": 1,
+          "automations:getLastExecuted": 1,
+          "sessions:readHistory": 1,
+          "statuses:list": 1,
+          "views:list": 1,
+          "residentAssistant:get": 1,
+          "system:homeDir": 2,
+          "git:getBranch": 1,
+          "input:getAutoCapitalisation": 2,
+          "input:getSendMessageKey": 2,
+          "input:getSpellCheck": 2,
+          "artifacts:list": 1,
+          "drafts:readerFollowUps": 2,
+          "sessions:command": 2,
+          "sessions:getPendingPlanExecution": 5,
+          "workspace:readImage": 7,
+          "sessions:readMessages": 1,
+          "residentAssistant:tasks": 1
+        },
+        "second": {
+          "sessions:getPendingPlanExecution": 8,
+          "theme:getPreferences": 1,
+          "window:setTitleBarOverlay": 2,
+          "onboarding:getAuthState": 1,
+          "LLM_Connection:listWithStatus": 2,
+          "workspaceSettings:get": 2,
+          "theme:getWorkspaceColorTheme": 1,
+          "projects:get": 1,
+          "sources:get": 1,
+          "skills:get": 2,
+          "plugins:list": 1,
+          "preferences:read": 2,
+          "automations:listRules": 1,
+          "pages:get": 1,
+          "decisions:getStatus": 1,
+          "sessions:getUnreadSummary": 2,
+          "rtk:getEnabled": 1,
+          "rtk:getStatus": 1,
+          "labels:list": 2,
+          "workspaces:get": 1,
+          "notification:getEnabled": 1,
+          "sessions:get": 1,
+          "drafts:getAll": 1,
+          "automations:getLastExecuted": 1,
+          "sessions:readHistory": 1,
+          "residentAssistant:tasks": 1,
+          "statuses:list": 1,
+          "views:list": 1,
+          "residentAssistant:get": 1,
+          "system:homeDir": 2,
+          "git:getBranch": 1,
+          "input:getAutoCapitalisation": 2,
+          "input:getSendMessageKey": 2,
+          "input:getSpellCheck": 2,
+          "artifacts:list": 1,
+          "drafts:readerFollowUps": 2,
+          "sessions:command": 2,
+          "workspace:readImage": 7
+        },
+        "switchesAndInput": {
+          "skills:get": 1,
+          "system:homeDir": 72,
+          "git:getBranch": 36,
+          "input:getAutoCapitalisation": 72,
+          "input:getSendMessageKey": 72,
+          "input:getSpellCheck": 72,
+          "artifacts:list": 36,
+          "drafts:readerFollowUps": 72,
+          "sessions:command": 72,
+          "sessions:getPendingPlanExecution": 181,
+          "sessions:readHistory": 3
+        }
+      }
+    }
+  },
+  "current": {
+    "production": {
+      "total": {
+        "cold": {
+          "n": 4,
+          "min": 1471.59,
+          "median": 1636.03,
+          "p95": 1770.59,
+          "max": 1770.59,
+          "mean": 1628.56
+        },
+        "second": {
+          "n": 4,
+          "min": 1077.31,
+          "median": 1160.07,
+          "p95": 1203.78,
+          "max": 1203.78,
+          "mean": 1150.31
+        },
+        "firstVisit": {
+          "n": 12,
+          "min": 130.8,
+          "median": 192.13,
+          "p95": 261.31,
+          "max": 261.31,
+          "mean": 195.76
+        },
+        "warm": {
+          "n": 60,
+          "min": 114.31,
+          "median": 154.83,
+          "p95": 197.06,
+          "max": 233.45,
+          "mean": 156.94
+        },
+        "input": {
+          "n": 12,
+          "min": 29.68,
+          "median": 33.88,
+          "p95": 77.45,
+          "max": 77.45,
+          "mean": 41.53
+        },
+        "stream": {
+          "n": 4,
+          "min": 148.22,
+          "median": 164.59,
+          "p95": 179.28,
+          "max": 179.28,
+          "mean": 164.17
+        },
+        "interactionSum": {
+          "n": 4,
+          "min": 4121.14,
+          "median": 4809.68,
+          "p95": 5038.06,
+          "max": 5038.06,
+          "mean": 4694.64
+        },
+        "perSwitch": {
+          "LayoutCount": 7.42,
+          "RecalcStyleCount": 23.02,
+          "LayoutDuration": 5.3,
+          "RecalcStyleDuration": 13.36,
+          "ScriptDuration": 103.81,
+          "TaskDuration": 154.68
+        },
+        "firstKey": {
+          "n": 4,
+          "min": 44.31,
+          "median": 60.1,
+          "p95": 77.45,
+          "max": 77.45,
+          "mean": 60.49
+        },
+        "followingKeys": {
+          "n": 8,
+          "min": 29.68,
+          "median": 31.52,
+          "p95": 34.61,
+          "max": 34.61,
+          "mean": 32.05
+        }
+      },
+      "runs": [
+        {
+          "key": "confirmed-full-1",
+          "createdAt": "2026-12-16T03:09:27.482Z",
+          "webHash": "e0eda8e44f1d904ead3b981116c87a58c4e6d53b106d095ca41adaab73d75050",
+          "status": "passed",
+          "series": {
+            "cold": [
+              1770.59
+            ],
+            "second": [
+              1192.44
+            ],
+            "firstVisit": [
+              179.68,
+              198.42,
+              216.02
+            ],
+            "warm": [
+              158.5,
+              140.31,
+              141.89,
+              163.29,
+              136.83,
+              157.07,
+              139.41,
+              144.71,
+              122.22,
+              156.77,
+              152.47,
+              151.3,
+              159.43,
+              185.64,
+              165.4
+            ],
+            "input": [
+              58.03,
+              31.15,
+              34.61
+            ],
+            "stream": [
+              156.53
+            ]
+          },
+          "interactionSumMs": 4763.75,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 7.3,
+              "RecalcStyleCount": 22.9,
+              "LayoutDuration": 5.12,
+              "RecalcStyleDuration": 13.41,
+              "ScriptDuration": 101.48,
+              "TaskDuration": 152.26
+            },
+            "perInput": null
+          },
+          "errors": 0,
+          "budgets": {
+            "status": "passed",
+            "checks": [
+              {
+                "id": "navigation",
+                "max": 1770.59,
+                "limit": 3000,
+                "pass": true
+              },
+              {
+                "id": "firstVisit",
+                "max": 216.02,
+                "limit": 3000,
+                "pass": true
+              },
+              {
+                "id": "warmSwitch",
+                "max": 185.64,
+                "limit": 2000,
+                "pass": true
+              },
+              {
+                "id": "inputTwoFrames",
+                "max": 58.03,
+                "limit": 250,
+                "pass": true
+              },
+              {
+                "id": "firstStreamTwoFrames",
+                "max": 156.53,
+                "limit": 1500,
+                "pass": true
+              },
+              {
+                "id": "rendererHeapBytes",
+                "max": 52998280,
+                "limit": 268435456,
+                "pass": true
+              },
+              {
+                "id": "backendRssBytes",
+                "max": 168837120,
+                "limit": 1073741824,
+                "pass": true
+              }
+            ]
+          }
+        },
+        {
+          "key": "confirmed-full-2",
+          "createdAt": "2026-12-16T03:10:57.534Z",
+          "webHash": "e0eda8e44f1d904ead3b981116c87a58c4e6d53b106d095ca41adaab73d75050",
+          "status": "passed",
+          "series": {
+            "cold": [
+              1471.59
+            ],
+            "second": [
+              1077.31
+            ],
+            "firstVisit": [
+              133.26,
+              179.84,
+              185.83
+            ],
+            "warm": [
+              131.42,
+              131.06,
+              128.89,
+              124.85,
+              128.77,
+              127.3,
+              149.21,
+              142.6,
+              132.35,
+              129.8,
+              114.31,
+              147.76,
+              160.69,
+              151.56,
+              141.52
+            ],
+            "input": [
+              44.31,
+              29.68,
+              34.54
+            ],
+            "stream": [
+              179.28
+            ]
+          },
+          "interactionSumMs": 4121.14,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 7.33,
+              "RecalcStyleCount": 23.1,
+              "LayoutDuration": 4.43,
+              "RecalcStyleDuration": 11.16,
+              "ScriptDuration": 87.76,
+              "TaskDuration": 132.13
+            },
+            "perInput": null
+          },
+          "errors": 0,
+          "budgets": {
+            "status": "passed",
+            "checks": [
+              {
+                "id": "navigation",
+                "max": 1471.59,
+                "limit": 3000,
+                "pass": true
+              },
+              {
+                "id": "firstVisit",
+                "max": 185.83,
+                "limit": 3000,
+                "pass": true
+              },
+              {
+                "id": "warmSwitch",
+                "max": 160.69,
+                "limit": 2000,
+                "pass": true
+              },
+              {
+                "id": "inputTwoFrames",
+                "max": 44.31,
+                "limit": 250,
+                "pass": true
+              },
+              {
+                "id": "firstStreamTwoFrames",
+                "max": 179.28,
+                "limit": 1500,
+                "pass": true
+              },
+              {
+                "id": "rendererHeapBytes",
+                "max": 69553300,
+                "limit": 268435456,
+                "pass": true
+              },
+              {
+                "id": "backendRssBytes",
+                "max": 198348800,
+                "limit": 1073741824,
+                "pass": true
+              }
+            ]
+          }
+        },
+        {
+          "key": "confirmed-full-3",
+          "createdAt": "2026-12-16T03:12:26.173Z",
+          "webHash": "e0eda8e44f1d904ead3b981116c87a58c4e6d53b106d095ca41adaab73d75050",
+          "status": "passed",
+          "series": {
+            "cold": [
+              1626.53
+            ],
+            "second": [
+              1127.7
+            ],
+            "firstVisit": [
+              184.13,
+              261.31,
+              244.94
+            ],
+            "warm": [
+              208.34,
+              197.06,
+              198.85,
+              183.18,
+              168.28,
+              182,
+              164.3,
+              169.4,
+              138.93,
+              184.96,
+              179.23,
+              140.59,
+              164.5,
+              172.62,
+              143.7
+            ],
+            "input": [
+              62.17,
+              31.26,
+              31.78
+            ],
+            "stream": [
+              172.66
+            ]
+          },
+          "interactionSumMs": 5038.06,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 7.57,
+              "RecalcStyleCount": 23.03,
+              "LayoutDuration": 5.98,
+              "RecalcStyleDuration": 14.89,
+              "ScriptDuration": 115.63,
+              "TaskDuration": 171.02
+            },
+            "perInput": null
+          },
+          "errors": 0,
+          "budgets": {
+            "status": "passed",
+            "checks": [
+              {
+                "id": "navigation",
+                "max": 1626.53,
+                "limit": 3000,
+                "pass": true
+              },
+              {
+                "id": "firstVisit",
+                "max": 261.31,
+                "limit": 3000,
+                "pass": true
+              },
+              {
+                "id": "warmSwitch",
+                "max": 208.34,
+                "limit": 2000,
+                "pass": true
+              },
+              {
+                "id": "inputTwoFrames",
+                "max": 62.17,
+                "limit": 250,
+                "pass": true
+              },
+              {
+                "id": "firstStreamTwoFrames",
+                "max": 172.66,
+                "limit": 1500,
+                "pass": true
+              },
+              {
+                "id": "rendererHeapBytes",
+                "max": 53184556,
+                "limit": 268435456,
+                "pass": true
+              },
+              {
+                "id": "backendRssBytes",
+                "max": 169254912,
+                "limit": 1073741824,
+                "pass": true
+              }
+            ]
+          }
+        },
+        {
+          "key": "confirmed-full-4",
+          "createdAt": "2026-12-16T03:13:56.809Z",
+          "webHash": "e0eda8e44f1d904ead3b981116c87a58c4e6d53b106d095ca41adaab73d75050",
+          "status": "passed",
+          "series": {
+            "cold": [
+              1645.54
+            ],
+            "second": [
+              1203.78
+            ],
+            "firstVisit": [
+              130.8,
+              223.83,
+              211.12
+            ],
+            "warm": [
+              142.02,
+              155.4,
+              157.53,
+              143.93,
+              159.06,
+              151.73,
+              154.26,
+              190.48,
+              129.38,
+              157.09,
+              233.45,
+              192.36,
+              162.35,
+              191.89,
+              182.49
+            ],
+            "input": [
+              77.45,
+              30.19,
+              33.22
+            ],
+            "stream": [
+              148.22
+            ]
+          },
+          "interactionSumMs": 4855.6,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 7.47,
+              "RecalcStyleCount": 23.07,
+              "LayoutDuration": 5.66,
+              "RecalcStyleDuration": 13.96,
+              "ScriptDuration": 110.38,
+              "TaskDuration": 163.32
+            },
+            "perInput": null
+          },
+          "errors": 0,
+          "budgets": {
+            "status": "passed",
+            "checks": [
+              {
+                "id": "navigation",
+                "max": 1645.54,
+                "limit": 3000,
+                "pass": true
+              },
+              {
+                "id": "firstVisit",
+                "max": 223.83,
+                "limit": 3000,
+                "pass": true
+              },
+              {
+                "id": "warmSwitch",
+                "max": 233.45,
+                "limit": 2000,
+                "pass": true
+              },
+              {
+                "id": "inputTwoFrames",
+                "max": 77.45,
+                "limit": 250,
+                "pass": true
+              },
+              {
+                "id": "firstStreamTwoFrames",
+                "max": 148.22,
+                "limit": 1500,
+                "pass": true
+              },
+              {
+                "id": "rendererHeapBytes",
+                "max": 52995100,
+                "limit": 268435456,
+                "pass": true
+              },
+              {
+                "id": "backendRssBytes",
+                "max": 183345152,
+                "limit": 1073741824,
+                "pass": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "renderOnly": {
+      "total": {
+        "cold": {
+          "n": 4,
+          "min": 2303.1,
+          "median": 2354.86,
+          "p95": 2601.28,
+          "max": 2601.28,
+          "mean": 2403.53
+        },
+        "second": {
+          "n": 4,
+          "min": 1189.15,
+          "median": 1248.36,
+          "p95": 1575.11,
+          "max": 1575.11,
+          "mean": 1315.24
+        },
+        "firstVisit": {
+          "n": 12,
+          "min": 182.03,
+          "median": 227.68,
+          "p95": 363.75,
+          "max": 363.75,
+          "mean": 238.02
+        },
+        "warm": {
+          "n": 60,
+          "min": 135.9,
+          "median": 178.66,
+          "p95": 225.47,
+          "max": 300.84,
+          "mean": 183.3
+        },
+        "input": {
+          "n": 12,
+          "min": 25.44,
+          "median": 38.09,
+          "p95": 73.94,
+          "max": 73.94,
+          "mean": 45.16
+        },
+        "interactionSum": {
+          "n": 4,
+          "min": 5643.16,
+          "median": 5944.7,
+          "p95": 6477.94,
+          "max": 6477.94,
+          "mean": 6002.63
+        },
+        "burst": {
+          "n": 120,
+          "min": 29.66,
+          "median": 33.27,
+          "p95": 35.28,
+          "max": 39.83,
+          "mean": 33.42
+        },
+        "perSwitch": {
+          "LayoutCount": 7.45,
+          "RecalcStyleCount": 23.13,
+          "LayoutDuration": 6.18,
+          "RecalcStyleDuration": 15.36,
+          "ScriptDuration": 120.19,
+          "TaskDuration": 180.42
+        },
+        "perInput": {
+          "LayoutCount": 2.75,
+          "RecalcStyleCount": 4.33,
+          "LayoutDuration": 8.45,
+          "RecalcStyleDuration": 1.34,
+          "ScriptDuration": 3.75,
+          "TaskDuration": 28.92
+        },
+        "firstKey": {
+          "n": 4,
+          "min": 52.68,
+          "median": 65.86,
+          "p95": 73.94,
+          "max": 73.94,
+          "mean": 64.59
+        },
+        "followingKeys": {
+          "n": 8,
+          "min": 25.44,
+          "median": 33.95,
+          "p95": 51.84,
+          "max": 51.84,
+          "mean": 35.45
+        }
+      },
+      "runs": [
+        {
+          "key": "confirmed-render-1",
+          "createdAt": "2026-12-16T03:07:42.014Z",
+          "webHash": "e0eda8e44f1d904ead3b981116c87a58c4e6d53b106d095ca41adaab73d75050",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              2399.65
+            ],
+            "second": [
+              1225.86
+            ],
+            "firstVisit": [
+              259.28,
+              363.75,
+              252.98
+            ],
+            "warm": [
+              300.84,
+              263.9,
+              236.22,
+              214.49,
+              189.72,
+              225.47,
+              218.86,
+              216.48,
+              179.31,
+              180.46,
+              188.99,
+              135.9,
+              163.77,
+              186.75,
+              166.2
+            ],
+            "input": [
+              69.25,
+              31.56,
+              34.12
+            ]
+          },
+          "interactionSumMs": 6477.94,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 7.33,
+              "RecalcStyleCount": 23.33,
+              "LayoutDuration": 6.87,
+              "RecalcStyleDuration": 17.54,
+              "ScriptDuration": 138.06,
+              "TaskDuration": 205.19
+            },
+            "perInput": {
+              "LayoutCount": 3,
+              "RecalcStyleCount": 4.67,
+              "LayoutDuration": 8.86,
+              "RecalcStyleDuration": 1.66,
+              "ScriptDuration": 4.43,
+              "TaskDuration": 27.41
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 46,
+            "second": 45,
+            "switchesAndInput": 220
+          },
+          "burst": {
+            "samples": [
+              38.07,
+              31.85,
+              32.65,
+              33.39,
+              33.46,
+              33.17,
+              34.32,
+              32.06,
+              33.6,
+              33.94,
+              33.16,
+              33.29,
+              32.86,
+              33.24,
+              33.56,
+              33.62,
+              33.14,
+              33.19,
+              36.78,
+              29.66,
+              33.92,
+              34.24,
+              32.75,
+              32.47,
+              33.67,
+              33.78,
+              31.88,
+              33.74,
+              33.56,
+              34.54
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 8,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        },
+        {
+          "key": "confirmed-render-2",
+          "createdAt": "2026-12-16T03:08:03.532Z",
+          "webHash": "e0eda8e44f1d904ead3b981116c87a58c4e6d53b106d095ca41adaab73d75050",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              2601.28
+            ],
+            "second": [
+              1575.11
+            ],
+            "firstVisit": [
+              182.03,
+              207.81,
+              223.73
+            ],
+            "warm": [
+              175.57,
+              195.34,
+              167.4,
+              201.44,
+              168.95,
+              174.76,
+              153.22,
+              151.35,
+              185.51,
+              169.06,
+              207.36,
+              175.56,
+              159.97,
+              191.22,
+              176.56
+            ],
+            "input": [
+              73.94,
+              51.84,
+              41.83
+            ]
+          },
+          "interactionSumMs": 6035.75,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 7.63,
+              "RecalcStyleCount": 23.27,
+              "LayoutDuration": 6.12,
+              "RecalcStyleDuration": 14.77,
+              "ScriptDuration": 113.18,
+              "TaskDuration": 170.66
+            },
+            "perInput": {
+              "LayoutCount": 3,
+              "RecalcStyleCount": 5,
+              "LayoutDuration": 10.33,
+              "RecalcStyleDuration": 1.66,
+              "ScriptDuration": 4.23,
+              "TaskDuration": 48.35
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 46,
+            "second": 45,
+            "switchesAndInput": 220
+          },
+          "burst": {
+            "samples": [
+              31.41,
+              33.77,
+              32.74,
+              33.15,
+              33.91,
+              33.07,
+              37.45,
+              29.79,
+              33.34,
+              32.34,
+              33.78,
+              33.95,
+              32.31,
+              33.7,
+              32.72,
+              34.39,
+              33.11,
+              32.79,
+              33.16,
+              33.62,
+              33,
+              33.11,
+              33.55,
+              33.18,
+              33.73,
+              33.19,
+              33.53,
+              32.73,
+              34.73,
+              32.05
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 8,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        },
+        {
+          "key": "confirmed-render-3",
+          "createdAt": "2026-12-16T03:08:25.217Z",
+          "webHash": "e0eda8e44f1d904ead3b981116c87a58c4e6d53b106d095ca41adaab73d75050",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              2310.08
+            ],
+            "second": [
+              1189.15
+            ],
+            "firstVisit": [
+              185.54,
+              295.22,
+              244.53
+            ],
+            "warm": [
+              162.26,
+              191.97,
+              178.08,
+              184.42,
+              178.67,
+              145.26,
+              178.26,
+              183.24,
+              178.66,
+              176.5,
+              202.78,
+              185.54,
+              164.97,
+              214.5,
+              180.7
+            ],
+            "input": [
+              52.68,
+              25.44,
+              34.36
+            ]
+          },
+          "interactionSumMs": 5853.66,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 7.5,
+              "RecalcStyleCount": 23,
+              "LayoutDuration": 6.07,
+              "RecalcStyleDuration": 14.75,
+              "ScriptDuration": 118.09,
+              "TaskDuration": 177.09
+            },
+            "perInput": {
+              "LayoutCount": 2.33,
+              "RecalcStyleCount": 3.67,
+              "LayoutDuration": 7.1,
+              "RecalcStyleDuration": 1.08,
+              "ScriptDuration": 3.06,
+              "TaskDuration": 19.76
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 46,
+            "second": 45,
+            "switchesAndInput": 220
+          },
+          "burst": {
+            "samples": [
+              38.6,
+              32.16,
+              34.26,
+              33.27,
+              33.27,
+              34.49,
+              31.95,
+              32.75,
+              33.17,
+              33.3,
+              33.03,
+              33.44,
+              33.62,
+              32.54,
+              33.47,
+              33.81,
+              33.05,
+              33.03,
+              34.53,
+              32.29,
+              33.6,
+              35.28,
+              31.63,
+              32.67,
+              34.17,
+              33.05,
+              34.19,
+              32.93,
+              32.42,
+              33.26
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 8,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        },
+        {
+          "key": "confirmed-render-4",
+          "createdAt": "2026-12-16T03:08:45.423Z",
+          "webHash": "e0eda8e44f1d904ead3b981116c87a58c4e6d53b106d095ca41adaab73d75050",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              2303.1
+            ],
+            "second": [
+              1270.85
+            ],
+            "firstVisit": [
+              196.76,
+              231.62,
+              212.97
+            ],
+            "warm": [
+              178.01,
+              198.13,
+              176.77,
+              188.91,
+              186.3,
+              166.86,
+              159.09,
+              146.4,
+              149.86,
+              156.73,
+              155.17,
+              186.04,
+              160.17,
+              195.97,
+              167.37
+            ],
+            "input": [
+              62.48,
+              30.69,
+              33.77
+            ]
+          },
+          "interactionSumMs": 5643.16,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 7.33,
+              "RecalcStyleCount": 22.9,
+              "LayoutDuration": 5.67,
+              "RecalcStyleDuration": 14.36,
+              "ScriptDuration": 111.44,
+              "TaskDuration": 168.74
+            },
+            "perInput": {
+              "LayoutCount": 2.67,
+              "RecalcStyleCount": 4,
+              "LayoutDuration": 7.51,
+              "RecalcStyleDuration": 0.97,
+              "ScriptDuration": 3.29,
+              "TaskDuration": 20.15
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 46,
+            "second": 45,
+            "switchesAndInput": 220
+          },
+          "burst": {
+            "samples": [
+              39.83,
+              32.82,
+              34.21,
+              31.9,
+              33.33,
+              33.75,
+              32.99,
+              33.13,
+              33.6,
+              34.02,
+              32.48,
+              33.26,
+              32.98,
+              33.75,
+              32.7,
+              33.34,
+              37.82,
+              30.38,
+              33.65,
+              32.67,
+              33.4,
+              32.72,
+              34.49,
+              31.82,
+              34.16,
+              34.41,
+              32.17,
+              33.34,
+              34.26,
+              32.63
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 8,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        }
+      ]
+    },
+    "profile": {
+      "key": "confirmed-profile",
+      "createdAt": "2026-12-16T03:07:16.931Z",
+      "webHash": "e0eda8e44f1d904ead3b981116c87a58c4e6d53b106d095ca41adaab73d75050",
+      "status": "diagnostic",
+      "series": {
+        "cold": [
+          2650.5
+        ],
+        "second": [
+          1446.21
+        ],
+        "firstVisit": [
+          334.65,
+          405.64,
+          276.24
+        ],
+        "warm": [
+          347.76,
+          333.17,
+          328.62,
+          349.21,
+          294.15,
+          242.31,
+          253.99,
+          261.74,
+          178.59,
+          237.13,
+          226.98,
+          365.54,
+          261.46,
+          262.13,
+          186.13
+        ],
+        "input": [
+          71.84,
+          32.73,
+          33.03
+        ]
+      },
+      "interactionSumMs": 7933.52,
+      "counters": {
+        "timedAndReturnSwitches": 30,
+        "perSwitch": {
+          "LayoutCount": 7.87,
+          "RecalcStyleCount": 23.13,
+          "LayoutDuration": 9.15,
+          "RecalcStyleDuration": 22.62,
+          "ScriptDuration": 194.88,
+          "TaskDuration": 276.04
+        },
+        "perInput": {
+          "LayoutCount": 2.33,
+          "RecalcStyleCount": 4,
+          "LayoutDuration": 10.69,
+          "RecalcStyleDuration": 1.03,
+          "ScriptDuration": 4.37,
+          "TaskDuration": 25.48
+        }
+      },
+      "errors": 0,
+      "rpc": {
+        "first": 46,
+        "second": 45,
+        "switchesAndInput": 220
+      },
+      "mountedTurns": 8,
+      "commits": 189,
+      "unmounted": 41286,
+      "requests": {
+        "first": {
+          "theme:getPreferences": 1,
+          "onboarding:getAuthState": 1,
+          "theme:getWorkspaceColorTheme": 1,
+          "sessions:get": 1,
+          "projects:get": 1,
+          "sources:get": 1,
+          "skills:get": 2,
+          "plugins:list": 1,
+          "preferences:read": 1,
+          "automations:listRules": 1,
+          "pages:get": 1,
+          "workspaceSettings:get": 1,
+          "decisions:getStatus": 1,
+          "input:getAutoCapitalisation": 1,
+          "input:getSendMessageKey": 1,
+          "input:getSpellCheck": 1,
+          "system:homeDir": 1,
+          "rtk:getEnabled": 1,
+          "rtk:getStatus": 1,
+          "labels:list": 1,
+          "workspaces:get": 1,
+          "notification:getEnabled": 1,
+          "drafts:getAll": 1,
+          "LLM_Connection:listWithStatus": 1,
+          "sessions:readHistory": 1,
+          "residentAssistant:get": 1,
+          "git:getBranch": 1,
+          "artifacts:list": 1,
+          "drafts:readerFollowUps": 1,
+          "sessions:command": 2,
+          "sessions:getPendingPlanExecution": 1,
+          "automations:getLastExecuted": 1,
+          "statuses:list": 1,
+          "views:list": 1,
+          "sessions:getUnreadSummary": 1,
+          "sessions:readMessages": 1,
+          "residentAssistant:tasks": 1,
+          "workspace:readImage": 7
+        },
+        "second": {
+          "theme:getPreferences": 1,
+          "onboarding:getAuthState": 1,
+          "theme:getWorkspaceColorTheme": 1,
+          "sessions:get": 1,
+          "projects:get": 1,
+          "sources:get": 1,
+          "skills:get": 2,
+          "plugins:list": 1,
+          "preferences:read": 1,
+          "automations:listRules": 1,
+          "pages:get": 1,
+          "workspaceSettings:get": 1,
+          "decisions:getStatus": 1,
+          "input:getAutoCapitalisation": 1,
+          "input:getSendMessageKey": 1,
+          "input:getSpellCheck": 1,
+          "system:homeDir": 1,
+          "rtk:getEnabled": 1,
+          "rtk:getStatus": 1,
+          "labels:list": 1,
+          "workspaces:get": 1,
+          "notification:getEnabled": 1,
+          "drafts:getAll": 1,
+          "LLM_Connection:listWithStatus": 1,
+          "sessions:readHistory": 1,
+          "residentAssistant:tasks": 1,
+          "residentAssistant:get": 1,
+          "git:getBranch": 1,
+          "artifacts:list": 1,
+          "drafts:readerFollowUps": 1,
+          "sessions:command": 2,
+          "sessions:getPendingPlanExecution": 1,
+          "automations:getLastExecuted": 1,
+          "statuses:list": 1,
+          "views:list": 1,
+          "sessions:getUnreadSummary": 1,
+          "workspace:readImage": 7
+        },
+        "switchesAndInput": {
+          "skills:get": 1,
+          "git:getBranch": 36,
+          "artifacts:list": 36,
+          "drafts:readerFollowUps": 36,
+          "sessions:command": 72,
+          "sessions:getPendingPlanExecution": 36,
+          "sessions:readHistory": 3
+        }
+      }
+    },
+    "history": {
+      "status": "passed",
+      "mountedTurns": [
+        8,
+        40,
+        60,
+        60
+      ],
+      "paging": {
+        "latestMessages": 80,
+        "earlierMessages": 80,
+        "markerRendered": true,
+        "residency": {
+          "loaded": false,
+          "messages": 0
+        }
+      },
+      "searchSteps": 6,
+      "restoreDifferencePx": 1,
+      "firstVisitMs": {
+        "n": 4,
+        "min": 197.67,
+        "median": 258.52,
+        "p95": 406.14,
+        "max": 406.14,
+        "mean": 280.21
+      },
+      "warmMs": {
+        "n": 12,
+        "min": 126.95,
+        "median": 137.65,
+        "p95": 241.95,
+        "max": 241.95,
+        "mean": 152.67
+      },
+      "searchMs": {
+        "n": 4,
+        "min": 155.8,
+        "median": 193.36,
+        "p95": 255.97,
+        "max": 255.97,
+        "mean": 199.62
+      },
+      "maxResponses": 13,
+      "targetInViewport": true,
+      "fileViewRequests": [
+        0,
+        0,
+        1,
+        1,
+        2
+      ]
+    },
+    "smoke": {
+      "key": "confirmed-smoke",
+      "createdAt": "2026-12-16T03:15:26.998Z",
+      "webHash": "e0eda8e44f1d904ead3b981116c87a58c4e6d53b106d095ca41adaab73d75050",
+      "status": "passed",
+      "series": {
+        "cold": [
+          1505.91
+        ],
+        "second": [
+          1276.27
+        ],
+        "firstVisit": [
+          157.67,
+          202.87,
+          222.21
+        ],
+        "warm": [
+          183.06,
+          191.14,
+          138.58,
+          142.59,
+          159.02,
+          178.17
+        ],
+        "input": [
+          61.99,
+          32.41,
+          34.14
+        ],
+        "stream": [
+          165.43
+        ]
+      },
+      "interactionSumMs": 3209.75,
+      "counters": {
+        "timedAndReturnSwitches": 12,
+        "perSwitch": {
+          "LayoutCount": 7,
+          "RecalcStyleCount": 22.75,
+          "LayoutDuration": 5.68,
+          "RecalcStyleDuration": 15.03,
+          "ScriptDuration": 107.33,
+          "TaskDuration": 157.12
+        },
+        "perInput": null
+      },
+      "errors": 0,
+      "budgets": {
+        "status": "passed",
+        "checks": [
+          {
+            "id": "navigation",
+            "max": 1505.91,
+            "limit": 3000,
+            "pass": true
+          },
+          {
+            "id": "firstVisit",
+            "max": 222.21,
+            "limit": 3000,
+            "pass": true
+          },
+          {
+            "id": "warmSwitch",
+            "max": 191.14,
+            "limit": 2000,
+            "pass": true
+          },
+          {
+            "id": "inputTwoFrames",
+            "max": 61.99,
+            "limit": 250,
+            "pass": true
+          },
+          {
+            "id": "firstStreamTwoFrames",
+            "max": 165.43,
+            "limit": 1500,
+            "pass": true
+          },
+          {
+            "id": "rendererHeapBytes",
+            "max": 49796744,
+            "limit": 268435456,
+            "pass": true
+          },
+          {
+            "id": "backendRssBytes",
+            "max": 151535616,
+            "limit": 1073741824,
+            "pass": true
+          }
+        ]
+      }
+    }
+  },
+  "validations": {
+    "workspace": [
+      {
+        "tag": "validate-full",
+        "passed": true,
+        "pass": 6429,
+        "fail": 0,
+        "skip": 7,
+        "skippedCases": [
+          "script-executor > path containment > blocks symlinks pointing outside the workspace",
+          "pages/storage > deletePageWithUnpublish local-delete failure > surfaces a contextual error when the local folder cannot be removed, then succeeds once it can",
+          "E2E: OAuth Metadata Discovery > GitHub MCP (api.githubcopilot.com) > discovers OAuth metadata",
+          "E2E: OAuth Metadata Discovery > Linear MCP (mcp.linear.app) > discovers OAuth metadata",
+          "E2E: OAuth Metadata Discovery > Ahrefs MCP (api.ahrefs.com/mcp/mcp) > discovers OAuth metadata",
+          "git developer context > defangs a crafted file name so it cannot close the context block",
+          "script-executor > path containment > blocks symlinks pointing outside the workspace",
+          "pages/storage > deletePageWithUnpublish local-delete failure > surfaces a contextual error when the local folder cannot be removed, then succeeds once it can",
+          "E2E: OAuth Metadata Discovery > GitHub MCP (api.githubcopilot.com) > discovers OAuth metadata",
+          "E2E: OAuth Metadata Discovery > Linear MCP (mcp.linear.app) > discovers OAuth metadata",
+          "E2E: OAuth Metadata Discovery > Ahrefs MCP (api.ahrefs.com/mcp/mcp) > discovers OAuth metadata",
+          "git developer context > defangs a crafted file name so it cannot close the context block",
+          "getProjectContextFilesPrompt > defangs a crafted directory name and escapes the attribute on a real tree"
+        ]
+      },
+      {
+        "tag": "validate-network",
+        "passed": true,
+        "pass": 6432,
+        "fail": 0,
+        "skip": 4,
+        "skippedCases": [
+          "script-executor > path containment > blocks symlinks pointing outside the workspace",
+          "pages/storage > deletePageWithUnpublish local-delete failure > surfaces a contextual error when the local folder cannot be removed, then succeeds once it can",
+          "git developer context > defangs a crafted file name so it cannot close the context block",
+          "script-executor > path containment > blocks symlinks pointing outside the workspace",
+          "pages/storage > deletePageWithUnpublish local-delete failure > surfaces a contextual error when the local folder cannot be removed, then succeeds once it can",
+          "git developer context > defangs a crafted file name so it cannot close the context block",
+          "getProjectContextFilesPrompt > defangs a crafted directory name and escapes the attribute on a real tree"
+        ]
+      },
+      {
+        "tag": "validate-final",
+        "passed": true,
+        "pass": 6432,
+        "fail": 0,
+        "skip": 4,
+        "skippedCases": [
+          "script-executor > path containment > blocks symlinks pointing outside the workspace",
+          "pages/storage > deletePageWithUnpublish local-delete failure > surfaces a contextual error when the local folder cannot be removed, then succeeds once it can",
+          "git developer context > defangs a crafted file name so it cannot close the context block",
+          "script-executor > path containment > blocks symlinks pointing outside the workspace",
+          "pages/storage > deletePageWithUnpublish local-delete failure > surfaces a contextual error when the local folder cannot be removed, then succeeds once it can",
+          "git developer context > defangs a crafted file name so it cannot close the context block",
+          "getProjectContextFilesPrompt > defangs a crafted directory name and escapes the attribute on a real tree"
+        ]
+      }
+    ],
+    "critical": {
+      "completed": 79,
+      "groups": 6,
+      "workflowCount": 73,
+      "scenes": 1075,
+      "cases": [
+        {
+          "workflow": "connection-probe",
+          "passed": 5,
+          "exitCode": 0
+        },
+        {
+          "workflow": "runtime-startup",
+          "passed": 7,
+          "exitCode": 0
+        },
+        {
+          "workflow": "runtime-backup-retention",
+          "passed": 7,
+          "exitCode": 0
+        },
+        {
+          "workflow": "local-startup",
+          "passed": 11,
+          "exitCode": 0
+        },
+        {
+          "workflow": "status-startup",
+          "passed": 10,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upstream-015-core",
+          "passed": 11,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upstream-bugfix-core",
+          "passed": 14,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upstream-bugfix-pi",
+          "passed": 7,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upstream-015-orchestration",
+          "passed": 5,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upstream-015-browser",
+          "passed": 11,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upstream-015-renderer",
+          "passed": 6,
+          "exitCode": 0
+        },
+        {
+          "workflow": "task-permission",
+          "passed": 9,
+          "exitCode": 0
+        },
+        {
+          "workflow": "plugin-consistency",
+          "passed": 18,
+          "exitCode": 0
+        },
+        {
+          "workflow": "workspace-recovery",
+          "passed": 11,
+          "exitCode": 0
+        },
+        {
+          "workflow": "runtime-reliability",
+          "passed": 10,
+          "exitCode": 0
+        },
+        {
+          "workflow": "task-file-scope",
+          "passed": 11,
+          "exitCode": 0
+        },
+        {
+          "workflow": "gantt-reschedule",
+          "passed": 14,
+          "exitCode": 0
+        },
+        {
+          "workflow": "planning-collection",
+          "passed": 17,
+          "exitCode": 0
+        },
+        {
+          "workflow": "planning-performance",
+          "passed": 21,
+          "exitCode": 0
+        },
+        {
+          "workflow": "docs-locale",
+          "passed": 58,
+          "exitCode": 0
+        },
+        {
+          "workflow": "markdown-file-links",
+          "passed": 18,
+          "exitCode": 0
+        },
+        {
+          "workflow": "verification-output",
+          "passed": 7,
+          "exitCode": 0
+        },
+        {
+          "workflow": "governance-gates",
+          "passed": 10,
+          "exitCode": 0
+        },
+        {
+          "workflow": "governance-closeout",
+          "passed": 28,
+          "exitCode": 0
+        },
+        {
+          "workflow": "runtime-boundary-gate",
+          "passed": 10,
+          "exitCode": 0
+        },
+        {
+          "workflow": "durable-runtime-boundary",
+          "passed": 15,
+          "exitCode": 0
+        },
+        {
+          "workflow": "durable-runtime-crash",
+          "passed": 8,
+          "exitCode": 0
+        },
+        {
+          "workflow": "plugin-transaction",
+          "passed": 13,
+          "exitCode": 0
+        },
+        {
+          "workflow": "session-branch",
+          "passed": 6,
+          "exitCode": 0
+        },
+        {
+          "workflow": "webui-auth-lifecycle",
+          "passed": 14,
+          "exitCode": 0
+        },
+        {
+          "workflow": "process-lifecycle",
+          "passed": 12,
+          "exitCode": 0
+        },
+        {
+          "workflow": "config-domains",
+          "passed": 22,
+          "exitCode": 0
+        },
+        {
+          "workflow": "rpc-contracts",
+          "passed": 7,
+          "exitCode": 0
+        },
+        {
+          "workflow": "governance-boundaries",
+          "passed": 17,
+          "exitCode": 0
+        },
+        {
+          "workflow": "import-graph",
+          "passed": 7,
+          "exitCode": 0
+        },
+        {
+          "workflow": "cycle-gate",
+          "passed": 6,
+          "exitCode": 0
+        },
+        {
+          "workflow": "pi-control",
+          "passed": 9,
+          "exitCode": 0
+        },
+        {
+          "workflow": "durable-runtime-pi",
+          "passed": 6,
+          "exitCode": 0
+        },
+        {
+          "workflow": "session-owners",
+          "passed": 8,
+          "exitCode": 0
+        },
+        {
+          "workflow": "client-platform",
+          "passed": 31,
+          "exitCode": 0
+        },
+        {
+          "workflow": "markdown-popout",
+          "passed": 20,
+          "exitCode": 0
+        },
+        {
+          "workflow": "theme-foundation",
+          "passed": 103,
+          "exitCode": 0
+        },
+        {
+          "workflow": "theme-contract",
+          "passed": 71,
+          "exitCode": 0
+        },
+        {
+          "workflow": "theme-roles",
+          "passed": 76,
+          "exitCode": 0
+        },
+        {
+          "workflow": "theme-domains",
+          "passed": 20,
+          "exitCode": 0
+        },
+        {
+          "workflow": "theme-browser-host",
+          "passed": 11,
+          "exitCode": 0
+        },
+        {
+          "workflow": "theme-login",
+          "passed": 5,
+          "exitCode": 0
+        },
+        {
+          "workflow": "theme-design",
+          "passed": 28,
+          "exitCode": 0
+        },
+        {
+          "workflow": "theme-governance",
+          "passed": 49,
+          "exitCode": 0
+        },
+        {
+          "workflow": "distribution-inputs",
+          "passed": 12,
+          "exitCode": 0
+        },
+        {
+          "workflow": "identity-gate",
+          "passed": 6,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-fixtures",
+          "passed": 1,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-heic",
+          "passed": 7,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-heic-store",
+          "passed": 6,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-chat-starters",
+          "passed": 4,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-endpoints",
+          "passed": 4,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-b1",
+          "passed": 5,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-pi-runtime",
+          "passed": 13,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-followup-browser",
+          "passed": 12,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-mcp",
+          "passed": 3,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-usage-ledger",
+          "passed": 16,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-pdf-fixtures",
+          "passed": 1,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-pdf",
+          "passed": 6,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-chat-starters-browser",
+          "passed": 13,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-chat-starters-landing",
+          "passed": 12,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-workspace-isolation",
+          "passed": 5,
+          "exitCode": 0
+        },
+        {
+          "workflow": "api-connection-setup",
+          "passed": 20,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-session-info-scroll",
+          "passed": 4,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-calendar-drag",
+          "passed": 5,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-editor",
+          "passed": 4,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-undici",
+          "passed": 3,
+          "exitCode": 0
+        },
+        {
+          "workflow": "dependency-upgrade-20261107-images",
+          "passed": 5,
+          "exitCode": 0
+        },
+        {
+          "workflow": "upgrade-0153-document-tools",
+          "passed": 8,
+          "exitCode": 0
+        }
+      ]
+    },
+    "additional": [
+      {
+        "workflow": "native-client",
+        "passed": 38,
+        "exitCode": 0
+      },
+      {
+        "workflow": "ui-refinements",
+        "passed": 5,
+        "exitCode": 0
+      },
+      {
+        "workflow": "long-session-budget",
+        "passed": 5,
+        "exitCode": 0
+      },
+      {
+        "workflow": "api-connection-setup",
+        "passed": 20,
+        "exitCode": 0
+      }
+    ],
+    "unitSubset": {
+      "passed": 43,
+      "failed": 0
+    },
+    "oauthEnabled": {
+      "passed": 5,
+      "failed": 0
+    },
+    "docTools": 24,
+    "longSession": [
+      {
+        "id": "initial-render",
+        "firstPaintMs": 6568,
+        "turns": 200
+      },
+      {
+        "id": "scroll",
+        "frames": 62,
+        "p50": 16.699999999999818,
+        "p95": 16.800000000000182,
+        "max": 33.30000000000018
+      },
+      {
+        "id": "append",
+        "frames": 12,
+        "p50": 16.699999999999818,
+        "p95": 33.30000000000018,
+        "max": 33.30000000000018
+      },
+      {
+        "id": "glass",
+        "withoutGlass": {
+          "frames": 42,
+          "p50": 16.69999999999891,
+          "p95": 16.700000000000728,
+          "max": 16.80000000000109
+        },
+        "withGlass": {
+          "frames": 42,
+          "p50": 16.700000000000728,
+          "p95": 16.799999999999272,
+          "max": 16.80000000000109
+        },
+        "p95DeltaMs": 0.09999999999854481,
+        "allowanceMs": 8
+      }
+    ],
+    "apiPageErrors": 0,
+    "criticalExit": 0
+  },
+  "notes": [
+    "Built before/after in separate batches on the same Windows host. No CPU frequency controls. Warm timings exclude the return to the parking session. Counters include both directions.",
+    "Diagnostic loops do not count as budget runs. Input burst uses 30 insertText operations after standard measurements. Synthetic typing does not test physical IME latency.",
+    "Earlier exploratory history run failed the three-page test. The implementation was corrected without increasing the page allowance. The first critical attempt failed on a fixture RPC. The final run rechecked the whole suite."
+  ],
+  "paired": {
+    "old": {
+      "total": {
+        "cold": {
+          "n": 8,
+          "min": 1449.84,
+          "median": 2080.28,
+          "p95": 2841.72,
+          "max": 2841.72,
+          "mean": 2075.31
+        },
+        "second": {
+          "n": 8,
+          "min": 993.54,
+          "median": 1313.62,
+          "p95": 1512.22,
+          "max": 1512.22,
+          "mean": 1259.77
+        },
+        "firstVisit": {
+          "n": 24,
+          "min": 192.77,
+          "median": 278.45,
+          "p95": 420.71,
+          "max": 454.77,
+          "mean": 294.45
+        },
+        "warm": {
+          "n": 120,
+          "min": 172.53,
+          "median": 248,
+          "p95": 335.16,
+          "max": 408.63,
+          "mean": 251.78
+        },
+        "input": {
+          "n": 24,
+          "min": 28.54,
+          "median": 34.56,
+          "p95": 80.05,
+          "max": 85.54,
+          "mean": 43.58
+        },
+        "interactionSum": {
+          "n": 8,
+          "min": 5153.45,
+          "median": 7085.48,
+          "p95": 7905.12,
+          "max": 7905.12,
+          "mean": 6866.11
+        },
+        "burst": {
+          "n": 240,
+          "min": 22.39,
+          "median": 33.28,
+          "p95": 35.26,
+          "max": 44.69,
+          "mean": 33.41
+        },
+        "perSwitch": {
+          "LayoutCount": 25.54,
+          "RecalcStyleCount": 41,
+          "LayoutDuration": 11.85,
+          "RecalcStyleDuration": 22.8,
+          "ScriptDuration": 170.65,
+          "TaskDuration": 246.31
+        },
+        "perInput": {
+          "LayoutCount": 2.58,
+          "RecalcStyleCount": 4.38,
+          "LayoutDuration": 9.69,
+          "RecalcStyleDuration": 1.3,
+          "ScriptDuration": 4.1,
+          "TaskDuration": 25.71
+        },
+        "firstKey": {
+          "n": 8,
+          "min": 48.94,
+          "median": 57.89,
+          "p95": 85.54,
+          "max": 85.54,
+          "mean": 62.98
+        },
+        "followingKeys": {
+          "n": 16,
+          "min": 28.54,
+          "median": 33.59,
+          "p95": 42.21,
+          "max": 42.21,
+          "mean": 33.88
+        }
+      },
+      "runs": [
+        {
+          "key": "pair-old-1",
+          "createdAt": "2026-12-16T03:16:23.672Z",
+          "webHash": "3c2bcbd1c120f6bc78467998004105b9c3c39d4902092eef8d64fc022d180064",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              2343.71
+            ],
+            "second": [
+              1321.97
+            ],
+            "firstVisit": [
+              239.8,
+              279.3,
+              454.77
+            ],
+            "warm": [
+              225.66,
+              279.04,
+              266.79,
+              293.86,
+              232.17,
+              268.23,
+              256.39,
+              292.99,
+              248.39,
+              295.02,
+              267.24,
+              211.28,
+              213.15,
+              236.4,
+              200.99
+            ],
+            "input": [
+              52.15,
+              30.97,
+              33.72
+            ]
+          },
+          "interactionSumMs": 7222.01,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 25.43,
+              "RecalcStyleCount": 40.97,
+              "LayoutDuration": 12.14,
+              "RecalcStyleDuration": 22.96,
+              "ScriptDuration": 178.35,
+              "TaskDuration": 253.22
+            },
+            "perInput": {
+              "LayoutCount": 2.33,
+              "RecalcStyleCount": 4,
+              "LayoutDuration": 7.19,
+              "RecalcStyleDuration": 1.03,
+              "ScriptDuration": 3.48,
+              "TaskDuration": 21.81
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 60,
+            "second": 65,
+            "switchesAndInput": 694
+          },
+          "burst": {
+            "samples": [
+              35.28,
+              32.84,
+              33.3,
+              34.2,
+              32.83,
+              33.23,
+              32.73,
+              33.21,
+              34.26,
+              32.34,
+              33.64,
+              34.83,
+              31.65,
+              34.01,
+              32.66,
+              33.88,
+              32.75,
+              33.53,
+              33.98,
+              33.13,
+              32.91,
+              33.99,
+              32.55,
+              33.3,
+              33.09,
+              33.01,
+              33.43,
+              33.52,
+              32.9,
+              35.27
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 20,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        },
+        {
+          "key": "pair-old-2",
+          "createdAt": "2026-12-16T03:17:27.298Z",
+          "webHash": "3c2bcbd1c120f6bc78467998004105b9c3c39d4902092eef8d64fc022d180064",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              1816.84
+            ],
+            "second": [
+              1305.26
+            ],
+            "firstVisit": [
+              192.77,
+              247.1,
+              294.72
+            ],
+            "warm": [
+              241.83,
+              198.01,
+              220.76,
+              197.3,
+              198.82,
+              229.68,
+              220.43,
+              198.83,
+              211.52,
+              241.65,
+              301.84,
+              388.09,
+              250.93,
+              189.08,
+              291.28
+            ],
+            "input": [
+              60.4,
+              33.45,
+              35.24
+            ]
+          },
+          "interactionSumMs": 6260.58,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 25.67,
+              "RecalcStyleCount": 41.07,
+              "LayoutDuration": 11.14,
+              "RecalcStyleDuration": 21.2,
+              "ScriptDuration": 161.97,
+              "TaskDuration": 234.1
+            },
+            "perInput": {
+              "LayoutCount": 3,
+              "RecalcStyleCount": 4.67,
+              "LayoutDuration": 12.26,
+              "RecalcStyleDuration": 1.45,
+              "ScriptDuration": 4.92,
+              "TaskDuration": 28.96
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 60,
+            "second": 62,
+            "switchesAndInput": 696
+          },
+          "burst": {
+            "samples": [
+              37.79,
+              32.63,
+              33.85,
+              32.71,
+              34.67,
+              31.65,
+              33.91,
+              33.58,
+              32.96,
+              33.02,
+              33.19,
+              33.49,
+              33.27,
+              33.01,
+              36.09,
+              31.04,
+              33.03,
+              33.22,
+              34.54,
+              32.27,
+              33.1,
+              34.12,
+              32.54,
+              33.57,
+              33.15,
+              33.21,
+              33.28,
+              33.69,
+              32.93,
+              33.32
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 20,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        },
+        {
+          "key": "pair-old-3",
+          "createdAt": "2026-12-16T03:17:48.726Z",
+          "webHash": "3c2bcbd1c120f6bc78467998004105b9c3c39d4902092eef8d64fc022d180064",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              1537.34
+            ],
+            "second": [
+              1072.79
+            ],
+            "firstVisit": [
+              229.7,
+              396.73,
+              353.5
+            ],
+            "warm": [
+              258.5,
+              289.89,
+              237.82,
+              251.63,
+              288.43,
+              370.97,
+              273.4,
+              334.81,
+              336.31,
+              269.35,
+              301.2,
+              243.88,
+              237.53,
+              256.8,
+              347.72
+            ],
+            "input": [
+              67.55,
+              31.93,
+              33.97
+            ]
+          },
+          "interactionSumMs": 6948.95,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 25.8,
+              "RecalcStyleCount": 40.97,
+              "LayoutDuration": 14.93,
+              "RecalcStyleDuration": 27.8,
+              "ScriptDuration": 204.91,
+              "TaskDuration": 290.89
+            },
+            "perInput": {
+              "LayoutCount": 2.33,
+              "RecalcStyleCount": 4.67,
+              "LayoutDuration": 12.74,
+              "RecalcStyleDuration": 1.69,
+              "ScriptDuration": 5.65,
+              "TaskDuration": 33.83
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 60,
+            "second": 65,
+            "switchesAndInput": 699
+          },
+          "burst": {
+            "samples": [
+              32.7,
+              33.09,
+              39.42,
+              44.69,
+              32.18,
+              34.04,
+              33.65,
+              32.46,
+              35.84,
+              33.09,
+              31.27,
+              33.56,
+              33.03,
+              33.2,
+              34.3,
+              32.27,
+              34.89,
+              31.96,
+              32.99,
+              33.24,
+              33.83,
+              32.76,
+              35.8,
+              34.04,
+              30.37,
+              33.15,
+              33.96,
+              32.61,
+              33.32,
+              34.13
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 20,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        },
+        {
+          "key": "pair-old-4",
+          "createdAt": "2026-12-16T03:18:51.786Z",
+          "webHash": "3c2bcbd1c120f6bc78467998004105b9c3c39d4902092eef8d64fc022d180064",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              1681.32
+            ],
+            "second": [
+              1326.97
+            ],
+            "firstVisit": [
+              271.31,
+              297.62,
+              327.18
+            ],
+            "warm": [
+              254.98,
+              243.31,
+              252.98,
+              350.67,
+              325.46,
+              248.35,
+              263.96,
+              220.65,
+              257.64,
+              266.34,
+              227.57,
+              263.92,
+              240.32,
+              280.04,
+              241.57
+            ],
+            "input": [
+              55.39,
+              28.54,
+              32.94
+            ]
+          },
+          "interactionSumMs": 6632.07,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 25.63,
+              "RecalcStyleCount": 41.17,
+              "LayoutDuration": 12.01,
+              "RecalcStyleDuration": 23.46,
+              "ScriptDuration": 170.23,
+              "TaskDuration": 247.72
+            },
+            "perInput": {
+              "LayoutCount": 2.67,
+              "RecalcStyleCount": 4.33,
+              "LayoutDuration": 8.66,
+              "RecalcStyleDuration": 1.33,
+              "ScriptDuration": 3.02,
+              "TaskDuration": 23.13
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 63,
+            "second": 63,
+            "switchesAndInput": 695
+          },
+          "burst": {
+            "samples": [
+              38.72,
+              33.55,
+              35,
+              30.7,
+              34,
+              34.08,
+              33.31,
+              33.6,
+              31.88,
+              33.66,
+              33.42,
+              33.44,
+              32.58,
+              35.48,
+              32.13,
+              32.98,
+              32.98,
+              33.99,
+              32.07,
+              33.72,
+              34.03,
+              32.42,
+              33.41,
+              33.24,
+              33.96,
+              33.91,
+              33.16,
+              33.35,
+              32.79,
+              33.06
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 20,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        },
+        {
+          "key": "pair-old-5",
+          "createdAt": "2026-12-16T03:19:19.866Z",
+          "webHash": "3c2bcbd1c120f6bc78467998004105b9c3c39d4902092eef8d64fc022d180064",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              2437.81
+            ],
+            "second": [
+              1512.22
+            ],
+            "firstVisit": [
+              264.73,
+              339.85,
+              340.97
+            ],
+            "warm": [
+              274.05,
+              264.29,
+              215.42,
+              335.16,
+              237.5,
+              245.95,
+              247.65,
+              187.25,
+              238.62,
+              255.64,
+              236.2,
+              246.16,
+              235.04,
+              254.04,
+              270.29
+            ],
+            "input": [
+              85.54,
+              39.63,
+              34.71
+            ]
+          },
+          "interactionSumMs": 7286.51,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 25.63,
+              "RecalcStyleCount": 41.07,
+              "LayoutDuration": 11.61,
+              "RecalcStyleDuration": 21.93,
+              "ScriptDuration": 170.35,
+              "TaskDuration": 245.03
+            },
+            "perInput": {
+              "LayoutCount": 2.33,
+              "RecalcStyleCount": 4.67,
+              "LayoutDuration": 11.32,
+              "RecalcStyleDuration": 1.3,
+              "ScriptDuration": 4.88,
+              "TaskDuration": 29.34
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 61,
+            "second": 64,
+            "switchesAndInput": 692
+          },
+          "burst": {
+            "samples": [
+              32.26,
+              32.5,
+              33.8,
+              32.86,
+              33.14,
+              33.67,
+              33.01,
+              33.24,
+              33.33,
+              33.56,
+              33.05,
+              33.56,
+              33.22,
+              33.18,
+              33.25,
+              33.88,
+              33.14,
+              33.11,
+              33.31,
+              33.46,
+              33.08,
+              33.57,
+              32.91,
+              33.51,
+              33.42,
+              33.07,
+              33.58,
+              33.43,
+              33.05,
+              33.65
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 20,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        },
+        {
+          "key": "pair-old-6",
+          "createdAt": "2026-12-16T03:20:25.206Z",
+          "webHash": "3c2bcbd1c120f6bc78467998004105b9c3c39d4902092eef8d64fc022d180064",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              2493.9
+            ],
+            "second": [
+              1208.18
+            ],
+            "firstVisit": [
+              254.19,
+              277.91,
+              420.71
+            ],
+            "warm": [
+              271.29,
+              266.15,
+              279.52,
+              281.88,
+              269.84,
+              235.54,
+              269.63,
+              245.01,
+              303.32,
+              408.63,
+              235.77,
+              222.4,
+              207.22,
+              241.46,
+              222.31
+            ],
+            "input": [
+              48.94,
+              32.01,
+              32.59
+            ]
+          },
+          "interactionSumMs": 7520.22,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 25.37,
+              "RecalcStyleCount": 41.07,
+              "LayoutDuration": 11.57,
+              "RecalcStyleDuration": 22.85,
+              "ScriptDuration": 169.93,
+              "TaskDuration": 247.8
+            },
+            "perInput": {
+              "LayoutCount": 2.33,
+              "RecalcStyleCount": 4,
+              "LayoutDuration": 6.11,
+              "RecalcStyleDuration": 1.04,
+              "ScriptDuration": 2.89,
+              "TaskDuration": 18.51
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 62,
+            "second": 65,
+            "switchesAndInput": 692
+          },
+          "burst": {
+            "samples": [
+              37.53,
+              33.6,
+              37.34,
+              29.75,
+              32.6,
+              33.33,
+              32.94,
+              34.38,
+              32.99,
+              33.61,
+              32.75,
+              33.74,
+              33.49,
+              33.06,
+              32.93,
+              33.25,
+              33.42,
+              33.32,
+              32.94,
+              34.41,
+              33.14,
+              33.16,
+              33.21,
+              33.15,
+              33.24,
+              33.75,
+              34.1,
+              32.57,
+              33.69,
+              34.31
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 20,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        },
+        {
+          "key": "pair-old-7",
+          "createdAt": "2026-12-16T03:20:48.043Z",
+          "webHash": "3c2bcbd1c120f6bc78467998004105b9c3c39d4902092eef8d64fc022d180064",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              2841.72
+            ],
+            "second": [
+              1337.26
+            ],
+            "firstVisit": [
+              247.53,
+              278.98,
+              368.97
+            ],
+            "warm": [
+              246.49,
+              258.48,
+              279.31,
+              286.14,
+              216.51,
+              228.46,
+              217.03,
+              251.92,
+              267.23,
+              261.63,
+              298.58,
+              293.12,
+              319.44,
+              286.51,
+              300.89
+            ],
+            "input": [
+              80.05,
+              42.21,
+              33.92
+            ]
+          },
+          "interactionSumMs": 7905.12,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 25.5,
+              "RecalcStyleCount": 41.17,
+              "LayoutDuration": 12.41,
+              "RecalcStyleDuration": 24.58,
+              "ScriptDuration": 182.76,
+              "TaskDuration": 266.98
+            },
+            "perInput": {
+              "LayoutCount": 2.67,
+              "RecalcStyleCount": 4.33,
+              "LayoutDuration": 12.31,
+              "RecalcStyleDuration": 1.2,
+              "ScriptDuration": 4.92,
+              "TaskDuration": 29.67
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 62,
+            "second": 65,
+            "switchesAndInput": 694
+          },
+          "burst": {
+            "samples": [
+              35.26,
+              32.82,
+              33.47,
+              33.27,
+              33.02,
+              33.66,
+              33.3,
+              33,
+              33.61,
+              33.67,
+              32.77,
+              34.04,
+              32.44,
+              33.59,
+              33.88,
+              33.08,
+              32.74,
+              34.21,
+              32.99,
+              32.81,
+              33.66,
+              33.34,
+              32.89,
+              33.61,
+              33.49,
+              33.28,
+              32.88,
+              33.56,
+              33.16,
+              33.2
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 20,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        },
+        {
+          "key": "pair-old-8",
+          "createdAt": "2026-12-16T03:21:52.289Z",
+          "webHash": "3c2bcbd1c120f6bc78467998004105b9c3c39d4902092eef8d64fc022d180064",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              1449.84
+            ],
+            "second": [
+              993.54
+            ],
+            "firstVisit": [
+              198.29,
+              229.26,
+              260.82
+            ],
+            "warm": [
+              207.25,
+              195.42,
+              208.33,
+              230.45,
+              195.61,
+              189.41,
+              191.9,
+              183.04,
+              183.15,
+              182.63,
+              187.62,
+              199.54,
+              183.88,
+              184.35,
+              172.53
+            ],
+            "input": [
+              53.82,
+              31.91,
+              34.41
+            ]
+          },
+          "interactionSumMs": 5153.45,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 25.3,
+              "RecalcStyleCount": 40.47,
+              "LayoutDuration": 9.02,
+              "RecalcStyleDuration": 17.6,
+              "ScriptDuration": 126.72,
+              "TaskDuration": 184.74
+            },
+            "perInput": {
+              "LayoutCount": 3,
+              "RecalcStyleCount": 4.33,
+              "LayoutDuration": 6.96,
+              "RecalcStyleDuration": 1.38,
+              "ScriptDuration": 3.03,
+              "TaskDuration": 20.41
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 62,
+            "second": 64,
+            "switchesAndInput": 693
+          },
+          "burst": {
+            "samples": [
+              22.39,
+              32.69,
+              33.63,
+              33.6,
+              33.14,
+              33.55,
+              32.52,
+              34.38,
+              32.58,
+              33.32,
+              34.35,
+              31.96,
+              33.77,
+              35.05,
+              32.3,
+              32.55,
+              32.95,
+              33.63,
+              32.95,
+              33.35,
+              33.74,
+              32.92,
+              33.24,
+              33.97,
+              32.93,
+              33.41,
+              33.46,
+              32.94,
+              33.57,
+              34.27
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 20,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        }
+      ]
+    },
+    "new": {
+      "total": {
+        "cold": {
+          "n": 8,
+          "min": 1466.84,
+          "median": 2215.35,
+          "p95": 2544.82,
+          "max": 2544.82,
+          "mean": 2159.24
+        },
+        "second": {
+          "n": 8,
+          "min": 1028.36,
+          "median": 1266.95,
+          "p95": 1473.9,
+          "max": 1473.9,
+          "mean": 1250.63
+        },
+        "firstVisit": {
+          "n": 24,
+          "min": 143.75,
+          "median": 208.55,
+          "p95": 440.15,
+          "max": 442.46,
+          "mean": 238.99
+        },
+        "warm": {
+          "n": 120,
+          "min": 114.72,
+          "median": 180.27,
+          "p95": 285.19,
+          "max": 397.47,
+          "mean": 185.56
+        },
+        "input": {
+          "n": 24,
+          "min": 27.89,
+          "median": 33.44,
+          "p95": 67.71,
+          "max": 68.25,
+          "mean": 39.67
+        },
+        "interactionSum": {
+          "n": 8,
+          "min": 4139.54,
+          "median": 5876.56,
+          "p95": 7427.52,
+          "max": 7427.52,
+          "mean": 5778.58
+        },
+        "burst": {
+          "n": 240,
+          "min": 22.95,
+          "median": 33.29,
+          "p95": 34.4,
+          "max": 39.6,
+          "mean": 33.32
+        },
+        "perSwitch": {
+          "LayoutCount": 7.48,
+          "RecalcStyleCount": 23.18,
+          "LayoutDuration": 6.43,
+          "RecalcStyleDuration": 15.83,
+          "ScriptDuration": 120.04,
+          "TaskDuration": 179.83
+        },
+        "perInput": {
+          "LayoutCount": 2.42,
+          "RecalcStyleCount": 3.92,
+          "LayoutDuration": 7.27,
+          "RecalcStyleDuration": 1.11,
+          "ScriptDuration": 3.34,
+          "TaskDuration": 21.13
+        },
+        "firstKey": {
+          "n": 8,
+          "min": 42.49,
+          "median": 53.31,
+          "p95": 68.25,
+          "max": 68.25,
+          "mean": 54.81
+        },
+        "followingKeys": {
+          "n": 16,
+          "min": 27.89,
+          "median": 32.57,
+          "p95": 35.02,
+          "max": 35.02,
+          "mean": 32.11
+        }
+      },
+      "runs": [
+        {
+          "key": "pair-new-1",
+          "createdAt": "2026-12-16T03:16:47.486Z",
+          "webHash": "e0eda8e44f1d904ead3b981116c87a58c4e6d53b106d095ca41adaab73d75050",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              2011.33
+            ],
+            "second": [
+              1139.81
+            ],
+            "firstVisit": [
+              196.9,
+              255.77,
+              318.96
+            ],
+            "warm": [
+              196.67,
+              232.64,
+              194.51,
+              187.71,
+              200.02,
+              184.03,
+              185.05,
+              175.34,
+              162.03,
+              189.25,
+              213.1,
+              232.12,
+              232.24,
+              198.95,
+              213.28
+            ],
+            "input": [
+              67.71,
+              29,
+              33.39
+            ]
+          },
+          "interactionSumMs": 5910.01,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 7.47,
+              "RecalcStyleCount": 23.2,
+              "LayoutDuration": 7.26,
+              "RecalcStyleDuration": 17.49,
+              "ScriptDuration": 130.36,
+              "TaskDuration": 193.26
+            },
+            "perInput": {
+              "LayoutCount": 2.67,
+              "RecalcStyleCount": 4,
+              "LayoutDuration": 8.2,
+              "RecalcStyleDuration": 1.27,
+              "ScriptDuration": 4.52,
+              "TaskDuration": 25.45
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 46,
+            "second": 45,
+            "switchesAndInput": 220
+          },
+          "burst": {
+            "samples": [
+              35.84,
+              33.43,
+              33.33,
+              33.06,
+              32.9,
+              33.66,
+              33.19,
+              33.09,
+              33.82,
+              32.8,
+              33.35,
+              33.93,
+              32.95,
+              33.27,
+              33.37,
+              33.48,
+              33.89,
+              32.92,
+              32.97,
+              33.32,
+              33.62,
+              33.03,
+              33.13,
+              33.86,
+              32.7,
+              33.36,
+              33.56,
+              33.12,
+              33.15,
+              34.33
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 8,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        },
+        {
+          "key": "pair-new-2",
+          "createdAt": "2026-12-16T03:17:08.045Z",
+          "webHash": "e0eda8e44f1d904ead3b981116c87a58c4e6d53b106d095ca41adaab73d75050",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              2192.21
+            ],
+            "second": [
+              1028.36
+            ],
+            "firstVisit": [
+              179.7,
+              237.75,
+              227.94
+            ],
+            "warm": [
+              162.83,
+              157.74,
+              155.47,
+              150.1,
+              144.82,
+              179.56,
+              170.27,
+              238.1,
+              199.74,
+              221.97,
+              190.98,
+              215.53,
+              152.06,
+              171.29,
+              158.14
+            ],
+            "input": [
+              58.9,
+              32.5,
+              32.65
+            ]
+          },
+          "interactionSumMs": 5630.27,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 7.43,
+              "RecalcStyleCount": 22.9,
+              "LayoutDuration": 5.83,
+              "RecalcStyleDuration": 14.92,
+              "ScriptDuration": 118.95,
+              "TaskDuration": 175.27
+            },
+            "perInput": {
+              "LayoutCount": 2.33,
+              "RecalcStyleCount": 4,
+              "LayoutDuration": 8.17,
+              "RecalcStyleDuration": 1.07,
+              "ScriptDuration": 3.43,
+              "TaskDuration": 21.18
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 46,
+            "second": 45,
+            "switchesAndInput": 220
+          },
+          "burst": {
+            "samples": [
+              39.6,
+              32.97,
+              33.94,
+              33.09,
+              33.22,
+              34,
+              32.07,
+              33.19,
+              33.69,
+              33.3,
+              32.62,
+              34.64,
+              32.21,
+              33.31,
+              33.43,
+              33.14,
+              33.36,
+              33.66,
+              33.86,
+              32.5,
+              34.37,
+              33.29,
+              32.74,
+              33.02,
+              33.75,
+              32.76,
+              34.09,
+              33.19,
+              33.11,
+              32.7
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 8,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        },
+        {
+          "key": "pair-new-3",
+          "createdAt": "2026-12-16T03:18:12.550Z",
+          "webHash": "e0eda8e44f1d904ead3b981116c87a58c4e6d53b106d095ca41adaab73d75050",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              2544.82
+            ],
+            "second": [
+              1473.9
+            ],
+            "firstVisit": [
+              311.97,
+              225.77,
+              187.1
+            ],
+            "warm": [
+              282.58,
+              197.67,
+              165.83,
+              250.81,
+              150.63,
+              170.11,
+              154.87,
+              119.04,
+              129.36,
+              133.86,
+              127.4,
+              155.87,
+              130.22,
+              148.43,
+              146.86
+            ],
+            "input": [
+              44.95,
+              30.85,
+              34.11
+            ]
+          },
+          "interactionSumMs": 5843.1,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 7.8,
+              "RecalcStyleCount": 23.13,
+              "LayoutDuration": 5.78,
+              "RecalcStyleDuration": 13.99,
+              "ScriptDuration": 106.39,
+              "TaskDuration": 159.67
+            },
+            "perInput": {
+              "LayoutCount": 2.33,
+              "RecalcStyleCount": 3.67,
+              "LayoutDuration": 6.12,
+              "RecalcStyleDuration": 1.03,
+              "ScriptDuration": 2.8,
+              "TaskDuration": 18.41
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 46,
+            "second": 45,
+            "switchesAndInput": 220
+          },
+          "burst": {
+            "samples": [
+              39.26,
+              32.61,
+              32.77,
+              33.84,
+              33.41,
+              33.9,
+              32.16,
+              33.86,
+              33.41,
+              33.29,
+              33.78,
+              32.13,
+              32.78,
+              34.12,
+              32.98,
+              33.29,
+              33.55,
+              33.01,
+              33.35,
+              34.05,
+              32.51,
+              33.35,
+              34.35,
+              32.55,
+              33.13,
+              34.4,
+              32.26,
+              33.28,
+              33.84,
+              32.98
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 8,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        },
+        {
+          "key": "pair-new-4",
+          "createdAt": "2026-12-16T03:18:33.761Z",
+          "webHash": "e0eda8e44f1d904ead3b981116c87a58c4e6d53b106d095ca41adaab73d75050",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              2162.19
+            ],
+            "second": [
+              1375.79
+            ],
+            "firstVisit": [
+              143.75,
+              201.24,
+              203.49
+            ],
+            "warm": [
+              154.78,
+              151.31,
+              163.7,
+              136.01,
+              150.34,
+              126.96,
+              145.55,
+              135.2,
+              138.42,
+              128.68,
+              144.46,
+              156.66,
+              138.12,
+              142.23,
+              165.12
+            ],
+            "input": [
+              42.49,
+              35.02,
+              30.26
+            ]
+          },
+          "interactionSumMs": 4996.01,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 7.33,
+              "RecalcStyleCount": 23.1,
+              "LayoutDuration": 4.85,
+              "RecalcStyleDuration": 12.07,
+              "ScriptDuration": 89.55,
+              "TaskDuration": 138.14
+            },
+            "perInput": {
+              "LayoutCount": 2.33,
+              "RecalcStyleCount": 3.67,
+              "LayoutDuration": 5.32,
+              "RecalcStyleDuration": 0.89,
+              "ScriptDuration": 3.09,
+              "TaskDuration": 18.53
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 46,
+            "second": 45,
+            "switchesAndInput": 220
+          },
+          "burst": {
+            "samples": [
+              36.83,
+              33.01,
+              32.88,
+              33.72,
+              32.85,
+              33.39,
+              34.79,
+              31.5,
+              33.46,
+              34.26,
+              32.77,
+              33.55,
+              32.77,
+              33.83,
+              33.31,
+              33.98,
+              32.33,
+              33.7,
+              34.72,
+              32.8,
+              31.81,
+              33.13,
+              33.4,
+              33.17,
+              33.95,
+              33.97,
+              32.62,
+              33.35,
+              32.98,
+              33.64
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 8,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        },
+        {
+          "key": "pair-new-5",
+          "createdAt": "2026-12-16T03:19:43.638Z",
+          "webHash": "e0eda8e44f1d904ead3b981116c87a58c4e6d53b106d095ca41adaab73d75050",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              2321.12
+            ],
+            "second": [
+              1280.98
+            ],
+            "firstVisit": [
+              193.97,
+              311.08,
+              249.56
+            ],
+            "warm": [
+              181.98,
+              201.9,
+              206.16,
+              199.14,
+              182.99,
+              183.07,
+              180.98,
+              167.47,
+              184.39,
+              176.86,
+              243.68,
+              197.79,
+              202.04,
+              198.05,
+              201.39
+            ],
+            "input": [
+              47.15,
+              32.18,
+              32.51
+            ]
+          },
+          "interactionSumMs": 6095.45,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 7.43,
+              "RecalcStyleCount": 23.17,
+              "LayoutDuration": 6.42,
+              "RecalcStyleDuration": 16.3,
+              "ScriptDuration": 126.29,
+              "TaskDuration": 188.69
+            },
+            "perInput": {
+              "LayoutCount": 2.33,
+              "RecalcStyleCount": 3.67,
+              "LayoutDuration": 6.2,
+              "RecalcStyleDuration": 1,
+              "ScriptDuration": 2.95,
+              "TaskDuration": 19.01
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 46,
+            "second": 45,
+            "switchesAndInput": 220
+          },
+          "burst": {
+            "samples": [
+              22.95,
+              33.27,
+              33.02,
+              33.62,
+              33.47,
+              33.75,
+              33.2,
+              32.48,
+              34,
+              32.83,
+              33.63,
+              32.91,
+              34.33,
+              32.57,
+              33.52,
+              33.4,
+              32.51,
+              34.27,
+              32.34,
+              33.08,
+              33.4,
+              33.28,
+              33.95,
+              33.11,
+              33.26,
+              33.51,
+              33.24,
+              33.05,
+              33.47,
+              33.19
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 8,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        },
+        {
+          "key": "pair-new-6",
+          "createdAt": "2026-12-16T03:20:04.396Z",
+          "webHash": "e0eda8e44f1d904ead3b981116c87a58c4e6d53b106d095ca41adaab73d75050",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              2336.91
+            ],
+            "second": [
+              1260.01
+            ],
+            "firstVisit": [
+              164.7,
+              213.61,
+              294.06
+            ],
+            "warm": [
+              187.7,
+              184.7,
+              167.57,
+              161.16,
+              162.02,
+              195.82,
+              183.53,
+              214.93,
+              164.35,
+              203.62,
+              265.62,
+              295.68,
+              184.19,
+              285.19,
+              198.64
+            ],
+            "input": [
+              61.31,
+              27.89,
+              33.49
+            ]
+          },
+          "interactionSumMs": 6186.71,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 7.37,
+              "RecalcStyleCount": 23.13,
+              "LayoutDuration": 6.96,
+              "RecalcStyleDuration": 17.8,
+              "ScriptDuration": 131.38,
+              "TaskDuration": 197.19
+            },
+            "perInput": {
+              "LayoutCount": 2.33,
+              "RecalcStyleCount": 4,
+              "LayoutDuration": 8.56,
+              "RecalcStyleDuration": 1.03,
+              "ScriptDuration": 3.34,
+              "TaskDuration": 21.9
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 46,
+            "second": 45,
+            "switchesAndInput": 220
+          },
+          "burst": {
+            "samples": [
+              35.83,
+              33.28,
+              33.04,
+              33.57,
+              33.16,
+              33.24,
+              33.25,
+              33.72,
+              32.83,
+              33.93,
+              33.25,
+              32.85,
+              33.76,
+              33.87,
+              32.37,
+              33.7,
+              32.72,
+              33.95,
+              33.39,
+              32.84,
+              33.24,
+              33.6,
+              33.37,
+              32.84,
+              34.61,
+              32.35,
+              33.55,
+              33.34,
+              33.45,
+              33.02
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 8,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        },
+        {
+          "key": "pair-new-7",
+          "createdAt": "2026-12-16T03:21:11.933Z",
+          "webHash": "e0eda8e44f1d904ead3b981116c87a58c4e6d53b106d095ca41adaab73d75050",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              2238.48
+            ],
+            "second": [
+              1273.9
+            ],
+            "firstVisit": [
+              202.15,
+              440.15,
+              442.46
+            ],
+            "warm": [
+              199.62,
+              182.8,
+              200.27,
+              218.71,
+              293.18,
+              182.07,
+              257.28,
+              314.51,
+              397.47,
+              367.53,
+              392.52,
+              269.48,
+              235.04,
+              248.67,
+              214.18
+            ],
+            "input": [
+              68.25,
+              29.73,
+              32.95
+            ]
+          },
+          "interactionSumMs": 7427.52,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 7.67,
+              "RecalcStyleCount": 24,
+              "LayoutDuration": 9.61,
+              "RecalcStyleDuration": 22.52,
+              "ScriptDuration": 170.58,
+              "TaskDuration": 254.5
+            },
+            "perInput": {
+              "LayoutCount": 2.67,
+              "RecalcStyleCount": 4.67,
+              "LayoutDuration": 9.94,
+              "RecalcStyleDuration": 1.56,
+              "ScriptDuration": 3.73,
+              "TaskDuration": 27.13
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 46,
+            "second": 45,
+            "switchesAndInput": 220
+          },
+          "burst": {
+            "samples": [
+              37.49,
+              34.38,
+              32.14,
+              33.83,
+              33.58,
+              32.81,
+              33.21,
+              33.26,
+              33.1,
+              33.47,
+              33.99,
+              32.78,
+              33.32,
+              33.38,
+              33.02,
+              33.1,
+              33.98,
+              32.76,
+              33.55,
+              33.67,
+              32.78,
+              33.4,
+              33.6,
+              33.2,
+              33.01,
+              33.81,
+              33.28,
+              33.07,
+              33.2,
+              33.39
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 8,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        },
+        {
+          "key": "pair-new-8",
+          "createdAt": "2026-12-16T03:21:35.745Z",
+          "webHash": "e0eda8e44f1d904ead3b981116c87a58c4e6d53b106d095ca41adaab73d75050",
+          "status": "diagnostic",
+          "series": {
+            "cold": [
+              1466.84
+            ],
+            "second": [
+              1172.28
+            ],
+            "firstVisit": [
+              170.3,
+              177.2,
+              186.16
+            ],
+            "warm": [
+              137.01,
+              139.8,
+              130.05,
+              137.71,
+              126.89,
+              137.36,
+              144.75,
+              151.33,
+              147.11,
+              148.33,
+              127.61,
+              130.54,
+              114.72,
+              119.97,
+              130.98
+            ],
+            "input": [
+              47.72,
+              32.63,
+              34.54
+            ]
+          },
+          "interactionSumMs": 4139.54,
+          "counters": {
+            "timedAndReturnSwitches": 30,
+            "perSwitch": {
+              "LayoutCount": 7.33,
+              "RecalcStyleCount": 22.83,
+              "LayoutDuration": 4.71,
+              "RecalcStyleDuration": 11.57,
+              "ScriptDuration": 86.81,
+              "TaskDuration": 131.95
+            },
+            "perInput": {
+              "LayoutCount": 2.33,
+              "RecalcStyleCount": 3.67,
+              "LayoutDuration": 5.67,
+              "RecalcStyleDuration": 1.04,
+              "ScriptDuration": 2.9,
+              "TaskDuration": 17.45
+            }
+          },
+          "errors": 0,
+          "rpc": {
+            "first": 46,
+            "second": 45,
+            "switchesAndInput": 220
+          },
+          "burst": {
+            "samples": [
+              23.57,
+              32.96,
+              33.61,
+              32.88,
+              34.23,
+              32.22,
+              33.09,
+              33.78,
+              33.49,
+              33.21,
+              32.78,
+              34.67,
+              33.4,
+              33.46,
+              32.93,
+              32.54,
+              33.46,
+              34.76,
+              31.44,
+              33.21,
+              33.37,
+              33.08,
+              34.17,
+              33,
+              33.44,
+              33.27,
+              32.98,
+              32.96,
+              33.41,
+              33.48
+            ],
+            "verified": true,
+            "fill": {
+              "initial": 8,
+              "expanded": 20,
+              "anchored": true
+            }
+          }
+        }
+      ]
+    },
+    "order": [
+      "pair-old-1",
+      "pair-new-1",
+      "pair-new-2",
+      "pair-old-2",
+      "pair-old-3",
+      "pair-new-3",
+      "pair-new-4",
+      "pair-old-4",
+      "pair-old-5",
+      "pair-new-5",
+      "pair-new-6",
+      "pair-old-6",
+      "pair-old-7",
+      "pair-new-7",
+      "pair-new-8",
+      "pair-old-8"
+    ],
+    "verifiedArtifacts": {
+      "total": 791,
+      "same": 791,
+      "mismatch": []
+    },
+    "method": "Same host, runner and fixture. Pre-change source texts were reconstructed from 25 original renderer sourcemap modules and the preload hint was omitted. All recorded Web bundles were compared by SHA-256 before alternating runs. Only local import paths and the served distribution directory differed between the two harnesses.",
+    "withinPair": {
+      "cold": {
+        "faster": 4,
+        "total": 8
+      },
+      "second": {
+        "faster": 4,
+        "total": 8
+      },
+      "firstVisit": {
+        "faster": 7,
+        "total": 8
+      },
+      "warm": {
+        "faster": 7,
+        "total": 8
+      },
+      "input": {
+        "faster": 4,
+        "total": 8
+      },
+      "burst": {
+        "faster": 5,
+        "total": 8
+      },
+      "interactionSum": {
+        "faster": 8,
+        "total": 8
+      },
+      "firstKey": {
+        "faster": 6,
+        "total": 8
+      }
+    },
+    "withinPairDefinition": "P95 within each run for warm and burst. Single sample or median for other metrics."
+  },
+  "preloadProbe": {
+    "on": [
+      {
+        "name": "preload-on-1",
+        "first": 1476.49,
+        "second": 1138.5,
+        "appRequest": 19.8,
+        "configRequest": 223.2,
+        "status": "diagnostic"
+      },
+      {
+        "name": "preload-on-2",
+        "first": 2280.21,
+        "second": 1714.54,
+        "appRequest": 25.6,
+        "configRequest": 275.5,
+        "status": "diagnostic"
+      },
+      {
+        "name": "preload-on-3",
+        "first": 2507.42,
+        "second": 2203.94,
+        "appRequest": 27.2,
+        "configRequest": 332.4,
+        "status": "diagnostic"
+      },
+      {
+        "name": "preload-on-4",
+        "first": 4054.99,
+        "second": 2502.49,
+        "appRequest": 59.9,
+        "configRequest": 989.5,
+        "status": "diagnostic"
+      },
+      {
+        "name": "preload-on-5",
+        "first": 4426.33,
+        "second": 3405.78,
+        "appRequest": 66.7,
+        "configRequest": 894.8,
+        "status": "diagnostic"
+      },
+      {
+        "name": "preload-on-6",
+        "first": 4758.22,
+        "second": 2754.99,
+        "appRequest": 72.7,
+        "configRequest": 953,
+        "status": "diagnostic"
+      },
+      {
+        "name": "preload-on-7",
+        "first": 4245.68,
+        "second": 2854.08,
+        "appRequest": 57.7,
+        "configRequest": 766.1,
+        "status": "diagnostic"
+      },
+      {
+        "name": "preload-on-8",
+        "first": 3574.7,
+        "second": 2102.06,
+        "appRequest": 55.2,
+        "configRequest": 738,
+        "status": "diagnostic"
+      }
+    ],
+    "off": [
+      {
+        "name": "preload-off-1",
+        "first": 1321.77,
+        "second": 1161.1,
+        "appRequest": 245.1,
+        "configRequest": 205,
+        "status": "diagnostic"
+      },
+      {
+        "name": "preload-off-2",
+        "first": 2059.19,
+        "second": 1562.12,
+        "appRequest": 481.1,
+        "configRequest": 427.8,
+        "status": "diagnostic"
+      },
+      {
+        "name": "preload-off-3",
+        "first": 1872.05,
+        "second": 1583.59,
+        "appRequest": 310.4,
+        "configRequest": 261.2,
+        "status": "diagnostic"
+      },
+      {
+        "name": "preload-off-4",
+        "first": 5212.9,
+        "second": 3365.05,
+        "appRequest": 1426.3,
+        "configRequest": 1267.3,
+        "status": "diagnostic"
+      },
+      {
+        "name": "preload-off-5",
+        "first": 5092.54,
+        "second": 3729.98,
+        "appRequest": 1328,
+        "configRequest": 1189.1,
+        "status": "diagnostic"
+      },
+      {
+        "name": "preload-off-6",
+        "first": 4477.53,
+        "second": 3608.75,
+        "appRequest": 942.4,
+        "configRequest": 800,
+        "status": "diagnostic"
+      },
+      {
+        "name": "preload-off-7",
+        "first": 3999.23,
+        "second": 2965.17,
+        "appRequest": 1208.7,
+        "configRequest": 988.7,
+        "status": "diagnostic"
+      },
+      {
+        "name": "preload-off-8",
+        "first": 3871.18,
+        "second": 2819.75,
+        "appRequest": 876.4,
+        "configRequest": 736.7,
+        "status": "diagnostic"
+      }
+    ],
+    "onStats": {
+      "first": {
+        "n": 8,
+        "min": 1476.49,
+        "median": 3814.84,
+        "p95": 4758.22,
+        "max": 4758.22,
+        "mean": 3415.51
+      },
+      "second": {
+        "n": 8,
+        "min": 1138.5,
+        "median": 2353.22,
+        "p95": 3405.78,
+        "max": 3405.78,
+        "mean": 2334.55
+      },
+      "appRequest": {
+        "n": 8,
+        "min": 19.8,
+        "median": 56.45,
+        "p95": 72.7,
+        "max": 72.7,
+        "mean": 48.1
+      },
+      "configRequest": {
+        "n": 8,
+        "min": 223.2,
+        "median": 752.05,
+        "p95": 989.5,
+        "max": 989.5,
+        "mean": 646.56
+      }
+    },
+    "offStats": {
+      "first": {
+        "n": 8,
+        "min": 1321.77,
+        "median": 3935.2,
+        "p95": 5212.9,
+        "max": 5212.9,
+        "mean": 3488.3
+      },
+      "second": {
+        "n": 8,
+        "min": 1161.1,
+        "median": 2892.46,
+        "p95": 3729.98,
+        "max": 3729.98,
+        "mean": 2599.44
+      },
+      "appRequest": {
+        "n": 8,
+        "min": 245.1,
+        "median": 909.4,
+        "p95": 1426.3,
+        "max": 1426.3,
+        "mean": 852.3
+      },
+      "configRequest": {
+        "n": 8,
+        "min": 205,
+        "median": 768.35,
+        "p95": 1267.3,
+        "max": 1267.3,
+        "mean": 734.48
+      }
+    },
+    "onFirstFaster": 3,
+    "method": "Eight alternating pairs with --startup-only and Chromium CPU profiler. Same 791 JS/CSS assets incl gzip, verified by SHA-256. Only modulepreload tag changed. Diagnostic runs excluded from the production budget totals."
+  },
+  "postProbeFull": {
+    "key": "post-profile-full",
+    "createdAt": "2026-12-16T03:27:19.532Z",
+    "webHash": "e0eda8e44f1d904ead3b981116c87a58c4e6d53b106d095ca41adaab73d75050",
+    "status": "passed",
+    "series": {
+      "cold": [
+        2998.95
+      ],
+      "second": [
+        1723.32
+      ],
+      "firstVisit": [
+        294.86,
+        309.32,
+        373
+      ],
+      "warm": [
+        271,
+        251.56,
+        266.72,
+        249.68,
+        316.57,
+        283.16,
+        383.84,
+        415.9,
+        366.46,
+        384.78,
+        320.85,
+        316.72,
+        348.21,
+        283.81,
+        249.99
+      ],
+      "input": [
+        73.55,
+        38.9,
+        34.08
+      ],
+      "stream": [
+        260.86
+      ]
+    },
+    "interactionSumMs": 8831.92,
+    "counters": {
+      "timedAndReturnSwitches": 30,
+      "perSwitch": {
+        "LayoutCount": 7.8,
+        "RecalcStyleCount": 23.7,
+        "LayoutDuration": 9.69,
+        "RecalcStyleDuration": 24.17,
+        "ScriptDuration": 195.6,
+        "TaskDuration": 299.07
+      },
+      "perInput": null
+    },
+    "errors": 0,
+    "budgets": {
+      "status": "passed",
+      "checks": [
+        {
+          "id": "navigation",
+          "max": 2998.95,
+          "limit": 3000,
+          "pass": true
+        },
+        {
+          "id": "firstVisit",
+          "max": 373,
+          "limit": 3000,
+          "pass": true
+        },
+        {
+          "id": "warmSwitch",
+          "max": 415.9,
+          "limit": 2000,
+          "pass": true
+        },
+        {
+          "id": "inputTwoFrames",
+          "max": 73.55,
+          "limit": 250,
+          "pass": true
+        },
+        {
+          "id": "firstStreamTwoFrames",
+          "max": 260.86,
+          "limit": 1500,
+          "pass": true
+        },
+        {
+          "id": "rendererHeapBytes",
+          "max": 54145328,
+          "limit": 268435456,
+          "pass": true
+        },
+        {
+          "id": "backendRssBytes",
+          "max": 185708544,
+          "limit": 1073741824,
+          "pass": true
+        }
+      ]
+    }
+  },
+  "fullBudgetTotals": {
+    "cold": {
+      "n": 5,
+      "min": 1471.59,
+      "median": 1645.54,
+      "p95": 2998.95,
+      "max": 2998.95,
+      "mean": 1902.64
+    },
+    "second": {
+      "n": 5,
+      "min": 1077.31,
+      "median": 1192.44,
+      "p95": 1723.32,
+      "max": 1723.32,
+      "mean": 1264.91
+    },
+    "firstVisit": {
+      "n": 15,
+      "min": 130.8,
+      "median": 211.12,
+      "p95": 373,
+      "max": 373,
+      "mean": 221.76
+    },
+    "warm": {
+      "n": 75,
+      "min": 114.31,
+      "median": 159.43,
+      "p95": 366.46,
+      "max": 415.9,
+      "mean": 188.35
+    },
+    "input": {
+      "n": 15,
+      "min": 29.68,
+      "median": 34.54,
+      "p95": 77.45,
+      "max": 77.45,
+      "mean": 42.99
+    },
+    "stream": {
+      "n": 5,
+      "min": 148.22,
+      "median": 172.66,
+      "p95": 260.86,
+      "max": 260.86,
+      "mean": 183.51
+    },
+    "interactionSum": {
+      "n": 5,
+      "min": 4121.14,
+      "median": 4855.6,
+      "p95": 8831.92,
+      "max": 8831.92,
+      "mean": 5522.09
+    },
+    "perSwitch": {
+      "LayoutCount": 7.49,
+      "RecalcStyleCount": 23.16,
+      "LayoutDuration": 6.18,
+      "RecalcStyleDuration": 15.52,
+      "ScriptDuration": 122.17,
+      "TaskDuration": 183.56
+    }
+  },
+  "fullBudgetVerdict": {
+    "runs": 5,
+    "checks": 35,
+    "failed": 0,
+    "navigationHeadroomMs": 1.05
+  }
+}

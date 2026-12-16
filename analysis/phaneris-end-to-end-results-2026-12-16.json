@@ -1,0 +1,4430 @@
+{
+  "date": "2026-12-16",
+  "version": "0.7.1",
+  "platform": {
+    "platform": "win32",
+    "release": "10.0.26300",
+    "arch": "x64",
+    "cpu": "13th Gen Intel(R) Core(TM) i5-1340P",
+    "logicalCpus": 16,
+    "totalMemoryBytes": 16836726784,
+    "bun": "1.4.5",
+    "bunExecutableArch": "x64",
+    "node": "v24.23.0"
+  },
+  "browser": "159.0.4402.55",
+  "baseRevision": "ed2a48db3b232a17bb6a1811c3d7d894d4cb8b9d",
+  "sourceNote": "Uncommitted implementation. Both before and after include the first optimization round. The git revision alone does not identify these builds.",
+  "scope": "Production Web UI + real WebSocket RPC + SessionManager, synthetic offline workload. No Electron main/native startup or provider inference. Idle eviction uses an advanced clock; soak uses real time. Frame proxy = marker present plus two requestAnimationFrame callbacks, not hardware presentation. RSS is sampled, not peak or retained heap.",
+  "repetition": "Before and after use the default production benchmark in successive builds. Repeats and crossover reuse all final files. The independent paired metric covers only finding an earlier message in the loaded UI. Frame and endpoint timing remain separate.",
+  "statistics": "Median averages the two centre values for even counts. P95 uses nearest rank ceil(n * 0.95) except for the browser long-session fixture, whose own frame quantile is retained. Small-sample tails are descriptive.",
+  "before": {
+    "status": "passed",
+    "createdAt": "2026-12-16T00:34:41.665Z",
+    "plainSnapshots": false,
+    "webBundleSha256": "c6df4d808866d32a8b38cd9a1c6f3ff00f7c6a59c875e8deef93f1b0a2633b8c",
+    "options": {
+      "sizes": [
+        100,
+        1000,
+        5000
+      ],
+      "sessions": 24,
+      "repeats": 5,
+      "deltas": 200,
+      "soakSeconds": 60,
+      "writes": 10
+    },
+    "budgetChecks": [
+      {
+        "id": "navigation",
+        "pass": true,
+        "samples": [
+          2278.207500000004,
+          1265.9518000000098
+        ],
+        "limit": 3000
+      },
+      {
+        "id": "firstVisit",
+        "pass": true,
+        "samples": [
+          254.44639999998617,
+          265.60659999999916,
+          342.934699999998
+        ],
+        "limit": 3000
+      },
+      {
+        "id": "warmSwitch",
+        "pass": true,
+        "samples": [
+          240.17119999999704,
+          216.57910000000265,
+          212.1073000000033,
+          222.0069999999978,
+          217.11720000000787,
+          241.18919999999343,
+          231.66230000001087,
+          239.14370000000054,
+          231.16019999999844,
+          269.8429000000033,
+          214.58129999999073,
+          219.05659999999625,
+          244.01429999999527,
+          228.6831000000093,
+          274.7444000000105
+        ],
+        "limit": 2000
+      },
+      {
+        "id": "inputTwoFrames",
+        "pass": true,
+        "samples": [
+          54.03770000000077,
+          32.990200000000186,
+          33.21789999998873
+        ],
+        "limit": 250
+      },
+      {
+        "id": "firstStreamTwoFrames",
+        "pass": true,
+        "samples": [
+          270.1341000000102
+        ],
+        "limit": 1500
+      },
+      {
+        "id": "rendererHeapBytes",
+        "pass": true,
+        "samples": [
+          67645740
+        ],
+        "limit": 268435456
+      },
+      {
+        "id": "backendRssBytes",
+        "pass": true,
+        "samples": [
+          200101888
+        ],
+        "limit": 1073741824
+      }
+    ],
+    "serverBootstrapMs": 194.27800000000025,
+    "navigation": {
+      "firstMs": 2278.207500000004,
+      "secondMs": 1265.9518000000098,
+      "matchingEntryTransfers": [
+        5337598,
+        5337598
+      ],
+      "entries": [
+        [
+          {
+            "path": "/assets/main-CWnFArRl.js",
+            "kind": "script",
+            "startTime": 22.399999998509884,
+            "duration": 28.5,
+            "transferSize": 2868753,
+            "encodedBodySize": 2868453
+          },
+          {
+            "path": "/assets/main-BbnXAslr.css",
+            "kind": "link",
+            "startTime": 22.799999997019768,
+            "duration": 13,
+            "transferSize": 466966,
+            "encodedBodySize": 466666
+          },
+          {
+            "path": "/api/config",
+            "kind": "fetch",
+            "startTime": 343.3999999985099,
+            "duration": 3.399999998509884,
+            "transferSize": 331,
+            "encodedBodySize": 31
+          },
+          {
+            "path": "/api/config/workspaces",
+            "kind": "fetch",
+            "startTime": 357.69999999552965,
+            "duration": 2.899999998509884,
+            "transferSize": 346,
+            "encodedBodySize": 46
+          },
+          {
+            "path": "/assets/App-Ci1wdATO.js",
+            "kind": "script",
+            "startTime": 386.79999999701977,
+            "duration": 9.600000001490116,
+            "transferSize": 1975960,
+            "encodedBodySize": 1975660
+          },
+          {
+            "path": "/assets/App-fRN8fUrn.css",
+            "kind": "link",
+            "startTime": 387.19999999552965,
+            "duration": 3.399999998509884,
+            "transferSize": 25919,
+            "encodedBodySize": 25619
+          },
+          {
+            "path": "/assets/syntax-highlight.worker-B4VKrIGV.js",
+            "kind": "other",
+            "startTime": 2208.39999999851,
+            "duration": -104.10000000149012,
+            "transferSize": 144151,
+            "encodedBodySize": 143851
+          }
+        ],
+        [
+          {
+            "path": "/assets/main-CWnFArRl.js",
+            "kind": "script",
+            "startTime": 125.80000000447035,
+            "duration": 32.19999999552965,
+            "transferSize": 2868753,
+            "encodedBodySize": 2868453
+          },
+          {
+            "path": "/assets/main-BbnXAslr.css",
+            "kind": "link",
+            "startTime": 126,
+            "duration": 3.7000000029802322,
+            "transferSize": 466966,
+            "encodedBodySize": 466666
+          },
+          {
+            "path": "/api/config",
+            "kind": "fetch",
+            "startTime": 280.6000000014901,
+            "duration": 7.200000002980232,
+            "transferSize": 331,
+            "encodedBodySize": 31
+          },
+          {
+            "path": "/api/config/workspaces",
+            "kind": "fetch",
+            "startTime": 291.90000000596046,
+            "duration": 3.899999998509884,
+            "transferSize": 346,
+            "encodedBodySize": 46
+          },
+          {
+            "path": "/assets/App-Ci1wdATO.js",
+            "kind": "script",
+            "startTime": 307.40000000596046,
+            "duration": 6.5999999940395355,
+            "transferSize": 1975960,
+            "encodedBodySize": 1975660
+          },
+          {
+            "path": "/assets/App-fRN8fUrn.css",
+            "kind": "link",
+            "startTime": 307.80000000447035,
+            "duration": 3.399999998509884,
+            "transferSize": 25919,
+            "encodedBodySize": 25619
+          },
+          {
+            "path": "/assets/syntax-highlight.worker-B4VKrIGV.js",
+            "kind": "other",
+            "startTime": 1185.1000000014901,
+            "duration": -56.69999999552965,
+            "transferSize": 144151,
+            "encodedBodySize": 143851
+          }
+        ]
+      ]
+    },
+    "warmMs": {
+      "n": 15,
+      "median": 231.16019999999844,
+      "p95": 274.7444000000105,
+      "min": 212.1073000000033,
+      "max": 274.7444000000105
+    },
+    "inputMs": {
+      "n": 3,
+      "median": 33.21789999998873,
+      "p95": 54.03770000000077,
+      "min": 32.990200000000186,
+      "max": 54.03770000000077
+    },
+    "stream": {
+      "completeMs": 4856.724700000006,
+      "frameGapMs": {
+        "n": 272,
+        "median": 16.69999999999891,
+        "p95": 16.899999999999636,
+        "min": 16.299999999999272,
+        "max": 133.09999999999854
+      },
+      "longTasksMs": [
+        92,
+        101,
+        118
+      ]
+    },
+    "copyOk": true,
+    "searchOk": true,
+    "quoted": "PERF_END_perf-002",
+    "browserErrors": [],
+    "blockedExternalRequestCount": 0
+  },
+  "after": {
+    "status": "passed",
+    "createdAt": "2026-12-16T00:48:07.500Z",
+    "plainSnapshots": false,
+    "webBundleSha256": "1d2c7c61e8e668599c6a875601834b6b8e9a8d9ae3499e0683130beaa680e54d",
+    "options": {
+      "sizes": [
+        100,
+        1000,
+        5000
+      ],
+      "sessions": 24,
+      "repeats": 5,
+      "deltas": 200,
+      "soakSeconds": 60,
+      "writes": 10
+    },
+    "budgetChecks": [
+      {
+        "id": "navigation",
+        "pass": true,
+        "samples": [
+          1627.9226999999992,
+          1118.5335000000014
+        ],
+        "limit": 3000
+      },
+      {
+        "id": "firstVisit",
+        "pass": true,
+        "samples": [
+          201.10589999999866,
+          260.52349999999933,
+          294.40279999999984
+        ],
+        "limit": 3000
+      },
+      {
+        "id": "warmSwitch",
+        "pass": true,
+        "samples": [
+          233.86119999999937,
+          235.04539999999906,
+          237.0601999999999,
+          272.3106000000007,
+          223.2548999999999,
+          224.12379999999757,
+          221.27670000000217,
+          220.07480000000214,
+          217.3853999999992,
+          214.64440000000104,
+          292.34579999999914,
+          248.2971000000034,
+          199.27079999999842,
+          183.43399999999747,
+          220.0082999999977
+        ],
+        "limit": 2000
+      },
+      {
+        "id": "inputTwoFrames",
+        "pass": true,
+        "samples": [
+          46.9932000000008,
+          43.20690000000104,
+          35.53399999999965
+        ],
+        "limit": 250
+      },
+      {
+        "id": "firstStreamTwoFrames",
+        "pass": true,
+        "samples": [
+          207.23110000000452
+        ],
+        "limit": 1500
+      },
+      {
+        "id": "rendererHeapBytes",
+        "pass": true,
+        "samples": [
+          62244004
+        ],
+        "limit": 268435456
+      },
+      {
+        "id": "backendRssBytes",
+        "pass": true,
+        "samples": [
+          185389056
+        ],
+        "limit": 1073741824
+      }
+    ],
+    "serverBootstrapMs": 118.94609999999989,
+    "navigation": {
+      "firstMs": 1627.9226999999992,
+      "secondMs": 1118.5335000000014,
+      "matchingEntryTransfers": [
+        1527717,
+        0
+      ],
+      "entries": [
+        [
+          {
+            "path": "/assets/main-CQh1S1yp.js",
+            "kind": "script",
+            "startTime": 18.799999997019768,
+            "duration": 36,
+            "transferSize": 828326,
+            "encodedBodySize": 828026
+          },
+          {
+            "path": "/assets/main-ttw2aYaE.css",
+            "kind": "link",
+            "startTime": 19.200000002980232,
+            "duration": 17.899999998509884,
+            "transferSize": 107970,
+            "encodedBodySize": 107670
+          },
+          {
+            "path": "/api/config",
+            "kind": "fetch",
+            "startTime": 322.1000000014901,
+            "duration": 2.6999999955296516,
+            "transferSize": 332,
+            "encodedBodySize": 32
+          },
+          {
+            "path": "/api/config/workspaces",
+            "kind": "fetch",
+            "startTime": 322.5,
+            "duration": 3.5,
+            "transferSize": 346,
+            "encodedBodySize": 46
+          },
+          {
+            "path": "/assets/App-ffjiM70z.js",
+            "kind": "script",
+            "startTime": 354.5,
+            "duration": 12.799999997019768,
+            "transferSize": 585539,
+            "encodedBodySize": 585239
+          },
+          {
+            "path": "/assets/App-fRN8fUrn.css",
+            "kind": "link",
+            "startTime": 354.8999999985099,
+            "duration": 3.7000000029802322,
+            "transferSize": 5882,
+            "encodedBodySize": 5582
+          }
+        ],
+        [
+          {
+            "path": "/assets/main-CQh1S1yp.js",
+            "kind": "script",
+            "startTime": 67.29999999701977,
+            "duration": 0,
+            "transferSize": 0,
+            "encodedBodySize": 828026
+          },
+          {
+            "path": "/assets/main-ttw2aYaE.css",
+            "kind": "link",
+            "startTime": 67.39999999850988,
+            "duration": 0,
+            "transferSize": 0,
+            "encodedBodySize": 107670
+          },
+          {
+            "path": "/api/config",
+            "kind": "fetch",
+            "startTime": 170.5,
+            "duration": 3.399999998509884,
+            "transferSize": 332,
+            "encodedBodySize": 32
+          },
+          {
+            "path": "/api/config/workspaces",
+            "kind": "fetch",
+            "startTime": 171.10000000149012,
+            "duration": 3.899999998509884,
+            "transferSize": 346,
+            "encodedBodySize": 46
+          },
+          {
+            "path": "/assets/App-ffjiM70z.js",
+            "kind": "script",
+            "startTime": 184.29999999701977,
+            "duration": 0,
+            "transferSize": 0,
+            "encodedBodySize": 585239
+          },
+          {
+            "path": "/assets/App-fRN8fUrn.css",
+            "kind": "link",
+            "startTime": 184.79999999701977,
+            "duration": 0,
+            "transferSize": 0,
+            "encodedBodySize": 5582
+          },
+          {
+            "path": "/assets/syntax-highlight.worker-B4VKrIGV.js",
+            "kind": "other",
+            "startTime": 985.7999999970198,
+            "duration": -46.69999999552965,
+            "transferSize": 0,
+            "encodedBodySize": 44930
+          }
+        ]
+      ]
+    },
+    "warmMs": {
+      "n": 15,
+      "median": 223.2548999999999,
+      "p95": 292.34579999999914,
+      "min": 183.43399999999747,
+      "max": 292.34579999999914
+    },
+    "inputMs": {
+      "n": 3,
+      "median": 43.20690000000104,
+      "p95": 46.9932000000008,
+      "min": 35.53399999999965,
+      "max": 46.9932000000008
+    },
+    "stream": {
+      "completeMs": 4719.979000000007,
+      "frameGapMs": {
+        "n": 269,
+        "median": 16.69999999999891,
+        "p95": 16.900000000001455,
+        "min": 15.799999999999272,
+        "max": 83.29999999999927
+      },
+      "longTasksMs": [
+        65,
+        70,
+        73
+      ]
+    },
+    "copyOk": true,
+    "searchOk": true,
+    "quoted": "PERF_END_perf-002",
+    "browserErrors": [],
+    "blockedExternalRequestCount": 0
+  },
+  "repeats": [
+    {
+      "status": "failed",
+      "createdAt": "2026-12-16T01:33:22.329Z",
+      "plainSnapshots": false,
+      "webBundleSha256": "1d2c7c61e8e668599c6a875601834b6b8e9a8d9ae3499e0683130beaa680e54d",
+      "options": {
+        "sizes": [
+          100,
+          1000,
+          5000
+        ],
+        "sessions": 24,
+        "repeats": 5,
+        "deltas": 200,
+        "soakSeconds": 60,
+        "writes": 10
+      },
+      "budgetChecks": [
+        {
+          "id": "navigation",
+          "pass": false,
+          "samples": [
+            3016.5358000000006,
+            1645.183899999999
+          ],
+          "limit": 3000
+        },
+        {
+          "id": "firstVisit",
+          "pass": true,
+          "samples": [
+            332.08859999999913,
+            359.39450000000033,
+            376.70860000000175
+          ],
+          "limit": 3000
+        },
+        {
+          "id": "warmSwitch",
+          "pass": true,
+          "samples": [
+            331.65179999999964,
+            343.08820000000014,
+            310.1001000000015,
+            397.5696000000007,
+            327.71370000000024,
+            256.3005000000012,
+            290.7915000000012,
+            293.59459999999854,
+            304.03859999999986,
+            300.5679999999993,
+            247.19090000000142,
+            269.03459999999905,
+            312.41769999999815,
+            276.5763999999981,
+            323.08420000000115
+          ],
+          "limit": 2000
+        },
+        {
+          "id": "inputTwoFrames",
+          "pass": true,
+          "samples": [
+            49.51810000000114,
+            33.75300000000061,
+            34.1778000000013
+          ],
+          "limit": 250
+        },
+        {
+          "id": "firstStreamTwoFrames",
+          "pass": true,
+          "samples": [
+            259.2554999999993
+          ],
+          "limit": 1500
+        },
+        {
+          "id": "rendererHeapBytes",
+          "pass": true,
+          "samples": [
+            60022964
+          ],
+          "limit": 268435456
+        },
+        {
+          "id": "backendRssBytes",
+          "pass": true,
+          "samples": [
+            183812096
+          ],
+          "limit": 1073741824
+        }
+      ],
+      "serverBootstrapMs": 240.93430000000012,
+      "navigation": {
+        "firstMs": 3016.5358000000006,
+        "secondMs": 1645.183899999999,
+        "matchingEntryTransfers": [
+          1527717,
+          0
+        ],
+        "entries": [
+          [
+            {
+              "path": "/assets/main-CQh1S1yp.js",
+              "kind": "script",
+              "startTime": 36,
+              "duration": 89.39999999850988,
+              "transferSize": 828326,
+              "encodedBodySize": 828026
+            },
+            {
+              "path": "/assets/main-ttw2aYaE.css",
+              "kind": "link",
+              "startTime": 36.399999998509884,
+              "duration": 23,
+              "transferSize": 107970,
+              "encodedBodySize": 107670
+            },
+            {
+              "path": "/api/config",
+              "kind": "fetch",
+              "startTime": 716,
+              "duration": 4.199999995529652,
+              "transferSize": 331,
+              "encodedBodySize": 31
+            },
+            {
+              "path": "/api/config/workspaces",
+              "kind": "fetch",
+              "startTime": 716.5999999940395,
+              "duration": 5.9000000059604645,
+              "transferSize": 346,
+              "encodedBodySize": 46
+            },
+            {
+              "path": "/assets/App-ffjiM70z.js",
+              "kind": "script",
+              "startTime": 797.1999999955297,
+              "duration": 20.200000002980232,
+              "transferSize": 585539,
+              "encodedBodySize": 585239
+            },
+            {
+              "path": "/assets/App-fRN8fUrn.css",
+              "kind": "link",
+              "startTime": 797.8999999985099,
+              "duration": 4.100000001490116,
+              "transferSize": 5882,
+              "encodedBodySize": 5582
+            }
+          ],
+          [
+            {
+              "path": "/assets/main-CQh1S1yp.js",
+              "kind": "script",
+              "startTime": 296.8999999985099,
+              "duration": 0,
+              "transferSize": 0,
+              "encodedBodySize": 828026
+            },
+            {
+              "path": "/assets/main-ttw2aYaE.css",
+              "kind": "link",
+              "startTime": 297.1000000014901,
+              "duration": 0,
+              "transferSize": 0,
+              "encodedBodySize": 107670
+            },
+            {
+              "path": "/api/config",
+              "kind": "fetch",
+              "startTime": 453.5,
+              "duration": 6.299999997019768,
+              "transferSize": 331,
+              "encodedBodySize": 31
+            },
+            {
+              "path": "/api/config/workspaces",
+              "kind": "fetch",
+              "startTime": 454.29999999701977,
+              "duration": 6.100000001490116,
+              "transferSize": 346,
+              "encodedBodySize": 46
+            },
+            {
+              "path": "/assets/App-ffjiM70z.js",
+              "kind": "script",
+              "startTime": 482.79999999701977,
+              "duration": 0,
+              "transferSize": 0,
+              "encodedBodySize": 585239
+            },
+            {
+              "path": "/assets/App-fRN8fUrn.css",
+              "kind": "link",
+              "startTime": 484.20000000298023,
+              "duration": 0,
+              "transferSize": 0,
+              "encodedBodySize": 5582
+            },
+            {
+              "path": "/assets/syntax-highlight.worker-B4VKrIGV.js",
+              "kind": "other",
+              "startTime": 1486.2000000029802,
+              "duration": -82.60000000149012,
+              "transferSize": 0,
+              "encodedBodySize": 44930
+            }
+          ]
+        ]
+      },
+      "warmMs": {
+        "n": 15,
+        "median": 304.03859999999986,
+        "p95": 397.5696000000007,
+        "min": 247.19090000000142,
+        "max": 397.5696000000007
+      },
+      "inputMs": {
+        "n": 3,
+        "median": 34.1778000000013,
+        "p95": 49.51810000000114,
+        "min": 33.75300000000061,
+        "max": 49.51810000000114
+      },
+      "stream": {
+        "completeMs": 4773.2045,
+        "frameGapMs": {
+          "n": 267,
+          "median": 16.69999999999709,
+          "p95": 16.900000000001455,
+          "min": 16.200000000000728,
+          "max": 133.1999999999989
+        },
+        "longTasksMs": [
+          92,
+          87,
+          108
+        ]
+      },
+      "copyOk": true,
+      "searchOk": true,
+      "quoted": "PERF_END_perf-002",
+      "browserErrors": [],
+      "blockedExternalRequestCount": 0
+    },
+    {
+      "status": "passed",
+      "createdAt": "2026-12-16T01:40:19.412Z",
+      "plainSnapshots": false,
+      "webBundleSha256": "1d2c7c61e8e668599c6a875601834b6b8e9a8d9ae3499e0683130beaa680e54d",
+      "options": {
+        "sizes": [
+          100,
+          1000,
+          5000
+        ],
+        "sessions": 24,
+        "repeats": 5,
+        "deltas": 200,
+        "soakSeconds": 60,
+        "writes": 10
+      },
+      "budgetChecks": [
+        {
+          "id": "navigation",
+          "pass": true,
+          "samples": [
+            2723.0406000000003,
+            1328.7290999999996
+          ],
+          "limit": 3000
+        },
+        {
+          "id": "firstVisit",
+          "pass": true,
+          "samples": [
+            272.4485999999997,
+            310.5637999999999,
+            410.3077999999987
+          ],
+          "limit": 3000
+        },
+        {
+          "id": "warmSwitch",
+          "pass": true,
+          "samples": [
+            268.875,
+            276.6172999999999,
+            237.77169999999933,
+            319.48049999999967,
+            268.09070000000065,
+            231.873599999999,
+            290.1367000000009,
+            219.0650999999998,
+            306.97729999999865,
+            398.51900000000023,
+            362.8870999999999,
+            282.5482000000011,
+            397.39970000000176,
+            233.03169999999955,
+            283.8870999999999
+          ],
+          "limit": 2000
+        },
+        {
+          "id": "inputTwoFrames",
+          "pass": true,
+          "samples": [
+            53.324899999999616,
+            30.954299999997602,
+            33.51169999999911
+          ],
+          "limit": 250
+        },
+        {
+          "id": "firstStreamTwoFrames",
+          "pass": true,
+          "samples": [
+            402.8040000000001
+          ],
+          "limit": 1500
+        },
+        {
+          "id": "rendererHeapBytes",
+          "pass": true,
+          "samples": [
+            65497356
+          ],
+          "limit": 268435456
+        },
+        {
+          "id": "backendRssBytes",
+          "pass": true,
+          "samples": [
+            188076032
+          ],
+          "limit": 1073741824
+        }
+      ],
+      "serverBootstrapMs": 270.4416000000001,
+      "navigation": {
+        "firstMs": 2723.0406000000003,
+        "secondMs": 1328.7290999999996,
+        "matchingEntryTransfers": [
+          1527717,
+          0
+        ],
+        "entries": [
+          [
+            {
+              "path": "/assets/main-CQh1S1yp.js",
+              "kind": "script",
+              "startTime": 39.100000001490116,
+              "duration": 58.5,
+              "transferSize": 828326,
+              "encodedBodySize": 828026
+            },
+            {
+              "path": "/assets/main-ttw2aYaE.css",
+              "kind": "link",
+              "startTime": 39.5,
+              "duration": 24.200000002980232,
+              "transferSize": 107970,
+              "encodedBodySize": 107670
+            },
+            {
+              "path": "/api/config",
+              "kind": "fetch",
+              "startTime": 708.8000000044703,
+              "duration": 5,
+              "transferSize": 332,
+              "encodedBodySize": 32
+            },
+            {
+              "path": "/api/config/workspaces",
+              "kind": "fetch",
+              "startTime": 709.9000000059605,
+              "duration": 6.799999997019768,
+              "transferSize": 346,
+              "encodedBodySize": 46
+            },
+            {
+              "path": "/assets/App-ffjiM70z.js",
+              "kind": "script",
+              "startTime": 916.6000000014901,
+              "duration": 22.200000002980232,
+              "transferSize": 585539,
+              "encodedBodySize": 585239
+            },
+            {
+              "path": "/assets/App-fRN8fUrn.css",
+              "kind": "link",
+              "startTime": 917.3000000044703,
+              "duration": 7.5,
+              "transferSize": 5882,
+              "encodedBodySize": 5582
+            },
+            {
+              "path": "/assets/syntax-highlight.worker-B4VKrIGV.js",
+              "kind": "other",
+              "startTime": 2629.5,
+              "duration": -35.19999999552965,
+              "transferSize": 45230,
+              "encodedBodySize": 44930
+            }
+          ],
+          [
+            {
+              "path": "/assets/main-CQh1S1yp.js",
+              "kind": "script",
+              "startTime": 197.89999999850988,
+              "duration": 0,
+              "transferSize": 0,
+              "encodedBodySize": 828026
+            },
+            {
+              "path": "/assets/main-ttw2aYaE.css",
+              "kind": "link",
+              "startTime": 198,
+              "duration": 0,
+              "transferSize": 0,
+              "encodedBodySize": 107670
+            },
+            {
+              "path": "/api/config",
+              "kind": "fetch",
+              "startTime": 325.70000000298023,
+              "duration": 5,
+              "transferSize": 332,
+              "encodedBodySize": 32
+            },
+            {
+              "path": "/api/config/workspaces",
+              "kind": "fetch",
+              "startTime": 326,
+              "duration": 5.5,
+              "transferSize": 346,
+              "encodedBodySize": 46
+            },
+            {
+              "path": "/assets/App-ffjiM70z.js",
+              "kind": "script",
+              "startTime": 344.20000000298023,
+              "duration": 0,
+              "transferSize": 0,
+              "encodedBodySize": 585239
+            },
+            {
+              "path": "/assets/App-fRN8fUrn.css",
+              "kind": "link",
+              "startTime": 345,
+              "duration": 0,
+              "transferSize": 0,
+              "encodedBodySize": 5582
+            },
+            {
+              "path": "/assets/syntax-highlight.worker-B4VKrIGV.js",
+              "kind": "other",
+              "startTime": 1231.8999999985099,
+              "duration": -92.10000000149012,
+              "transferSize": 0,
+              "encodedBodySize": 44930
+            }
+          ]
+        ]
+      },
+      "warmMs": {
+        "n": 15,
+        "median": 282.5482000000011,
+        "p95": 398.51900000000023,
+        "min": 219.0650999999998,
+        "max": 398.51900000000023
+      },
+      "inputMs": {
+        "n": 3,
+        "median": 33.51169999999911,
+        "p95": 53.324899999999616,
+        "min": 30.954299999997602,
+        "max": 53.324899999999616
+      },
+      "stream": {
+        "completeMs": 4406.877099999998,
+        "frameGapMs": {
+          "n": 243,
+          "median": 16.69999999999709,
+          "p95": 16.80000000000291,
+          "min": 16.299999999999272,
+          "max": 183.1999999999989
+        },
+        "longTasksMs": [
+          150,
+          132,
+          62
+        ]
+      },
+      "copyOk": true,
+      "searchOk": true,
+      "quoted": "PERF_END_perf-002",
+      "browserErrors": [],
+      "blockedExternalRequestCount": 0
+    },
+    {
+      "status": "passed",
+      "createdAt": "2026-12-16T01:41:59.883Z",
+      "plainSnapshots": false,
+      "webBundleSha256": "1d2c7c61e8e668599c6a875601834b6b8e9a8d9ae3499e0683130beaa680e54d",
+      "options": {
+        "sizes": [
+          100,
+          1000,
+          5000
+        ],
+        "sessions": 24,
+        "repeats": 5,
+        "deltas": 200,
+        "soakSeconds": 60,
+        "writes": 10
+      },
+      "budgetChecks": [
+        {
+          "id": "navigation",
+          "pass": true,
+          "samples": [
+            1984.6703999999995,
+            1374.3451999999997
+          ],
+          "limit": 3000
+        },
+        {
+          "id": "firstVisit",
+          "pass": true,
+          "samples": [
+            279.3706000000002,
+            301.8813999999984,
+            522.7145
+          ],
+          "limit": 3000
+        },
+        {
+          "id": "warmSwitch",
+          "pass": true,
+          "samples": [
+            280.3701000000001,
+            263.45750000000044,
+            273.02909999999883,
+            344.35139999999956,
+            282.53350000000137,
+            266.1260000000002,
+            269.65719999999965,
+            257.6912999999986,
+            279.65920000000006,
+            373.64949999999953,
+            312.71000000000095,
+            263.46390000000065,
+            239.3161999999993,
+            230.8794999999991,
+            233.1132000000016
+          ],
+          "limit": 2000
+        },
+        {
+          "id": "inputTwoFrames",
+          "pass": true,
+          "samples": [
+            69.60399999999936,
+            30.996399999999994,
+            33.56340000000273
+          ],
+          "limit": 250
+        },
+        {
+          "id": "firstStreamTwoFrames",
+          "pass": true,
+          "samples": [
+            275.1129000000001
+          ],
+          "limit": 1500
+        },
+        {
+          "id": "rendererHeapBytes",
+          "pass": true,
+          "samples": [
+            99615276
+          ],
+          "limit": 268435456
+        },
+        {
+          "id": "backendRssBytes",
+          "pass": true,
+          "samples": [
+            199794688
+          ],
+          "limit": 1073741824
+        }
+      ],
+      "serverBootstrapMs": 133.42379999999991,
+      "navigation": {
+        "firstMs": 1984.6703999999995,
+        "secondMs": 1374.3451999999997,
+        "matchingEntryTransfers": [
+          1527717,
+          0
+        ],
+        "entries": [
+          [
+            {
+              "path": "/assets/main-CQh1S1yp.js",
+              "kind": "script",
+              "startTime": 18.700000002980232,
+              "duration": 27.099999994039536,
+              "transferSize": 828326,
+              "encodedBodySize": 828026
+            },
+            {
+              "path": "/assets/main-ttw2aYaE.css",
+              "kind": "link",
+              "startTime": 19,
+              "duration": 12.100000001490116,
+              "transferSize": 107970,
+              "encodedBodySize": 107670
+            },
+            {
+              "path": "/api/config",
+              "kind": "fetch",
+              "startTime": 391,
+              "duration": 3.899999998509884,
+              "transferSize": 331,
+              "encodedBodySize": 31
+            },
+            {
+              "path": "/api/config/workspaces",
+              "kind": "fetch",
+              "startTime": 391.5,
+              "duration": 5.299999997019768,
+              "transferSize": 346,
+              "encodedBodySize": 46
+            },
+            {
+              "path": "/assets/App-ffjiM70z.js",
+              "kind": "script",
+              "startTime": 441,
+              "duration": 13.100000001490116,
+              "transferSize": 585539,
+              "encodedBodySize": 585239
+            },
+            {
+              "path": "/assets/App-fRN8fUrn.css",
+              "kind": "link",
+              "startTime": 441.3999999985099,
+              "duration": 4.300000004470348,
+              "transferSize": 5882,
+              "encodedBodySize": 5582
+            },
+            {
+              "path": "/assets/syntax-highlight.worker-B4VKrIGV.js",
+              "kind": "other",
+              "startTime": 1947.5,
+              "duration": -104.20000000298023,
+              "transferSize": 45230,
+              "encodedBodySize": 44930
+            }
+          ],
+          [
+            {
+              "path": "/assets/main-CQh1S1yp.js",
+              "kind": "script",
+              "startTime": 179.59999999403954,
+              "duration": 0,
+              "transferSize": 0,
+              "encodedBodySize": 828026
+            },
+            {
+              "path": "/assets/main-ttw2aYaE.css",
+              "kind": "link",
+              "startTime": 179.69999999552965,
+              "duration": 0,
+              "transferSize": 0,
+              "encodedBodySize": 107670
+            },
+            {
+              "path": "/api/config",
+              "kind": "fetch",
+              "startTime": 296.3999999985099,
+              "duration": 3.2999999970197678,
+              "transferSize": 331,
+              "encodedBodySize": 31
+            },
+            {
+              "path": "/api/config/workspaces",
+              "kind": "fetch",
+              "startTime": 296.8999999985099,
+              "duration": 4.399999998509884,
+              "transferSize": 346,
+              "encodedBodySize": 46
+            },
+            {
+              "path": "/assets/App-ffjiM70z.js",
+              "kind": "script",
+              "startTime": 319.29999999701977,
+              "duration": 0,
+              "transferSize": 0,
+              "encodedBodySize": 585239
+            },
+            {
+              "path": "/assets/App-fRN8fUrn.css",
+              "kind": "link",
+              "startTime": 320,
+              "duration": 0,
+              "transferSize": 0,
+              "encodedBodySize": 5582
+            },
+            {
+              "path": "/assets/syntax-highlight.worker-B4VKrIGV.js",
+              "kind": "other",
+              "startTime": 1257.0999999940395,
+              "duration": -55.69999999552965,
+              "transferSize": 0,
+              "encodedBodySize": 44930
+            }
+          ]
+        ]
+      },
+      "warmMs": {
+        "n": 15,
+        "median": 269.65719999999965,
+        "p95": 373.64949999999953,
+        "min": 230.8794999999991,
+        "max": 373.64949999999953
+      },
+      "inputMs": {
+        "n": 3,
+        "median": 33.56340000000273,
+        "p95": 69.60399999999936,
+        "min": 30.996399999999994,
+        "max": 69.60399999999936
+      },
+      "stream": {
+        "completeMs": 4758.416300000001,
+        "frameGapMs": {
+          "n": 269,
+          "median": 16.69999999999709,
+          "p95": 16.80000000000291,
+          "min": 16.100000000002183,
+          "max": 116.5
+        },
+        "longTasksMs": [
+          83,
+          95,
+          86
+        ]
+      },
+      "copyOk": true,
+      "searchOk": true,
+      "quoted": "PERF_END_perf-002",
+      "browserErrors": [],
+      "blockedExternalRequestCount": 0
+    }
+  ],
+  "checkedFinalBundles": 792,
+  "compression": {
+    "sidecars": 234,
+    "originalBytes": 27521268,
+    "compressedBytes": 6633574,
+    "inventorySha256": "dba4c6690419900973ded26366eb52eaeabbe16d0d8b320e9b60ac2fb0737daf",
+    "allDecodedEqual": true
+  },
+  "beforeHistory": {
+    "status": "passed",
+    "createdAt": "2026-12-16T00:36:27.772Z",
+    "plainSnapshots": false,
+    "webBundleSha256": "c6df4d808866d32a8b38cd9a1c6f3ff00f7c6a59c875e8deef93f1b0a2633b8c",
+    "history": [
+      {
+        "id": "perf-000",
+        "name": "Performance 0 (2400 messages)",
+        "messageCount": 2400,
+        "turnCount": 600,
+        "fixtureJsonlBytes": 1671698,
+        "pair": 1,
+        "workload": "short tool outputs",
+        "first": {
+          "throughTwoFramesMs": 499.1170000000002,
+          "receivedWebSocketBytes": 82911
+        },
+        "warmed": [
+          {
+            "throughTwoFramesMs": 212.61679999999978,
+            "receivedWebSocketBytes": 1972
+          },
+          {
+            "throughTwoFramesMs": 215.71339999999964,
+            "receivedWebSocketBytes": 1953
+          },
+          {
+            "throughTwoFramesMs": 211.70619999999963,
+            "receivedWebSocketBytes": 1850
+          }
+        ],
+        "searchOldMessage": {
+          "throughTwoFramesMs": 331.3199999999997,
+          "receivedWebSocketBytes": 2232158,
+          "mountedResponses": 13,
+          "broughtIntoViewport": true
+        }
+      },
+      {
+        "id": "perf-001",
+        "name": "Performance 1 (2400 messages)",
+        "messageCount": 2400,
+        "turnCount": 600,
+        "fixtureJsonlBytes": 2953215,
+        "pair": 1,
+        "workload": "large tool outputs",
+        "first": {
+          "throughTwoFramesMs": 337.3873999999996,
+          "receivedWebSocketBytes": 136974
+        },
+        "warmed": [
+          {
+            "throughTwoFramesMs": 229.79449999999997,
+            "receivedWebSocketBytes": 1972
+          },
+          {
+            "throughTwoFramesMs": 243.5697999999993,
+            "receivedWebSocketBytes": 1850
+          },
+          {
+            "throughTwoFramesMs": 248.47680000000037,
+            "receivedWebSocketBytes": 2075
+          }
+        ],
+        "searchOldMessage": {
+          "throughTwoFramesMs": 378.29659999999967,
+          "receivedWebSocketBytes": 3941223,
+          "mountedResponses": 13,
+          "broughtIntoViewport": true
+        }
+      },
+      {
+        "id": "perf-002",
+        "name": "Performance 2 (2400 messages)",
+        "messageCount": 2400,
+        "turnCount": 600,
+        "fixtureJsonlBytes": 2953215,
+        "pair": 2,
+        "workload": "large tool outputs",
+        "first": {
+          "throughTwoFramesMs": 335.797700000001,
+          "receivedWebSocketBytes": 136139
+        },
+        "warmed": [
+          {
+            "throughTwoFramesMs": 231.60689999999886,
+            "receivedWebSocketBytes": 1953
+          },
+          {
+            "throughTwoFramesMs": 218.95859999999993,
+            "receivedWebSocketBytes": 1953
+          },
+          {
+            "throughTwoFramesMs": 203.30349999999999,
+            "receivedWebSocketBytes": 1606
+          }
+        ],
+        "searchOldMessage": {
+          "throughTwoFramesMs": 337.60109999999986,
+          "receivedWebSocketBytes": 3941570,
+          "mountedResponses": 13,
+          "broughtIntoViewport": true
+        }
+      },
+      {
+        "id": "perf-003",
+        "name": "Performance 3 (2400 messages)",
+        "messageCount": 2400,
+        "turnCount": 600,
+        "fixtureJsonlBytes": 1673295,
+        "pair": 2,
+        "workload": "short tool outputs",
+        "first": {
+          "throughTwoFramesMs": 287.6465999999982,
+          "receivedWebSocketBytes": 79395
+        },
+        "warmed": [
+          {
+            "throughTwoFramesMs": 270.1784000000007,
+            "receivedWebSocketBytes": 1728
+          },
+          {
+            "throughTwoFramesMs": 243.49809999999707,
+            "receivedWebSocketBytes": 1831
+          },
+          {
+            "throughTwoFramesMs": 233.53640000000087,
+            "receivedWebSocketBytes": 1831
+          }
+        ],
+        "searchOldMessage": {
+          "throughTwoFramesMs": 258.9025999999976,
+          "receivedWebSocketBytes": 2233761,
+          "mountedResponses": 13,
+          "broughtIntoViewport": true
+        }
+      }
+    ],
+    "searchMs": {
+      "n": 4,
+      "median": 334.4605499999998,
+      "p95": 378.29659999999967,
+      "min": 258.9025999999976,
+      "max": 378.29659999999967
+    },
+    "receivedBytes": [
+      2232158,
+      3941223,
+      3941570,
+      2233761
+    ],
+    "personalUsage": {
+      "firstReadMs": 250.5592999999999,
+      "repeatedReadMs": [
+        1.3481999999999061,
+        0.6281999999996515,
+        0.6033000000002176,
+        0.5671000000002095,
+        1.7715000000002874
+      ],
+      "sessions": 24,
+      "requests": 14800,
+      "incomplete": false,
+      "fixtureJsonlBytes": 23166877,
+      "scope": "Sequential calls through SessionManager in one host. The first call is application-cold; OS file cache was not reset."
+    },
+    "paging": {
+      "latestMessages": 80,
+      "earlierMessages": 80,
+      "markerRendered": true,
+      "residency": {
+        "loaded": false,
+        "messages": 0
+      }
+    },
+    "searchNavigation": [
+      [
+        "Control+g",
+        "Middle",
+        0
+      ],
+      [
+        "Control+g",
+        "Middle",
+        1
+      ],
+      [
+        "Control+g",
+        "Late",
+        0
+      ],
+      [
+        "Control+Shift+g",
+        "Middle",
+        1
+      ],
+      [
+        "Control+Shift+g",
+        "Middle",
+        0
+      ],
+      [
+        "Control+Shift+g",
+        "Early",
+        0
+      ]
+    ],
+    "reading": {
+      "turn": "turn-perf-000-turn-599-1797381385763",
+      "y": 83.703125,
+      "restoredY": 83.609375
+    },
+    "netChangeReads": [
+      0,
+      0,
+      1,
+      1,
+      2
+    ],
+    "metadataIo": {
+      "snapshotCommits": 0,
+      "metadataCommits": 2,
+      "metadataBytes": 1391624,
+      "skippedMetadata": 1,
+      "orderedFinalUnread": false
+    }
+  },
+  "afterHistory": {
+    "status": "passed",
+    "createdAt": "2026-12-16T00:49:42.752Z",
+    "plainSnapshots": false,
+    "webBundleSha256": "1d2c7c61e8e668599c6a875601834b6b8e9a8d9ae3499e0683130beaa680e54d",
+    "history": [
+      {
+        "id": "perf-000",
+        "name": "Performance 0 (2400 messages)",
+        "messageCount": 2400,
+        "turnCount": 600,
+        "fixtureJsonlBytes": 1671698,
+        "pair": 1,
+        "workload": "short tool outputs",
+        "first": {
+          "throughTwoFramesMs": 423.4233000000004,
+          "receivedWebSocketBytes": 78892
+        },
+        "warmed": [
+          {
+            "throughTwoFramesMs": 236.84400000000005,
+            "receivedWebSocketBytes": 1850
+          },
+          {
+            "throughTwoFramesMs": 219.1207999999997,
+            "receivedWebSocketBytes": 1953
+          },
+          {
+            "throughTwoFramesMs": 265.3908000000001,
+            "receivedWebSocketBytes": 2075
+          }
+        ],
+        "searchOldMessage": {
+          "throughTwoFramesMs": 231.00780000000032,
+          "receivedWebSocketBytes": 105481,
+          "receivedWebSocketFrames": 8,
+          "mountedResponses": 13,
+          "broughtIntoViewport": true
+        }
+      },
+      {
+        "id": "perf-001",
+        "name": "Performance 1 (2400 messages)",
+        "messageCount": 2400,
+        "turnCount": 600,
+        "fixtureJsonlBytes": 2953215,
+        "pair": 1,
+        "workload": "large tool outputs",
+        "first": {
+          "throughTwoFramesMs": 287.1198999999997,
+          "receivedWebSocketBytes": 136871
+        },
+        "warmed": [
+          {
+            "throughTwoFramesMs": 216.48170000000027,
+            "receivedWebSocketBytes": 1972
+          },
+          {
+            "throughTwoFramesMs": 217.33570000000145,
+            "receivedWebSocketBytes": 1972
+          },
+          {
+            "throughTwoFramesMs": 274.46490000000085,
+            "receivedWebSocketBytes": 1606
+          }
+        ],
+        "searchOldMessage": {
+          "throughTwoFramesMs": 301.02210000000014,
+          "receivedWebSocketBytes": 261375,
+          "receivedWebSocketFrames": 10,
+          "mountedResponses": 13,
+          "broughtIntoViewport": true
+        }
+      },
+      {
+        "id": "perf-002",
+        "name": "Performance 2 (2400 messages)",
+        "messageCount": 2400,
+        "turnCount": 600,
+        "fixtureJsonlBytes": 2953215,
+        "pair": 2,
+        "workload": "large tool outputs",
+        "first": {
+          "throughTwoFramesMs": 305.9303,
+          "receivedWebSocketBytes": 136261
+        },
+        "warmed": [
+          {
+            "throughTwoFramesMs": 254.59249999999884,
+            "receivedWebSocketBytes": 2075
+          },
+          {
+            "throughTwoFramesMs": 206.33529999999882,
+            "receivedWebSocketBytes": 1728
+          },
+          {
+            "throughTwoFramesMs": 212.08169999999882,
+            "receivedWebSocketBytes": 1850
+          }
+        ],
+        "searchOldMessage": {
+          "throughTwoFramesMs": 286.5751999999993,
+          "receivedWebSocketBytes": 261131,
+          "receivedWebSocketFrames": 8,
+          "mountedResponses": 13,
+          "broughtIntoViewport": true
+        }
+      },
+      {
+        "id": "perf-003",
+        "name": "Performance 3 (2400 messages)",
+        "messageCount": 2400,
+        "turnCount": 600,
+        "fixtureJsonlBytes": 1673295,
+        "pair": 2,
+        "workload": "short tool outputs",
+        "first": {
+          "throughTwoFramesMs": 287.8636000000006,
+          "receivedWebSocketBytes": 79033
+        },
+        "warmed": [
+          {
+            "throughTwoFramesMs": 225.41649999999936,
+            "receivedWebSocketBytes": 1850
+          },
+          {
+            "throughTwoFramesMs": 222.48479999999836,
+            "receivedWebSocketBytes": 1606
+          },
+          {
+            "throughTwoFramesMs": 247.97299999999814,
+            "receivedWebSocketBytes": 1728
+          }
+        ],
+        "searchOldMessage": {
+          "throughTwoFramesMs": 208.36029999999664,
+          "receivedWebSocketBytes": 105508,
+          "receivedWebSocketFrames": 9,
+          "mountedResponses": 13,
+          "broughtIntoViewport": true
+        }
+      }
+    ],
+    "searchMs": {
+      "n": 4,
+      "median": 258.7914999999998,
+      "p95": 301.02210000000014,
+      "min": 208.36029999999664,
+      "max": 301.02210000000014
+    },
+    "receivedBytes": [
+      105481,
+      261375,
+      261131,
+      105508
+    ],
+    "personalUsage": {
+      "firstReadMs": 234.56729999999993,
+      "repeatedReadMs": [
+        1.9848000000001775,
+        2.7383999999997286,
+        0.9830999999999221,
+        0.6341999999999643,
+        0.5866000000000895
+      ],
+      "sessions": 24,
+      "requests": 14800,
+      "incomplete": false,
+      "fixtureJsonlBytes": 23166877,
+      "scope": "Sequential calls through SessionManager in one host. The first call is application-cold; OS file cache was not reset."
+    },
+    "paging": {
+      "latestMessages": 80,
+      "earlierMessages": 80,
+      "markerRendered": true,
+      "residency": {
+        "loaded": false,
+        "messages": 0
+      }
+    },
+    "searchNavigation": [
+      [
+        "Control+g",
+        "Middle",
+        0
+      ],
+      [
+        "Control+g",
+        "Middle",
+        1
+      ],
+      [
+        "Control+g",
+        "Late",
+        0
+      ],
+      [
+        "Control+Shift+g",
+        "Middle",
+        1
+      ],
+      [
+        "Control+Shift+g",
+        "Middle",
+        0
+      ],
+      [
+        "Control+Shift+g",
+        "Early",
+        0
+      ]
+    ],
+    "reading": {
+      "turn": "turn-perf-000-turn-599-1797382180798",
+      "y": 83.703125,
+      "restoredY": 83.609375
+    },
+    "netChangeReads": [
+      0,
+      0,
+      1,
+      1,
+      2
+    ],
+    "metadataIo": {
+      "snapshotCommits": 0,
+      "metadataCommits": 2,
+      "metadataBytes": 1391624,
+      "skippedMetadata": 1,
+      "orderedFinalUnread": false
+    }
+  },
+  "exploratoryCrossover": {
+    "order": [
+      "gzip",
+      "plain",
+      "plain",
+      "gzip"
+    ],
+    "webBundleSha256": "643c4fc2b385cc212f177ffad134f11d42624050d0179e5e211a593be1b7f4da",
+    "summary": {
+      "rawMs": {
+        "n": 8,
+        "median": 305.4798999999998,
+        "p95": 409.51720000000023,
+        "min": 272.2504999999983,
+        "max": 409.51720000000023
+      },
+      "packedMs": {
+        "n": 8,
+        "median": 258.00334999999905,
+        "p95": 304.97450000000026,
+        "min": 218.0054999999993,
+        "max": 304.97450000000026
+      },
+      "msRatio": {
+        "n": 8,
+        "median": 1.2355732412071976,
+        "p95": 1.5802292490271121,
+        "min": 1.033690592997942,
+        "max": 1.5802292490271121
+      },
+      "rawBytes": {
+        "n": 8,
+        "median": 3087703,
+        "p95": 3941692,
+        "min": 2231933,
+        "max": 3941692
+      },
+      "packedBytes": {
+        "n": 8,
+        "median": 183596,
+        "p95": 261786,
+        "min": 105682,
+        "max": 261786
+      },
+      "bytesRatio": {
+        "n": 8,
+        "median": 18.06450281672314,
+        "p95": 21.140174094048632,
+        "min": 15.05645832855844,
+        "max": 21.140174094048632
+      }
+    },
+    "short": {
+      "rawMs": {
+        "n": 4,
+        "median": 283.8208499999996,
+        "p95": 320.3163999999997,
+        "min": 272.2504999999983,
+        "max": 320.3163999999997
+      },
+      "packedMs": {
+        "n": 4,
+        "median": 230.06030000000055,
+        "p95": 256.85619999999835,
+        "min": 218.0054999999993,
+        "max": 256.85619999999835
+      },
+      "msRatio": {
+        "n": 4,
+        "median": 1.2481518610901274,
+        "p95": 1.3424794405378646,
+        "min": 1.1343502706962163,
+        "max": 1.3424794405378646
+      },
+      "rawBytes": {
+        "n": 4,
+        "median": 2233405,
+        "p95": 2234305,
+        "min": 2231933,
+        "max": 2234305
+      },
+      "packedBytes": {
+        "n": 4,
+        "median": 105722.5,
+        "p95": 106162,
+        "min": 105682,
+        "max": 106162
+      },
+      "bytesRatio": {
+        "n": 4,
+        "median": 21.123165387296883,
+        "p95": 21.140174094048632,
+        "min": 21.029407886060927,
+        "max": 21.140174094048632
+      }
+    },
+    "large": {
+      "rawMs": {
+        "n": 4,
+        "median": 340.0107000000007,
+        "p95": 409.51720000000023,
+        "min": 280.34029999999984,
+        "max": 409.51720000000023
+      },
+      "packedMs": {
+        "n": 4,
+        "median": 280.68505000000005,
+        "p95": 304.97450000000026,
+        "min": 259.15049999999974,
+        "max": 304.97450000000026
+      },
+      "msRatio": {
+        "n": 4,
+        "median": 1.1450376518374705,
+        "p95": 1.5802292490271121,
+        "min": 1.033690592997942,
+        "max": 1.5802292490271121
+      },
+      "rawBytes": {
+        "n": 4,
+        "median": 3941509,
+        "p95": 3941692,
+        "min": 3941101,
+        "max": 3941692
+      },
+      "packedBytes": {
+        "n": 4,
+        "median": 261412.5,
+        "p95": 261786,
+        "min": 261030,
+        "max": 261786
+      },
+      "bytesRatio": {
+        "n": 4,
+        "median": 15.077308937770194,
+        "p95": 15.099597747385358,
+        "min": 15.05645832855844,
+        "max": 15.099597747385358
+      }
+    },
+    "faster": 8,
+    "pairs": [
+      {
+        "order": 1,
+        "id": "perf-000",
+        "workload": "short tool outputs",
+        "rawMs": 291.3648999999996,
+        "packedMs": 256.85619999999835,
+        "msRatio": 1.1343502706962163,
+        "rawBytes": 2231933,
+        "packedBytes": 105682,
+        "bytesRatio": 21.11932968717473
+      },
+      {
+        "order": 1,
+        "id": "perf-001",
+        "workload": "large tool outputs",
+        "rawMs": 360.4265000000014,
+        "packedMs": 290.16679999999906,
+        "msRatio": 1.2421355578929174,
+        "rawBytes": 3941101,
+        "packedBytes": 261307,
+        "bytesRatio": 15.082263391336626
+      },
+      {
+        "order": 1,
+        "id": "perf-002",
+        "workload": "large tool outputs",
+        "rawMs": 280.34029999999984,
+        "packedMs": 271.20330000000104,
+        "msRatio": 1.033690592997942,
+        "rawBytes": 3941570,
+        "packedBytes": 261786,
+        "bytesRatio": 15.05645832855844
+      },
+      {
+        "order": 1,
+        "id": "perf-003",
+        "workload": "short tool outputs",
+        "rawMs": 276.27679999999964,
+        "packedMs": 218.0054999999993,
+        "msRatio": 1.2672927976587771,
+        "rawBytes": 2234286,
+        "packedBytes": 105755,
+        "bytesRatio": 21.127001087419035
+      },
+      {
+        "order": 2,
+        "id": "perf-000",
+        "workload": "short tool outputs",
+        "rawMs": 320.3163999999997,
+        "packedMs": 238.60060000000067,
+        "msRatio": 1.3424794405378646,
+        "rawBytes": 2232524,
+        "packedBytes": 106162,
+        "bytesRatio": 21.029407886060927
+      },
+      {
+        "order": 2,
+        "id": "perf-001",
+        "workload": "large tool outputs",
+        "rawMs": 319.59490000000005,
+        "packedMs": 304.97450000000026,
+        "msRatio": 1.0479397457820236,
+        "rawBytes": 3941692,
+        "packedBytes": 261518,
+        "bytesRatio": 15.072354484203764
+      },
+      {
+        "order": 2,
+        "id": "perf-002",
+        "workload": "large tool outputs",
+        "rawMs": 409.51720000000023,
+        "packedMs": 259.15049999999974,
+        "msRatio": 1.5802292490271121,
+        "rawBytes": 3941448,
+        "packedBytes": 261030,
+        "bytesRatio": 15.099597747385358
+      },
+      {
+        "order": 2,
+        "id": "perf-003",
+        "workload": "short tool outputs",
+        "rawMs": 272.2504999999983,
+        "packedMs": 221.52000000000044,
+        "msRatio": 1.2290109245214778,
+        "rawBytes": 2234305,
+        "packedBytes": 105690,
+        "bytesRatio": 21.140174094048632
+      }
+    ]
+  },
+  "finalCrossover": {
+    "order": [
+      "plain",
+      "gzip",
+      "gzip",
+      "plain",
+      "gzip",
+      "plain",
+      "plain",
+      "gzip",
+      "plain",
+      "gzip"
+    ],
+    "webBundleSha256": "1d2c7c61e8e668599c6a875601834b6b8e9a8d9ae3499e0683130beaa680e54d",
+    "summary": {
+      "rawMs": {
+        "n": 20,
+        "median": 419.65760000000046,
+        "p95": 669.6078999999991,
+        "min": 321.91089999999895,
+        "max": 939.825499999999
+      },
+      "packedMs": {
+        "n": 20,
+        "median": 371.7773499999985,
+        "p95": 458.2586999999985,
+        "min": 244.78429999999935,
+        "max": 530.3847999999998
+      },
+      "msRatio": {
+        "n": 20,
+        "median": 1.305841030057067,
+        "p95": 1.719111176606805,
+        "min": 0.7963415169935123,
+        "max": 2.1664394940562683
+      },
+      "rawBytes": {
+        "n": 20,
+        "median": 3087703,
+        "p95": 3941570,
+        "min": 2231811,
+        "max": 3941692
+      },
+      "packedBytes": {
+        "n": 20,
+        "median": 184709,
+        "p95": 261253,
+        "min": 105111,
+        "max": 261584
+      },
+      "bytesRatio": {
+        "n": 20,
+        "median": 17.796892002873513,
+        "p95": 21.219579609243656,
+        "min": 15.066292280873448,
+        "max": 21.23405732987033
+      }
+    },
+    "short": {
+      "rawMs": {
+        "n": 10,
+        "median": 404.80684999999994,
+        "p95": 567.2031999999999,
+        "min": 321.91089999999895,
+        "max": 567.2031999999999
+      },
+      "packedMs": {
+        "n": 10,
+        "median": 344.6909999999989,
+        "p95": 530.3847999999998,
+        "min": 244.78429999999935,
+        "max": 530.3847999999998
+      },
+      "msRatio": {
+        "n": 10,
+        "median": 1.3306120665281251,
+        "p95": 1.6157779237596692,
+        "min": 0.7963415169935123,
+        "max": 1.6157779237596692
+      },
+      "rawBytes": {
+        "n": 10,
+        "median": 2233170.5,
+        "p95": 2234305,
+        "min": 2231811,
+        "max": 2234305
+      },
+      "packedBytes": {
+        "n": 10,
+        "median": 105546,
+        "p95": 109155,
+        "min": 105111,
+        "max": 109155
+      },
+      "bytesRatio": {
+        "n": 10,
+        "median": 21.156044713298776,
+        "p95": 21.23405732987033,
+        "min": 20.450551967385827,
+        "max": 21.23405732987033
+      }
+    },
+    "large": {
+      "rawMs": {
+        "n": 10,
+        "median": 439.5423500000006,
+        "p95": 939.825499999999,
+        "min": 376.65880000000107,
+        "max": 939.825499999999
+      },
+      "packedMs": {
+        "n": 10,
+        "median": 384.76514999999927,
+        "p95": 458.2586999999985,
+        "min": 291.97630000000026,
+        "max": 458.2586999999985
+      },
+      "msRatio": {
+        "n": 10,
+        "median": 1.282852384128676,
+        "p95": 2.1664394940562683,
+        "min": 0.8584252475279139,
+        "max": 2.1664394940562683
+      },
+      "rawBytes": {
+        "n": 10,
+        "median": 3941223,
+        "p95": 3941692,
+        "min": 3941101,
+        "max": 3941692
+      },
+      "packedBytes": {
+        "n": 10,
+        "median": 261047,
+        "p95": 261584,
+        "min": 260263,
+        "max": 261584
+      },
+      "bytesRatio": {
+        "n": 10,
+        "median": 15.099199766189553,
+        "p95": 15.143232038361196,
+        "min": 15.066292280873448,
+        "max": 15.143232038361196
+      }
+    },
+    "faster": 15,
+    "pairs": [
+      {
+        "order": 1,
+        "id": "perf-000",
+        "workload": "short tool outputs",
+        "rawMs": 461.755000000001,
+        "packedMs": 325.84939999999915,
+        "msRatio": 1.4170810196366856,
+        "rawBytes": 2232280,
+        "packedBytes": 109155,
+        "bytesRatio": 20.450551967385827
+      },
+      {
+        "order": 1,
+        "id": "perf-001",
+        "workload": "large tool outputs",
+        "rawMs": 402.0652999999984,
+        "packedMs": 291.97630000000026,
+        "msRatio": 1.3770477261339293,
+        "rawBytes": 3941223,
+        "packedBytes": 261047,
+        "bytesRatio": 15.097752511999754
+      },
+      {
+        "order": 1,
+        "id": "perf-002",
+        "workload": "large tool outputs",
+        "rawMs": 669.6078999999991,
+        "packedMs": 389.5082000000002,
+        "msRatio": 1.719111176606805,
+        "rawBytes": 3941692,
+        "packedBytes": 261051,
+        "bytesRatio": 15.099317757832761
+      },
+      {
+        "order": 1,
+        "id": "perf-003",
+        "workload": "short tool outputs",
+        "rawMs": 337.1358,
+        "packedMs": 423.35579999999754,
+        "msRatio": 0.7963415169935123,
+        "rawBytes": 2234061,
+        "packedBytes": 105559,
+        "bytesRatio": 21.16409780312432
+      },
+      {
+        "order": 2,
+        "id": "perf-000",
+        "workload": "short tool outputs",
+        "rawMs": 567.2031999999999,
+        "packedMs": 363.53259999999864,
+        "msRatio": 1.56025401848418,
+        "rawBytes": 2231933,
+        "packedBytes": 105904,
+        "bytesRatio": 21.075058543586646
+      },
+      {
+        "order": 2,
+        "id": "perf-001",
+        "workload": "large tool outputs",
+        "rawMs": 441.5061000000005,
+        "packedMs": 380.0220999999983,
+        "msRatio": 1.1617905905998689,
+        "rawBytes": 3941223,
+        "packedBytes": 260887,
+        "bytesRatio": 15.10701184804149
+      },
+      {
+        "order": 2,
+        "id": "perf-002",
+        "workload": "large tool outputs",
+        "rawMs": 521.6442999999999,
+        "packedMs": 411.03399999999965,
+        "msRatio": 1.2691025559929359,
+        "rawBytes": 3941223,
+        "packedBytes": 260263,
+        "bytesRatio": 15.143232038361196
+      },
+      {
+        "order": 2,
+        "id": "perf-003",
+        "workload": "short tool outputs",
+        "rawMs": 321.91089999999895,
+        "packedMs": 244.78429999999935,
+        "msRatio": 1.3150798478497183,
+        "rawBytes": 2234305,
+        "packedBytes": 105331,
+        "bytesRatio": 21.21222622020108
+      },
+      {
+        "order": 3,
+        "id": "perf-000",
+        "workload": "short tool outputs",
+        "rawMs": 420.4398000000001,
+        "packedMs": 449.9380999999994,
+        "msRatio": 0.9344392039705032,
+        "rawBytes": 2231811,
+        "packedBytes": 105533,
+        "bytesRatio": 21.147991623473228
+      },
+      {
+        "order": 3,
+        "id": "perf-001",
+        "workload": "large tool outputs",
+        "rawMs": 414.28750000000036,
+        "packedMs": 327.40970000000016,
+        "msRatio": 1.2653488885637785,
+        "rawBytes": 3941101,
+        "packedBytes": 261253,
+        "bytesRatio": 15.085380837732007
+      },
+      {
+        "order": 3,
+        "id": "perf-002",
+        "workload": "large tool outputs",
+        "rawMs": 506.92879999999786,
+        "packedMs": 341.91149999999834,
+        "msRatio": 1.4826316166610376,
+        "rawBytes": 3941570,
+        "packedBytes": 261047,
+        "bytesRatio": 15.099081774546345
+      },
+      {
+        "order": 3,
+        "id": "perf-003",
+        "workload": "short tool outputs",
+        "rawMs": 374.23509999999806,
+        "packedMs": 273.41979999999967,
+        "msRatio": 1.3687198220465324,
+        "rawBytes": 2234061,
+        "packedBytes": 105283,
+        "bytesRatio": 21.219579609243656
+      },
+      {
+        "order": 4,
+        "id": "perf-000",
+        "workload": "short tool outputs",
+        "rawMs": 390.7382999999991,
+        "packedMs": 457.07470000000103,
+        "msRatio": 0.8548674866493337,
+        "rawBytes": 2231933,
+        "packedBytes": 105111,
+        "bytesRatio": 21.23405732987033
+      },
+      {
+        "order": 4,
+        "id": "perf-001",
+        "workload": "large tool outputs",
+        "rawMs": 376.65880000000107,
+        "packedMs": 438.77880000000005,
+        "msRatio": 0.8584252475279139,
+        "rawBytes": 3941223,
+        "packedBytes": 260991,
+        "bytesRatio": 15.10099198822948
+      },
+      {
+        "order": 4,
+        "id": "perf-002",
+        "workload": "large tool outputs",
+        "rawMs": 390.6573000000026,
+        "packedMs": 301.29309999999896,
+        "msRatio": 1.296602212264416,
+        "rawBytes": 3941101,
+        "packedBytes": 260991,
+        "bytesRatio": 15.100524539160354
+      },
+      {
+        "order": 4,
+        "id": "perf-003",
+        "workload": "short tool outputs",
+        "rawMs": 418.8754000000008,
+        "packedMs": 259.24069999999847,
+        "msRatio": 1.6157779237596692,
+        "rawBytes": 2234305,
+        "packedBytes": 105528,
+        "bytesRatio": 21.17262717004018
+      },
+      {
+        "order": 5,
+        "id": "perf-000",
+        "workload": "short tool outputs",
+        "rawMs": 553.7030999999988,
+        "packedMs": 530.3847999999998,
+        "msRatio": 1.0439648722964894,
+        "rawBytes": 2231933,
+        "packedBytes": 107542,
+        "bytesRatio": 20.75405887932157
+      },
+      {
+        "order": 5,
+        "id": "perf-001",
+        "workload": "large tool outputs",
+        "rawMs": 437.57860000000073,
+        "packedMs": 458.2586999999985,
+        "msRatio": 0.9548724334093431,
+        "rawBytes": 3941101,
+        "packedBytes": 261584,
+        "bytesRatio": 15.066292280873448
+      },
+      {
+        "order": 5,
+        "id": "perf-002",
+        "workload": "large tool outputs",
+        "rawMs": 939.825499999999,
+        "packedMs": 433.8111000000026,
+        "msRatio": 2.1664394940562683,
+        "rawBytes": 3941223,
+        "packedBytes": 261119,
+        "bytesRatio": 15.093589512827485
+      },
+      {
+        "order": 5,
+        "id": "perf-003",
+        "workload": "short tool outputs",
+        "rawMs": 370.402100000003,
+        "packedMs": 275.15780000000086,
+        "msRatio": 1.3461442852065317,
+        "rawBytes": 2234305,
+        "packedBytes": 105705,
+        "bytesRatio": 21.137174211248286
+      }
+    ]
+  },
+  "comparedSearchReads": [
+    {
+      "createdAt": "2026-12-16T01:35:00.691Z",
+      "status": "passed",
+      "plainSnapshots": true,
+      "paging": {
+        "latestMessages": 80,
+        "earlierMessages": 80,
+        "markerRendered": true,
+        "residency": {
+          "loaded": false,
+          "messages": 0
+        }
+      },
+      "searchNavigation": [
+        [
+          "Control+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+g",
+          "Late",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Early",
+          0
+        ]
+      ],
+      "readingPosition": {
+        "turn": "turn-perf-000-turn-599-1797384898779",
+        "y": 83.703125,
+        "restoredY": 83.609375
+      },
+      "history": [
+        {
+          "id": "perf-000",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 461.755000000001,
+            "receivedWebSocketBytes": 2232280,
+            "receivedWebSocketFrames": 15,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-001",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 402.0652999999984,
+            "receivedWebSocketBytes": 3941223,
+            "receivedWebSocketFrames": 14,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-002",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 669.6078999999991,
+            "receivedWebSocketBytes": 3941692,
+            "receivedWebSocketFrames": 18,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-003",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 337.1358,
+            "receivedWebSocketBytes": 2234061,
+            "receivedWebSocketFrames": 12,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        }
+      ]
+    },
+    {
+      "createdAt": "2026-12-16T01:35:31.822Z",
+      "status": "passed",
+      "plainSnapshots": false,
+      "paging": {
+        "latestMessages": 80,
+        "earlierMessages": 80,
+        "markerRendered": true,
+        "residency": {
+          "loaded": false,
+          "messages": 0
+        }
+      },
+      "searchNavigation": [
+        [
+          "Control+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+g",
+          "Late",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Early",
+          0
+        ]
+      ],
+      "readingPosition": {
+        "turn": "turn-perf-000-turn-599-1797384930000",
+        "y": 83.703125,
+        "restoredY": 83.609375
+      },
+      "history": [
+        {
+          "id": "perf-000",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 325.84939999999915,
+            "receivedWebSocketBytes": 109155,
+            "receivedWebSocketFrames": 8,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-001",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 291.97630000000026,
+            "receivedWebSocketBytes": 261047,
+            "receivedWebSocketFrames": 8,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-002",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 389.5082000000002,
+            "receivedWebSocketBytes": 261051,
+            "receivedWebSocketFrames": 8,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-003",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 423.35579999999754,
+            "receivedWebSocketBytes": 105559,
+            "receivedWebSocketFrames": 8,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        }
+      ]
+    },
+    {
+      "createdAt": "2026-12-16T01:36:03.860Z",
+      "status": "passed",
+      "plainSnapshots": false,
+      "paging": {
+        "latestMessages": 80,
+        "earlierMessages": 80,
+        "markerRendered": true,
+        "residency": {
+          "loaded": false,
+          "messages": 0
+        }
+      },
+      "searchNavigation": [
+        [
+          "Control+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+g",
+          "Late",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Early",
+          0
+        ]
+      ],
+      "readingPosition": {
+        "turn": "turn-perf-000-turn-599-1797384962139",
+        "y": 83.703125,
+        "restoredY": 83.609375
+      },
+      "history": [
+        {
+          "id": "perf-000",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 363.53259999999864,
+            "receivedWebSocketBytes": 105904,
+            "receivedWebSocketFrames": 10,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-001",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 380.0220999999983,
+            "receivedWebSocketBytes": 260887,
+            "receivedWebSocketFrames": 8,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-002",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 411.03399999999965,
+            "receivedWebSocketBytes": 260263,
+            "receivedWebSocketFrames": 8,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-003",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 244.78429999999935,
+            "receivedWebSocketBytes": 105331,
+            "receivedWebSocketFrames": 7,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        }
+      ]
+    },
+    {
+      "createdAt": "2026-12-16T01:36:35.484Z",
+      "status": "passed",
+      "plainSnapshots": true,
+      "paging": {
+        "latestMessages": 80,
+        "earlierMessages": 80,
+        "markerRendered": true,
+        "residency": {
+          "loaded": false,
+          "messages": 0
+        }
+      },
+      "searchNavigation": [
+        [
+          "Control+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+g",
+          "Late",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Early",
+          0
+        ]
+      ],
+      "readingPosition": {
+        "turn": "turn-perf-000-turn-599-1797384993597",
+        "y": 83.703125,
+        "restoredY": 83.609375
+      },
+      "history": [
+        {
+          "id": "perf-000",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 567.2031999999999,
+            "receivedWebSocketBytes": 2231933,
+            "receivedWebSocketFrames": 12,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-001",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 441.5061000000005,
+            "receivedWebSocketBytes": 3941223,
+            "receivedWebSocketFrames": 14,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-002",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 521.6442999999999,
+            "receivedWebSocketBytes": 3941223,
+            "receivedWebSocketFrames": 14,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-003",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 321.91089999999895,
+            "receivedWebSocketBytes": 2234305,
+            "receivedWebSocketFrames": 14,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        }
+      ]
+    },
+    {
+      "createdAt": "2026-12-16T01:37:03.960Z",
+      "status": "passed",
+      "plainSnapshots": false,
+      "paging": {
+        "latestMessages": 80,
+        "earlierMessages": 80,
+        "markerRendered": true,
+        "residency": {
+          "loaded": false,
+          "messages": 0
+        }
+      },
+      "searchNavigation": [
+        [
+          "Control+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+g",
+          "Late",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Early",
+          0
+        ]
+      ],
+      "readingPosition": {
+        "turn": "turn-perf-000-turn-599-1797385022141",
+        "y": 83.703125,
+        "restoredY": 83.609375
+      },
+      "history": [
+        {
+          "id": "perf-000",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 449.9380999999994,
+            "receivedWebSocketBytes": 105533,
+            "receivedWebSocketFrames": 7,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-001",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 327.40970000000016,
+            "receivedWebSocketBytes": 261253,
+            "receivedWebSocketFrames": 9,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-002",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 341.91149999999834,
+            "receivedWebSocketBytes": 261047,
+            "receivedWebSocketFrames": 8,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-003",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 273.41979999999967,
+            "receivedWebSocketBytes": 105283,
+            "receivedWebSocketFrames": 7,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        }
+      ]
+    },
+    {
+      "createdAt": "2026-12-16T01:37:34.886Z",
+      "status": "passed",
+      "plainSnapshots": true,
+      "paging": {
+        "latestMessages": 80,
+        "earlierMessages": 80,
+        "markerRendered": true,
+        "residency": {
+          "loaded": false,
+          "messages": 0
+        }
+      },
+      "searchNavigation": [
+        [
+          "Control+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+g",
+          "Late",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Early",
+          0
+        ]
+      ],
+      "readingPosition": {
+        "turn": "turn-perf-000-turn-599-1797385053028",
+        "y": 83.703125,
+        "restoredY": 83.609375
+      },
+      "history": [
+        {
+          "id": "perf-000",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 420.4398000000001,
+            "receivedWebSocketBytes": 2231811,
+            "receivedWebSocketFrames": 11,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-001",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 414.28750000000036,
+            "receivedWebSocketBytes": 3941101,
+            "receivedWebSocketFrames": 13,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-002",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 506.92879999999786,
+            "receivedWebSocketBytes": 3941570,
+            "receivedWebSocketFrames": 17,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-003",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 374.23509999999806,
+            "receivedWebSocketBytes": 2234061,
+            "receivedWebSocketFrames": 12,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        }
+      ]
+    },
+    {
+      "createdAt": "2026-12-16T01:38:05.447Z",
+      "status": "passed",
+      "plainSnapshots": true,
+      "paging": {
+        "latestMessages": 80,
+        "earlierMessages": 80,
+        "markerRendered": true,
+        "residency": {
+          "loaded": false,
+          "messages": 0
+        }
+      },
+      "searchNavigation": [
+        [
+          "Control+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+g",
+          "Late",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Early",
+          0
+        ]
+      ],
+      "readingPosition": {
+        "turn": "turn-perf-000-turn-599-1797385083679",
+        "y": 83.703125,
+        "restoredY": 83.609375
+      },
+      "history": [
+        {
+          "id": "perf-000",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 390.7382999999991,
+            "receivedWebSocketBytes": 2231933,
+            "receivedWebSocketFrames": 12,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-001",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 376.65880000000107,
+            "receivedWebSocketBytes": 3941223,
+            "receivedWebSocketFrames": 14,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-002",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 390.6573000000026,
+            "receivedWebSocketBytes": 3941101,
+            "receivedWebSocketFrames": 13,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-003",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 418.8754000000008,
+            "receivedWebSocketBytes": 2234305,
+            "receivedWebSocketFrames": 14,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        }
+      ]
+    },
+    {
+      "createdAt": "2026-12-16T01:38:35.700Z",
+      "status": "passed",
+      "plainSnapshots": false,
+      "paging": {
+        "latestMessages": 80,
+        "earlierMessages": 80,
+        "markerRendered": true,
+        "residency": {
+          "loaded": false,
+          "messages": 0
+        }
+      },
+      "searchNavigation": [
+        [
+          "Control+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+g",
+          "Late",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Early",
+          0
+        ]
+      ],
+      "readingPosition": {
+        "turn": "turn-perf-000-turn-599-1797385113783",
+        "y": 83.703125,
+        "restoredY": 83.609375
+      },
+      "history": [
+        {
+          "id": "perf-000",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 457.07470000000103,
+            "receivedWebSocketBytes": 105111,
+            "receivedWebSocketFrames": 5,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-001",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 438.77880000000005,
+            "receivedWebSocketBytes": 260991,
+            "receivedWebSocketFrames": 8,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-002",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 301.29309999999896,
+            "receivedWebSocketBytes": 260991,
+            "receivedWebSocketFrames": 8,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-003",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 259.24069999999847,
+            "receivedWebSocketBytes": 105528,
+            "receivedWebSocketFrames": 9,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        }
+      ]
+    },
+    {
+      "createdAt": "2026-12-16T01:39:06.670Z",
+      "status": "passed",
+      "plainSnapshots": true,
+      "paging": {
+        "latestMessages": 80,
+        "earlierMessages": 80,
+        "markerRendered": true,
+        "residency": {
+          "loaded": false,
+          "messages": 0
+        }
+      },
+      "searchNavigation": [
+        [
+          "Control+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+g",
+          "Late",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Early",
+          0
+        ]
+      ],
+      "readingPosition": {
+        "turn": "turn-perf-000-turn-599-1797385145254",
+        "y": 83.703125,
+        "restoredY": 83.609375
+      },
+      "history": [
+        {
+          "id": "perf-000",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 553.7030999999988,
+            "receivedWebSocketBytes": 2231933,
+            "receivedWebSocketFrames": 12,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-001",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 437.57860000000073,
+            "receivedWebSocketBytes": 3941101,
+            "receivedWebSocketFrames": 13,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-002",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 939.825499999999,
+            "receivedWebSocketBytes": 3941223,
+            "receivedWebSocketFrames": 14,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-003",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 370.402100000003,
+            "receivedWebSocketBytes": 2234305,
+            "receivedWebSocketFrames": 14,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        }
+      ]
+    },
+    {
+      "createdAt": "2026-12-16T01:39:41.286Z",
+      "status": "passed",
+      "plainSnapshots": false,
+      "paging": {
+        "latestMessages": 80,
+        "earlierMessages": 80,
+        "markerRendered": true,
+        "residency": {
+          "loaded": false,
+          "messages": 0
+        }
+      },
+      "searchNavigation": [
+        [
+          "Control+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+g",
+          "Late",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          1
+        ],
+        [
+          "Control+Shift+g",
+          "Middle",
+          0
+        ],
+        [
+          "Control+Shift+g",
+          "Early",
+          0
+        ]
+      ],
+      "readingPosition": {
+        "turn": "turn-perf-000-turn-599-1797385179333",
+        "y": 83.703125,
+        "restoredY": 83.609375
+      },
+      "history": [
+        {
+          "id": "perf-000",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 530.3847999999998,
+            "receivedWebSocketBytes": 107542,
+            "receivedWebSocketFrames": 15,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-001",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 458.2586999999985,
+            "receivedWebSocketBytes": 261584,
+            "receivedWebSocketFrames": 12,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-002",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "large tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 433.8111000000026,
+            "receivedWebSocketBytes": 261119,
+            "receivedWebSocketFrames": 8,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        },
+        {
+          "id": "perf-003",
+          "messageCount": 2400,
+          "turnCount": 600,
+          "workload": "short tool outputs",
+          "searchOldMessage": {
+            "throughTwoFramesMs": 275.15780000000086,
+            "receivedWebSocketBytes": 105705,
+            "receivedWebSocketFrames": 10,
+            "mountedResponses": 13,
+            "broughtIntoViewport": true
+          }
+        }
+      ]
+    }
+  ],
+  "gate": {
+    "validateFull": {
+      "exitCode": 0,
+      "totals": {
+        "pass": 6426,
+        "fail": 0,
+        "skip": 7
+      },
+      "skipped": [
+        "script-executor > path containment > blocks symlinks pointing outside the workspace",
+        "pages/storage > deletePageWithUnpublish local-delete failure > surfaces a contextual error when the local folder cannot be removed, then succeeds once it can",
+        "E2E: OAuth Metadata Discovery > GitHub MCP (api.githubcopilot.com) > discovers OAuth metadata",
+        "E2E: OAuth Metadata Discovery > Linear MCP (mcp.linear.app) > discovers OAuth metadata",
+        "E2E: OAuth Metadata Discovery > Ahrefs MCP (api.ahrefs.com/mcp/mcp) > discovers OAuth metadata",
+        "git developer context > defangs a crafted file name so it cannot close the context block",
+        "getProjectContextFilesPrompt > defangs a crafted directory name and escapes the attribute on a real tree"
+      ],
+      "foundationWorkflows": 8,
+      "foundationScenes": 62,
+      "liveOAuthFile": {
+        "pass": 5,
+        "fail": 0,
+        "discoveryCases": 3,
+        "returnedMetadata": [
+          "Linear",
+          "Ahrefs"
+        ],
+        "noMetadata": [
+          "GitHub"
+        ]
+      }
+    },
+    "critical": {
+      "workflow": "critical",
+      "startedAt": "2026-12-16T00:50:07.718Z",
+      "finishedAt": "2026-12-16T01:14:58.507Z",
+      "exitCode": 0,
+      "passed": 79,
+      "groups": [
+        ".",
+        "packages/server-core",
+        "packages/shared",
+        "packages/pi-agent-server",
+        "packages/ui",
+        "apps/electron"
+      ],
+      "workflows": [
+        {
+          "workflow": "connection-probe",
+          "startedAt": "2026-12-16T00:50:23.594Z",
+          "finishedAt": "2026-12-16T00:50:31.143Z",
+          "exitCode": 0,
+          "passed": 5
+        },
+        {
+          "workflow": "runtime-startup",
+          "startedAt": "2026-12-16T00:50:33.248Z",
+          "finishedAt": "2026-12-16T00:50:37.456Z",
+          "exitCode": 0,
+          "passed": 7
+        },
+        {
+          "workflow": "runtime-backup-retention",
+          "startedAt": "2026-12-16T00:50:38.139Z",
+          "finishedAt": "2026-12-16T00:50:39.923Z",
+          "exitCode": 0,
+          "passed": 7
+        },
+        {
+          "workflow": "local-startup",
+          "startedAt": "2026-12-16T00:50:40.173Z",
+          "finishedAt": "2026-12-16T00:50:46.334Z",
+          "exitCode": 0,
+          "passed": 11
+        },
+        {
+          "workflow": "status-startup",
+          "startedAt": "2026-12-16T00:50:47.622Z",
+          "finishedAt": "2026-12-16T00:51:15.489Z",
+          "exitCode": 0,
+          "passed": 10
+        },
+        {
+          "workflow": "upstream-015-core",
+          "startedAt": "2026-12-16T00:51:16.192Z",
+          "finishedAt": "2026-12-16T00:51:21.157Z",
+          "exitCode": 0,
+          "passed": 11
+        },
+        {
+          "workflow": "upstream-bugfix-core",
+          "startedAt": "2026-12-16T00:51:21.459Z",
+          "finishedAt": "2026-12-16T00:51:35.294Z",
+          "exitCode": 0,
+          "passed": 14
+        },
+        {
+          "workflow": "upstream-bugfix-pi",
+          "startedAt": "2026-12-16T00:51:37.134Z",
+          "finishedAt": "2026-12-16T00:52:03.632Z",
+          "exitCode": 0,
+          "passed": 7
+        },
+        {
+          "workflow": "upstream-015-orchestration",
+          "startedAt": "2026-12-16T00:52:04.548Z",
+          "finishedAt": "2026-12-16T00:52:06.289Z",
+          "exitCode": 0,
+          "passed": 5
+        },
+        {
+          "workflow": "upstream-015-browser",
+          "startedAt": "2026-12-16T00:52:06.596Z",
+          "finishedAt": "2026-12-16T00:52:21.906Z",
+          "exitCode": 0,
+          "passed": 11
+        },
+        {
+          "workflow": "upstream-015-renderer",
+          "startedAt": "2026-12-16T00:52:31.923Z",
+          "finishedAt": "2026-12-16T00:53:54.506Z",
+          "exitCode": 0,
+          "passed": 6
+        },
+        {
+          "workflow": "task-permission",
+          "startedAt": "2026-12-16T00:53:55.490Z",
+          "finishedAt": "2026-12-16T00:53:56.325Z",
+          "exitCode": 0,
+          "passed": 9
+        },
+        {
+          "workflow": "plugin-consistency",
+          "startedAt": "2026-12-16T00:53:56.946Z",
+          "finishedAt": "2026-12-16T00:53:59.642Z",
+          "exitCode": 0,
+          "passed": 18
+        },
+        {
+          "workflow": "workspace-recovery",
+          "startedAt": "2026-12-16T00:53:59.990Z",
+          "finishedAt": "2026-12-16T00:54:02.378Z",
+          "exitCode": 0,
+          "passed": 11
+        },
+        {
+          "workflow": "runtime-reliability",
+          "startedAt": "2026-12-16T00:54:02.805Z",
+          "finishedAt": "2026-12-16T00:54:05.351Z",
+          "exitCode": 0,
+          "passed": 10
+        },
+        {
+          "workflow": "task-file-scope",
+          "startedAt": "2026-12-16T00:54:05.908Z",
+          "finishedAt": "2026-12-16T00:54:07.626Z",
+          "exitCode": 0,
+          "passed": 11
+        },
+        {
+          "workflow": "gantt-reschedule",
+          "startedAt": "2026-12-16T00:54:10.717Z",
+          "finishedAt": "2026-12-16T00:54:38.843Z",
+          "exitCode": 0,
+          "passed": 14
+        },
+        {
+          "workflow": "planning-collection",
+          "startedAt": "2026-12-16T00:54:39.693Z",
+          "finishedAt": "2026-12-16T00:54:42.743Z",
+          "exitCode": 0,
+          "passed": 17
+        },
+        {
+          "workflow": "planning-performance",
+          "startedAt": "2026-12-16T00:54:43.689Z",
+          "finishedAt": "2026-12-16T00:56:49.039Z",
+          "exitCode": 0,
+          "passed": 21
+        },
+        {
+          "workflow": "docs-locale",
+          "startedAt": "2026-12-16T00:56:50.488Z",
+          "finishedAt": "2026-12-16T00:57:14.603Z",
+          "exitCode": 0,
+          "passed": 58
+        },
+        {
+          "workflow": "markdown-file-links",
+          "startedAt": "2026-12-16T00:57:17.459Z",
+          "finishedAt": "2026-12-16T00:57:32.427Z",
+          "exitCode": 0,
+          "passed": 18
+        },
+        {
+          "workflow": "verification-output",
+          "startedAt": "2026-12-16T00:57:42.340Z",
+          "finishedAt": "2026-12-16T00:59:02.647Z",
+          "exitCode": 0,
+          "passed": 7
+        },
+        {
+          "workflow": "governance-gates",
+          "startedAt": "2026-12-16T00:59:02.852Z",
+          "finishedAt": "2026-12-16T00:59:47.153Z",
+          "exitCode": 0,
+          "passed": 10
+        },
+        {
+          "workflow": "governance-closeout",
+          "startedAt": "2026-12-16T00:59:47.542Z",
+          "finishedAt": "2026-12-16T01:00:14.588Z",
+          "exitCode": 0,
+          "passed": 28
+        },
+        {
+          "workflow": "runtime-boundary-gate",
+          "startedAt": "2026-12-16T01:00:15.047Z",
+          "finishedAt": "2026-12-16T01:00:15.812Z",
+          "exitCode": 0,
+          "passed": 10
+        },
+        {
+          "workflow": "durable-runtime-boundary",
+          "startedAt": "2026-12-16T01:00:16.086Z",
+          "finishedAt": "2026-12-16T01:00:18.645Z",
+          "exitCode": 0,
+          "passed": 15
+        },
+        {
+          "workflow": "durable-runtime-crash",
+          "startedAt": "2026-12-16T01:00:18.930Z",
+          "finishedAt": "2026-12-16T01:00:23.908Z",
+          "exitCode": 0,
+          "passed": 8
+        },
+        {
+          "workflow": "plugin-transaction",
+          "startedAt": "2026-12-16T01:00:24.134Z",
+          "finishedAt": "2026-12-16T01:00:40.865Z",
+          "exitCode": 0,
+          "passed": 13
+        },
+        {
+          "workflow": "session-branch",
+          "startedAt": "2026-12-16T01:00:41.109Z",
+          "finishedAt": "2026-12-16T01:00:43.432Z",
+          "exitCode": 0,
+          "passed": 6
+        },
+        {
+          "workflow": "webui-auth-lifecycle",
+          "startedAt": "2026-12-16T01:00:43.766Z",
+          "finishedAt": "2026-12-16T01:01:04.369Z",
+          "exitCode": 0,
+          "passed": 14
+        },
+        {
+          "workflow": "process-lifecycle",
+          "startedAt": "2026-12-16T01:01:04.813Z",
+          "finishedAt": "2026-12-16T01:01:37.183Z",
+          "exitCode": 0,
+          "passed": 12
+        },
+        {
+          "workflow": "config-domains",
+          "startedAt": "2026-12-16T01:01:37.393Z",
+          "finishedAt": "2026-12-16T01:01:39.843Z",
+          "exitCode": 0,
+          "passed": 22
+        },
+        {
+          "workflow": "rpc-contracts",
+          "startedAt": "2026-12-16T01:01:40.993Z",
+          "finishedAt": "2026-12-16T01:01:41.904Z",
+          "exitCode": 0,
+          "passed": 7
+        },
+        {
+          "workflow": "governance-boundaries",
+          "startedAt": "2026-12-16T01:01:42.055Z",
+          "finishedAt": "2026-12-16T01:01:44.446Z",
+          "exitCode": 0,
+          "passed": 17
+        },
+        {
+          "workflow": "import-graph",
+          "startedAt": "2026-12-16T01:01:44.632Z",
+          "finishedAt": "2026-12-16T01:01:45.159Z",
+          "exitCode": 0,
+          "passed": 7
+        },
+        {
+          "workflow": "cycle-gate",
+          "startedAt": "2026-12-16T01:01:45.318Z",
+          "finishedAt": "2026-12-16T01:01:46.375Z",
+          "exitCode": 0,
+          "passed": 6
+        },
+        {
+          "workflow": "pi-control",
+          "startedAt": "2026-12-16T01:01:46.658Z",
+          "finishedAt": "2026-12-16T01:01:48.336Z",
+          "exitCode": 0,
+          "passed": 9
+        },
+        {
+          "workflow": "durable-runtime-pi",
+          "startedAt": "2026-12-16T01:01:48.479Z",
+          "finishedAt": "2026-12-16T01:01:50.908Z",
+          "exitCode": 0,
+          "passed": 6
+        },
+        {
+          "workflow": "session-owners",
+          "startedAt": "2026-12-16T01:01:52.805Z",
+          "finishedAt": "2026-12-16T01:01:53.589Z",
+          "exitCode": 0,
+          "passed": 8
+        },
+        {
+          "workflow": "client-platform",
+          "startedAt": "2026-12-16T01:01:54.244Z",
+          "finishedAt": "2026-12-16T01:03:07.573Z",
+          "exitCode": 0,
+          "passed": 30
+        },
+        {
+          "workflow": "markdown-popout",
+          "startedAt": "2026-12-16T01:03:08.669Z",
+          "finishedAt": "2026-12-16T01:03:45.991Z",
+          "exitCode": 0,
+          "passed": 20
+        },
+        {
+          "workflow": "theme-foundation",
+          "startedAt": "2026-12-16T01:03:47.053Z",
+          "finishedAt": "2026-12-16T01:05:14.304Z",
+          "exitCode": 0,
+          "passed": 103
+        },
+        {
+          "workflow": "theme-contract",
+          "startedAt": "2026-12-16T01:05:27.901Z",
+          "finishedAt": "2026-12-16T01:06:16.050Z",
+          "exitCode": 0,
+          "passed": 71
+        },
+        {
+          "workflow": "theme-roles",
+          "startedAt": "2026-12-16T01:06:17.254Z",
+          "finishedAt": "2026-12-16T01:07:10.075Z",
+          "exitCode": 0,
+          "passed": 76
+        },
+        {
+          "workflow": "theme-domains",
+          "startedAt": "2026-12-16T01:07:11.073Z",
+          "finishedAt": "2026-12-16T01:07:31.676Z",
+          "exitCode": 0,
+          "passed": 20
+        },
+        {
+          "workflow": "theme-browser-host",
+          "startedAt": "2026-12-16T01:07:37.722Z",
+          "finishedAt": "2026-12-16T01:07:48.809Z",
+          "exitCode": 0,
+          "passed": 11
+        },
+        {
+          "workflow": "theme-login",
+          "startedAt": "2026-12-16T01:07:58.086Z",
+          "finishedAt": "2026-12-16T01:08:01.037Z",
+          "exitCode": 0,
+          "passed": 5
+        },
+        {
+          "workflow": "theme-design",
+          "startedAt": "2026-12-16T01:08:14.475Z",
+          "finishedAt": "2026-12-16T01:08:43.678Z",
+          "exitCode": 0,
+          "passed": 28
+        },
+        {
+          "workflow": "theme-governance",
+          "startedAt": "2026-12-16T01:08:44.425Z",
+          "finishedAt": "2026-12-16T01:08:48.795Z",
+          "exitCode": 0,
+          "passed": 49
+        },
+        {
+          "workflow": "distribution-inputs",
+          "startedAt": "2026-12-16T01:08:48.965Z",
+          "finishedAt": "2026-12-16T01:08:53.566Z",
+          "exitCode": 0,
+          "passed": 12
+        },
+        {
+          "workflow": "identity-gate",
+          "startedAt": "2026-12-16T01:08:53.888Z",
+          "finishedAt": "2026-12-16T01:08:54.787Z",
+          "exitCode": 0,
+          "passed": 6
+        },
+        {
+          "workflow": "upgrade-0153-fixtures",
+          "startedAt": "2026-12-16T01:08:54.941Z",
+          "finishedAt": "2026-12-16T01:08:59.673Z",
+          "exitCode": 0,
+          "passed": 1
+        },
+        {
+          "workflow": "upgrade-0153-heic",
+          "startedAt": "2026-12-16T01:08:59.951Z",
+          "finishedAt": "2026-12-16T01:09:07.163Z",
+          "exitCode": 0,
+          "passed": 7
+        },
+        {
+          "workflow": "upgrade-0153-heic-store",
+          "startedAt": "2026-12-16T01:09:07.420Z",
+          "finishedAt": "2026-12-16T01:09:14.286Z",
+          "exitCode": 0,
+          "passed": 6
+        },
+        {
+          "workflow": "upgrade-0153-chat-starters",
+          "startedAt": "2026-12-16T01:09:14.525Z",
+          "finishedAt": "2026-12-16T01:09:15.913Z",
+          "exitCode": 0,
+          "passed": 4
+        },
+        {
+          "workflow": "upgrade-0153-endpoints",
+          "startedAt": "2026-12-16T01:09:16.118Z",
+          "finishedAt": "2026-12-16T01:09:18.909Z",
+          "exitCode": 0,
+          "passed": 4
+        },
+        {
+          "workflow": "upgrade-0153-b1",
+          "startedAt": "2026-12-16T01:09:20.803Z",
+          "finishedAt": "2026-12-16T01:09:23.092Z",
+          "exitCode": 0,
+          "passed": 5
+        },
+        {
+          "workflow": "upgrade-0153-pi-runtime",
+          "startedAt": "2026-12-16T01:09:25.160Z",
+          "finishedAt": "2026-12-16T01:10:28.565Z",
+          "exitCode": 0,
+          "passed": 13
+        },
+        {
+          "workflow": "upgrade-0153-followup-browser",
+          "startedAt": "2026-12-16T01:10:29.132Z",
+          "finishedAt": "2026-12-16T01:10:45.136Z",
+          "exitCode": 0,
+          "passed": 12
+        },
+        {
+          "workflow": "upgrade-0153-mcp",
+          "startedAt": "2026-12-16T01:10:50.397Z",
+          "finishedAt": "2026-12-16T01:10:53.925Z",
+          "exitCode": 0,
+          "passed": 3
+        },
+        {
+          "workflow": "upgrade-0153-usage-ledger",
+          "startedAt": "2026-12-16T01:10:54.101Z",
+          "finishedAt": "2026-12-16T01:11:15.928Z",
+          "exitCode": 0,
+          "passed": 16
+        },
+        {
+          "workflow": "upgrade-0153-pdf-fixtures",
+          "startedAt": "2026-12-16T01:11:17.994Z",
+          "finishedAt": "2026-12-16T01:11:19.278Z",
+          "exitCode": 0,
+          "passed": 1
+        },
+        {
+          "workflow": "upgrade-0153-pdf",
+          "startedAt": "2026-12-16T01:11:19.486Z",
+          "finishedAt": "2026-12-16T01:11:34.800Z",
+          "exitCode": 0,
+          "passed": 6
+        },
+        {
+          "workflow": "upgrade-0153-chat-starters-browser",
+          "startedAt": "2026-12-16T01:11:35.276Z",
+          "finishedAt": "2026-12-16T01:11:46.990Z",
+          "exitCode": 0,
+          "passed": 13
+        },
+        {
+          "workflow": "upgrade-0153-chat-starters-landing",
+          "startedAt": "2026-12-16T01:11:56.382Z",
+          "finishedAt": "2026-12-16T01:12:19.944Z",
+          "exitCode": 0,
+          "passed": 12
+        },
+        {
+          "workflow": "upgrade-0153-workspace-isolation",
+          "startedAt": "2026-12-16T01:12:20.837Z",
+          "finishedAt": "2026-12-16T01:12:25.067Z",
+          "exitCode": 0,
+          "passed": 5
+        },
+        {
+          "workflow": "api-connection-setup",
+          "startedAt": "2026-12-16T01:12:38.675Z",
+          "finishedAt": "2026-12-16T01:13:07.356Z",
+          "exitCode": 0,
+          "passed": 20
+        },
+        {
+          "workflow": "upgrade-0153-session-info-scroll",
+          "startedAt": "2026-12-16T01:13:08.901Z",
+          "finishedAt": "2026-12-16T01:13:18.615Z",
+          "exitCode": 0,
+          "passed": 4
+        },
+        {
+          "workflow": "upgrade-0153-calendar-drag",
+          "startedAt": "2026-12-16T01:13:28.409Z",
+          "finishedAt": "2026-12-16T01:13:55.045Z",
+          "exitCode": 0,
+          "passed": 5
+        },
+        {
+          "workflow": "upgrade-0153-editor",
+          "startedAt": "2026-12-16T01:13:56.126Z",
+          "finishedAt": "2026-12-16T01:14:10.708Z",
+          "exitCode": 0,
+          "passed": 4
+        },
+        {
+          "workflow": "upgrade-0153-undici",
+          "startedAt": "2026-12-16T01:14:18.566Z",
+          "finishedAt": "2026-12-16T01:14:23.646Z",
+          "exitCode": 0,
+          "passed": 3
+        },
+        {
+          "workflow": "dependency-upgrade-20261107-images",
+          "startedAt": "2026-12-16T01:14:24.160Z",
+          "finishedAt": "2026-12-16T01:14:24.615Z",
+          "exitCode": 0,
+          "passed": 5
+        },
+        {
+          "workflow": "upgrade-0153-document-tools",
+          "startedAt": "2026-12-16T01:14:24.738Z",
+          "finishedAt": "2026-12-16T01:14:39.268Z",
+          "exitCode": 0,
+          "passed": 8
+        }
+      ],
+      "workflowScenes": 1074
+    },
+    "extras": [
+      {
+        "workflow": "native-client",
+        "startedAt": "2026-12-16T00:53:18.032Z",
+        "finishedAt": "2026-12-16T00:55:37.080Z",
+        "exitCode": 0,
+        "passed": 38
+      },
+      {
+        "workflow": "ui-refinements",
+        "startedAt": "2026-12-16T00:51:26.102Z",
+        "finishedAt": "2026-12-16T00:52:05.055Z",
+        "exitCode": 0,
+        "passed": 5
+      },
+      {
+        "workflow": "session-snapshot-backpressure",
+        "startedAt": "2026-12-16T00:52:17.326Z",
+        "finishedAt": "2026-12-16T00:52:18.494Z",
+        "exitCode": 0,
+        "passed": 6
+      },
+      {
+        "workflow": "durable-continuation",
+        "startedAt": "2026-12-16T01:04:24.918Z",
+        "finishedAt": "2026-12-16T01:04:26.146Z",
+        "exitCode": 0,
+        "passed": 27
+      },
+      {
+        "workflow": "durable-continuation-pi",
+        "startedAt": "2026-12-16T01:04:27.005Z",
+        "finishedAt": "2026-12-16T01:04:44.236Z",
+        "exitCode": 0,
+        "passed": 10
+      },
+      {
+        "workflow": "durable-task-continuation",
+        "startedAt": "2026-12-16T01:04:47.107Z",
+        "finishedAt": "2026-12-16T01:04:48.432Z",
+        "exitCode": 0,
+        "passed": 4
+      },
+      {
+        "workflow": "assistant-task-performance",
+        "startedAt": "2026-12-16T01:04:48.635Z",
+        "finishedAt": "2026-12-16T01:04:56.754Z",
+        "exitCode": 0,
+        "passed": 3
+      },
+      {
+        "workflow": "resident-assistant-project-memory",
+        "startedAt": "2026-12-16T01:04:56.910Z",
+        "finishedAt": "2026-12-16T01:04:58.907Z",
+        "exitCode": 0,
+        "passed": 4
+      },
+      {
+        "workflow": "long-session-budget",
+        "startedAt": "2026-12-16T01:25:45.453Z",
+        "finishedAt": "2026-12-16T01:25:59.020Z",
+        "exitCode": 0,
+        "passed": 5
+      },
+      {
+        "workflow": "long-session-budget",
+        "startedAt": "2026-12-16T01:33:08.442Z",
+        "finishedAt": "2026-12-16T01:33:20.915Z",
+        "exitCode": 0,
+        "passed": 5
+      }
+    ],
+    "scrollChecks": [
+      "P2-scroll-settings-normal",
+      "P2-scroll-list-normal",
+      "P2-scroll-sidebar-normal",
+      "P2-short-settings-normal",
+      "P2-short-list-normal",
+      "P2-short-sidebar-normal",
+      "P2-scroll-settings-reduced",
+      "P2-scroll-list-reduced",
+      "P2-scroll-sidebar-reduced",
+      "P2-short-settings-reduced",
+      "P2-short-list-reduced",
+      "P2-short-sidebar-reduced"
+    ],
+    "iconParity": [
+      {
+        "scale": 1,
+        "sidebarIcons": 8,
+        "menuIcons": 15,
+        "sidebarWidths": [
+          20
+        ],
+        "menuWidths": [
+          16
+        ],
+        "strokes": [
+          "2px"
+        ]
+      },
+      {
+        "scale": 1.25,
+        "sidebarIcons": 8,
+        "menuIcons": 15,
+        "sidebarWidths": [
+          20
+        ],
+        "menuWidths": [
+          16
+        ],
+        "strokes": [
+          "2px"
+        ]
+      },
+      {
+        "scale": 1.5,
+        "sidebarIcons": 8,
+        "menuIcons": 15,
+        "sidebarWidths": [
+          20
+        ],
+        "menuWidths": [
+          16
+        ],
+        "strokes": [
+          "2px"
+        ]
+      },
+      {
+        "scale": 2,
+        "sidebarIcons": 8,
+        "menuIcons": 15,
+        "sidebarWidths": [
+          20
+        ],
+        "menuWidths": [
+          16
+        ],
+        "strokes": [
+          "2px"
+        ]
+      }
+    ]
+  },
+  "longSession": {
+    "before": {
+      "preparationUpperBoundMs": 188785,
+      "preparationNote": "Elapsed to first screenshot minus reported first paint. Includes harness, server and browser setup and screenshot.",
+      "transcript": {
+        "initiallyMounted": 168,
+        "mountedBeforeScroll": 200,
+        "settleMs": 694
+      },
+      "elapsedMs": 208542,
+      "browser": "159.0.8154.6",
+      "passed": 4,
+      "exitCode": 1,
+      "checks": [
+        {
+          "id": "LS1-initial-render-budget",
+          "passed": true
+        },
+        {
+          "id": "LS2-scroll-frame-budget",
+          "passed": false,
+          "error": "AssertionError [ERR_ASSERTION]: p95 frame 50.0ms exceeds the 40ms scroll budget"
+        },
+        {
+          "id": "LS3-append-frame-budget",
+          "passed": true
+        },
+        {
+          "id": "LS4-glass-panel-cost",
+          "passed": true
+        },
+        {
+          "id": "LS5-no-page-errors",
+          "passed": true
+        }
+      ],
+      "samples": [
+        {
+          "id": "initial-render",
+          "firstPaintMs": 10683,
+          "turns": 200
+        },
+        {
+          "id": "scroll",
+          "frames": 62,
+          "p50": 16.700000000000728,
+          "p95": 50,
+          "max": 50.099999999998545
+        },
+        {
+          "id": "append",
+          "frames": 12,
+          "p50": 33.29999999999927,
+          "p95": 33.399999999999636,
+          "max": 33.399999999999636
+        },
+        {
+          "id": "glass",
+          "withoutGlass": {
+            "frames": 42,
+            "p50": 16.69999999999891,
+            "p95": 16.799999999999272,
+            "max": 16.80000000000109
+          },
+          "withGlass": {
+            "frames": 42,
+            "p50": 16.69999999999891,
+            "p95": 16.799999999999272,
+            "max": 33.29999999999927
+          },
+          "p95DeltaMs": 0,
+          "allowanceMs": 8
+        }
+      ],
+      "budgets": {
+        "scrollP95Ms": 40,
+        "appendP95TargetMs": 40,
+        "appendP95CeilingMs": 120,
+        "appendP50CeilingMs": 60,
+        "glassP95AllowanceMs": 8
+      }
+    },
+    "nullWatchAttempt": {
+      "reason": "Superseded inline null was ignored. Stopped repository watcher before rendering.",
+      "handles": 240277,
+      "workingSetBytes": 2153021440,
+      "seconds": 287.9191839
+    },
+    "fixed": {
+      "preparationUpperBoundMs": 1426,
+      "preparationNote": "Elapsed to first screenshot minus reported first paint. Includes harness, server and browser setup and screenshot.",
+      "transcript": {
+        "initiallyMounted": 108,
+        "mountedBeforeScroll": 200,
+        "settleMs": 1121
+      },
+      "elapsedMs": 13567,
+      "browser": "159.0.8154.6",
+      "passed": 5,
+      "exitCode": 0,
+      "checks": [
+        {
+          "id": "LS1-initial-render-budget",
+          "passed": true
+        },
+        {
+          "id": "LS2-scroll-frame-budget",
+          "passed": true
+        },
+        {
+          "id": "LS3-append-frame-budget",
+          "passed": true
+        },
+        {
+          "id": "LS4-glass-panel-cost",
+          "passed": true
+        },
+        {
+          "id": "LS5-no-page-errors",
+          "passed": true
+        }
+      ],
+      "samples": [
+        {
+          "id": "initial-render",
+          "firstPaintMs": 7662,
+          "turns": 200
+        },
+        {
+          "id": "scroll",
+          "frames": 62,
+          "p50": 16.69999999999891,
+          "p95": 33.30000000000109,
+          "max": 33.400000000001455
+        },
+        {
+          "id": "append",
+          "frames": 12,
+          "p50": 16.700000000000728,
+          "p95": 33.399999999999636,
+          "max": 33.399999999999636
+        },
+        {
+          "id": "glass",
+          "withoutGlass": {
+            "frames": 42,
+            "p50": 16.69999999999891,
+            "p95": 16.80000000000109,
+            "max": 16.80000000000109
+          },
+          "withGlass": {
+            "frames": 42,
+            "p50": 16.69999999999891,
+            "p95": 16.799999999999272,
+            "max": 33.399999999999636
+          },
+          "p95DeltaMs": -1.8189894035458565e-12,
+          "allowanceMs": 8
+        }
+      ],
+      "budgets": {
+        "scrollP95Ms": 40,
+        "appendP95TargetMs": 40,
+        "appendP95CeilingMs": 120,
+        "appendP50CeilingMs": 60,
+        "glassP95AllowanceMs": 8
+      }
+    },
+    "repeat": {
+      "preparationUpperBoundMs": 1578,
+      "preparationNote": "Elapsed to first screenshot minus reported first paint. Includes harness, server and browser setup and screenshot.",
+      "transcript": {
+        "initiallyMounted": 120,
+        "mountedBeforeScroll": 200,
+        "settleMs": 1127
+      },
+      "elapsedMs": 12473,
+      "browser": "159.0.8154.6",
+      "passed": 5,
+      "exitCode": 0,
+      "checks": [
+        {
+          "id": "LS1-initial-render-budget",
+          "passed": true
+        },
+        {
+          "id": "LS2-scroll-frame-budget",
+          "passed": true
+        },
+        {
+          "id": "LS3-append-frame-budget",
+          "passed": true
+        },
+        {
+          "id": "LS4-glass-panel-cost",
+          "passed": true
+        },
+        {
+          "id": "LS5-no-page-errors",
+          "passed": true
+        }
+      ],
+      "samples": [
+        {
+          "id": "initial-render",
+          "firstPaintMs": 6414,
+          "turns": 200
+        },
+        {
+          "id": "scroll",
+          "frames": 62,
+          "p50": 16.699999999999818,
+          "p95": 33.400000000000546,
+          "max": 33.400000000000546
+        },
+        {
+          "id": "append",
+          "frames": 12,
+          "p50": 16.700000000000728,
+          "p95": 33.399999999999636,
+          "max": 33.399999999999636
+        },
+        {
+          "id": "glass",
+          "withoutGlass": {
+            "frames": 42,
+            "p50": 16.69999999999891,
+            "p95": 33.29999999999927,
+            "max": 33.29999999999927
+          },
+          "withGlass": {
+            "frames": 42,
+            "p50": 16.69999999999891,
+            "p95": 16.80000000000109,
+            "max": 16.80000000000109
+          },
+          "p95DeltaMs": -16.49999999999818,
+          "allowanceMs": 8
+        }
+      ],
+      "budgets": {
+        "scrollP95Ms": 40,
+        "appendP95TargetMs": 40,
+        "appendP95CeilingMs": 120,
+        "appendP50CeilingMs": 60,
+        "glassP95AllowanceMs": 8
+      }
+    }
+  },
+  "assistant": {
+    "taskQuery.warm": {
+      "samples": 60,
+      "p50": 0.20659999999998035,
+      "p95": 0.5434000000000196,
+      "min": 0.06169999999997344,
+      "max": 0.9057000000000244
+    },
+    "taskQuery.coldEachOpen": {
+      "samples": 20,
+      "p50": 10.497400000000198,
+      "p95": 16.453899999999976,
+      "min": 2.9776999999999134,
+      "max": 22.662799999999834
+    },
+    "control.warm": {
+      "samples": 60,
+      "p50": 1.012499999999818,
+      "p95": 1.7330000000001746,
+      "min": 0.5909999999998945,
+      "max": 5.948800000000119
+    },
+    "projection.warm": {
+      "samples": 60,
+      "p50": 0.1817999999998392,
+      "p95": 0.44810000000006767,
+      "min": 0.053200000000060754,
+      "max": 0.7115999999998621
+    },
+    "querySamples": 200,
+    "taskQuery.warm.10xHistory": {
+      "samples": 40,
+      "p50": 0.05969999999979336,
+      "p95": 0.11629999999968277,
+      "min": 0.04260000000067521,
+      "max": 0.25489999999990687
+    },
+    "readiness.10xHistory": {
+      "samples": 20,
+      "p50": 0.20670000000063737,
+      "p95": 0.39689999999973224,
+      "min": 0.16109999999935098,
+      "max": 0.44679999999971187
+    },
+    "tenX": {
+      "query": {
+        "samples": 40,
+        "p50": 0.05969999999979336,
+        "p95": 0.11629999999968277,
+        "min": 0.04260000000067521,
+        "max": 0.25489999999990687
+      },
+      "readinessOpen": {
+        "samples": 20,
+        "p50": 0.20670000000063737,
+        "p95": 0.39689999999973224,
+        "min": 0.16109999999935098,
+        "max": 0.44679999999971187
+      }
+    },
+    "targets": {
+      "taskQueryP95Under200ms": true,
+      "controlP95Under200ms": true
+    },
+    "storedTasks": 1
+  }
+}

@@ -54,9 +54,9 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
     let baseDirectory = allowedDirectories.at(-1)
     if (sessionId) {
       await deps.sessionManager.waitForInit()
-      const session = deps.sessionManager.getSessions(workspaceId ?? undefined).find(candidate => candidate.id === sessionId && candidate.workspaceId === workspaceId)
-      if (!session) throw new Error('File session not found in the current workspace')
-      const workspace = getWorkspaceByNameOrId(workspaceId!)
+      const session = deps.sessionManager.getSessionLocation(sessionId)
+      if (!workspaceId || !session || session.workspaceId !== workspaceId) throw new Error('File session not found in the current workspace')
+      const workspace = getWorkspaceByNameOrId(workspaceId)
       if (!workspace) throw new Error('File workspace not found')
       baseDirectory = resolveSessionWorkingDirectory(workspace.rootPath, sessionId, session.workingDirectory)
       allowedDirectories.push(baseDirectory)

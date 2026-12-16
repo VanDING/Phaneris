@@ -38,11 +38,10 @@ function createHarness() {
   const deps = {
     sessionManager: {
       async waitForInit() {},
-      getSessions: () => [{
-        id: 'session-1',
+      getSessionLocation: (id: string) => id === 'session-1' ? {
         workspaceId: workspaceFixture.id,
         workingDirectory: contentRoot,
-      }],
+      } : undefined,
     },
     oauthFlowStore: {},
     platform: {

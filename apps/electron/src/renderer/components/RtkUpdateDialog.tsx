@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { InlineSettingsFlow } from '@/components/settings/SettingsFlow'
 import { useRegisterModal } from '@/context/ModalContext'
 import { readAfterReconnect } from '@/lib/read-after-reconnect'
+import { initialPreferences } from '@/lib/initial-reads'
 
 export interface RtkStatusInfo {
   installed: boolean
@@ -32,7 +33,7 @@ export interface RtkStatusInfo {
 /** Keep the UI-only dismissal in Phaneris's native preferences file. */
 async function readPromptPreferences(): Promise<Record<string, unknown> | null> {
   try {
-    const result = await readAfterReconnect(() => window.electronAPI.readPreferences())
+    const result = await readAfterReconnect(initialPreferences)
     const preferences: unknown = result.content.trim() ? JSON.parse(result.content) : {}
     return preferences && typeof preferences === 'object' && !Array.isArray(preferences)
       ? preferences as Record<string, unknown> : null

@@ -48,6 +48,7 @@ export interface ISessionManager {
 
   getSessions(workspaceId?: string): Session[]
   getSessionWorkspaceId(sessionId: string): string | null
+  getSessionLocation(sessionId: string): { workspaceId: string; workingDirectory?: string } | undefined
   getSession(sessionId: string): Promise<Session | null>
   getSessionHistoryPage?(sessionId: string, before?: import('@phaneris/shared/protocol').SessionHistoryCursor):
     Promise<import('@phaneris/shared/protocol').SessionHistoryPage | null>

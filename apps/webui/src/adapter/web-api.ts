@@ -11,6 +11,7 @@
 import i18n from 'i18next'
 import { SUPPORTED_LANGUAGE_CODES } from '@phaneris/shared/i18n/languages'
 import { changeAppLanguage } from '@phaneris/shared/i18n'
+import { SESSION_GZIP_CAPABILITY } from '@phaneris/shared/protocol'
 import { toast } from '@phaneris/ui/ui/toast'
 import { openExternalUrl } from '@phaneris/ui'
 import { WsRpcClient } from '@phaneris/server-core/transport/client'
@@ -75,6 +76,7 @@ export function createWebApi(options: WebApiOptions): {
 
   const client = new WsRpcClient(serverUrl, {
     workspaceId,
+    clientCapabilities: typeof DecompressionStream === 'function' ? [SESSION_GZIP_CAPABILITY] : [],
     autoReconnect: true,
     mode: 'remote',
     // No token — auth is via session cookie sent on WebSocket upgrade

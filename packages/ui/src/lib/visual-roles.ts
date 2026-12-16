@@ -1,5 +1,5 @@
 /** Product roles are independent from the 39 optional theme-authoring fields. */
-import { CONTROL_HEIGHT_TIERS, FONT_SIZE_TIERS, RADIUS_TIERS } from './scale-contract'
+import { CONTROL_HEIGHT_TIERS, FONT_SIZE_TIERS, RADIUS_TIERS, SETTINGS_SCALE } from './scale-contract'
 
 const rem = (px: number) => `${(px / 15).toFixed(6).replace(/0+$/, '').replace(/\.$/, '')}rem`
 
@@ -17,11 +17,15 @@ export const VISUAL_ROLE_TOKENS = {
   '--shape-control': 'calc(var(--theme-radius) * .75)', '--shape-chip': 'var(--theme-radius)', '--shape-round': '9999px',
   // Contract tiers (fixed geometry). Role shapes above stay theme-derived.
   ...Object.fromEntries(Object.entries(RADIUS_TIERS).map(([tier, px]) => [`--shape-${tier}`, `${px}px`])),
+  ...Object.fromEntries(Object.entries(SETTINGS_SCALE.radius).map(([role, px]) => [`--shape-${role}`, `${px}px`])),
   '--shape-bubble': '16px', '--shape-composer': 'calc(var(--theme-radius) * 1.5)',
   // Control heights are physical object geometry; the tier table is the contract.
   ...Object.fromEntries(Object.entries(CONTROL_HEIGHT_TIERS).map(([tier, px]) => [`--control-height-${tier}`, `${px}px`])),
   // Semantic type scale. Values are rem so the user font-size setting scales them.
   ...Object.fromEntries(Object.entries(FONT_SIZE_TIERS).map(([tier, px]) => [`--type-${tier}-size`, rem(px)])),
+  ...Object.fromEntries(Object.entries(SETTINGS_SCALE.text).map(([role, px]) => [`--type-${role}-size`, rem(px)])),
+  ...Object.fromEntries(Object.entries(SETTINGS_SCALE.glyph).map(([role, px]) => [`--glyph-${role}-size`, `${px}px`])),
+  '--ui-icon-stroke-width': '2',
   // Object-scale glyphs: a monogram watermark and avatar initials are sized by
   // the object they sit in, not by the reading hierarchy, so they are not type
   // tiers. Kept here so a component never needs an arbitrary literal.

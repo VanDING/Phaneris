@@ -4,9 +4,23 @@ import type { DurableRuntime, RuntimeScope, RuntimeInputReceipt } from '../durab
 import type { QueuedSessionInput } from './session-runtime-view.js'
 
 /** Compatibility storage supplies candidates; only Host decides whether they can be delivered. */
-export function recoverSessionQueue(runtime: DurableRuntime, scope: RuntimeScope, messages: Message[]) {
+export function recoverSessionQueue(runtime: DurableRuntime, scope: RuntimeScope, messages: Message[],
+  snapshot?: { revision: object; events: ReturnType<DurableRuntime['queries']['events']> }) {
+  const possible = messages.filter(message => message.role === 'user'
+    && (!message.delegationInput || message.delegationInput.submittedAt !== undefined)
+    && message.inputReception?.disposition !== 'rejected'
+    && (message.isQueued === true || message.inputReception?.disposition === 'unknown'
+      || (message.inputReception?.disposition === 'saved' && (message.inputSource?.kind === 'direct_user'
+        || message.inputSource?.kind === 'runtime_continuation' && message.inputSource.reason === 'context_handoff'))))
+  if (!possible.length) return runtime.execution.recoverQueued(scope, [])
+
+  // Share the synchronous restore read only for candidate discovery. The host
+  // independently checks current dispatch receipts and consumption before enqueue.
   let events: ReturnType<DurableRuntime['queries']['events']> = []
-  try { events = runtime.queries.events(scope.workspaceRootPath, { sessionId: scope.sessionId }) } catch { /* Native input history remains usable during storage recovery. */ }
+  try {
+    events = snapshot && snapshot.revision === runtime.queries.readRevision(scope.workspaceRootPath)
+      ? snapshot.events : runtime.queries.events(scope.workspaceRootPath, { sessionId: scope.sessionId })
+  } catch { /* Native input history remains usable during storage recovery. */ }
   const admissions = new Map(events
     .filter(event => event.type === 'user_input_admitted').map(event => {
       const payload = event.payload as { messageId: string; options?: SendMessageOptions; attachments?: StoredAttachment[] }
@@ -14,17 +28,13 @@ export function recoverSessionQueue(runtime: DurableRuntime, scope: RuntimeScope
     }))
   const committedInputs = new Set(events.filter(event => event.type === 'user_message_committed')
     .map(event => (event.payload as { messageId: string }).messageId))
-  const candidates = messages.filter(message => message.role === 'user'
-    && (!message.delegationInput || message.delegationInput.submittedAt !== undefined)
-    && message.inputReception?.disposition !== 'rejected'
-    && (message.isQueued === true || message.inputReception?.disposition === 'unknown'
-      || (message.inputReception?.disposition === 'saved' && (message.inputSource?.kind === 'direct_user'
-        || message.inputSource?.kind === 'runtime_continuation' && message.inputSource.reason === 'context_handoff')
-        && admissions.has(message.id) && !committedInputs.has(message.id)))).map(message => ({
+  const candidates = possible.filter(message => message.isQueued === true || message.inputReception?.disposition === 'unknown'
+    || (admissions.has(message.id) && !committedInputs.has(message.id))).map(message => ({
     message: message.content, messageId: message.id, storedAttachments: message.attachments ?? admissions.get(message.id)?.attachments,
     options: admissions.get(message.id)?.options ?? (message.hidden ? { hidden: true } : undefined),
     reception: message.inputReception as RuntimeInputReceipt | undefined,
   } satisfies QueuedSessionInput & { reception?: RuntimeInputReceipt }))
+  if (!candidates.length) return runtime.execution.recoverQueued(scope, candidates)
   const byId = new Map(messages.map(message => [message.id, message]))
   const recovered = runtime.execution.recoverQueued(scope, candidates, inputId => {
     const input = byId.get(inputId)

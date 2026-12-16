@@ -32,6 +32,7 @@ export function observeChatScrollAnchor(
   viewport: HTMLElement,
   content: Element,
   following: ScrollFollowing,
+  onResize?: () => void,
 ): () => void {
   let frame = 0
   let userScrollUntil = 0
@@ -78,6 +79,7 @@ export function observeChatScrollAnchor(
     }
   }
   const observer = new ResizeObserver(() => {
+    onResize?.()
     if (frame || !following.current || draggingScrollbar) return
     frame = requestAnimationFrame(() => {
       frame = 0

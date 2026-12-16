@@ -1,11 +1,11 @@
-import { useId, useState } from "react"
+import { memo, useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ThinkingIndicator, Tooltip, TooltipContent, TooltipTrigger } from "@phaneris/ui"
 import { cn } from "@/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { DEFAULT_STATUS_IDS, SessionStatusMenu } from "@/components/ui/session-status-menu"
 import { getStateIcon, getStateIconStyle, getStateLabel } from "@/config/session-status-config"
-import { useSessionListContext } from "@/context/SessionListContext"
+import { useSessionListContext, type SessionListContextValue } from "@/context/SessionListContext"
 import type { SessionMeta } from "@/atoms/sessions"
 import { getSessionStatus } from "@/utils/session"
 
@@ -14,8 +14,18 @@ interface SessionStatusIconProps {
 }
 
 export function SessionStatusIcon({ item }: SessionStatusIconProps) {
+  const { sessionStatuses, onSessionStatusChange, onArchive, onUnarchive } = useSessionListContext()
+  return <StatusButton item={item} sessionStatuses={sessionStatuses} onSessionStatusChange={onSessionStatusChange}
+    onArchive={onArchive} onUnarchive={onUnarchive} />
+}
+
+// The list's focused row and search state change on every navigation.
+// Only status data and the actions used by this popover affect its contents.
+type StatusButtonProps = SessionStatusIconProps & Pick<SessionListContextValue,
+  'sessionStatuses' | 'onSessionStatusChange' | 'onArchive' | 'onUnarchive'>
+
+const StatusButton = memo(function StatusButton({ item, ...ctx }: StatusButtonProps) {
   const { t } = useTranslation()
-  const ctx = useSessionListContext()
   const [open, setOpen] = useState(false)
   const [tooltipOpen, setTooltipOpen] = useState(false)
   const showTooltip = tooltipOpen && !open
@@ -94,7 +104,7 @@ export function SessionStatusIcon({ item }: SessionStatusIconProps) {
       </PopoverContent>
     </Popover>
   )
-}
+})
 
 
 

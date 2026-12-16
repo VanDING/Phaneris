@@ -14,7 +14,7 @@ export function ReaderFollowUpMenu({ owner, item, anchor, existing, startEditing
   const [editing, setEditing] = useState(Boolean(startEditing || existing))
   const [draft, setDraft] = useState(item.note)
   const [originalNote] = useState(item.note)
-  const [{ sendMessageKey }] = useInputPreferences()
+  const { sendMessageKey } = useInputPreferences()
   const access = useSetAtom(accessReaderDraftAtom)
   const saving = useRef(false)
   const { t } = useTranslation()

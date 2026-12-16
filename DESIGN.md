@@ -158,10 +158,23 @@ Rules:
   `theme-adapter.css` now aliases the scale onto the tiers, so a leftover — in
   the playground or a future branch — still renders on-contract instead of
   0.125px off it. `check:design-drift` holds the count at zero.
-- Two object-scale glyph roles exist for text that is *sized by the object it
-  sits in*, not by the reading hierarchy: `glyph-watermark` (36px monogram
-  watermark) and `glyph-avatar` (48px avatar initials). They are deliberately
-  outside `--ui-scale`; do not add a third without a real object behind it.
+- Object-scale lettering follows its containing object. The watermark and
+  avatar roles remain at 2.25rem and 3rem. Fixed cover initials and narrow
+  calendar cells have separate roles outside `--ui-scale`.
+
+Settings use the shared tiers first. The following semantic roles in
+`SETTINGS_SCALE` preserve the responsive profile, usage and settings layouts
+at the default root. Text roles use rem and follow the UI scale. Shape roles
+use fixed geometry. These roles do not add global utility classes.
+
+| Settings role | Default size in pixels |
+| --- | --- |
+| Description, prose, section heading and document heading | 13, 15, 17, 18 |
+| Compact and regular settings headings, usage total | 22, 25, 27 |
+| Compact, medium and regular profile headlines, activity total | 30, 35, 42, 36 |
+| Cover initials, regular and compact | 152, 96 |
+| Calendar day lettering, narrow and compact | 9, 8 |
+| Activity cell, preview, action, editor and profile cover radii | 3, 5, 7, 10, 16 |
 
 ## Contrast
 
@@ -259,6 +272,9 @@ Rules:
   inherit its text colour and share the artwork's 2-unit stroke on a 24-unit
   viewBox. File and folder identities, CLI tools and brands use their existing
   renderers and assets.
+- Navigation and menu slots align legacy 24-unit outlines with the same
+  `--ui-icon-stroke-width` as their adjacent interface icons. Other viewBoxes
+  retain their original geometry.
 - For the remaining Lucide and hand-written product glyphs, stroke weight comes from `--icon-stroke-width` (1.65 Default,
   adjustable by local themes). Three rules carry it:
   `.lucide` for Lucide, `svg[stroke="currentColor"]` for hand-written product

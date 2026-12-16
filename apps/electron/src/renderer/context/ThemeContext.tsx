@@ -10,6 +10,7 @@ import React, {
   type ReactNode,
 } from 'react'
 import * as storage from '@/lib/local-storage'
+import { isWebUI } from '@/lib/platform'
 import {
   BUILTIN_THEMES,
   DEFAULT_SHIKI_THEME,
@@ -595,7 +596,7 @@ export function ThemeProvider({
 
   useEffect(() => {
     const setTitleBarOverlay = window.electronAPI?.setTitleBarOverlay
-    if (!setTitleBarOverlay) return
+    if (!setTitleBarOverlay || isWebUI) return
     const fallbackForeground = isDark ? '#f5f5f7' : '#1a1625'
     const symbolColor = toNativeOverlayColor(
       getComputedStyle(document.documentElement).getPropertyValue('--foreground').trim() || fallbackForeground,

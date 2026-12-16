@@ -27,7 +27,8 @@ export function FadingText({ children, className, fadeWidth = 24 }: FadingTextPr
     const el = ref.current
     if (!el) return
     const check = () => setIsOverflowing(el.scrollWidth > el.clientWidth)
-    check()
+    // The initial observation runs after layout. Synchronously reading here
+    // forces a new layout while sibling chat cards are still mounting.
     const observer = new ResizeObserver(check)
     observer.observe(el)
     return () => observer.disconnect()

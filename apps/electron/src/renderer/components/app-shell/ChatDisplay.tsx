@@ -20,7 +20,7 @@ import { motion, AnimatePresence } from "motion/react"
 import { MOTION_DURATION, MOTION_EASE } from '@phaneris/ui/motion'
 import { useScrollBehavior } from '@phaneris/ui/scroll-intent'
 import { toast } from '@phaneris/ui/ui/toast'
-import { useAtom, useSetAtom, useStore } from "jotai"
+import { useAtom, useSetAtom, useStore, type Atom } from "jotai"
 
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Button } from "@/components/ui/button"
@@ -192,6 +192,7 @@ interface ChatDisplayProps {
   /** Enabled permission modes for Shift+Tab cycling */
   enabledModes?: PermissionMode[]
   // Input value preservation (controlled from parent)
+  inputDraft?: Atom<string>
   /** Current input value - preserved across mode switches and conversation changes */
   inputValue?: string
   /** Callback when input value changes */
@@ -338,6 +339,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   onPermissionModeChange,
   enabledModes,
   // Input value preservation
+  inputDraft,
   inputValue,
   onInputChange,
   attachmentsValue,
@@ -406,6 +408,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const prevSessionIdRef = React.useRef<string | null>(null)
   // Reverse pagination: show last N turns initially, load more on scroll up
   const TURNS_PER_PAGE = 20
+  const INITIAL_TAIL_TURNS = 8
+  const [fullPageSession, setFullPageSession] = useState<string>()
   // A null end follows the live tail. Explicit jumps open a page around the
   // target; manual scrolling can extend it in either direction without gaps.
   const [historyWindow, setHistoryWindow] = useState<{ sessionId?: string; start: number; end: number | null } | null>(null)
@@ -424,7 +428,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const prevSessionIdForCommitScrollRef = React.useRef<string | null>(null)
   const internalTextareaRef = React.useRef<RichTextInputHandle>(null)
   const textareaRef = externalTextareaRef || internalTextareaRef
-  const [{ sendMessageKey }] = useInputPreferences()
+  const { sendMessageKey } = useInputPreferences()
   const [openAnnotationRequest, setOpenAnnotationRequest] = React.useState<{
     messageId: string
     annotationId: string
@@ -607,7 +611,21 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
   const windowForSession = historyWindow?.sessionId === session?.id ? historyWindow : null
   const endIndex = Math.min(windowForSession?.end ?? allTurns.length, allTurns.length)
-  const startIndex = Math.min(endIndex, windowForSession?.start ?? Math.max(0, endIndex - TURNS_PER_PAGE))
+  // Long Markdown replies can occupy a viewport each. Mount a tail first,
+  // then fill a short viewport from the same in-memory page. Once expanded
+  // never shrink it again just because a new reply or a resize arrived.
+  const shortTail = !windowForSession && !compactMode && variant === 'conversation'
+    && !messagesLoading && allTurns.length > TURNS_PER_PAGE && fullPageSession !== session?.id
+  const visibleLimit = shortTail ? INITIAL_TAIL_TURNS : TURNS_PER_PAGE
+  const startIndex = Math.min(endIndex, windowForSession?.start ?? Math.max(0, endIndex - visibleLimit))
+  // Explicit paging advances one complete page, independent of overscan.
+  const pageStart = shortTail ? Math.max(0, endIndex - TURNS_PER_PAGE) : startIndex
+  React.useEffect(() => {
+    if (messagesLoading || !session?.id || !allTurns.length || windowForSession) return
+    if (!shortTail || isSelectingShare) {
+      setFullPageSession(session.id)
+    }
+  }, [messagesLoading, session?.id, allTurns.length, windowForSession, shortTail, isSelectingShare])
   const revealTurn = useCallback((index: number) => {
     if (index >= startIndex && index < endIndex && endIndex - startIndex <= 2 * TURNS_PER_PAGE) return false
     const end = Math.min(allTurns.length, Math.max(TURNS_PER_PAGE, index + TURNS_PER_PAGE / 2))
@@ -863,9 +881,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const [loadingEarlier, setLoadingEarlier] = useState(false)
   const loadEarlier = React.useCallback(() => {
     const viewport = scrollViewportRef.current
-    if (viewport && startIndex > 0) {
+    if (viewport && pageStart > 0) {
       const { scrollHeight, scrollTop } = viewport
-      setHistoryWindow({ sessionId: session?.id, start: Math.max(0, startIndex - TURNS_PER_PAGE), end: windowForSession?.end ?? null })
+      setHistoryWindow({ sessionId: session?.id, start: Math.max(0, pageStart - TURNS_PER_PAGE), end: windowForSession?.end ?? null })
       requestAnimationFrame(() => { viewport.scrollTop = viewport.scrollHeight - scrollHeight + scrollTop })
       return
     }
@@ -876,7 +894,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       : null
     setLoadingEarlier(true)
     void onLoadEarlier().finally(() => setLoadingEarlier(false))
-  }, [onLoadEarlier, loadingEarlier, session?.id, startIndex, windowForSession?.end])
+  }, [onLoadEarlier, loadingEarlier, session?.id, pageStart, windowForSession?.end])
 
   React.useLayoutEffect(() => {
     const position = earlierPosition.current
@@ -907,9 +925,10 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     const { scrollTop } = viewport
 
     if (shouldScrollToMatchRef.current) return
-    if (scrollTop < 100 && startIndex > 0) {
+    if (startIndex > 0 && scrollTop < (shortTail ? Math.max(100, viewport.clientHeight * 0.75) : 100)) {
       const height = viewport.scrollHeight
-      setHistoryWindow({ sessionId: session?.id, start: Math.max(0, startIndex - TURNS_PER_PAGE), end: windowForSession?.end ?? null })
+      const start = shortTail ? pageStart : Math.max(0, startIndex - TURNS_PER_PAGE)
+      setHistoryWindow({ sessionId: session?.id, start, end: windowForSession?.end ?? null })
       requestAnimationFrame(() => { viewport.scrollTop = viewport.scrollHeight - height + scrollTop })
     } else if (scrollTop < 64 && viewport.scrollHeight - viewport.clientHeight > 128 && onLoadEarlier && !loadingEarlier) {
       loadEarlier()
@@ -917,7 +936,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       const end = Math.min(allTurns.length, endIndex + TURNS_PER_PAGE)
       setHistoryWindow({ sessionId: session?.id, start: startIndex, end: end === allTurns.length ? null : end })
     }
-  }, [startIndex, endIndex, allTurns.length, session?.id, windowForSession?.end, onLoadEarlier, loadingEarlier, loadEarlier])
+  }, [startIndex, endIndex, allTurns.length, session?.id, windowForSession?.end, onLoadEarlier, loadingEarlier, loadEarlier, shortTail, pageStart])
 
   // Set up scroll event listener
   React.useEffect(() => {
@@ -950,8 +969,15 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     }
 
     const content = viewport.firstElementChild
-    if (content && !isSelectingShare) return observeChatScrollAnchor(viewport, content, isStickToBottomRef)
-  }, [session?.id, isSelectingShare, isSearchActive])
+    if (content && !isSelectingShare) {
+      return observeChatScrollAnchor(viewport, content, isStickToBottomRef, shortTail ? () => {
+        // Reuse the anchor observer. Keep an extra screen above the visible one.
+        if (viewport.clientHeight > 0 && viewport.scrollHeight < 2 * viewport.clientHeight) {
+          setFullPageSession(session?.id)
+        }
+      } : undefined)
+    }
+  }, [session?.id, isSelectingShare, isSearchActive, shortTail])
 
   // Commit-time auto-scroll for new user messages.
   // This complements submit-time scrolling and covers cases where attachments delay
@@ -1883,6 +1909,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
           <div className="relative shrink-0">
           <div style={{ visibility: shareSelectionBar ? 'hidden' : undefined }} inert={shareSelectionBar ? true : undefined} aria-hidden={shareSelectionBar ? true : undefined}>
           <ChatInputZone
+            inputDraft={inputDraft}
             compactMode={compactMode}
             permissionMode={permissionMode}
             previousPermissionMode={previousPermissionMode}

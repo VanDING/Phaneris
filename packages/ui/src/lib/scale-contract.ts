@@ -30,6 +30,33 @@ export const RADIUS_TIERS = {
   xl: 12,
 } as const
 
+// Named roles for the responsive settings layouts. Keep these local to their
+// objects rather than introducing general text/rounded utility tiers.
+export const SETTINGS_SCALE = {
+  text: {
+    'settings-description': 13,
+    'settings-prose': 15,
+    'settings-section': 17,
+    'profile-document': 18,
+    'settings-heading-compact': 22,
+    'settings-heading': 25,
+    'usage-total': 27,
+    'profile-headline-compact': 30,
+    'profile-headline-medium': 35,
+    'profile-headline': 42,
+    'activity-total': 36,
+  },
+  // Fixed-size lettering constrained by the profile cover or a calendar cell.
+  glyph: {
+    'cover-initials': 152, 'cover-initials-compact': 96,
+    'calendar-day-narrow': 9, 'calendar-day-compact': 8,
+  },
+  radius: {
+    'activity-cell': 3, 'mode-preview': 5, 'settings-action': 7,
+    'settings-editor': 10, 'profile-cover': 16,
+  },
+} as const
+
 export const CONTROL_HEIGHT_TIERS = {
   '2xs': 18,
   xs: 22,

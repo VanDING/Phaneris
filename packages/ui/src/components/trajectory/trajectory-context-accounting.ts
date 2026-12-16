@@ -1,6 +1,7 @@
 import type { Message } from '@phaneris/core/types'
 import type { TrajectoryContextGroup, TrajectoryRequestContext } from './trajectory-context'
 import { contextItemChanges } from './RunContextChanges'
+import type { CategoryChanges } from './trajectory-context-history'
 
 const toolRoles = new Set(['tool', 'toolResult', 'tool_result'])
 const amount = (group: TrajectoryContextGroup | undefined) => group?.attributedTokens ?? group?.estimatedTokens ?? 0
@@ -52,6 +53,7 @@ export function attributeContextTokens(
   previous: TrajectoryRequestContext | undefined,
   request: Message,
   previousRequest: Message | undefined,
+  historyChanges?: CategoryChanges,
 ): readonly TrajectoryContextGroup[] {
   const input = current.inputTokens
   if (input === undefined) return current.groups
@@ -59,7 +61,7 @@ export function attributeContextTokens(
     && previous.provider === current.provider && previous.model === current.model
   const before = new Map(previous?.groups.map(group => [group.category, group]))
   const changes = new Map(current.groups.map(group => [group.category,
-    contextItemChanges(group.items, before.get(group.category)?.items ?? [])]))
+    historyChanges?.get(group.category) ?? contextItemChanges(group.items, before.get(group.category)?.items ?? [])]))
   const isUnchanged = (group: TrajectoryContextGroup) => {
     const old = before.get(group.category)
     return !!old && !changes.get(group.category)!.length && group.chars === old.chars && group.imageCount === old.imageCount

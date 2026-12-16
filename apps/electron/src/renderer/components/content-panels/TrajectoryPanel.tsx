@@ -77,15 +77,10 @@ export function TrajectoryPanel({ sessionId }: { sessionId?: string }) {
 
   const retry = useCallback(() => setLoadNonce(value => value + 1), [])
 
-  const snapshot = useMemo(() => {
-    if (!session) return EMPTY_TRAJECTORY_SNAPSHOT
-    return buildTrajectorySnapshot({
-      messages: session.messages,
-      isProcessing: session.isProcessing,
-      tokenUsage: session.tokenUsage,
-      lastFullUsage: session.lastFullUsage,
-    })
-  }, [session])
+  const { messages, isProcessing, tokenUsage, lastFullUsage } = session ?? {}
+  const snapshot = useMemo(() => messages
+    ? buildTrajectorySnapshot({ messages, isProcessing, tokenUsage, lastFullUsage })
+    : EMPTY_TRAJECTORY_SNAPSHOT, [messages, isProcessing, tokenUsage, lastFullUsage])
   const meta = activeSessionId ? sessionMetaMap.get(activeSessionId) : undefined
   const workspace = workspaces.find(candidate => candidate.id === activeWorkspaceId)
   const decisionWorkspaceId = session?.workspaceId ?? meta?.workspaceId ?? workspace?.remoteServer?.remoteWorkspaceId ?? activeWorkspaceId ?? undefined

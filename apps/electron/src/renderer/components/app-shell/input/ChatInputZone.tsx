@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { atom, useAtomValue, type Atom } from 'jotai'
 import { cn } from '@/lib/utils'
 import { CHAT_LAYOUT } from '@/config/layout'
 import { flattenLabels, type LabelConfig } from '@phaneris/shared/labels'
@@ -9,7 +10,10 @@ import { ActiveOptionBadges } from '../ActiveOptionBadges'
 import { InputContainer } from './InputContainer'
 import { InputErrorBoundary } from './InputErrorBoundary'
 
+const noDraft = atom(() => undefined)
+
 interface ChatInputZoneProps {
+  inputDraft?: Atom<string>
   compactMode?: boolean
   showOptionBadges?: boolean
   permissionMode?: PermissionMode
@@ -54,16 +58,19 @@ export function ChatInputZone({
   activePlugin,
   onActivePluginChange,
   className,
-  inputProps,
+  inputDraft,
+  inputProps: suppliedProps,
 }: ChatInputZoneProps) {
+  const text = useAtomValue(inputDraft ?? noDraft)
+  const inputProps = text === undefined ? suppliedProps : { ...suppliedProps, inputValue: text }
   const [autoOpenLabelId, setAutoOpenLabelId] = React.useState<string | null>(null)
   const shouldShowOptionBadges = showOptionBadges ?? !compactMode
   const inputResetKey = sessionId
 
   const handleClearDraft = React.useCallback(() => {
-    inputProps.onInputChange?.('')
-    inputProps.onAttachmentsChange?.([])
-  }, [inputProps])
+    suppliedProps.onInputChange?.('')
+    suppliedProps.onAttachmentsChange?.([])
+  }, [suppliedProps])
 
   const handleLabelAdd = React.useCallback((labelId: string) => {
     const current = sessionLabels || []

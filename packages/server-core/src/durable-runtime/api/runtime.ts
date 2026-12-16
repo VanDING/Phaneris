@@ -90,6 +90,8 @@ export function createDurableRuntime(options: { shutdownDeadlineMs?: number } = 
     commitModelOutcome: guarded(commitModelOutcome), recordSdkObservation: bind('recordSdkObservation'),
   })
   const queries = Object.freeze({
+    readRevision: guarded((workspace: string) => kernel.storeFor(workspace).readRevision()),
+    getCanonicalSessionCursor: bind('getCanonicalSessionCursor'),
     getCanonicalSessionProjection: bind('getCanonicalSessionProjection'), getCanonicalModelContext: bind('getCanonicalModelContext'),
     hasPendingReceipts: guarded((workspace: string, sessionId?: string) => receipts.pending(workspace, sessionId)),
     consumedInputIds: guarded((workspace: string, sessionId: string) => receipts.consumedInputIds(workspace, sessionId)),

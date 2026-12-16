@@ -17,7 +17,7 @@
  * (see plans/rtk-integration-path-a.md); this MVP detects only.
  */
 
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 
 const SAFE_MIN_VERSION = { major: 0, minor: 44, patch: 0 } as const;
 
@@ -39,6 +39,7 @@ interface CachedStatus {
 }
 
 let cachedStatus: CachedStatus | undefined = undefined;
+let pendingStatus: Promise<CachedStatus> | undefined;
 
 /**
  * Status of the rtk binary for UI display.
@@ -69,7 +70,10 @@ export function getRtkPath(): string | null {
  */
 export function getRtkStatus(opts?: { forceRecheck?: boolean }): RtkStatus {
   if (opts?.forceRecheck) resetRtkPathCache();
-  const { path, version, outdated, foundPath } = resolveStatus();
+  return displayStatus(resolveStatus());
+}
+
+function displayStatus({ path, version, outdated, foundPath }: CachedStatus): RtkStatus {
   return {
     installed: path !== null || outdated,
     path,
@@ -79,6 +83,30 @@ export function getRtkStatus(opts?: { forceRecheck?: boolean }): RtkStatus {
     foundPath,
     updateCommand: RTK_UPDATE_COMMAND,
   };
+}
+
+/** The startup RPC must not block session reads while PATH or --version runs. */
+export async function getRtkStatusAsync(opts?: { forceRecheck?: boolean }): Promise<RtkStatus> {
+  if (opts?.forceRecheck) resetRtkPathCache();
+  if (cachedStatus) return displayStatus(cachedStatus);
+  const pending = pendingStatus ??= detectAsync();
+  try {
+    const status = await pending;
+    if (pendingStatus === pending) cachedStatus ??= status;
+    return displayStatus(cachedStatus ?? status);
+  } finally {
+    if (pendingStatus === pending) pendingStatus = undefined;
+  }
+}
+
+async function detectAsync(): Promise<CachedStatus> {
+  const probe = (command: string, arg: string) => new Promise<string>(resolve => {
+    execFile(command, [arg], { encoding: 'utf8', timeout: 2000, windowsHide: true },
+      (error, stdout) => resolve(error ? '' : stdout.trim()));
+  });
+  const path = (await probe(process.platform === 'win32' ? 'where' : 'which', 'rtk')).split('\n')[0]?.trim() || null;
+  const version = path ? (await probe(path, '--version')).match(/\d+\.\d+\.\d+/)?.[0] ?? null : null;
+  return classify(path, version);
 }
 
 /**
@@ -126,27 +154,20 @@ export function getRtkGain(): RtkGainStats | null {
 /** Clears the cached detection result so the next call probes PATH fresh. */
 export function resetRtkPathCache(): void {
   cachedStatus = undefined;
+  pendingStatus = undefined;
 }
 
 function resolveStatus(): CachedStatus {
   if (cachedStatus !== undefined) return cachedStatus;
 
   const rtkPath = findRtkOnPath();
-  if (!rtkPath) {
-    cachedStatus = { path: null, version: null, outdated: false, foundPath: null };
-    return cachedStatus;
-  }
-
-  const version = readRtkVersion(rtkPath);
-  if (!version || !meetsMinVersion(version, SAFE_MIN_VERSION)) {
-    // Too old for `rtk rewrite` at all, or old enough to corrupt output: offer an update either way.
-    const outdated = true;
-    cachedStatus = { path: null, version, outdated, foundPath: rtkPath };
-    return cachedStatus;
-  }
-
-  cachedStatus = { path: rtkPath, version, outdated: false, foundPath: rtkPath };
+  cachedStatus = classify(rtkPath, rtkPath ? readRtkVersion(rtkPath) : null);
   return cachedStatus;
+}
+
+function classify(foundPath: string | null, version: string | null): CachedStatus {
+  const outdated = !!foundPath && (!version || !meetsMinVersion(version, SAFE_MIN_VERSION));
+  return { path: outdated ? null : foundPath, version, outdated, foundPath };
 }
 
 function findRtkOnPath(): string | null {

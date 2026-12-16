@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { verificationWorkflow } from './verification-artifacts'
+import type { Message } from '@phaneris/core/types'
 
 // Failure contract: controlled append must keep Project as sole owner, reject stale
 // documents/forged evidence/cross-project Worker writes/secrets/paused learning,
@@ -18,6 +19,7 @@ await verificationWorkflow('resident-assistant-project-memory', async run => {
   const { saveSession } = await import('@phaneris/shared/sessions')
   const { AssistantMemoryStore } = await import('../../packages/server-core/src/resident-assistant/memory-store')
   const { ProjectMemoryService } = await import('../../packages/server-core/src/resident-assistant/project-memory')
+  const { projectMemoryReader } = await import('../../packages/server-core/src/sessions/project-memory-reader')
   const projectA = createProject(root, { name: 'Phaneris personal' }), projectB = createProject(root, { name: 'Other project' })
   const source = { sessionId: 'project-note-user', messageId: 'user' }, note = '首期只做个人使用，不增加团队功能。'
   await saveSession({ id: source.sessionId, workspaceRootPath: root, createdAt: 1, lastUsedAt: 1, projectId: projectA.id,
@@ -39,6 +41,70 @@ await verificationWorkflow('resident-assistant-project-memory', async run => {
     assert.throws(() => owner.append({ ...command, requestId: 'same-source-new-request', note: `Changed note: ${note}`,
       expectedContentHash: owner.read({}, context).reference.contentHash }, context), /identity|request|conflict/i)
     scenes.push('P02-verified-project-append-and-retry-stay-in-the-original-file-without-L1-copy')
+    // Call the same readers bound in SessionManager with a real project file.
+    const grant = { ...source, contentHash: memory.readSource(source).contentHash }
+    memory.maintenance.enqueue(source.sessionId, projectA.id, [grant])
+    const messages: Message[] = Array.from({ length: 2400 }, (_, i) => ({
+      id: String(i), role: 'assistant', content: 'history', timestamp: i,
+    }))
+    const last = messages.at(-1)!
+    last.role = 'user'
+    last.inputSource = { kind: 'direct_user', channel: 'rpc' }
+    const session = { id: 'worker', projectId: projectA.id, messages, lastSentMessageIds: [last.id] }
+    const readers = projectMemoryReader(session, () => memory)
+    const previous = process.env.PHANERIS_PERF_COMPARE_READER === '1'
+      ? (await import('../performance/project-reader-reference')).referenceReader(session, () => memory) : undefined
+    const timings: Record<string, number[]> = {}
+    for (const kind of ['direct', 'continuation']) {
+      if (kind === 'continuation') {
+        const original = messages.at(-3)!
+        original.role = 'user'
+        original.delegationInput = { originGrant: grant } as Message['delegationInput']
+        last.inputSource = { kind: 'runtime_continuation', reason: 'worker_control', inputMessageIds: [original.id] }
+      }
+      const current: number[] = [], baseline: number[] = []
+      for (let i = 0; i < (previous ? 12 : 102); i++) {
+        const order = previous ? [previous, readers.read] : [readers.read]
+        if (i % 2) order.reverse()
+        const results = []
+        for (const read of order) {
+          const start = performance.now()
+          const result = await read({ maxChars: 2000 })
+          const elapsed = performance.now() - start
+          if (i >= 2) (read === previous ? baseline : current).push(elapsed)
+          assert(result.content.includes(note))
+          assert.equal(result.eligibleSources?.[0]?.messageId, kind === 'direct' ? last.id : source.messageId)
+          results.push({ ...result, reference: { ...result.reference, readAt: 0 } })
+        }
+        if (previous) assert.deepEqual(results[0], results[1])
+      }
+      timings[kind] = current
+      if (previous) timings[kind + 'Baseline'] = baseline
+    }
+    messages.at(-3)!.delegationInput = undefined
+    assert.deepEqual((await readers.read({})).eligibleSources, [])
+    const tools = messages.slice(0, 12)
+    for (const tool of tools) {
+      tool.role = 'tool'
+      tool.toolStatus = 'completed'
+      tool.durableOperationId = tool.id
+    }
+    tools[10]!.toolStatus = 'error'
+    tools[11]!.durableOperationId = undefined
+    assert.deepEqual((await readers.read({})).eligibleSources,
+      tools.slice(2, 10).map(tool => ({ sessionId: session.id, messageId: tool.id, role: 'observation' })))
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, memory.maintenance.nextAt()! - Date.now() + 5)))
+    const job = memory.maintenance.claim()
+    assert(job)
+    messages.push({ id: job.inputId, role: 'user', content: 'maintenance', timestamp: Date.now(), hidden: true,
+      inputSource: { kind: 'memory_maintenance', jobId: job.id, sourceSessionId: source.sessionId } })
+    session.lastSentMessageIds = [job.inputId]
+    assert.deepEqual((await readers.read({})).eligibleSources, [{ ...source, role: 'source' }])
+    await assert.rejects(readers.read({ projectId: projectB.id }), /scope|project/i)
+    memory.maintenance.finish(job, false)
+    await assert.rejects(readers.read({}), /active source grant/)
+    run.json('reader-samples.json', { messageCount: 2400, timings })
+    scenes.push('P05-live-project-reader-tracks-input-revocation-and-maintenance-expiry')
     assert.throws(() => owner.append({ ...command, requestId: 'forged', evidence: { source, quote: '用户没有说过这个' } }, context), /source|quote|evidence/i)
     assert.throws(() => owner.append({ ...command, requestId: 'cross-project', projectId: projectB.id }, context), /project|scope/i)
     assert.throws(() => owner.append({ ...command, requestId: 'secret', assessment: { ...command.assessment, domain: 'secret' } }, context), /secret|sensitive|assessment/i)

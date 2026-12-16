@@ -2,8 +2,13 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
+import { readFile, writeFile } from 'node:fs/promises'
+import { promisify } from 'node:util'
+import { gzip } from 'node:zlib'
 import { resolve } from 'path'
 import { reactPdfAlias } from '../../scripts/build/react-pdf-alias.ts'
+
+const compress = promisify(gzip)
 
 export default defineConfig({
   worker: { format: 'es' },
@@ -17,6 +22,38 @@ export default defineConfig({
       ],
     }),
     tailwindcss(),
+    {
+      name: 'webui-preload-renderer',
+      apply: 'build',
+      // Fetch and compile the authenticated shell alongside main. Evaluation
+      // still waits for initializeClient, including config failure and retry.
+      transformIndexHtml: {
+        order: 'post',
+        handler(_html, { path, bundle }) {
+          if (path !== '/index.html' || !bundle) return
+          const app = Object.values(bundle).find(chunk => chunk.type === 'chunk'
+            && chunk.facadeModuleId?.replaceAll('\\', '/').endsWith('/electron/src/renderer/App.tsx'))
+          if (!app) return
+          return [{ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: '', href: './' + app.fileName }, injectTo: 'head' }]
+        },
+      },
+    },
+    {
+      name: 'webui-precompress',
+      apply: 'build',
+      // Read the final bytes, including sourcemap links added at the end of the build.
+      async writeBundle({ dir }, bundle) {
+        if (!dir) return
+        for (const name of Object.keys(bundle)) {
+          if (!/^(?:assets|login-assets)\/[^/]+-[\w-]{8}\.(?:js|css)$/.test(name)) continue
+          const target = resolve(dir, name)
+          const contents = await readFile(target)
+          if (contents.length < 16 * 1024) continue
+          const compressed = await compress(contents)
+          if (compressed.length < contents.length) await writeFile(target + '.gz', compressed)
+        }
+      },
+    },
   ],
   root: resolve(import.meta.dirname, 'src'),
   base: './',

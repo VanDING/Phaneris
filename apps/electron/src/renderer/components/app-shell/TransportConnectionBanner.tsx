@@ -89,13 +89,14 @@ export function TransportConnectionBanner({
 }) {
   const { t } = useTranslation()
   const copy = getTransportBannerCopy(state)
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false
 
   return (
     <ErrorBanner
       tone={copy.tone}
       title={copy.title}
       description={copy.description}
-      className="shrink-0 rounded-none px-4 py-2"
+      className={offline ? 'transport-offline shrink-0 rounded-none px-4 py-2' : 'shrink-0 rounded-none px-4 py-2'}
       action={copy.showRetry ? (
         <Button size="sm" variant="outline" onClick={onRetry} className="shrink-0 h-7">
           {t('common.retry')}

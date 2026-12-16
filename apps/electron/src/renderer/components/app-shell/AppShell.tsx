@@ -113,7 +113,6 @@ import {
 } from "@/lib/surface-launchers"
 import { type SessionStatusId, type SessionStatus, statusConfigsToSessionStatuses } from "@/config/session-status-config"
 import { useStatuses } from "@/hooks/useStatuses"
-import { useLabels } from "@/hooks/useLabels"
 import { useViews } from "@/hooks/useViews"
 import { useContainerWidth } from "@/hooks/useContainerWidth"
 import { useCoarsePointer } from "@/hooks/useCoarsePointer"
@@ -125,6 +124,7 @@ import * as storage from "@/lib/local-storage"
 import { toast } from '@phaneris/ui/ui/toast'
 import { navigate, routes } from "@/lib/navigate"
 import { useWorkspaceChatStarters } from '@/hooks/useWorkspaceChatStarters'
+import { InputPreferencesProvider } from '@/hooks/useInputPreferences'
 import { buildNavigatorRootRoute, hasNavigator, fitNavigatorWidth } from "@/lib/nav-helpers"
 import { navigatorOwnsHeadingOne as navigatorOwnsH1 } from "@/lib/navigator-heading"
 import {
@@ -203,7 +203,9 @@ export function AppShell(props: AppShellProps) {
   // Wrap with EscapeInterruptProvider so AppShellContent can use useEscapeInterrupt
   return (
     <EscapeInterruptProvider>
-      <AppShellContent {...props} />
+      <InputPreferencesProvider workspaceId={props.contextValue.activeWorkspaceId}>
+        <AppShellContent {...props} />
+      </InputPreferencesProvider>
     </EscapeInterruptProvider>
   )
 }
@@ -304,7 +306,7 @@ function AppShellContent({
       ? (presetTheme.dark?.navigator ?? presetTheme.navigator) !== undefined
       : presetTheme.navigator !== undefined
   )
-  const { canGoBack, canGoForward, goBack, goForward, navigateToSession } = useNavigation()
+  const { canGoBack, canGoForward, goBack, goForward, navigateToSession, labelConfigs } = useNavigation()
 
   // Double-Esc interrupt feature: first Esc shows warning, second Esc interrupts
   const { handleEscapePress } = useEscapeInterrupt()
@@ -751,7 +753,6 @@ function AppShellContent({
   const filterStatuses = useMemo(() => [...sessionStatuses, ...attributeFilters], [sessionStatuses, attributeFilters])
 
   // Load labels from workspace config
-  const { labels: labelConfigs } = useLabels(activeWorkspace?.id || null)
   const displayLabelConfigs = useMemo(() => sortLabelsForDisplay(labelConfigs), [labelConfigs])
 
   // Views: compiled once on config load, evaluated per session in list/chat
@@ -1116,6 +1117,10 @@ function AppShellContent({
   const unreadRefreshGeneration = useRef(0)
   const refreshWorkspaceUnreadMap = useCallback(async () => {
     const request = ++unreadRefreshGeneration.current
+    if (!workspaces.length) {
+      setWorkspaceUnreadMap(prev => Object.keys(prev).length ? {} : prev)
+      return
+    }
     try {
       const summary = await readAfterReconnect(() => window.electronAPI.getUnreadSummary())
       if (request !== unreadRefreshGeneration.current) return
@@ -1142,7 +1147,7 @@ function AppShellContent({
   useEffect(() => {
     if (!activeWorkspaceId) return
     const activeHasUnread = activeSessionMetas.some((session) => !!session.hasUnread)
-    setWorkspaceUnreadMap((prev) => ({ ...prev, [activeWorkspaceId]: activeHasUnread }))
+    setWorkspaceUnreadMap((prev) => prev[activeWorkspaceId] === activeHasUnread ? prev : { ...prev, [activeWorkspaceId]: activeHasUnread })
   }, [activeWorkspaceId, activeSessionMetas])
 
   // Keep cross-workspace indicators in sync with global unread updates from main process

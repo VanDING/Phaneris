@@ -248,6 +248,7 @@ export class RuntimeHost {
   }
   recoverQueued<T extends RuntimeQueueInput>(scope: RuntimeScope, candidates: Array<T & { reception?: RuntimeInputReceipt }>, onHeld?: (inputId: string) => void): { queued: number; held: number } {
     this.recoverSession(scope)
+    if (!candidates.length) return { queued: 0, held: 0 }
     let events: ReturnType<Queries['events']>
     try { events = this.queries.events(scope.workspaceRootPath, { sessionId: scope.sessionId }) }
     catch (error) { this.report(this.slot(scope.sessionId), error); events = [] }

@@ -13,8 +13,8 @@ async function wait(page, predicate, argument) {
 
 exports.changeLanguageAndReturn = async function changeLanguageAndReturn(page, label, sessionName) {
   await page.locator('.sidebar-settings-trigger').click()
-  await page.locator('.settings-item').filter({ hasText: /Appearance|外观/ }).locator('button').first().click()
-  await page.locator('[data-layout="settings-row"]').filter({ has: page.getByText(/^(Language|语言)$/) }).getByRole('combobox').click()
+  await page.locator('.settings-item').getByRole('button', { name: /^(General|通用)$/ }).click()
+  await page.getByLabel(/^(Language|界面语言)$/).click()
   await page.getByRole('option', { name: label, exact: true }).click()
   const language = label === 'English' ? 'en' : 'zh-Hans'
   await wait(page, expected => window.localStorage.getItem('i18nextLng') === expected, language)

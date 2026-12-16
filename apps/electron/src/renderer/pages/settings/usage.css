@@ -1,5 +1,5 @@
 .usage-page {
-  font-size: 14px;
+  font-size: calc(var(--type-body-size) * var(--ui-scale));
   font-variant-numeric: tabular-nums;
   .settings-page-heading {
     margin-bottom: 0;
@@ -20,10 +20,10 @@
   .usage-reading {
     color: var(--text-secondary);
     font-weight: 400;
-    font-size: 13px;
+    font-size: calc(var(--type-settings-description-size) * var(--ui-scale));
   }
   .usage-totals dd {
-    font-size: 27px;
+    font-size: calc(var(--type-usage-total-size) * var(--ui-scale));
     letter-spacing: -0.03em;
     font-weight: 600;
     margin-top: 6px;
@@ -32,7 +32,7 @@
     padding: 30px 0 24px;
   }
   .usage-trend h2 {
-    font-size: 17px;
+    font-size: calc(var(--type-settings-section-size) * var(--ui-scale));
   }
   .usage-reading {
     margin-top: 8px;
@@ -47,7 +47,7 @@
     height: 174px;
     margin: 24px 0 22px 65px;
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: calc(var(--type-label-size) * var(--ui-scale));
   }
   .usage-axis {
     border-bottom: 1px dashed var(--border);
@@ -73,7 +73,7 @@
   }
   .usage-columns span {
     background: var(--accent);
-    border-radius: 4px 4px 0 0;
+    border-radius: var(--shape-sm) var(--shape-sm) 0 0;
     width: 72%;
     max-width: 45px;
     opacity: 0.65;
@@ -133,7 +133,7 @@
   }
   .usage-models small {
     display: block;
-    font-size: 12px;
+    font-size: calc(var(--type-label-size) * var(--ui-scale));
     color: var(--text-secondary);
   }
   .usage-models button {
@@ -148,7 +148,7 @@
     gap: 12px;
   }
   .usage-share div {
-    border-radius: 4px;
+    border-radius: var(--shape-sm);
     height: 6px;
     background: var(--accent);
   }
@@ -174,7 +174,7 @@
       width: 20%;
     }
     .usage-models small {
-      font-size: 11px;
+      font-size: calc(var(--type-meta-size) * var(--ui-scale));
     }
     .usage-tabs {
       row-gap: 0;
@@ -189,7 +189,7 @@
       padding: 0;
     }
     .usage-totals dd {
-      font-size: 22px;
+      font-size: calc(var(--type-settings-heading-compact-size) * var(--ui-scale));
     }
     .usage-tabs {
       gap: 0 16px;
@@ -202,13 +202,13 @@
     }
     .usage-plot {
       margin-left: 56px;
-      font-size: 11px;
+      font-size: calc(var(--type-meta-size) * var(--ui-scale));
     }
     .usage-columns span {
-      border-radius: 2px 2px 0 0;
+      border-radius: var(--shape-xs) var(--shape-xs) 0 0;
     }
     .usage-models {
-      font-size: 13px;
+      font-size: calc(var(--type-settings-description-size) * var(--ui-scale));
     }
     .usage-models :is(td, th):not(:first-child) {
       padding-inline-start: 10px;

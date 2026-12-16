@@ -22,7 +22,7 @@ import type { TrajectoryRenderRecord, TrajectoryTurnModel } from './trajectory-l
 import { formatDurationMillis } from './trajectory-layout'
 import { recordDisplayText } from './trajectory-search-index'
 import { categoryRows, decisionOutcomeColor, formatClock, formatCost, formatDuration, formatTokens, buildTrendBars, trendAxisMaximum, type RunDecisionSummary, type RunReliabilityFacts, type SessionDecisionOutcome, DECISION_OUTCOMES } from './run-model'
-import { deriveRequestContextEvents, deriveRequestContexts, contextTotal, type TrajectoryContextCategory } from './trajectory-context'
+import { deriveRequestContextEvents, readRequestContexts, contextTotal, type TrajectoryContextCategory } from './trajectory-context'
 import { deriveTrajectoryPerformance } from './trajectory-performance'
 import { RunPerformanceChart, RunTrendChart, trendValueLabel } from './RunCharts'
 import { RunAttributionNote, RunRequestUsage } from './RunRequestUsage'
@@ -59,7 +59,7 @@ export function RunOverview({
   const contentRecords = useMemo(() => records.filter(record => record.collapsedSummary === undefined), [records])
   const toolRecords = useMemo(() => contentRecords.filter(record => record.cell.kind === 'tool' || record.cell.kind === 'subtool'), [contentRecords])
   const errorRecords = useMemo(() => contentRecords.filter(record => record.cell.isError), [contentRecords])
-  const contexts = useMemo(() => deriveRequestContexts(snapshot), [snapshot])
+  const contexts = useMemo(() => readRequestContexts(snapshot), [snapshot])
   const contextEvents = useMemo(() => deriveRequestContextEvents(snapshot, contexts), [snapshot, contexts])
   const performance = useMemo(() => deriveTrajectoryPerformance(snapshot, records), [snapshot, records])
   const [selectedSeq, setSelectedSeq] = useState<number | null>(null)

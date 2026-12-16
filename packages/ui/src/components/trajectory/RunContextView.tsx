@@ -20,7 +20,7 @@ import {
   contextTotal,
   contextGroupTokens,
   deriveRequestContextEvents,
-  deriveRequestContexts,
+  readRequestContexts,
   CONTEXT_CATEGORY_ORDER,
   requestContextDelta,
   type TrajectoryContextItem,
@@ -48,7 +48,7 @@ const MAX_ITEMS_PER_CATEGORY = 50
 
 export function RunContextView({ snapshot, focusedRequestSeq, focusCategory, onRequestFocus, onOpenChat, onOpenFile }: RunContextViewProps) {
   const { t } = useTranslation()
-  const contexts = useMemo(() => deriveRequestContexts(snapshot), [snapshot])
+  const contexts = useMemo(() => readRequestContexts(snapshot), [snapshot])
   const events = useMemo(() => deriveRequestContextEvents(snapshot, contexts), [snapshot, contexts])
   // null follows the latest request; an explicit selection remains pinned.
   const [selectedSeq, setSelectedSeq] = useState<number | null>(() => focusedRequestSeq ?? null)

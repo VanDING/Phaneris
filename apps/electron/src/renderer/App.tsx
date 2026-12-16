@@ -26,10 +26,12 @@ import { useWindowCloseHandler } from '@/hooks/useWindowCloseHandler'
 import { useOnboarding } from '@/hooks/useOnboarding'
 import { useNotifications } from '@/hooks/useNotifications'
 import { useSession } from '@/hooks/useSession'
+import { initialWorkspaceSettings } from '@/lib/initial-reads'
 import { useDraftPersistence } from '@/hooks/use-draft-persistence'
 import { flushInputDrafts } from '@/lib/input-draft-flush'
 import { useUpdateChecker } from '@/hooks/useUpdateChecker'
-import { NavigationProvider } from '@/context/NavigationContext'
+import { isSessionsNavigation, NavigationProvider } from '@/context/NavigationContext'
+import { parseRouteToNavigationState } from '../shared/route-parser'
 import { navigate, routes } from './lib/navigate'
 import { useRestorePendingInputRequests } from './hooks/useRestorePendingInputRequests'
 import { attachmentFromContentRef, toDraftRef } from './lib/drafts'
@@ -50,6 +52,7 @@ import {
   refreshSessionsMetadataAtom,
   sessionAtomFamily,
   sessionMetaMapAtom,
+  loadSessionHistoryWindowAtom,
   sessionIdsAtom,
   loadedSessionsAtom,
   forceSessionMessagesReloadAtom,
@@ -414,18 +417,32 @@ export default function App({ onReady }: { onReady?: () => void }) {
   // during typing; attachments are stored as lightweight refs (path + name) and
   // hydrated via readFileAttachment() on session switch.
   const sessionDraftsRef = useRef<Map<string, SessionDraft>>(new Map())
+  const draftReadRef = useRef<Set<string> | null>(null)
+  const explicitDraftWorkspace = useRef<string | null>(null)
   const readDraftSnapshot = useCallback((id: string): SessionDraft =>
     sessionDraftsRef.current.get(id) ?? { text: '' }, [])
   const { schedule: schedulePersistDraft, flush: flushDrafts } = useDraftPersistence(readDraftSnapshot)
   const restoreWorkspaceDrafts = useCallback(async () => {
+    const read = new Set<string>()
+    draftReadRef.current = read
     setWorkspaceDraftRestore('loading')
     try {
       const drafts = await window.electronAPI.getAllDrafts()
-      sessionDraftsRef.current = new Map(Object.entries(drafts))
+      if (draftReadRef.current !== read) return
+      const restored = new Map(Object.entries(drafts))
+      for (const id of read) {
+        const current = sessionDraftsRef.current.get(id)
+        if (current) restored.set(id, current)
+        else restored.delete(id)
+      }
+      sessionDraftsRef.current = restored
       setWorkspaceDraftRestore('idle')
     } catch {
+      if (draftReadRef.current !== read) return
       // Binding is already acknowledged. Keep composers unmounted until a read retry succeeds.
       setWorkspaceDraftRestore('failed')
+    } finally {
+      if (draftReadRef.current === read) draftReadRef.current = null
     }
   }, [])
 
@@ -445,6 +462,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
     } else {
       sessionDraftsRef.current.set(sessionId, nextDraft)
     }
+    draftReadRef.current?.add(sessionId)
     schedulePersistDraft(sessionId)
   }, [schedulePersistDraft])
 
@@ -609,16 +627,39 @@ export default function App({ onReady }: { onReady?: () => void }) {
     }
   }, [clearStreamingState, replaceLoadedSession, syncSessionOptionsFromSession, reconcilePermissionModeState, store])
 
+  const initialHistoryRequested = useRef(false)
+  const startupSessions = useRef<{ workspaceId: string; result: Promise<Session[]> } | null>(null)
   const loadSessionsFromServer = useCallback(async () => {
     setSessionLoadError(null)
 
     try {
-      const loadedSessions = await window.electronAPI.getSessions()
+      const pending = startupSessions.current
+      startupSessions.current = null
+      const loadedSessions = await (pending && pending.workspaceId === windowWorkspaceId
+        ? pending.result : window.electronAPI.getSessions())
       if (store.get(windowWorkspaceIdAtom) !== windowWorkspaceId) return
 
       // Initialize per-session atoms and metadata map
       // NOTE: No sessionsAtom used - sessions are only in per-session atoms
       initializeSessions(loadedSessions)
+
+      // Overlap a known startup destination with shell mounting. The chat
+      // joins the same atom request. Navigation still owns URL restoration.
+      if (!initialHistoryRequested.current && windowWorkspaceId) {
+        initialHistoryRequested.current = true
+        try {
+          const route = new URLSearchParams(window.location.search).get('route')
+          const state = route ? parseRouteToNavigationState(route) : null
+          const id = initialSessionId ?? (state && isSessionsNavigation(state) ? state.details?.sessionId : undefined)
+          if (id && loadedSessions.some(session => session.id === id && session.workspaceId === windowWorkspaceId && !session.hidden)) {
+            void store.set(loadSessionHistoryWindowAtom, id).catch(() => {
+              // A failed prefetch can be retried by the normal visible reader.
+            })
+          }
+        } catch {
+          // Leave invalid routes to the navigation error path.
+        }
+      }
 
       // Initialize unified sessionOptions from session data
       const optionsMap = new Map<string, SessionOptions>()
@@ -740,11 +781,13 @@ export default function App({ onReady }: { onReady?: () => void }) {
   const connectionRefreshSequence = useRef(0)
   const connectionRefreshWorkspace = useRef(windowWorkspaceId)
   connectionRefreshWorkspace.current = windowWorkspaceId
-  const refreshLlmConnections = useCallback(async () => {
+  const refreshLlmConnections = useCallback(async (mode?: 'initial') => {
     const request = ++connectionRefreshSequence.current
     const [connections, settings] = await Promise.all([
       window.electronAPI.listLlmConnectionsWithStatus(),
-      windowWorkspaceId ? window.electronAPI.getWorkspaceSettings(windowWorkspaceId) : Promise.resolve(null),
+      !windowWorkspaceId ? Promise.resolve(null) : mode === 'initial'
+        ? initialWorkspaceSettings(window.electronAPI, windowWorkspaceId)
+        : window.electronAPI.getWorkspaceSettings(windowWorkspaceId),
     ]).catch(error => {
       if (request === connectionRefreshSequence.current && windowWorkspaceId === connectionRefreshWorkspace.current) setLlmConnectionsLoaded(false)
       throw error
@@ -820,6 +863,12 @@ export default function App({ onReady }: { onReady?: () => void }) {
           if (!wsId) {
             setAppState('workspace-picker')
           } else {
+            // The transport and workspace are now confirmed. Queue the list
+            // before mounting sidebar subscribers. The ready effect owns the
+            // result, including errors, and consumes it exactly once.
+            const result = Promise.resolve().then(() => window.electronAPI.getSessions())
+            startupSessions.current = { workspaceId: wsId, result }
+            void result.catch(() => {}) // May reject before the ready effect runs.
             setAppState('ready')
           }
         } else {
@@ -853,10 +902,11 @@ export default function App({ onReady }: { onReady?: () => void }) {
     enabled: notificationsEnabled,
   })
 
-  // Load workspaces, sessions, model, notifications setting, and drafts when app is ready
+  // Load workspaces, sessions, notifications settings and drafts once ready.
   useEffect(() => {
     if (appState !== 'ready') return
 
+    void loadSessionsFromServer()
     window.electronAPI.getWorkspaces().then(setWorkspaces).catch(error => console.warn('Workspace refresh failed; retaining current workspaces:', error))
     window.electronAPI.getNotificationsEnabled().then(setNotificationsEnabled).catch(() => {})
 
@@ -873,27 +923,28 @@ export default function App({ onReady }: { onReady?: () => void }) {
         })
       }
     }).catch(() => { /* non-fatal startup check */ })
-    void loadSessionsFromServer()
-    // Load LLM connections with authentication status
-    window.electronAPI.listLlmConnectionsWithStatus().then((connections) => {
-      setLlmConnections(connections)
-      setLlmConnectionsLoaded(true)
-      setDefaultLlmConnectionSlug(resolveDefaultConnectionSlug(connections))
-    }).catch(error => console.warn('Connection refresh failed; retaining current connections:', error))
+    // The scoped refresh below loads connections and the workspace default
+    // together. A second unscoped response could overwrite a newer workspace.
     // Load persisted input drafts into ref (no re-render needed).
     // Attachment files are not read here — hydration happens lazily when the session
     // is opened so app startup isn't delayed by reading potentially large files.
+    if (windowWorkspaceId && explicitDraftWorkspace.current === windowWorkspaceId) return
+    const read = new Set<string>()
+    draftReadRef.current = read
     window.electronAPI.getAllDrafts().then((drafts) => {
-      if (Object.keys(drafts).length > 0) {
-        sessionDraftsRef.current = new Map(Object.entries(drafts))
+      if (draftReadRef.current !== read || store.get(windowWorkspaceIdAtom) !== windowWorkspaceId) return
+      for (const [id, draft] of Object.entries(drafts)) {
+        if (!read.has(id)) sessionDraftsRef.current.set(id, draft)
       }
     }).catch(error => console.warn('Draft loading failed; retaining pending drafts:', error))
-  }, [appState, loadSessionsFromServer, resolveDefaultConnectionSlug])
+      .finally(() => { if (draftReadRef.current === read) draftReadRef.current = null })
+    return () => { if (draftReadRef.current === read) draftReadRef.current = null }
+  }, [appState, loadSessionsFromServer, store, windowWorkspaceId])
 
   // Background reads can be interrupted by reconnects. Keep their rejection
   // handled here; callers that explicitly await a refresh still receive errors.
-  const refreshLlmConnectionsInBackground = useCallback(() => {
-    void refreshLlmConnections().catch(error => {
+  const refreshLlmConnectionsInBackground = useCallback((mode?: 'initial') => {
+    void refreshLlmConnections(mode).catch(error => {
       console.warn('Connection refresh failed; retaining current connections and workspace default:', error)
     })
   }, [refreshLlmConnections])
@@ -901,8 +952,9 @@ export default function App({ onReady }: { onReady?: () => void }) {
   // Refresh again after reconnect even when event replay is current: a pending
   // settings RPC may have failed before the old socket closed.
   useEffect(() => {
-    const cleanup = window.electronAPI.onLlmConnectionsChanged(refreshLlmConnectionsInBackground)
-    const reconnectCleanup = window.electronAPI.onReconnected(refreshLlmConnectionsInBackground)
+    const refresh = () => refreshLlmConnectionsInBackground()
+    const cleanup = window.electronAPI.onLlmConnectionsChanged(refresh)
+    const reconnectCleanup = window.electronAPI.onReconnected(refresh)
     return () => {
       connectionRefreshSequence.current = connectionRefreshSequence.current + 1
       cleanup()
@@ -912,10 +964,10 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
   // Refresh LLM connections and workspace default when workspace changes
   useEffect(() => {
-    if (windowWorkspaceId) {
-      refreshLlmConnectionsInBackground()
+    if (appState === 'ready' || (windowWorkspaceId && appState === 'onboarding')) {
+      refreshLlmConnectionsInBackground('initial')
     }
-  }, [windowWorkspaceId, refreshLlmConnectionsInBackground])
+  }, [appState, windowWorkspaceId, refreshLlmConnectionsInBackground])
 
   // Listen for session events - uses centralized event processor for consistent state transitions
   //
@@ -1762,6 +1814,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
     } else {
       sessionDraftsRef.current.set(sessionId, nextDraft)
     }
+    draftReadRef.current?.add(sessionId)
     schedulePersistDraft(sessionId)
   }, [schedulePersistDraft])
 
@@ -1929,6 +1982,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
       store.set(sourcesAtom, [])
       store.set(skillsAtom, [])
 
+      explicitDraftWorkspace.current = workspaceId
       setWindowWorkspaceId(workspaceId)
       await restoreWorkspaceDrafts()
     }

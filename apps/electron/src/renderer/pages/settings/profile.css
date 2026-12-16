@@ -1,13 +1,13 @@
 .profile-page {
   --profile-secondary: var(--text-secondary);
   --profile-soft: color-mix(in srgb, var(--accent) 9%, var(--background));
-  font-size: 14px;
+  font-size: calc(var(--type-body-size) * var(--ui-scale));
   color: var(--foreground);
   padding-block-start: 0;
 
   h2 {
     font-weight: 600;
-    font-size: 18px;
+    font-size: calc(var(--type-profile-document-size) * var(--ui-scale));
   }
   .open-person,
   .square {
@@ -15,7 +15,7 @@
     align-items: center;
     justify-content: center;
     gap: 7px;
-    border-radius: 7px;
+    border-radius: var(--shape-settings-action);
   }
   .open-person:hover,
   .square:hover {
@@ -37,7 +37,7 @@
   .notebook {
     padding: 7px 11px;
     border: 1px solid var(--border);
-    border-radius: 7px;
+    border-radius: var(--shape-settings-action);
     background: var(--background);
   }
   .profile-timezone {
@@ -70,7 +70,7 @@
   .doc-head {
     position: sticky;
     top: -1px;
-    z-index: 3;
+    z-index: var(--z-component-controls);
     background: var(--background);
     margin-bottom: 7px;
   }
@@ -103,7 +103,7 @@
     gap: 6px;
   }
   .doc-title h2 {
-    font-size: 18px;
+    font-size: calc(var(--type-profile-document-size) * var(--ui-scale));
   }
   .doc-title .square {
     height: 28px;
@@ -119,7 +119,7 @@
   }
 
   .reading {
-    font-size: 15px;
+    font-size: calc(var(--type-settings-prose-size) * var(--ui-scale));
     line-height: 1.83;
     letter-spacing: 0.002em;
   }
@@ -128,7 +128,7 @@
     white-space: pre-wrap;
   }
   .reading h3 {
-    font-size: 16px;
+    font-size: calc(var(--type-title-size) * var(--ui-scale));
     margin: 26px 0 10px;
     font-weight: 630;
   }
@@ -168,9 +168,9 @@
   }
 
   .notebook {
-    font-size: 15px;
+    font-size: calc(var(--type-settings-prose-size) * var(--ui-scale));
     line-height: 1.83;
-    border-radius: 10px;
+    border-radius: var(--shape-settings-editor);
     min-height: 260px;
     overflow: hidden;
     resize: none;
@@ -180,14 +180,14 @@
   }
   .editor-foot {
     color: var(--profile-secondary);
-    font-size: 12px;
+    font-size: calc(var(--type-label-size) * var(--ui-scale));
     margin-top: 10px;
     font-variant-numeric: tabular-nums;
   }
   .shared h3 {
     margin: 14px 0 12px;
     font-weight: 550;
-    font-size: 15px;
+    font-size: calc(var(--type-settings-prose-size) * var(--ui-scale));
   }
   .shared dl > div {
     display: grid;
@@ -226,7 +226,7 @@
     gap: 6px;
   }
   .labeled span {
-    font-size: 13px;
+    font-size: calc(var(--type-settings-description-size) * var(--ui-scale));
     color: var(--profile-secondary);
   }
   .labeled input {
@@ -241,7 +241,7 @@
   .inline-meta > button {
     font-weight: 400;
     overflow-wrap: anywhere;
-    font-size: 14px;
+    font-size: calc(var(--type-body-size) * var(--ui-scale));
     max-width: 100%;
     padding: 5px 0;
   }
@@ -258,13 +258,13 @@
     isolation: isolate;
     display: flex;
     align-items: flex-end;
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--shape-profile-cover) var(--shape-profile-cover) 0 0;
   }
   .hero-art {
     pointer-events: none;
     inset: 0;
     position: absolute;
-    z-index: -1;
+    z-index: var(--z-component-behind);
     border-radius: inherit;
     overflow: hidden;
     isolation: isolate;
@@ -319,7 +319,7 @@
     right: 8%;
     top: 49%;
     transform: translateY(-50%);
-    font-size: 152px;
+    font-size: var(--glyph-cover-initials-size);
     font-weight: 700;
     letter-spacing: -0.075em;
     color: color-mix(in srgb, var(--accent) 55%, transparent);
@@ -338,13 +338,13 @@
     overflow-wrap: anywhere;
   }
   .byline h1 {
-    font-size: 42px;
+    font-size: calc(var(--type-profile-headline-size) * var(--ui-scale));
     letter-spacing: -0.052em;
     font-weight: 660;
     line-height: 1.18;
   }
   .byline p {
-    font-size: 15px;
+    font-size: calc(var(--type-settings-prose-size) * var(--ui-scale));
     line-height: 1.63;
     margin-top: 9px;
     text-wrap: pretty;
@@ -357,7 +357,7 @@
     gap: 7px 19px;
     flex-wrap: wrap;
     color: color-mix(in srgb, var(--foreground) 68%, var(--profile-secondary));
-    font-size: 13px;
+    font-size: calc(var(--type-settings-description-size) * var(--ui-scale));
     max-width: 54%;
     overflow-wrap: anywhere;
   }
@@ -375,7 +375,7 @@
     background: color-mix(in srgb, var(--background) 75%, transparent);
     color: var(--foreground);
     border: 1px solid color-mix(in srgb, var(--foreground) 15%, transparent);
-    font-size: 13px;
+    font-size: calc(var(--type-settings-description-size) * var(--ui-scale));
     min-height: 32px;
     padding: 7px 12px;
   }
@@ -388,7 +388,7 @@
     display: block;
     margin-top: 4px;
     color: var(--profile-secondary);
-    font-size: 13px;
+    font-size: calc(var(--type-settings-description-size) * var(--ui-scale));
     line-height: 1.6;
     font-weight: 400;
   }
@@ -401,7 +401,7 @@
     background: var(--profile-soft);
     border-radius: 50%;
     overflow: hidden;
-    font-size: 17px;
+    font-size: calc(var(--type-settings-section-size) * var(--ui-scale));
   }
   .tiny-portrait img {
     object-fit: cover;
@@ -417,7 +417,7 @@
     font-variant-numeric: tabular-nums;
   }
   .activity-stat h2 {
-    font-size: 14px;
+    font-size: calc(var(--type-body-size) * var(--ui-scale));
     font-weight: 500;
     letter-spacing: normal;
   }
@@ -425,12 +425,12 @@
     display: flex;
     align-items: baseline;
     gap: 6px;
-    font-size: 16px;
+    font-size: calc(var(--type-title-size) * var(--ui-scale));
     font-weight: 500;
     margin: 6px 0 19px;
   }
   .activity-count b {
-    font-size: 36px;
+    font-size: calc(var(--type-activity-total-size) * var(--ui-scale));
     line-height: 1.15;
     font-weight: 620;
     letter-spacing: -0.04em;
@@ -447,21 +447,21 @@
   .activity-stat dt,
   .usual span {
     color: var(--profile-secondary);
-    font-size: 13px;
+    font-size: calc(var(--type-settings-description-size) * var(--ui-scale));
   }
   .activity-stat dd {
-    font-size: 13px;
+    font-size: calc(var(--type-settings-description-size) * var(--ui-scale));
     margin-top: 2px;
   }
   .activity-stat dd b {
-    font-size: 17px;
+    font-size: calc(var(--type-settings-section-size) * var(--ui-scale));
     font-weight: 570;
   }
   .usual {
     display: flex;
     gap: 10px;
     margin-top: 14px;
-    font-size: 13px;
+    font-size: calc(var(--type-settings-description-size) * var(--ui-scale));
   }
   .calendar-block {
     --cells: repeat(var(--cols), minmax(0, 1fr));
@@ -486,11 +486,11 @@
   .months {
     grid-row: 1;
     color: var(--profile-secondary);
-    font-size: 12px;
+    font-size: calc(var(--type-label-size) * var(--ui-scale));
     line-height: 1.5;
   }
   .cal-days {
-    font-size: 11px;
+    font-size: calc(var(--type-meta-size) * var(--ui-scale));
     grid-column: 1;
     grid-row: 2;
     display: grid;
@@ -504,7 +504,7 @@
   [data-level] {
     --tone: 11%;
     background: color-mix(in srgb, var(--cal-color) var(--tone), var(--background));
-    border-radius: 4px;
+    border-radius: var(--shape-sm);
     aspect-ratio: 1;
     min-width: 0;
   }
@@ -533,7 +533,7 @@
     align-items: center;
     gap: 5px;
     color: var(--profile-secondary);
-    font-size: 12px;
+    font-size: calc(var(--type-label-size) * var(--ui-scale));
   }
   .calendar-info {
     justify-content: space-between;
@@ -544,7 +544,7 @@
   }
   .key i {
     width: 10px;
-    border-radius: 2px;
+    border-radius: var(--shape-xs);
   }
   .key i:first-child {
     margin-left: 2px;
@@ -584,10 +584,10 @@
       --grid-gap: 3px;
     }
     .cal-days {
-      font-size: 10px;
+      font-size: calc(var(--type-micro-size) * var(--ui-scale));
     }
     [data-level] {
-      border-radius: 3px;
+      border-radius: var(--shape-activity-cell);
     }
     .metadata {
       max-width: 56%;
@@ -609,13 +609,13 @@
     }
     .activity-stat h2 {
       width: 100%;
-      font-size: 14px;
+      font-size: calc(var(--type-body-size) * var(--ui-scale));
     }
     .activity-count {
       margin: 2px 0 0;
     }
     .activity-count b {
-      font-size: 30px;
+      font-size: calc(var(--type-profile-headline-compact-size) * var(--ui-scale));
     }
     .activity-stat dl {
       margin-left: auto;
@@ -629,7 +629,7 @@
       line-height: 1.2;
     }
     .activity-stat dd b {
-      font-size: 15px;
+      font-size: calc(var(--type-settings-prose-size) * var(--ui-scale));
     }
     .usual {
       margin: 0;
@@ -642,10 +642,10 @@
       gap: 6px 12px;
     }
     .byline h1 {
-      font-size: 35px;
+      font-size: calc(var(--type-profile-headline-medium-size) * var(--ui-scale));
     }
     .byline p {
-      font-size: 14px;
+      font-size: calc(var(--type-body-size) * var(--ui-scale));
     }
     .form-line {
       flex-wrap: wrap;
@@ -659,7 +659,7 @@
     .person {
       display: block;
       min-height: 0;
-      border-radius: 12px 12px 0 0;
+      border-radius: var(--shape-xl) var(--shape-xl) 0 0;
     }
     .hero-art {
       height: 219px;
@@ -677,7 +677,7 @@
       object-position: 50% 24%;
     }
     .hero-art .initials {
-      font-size: 96px;
+      font-size: var(--glyph-cover-initials-compact-size);
       right: 50%;
       transform: translate(50%, -60%);
     }
@@ -690,7 +690,7 @@
       width: 100%;
     }
     .byline h1 {
-      font-size: 30px;
+      font-size: calc(var(--type-profile-headline-compact-size) * var(--ui-scale));
       max-width: calc(100% - 102px);
     }
     .byline p {
@@ -699,7 +699,7 @@
     .person .metadata {
       max-width: 100%;
       margin-top: 11px;
-      font-size: 12px;
+      font-size: calc(var(--type-label-size) * var(--ui-scale));
       line-height: 1.45;
     }
     .open-person {
@@ -707,7 +707,7 @@
       top: 192px;
       right: 0;
       margin: 0;
-      font-size: 12px;
+      font-size: calc(var(--type-label-size) * var(--ui-scale));
       padding: 6px 9px;
     }
     .editing .byline h1 {
@@ -718,10 +718,10 @@
       gap: 5px;
     }
     .doc-title h2 {
-      font-size: 16px;
+      font-size: calc(var(--type-title-size) * var(--ui-scale));
     }
     .docbar [role='radio'] {
-      font-size: 12px;
+      font-size: calc(var(--type-label-size) * var(--ui-scale));
       padding: 5px 8px;
     }
     .shared dl > div {
@@ -734,10 +734,10 @@
     .usual {
       margin: 5px 0 0;
       width: 100%;
-      font-size: 12px;
+      font-size: calc(var(--type-label-size) * var(--ui-scale));
     }
     .usual span {
-      font-size: 12px;
+      font-size: calc(var(--type-label-size) * var(--ui-scale));
     }
     .calendar-block {
       --grid-gap: 2.5px;
@@ -747,28 +747,28 @@
     .calendar-info {
       grid-column: 1/-1;
       gap: 5px;
-      font-size: 11px;
+      font-size: calc(var(--type-meta-size) * var(--ui-scale));
     }
     .months {
-      font-size: 10px;
+      font-size: calc(var(--type-micro-size) * var(--ui-scale));
     }
     .key {
       gap: 3px;
-      font-size: 11px;
+      font-size: calc(var(--type-meta-size) * var(--ui-scale));
     }
     .key i {
       width: 8px;
     }
     .cal-days {
-      font-size: 9px;
+      font-size: var(--glyph-calendar-day-narrow-size);
     }
     [data-level] {
-      border-radius: 2px;
+      border-radius: var(--shape-xs);
     }
   }
   @container settings-page (max-width:360px) {
     .cal-days {
-      font-size: 8px;
+      font-size: var(--glyph-calendar-day-compact-size);
     }
     .calendar-block {
       --grid-gap: 2px;

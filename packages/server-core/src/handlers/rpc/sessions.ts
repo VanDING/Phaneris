@@ -1,6 +1,7 @@
 import { readFile, writeFile, stat } from 'fs/promises'
+import { watch } from 'node:fs'
 import { join } from 'path'
-import { RPC_CHANNELS, type FileAttachment, type SendMessageOptions, type SessionEvent, type SessionFileScope } from '@phaneris/shared/protocol'
+import { RPC_CHANNELS, SESSION_GZIP_CAPABILITY, type FileAttachment, type SendMessageOptions, type SessionEvent, type SessionFileScope } from '@phaneris/shared/protocol'
 import { validateSessionId } from '@phaneris/shared/sessions'
 import type { StoredAttachment } from '@phaneris/core/types'
 import { getWorkspaceByNameOrId } from '@phaneris/shared/config/workspace-selection';
@@ -14,6 +15,7 @@ import type { HandlerDeps } from '../handler-deps'
 import type { ISessionManager } from '../session-manager-interface'
 import { setTransferableHandler } from './transfer'
 import { SessionReadStore } from './session-read-store'
+import { DirectoryChanges, SessionDirectoryReads, hiddenFile } from './session-directory'
 import { projectLegacyAutomationRun } from '../../sessions/legacy-automation-run'
 import type { SessionHistoryCursor, SessionReadCursor } from '@phaneris/shared/protocol'
 import { cancelSessionSearchesForClient } from '../../services/search'
@@ -21,6 +23,7 @@ import { cancelSessionSearchesForClient } from '../../services/search'
 const sessionReads = new SessionReadStore()
 
 interface ClientSessionWatchState {
+  changes: DirectoryChanges
   watcher: import('fs').FSWatcher
   sessionId: string
   scope: SessionFileScope
@@ -72,61 +75,6 @@ export function cleanupSessionFileWatchForClient(clientId: string): void {
     state.watcher.close()
     clientSessionWatches.delete(key)
   }
-}
-
-// Recursive directory scanner for session files
-// Filters out internal files (session.jsonl) and hidden files (. prefix)
-// Returns only non-empty directories
-const WORKING_DIRECTORY_SKIP_NAMES = new Set([
-  'node_modules', '.git', '.svn', '.hg', 'dist', 'build', '.next', '.nuxt',
-  '.cache', '__pycache__', 'vendor', '.idea', '.vscode', 'coverage',
-  '.nyc_output', '.turbo', 'out',
-])
-
-async function scanSessionDirectory(
-  dirPath: string,
-  scope: SessionFileScope = 'session',
-): Promise<import('@phaneris/shared/protocol').SessionFile[]> {
-  const { readdir, stat } = await import('fs/promises')
-  const entries = await readdir(dirPath, { withFileTypes: true })
-  const files: import('@phaneris/shared/protocol').SessionFile[] = []
-
-  for (const entry of entries) {
-    // Skip internal and hidden files
-    if (entry.name === 'session.jsonl') continue
-    if (scope === 'session' && entry.name.startsWith('.')) continue
-    if (scope === 'working' && WORKING_DIRECTORY_SKIP_NAMES.has(entry.name)) continue
-
-    const fullPath = join(dirPath, entry.name)
-
-    if (entry.isDirectory()) {
-      // Recursively scan subdirectory
-      const children = await scanSessionDirectory(fullPath, scope)
-      // Only include non-empty directories
-      if (children.length > 0) {
-        files.push({
-          name: entry.name,
-          path: fullPath,
-          type: 'directory',
-          children,
-        })
-      }
-    } else {
-      const stats = await stat(fullPath)
-      files.push({
-        name: entry.name,
-        path: fullPath,
-        type: 'file',
-        size: stats.size,
-      })
-    }
-  }
-
-  // Sort: directories first, then alphabetically
-  return files.sort((a, b) => {
-    if (a.type !== b.type) return a.type === 'directory' ? -1 : 1
-    return a.name.localeCompare(b.name)
-  })
 }
 
 export const HANDLED_CHANNELS = [
@@ -260,12 +208,12 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
     assertSessionWorkspaceOwnership(sessionManager, ctx, sessionId)
     if (cursor) return sessionReads.read(ctx, sessionId, cursor.readId, cursor.offset)
     const session = await projectLegacyAutomationRun(await sessionManager.getSession(sessionId))
-    return session ? sessionReads.start(ctx, session) : null
+    return session ? sessionReads.start(ctx, session, server.hasClientCapability(ctx.clientId, SESSION_GZIP_CAPABILITY)) : null
   })
   server.handle(RPC_CHANNELS.sessions.READ_HISTORY, async (ctx, sessionId: string, before?: SessionHistoryCursor) => {
     assertSessionWorkspaceOwnership(sessionManager, ctx, sessionId)
     const page = await projectLegacyAutomationRun(await sessionManager.getSessionHistoryPage?.(sessionId, before ?? undefined))
-    return page ? sessionReads.start(ctx, page) : null
+    return page ? sessionReads.start(ctx, page, server.hasClientCapability(ctx.clientId, SESSION_GZIP_CAPABILITY)) : null
   })
   server.handle(RPC_CHANNELS.sessions.CLOSE_MESSAGES_READ, async (ctx, sessionId: string, readId: string) => {
     await sessionReads.close(ctx, sessionId, readId)
@@ -592,6 +540,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
   // Session Info Panel (files, notes, file watching)
   // ============================================================
 
+  const directoryReads = new SessionDirectoryReads()
   const resolveFileRoot = (sessionId: string, scope: SessionFileScope): string | null => {
     if (scope === 'working') {
       const workingDirectory = sessionManager.getSessionWorkingDirectory(sessionId)
@@ -623,7 +572,8 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
     if (!rootPath) return []
 
     try {
-      return await scanSessionDirectory(rootPath, scope)
+      const state = clientSessionWatches.get(sessionFileWatchKey(ctx.clientId, scope))
+      return await directoryReads.list(sessionId, scope, rootPath, state?.sessionId === sessionId ? state.changes : undefined)
     } catch (error) {
       log.error(`Failed to get ${scope} files:`, error)
       return []
@@ -645,25 +595,22 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
     if (!rootPath) return
 
     try {
-      const { watch } = await import('fs')
-
       const state: ClientSessionWatchState = {
+        changes: new DirectoryChanges(rootPath),
         watcher: null as unknown as import('fs').FSWatcher,
         sessionId,
         scope,
         debounceTimer: null,
       }
 
-      state.watcher = watch(rootPath, { recursive: true }, (_eventType, filename) => {
+      state.watcher = watch(rootPath, { recursive: true }, (eventType, filename) => {
         // Ignore internal/hidden files and high-churn dependency/build trees.
         const pathParts = filename?.split(/[\\/]/) ?? []
-        if (filename && (
-          filename.includes('session.jsonl')
-          || (scope === 'session' && pathParts.some(part => part.startsWith('.')))
-          || (scope === 'working' && pathParts.some(part => WORKING_DIRECTORY_SKIP_NAMES.has(part)))
-        )) {
+        if (filename && pathParts.some(part => hiddenFile(part, scope))) {
           return
         }
+        directoryReads.invalidate(sessionId, scope, rootPath)
+        state.changes.record(eventType, pathParts)
 
         // Debounce: wait 100ms before notifying to batch rapid changes
         if (state.debounceTimer) {
@@ -671,10 +618,18 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         }
 
         state.debounceTimer = setTimeout(() => {
+          state.changes.notify()
           pushTyped(server, RPC_CHANNELS.sessions.FILES_CHANGED, { to: 'client', clientId }, state.sessionId, state.scope)
         }, 100)
       })
 
+      state.watcher.on('error', error => {
+        directoryReads.invalidate(sessionId, scope, rootPath)
+        log.error(`Failed to watch ${scope} files:`, error)
+        if (clientSessionWatches.get(sessionFileWatchKey(clientId, scope)) !== state) return
+        stopFileWatch(clientId, scope)
+        pushTyped(server, RPC_CHANNELS.sessions.FILES_CHANGED, { to: 'client', clientId }, sessionId, scope)
+      })
       clientSessionWatches.set(sessionFileWatchKey(clientId, scope), state)
     } catch (error) {
       log.error(`Failed to start ${scope} file watcher:`, error)

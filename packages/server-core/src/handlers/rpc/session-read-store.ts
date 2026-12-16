@@ -2,8 +2,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import { open, unlink, type FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gzip } from 'node:zlib'
 import { SnapshotEncoder } from '@phaneris/core/utils'
-import { CodedError, SESSION_READ_CHUNK_BYTES, SESSION_READ_MAX_BYTES, type SessionHistoryPage, type SessionReadChunk } from '@phaneris/shared/protocol'
+import { CodedError, SESSION_GZIP_MAX_BYTES, SESSION_READ_CHUNK_BYTES, SESSION_READ_MAX_BYTES, type SessionHistoryPage, type SessionReadChunk } from '@phaneris/shared/protocol'
 import type { RequestContext } from '../../transport/types'
 
 interface ReadState {
@@ -22,9 +23,10 @@ interface ReadState {
 export class SessionReadStore {
   private reads = new Map<string, ReadState>()
   private totalBytes = 0
+  private compressing = 0
   constructor(private options: { maxBytes?: number; chunkBytes?: number; ttlMs?: number; tempDir?: string } = {}) {}
 
-  async start(ctx: RequestContext, session: SessionHistoryPage): Promise<SessionReadChunk> {
+  async start(ctx: RequestContext, session: SessionHistoryPage, acceptGzip = false): Promise<SessionReadChunk> {
     if (this.reads.size >= 16 || [...this.reads.values()].filter(read => read.owner === ctx.clientId).length >= 2) {
       throw new CodedError('TRANSFER_TOO_LARGE', 'Too many concurrent session reads')
     }
@@ -56,14 +58,26 @@ export class SessionReadStore {
       // appended turn cannot change the snapshot halfway through a multi-chunk read.
       for (const message of messages) append(encoder.encode(message))
       batches.push(batch)
-      // One-chunk reads already own an immutable in-memory payload. There is
-      // no subsequent pull that requires a temporary file or resident lease.
-      if (state.bytes <= (this.options.chunkBytes ?? SESSION_READ_CHUNK_BYTES)) {
-        const data = Buffer.from(batches.join(''), 'utf8')
+      const chunkLimit = this.options.chunkBytes ?? SESSION_READ_CHUNK_BYTES
+      const inline = (data: Buffer, compressed: boolean): SessionReadChunk => {
         this.reads.delete(id)
         this.totalBytes -= state.bytes
         return { format: 'session-jsonl-v1', readId: id, offset: 0, nextOffset: state.bytes, totalBytes: state.bytes,
+          ...(compressed ? { encoding: 'gzip' as const } : {}),
           data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength), done: true, leaseReleased: true }
+      }
+      if (state.bytes <= chunkLimit) return inline(Buffer.from(batches.join(''), 'utf8'), false)
+      // Avoid a temporary file and multiple round trips for medium snapshots.
+      // Keep at most two compression jobs, never queue behind other clients.
+      if (acceptGzip && state.bytes <= SESSION_GZIP_MAX_BYTES && this.compressing < 2) {
+        this.compressing++
+        try {
+          const packed = await new Promise<Buffer | undefined>(resolve => {
+            gzip(batches.join(''), { level: 1 }, (error, bytes) => resolve(error ? undefined : bytes))
+          }).catch(() => undefined)
+          if (state.closed) throw new CodedError('CLIENT_DISCONNECTED', 'Session read was cancelled')
+          if (packed && packed.byteLength <= chunkLimit) return inline(packed, true)
+        } finally { this.compressing-- }
       }
       const handle = await open(state.path, 'wx+', 0o600)
       state.handle = handle

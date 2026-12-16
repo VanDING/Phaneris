@@ -22,6 +22,8 @@ export interface UseLabelsResult {
   refresh: () => Promise<void>
 }
 
+const emptyLabels: LabelConfig[] = []
+
 /**
  * Load labels for a workspace via IPC.
  * Returns the tree structure (labels with nested children).
@@ -29,7 +31,8 @@ export interface UseLabelsResult {
  * Subscribes to live label config changes via LABELS_CHANGED event.
  */
 export function useLabels(workspaceId: string | null): UseLabelsResult {
-  const [labels, setLabels] = useState<LabelConfig[]>([])
+  const [snapshot, setSnapshot] = useState<{ workspaceId: string; labels: LabelConfig[] }>()
+  const labels = snapshot?.workspaceId === workspaceId ? snapshot.labels : emptyLabels
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const generation = useRef(0)
@@ -40,7 +43,7 @@ export function useLabels(workspaceId: string | null): UseLabelsResult {
   const refresh = useCallback(async () => {
     const request = ++generation.current
     if (!workspaceId) {
-      setLabels([])
+      setSnapshot(undefined)
       setIsLoading(false)
       return
     }
@@ -49,7 +52,7 @@ export function useLabels(workspaceId: string | null): UseLabelsResult {
       setIsLoading(true)
       const configs = await readAfterReconnect(() => window.electronAPI.listLabels(workspaceId))
       if (request !== generation.current) return
-      setLabels(configs)
+      setSnapshot({ workspaceId, labels: configs })
       setError(null)
     } catch (err) {
       if (request !== generation.current) return

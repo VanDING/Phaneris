@@ -53,6 +53,39 @@ function getMimeType(path: string): string {
   return MIME_TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream'
 }
 
+function acceptsGzip(req: Request): boolean {
+  for (const entry of req.headers.get('accept-encoding')?.split(',') ?? []) {
+    const match = /^gzip(?:\s*;\s*q\s*=\s*([01](?:\.\d{0,3})?))?$/i.exec(entry.trim())
+    if (match) {
+      const quality = Number(match[1] ?? 1)
+      return quality > 0 && quality <= 1
+    }
+  }
+  return false
+}
+
+// Only Vite's content-addressed assets are immutable. Keep SPA fallback,
+// unversioned files and API data out of the long-lived cache.
+async function staticAsset(req: Request, dir: string, path: string): Promise<Response | null> {
+  const name = join(dir, path)
+  const file = Bun.file(name)
+  if (!await file.exists()) return null
+  const headers = new Headers({ 'Content-Type': getMimeType(path) })
+  if (/^\/(?:assets|login-assets)\/[^/]+-[\w-]{8}\.(?:css|js|woff2?)$/.test(path)) {
+    headers.set('Cache-Control', 'private, max-age=31536000, immutable')
+    headers.set('Vary', path.startsWith('/assets/') ? 'Cookie, Accept-Encoding' : 'Accept-Encoding')
+    // Use the browser's explicit gzip opt-in and leave byte ranges unchanged.
+    if (req.method === 'GET' && !req.headers.has('range') && /\.(?:css|js)$/.test(path) && acceptsGzip(req)) {
+      const packed = Bun.file(name + '.gz')
+      if (await packed.exists()) {
+        headers.set('Content-Encoding', 'gzip')
+        return new Response(packed, { headers })
+      }
+    }
+  }
+  return new Response(file, { headers })
+}
+
 function getForwardedValue(req: Request, key: 'proto' | 'host'): string | null {
   const forwarded = req.headers.get('forwarded')
   if (!forwarded) return null
@@ -285,13 +318,7 @@ export function createWebuiHandler(options: WebuiHandlerOptions): WebuiHandler {
 
     // ── Static assets that login page needs (no auth) ──
     if (path === '/favicon.ico' || path.startsWith('/login-assets/')) {
-      const file = Bun.file(join(webuiDir, path))
-      if (await file.exists()) {
-        return new Response(file, {
-          headers: { 'Content-Type': getMimeType(path) },
-        })
-      }
-      return new Response('Not Found', { status: 404 })
+      return await staticAsset(req, webuiDir, path) ?? new Response('Not Found', { status: 404 })
     }
 
     // ── Auth endpoint ──
@@ -465,12 +492,8 @@ export function createWebuiHandler(options: WebuiHandlerOptions): WebuiHandler {
 
     // ── Serve SPA static files ──
     if (path !== '/') {
-      const file = Bun.file(join(webuiDir, path))
-      if (await file.exists()) {
-        return new Response(file, {
-          headers: { 'Content-Type': getMimeType(path) },
-        })
-      }
+      const response = await staticAsset(req, webuiDir, path)
+      if (response) return response
     }
 
     // SPA fallback — serve index.html for all non-file routes

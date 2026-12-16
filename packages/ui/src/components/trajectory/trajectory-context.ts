@@ -1,6 +1,8 @@
 import type { Message } from '@phaneris/core/types'
 import type { TrajectorySnapshot } from './trajectory-contract'
 import { attributeContextTokens, charsToTokens } from './trajectory-context-accounting'
+import { ContextHistory } from './trajectory-context-history'
+import type { ContextReadItem } from './RunContextChanges'
 
 /**
  * Context categories the Run view reports.
@@ -228,7 +230,9 @@ function messageItems(message: Message): TrajectoryContextItem[] {
  */
 export function deriveRequestContexts(snapshot: TrajectorySnapshot): readonly TrajectoryRequestContext[] {
   const contexts: TrajectoryRequestContext[] = []
-  const accumulated: TrajectoryContextItem[] = []
+  const history = new Map<TrajectoryContextCategory, ContextHistory>()
+  const callCategories = new Map<string, TrajectoryContextCategory>()
+  const callItems = new Map<string, { item: TrajectoryContextItem; index: number }[]>()
   const promptVersions = new Map<string, number>()
   let requestOrdinal = 0
   let previousRequest: Message | undefined
@@ -272,14 +276,17 @@ export function deriveRequestContexts(snapshot: TrajectorySnapshot): readonly Tr
         .map(entry => [entry.toolCallId, entry.content!]))
       const toolCalls = hasContentMetrics ? manifest.messages.flatMap(entry => entry.content?.toolCalls ?? []) : []
       const argumentsByCall = new Map(toolCalls.map(call => [call.id, call]))
-      const retained = accumulated.map(entry => {
-        const observed = entry.callId ? observedCalls.get(entry.callId) : undefined
-        const args = entry.callId ? argumentsByCall.get(entry.callId) : undefined
-        return observed ? { ...entry, contentHash: `${observed.hash}:${args?.hash ?? ''}`,
-          estimatedTokens: charsToTokens(observed.textChars) + charsToTokens(args?.textChars ?? 0), imageCount: observed.imageCount } : entry
-      })
-      const allItems = [systemItem, ...registeredTools, ...retained]
-      const callCategories = new Map(retained.filter(entry => entry.callId).map(entry => [entry.callId, entry.category]))
+      const overrides = new Map<TrajectoryContextCategory, Map<number, TrajectoryContextItem>>()
+      for (const [id, observed] of observedCalls) {
+        if (!id) continue
+        const args = argumentsByCall.get(id)
+        for (const { item, index } of callItems.get(id) ?? []) {
+          const category = overrides.get(item.category) ?? new Map<number, TrajectoryContextItem>()
+          category.set(index, { ...item, contentHash: `${observed.hash}:${args?.hash ?? ''}`,
+            estimatedTokens: charsToTokens(observed.textChars) + charsToTokens(args?.textChars ?? 0), imageCount: observed.imageCount })
+          overrides.set(item.category, category)
+        }
+      }
       const observedCategory = (entry: NonNullable<Message['contextSnapshot']>['messages'][number]): TrajectoryContextCategory | undefined => {
         if (entry.role === 'user' || entry.role === 'assistant') return entry.role
         if (['tool', 'toolResult', 'tool_result'].includes(entry.role)) return entry.toolCallId ? callCategories.get(entry.toolCallId) ?? 'tool' : 'tool'
@@ -287,9 +294,17 @@ export function deriveRequestContexts(snapshot: TrajectorySnapshot): readonly Tr
       }
       const measured = message.usage ? message.usage.input + message.usage.cacheRead + message.usage.cacheWrite : undefined
       const inputTokens = measured !== undefined && Number.isFinite(measured) && measured >= 0 ? Math.round(measured) : undefined
+      const changes = new Map<TrajectoryContextCategory, readonly ContextReadItem[]>()
+      const readers = new Map<TrajectoryContextCategory, () => readonly TrajectoryContextItem[]>()
       const groups = CONTEXT_CATEGORY_ORDER.map(category => {
-        const items = allItems.filter(entry => entry.category === category)
-        const itemChars = items.reduce((sum, entry) => sum + entry.chars, 0)
+        const prefix = history.get(category)?.capture(overrides.get(category))
+        if (prefix?.changes) {
+          changes.set(category, prefix.changes)
+          readers.set(category, prefix.read)
+        }
+        const items = category === 'system' ? [systemItem] : category === 'schemas' ? registeredTools
+          : prefix && !prefix.changes ? prefix.read() : []
+        const itemChars = prefix?.chars ?? items.reduce((sum, entry) => sum + entry.chars, 0)
         const observed = hasContentMetrics && !['system', 'schemas', 'inject'].includes(category)
           ? manifest.messages.filter(entry => observedCategory(entry) === category) : undefined
         const calls = toolCalls.filter(call => (callCategories.get(call.id) ?? 'tool') === category)
@@ -302,12 +317,12 @@ export function deriveRequestContexts(snapshot: TrajectorySnapshot): readonly Tr
           items,
           chars,
           estimatedTokens: observed ? observed.reduce((sum, entry) => sum + charsToTokens(entry.content!.textChars), calls.reduce((sum, call) => sum + charsToTokens(call.textChars), 0))
-            : category === 'system' ? charsToTokens(chars) : items.reduce((sum, entry) => sum + entry.estimatedTokens, 0),
+            : category === 'system' ? charsToTokens(chars) : prefix?.tokens ?? items.reduce((sum, entry) => sum + entry.estimatedTokens, 0),
           imageCount: observed ? observed.reduce((sum, entry) => sum + entry.content!.imageCount, 0)
-            : items.reduce((sum, entry) => sum + (entry.imageCount ?? 0), 0),
+            : prefix?.images ?? 0,
           share: 0,
         }
-      }).filter(group => group.items.length > 0 || group.chars > 0 || group.imageCount > 0)
+      }).filter(group => readers.has(group.category) || group.items.length > 0 || group.chars > 0 || group.imageCount > 0)
       const estimated = groups.reduce((sum, group) => sum + group.estimatedTokens, 0)
       const context: TrajectoryRequestContext = {
         id: message.id,
@@ -323,17 +338,42 @@ export function deriveRequestContexts(snapshot: TrajectorySnapshot): readonly Tr
         provider: manifest?.provider,
         model: manifest?.model,
       }
-      context.groups = attributeContextTokens(context, contexts.at(-1), message, previousRequest)
+      context.groups = attributeContextTokens(context, contexts.at(-1), message, previousRequest, changes)
+      // Install readers after accounting so spreading a summary cannot force
+      // the entire prefix. The public items property remains an ordinary array.
+      for (const group of context.groups) {
+        const read = readers.get(group.category)
+        if (read) Object.defineProperty(group, 'items', { enumerable: true, get: read })
+      }
       contexts.push(context)
       previousRequest = message
     }
     // The message lands after this request's snapshot, so it first becomes
     // visible in the request that follows (ordinal + 1).
-    accumulated.push(...messageItems(message).map(entry => ({
-      ...entry,
-      introducedSeq: entry.introducedSeq ?? requestOrdinal + 1,
-    })))
+    for (const entry of messageItems(message)) {
+      entry.introducedSeq ??= requestOrdinal + 1
+      const list = history.get(entry.category) ?? new ContextHistory()
+      history.set(entry.category, list)
+      const index = list.append(entry)
+      if (entry.callId) {
+        callCategories.set(entry.callId, entry.category)
+        const linked = callItems.get(entry.callId) ?? []
+        linked.push({ item: entry, index })
+        callItems.set(entry.callId, linked)
+      }
+    }
   }
+  return contexts
+}
+
+const snapshotContexts = new WeakMap<TrajectorySnapshot, readonly TrajectoryRequestContext[]>()
+
+/** The two Run tabs share immutable snapshots. Standalone derivation remains pure. */
+export function readRequestContexts(snapshot: TrajectorySnapshot): readonly TrajectoryRequestContext[] {
+  const cached = snapshotContexts.get(snapshot)
+  if (cached) return cached
+  const contexts = deriveRequestContexts(snapshot)
+  snapshotContexts.set(snapshot, contexts)
   return contexts
 }
 
@@ -409,7 +449,8 @@ export function deriveRequestContextEvents(
     requestAt.set(message.id, ordinal)
   }
   const deltaAt = (requestSeq: number) => {
-    const index = contexts.findIndex(context => context.requestSeq === requestSeq)
+    const index = contexts[requestSeq - 1]?.requestSeq === requestSeq ? requestSeq - 1
+      : contexts.findIndex(context => context.requestSeq === requestSeq)
     const previous = index > 0 ? contexts[index - 1] : undefined
     const current = contexts[index]
     if (!current) return undefined

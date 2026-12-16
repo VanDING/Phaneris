@@ -9,6 +9,7 @@ import { SessionManager, setSessionPlatform, setSessionRuntimeHooks } from '@pha
 import { setFetcherPlatform } from '@phaneris/server-core/model-fetchers'
 import { setSearchPlatform, setImageProcessor } from '@phaneris/server-core/services'
 import { createDurableRuntime } from '@phaneris/server-core/durable-runtime'
+import { SESSION_GZIP_CAPABILITY } from '@phaneris/shared/protocol'
 import { getCredentialManager } from '@phaneris/shared/credentials'
 import { SecureStorageBackend } from '../../packages/shared/src/credentials/backends/secure-storage'
 import { saveSession, loadSession, getSessionFilePath, readSessionHeader, sessionPersistenceQueue } from '@phaneris/shared/sessions'
@@ -46,6 +47,11 @@ const instance = await bootstrapServer({
   createSessionManager: runtime => new SessionManager(runtime),
   createHandlerDeps: deps => deps,
   registerAllRpcHandlers(server, deps) {
+    // Same build and fixture, with just the optional snapshot codec disabled.
+    if (process.env.PHANERIS_PERF_PLAIN_SNAPSHOTS === '1') {
+      const hasCapability = server.hasClientCapability.bind(server)
+      server.hasClientCapability = (id, capability) => capability !== SESSION_GZIP_CAPABILITY && hasCapability(id, capability)
+    }
     const register = server.handle.bind(server)
     server.handle = (channel: string, handler: HandlerFn) => register(channel, async (ctx, ...args) => {
       const started = performance.now()

@@ -120,6 +120,7 @@ async function inspectFileIconPaint(page, run) {
           color: getComputedStyle(node).color
         })));
         assert.equal(sidebarIcons.length, 8);
+        assert.equal(sidebarIcons[0].stroke, '2px');
         assert(sidebarIcons.every((icon) => icon.width === 20 && icon.height === 20 && icon.stroke === sidebarIcons[0].stroke));
         await page.getByRole("button", { name: "Session options" }).click();
         await page.locator('[role="menu"]').evaluate(async node => {

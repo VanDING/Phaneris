@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { gzipSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startWebuiHttpServer, createWebuiHandler, setRequestClientIp } from '../http-server'
@@ -51,6 +52,7 @@ async function createServer(overrides?: {
 
   return {
     server,
+    webuiDir,
     baseUrl: `http://127.0.0.1:${server.port}`,
   }
 }
@@ -89,6 +91,37 @@ beforeEach(() => {
 })
 
 describe('startWebuiHttpServer', () => {
+  it('negotiates precompressed Vite files only after auth and keeps dynamic responses fresh', async () => {
+    const { webuiDir, baseUrl } = await createServer()
+    const asset = '/assets/main-_ABc-d3F.js'
+    const body = 'export const ok = true'
+    mkdirSync(join(webuiDir, 'assets'))
+    mkdirSync(join(webuiDir, 'login-assets'))
+    writeFileSync(join(webuiDir, asset), body)
+    writeFileSync(join(webuiDir, asset + '.gz'), gzipSync(body))
+    writeFileSync(join(webuiDir, 'assets', 'main.js'), body)
+    writeFileSync(join(webuiDir, 'login-assets', 'font-C31lOoPZ.woff2'), 'font')
+    expect((await fetch(baseUrl + asset)).status).toBe(401)
+    const login = await fetch(baseUrl + '/api/auth', { method: 'POST', body: JSON.stringify({ password: PASSWORD }) })
+    const cookie = extractSessionCookie(login)
+    for (const accept of ['br, gzip', 'GZip; q=0.5', 'gzip;q=0', 'identity', 'br']) {
+      const res = await fetch(baseUrl + asset, { headers: { cookie, 'accept-encoding': accept } })
+      expect(res.headers.get('content-encoding')).toBe(accept === 'br, gzip' || accept === 'GZip; q=0.5' ? 'gzip' : null)
+      expect(res.headers.get('vary')).toBe('Cookie, Accept-Encoding')
+      expect(res.headers.get('cache-control')).toBe('private, max-age=31536000, immutable')
+      expect(res.headers.get('content-type')).toContain('javascript')
+      expect(await res.text()).toBe(body)
+    }
+    const font = await fetch(baseUrl + '/login-assets/font-C31lOoPZ.woff2')
+    expect(font.status).toBe(200)
+    expect(font.headers.get('cache-control')).toContain('immutable')
+    for (const url of ['/', '/login', '/api/config', '/assets/main.js', '/assets/missing-B1234567.js']) {
+      const res = await fetch(baseUrl + url, { headers: { cookie } })
+      expect(res.headers.get('cache-control') ?? '').not.toContain('immutable')
+      expect(res.headers.has('content-encoding')).toBe(false)
+    }
+  })
+
   it('allows plain-http login even when the RPC transport is wss', async () => {
     const { baseUrl } = await createServer({ wsProtocol: 'wss', wsPort: 9100 })
 

@@ -306,7 +306,8 @@ export function loadSession(workspaceRootPath: string, sessionId: string): Store
  *
  * Uses JSONL header for fast loading (only reads first line of each file).
  */
-export function listSessions(workspaceRootPath: string, scan?: OrdinarySessionHeaderScan): SessionMetadata[] {
+export function listSessions(workspaceRootPath: string, scan?: OrdinarySessionHeaderScan,
+  include?: (id: string, path: string) => boolean): SessionMetadata[] {
   const span = perf.span('session.listSessions');
   const entries = sessionDirectoryEntries(workspaceRootPath);
   const headers = scan && isOrdinarySessionHeaderScanCurrent(workspaceRootPath, scan) ? scan.headers : undefined;
@@ -319,6 +320,8 @@ export function listSessions(workspaceRootPath: string, scan?: OrdinarySessionHe
     const cached = headers?.get(entry.path);
     const header = cached === undefined && existsSync(jsonlFile) ? readSessionHeader(jsonlFile) : cached;
     if (!header) continue;
+    // A legacy header may name a session in a different directory.
+    if (include && header.id === entry.id && !include(header.id, entry.path)) continue;
     const metadata = headerToMetadata(header, entry, workspaceRootPath, validateStatus);
     if (metadata) sessions.push(metadata);
   }

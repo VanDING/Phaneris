@@ -191,6 +191,6 @@
 }
 
 /* Both round families use a two-unit stroke in the source artwork's 24-unit viewBox. */
-[data-ui-icon] { color: inherit; stroke-width: 2; }
+[data-ui-icon] { color: inherit; stroke-width: var(--ui-icon-stroke-width); }
 [data-ui-icon] > [data-variant="duocolor"] { display: var(--ui-icon-duocolor, inline); }
 [data-ui-icon] > [data-variant="duotone"] { display: var(--ui-icon-duotone, none); }

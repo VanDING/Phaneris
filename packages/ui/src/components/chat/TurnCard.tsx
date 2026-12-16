@@ -1603,9 +1603,11 @@ export function ResponseCard({
   }, [allowAnnotationIsland, annotations, triggerSelectionMenuEntryReplay, openFromAnnotation])
 
   useEffect(() => {
-    if (!allowAnnotationIsland) return
+    if (!allowAnnotationIsland || !openAnnotationRequest || openAnnotationRequest.messageId !== messageId || !annotations?.length) return
 
-    const contentRect = contentLayerRef.current?.getBoundingClientRect()
+    // Measuring every response forces Chromium to lay out off-screen history.
+    const contentRect = openAnnotationRequest.anchorX == null || openAnnotationRequest.anchorY == null
+      ? contentLayerRef.current?.getBoundingClientRect() : undefined
     const fallbackAnchor = {
       x: contentRect ? contentRect.left + contentRect.width / 2 : window.innerWidth / 2,
       y: contentRect ? contentRect.top + 20 : Math.max(24, window.innerHeight * 0.2),

@@ -7,7 +7,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useAtomValue, useSetAtom } from 'jotai'
+import { atom, useAtomValue, useSetAtom, useStore } from 'jotai'
 import { selectAtom } from 'jotai/utils'
 import { AlertCircle, Globe, Copy, RefreshCw, Link2Off, Info, Pencil, MoreHorizontal, Send, CloudUpload, X, ChevronUp, ChevronDown } from '@phaneris/ui/icons'
 import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
@@ -291,15 +291,11 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
   const pendingCredential = usePendingCredential(sessionId)
   const pendingQuestion = usePendingQuestion(sessionId)
 
-  // Track draft value for this session
-  const [inputValue, setInputValue] = React.useState(() => coerceInputText(getDraft(sessionId)))
-  const inputValueRef = React.useRef(inputValue)
-  inputValueRef.current = inputValue
-
-  // Re-sync from parent when session changes
-  React.useEffect(() => {
-    setInputValue(coerceInputText(getDraft(sessionId)))
-  }, [getDraft, sessionId])
+  // The input zone is the sole subscriber. Typing must not walk the transcript.
+  // Keep the atom local to this page, including when two panes show one session.
+  const draftStore = useStore()
+  const inputDraft = React.useMemo(() => atom(coerceInputText(getDraft(sessionId))), [getDraft, sessionId])
+  const setInputValue = useSetAtom(inputDraft)
 
   // Sync when draft is set externally (e.g., from notifications or shortcuts)
   // PERFORMANCE NOTE: This bounded polling (max 10 attempts × 50ms = 500ms)
@@ -311,7 +307,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     const maxAttempts = 10
     const interval = setInterval(() => {
       const currentDraft = coerceInputText(getDraft(sessionId))
-      if (currentDraft !== inputValueRef.current && currentDraft !== '') {
+      if (currentDraft !== draftStore.get(inputDraft) && currentDraft !== '') {
         setInputValue(currentDraft)
         clearInterval(interval)
       }
@@ -322,7 +318,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     }, 50)
 
     return () => clearInterval(interval)
-  }, [sessionId, getDraft])
+  }, [sessionId, getDraft, draftStore, inputDraft, setInputValue])
 
   // Listen for restore-input events (queued messages restored to input on abort)
   React.useEffect(() => {
@@ -331,19 +327,17 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
       if (targetId === sessionId) {
         const nextText = coerceInputText(text)
         setInputValue(nextText)
-        inputValueRef.current = nextText
       }
     }
     window.addEventListener('craft:restore-input', handler)
     return () => window.removeEventListener('craft:restore-input', handler)
-  }, [sessionId])
+  }, [sessionId, setInputValue])
 
   const handleInputChange = React.useCallback((value: string) => {
     const nextText = coerceInputText(value)
     setInputValue(nextText)
-    inputValueRef.current = nextText
     onInputChange(sessionId, nextText)
-  }, [sessionId, onInputChange])
+  }, [sessionId, onInputChange, setInputValue])
 
   // Attachments draft state — hydrated async from persisted refs on session switch.
   // `[]` is the safe default while hydration is in flight; FreeFormInput seeds its
@@ -465,9 +459,13 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     shareRoot.current = node
     if (!node) return
     // The chat can narrow independently of the window when a workbench or peer chat opens.
-    const measure = () => setNarrowHeader(node.clientWidth < COMPACT_CHAT_HEADER_WIDTH)
-    measure()
-    const observer = new ResizeObserver(measure)
+    // The unpadded root reports its initial width after the rest of the chat
+    // has mounted. Avoid forcing layout from the ref callback on every switch.
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry && shareRoot.current === node) {
+        setNarrowHeader(Math.round(entry.contentRect.width) < COMPACT_CHAT_HEADER_WIDTH)
+      }
+    })
     observer.observe(node)
     return () => { observer.disconnect(); shareRoot.current = null }
   }, [])
@@ -853,7 +851,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
     previousPermissionMode: sessionOpts.previousPermissionMode,
     onPermissionModeChange: changeExecutionMode,
     enabledModes: enabledModes,
-    inputValue: inputValue,
+    inputDraft,
     onInputChange: handleInputChange,
     attachmentsValue: attachmentsValue,
     onAttachmentsChange: handleAttachmentsChange,

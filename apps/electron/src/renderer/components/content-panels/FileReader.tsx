@@ -75,7 +75,7 @@ function MessageSnapshot({ sessionId, messageId, content, mode, onOpenFile, onOp
 }) {
   const message = useAtomValue(useMemo(() => selectAtom(sessionAtomFamily(sessionId),
     s => s?.messages.find(m => m.id === messageId)), [sessionId, messageId]))
-  const [{ sendMessageKey }] = useInputPreferences()
+  const { sendMessageKey } = useInputPreferences()
   const actions = useMessageAnnotationActions(message && sessionId)
   return <AnnotatableMarkdownDocument host="reader" content={content} sessionId={sessionId} messageId={messageId}
     annotations={message?.annotations} isStreaming={message?.isStreaming} {...actions} sendMessageKey={sendMessageKey}

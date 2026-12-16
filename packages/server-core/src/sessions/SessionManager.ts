@@ -10,7 +10,8 @@ import { buildAgentSessionSnapshot, buildSessionTaskContext } from './agent-prod
 import { createSessionAgentCallbacks } from './agent-product-callbacks'
 import { projectTaskContinuity } from '@phaneris/shared/agent/task-continuity'
 import { readSessionOriginals } from './session-history'
-import { liveHistoryStart, readFileHistoryPage } from './session-history-page'
+import { historyPageEnd, liveHistoryStart, readFileHistoryPage } from './session-history-page'
+import { projectMemoryReader } from './project-memory-reader'
 import type { SessionHistoryCursor, SessionHistoryPage } from '@phaneris/shared/protocol'
 import { knowledgeSourceVersion } from '@phaneris/shared/agent/knowledge-materials'
 import { getSourceReader } from '../context/source-reader'
@@ -20,11 +21,10 @@ import { SessionTaskLifecycle } from '../resident-assistant/session-task-lifecyc
 import { getSessionToolProxyDefs } from '@phaneris/shared/agent/backend/pi/session-tool-defs'
 import { residentSourceToolDefs } from '@phaneris/shared/agent/resident-source-tools'
 import type { WorkerControl, WorkerControlApplication, WorkerControlReceipt } from '@phaneris/session-tools-core/worker-control-contracts'
-import { latestDelegationInput } from '../runtime-adapters/input-lineage'
+import { activeTurnInputs, attributedRuntimeInputIds, latestDelegationInput, originalDelegationInput, runtimeInputAliases } from '../runtime-adapters/input-lineage'
 import { parseMentions } from '@phaneris/shared/mentions'
 import { prepareSessionSourceResources, type SessionSourceResources } from './source-resources'
 import { SessionSourceRuntime } from '../sources/session-source-runtime'
-import { attributedRuntimeInputIds, runtimeInputAliases } from '../runtime-adapters/input-lineage'
 import { prepareDelegationRefresh, recoveredWorkerFiles } from '../resident-assistant/delegation-refresh'
 import { WriterLeaseBusyError } from '../runtime/writer-lease'
 import { hasAssistantStorage } from '../resident-assistant/storage-migration'
@@ -2317,16 +2317,24 @@ export class SessionManager implements ISessionManager {
       // ever connect, yet scheduled/event-driven automations must still fire.
       const workspaces = getWorkspaces()
       const headerScans = new Map<string, OrdinarySessionHeaderScan>()
-      for (const workspace of workspaces) {
-        try {
-          const scan = await scanOrdinarySessionHeaders(workspace.rootPath)
-          headerScans.set(workspace.id, scan)
-          if (hasAssistantStorage(workspace.rootPath, scan)) this.residentService(workspace, scan)
-        } catch (error) {
-          if (error instanceof WriterLeaseBusyError) sessionLog.info('Assistant writer is currently busy:', workspace.id)
-          else {
-            this.residentStorageErrors.set(workspace.id, error instanceof Error ? error : new Error(String(error)))
-            sessionLog.error('Assistant storage is quarantined for this workspace:', workspace.id, error)
+      // Only overlap independent header reads. Activate storage, writer leases,
+      // recovery and watchers in workspace order, including on headless hosts.
+      for (let start = 0; start < workspaces.length; start += 2) {
+        const batch = workspaces.slice(start, start + 2)
+        const scans = await Promise.allSettled(batch.map(workspace => scanOrdinarySessionHeaders(workspace.rootPath)))
+        for (const [index, workspace] of batch.entries()) {
+          try {
+            const result = scans[index]!
+            if (result.status === 'rejected') throw result.reason
+            const scan = result.value
+            headerScans.set(workspace.id, scan)
+            if (hasAssistantStorage(workspace.rootPath, scan)) this.residentService(workspace, scan)
+          } catch (error) {
+            if (error instanceof WriterLeaseBusyError) sessionLog.info('Assistant writer is currently busy:', workspace.id)
+            else {
+              this.residentStorageErrors.set(workspace.id, error instanceof Error ? error : new Error(String(error)))
+              sessionLog.error('Assistant storage is quarantined for this workspace:', workspace.id, error)
+            }
           }
         }
       }
@@ -2819,6 +2827,11 @@ export class SessionManager implements ISessionManager {
     return this.sessions.get(sessionId)?.workspace.id ?? null
   }
 
+  getSessionLocation(sessionId: string) {
+    const session = this.sessions.get(sessionId)
+    return session && { workspaceId: session.workspace.id, workingDirectory: session.workingDirectory }
+  }
+
   getProfileActivity(timeZone?: string) {
     return summarizeSessionDates(this.sessions.values(), timeZone)
   }
@@ -2930,8 +2943,9 @@ export class SessionManager implements ISessionManager {
     const session = await this.getSession(sessionId)
     if (!session) return null
     const generation = managed.historyGeneration ??= randomUUID()
-    const end = before ? session.messages.findIndex(message => message.id === before.before) : session.messages.length
-    if (end < 0 || (before && before.generation !== generation)) return null
+    if (before && before.generation !== generation) return null
+    const end = before ? historyPageEnd(session.messages, before.before) : session.messages.length
+    if (end < 0) return null
     const start = liveHistoryStart(session.messages, end)
     return { ...session, messages: session.messages.slice(start, end),
       older: start ? { source: 'host', before: session.messages[start]!.id, generation } : undefined }
@@ -3028,7 +3042,7 @@ export class SessionManager implements ISessionManager {
     managed.historyGeneration = undefined
     managed.messages = (stored.messages || []).map(storedToMessage)
     managed.pendingPlanExecution = stored.pendingPlanExecution
-    this.applyDurableRecoveryStatus(managed)
+    const recovery = this.applyDurableRecoveryStatus(managed)
     managed.tokenUsage = stored.tokenUsage
     this.applyDurableUsageProjection(managed)
     if (mode === 'cold-persist') {
@@ -3062,12 +3076,12 @@ export class SessionManager implements ISessionManager {
       managed.transferredSessionSummaryApplied = stored.transferredSessionSummaryApplied
     }
     const recovered = recoverSessionQueue(this.durableRuntime,
-      { sessionId: managed.id, workspaceRootPath: managed.workspace.rootPath }, managed.messages)
+      { sessionId: managed.id, workspaceRootPath: managed.workspace.rootPath }, managed.messages, recovery)
     if (recovered.queued && !managed.runtime.isProcessing) this.execution.resumeQueue(managed.id)
   }
 
   /** Project unknown T1 tails into the legacy message cache for current UI clients. */
-  private applyDurableRecoveryStatus(managed: ManagedSession): void {
+  private applyDurableRecoveryStatus(managed: ManagedSession) {
     this.execution.recoverSession({ sessionId: managed.id, workspaceRootPath: managed.workspace.rootPath })
     const workspaceRoot = managed.workspace.rootPath
     let canonicalProjectionReady = false
@@ -3107,6 +3121,7 @@ export class SessionManager implements ISessionManager {
         durableOperationId: currentModel.operationId,
       })
     }
+    const revision = this.durableRuntime.queries.readRevision(workspaceRoot)
     const events = this.durableRuntime.queries.events(workspaceRoot, { sessionId: managed.id })
     if (events.length > 0) {
       let parity = reportLegacyProjectionParity(events, managed.messages)
@@ -3144,6 +3159,7 @@ export class SessionManager implements ISessionManager {
         })
       }
     }
+    return { revision, events }
   }
 
   /**
@@ -3164,11 +3180,23 @@ export class SessionManager implements ISessionManager {
       || canaries.includes(managed.workspace.rootPath)
   }
 
+  private readonly usageSummaries = new WeakMap<ManagedSession, {
+    revision: object; sessionId: string; usage?: ReturnType<typeof projectDurableUsage>
+  }>()
+
   /** Canonical usage ledger overrides compatibility JSONL totals when available. */
   private applyDurableUsageProjection(managed: ManagedSession): void {
-    const rows = this.durableRuntime.queries.usage(managed.workspace.rootPath, { sessionId: managed.id })
-    if (rows.length === 0) return
-    const usage = projectDurableUsage(rows)
+    const root = managed.workspace.rootPath
+    const revision = this.durableRuntime.queries.readRevision(root)
+    let summary = this.usageSummaries.get(managed)
+    if (summary?.revision !== revision || summary.sessionId !== managed.id) {
+      const rows = this.durableRuntime.queries.usage(root, { sessionId: managed.id })
+      summary = { revision, sessionId: managed.id, usage: rows.length ? projectDurableUsage(rows) : undefined }
+      this.usageSummaries.set(managed, summary)
+    }
+    if (!summary.usage) return
+    // Managed session fields are mutable. Preserve the private summary.
+    const usage = structuredClone(summary.usage)
     managed.tokenUsage = {
       inputTokens: usage.inputTokens,
       outputTokens: usage.outputTokens,
@@ -6053,8 +6081,7 @@ export class SessionManager implements ISessionManager {
       const selection = parseMentions(continuity.selectedSkillMessage ?? '', loadAllSkills(managed.workspace.rootPath, managed.workingDirectory).map(skill => skill.slug), [])
       const root = this.sessions.get(rootId)!
       await this.ensureMessagesLoaded(root)
-      const original = root.messages.find(message => message.delegationInput && message.inputSource?.kind === 'delegation'
-        && attributedRuntimeInputIds(root.messages, root.lastSentMessageIds).includes(message.id))
+      const original = originalDelegationInput(root.messages, root.lastSentMessageIds, true)
       const snapshot = original ? latestDelegationInput([...root.messages, ...managed.messages], original.id)?.delegationInput : undefined
       const forwardedIds = state.forwardedInputIds ?? late.map(message => message.id)
       const inheritedInputIds = [...new Set([...(original ? [original.id] : managed.lastSentMessageIds ?? []), ...forwardedIds])]
@@ -6351,17 +6378,7 @@ export class SessionManager implements ISessionManager {
         publishGoal: (goalId: string) => this.publishCommissionGoal(managed,goalId),
         memoryChanged: result => this.eventSink?.(RPC_CHANNELS.assistantMemory.CHANGED, { to: 'workspace', workspaceId: managed.workspace.id }, { workspaceId: managed.workspace.id, id: result.record.id, version: result.version }),
       } : undefined
-      const projectMemoryContext = (): import('../resident-assistant/project-memory').ProjectMemoryContext => {
-        const input = managed.messages.find(message => managed.lastSentMessageIds?.includes(message.id))
-        const original = managed.messages.find(message => attributedRuntimeInputIds(managed.messages, managed.lastSentMessageIds).includes(message.id) && message.delegationInput)
-        const maintenance = input?.inputSource?.kind === 'memory_maintenance' ? this.residentService(managed.workspace).memory.maintenance.active(input.id) : undefined
-        if (input?.inputSource?.kind === 'memory_maintenance' && !maintenance) throw new Error('Project maintenance requires an active source grant')
-        return { role: managed.sessionKind === 'resident_assistant' ? 'resident_assistant' : 'worker', sessionId: managed.id,
-          projectId: maintenance ? maintenance.projectId : input?.projectScope ? input.projectScope.projectId ?? undefined : managed.projectId,
-          sessionLabel: managed.name || managed.id, delegatedSource: original?.delegationInput?.originGrant,
-          currentUserSource: input?.role === 'user' && !input.hidden && hasDirectUserAuthority(input.inputSource) ? { sessionId: managed.id, messageId: input.id } : undefined,
-          allowedSources: maintenance?.sources }
-      }
+      const projectMemory = projectMemoryReader(managed, () => this.residentService(managed.workspace).memory)
       const modelPolicy: import('../runtime-adapters/pi-driver').ModelContextPolicy = assistantPort ? this.residentService(managed.workspace).modelContext(assistantPort) : {
         select: operationId => this.delegatedModelContext(managed, operationId), valid: request => this.validateWorkerContext(managed, request ? 'response' : 'tool', request),
         invalidReason: () => this.activeDelegationInput(managed)?.invalidation?.detail,
@@ -6383,7 +6400,7 @@ export class SessionManager implements ISessionManager {
         entered: request => {
           const input = managed.messages.find(message => managed.lastSentMessageIds?.includes(message.id))
           this.residentService(managed.workspace).context(managed.id).recordNativeRequest(request,
-            this.durableRuntime.queries.getCanonicalModelContext(managed.workspace.rootPath, managed.id).cursor,
+            this.durableRuntime.queries.getCanonicalSessionCursor(managed.workspace.rootPath, managed.id),
             input?.id ?? '', this.activeDelegatedMaterials(managed) ?? { sources: [], memories: [] }, this.activeDelegationInput(managed)?.contextBinding?.branchRevisions, this.activeDelegationInput(managed)?.contextBinding?.reading, this.activeDelegationInput(managed)?.configRevision)
         },
         committed: (request, valid) => this.residentService(managed.workspace).context(managed.id).committed(request, valid, this.activeDelegationInput(managed)?.invalidation),
@@ -7484,7 +7501,7 @@ initialSources: {
         // atomic-rename workaround) and broadcast pages:changed, exactly like
         // those handlers do.
         appendProjectMemoryFn: async command => {
-          const service = this.residentService(managed.workspace), context = projectMemoryContext()
+          const service = this.residentService(managed.workspace), context = projectMemory.context()
           const facts = this.durableRuntime.queries.events(managed.workspace.rootPath, { sessionId: managed.id })
           annotateToolSources(facts, managed.messages, managed.lastSentMessageIds ?? [])
           if (managed.sessionKind === 'resident_assistant') {
@@ -7497,14 +7514,8 @@ initialSources: {
           await this.persistSession(managed); await this.productRepository.flush(managed.id)
           return service.memory.projects.append(command, context)
         },
-        readProjectMemoryFn: async command => {
-          const context = projectMemoryContext(), result = this.residentService(managed.workspace).memory.projects.read(command, context)
-          return { ...result, eligibleSourcesTruncated: !!context.allowedSources && context.allowedSources.length > 16,
-            eligibleSources: context.allowedSources?.slice(0, 16).map(source => ({ sessionId: source.sessionId, messageId: source.messageId, role: 'source' as const }))
-            ?? [...(context.currentUserSource ? [{ ...context.currentUserSource, role: 'user' as const }] : []), ...(context.delegatedSource ? [{ ...context.delegatedSource, role: 'user' as const }] : []),
-              ...managed.messages.filter(message => message.role === 'tool' && message.durableOperationId && message.toolStatus === 'completed').slice(-8).map(message => ({ sessionId: managed.id, messageId: message.id, role: 'observation' as const }))] }
-        },
-        searchProjectMemoryFn: async command => this.residentService(managed.workspace).memory.projects.search(command, projectMemoryContext()),
+        readProjectMemoryFn: projectMemory.read,
+        searchProjectMemoryFn: projectMemory.search,
         mcpSources: buildMcpSourceToolCallbacks({ workspaceRoot: managed.workspace.rootPath, getPool: () => managed.mcpPool, getEnabledSourceSlugs: () => managed.enabledSourceSlugs }),
         pages: buildPagesToolCallbacks({
           workspaceId: managed.workspace.id,
@@ -11729,7 +11740,7 @@ initialSources: {
   }
 
   private async processEvent(managed: ManagedSession, event: AgentEvent): Promise<void> {
-    const input = managed.messages.find(message => managed.lastSentMessageIds?.includes(message.id))
+    const input = activeTurnInputs(managed.messages, managed.lastSentMessageIds)[0]
     const source = input?.inputSource
     const maintenance = source?.kind === 'memory_maintenance'
     const privateReview = isPrivateResidentReview(source)
@@ -12726,7 +12737,7 @@ initialSources: {
   private sendEvent(event: SessionEvent, workspaceId?: string): void {
     const owner = this.sessions.get(event.sessionId)
     if (event.type !== 'user_message' && event.type !== 'session_deleted'
-      && owner?.messages.some(message => owner.lastSentMessageIds?.includes(message.id) && message.inputSource?.kind === 'memory_maintenance')) return
+      && owner && activeTurnInputs(owner.messages, owner.lastSentMessageIds).some(message => message.inputSource?.kind === 'memory_maintenance')) return
     if (event.type === 'permission_request' || event.type === 'ask_user_request' || event.type === 'credential_request') {
       this.pendingInputRequests.set(event.request.requestId, event)
     }

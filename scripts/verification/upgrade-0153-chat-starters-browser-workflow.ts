@@ -46,6 +46,15 @@ await verificationWorkflow('upgrade-0153-chat-starters-browser', async run => {
 
   const chips = page.locator('#chips [data-testid="chat-starter"]')
   const settings = page.locator('#settings [data-testid="chat-starters-settings"]')
+  const removeFirstStarter = async () => {
+    const rows = settings.getByTestId('chat-starter-row')
+    const count = await rows.count()
+    await rows.first().getByRole('button', { name: 'Remove starter', exact: true }).click()
+    const confirm = rows.first().getByRole('button', { name: 'Delete', exact: true })
+    await confirm.waitFor()
+    assert.equal(await rows.count(), count, 'the confirmation step must preserve the starter')
+    await confirm.click()
+  }
   const state = () => page.evaluate(() => ({
     ipc: window.chatStartersFixture.ipc, selections: window.chatStartersFixture.selections,
     settingsWrites: window.chatStartersFixture.settingsWrites, unknownApi: [...window.chatStartersFixture.unknownApi],
@@ -206,7 +215,7 @@ await verificationWorkflow('upgrade-0153-chat-starters-browser', async run => {
       assert.equal(await settings.locator('[data-testid="chat-starter-label-input"]').isDisabled(), true, 'the inputs stop accepting a fourth starter')
       assert.match(await settings.innerText(), /3 of 3 used/, 'the cap is explained in the UI')
       await reset()
-      await settings.locator('[data-testid="chat-starter-row"]').first().getByRole('button').click()
+      await removeFirstStarter()
       await page.waitForFunction(() => document.querySelectorAll('#settings [data-testid="chat-starter-row"]').length === 2)
       const { settingsWrites } = await state()
       assert.deepEqual(settingsWrites.at(-1)!.value, [{ label: 'Second', prompt: 'Prompt two' }, { label: 'Third', prompt: 'Prompt three' }],
@@ -283,7 +292,7 @@ await verificationWorkflow('upgrade-0153-chat-starters-browser', async run => {
       await reset()
       // CSB-12 filled the third slot. Remove one through the real UI so this
       // scene starts with capacity rather than waiting on a disabled add form.
-      await settings.getByTestId('chat-starter-row').first().getByRole('button').click()
+      await removeFirstStarter()
       await page.waitForFunction(() => document.querySelectorAll('#settings [data-testid="chat-starter-row"]').length === 2)
       await settings.getByTestId('chat-starter-label-input').fill('Late workspace A')
       await settings.getByTestId('chat-starter-prompt-input').fill('A prompt')

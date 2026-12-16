@@ -16,73 +16,71 @@ import { restoreSessionFileWatch } from '@/components/right-sidebar/session-file
 export interface SessionFileTreeState {
   files: SessionFile[]
   isLoading: boolean
+  isLoaded: boolean
   loadError: boolean
 }
+
+const emptyTree: SessionFile[] = []
 
 /** Load and watch one file scope of a session (working directory / session folder). */
 export function useSessionFileTree(
   sessionId: string | undefined,
   scope: SessionFileScope,
+  rootPath?: string,
 ): SessionFileTreeState {
-  const [files, setFiles] = useState<SessionFile[]>([])
+  const [tree, setTree] = useState<{ sessionId: string; scope: SessionFileScope; rootPath?: string; files: SessionFile[] }>()
   const [isLoading, setIsLoading] = useState(false)
   const [loadError, setLoadError] = useState(false)
-  const mountedRef = useRef(true)
-
-  // Never leave the previous root visible while a changed scope loads.
   useEffect(() => {
-    setFiles([])
+    setTree(undefined)
     setLoadError(false)
-  }, [sessionId, scope])
-
-  const loadFiles = useCallback(async () => {
-    if (!sessionId) {
-      setFiles([])
-      return
-    }
-    setIsLoading(true)
-    try {
-      const next = await window.electronAPI.getSessionFiles(sessionId, scope)
-      if (!mountedRef.current) return
-      setLoadError(false)
-      setFiles(next)
-    } catch (error) {
-      console.error(`Failed to load ${scope} files:`, error)
-      if (!mountedRef.current) return
-      setLoadError(true)
-      setFiles([])
-    } finally {
-      if (mountedRef.current) setIsLoading(false)
-    }
-  }, [scope, sessionId])
-
-  useEffect(() => {
-    mountedRef.current = true
-    void loadFiles()
-    if (!sessionId) {
-      return () => { mountedRef.current = false }
+    setIsLoading(!!sessionId)
+    if (!sessionId) return
+    // Scope the lifecycle to this root. A reconnected watch may finish after
+    // teardown, and multiple filesystem notifications may resolve out of order.
+    let active = true
+    let sequence = 0
+    const loadFiles = async () => {
+      if (!active) return
+      const request = ++sequence
+      setIsLoading(true)
+      try {
+        const next = await window.electronAPI.getSessionFiles(sessionId, scope)
+        if (!active || request !== sequence) return
+        setLoadError(false)
+        setTree({ sessionId, scope, rootPath, files: next })
+      } catch (error) {
+        if (!active || request !== sequence) return
+        console.error(`Failed to load ${scope} files:`, error)
+        setLoadError(true)
+        setTree(undefined)
+      } finally {
+        if (active && request === sequence) setIsLoading(false)
+      }
     }
 
     void window.electronAPI.watchSessionFiles(sessionId, scope)
+    void loadFiles()
     const unsubscribe = window.electronAPI.onSessionFilesChanged((changedSessionId, changedScope = 'session') => {
-      if (changedSessionId === sessionId && changedScope === scope && mountedRef.current) {
+      if (changedSessionId === sessionId && changedScope === scope) {
         void loadFiles()
       }
     })
     const unsubscribeReconnect = window.electronAPI.onReconnected(() => {
-      if (!mountedRef.current) return
+      if (!active) return
       void restoreSessionFileWatch(sessionId, loadFiles, scope)
     })
 
     return () => {
-      mountedRef.current = false
+      active = false
       unsubscribe()
       unsubscribeReconnect()
       void window.electronAPI.unwatchSessionFiles(scope)
     }
-  }, [loadFiles, scope, sessionId])
+  }, [rootPath, scope, sessionId])
 
-  return { files, isLoading, loadError }
+  const current = tree && tree.sessionId === sessionId && tree.scope === scope && tree.rootPath === rootPath
+  return { files: current ? tree.files : emptyTree, isLoaded: !!current, isLoading, loadError }
 }
 
 /**

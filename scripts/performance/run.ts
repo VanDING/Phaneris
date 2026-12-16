@@ -3,7 +3,8 @@ import { waitForBrowserCondition } from '../verification/workflow-browser'
 import { spawn, execFileSync } from 'node:child_process'
 import { strict as assert } from 'node:assert'
 import { createInterface } from 'node:readline'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { arch, cpus, platform, release, tmpdir, totalmem } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright'
@@ -16,8 +17,13 @@ checkEnvironment()
 const profile: ProfileName = process.argv.includes('--smoke') ? 'smoke' : 'baseline'
 const options = profiles[profile]
 const historyOnly = process.argv.includes('--history-only')
+const renderOnly = process.argv.includes('--render-only')
+const profileRender = process.argv.includes('--profile-render')
+assert(!profileRender || renderOnly, '--profile-render requires --render-only')
+assert(!renderOnly || (!historyOnly && !process.argv.includes('--startup-only')), 'Choose one measurement mode')
+const plainSnapshots = process.argv.includes('--plain-snapshots')
 const outputArg = process.argv.find(arg => arg.startsWith('--output='))?.slice('--output='.length)
-const output = resolve(outputArg ?? join(root, '.cache/performance', historyOnly ? 'history-comparison.json' : profile + '.json'))
+const output = resolve(outputArg ?? join(root, '.cache/performance', historyOnly ? 'history-comparison.json' : renderOnly ? 'render.json' : profile + '.json'))
 const reusedBuilds = process.argv.includes('--skip-build')
 // Local regression budgets, not universal device guarantees. Every raw sample is retained.
 const budgets = { navigationMs: 3000, coldSessionMs: 3000, warmSwitchMs: 2000, inputToTwoFramesMs: 250,
@@ -28,16 +34,21 @@ if (!reusedBuilds) {
 }
 // `git.revision` describes the source tree, not the artifact under test: with
 // --skip-build the two can differ, so record what was actually measured.
-const bundles = ['apps/webui/dist/index.html', 'packages/pi-agent-server/dist/index.js'].map(path => {
+const assets = 'apps/webui/dist/assets'
+const bundles = ['apps/webui/dist/index.html', 'packages/pi-agent-server/dist/index.js',
+  ...readdirSync(join(root, assets)).filter(name => /\.(js|css)(\.gz)?$/.test(name)).sort().map(name => assets + '/' + name),
+].map(path => {
   if (!existsSync(join(root, path))) throw new Error(`Build required: ${path}`)
   const stats = statSync(join(root, path))
-  return { path, bytes: stats.size, modifiedAt: new Date(stats.mtimeMs).toISOString() }
+  const sha256 = createHash('sha256').update(readFileSync(join(root, path))).digest('hex')
+  return { path, bytes: stats.size, modifiedAt: new Date(stats.mtimeMs).toISOString(), sha256 }
 })
 mkdirSync(dirname(output), { recursive: true })
 const scratch = mkdtempSync(join(tmpdir(), 'craft-performance-'))
 const token = crypto.randomUUID() + crypto.randomUUID()
 const environment: NodeJS.ProcessEnv = { PHANERIS_CONFIG_DIR: scratch, PHANERIS_PERF_TOKEN: token, PHANERIS_PERF_PROFILE: profile }
 if (historyOnly) environment.PHANERIS_PERF_HISTORY = '1'
+if (plainSnapshots) environment.PHANERIS_PERF_PLAIN_SNAPSHOTS = '1'
 for (const key of ['PATH', 'SystemRoot', 'WINDIR', 'COMSPEC', 'PATHEXT']) {
   if (process.env[key]) environment[key] = process.env[key]
 }
@@ -49,7 +60,7 @@ const server = spawn(process.execPath, [join(root, 'scripts/performance/server.t
 let browser: Browser | undefined
 let page: Page | undefined
 const report: Record<string, unknown> = {
-  schemaVersion: 1, profile, options, createdAt: new Date().toISOString(),
+  schemaVersion: 1, profile, options, plainSnapshots, renderOnly, profileRender, createdAt: new Date().toISOString(),
   git: { revision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
     dirty: !!execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim() },
   machine: { platform: platform(), release: release(), arch: arch(), cpu: cpus()[0]?.model, logicalCpus: cpus().length,
@@ -97,22 +108,29 @@ try {
   const pageErrors: string[] = []
   page.on('pageerror', error => pageErrors.push(error.message))
   let wsBytes = 0, wsFrames = 0
-  const rpcPending = new Map<string, { channel: string; startedMs: number; navigation: number; resourceKey?: string }>()
+  const rpcPending = new Map<string, { channel: string; startedMs: number; navigation: number; resourceKey?: string; target?: 'initial' | 'other' }>()
   const startupRpc: { channel: string; startedMs: number; elapsedMs: number; navigation: number; resourceKey?: string; resultKind?: string }[] = []
   let observingFiles = false, netChangeReads = 0
   const historyReads: Array<{ sessionId: string; cursor: boolean }> = []
   let observingStartup = true
   let startupNavigation = 0
+  const requestCounts: Record<string, number>[] = [{}, {}, {}]
   page.on('websocket', socket => {
     socket.on('framesent', event => {
-      if ((!observingStartup && !observingFiles && !historyOnly) || typeof event.payload !== 'string') return
+      if ((!observingStartup && !observingFiles && !historyOnly && !renderOnly) || typeof event.payload !== 'string') return
       try {
         const envelope = JSON.parse(event.payload)
-        if (historyOnly && envelope.type === 'request' && envelope.channel === 'sessions:readHistory') {
+        if (renderOnly && envelope.type === 'request') {
+          const counts = requestCounts[observingStartup ? startupNavigation : 2]!
+          counts[envelope.channel] = (counts[envelope.channel] ?? 0) + 1
+        }
+        if ((historyOnly || renderOnly) && envelope.type === 'request' && envelope.channel === 'sessions:readHistory') {
           historyReads.push({ sessionId: envelope.args[0], cursor: Boolean(envelope.args[1]) })
         }
         if (observingFiles && envelope.type === 'request' && envelope.channel === 'sessions:getFileNetChanges') netChangeReads++
         if (observingStartup && envelope.type === 'request') rpcPending.set(envelope.id, { channel: envelope.channel, startedMs: performance.now() - started,
+          target: ['sessions:readHistory', 'sessions:readMessages'].includes(envelope.channel)
+            ? (envelope.args?.[0] === 'perf-000' ? 'initial' : 'other') : undefined,
           navigation: startupNavigation, resourceKey: envelope.channel === 'workspace:readImage' ? JSON.stringify(envelope.args?.slice(0, 2)) : undefined })
       } catch { /* Non-JSON or binary frame is not an RPC metadata sample. */ }
     })
@@ -137,6 +155,22 @@ try {
   })
   const cdp = await context.newCDPSession(page)
   await cdp.send('Performance.enable')
+  if (profileRender) {
+    await page.addInitScript(() => {
+      const counters = { commits: 0, unmounted: 0 }
+      Object.assign(window, {
+        __renderCounters: counters,
+        __REACT_DEVTOOLS_GLOBAL_HOOK__: {
+          supportsFiber: true, inject: () => 1,
+          onCommitFiberRoot: () => { counters.commits++ },
+          onCommitFiberUnmount: () => { counters.unmounted++ },
+        },
+      })
+    })
+  }
+  async function renderCounters() {
+    return page!.evaluate(() => ({ ...(window as any).__renderCounters }))
+  }
   async function sample() {
     const [perf, dom, backend] = await Promise.all([cdp.send('Performance.getMetrics'), cdp.send('Memory.getDOMCounters'), control('metrics')])
     return { atMs: performance.now() - started, renderer: Object.fromEntries(perf.metrics.map(m => [m.name, m.value])), dom, backend, wsBytes, wsFrames }
@@ -187,10 +221,14 @@ try {
         assert.equal(pages.stale, null, 'A cursor from a different file generation must fail closed')
         assert(!pages.earlier.some(id => pages.latest!.includes(id)), 'History pages overlapped')
         const loadEarlier = page.locator('[data-load-earlier-history]').first()
+        const mountedTurns = () => page!.locator('[data-transcript-turn]').count()
+        const pagingSteps = [await mountedTurns()]
+        report.historyMountedTurns = pagingSteps
         const boundary = historyReads.length
         for (let request = 0; request < 3 && !historyReads.slice(boundary).some(read => read.sessionId === session.id && read.cursor); request++) {
           await loadEarlier.dispatchEvent('click')
           await frames()
+          pagingSteps.push(await mountedTurns())
         }
         await page.locator('[data-search-root="response"]').getByText(`PERF_PRECEDING_${session.id}`, { exact: true }).waitFor({ state: 'attached' })
         report.historyPaging = { latestMessages: pages.latest.length, earlierMessages: pages.earlier.length, markerRendered: true, residency }
@@ -203,7 +241,7 @@ try {
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+f' : 'Control+f')
       const search = page.getByPlaceholder('Search titles and content...')
       await search.waitFor({ state: 'visible' })
-      const searchStart = performance.now(), searchBytes = wsBytes
+      const searchStart = performance.now(), searchBytes = wsBytes, searchFrames = wsFrames
       await search.fill(`PERF_OLD_${session.id}`)
       const old = page.locator('[data-search-root="response"]').getByText(`PERF_OLD_${session.id}`, { exact: true })
       await old.waitFor({ state: 'visible' })
@@ -211,6 +249,7 @@ try {
         Array.from(CSS.highlights?.get(key) ?? []).some(range => range.toString() === marker)), `PERF_OLD_${session.id}`)
       await frames()
       const searchOldMessage = { throughTwoFramesMs: performance.now() - searchStart, receivedWebSocketBytes: wsBytes - searchBytes,
+        receivedWebSocketFrames: wsFrames - searchFrames,
         mountedResponses: await page.locator('[data-search-root="response"]').count(),
         broughtIntoViewport: await old.evaluate(element => {
           const rect = element.getBoundingClientRect(), viewport = element.closest('[data-slot="scroll-area-viewport"]')!.getBoundingClientRect()
@@ -336,7 +375,10 @@ try {
     })))
   }
   observingStartup = false; rpcPending.clear()
-  report.navigationStartup = { firstNavigationMs: startupMs[0], secondNavigationMs: startupMs[1], resources: navigationResources, rpc: startupRpc, after: await sample() }
+  const scriptAndStyleTransferBytes = navigationResources.map(nav => nav.resources
+    .filter(resource => resource.path.startsWith('/assets/') && /\.(js|css)$/.test(resource.path))
+    .reduce((sum, resource) => sum + resource.transferSize, 0))
+  report.navigationStartup = { firstNavigationMs: startupMs[0], secondNavigationMs: startupMs[1], scriptAndStyleTransferBytes, resources: navigationResources, rpc: startupRpc, after: await sample() }
   report.startupHandlerTimings = await control('handler-timings')
   if (startupOnly) {
     const profile = await cdp.send('Profiler.stop')
@@ -371,6 +413,11 @@ try {
     await frames()
   }
   const loads = []
+  if (profileRender) {
+    report.startupReact = await renderCounters()
+    await cdp.send('Profiler.enable')
+    await cdp.send('Profiler.start')
+  }
   for (const session of ready.sessions.slice(0, 3)) {
     console.log(`[performance] ${session.messageCount} messages: load and warm switches`)
     await select('perf-003')
@@ -378,21 +425,75 @@ try {
     const start = performance.now(); await select(session.id); const firstMs = performance.now() - start
     const first = await sample()
     const warmMs: number[] = []
+    const mounted = profileRender && await renderCounters()
     for (let i = 0; i < options.repeats; i++) {
       await select('perf-003')
       const start = performance.now(); await select(session.id); warmMs.push(performance.now() - start)
     }
-    loads.push({ ...session, firstVisitMs: firstMs, warmSwitchMs: warmMs, before, first, after: await sample() })
+    loads.push({ ...session, firstVisitMs: firstMs, warmSwitchMs: warmMs, before, first, after: await sample(),
+      ...(profileRender ? { mounted, switched: await renderCounters() } : {}) })
   }
   report.sessionLoads = loads
   console.log('[performance] longest history: input, copy, search and quoted text')
   const input = page.locator('[contenteditable="true"]').first()
   await input.waitFor({ state: 'visible' }); await input.click()
+  const beforeInput = renderOnly && await sample()
+  const inputReact = profileRender && await renderCounters()
   const inputSamples: number[] = []
   for (let i = 0; i < 3; i++) {
     const start = performance.now(); await page.keyboard.insertText(`中文输入${i}`); await frames(); inputSamples.push(performance.now() - start)
   }
   assert((await input.innerText()).includes('中文输入0中文输入1中文输入2'))
+  if (renderOnly) {
+    report.interactions = { inputSamples, beforeInput, afterInput: await sample(), inputReact, afterReact: profileRender && await renderCounters() }
+    report.mountedTurns = await page.locator('[data-transcript-turn]').count()
+    report.requestCounts = { first: requestCounts[0], second: requestCounts[1], switchesAndInput: { ...requestCounts[2] } }
+    if (profileRender) {
+      const trace = await cdp.send('Profiler.stop')
+      writeFileSync(output.replace(/\.json$/, '') + '.cpu.json', JSON.stringify(trace))
+    } else {
+      // Extra probes run after the comparable timing windows. Exercise typing
+      // through a draft flush and force an immediate switch with edits pending.
+      const burst: number[] = []
+      let text = await input.innerText()
+      for (let i = 0; i < 30; i++) {
+        const part = i % 2 ? '文' : 'x'
+        const start = performance.now()
+        await page.keyboard.insertText(part)
+        await frames()
+        burst.push(performance.now() - start)
+        text += part
+      }
+      assert.equal(await input.innerText(), text)
+      await page.keyboard.press('Control+Home')
+      await page.keyboard.insertText('首')
+      text = '首' + text
+      await select('perf-003')
+      assert(!(await input.innerText()).includes(text))
+      await select(ready.sessions[2]!.id)
+      await page.waitForFunction(expected => document.querySelector('[contenteditable="true"]')?.textContent === expected, text)
+      report.typingBurst = { samples: burst, caretAndDraftRestored: true }
+      assert(burst.every(ms => ms <= budgets.inputToTwoFramesMs), 'Typing burst exceeded input budget')
+
+      // Verify that a taller window pulls in the rest of the first page
+      // without a user scroll or an extra RPC to obtain older messages.
+      const initial = await page.locator('[data-transcript-turn]').count()
+      const beforeResize = historyReads.length
+      await page.setViewportSize({ width: 1280, height: 2600 })
+      await page.waitForFunction(() => document.querySelectorAll('[data-transcript-turn]').length >= 20)
+      await page.waitForFunction(() => {
+        const viewport = document.querySelector('[data-transcript-turn]')?.closest('[data-slot="scroll-area-viewport"]')
+        return viewport && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 20
+      })
+      assert.equal(historyReads.length, beforeResize)
+      report.viewportFill = { initial, expanded: await page.locator('[data-transcript-turn]').count(), anchored: true }
+    }
+    report.browserErrors = pageErrors
+    assert.deepEqual(pageErrors, [])
+    assert.equal(server.exitCode, null)
+    report.status = 'diagnostic'
+    report.diagnosticOnly = true
+  } else {
   await input.fill('')
   await page.getByRole('button', { name: 'Copy', exact: true }).last().click()
   const copied = await page.evaluate(() => navigator.clipboard.readText())
@@ -507,6 +608,7 @@ try {
   if (pageErrors.length) throw new Error(`Production UI errors: ${pageErrors.join('; ')}`)
   if (server.exitCode != null) throw new Error(`Server exited unexpectedly: ${server.exitCode}`)
   report.status = 'passed'
+  }
   }
   }
 } catch (error) {

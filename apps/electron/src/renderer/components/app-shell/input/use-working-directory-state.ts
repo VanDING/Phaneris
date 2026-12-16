@@ -1,6 +1,7 @@
 import * as React from 'react'
 
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
+import { useHomeDirectory } from '@/hooks/useInputPreferences'
 import { getPathBasename } from '@/lib/platform'
 
 import {
@@ -82,15 +83,12 @@ export function useWorkingDirectoryState(
   } = input
 
   const [recentDirs, setRecentDirs] = React.useState<string[]>([])
-  const [homeDir, setHomeDir] = React.useState<string>('')
+  const homeDir = useHomeDirectory(workspaceId)
   const [gitBranch, setGitBranch] = React.useState<string | null>(null)
   const [filter, setFilter] = React.useState('')
 
   React.useEffect(() => {
     setRecentDirs(getRecentWorkingDirs(workspaceId))
-    window.electronAPI?.getHomeDir?.().then((dir: string) => {
-      if (dir) setHomeDir(dir)
-    })
   }, [workspaceId])
 
   React.useEffect(() => {

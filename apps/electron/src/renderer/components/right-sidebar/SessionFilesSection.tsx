@@ -13,7 +13,7 @@
  */
 
 import { useTranslation } from 'react-i18next'
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import type { SessionFile } from '../../../shared/types'
 import * as storage from '@/lib/local-storage'
 import { useAppShellContext } from '@/context/AppShellContext'
@@ -29,7 +29,7 @@ import {
   filterFileTree,
   type SessionFilesSectionProps,
 } from '@/lib/session-file-tree'
-import { restoreSessionFileWatch } from './session-files-watch'
+import { useSessionFileTree } from '@/lib/use-session-file-tree'
 
 /**
  * Section displaying session files as a tree
@@ -46,7 +46,7 @@ export function SessionFilesSection({
   const { t } = useTranslation()
   const transport = useTransportConnectionState()
   const nativeFiles = getClientPlatform().hasCapability('native-file') && transport?.mode !== 'remote'
-  const [files, setFiles] = useState<SessionFile[]>([])
+  const { files, isLoading, isLoaded, loadError } = useSessionFileTree(sessionId, fileScope, rootPath)
   const expansionStorageKey = `${sessionId ?? 'none'}:${fileScope}:${rootPath ?? 'default'}`
 
   // Apply the optional filename filter (keeps matching directories' paths open).
@@ -54,17 +54,12 @@ export function SessionFilesSection({
     () => filterFileTree(files, filterQuery),
     [files, filterQuery],
   )
-  const [isLoading, setIsLoading] = useState(false)
-  const [loadError, setLoadError] = useState(false)
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(new Set())
   const [selectedPath, setSelectedPath] = useState<string>()
   const [hasSavedExpandedState, setHasSavedExpandedState] = useState(false)
-  const mountedRef = useRef(true)
 
   // Never leave the previous root visible while a changed work folder loads.
   useEffect(() => {
-    setFiles([])
-    setLoadError(false)
     setSelectedPath(undefined)
   }, [sessionId, fileScope, rootPath])
 
@@ -94,77 +89,17 @@ export function SessionFilesSection({
     }
   }, [sessionId, expansionStorageKey])
 
-  // Load files
-  const loadFiles = useCallback(async () => {
-    if (!sessionId) {
-      setFiles([])
-      return
-    }
-
-    setIsLoading(true)
-    try {
-      const sessionFiles = await window.electronAPI.getSessionFiles(sessionId, fileScope)
-      if (mountedRef.current) {
-        setLoadError(false)
-        setFiles(sessionFiles)
-
-        // Session assets are small and start expanded. Work folders can be large,
-        // so they start collapsed and expand only on explicit user action.
-        if (!hasSavedExpandedState) {
-          const initialPaths = fileScope === 'session'
-            ? new Set(collectDirectoryPaths(sessionFiles))
-            : new Set<string>()
-          setExpandedPaths(initialPaths)
-          saveExpandedPaths(initialPaths)
-          setHasSavedExpandedState(true)
-        }
-      }
-    } catch (error) {
-      console.error('Failed to load session files:', error)
-      if (mountedRef.current) {
-        setLoadError(true)
-        setFiles([])
-      }
-    } finally {
-      if (mountedRef.current) {
-        setIsLoading(false)
-      }
-    }
-  }, [sessionId, fileScope, hasSavedExpandedState, saveExpandedPaths])
-
-  // Initial load and file watcher setup
+  // Initialize only after this root's first successful read. Saving expansion
+  // must not replace the subscription or trigger a second directory traversal.
   useEffect(() => {
-    mountedRef.current = true
-    loadFiles()
-
-    if (sessionId) {
-      // Start watching for file changes
-      void window.electronAPI.watchSessionFiles(sessionId, fileScope)
-
-      // Listen for file change events
-      const unsubscribe = window.electronAPI.onSessionFilesChanged((changedSessionId, changedScope = 'session') => {
-        if (changedSessionId === sessionId && changedScope === fileScope && mountedRef.current) {
-          void loadFiles()
-        }
-      })
-
-      const unsubscribeReconnect = window.electronAPI.onReconnected(() => {
-        if (!mountedRef.current) return
-        void restoreSessionFileWatch(sessionId, loadFiles, fileScope)
-      })
-
-      return () => {
-        mountedRef.current = false
-        unsubscribe()
-        unsubscribeReconnect()
-        void window.electronAPI.unwatchSessionFiles(fileScope)
-      }
-    }
-
-    return () => {
-      mountedRef.current = false
-    }
-  }, [sessionId, fileScope, rootPath, loadFiles])
+    if (!isLoaded || hasSavedExpandedState) return
+    const initialPaths = fileScope === 'session'
+      ? new Set(collectDirectoryPaths(files))
+      : new Set<string>()
+    setExpandedPaths(initialPaths)
+    saveExpandedPaths(initialPaths)
+    setHasSavedExpandedState(true)
+  }, [files, fileScope, hasSavedExpandedState, isLoaded, saveExpandedPaths])
 
   const { onOpenFile } = useAppShellContext()
   const fileManagerName = getFileManagerName()

@@ -9,6 +9,27 @@ const RECORD_LIMIT = 256
 const BLOCK_BYTES = 64 * 1024
 const SCAN_LIMIT = 8 * 1024 * 1024
 
+type Positions = { first: Map<string, number>; length: number; tail?: Message }
+const historyPositions = new WeakMap<readonly Message[], Positions>()
+
+/** Product history is append-only between replacements. Index only when the
+ * first older page is requested. Preserve findIndex semantics for legacy IDs. */
+export function historyPageEnd(messages: readonly Message[], before: string): number {
+  let positions = historyPositions.get(messages)
+  if (!positions || messages.length < positions.length || messages[positions.length - 1] !== positions.tail) {
+    positions = { first: new Map(), length: 0 }
+    historyPositions.set(messages, positions)
+  }
+  for (; positions.length < messages.length; positions.length++) {
+    const id = messages[positions.length]!.id
+    if (!positions.first.has(id)) positions.first.set(id, positions.length)
+  }
+  positions.tail = messages.at(-1)
+  const index = positions.first.get(before)
+  if (index !== undefined && messages[index]?.id === before) return index
+  return messages.findIndex(message => message.id === before)
+}
+
 export function liveHistoryStart(messages: readonly Message[], end: number): number {
   let turns = 0
   for (let index = end; index > Math.max(0, end - RECORD_LIMIT); index--) {

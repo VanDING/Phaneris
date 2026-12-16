@@ -123,6 +123,7 @@ export type DurableRunSettlement =
   | { kind: 'absent'; operationId: string }
 
 export class DurableRuntimeCoordinator {
+  private readonly projectionCursors = new WeakMap<object, Map<string, number>>()
   private readonly stores = new Map<string, DurableRuntimeStore>()
   private readonly reconciliationAdapters = new Map<string, ToolReconciliationAdapter>()
   private readonly recoveredStorage = new Map<string, { databasePath: string; reason: string }>()
@@ -251,8 +252,10 @@ export class DurableRuntimeCoordinator {
     workspaceRootPath: string,
     sessionId: string,
   ): DurableSessionProjection | undefined {
+    const store = this.storeFor(workspaceRootPath)
+    const revision = store.readRevision()
     const runner = new DurableProjectionRunner<DurableSessionProjection>(
-      this.storeFor(workspaceRootPath),
+      store,
       {
         name: `canonical/session/${encodeURIComponent(sessionId)}`,
         schemaVersion: 1,
@@ -266,6 +269,11 @@ export class DurableRuntimeCoordinator {
     )
     try {
       const projection = runner.runToEnd().snapshot
+      // Use the revision *before* the read. If the projection advanced or a
+      // concurrent writer committed, the next lookup must refresh its proof.
+      const cursors = this.projectionCursors.get(revision) ?? new Map<string, number>()
+      cursors.set(sessionId, projection.cursor)
+      this.projectionCursors.set(revision, cursors)
       return projection.cursor === 0 ? undefined : projection
     } catch (error) {
       // Materialized projections are disposable. A reducer/schema upgrade must
@@ -276,6 +284,12 @@ export class DurableRuntimeCoordinator {
       }
       throw error
     }
+  }
+
+  getCanonicalSessionCursor(workspaceRootPath: string, sessionId: string): number {
+    const revision = this.storeFor(workspaceRootPath).readRevision()
+    return this.projectionCursors.get(revision)?.get(sessionId)
+      ?? this.getCanonicalSessionProjection(workspaceRootPath, sessionId)?.cursor ?? 0
   }
 
   getCanonicalModelContext(

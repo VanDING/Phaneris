@@ -1,6 +1,6 @@
 import { useInputDraft } from './use-input-draft'
 import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
-import { useInputPreferences } from '@/hooks/useInputPreferences'
+import { useHomeDirectory, useInputPreferences } from '@/hooks/useInputPreferences'
 import * as React from 'react'
 import { toast } from '@phaneris/ui/ui/toast'
 import { generateMessageId, checkAttachmentSizes, checkAttachmentPayload, formatAttachmentBytes, type AttachmentSizeProblem } from '@phaneris/shared/protocol'
@@ -530,7 +530,7 @@ export function FreeFormInput({
   const [modelDropdownOpen, setModelDropdownOpen] = React.useState(false)
   const [modelConnectionSubmenu, setModelConnectionSubmenu] = React.useState<string | null>(null)
 
-  const [{ autoCapitalisation, sendMessageKey, spellCheck }] = useInputPreferences()
+  const { autoCapitalisation, sendMessageKey, spellCheck } = useInputPreferences()
 
   // Double-Esc interrupt: show warning overlay on first Esc, interrupt on second
   const { showEscapeOverlay } = useEscapeInterrupt()
@@ -664,6 +664,10 @@ export function FreeFormInput({
   const processingRef = React.useRef(isProcessing)
   processingRef.current = isProcessing
   const requestPendingPlanRef = React.useRef<(() => void) | null>(null)
+  // Retain a session-bound submit target while a claim is pending. Input edits
+  // replace onSubmit frequently, but must not restart the recovery protocol.
+  const planTarget = React.useMemo<{ sessionId: typeof sessionId; submit?: typeof onSubmit }>(() => ({ sessionId }), [sessionId])
+  React.useLayoutEffect(() => { planTarget.submit = onSubmit }, [planTarget, onSubmit])
 
   React.useEffect(() => {
     if (!sessionId) return
@@ -672,7 +676,7 @@ export function FreeFormInput({
       isBusy: () => processingRef.current,
       load: () => window.electronAPI.getPendingPlanExecution(sessionId),
       claim: () => window.electronAPI.sessionCommand(sessionId, { type: 'markPendingPlanExecutionDispatched' }),
-      submit: pending => onSubmit(buildPlanApprovalMessage({
+      submit: pending => planTarget.submit!(buildPlanApprovalMessage({
         planPath: pending.planPath,
         approvalMessageSnapshot: pending.approvalMessageSnapshot,
         draftInput: pending.draftInputSnapshot,
@@ -697,9 +701,11 @@ export function FreeFormInput({
 
     requestPendingPlanRef.current = request
     window.addEventListener('craft:compaction-complete', handleCompactionComplete)
+    let subscribed = false
     const offConnection = window.electronAPI.onTransportConnectionStateChanged(state => {
-      if (state.status === 'connected') request()
+      if (subscribed && state.status === 'connected') request()
     })
+    subscribed = true
     // Reload recovery: the record survives, the wakeup does not.
     request()
 
@@ -709,10 +715,13 @@ export function FreeFormInput({
       if (requestPendingPlanRef.current === request) requestPendingPlanRef.current = null
       dispatcher.dispose()
     }
-  }, [sessionId, onSubmit])
+  }, [sessionId, planTarget])
 
+  const lastProcessing = React.useRef({ sessionId, isProcessing })
   React.useEffect(() => {
-    if (!isProcessing) requestPendingPlanRef.current?.()
+    const previous = lastProcessing.current
+    lastProcessing.current = { sessionId, isProcessing }
+    if (previous.sessionId === sessionId && previous.isProcessing && !isProcessing) requestPendingPlanRef.current?.()
   }, [isProcessing, sessionId])
 
   // Listen for craft:focus-input events (restore focus after popover/dropdown closes)
@@ -804,13 +813,10 @@ export function FreeFormInput({
 
   // Get recent folders and home directory for slash menu and mention menu
   const [recentFolders, setRecentFolders] = React.useState<string[]>([])
-  const [homeDir, setHomeDir] = React.useState<string>('')
+  const homeDir = useHomeDirectory(workspaceId)
 
   React.useEffect(() => {
     setRecentFolders(getRecentWorkingDirs(workspaceId))
-    window.electronAPI?.getHomeDir?.().then((dir: string) => {
-      if (dir) setHomeDir(dir)
-    })
   }, [workspaceId])
 
   // Inline slash command hook (modes, features, plugins, and folders)
@@ -1392,7 +1398,7 @@ export function FreeFormInput({
     syncToParent(nextValue) // Debounced sync to parent for draft persistence
 
     // Sync source selection when mentions are removed from input
-    if (onSourcesChange) {
+    if (onSourcesChange && prevValue.includes('[source:')) {
       const sourceSlugs = sources.map(s => s.config.slug)
 
       // Parse mentions from previous and current input

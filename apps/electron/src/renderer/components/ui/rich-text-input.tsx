@@ -2,7 +2,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { coerceInputText } from '@/lib/input-text'
 import { cn } from '@/lib/utils'
-import { findMentionMatches, parseMentions, type MentionMatch } from '@/lib/mentions'
+import { findMentionMatches, type MentionMatch } from '@/lib/mentions'
 import {
   loadSourceIcon,
   loadSkillIcon,
@@ -163,7 +163,6 @@ function renderBadgeHTML(
   const escapedLabel = label.replace(/</g, '&lt;').replace(/>/g, '&gt;')
   const titleAttr = tooltip ? ` title="${tooltip.replace(/"/g, '&quot;')}"` : ''
 
-  // Line height is increased when badges are present (see hasMentions in component)
   // Use transform for upward shift - doesn't affect layout flow (works even at start of line)
   return `<span contenteditable="false" data-mention="true"${titleAttr} class="mention-badge inline-flex items-center gap-1 h-control-xs px-1.5 mx-1 rounded-shape-sm bg-background shadow-minimal text-label text-foreground select-none [&_*]:selection:bg-transparent selection:bg-transparent" style="vertical-align: middle; transform: translateY(-1px)">${iconHtml}<span class="truncate max-w-[200px]">${escapedLabel}</span></span>`
 }
@@ -173,6 +172,9 @@ function renderBadgeHTML(
 // ============================================================================
 
 function getTextFromElement(element: HTMLElement): string {
+  if (element.firstChild === element.lastChild && element.firstChild?.nodeType === Node.TEXT_NODE) {
+    return (element.firstChild.textContent ?? '').replace(/\u200B/g, '')
+  }
   let text = ''
 
   // isTopLevel: true for direct children of the contenteditable root
@@ -250,6 +252,14 @@ function getCursorPosition(element: HTMLElement, fallback: number = 0): number {
   if (!selection || selection.rangeCount === 0) return fallback
 
   const range = selection.getRangeAt(0)
+
+  // A caret in the first text node already has a UTF-16 offset. No need
+  // to clone the editable subtree or allocate a detached element per key.
+  if (range.startContainer === element.firstChild && range.startContainer.nodeType === Node.TEXT_NODE) {
+    const text = range.startContainer.textContent ?? ''
+    if (!text.includes('\u200B')) return range.startOffset
+    return text.slice(0, range.startOffset).replace(/\u200B/g, '').length
+  }
 
   // Create a range from start of element to cursor
   const preRange = document.createRange()
@@ -438,6 +448,7 @@ function textToHTML(
 // ============================================================================
 
 function getMentionSignature(text: string, skillSlugs: string[], sourceSlugs: string[]): string {
+  if (!text.includes('[')) return ''
   const matches = findMentionMatches(text, skillSlugs, sourceSlugs)
   return matches.map(m => `${m.type}:${m.id}:${m.startIndex}`).join('|')
 }
@@ -769,12 +780,6 @@ export const RichTextInput = React.forwardRef<RichTextInputHandle, RichTextInput
       if (!placeholder) return [t("chatInput.placeholder.typeMessage")]
       return Array.isArray(placeholder) ? placeholder : [placeholder]
     }, [placeholder, t])
-
-    // Check if value contains any mentions (badges) to adjust line height
-    const hasMentions = React.useMemo(() => {
-      const mentions = parseMentions(safeValue, skillSlugs, sourceSlugs)
-      return mentions.skills.length > 0 || mentions.sources.length > 0 || mentions.files.length > 0 || mentions.folders.length > 0
-    }, [safeValue, skillSlugs, sourceSlugs])
 
     return (
       <div className="relative">

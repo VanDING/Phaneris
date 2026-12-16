@@ -31,6 +31,10 @@ import {
 
 export type SessionViewerMode = 'interactive' | 'readonly'
 
+// Stable stored messages retain their attachment, badge and receipt references.
+// Appends should not re-run markdown and input hooks for every prior user row.
+const ViewerUserMessage = memo(UserMessageBubble)
+
 export interface SessionViewerProps {
   /** Session data to display */
   session: StoredSession
@@ -269,7 +273,7 @@ export function SessionViewer({
           ) : turn.message.inputSource?.kind === 'delegation' ? (
             <DelegatedTaskInputCard message={turn.message} onFileClick={platformActions.onOpenFile} />
           ) : (
-            <UserMessageBubble
+            <ViewerUserMessage
               content={turn.message.content}
               attachments={turn.message.attachments}
               badges={turn.message.badges}

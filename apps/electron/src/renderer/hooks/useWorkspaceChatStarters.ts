@@ -16,6 +16,7 @@ import * as React from 'react'
 import type { ChatStarter } from '@phaneris/shared/workspaces/chat-starters'
 import { WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/lib/workspace-settings-events'
 import { readAfterReconnect } from '@/lib/read-after-reconnect'
+import { initialWorkspaceSettings } from '@/lib/initial-reads'
 
 /** The subset of workspace settings this hook reports back to its owner. */
 export interface WorkspaceSettingsSnapshot {
@@ -51,7 +52,9 @@ export function useWorkspaceChatStarters(
     const load = () => {
       const requested = ++requestId
       const isCurrent = () => !cancelled && requested === requestId
-      readAfterReconnect(() => window.electronAPI.getWorkspaceSettings(activeWorkspaceId)).then((settings) => {
+      readAfterReconnect(() => requested === 1
+        ? initialWorkspaceSettings(window.electronAPI, activeWorkspaceId)
+        : window.electronAPI.getWorkspaceSettings(activeWorkspaceId)).then((settings) => {
         if (!isCurrent()) return
         if (settings) {
           loadedRef.current?.(settings as WorkspaceSettingsSnapshot)

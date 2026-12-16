@@ -11,22 +11,26 @@ export function FoldableContent({ children, previewLines, className }: {
   const { t } = useTranslation()
   const id = useId()
   const bodyRef = useRef<HTMLDivElement>(null)
-  const [overflows, setOverflows] = useState(false)
+  const [overflows, setOverflows] = useState<boolean>()
   const [expanded, setExpanded] = useState(false)
 
   useLayoutEffect(() => {
     const body = bodyRef.current!
-    const measure = () => {
+    // ResizeObserver supplies the initial layout too. A synchronous offsetHeight
+    // read here forces layout of every distant content-visibility row on mount.
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return
       const lineHeight = parseFloat(getComputedStyle(body).lineHeight)
-      setOverflows(body.offsetHeight > Math.round(previewLines * lineHeight))
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height
+      setOverflows(Math.round(height) > Math.round(previewLines * lineHeight))
+    })
     observer.observe(body)
     return () => observer.disconnect()
   }, [previewLines])
 
-  const folded = overflows && !expanded
+  // Apply the preview limit before the first measurement so a long message
+  // cannot briefly expand the transcript and displace its scroll anchor.
+  const folded = overflows !== false && !expanded
   return (
     <>
       <div id={id} className={cn(className, folded && 'overflow-clip')} data-expanded={overflows && expanded}

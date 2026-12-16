@@ -1,12 +1,36 @@
 import type { Message } from '@phaneris/core/types'
 import { SnapshotDecoder } from '@phaneris/core/utils'
-import { CodedError, RPC_CHANNELS, SESSION_READ_CHUNK_BYTES, SESSION_READ_MAX_BYTES, type Session, type SessionHistoryCursor, type SessionHistoryPage, type SessionReadChunk } from '@phaneris/shared/protocol'
+import { CodedError, RPC_CHANNELS, SESSION_GZIP_MAX_BYTES, SESSION_READ_CHUNK_BYTES, SESSION_READ_MAX_BYTES, type Session, type SessionHistoryCursor, type SessionHistoryPage, type SessionReadChunk } from '@phaneris/shared/protocol'
 import type { RpcClient } from './types'
 
 // One complete snapshot per connection owns its read lease until close is
 // acknowledged. Rapid navigation queues at this boundary instead of making
 // each renderer caller know the server's concurrent-read budget.
 const snapshotTurns = new WeakMap<object, Promise<void>>()
+
+/** Limit actual output as well as the declared size. Keep the JSONL parser
+ * streaming and release the result only after gzip and record validation. */
+async function inflateSnapshot(bytes: Uint8Array, expected: number, consume: (data: Uint8Array) => void, signal?: AbortSignal) {
+  const reader = new Blob([new Uint8Array(bytes)]).stream().pipeThrough(new DecompressionStream('gzip')).getReader()
+  let received = 0
+  try {
+    while (true) {
+      const next = await reader.read()
+      signal?.throwIfAborted()
+      if (next.done) break
+      received += next.value.byteLength
+      if (received > expected) throw new Error('Snapshot length exceeded')
+      consume(next.value)
+    }
+    if (received !== expected) throw new Error('Incomplete snapshot')
+  } catch {
+    await reader.cancel().catch(() => {})
+    signal?.throwIfAborted()
+    throw new CodedError('TRANSFER_VERIFICATION_FAILED', 'Invalid compressed session snapshot')
+  } finally {
+    reader.releaseLock()
+  }
+}
 
 /** Pull bounded chunks, then publish one complete session to existing Chat/Run consumers. */
 export async function readSessionSnapshot(
@@ -42,9 +66,12 @@ export async function readSessionSnapshot(
   const consume = (text: string) => {
     let start = 0
     for (let end = text.indexOf('\n'); end >= 0; end = text.indexOf('\n', start)) {
-      fragments.push(text.slice(start, end))
-      line(fragments.join(''))
-      fragments.length = 0
+      const segment = text.slice(start, end)
+      if (fragments.length) {
+        fragments.push(segment)
+        line(fragments.join(''))
+        fragments.length = 0
+      } else line(segment)
       start = end + 1
     }
     if (start < text.length) fragments.push(text.slice(start))
@@ -74,8 +101,16 @@ export async function readSessionSnapshot(
       if (!(chunk.data instanceof Uint8Array) || chunk.data.byteLength < 1 || chunk.data.byteLength > SESSION_READ_CHUNK_BYTES
         || !Number.isSafeInteger(chunk.totalBytes) || chunk.totalBytes < 1 || chunk.totalBytes > SESSION_READ_MAX_BYTES
         || total !== undefined && chunk.totalBytes !== total
-        || chunk.offset !== offset || chunk.nextOffset !== offset + chunk.data.byteLength || chunk.nextOffset > chunk.totalBytes
+        || chunk.offset !== offset || chunk.nextOffset > chunk.totalBytes
         || chunk.done !== (chunk.nextOffset === chunk.totalBytes)) throw invalid()
+      if (chunk.encoding !== undefined) {
+        if (chunk.encoding !== 'gzip' || offset !== 0 || !chunk.done || chunk.leaseReleased !== true
+          || chunk.totalBytes > SESSION_GZIP_MAX_BYTES || typeof DecompressionStream !== 'function') throw invalid()
+        leaseReleased = true
+        await inflateSnapshot(chunk.data, chunk.totalBytes, bytes => consume(decoder.decode(bytes, { stream: true })), page?.signal)
+        break
+      }
+      if (chunk.nextOffset !== offset + chunk.data.byteLength) throw invalid()
       total = chunk.totalBytes
       if (chunk.leaseReleased) {
         if (offset !== 0 || !chunk.done) throw invalid()
