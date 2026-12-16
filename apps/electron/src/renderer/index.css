@@ -1207,6 +1207,8 @@ html.dark[data-scenic] .fullscreen-overlay-background {
      Web UI and in any window without the overlay, so surfaces that read it do
      not move there. */
   --titlebar-controls-inset: 0px;
+  /* Standalone controls can sit below the native buttons at the right edge. */
+  --titlebar-controls-height: env(titlebar-area-height, 0px);
 }
 @media (max-width: 768px) {
   :root {

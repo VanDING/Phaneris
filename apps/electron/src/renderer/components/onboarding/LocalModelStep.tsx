@@ -6,7 +6,7 @@
  */
 
 import { useState } from "react"
-import { useTranslation } from "react-i18next"
+import { Trans, useTranslation } from "react-i18next"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
@@ -75,14 +75,15 @@ export function LocalModelStep({
       description={t("onboarding.localModel.description")}
       actions={
         <>
-          <BackButton onClick={onBack} disabled={isDisabled} />
+          <BackButton onClick={onBack} disabled={isDisabled}>{t('common.back')}</BackButton>
           <ContinueButton
             type="submit"
             form="local-model-form"
-            disabled={false}
             loading={status === 'validating'}
-            loadingText="Connecting..."
-          />
+            loadingText={t('common.connecting')}
+          >
+            {t('common.continue')}
+          </ContinueButton>
         </>
       }
     >
@@ -138,7 +139,7 @@ export function LocalModelStep({
             <p className="text-meta text-destructive">{modelError}</p>
           )}
           <p className="text-meta text-text-secondary">
-            {t("onboarding.localModel.modelHelper")}
+            <Trans i18nKey="onboarding.localModel.modelHelper" components={{ code: <code /> }} />
           </p>
         </div>
 

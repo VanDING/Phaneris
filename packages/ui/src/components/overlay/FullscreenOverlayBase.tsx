@@ -64,7 +64,8 @@ export interface FullscreenOverlayBaseProps {
   accessibleTitle?: string
 
   // --- Structured header props (optional) ---
-  // When any of these are provided, a FullscreenOverlayBaseHeader is rendered above children.
+  /** Show a standalone close control when the overlay has no header content. */
+  showCloseButton?: boolean
 
   /** Type badge — tool/format indicator (e.g. "Read", "Image", "Bash") */
   typeBadge?: OverlayTypeBadge
@@ -97,6 +98,7 @@ export function FullscreenOverlayBase({
   children,
   className,
   accessibleTitle = 'Overlay',
+  showCloseButton,
   typeBadge,
   filePath,
   title,
@@ -108,10 +110,12 @@ export function FullscreenOverlayBase({
 }: FullscreenOverlayBaseProps) {
   const { onSetTrafficLightsVisible } = usePlatform()
   const layer = usePortalLayer('fullscreen', className)
+  const popupRef = useRef<HTMLDivElement>(null)
 
   // Determine if we should render the structured header.
   // Any header-related prop triggers header rendering.
   const hasHeader = !!(typeBadge || filePath || title || subtitle || headerActions || copyContent)
+  const closeOnly = showCloseButton && !hasHeader
   const overlayIdRef = useRef(`fullscreen-overlay-${Math.random().toString(36).slice(2)}`)
 
   useEffect(() => {
@@ -137,9 +141,12 @@ export function FullscreenOverlayBase({
     return () => onSetTrafficLightsVisible?.(true)
   }, [isOpen, onSetTrafficLightsVisible])
 
-  // Content padding clears the floating header at rest (when present).
-  // Without a header, just the fade zone inset.
-  const contentPaddingTop = hasHeader ? HEADER_HEIGHT + FADE_SIZE : FADE_SIZE
+  // Keep untitled flows centered below the native title bar, with room for
+  // the close control even when the content has to scroll.
+  const captionHeight = 'var(--titlebar-controls-height, 0px)'
+  const contentPaddingTop = closeOnly
+    ? `calc(${captionHeight} + ${HEADER_HEIGHT}px)`
+    : hasHeader ? HEADER_HEIGHT + FADE_SIZE : FADE_SIZE
 
   return (
     <Dialog.Root open={isOpen} onOpenChange={(open, details) => {
@@ -153,13 +160,14 @@ export function FullscreenOverlayBase({
     }}>
       <Dialog.Portal>
         <Dialog.Popup
+          ref={popupRef}
           className={cn(
             'fixed inset-0 overflow-hidden outline-none',
             'bg-foreground-3 fullscreen-overlay-background',
             className
           )}
           style={{ zIndex: layer }}
-          initialFocus={false}
+          initialFocus={closeOnly ? popupRef : false}
         >
           <PortalStackProvider layer={layer}>
           {/* Visually hidden title for accessibility - names the dialog */}
@@ -174,7 +182,7 @@ export function FullscreenOverlayBase({
           >
             <div
               className="h-full overflow-y-auto"
-              style={{ paddingTop: contentPaddingTop, paddingBottom: FADE_SIZE, scrollPaddingTop: contentPaddingTop }}
+              style={{ paddingTop: contentPaddingTop, paddingBottom: closeOnly ? HEADER_HEIGHT : FADE_SIZE, scrollPaddingTop: contentPaddingTop }}
             >
               {/* Centering wrapper — error + content move together as a unit.
                   min-h-full ensures centering when content is small; content can grow beyond. */}
@@ -192,16 +200,14 @@ export function FullscreenOverlayBase({
 
           {/* Floating header — rendered after scroll area so it's visually on top (DOM order).
               Positioned absolutely at the top of the viewport, above the scroll content. */}
-          {hasHeader && (
+          {(hasHeader || closeOnly) && (
             <div
-              className="absolute top-0 left-0 right-0 z-component-header"
-              // Reserve the Windows caption-button strip. The overlay covers the
-              // whole window, so without this the header's close/action buttons
-              // land underneath the system minimise/maximise/close buttons — the
-              // Windows counterpart of the macOS traffic-light handling above,
-              // which can simply hide them. The token is 0 everywhere else
-              // (macOS, Web UI, non-overlay windows), so nothing moves there.
-              style={{ paddingRight: 'var(--titlebar-controls-inset, 0px)' }}
+              className={cn('absolute right-0 z-component-header', closeOnly
+                ? 'pointer-events-none [&_button]:pointer-events-auto'
+                : 'top-0 left-0')}
+              // Toolbars share the caption row. A lone close button belongs
+              // below the system controls, aligned to the content's right edge.
+              style={closeOnly ? { top: captionHeight } : { paddingRight: 'var(--titlebar-controls-inset, 0px)' }}
             >
               <FullscreenOverlayBaseHeader
                 onClose={onClose}

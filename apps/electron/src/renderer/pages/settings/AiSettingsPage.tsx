@@ -1,4 +1,3 @@
-import { Dialog, DialogContent, DialogTitle } from '@/components/settings/SettingsFlow'
 import { SettingsHeading } from './SettingsHeading'
 import { CompactionThresholdSetting } from '@/components/settings/CompactionThresholdSetting'
 import { useState, useEffect, useCallback, useMemo } from 'react'
@@ -15,7 +14,7 @@ import { routes } from '@/lib/navigate'
 import { getModelOptionsForConnection, connectionImageUnderstanding } from '@/lib/ai-model-options'
 import { Pencil, Trash2, Star, CheckCircle2, AlertTriangle, RefreshCcw, Settings2 } from '@phaneris/ui/icons'
 import type { CredentialHealthStatus, CredentialHealthIssue } from '../../../shared/types'
-import { Spinner } from '@phaneris/ui'
+import { FullscreenOverlayBase, Spinner } from '@phaneris/ui'
 
 import type { LlmConnectionWithStatus, ThinkingLevel, WorkspaceSettings } from '../../../shared/types'
 import { DEFAULT_THINKING_LEVEL, THINKING_LEVELS } from '@phaneris/shared/agent/thinking-levels'
@@ -392,7 +391,7 @@ export default function AiSettingsPage() {
     setEditInitialValues(undefined)
   }, [closeApiSetup, refreshLlmConnections, apiSetupOnboarding])
 
-  // Handler for closing the modal via X button or Escape - resets state and cancels OAuth
+  // Dismissing setup also cancels any pending OAuth flow.
   const handleCloseApiSetup = useCallback(() => {
     closeApiSetup()
     apiSetupOnboarding.reset()
@@ -597,27 +596,32 @@ export default function AiSettingsPage() {
 
   return (
     <div className="h-full flex flex-col">
-      <Dialog open={showApiSetup} onOpenChange={open => { if (!open) handleCloseApiSetup() }}>
-        <DialogContent className="max-h-[85dvh] overflow-y-auto overscroll-contain sm:max-w-xl" aria-describedby={undefined}>
-          <DialogTitle className="sr-only">{t('settings.ai.connections')}</DialogTitle>
-          <OnboardingWizard embedded
-            state={apiSetupOnboarding.state}
-            onContinue={apiSetupOnboarding.handleContinue}
-            onBack={isDirectEdit ? handleCloseApiSetup : apiSetupOnboarding.handleBack}
-            onSelectProvider={apiSetupOnboarding.handleSelectProvider}
-            onSelectApiSetupMethod={apiSetupOnboarding.handleSelectApiSetupMethod}
-            onSubmitCredential={apiSetupOnboarding.handleSubmitCredential}
-            onSubmitLocalModel={apiSetupOnboarding.handleSubmitLocalModel}
-            onStartOAuth={apiSetupOnboarding.handleStartOAuth}
-            onFinish={handleApiSetupFinish}
-            isWaitingForCode={apiSetupOnboarding.isWaitingForCode}
-            onSubmitAuthCode={apiSetupOnboarding.handleSubmitAuthCode}
-            onCancelOAuth={apiSetupOnboarding.handleCancelOAuth}
-            copilotDeviceCode={apiSetupOnboarding.copilotDeviceCode}
-            editInitialValues={editInitialValues}
-          />
-        </DialogContent>
-      </Dialog>
+      <FullscreenOverlayBase
+        isOpen={showApiSetup}
+        onClose={handleCloseApiSetup}
+        accessibleTitle={t('settings.ai.connections')}
+        showCloseButton
+        className="bg-foreground-2"
+      >
+        <OnboardingWizard
+          embedded
+          className="px-4 sm:px-8"
+          state={apiSetupOnboarding.state}
+          onContinue={apiSetupOnboarding.handleContinue}
+          onBack={isDirectEdit ? handleCloseApiSetup : apiSetupOnboarding.handleBack}
+          onSelectProvider={apiSetupOnboarding.handleSelectProvider}
+          onSelectApiSetupMethod={apiSetupOnboarding.handleSelectApiSetupMethod}
+          onSubmitCredential={apiSetupOnboarding.handleSubmitCredential}
+          onSubmitLocalModel={apiSetupOnboarding.handleSubmitLocalModel}
+          onStartOAuth={apiSetupOnboarding.handleStartOAuth}
+          onFinish={handleApiSetupFinish}
+          isWaitingForCode={apiSetupOnboarding.isWaitingForCode}
+          onSubmitAuthCode={apiSetupOnboarding.handleSubmitAuthCode}
+          onCancelOAuth={apiSetupOnboarding.handleCancelOAuth}
+          copilotDeviceCode={apiSetupOnboarding.copilotDeviceCode}
+          editInitialValues={editInitialValues}
+        />
+      </FullscreenOverlayBase>
       <PanelHeader actions={<HeaderMenu route={routes.view.settings('ai')} />} />
       <div className="flex-1 min-h-0">
         <ScrollArea className="h-full" viewportClassName="mask-fade-y">

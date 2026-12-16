@@ -2,6 +2,7 @@
 import { strict as assert } from 'node:assert'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import zh from '../../packages/shared/src/i18n/locales/zh-Hans.json'
 import { buildFixturePage } from './fixture-bundle'
 import { launchWorkflowBrowser } from './workflow-browser'
 const root = resolve(import.meta.dir, '../..'), output = resolve(root, '.cache/ai-settings-structure')
@@ -210,6 +211,81 @@ try {
     assert.equal(await image.locator('input, form').count(), 0)
     assert.equal(await image.getByRole('alert').count(), 0)
   })
+  await check('Connection setup fills the window, reflows and dismisses without changing connections', async () => {
+    await load('lang=zh-Hans')
+    const add = page.getByRole('button', { name: zh['settings.ai.addConnection'], exact: true })
+    const setup = page.getByRole('dialog', { name: zh['settings.ai.connections'] })
+    const close = setup.getByRole('button', { name: zh['common.closeEsc'] })
+    const providers = setup.locator('[data-onboarding-step="provider-select"]')
+    const apiKey = providers.locator('[data-provider="api_key"]')
+    const local = providers.locator('[data-provider="local"]')
+    const checkClosePosition = async (captionHeight: number) => {
+      const { top, right, clickable } = await close.evaluate(node => {
+        const r = node.getBoundingClientRect()
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+        return { top: r.top, right: innerWidth - r.right, clickable: node.contains(hit) }
+      })
+      assert(right > 0 && right <= 20, 'Close stays at the right edge')
+      assert(top >= captionHeight && top <= captionHeight + 20, 'Close clears native window controls')
+      assert(clickable, 'The drag region and scrolling content must not cover Close')
+    }
+    try {
+      await add.click()
+      await providers.waitFor()
+      assert(await setup.evaluate(node => {
+        const r = node.getBoundingClientRect()
+        return r.left === 0 && r.top === 0 && r.width === innerWidth && r.height === innerHeight
+      }), 'Setup should cover both the settings panel and the navigation')
+      assert(await providers.getByRole('heading', { name: zh['onboarding.providerSelect.title'] }).isVisible())
+      assert(await providers.evaluate(node => {
+        const [left, right] = node.querySelectorAll('section')
+        return left.getBoundingClientRect().right < right.getBoundingClientRect().left
+      }), 'Wide windows keep subscriptions and other connections side by side')
+      await checkClosePosition(0)
+      await page.screenshot({ path: resolve(output, 'connection-setup-wide.png'), animations: 'disabled' })
+      await page.evaluate(() => {
+        document.documentElement.style.setProperty('--titlebar-controls-inset', '138px')
+        document.documentElement.style.setProperty('--titlebar-controls-height', '48px')
+      })
+      await checkClosePosition(48)
+      await apiKey.click()
+      await setup.locator('#api-key').waitFor()
+      await checkClosePosition(48)
+      await setup.getByRole('button', { name: zh['common.back'], exact: true }).click()
+      await providers.waitFor()
+      await page.evaluate(() => {
+        document.documentElement.style.removeProperty('--titlebar-controls-inset')
+        document.documentElement.style.removeProperty('--titlebar-controls-height')
+      })
+      await page.setViewportSize({ width: 390, height: 480 })
+      await local.scrollIntoViewIfNeeded()
+      assert(await local.evaluate(node => {
+        const r = node.getBoundingClientRect()
+        return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
+      }))
+      await local.click()
+      await setup.locator('[data-onboarding-step="local-model"]').waitFor()
+      assert.equal(await setup.locator('code').innerText(), 'ollama pull')
+      assert(await setup.getByRole('button', { name: zh['common.continue'], exact: true }).isVisible())
+      await checkClosePosition(0)
+      await page.screenshot({ path: resolve(output, 'connection-setup-local.png'), animations: 'disabled' })
+      await close.click()
+      await setup.waitFor({ state: 'hidden' })
+      await add.click()
+      await providers.waitFor()
+      assert(await setup.evaluate(node => document.activeElement === node), 'Open without focusing a provider or input')
+      await page.keyboard.press('Tab')
+      assert(await providers.evaluate(node => node.contains(document.activeElement)), 'Tab enters the provider list')
+      await page.keyboard.press('Shift+Tab')
+      assert(await close.evaluate(node => node === document.activeElement), 'Focus wraps inside setup')
+      await page.keyboard.press('Escape')
+      await setup.waitFor({ state: 'hidden' })
+      assert(await add.evaluate(node => node === document.activeElement))
+      assert(!await page.evaluate(() => (window as any).aiStructureState().calls.some((c: any) => c.method === 'setupLlmConnection')))
+    } finally {
+      await page.setViewportSize({ width: 1040, height: 1000 })
+    }
+  })
   await check('Agnes AI only needs a key and a chat model. No separate image connection is written', async () => {
     await load('scenario=subscription')
     const dialog = page.getByRole('dialog', { name: 'Connections' })
@@ -234,7 +310,7 @@ try {
     assert.deepEqual(setup.models, ['agnes-3.0-flash', 'agnes-3.0-pro'])
     assert.deepEqual(state.image, {})
   })
-  await check('Adding an image-only connection uses the main AI dialog and preserves chat defaults', async () => {
+  await check('Adding an image-only connection uses the main setup flow and preserves chat defaults', async () => {
     await load('scenario=subscription')
     const dialog = page.getByRole('dialog', { name: 'Connections' })
     await page.getByRole('button', { name: '+ Add Connection', exact: true }).click()

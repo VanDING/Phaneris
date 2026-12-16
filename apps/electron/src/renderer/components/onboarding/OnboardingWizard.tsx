@@ -88,6 +88,7 @@ interface OnboardingWizardProps {
     customApi?: CustomEndpointApi
   }
 
+  /** The fullscreen overlay owns scrolling and viewport height in settings. */
   embedded?: boolean
   className?: string
 }
@@ -160,7 +161,7 @@ export function OnboardingWizard({
 
       case 'provider-select':
         return (
-          <ProviderSelectStep embedded={embedded}
+          <ProviderSelectStep
             onSelect={onSelectProvider!}
             onSkip={onSkipSetup}
           />
@@ -217,7 +218,7 @@ export function OnboardingWizard({
       )}
     >
       {/* Draggable title bar region for transparent window (macOS) */}
-      {!embedded && <div className="titlebar-drag-region fixed top-0 left-0 right-0 h-[50px] z-titlebar" />}
+      <div className="titlebar-drag-region fixed top-0 left-0 right-0 h-[50px] z-titlebar" />
 
       {/* Main content — min-h-full + flex center means: center when content fits,
           natural flow + scroll when content is taller than the viewport (mobile). */}
