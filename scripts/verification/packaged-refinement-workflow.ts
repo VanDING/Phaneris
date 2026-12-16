@@ -134,7 +134,7 @@ try {
     await navigate('appearance')
     await page.locator('#context-policy-select').waitFor({ state: 'detached' })
     await navigate('ai')
-    await page.waitForFunction(() => document.querySelector('[data-image-generation-settings]')?.textContent?.includes('gpt-image-2.6-flare'))
+    await page.waitForFunction(() => document.querySelector('#image-model')?.textContent?.includes('GPT Image 2.6 Flare'))
   })
   await check('Packaged permissions page exposes Guarded setup with actual backend readiness', async () => {
     const status: any = await page.evaluate(() => (window as any).electronAPI.getDecisionLayerStatus())

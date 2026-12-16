@@ -80,7 +80,7 @@ Native image generation follows the same path: one tool call produces a validate
 
 Compare images in chat, quote one for a follow-up, or select a rectangle and describe a change. Each region edit creates a separate PNG draft and leaves the surrounding pixels intact.
 
-Markdown drafts support visual editing when serialization preserves the source, with a source editor for richer syntax. Image generation supports OpenAI's Images API and Pi's OpenRouter image models. Model-specific input limits resize request copies while preserving original files; image-history recovery creates a linked text-only session explicitly.
+Markdown drafts support visual editing when serialization preserves the source, with a source editor for richer syntax. Image generation can reuse a supported chat connection, including OpenAI, OpenRouter and Agnes AI. Add Agnes AI once to use its chat models and Agnes Image 2.5 Flash with the same API key. Choose a specific image model under AI Settings to override automatic selection. Model-specific input limits resize request copies while preserving original files. Image-history recovery explicitly creates a linked text-only session.
 
 Connected MCP tools retain output schemas and structured results. `tool_search` discovers deferred tools, and sandboxed `codemode` calls each tool through the host permission and durable execution boundary. Its model access is disabled. See the [capability adoption guide](docs/architecture/capability-adoption-2026-10.md) for configuration, accounting, and migration decisions, and the [completion record](docs/archive/capability-completion-2026-10-04.md) for measured benefits and verification scope.
 

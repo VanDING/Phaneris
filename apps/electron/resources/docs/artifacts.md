@@ -15,9 +15,11 @@ Artifacts keep a proposed file revision separate from the final destination unti
 
 Reading an existing file leaves its ownership and delivery state intact. After submission, the Artifact card opens the exact revision in the file reader. A PDF rendered from that revision can appear alongside the main file.
 
-For an OpenRouter image connection, pass `aspectRatio` (for example `"16:9"`) and a resolution tier in `size` (for example `"2K"`). Available sizes depend on the model. OpenAI image connections accept pixel dimensions such as `"1536x1024"` in `size`.
+Omit `connectionSlug` and `model` unless the user requests a specific override. The host honors a saved image choice, otherwise it prefers the current chat connection when supported. Chat and image models have different IDs.
 
-Use `image_generate` for an edit only when the user asks to change the image. A quotation or a question about a region can be answered directly. To edit, pass the current session's `referenceArtifactId` and exact `referenceRevision`. An OpenAI Images connection must support `/images/edits`. OpenRouter requires a model that accepts images.
+For OpenRouter and Agnes AI, pass `aspectRatio` (for example `"16:9"`) and a resolution tier in `size` (for example `"2K"`). Available sizes depend on the model. Agnes Image 2.5 Flash uses the same connection as Agnes chat, supports 1K through 4K and defaults to 1K. Omit background and quality for Agnes. OpenAI image connections accept pixel dimensions such as `"1536x1024"` in `size`.
+
+Use `image_generate` for an edit only when the user asks to change the image. A quotation or a question about a region can be answered directly. To edit, pass the current session's `referenceArtifactId` and exact `referenceRevision`. An OpenAI Images connection must support `/images/edits`. OpenRouter requires a model that accepts images. Agnes accepts a reference on `/images/generations`. The host handles these routes.
 
 For a region edit, copy the three fields on the `image_generate` line in the file follow-up exactly. The `editRegion` fields `x`, `y`, `width` and `height` are percentages from the top left. Add the user's requested change as the prompt. Omit size, format and destination. The host creates a new PNG at the original dimensions and preserves the pixels outside the rectangle. Never expand the selection, switch to text-only generation or repeat a potentially billed operation automatically.
 

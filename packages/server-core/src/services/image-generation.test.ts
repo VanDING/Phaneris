@@ -18,7 +18,8 @@ const pngBytes = Buffer.from([
 
 describe('native image generation provider', () => {
   it('uses the current OpenAI default, retains explicit GPT Image 2 and excludes retired models', async () => {
-    const models = await getImageModels({ providerType: 'pi', piAuthProvider: 'openai' } as LlmConnection);
+    const models = await getImageModels({ slug: 'openai', name: 'OpenAI', createdAt: 1,
+      providerType: 'pi', piAuthProvider: 'openai', authType: 'api_key' });
     expect(DEFAULT_IMAGE_GENERATION_MODEL).toBe('gpt-image-2.6-sunburst');
     expect(models.map(m => m.id)).toContain('gpt-image-2.6-flare');
     expect(models.map(m => m.id)).toContain('gpt-image-2');

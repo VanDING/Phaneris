@@ -6,6 +6,7 @@ import { I18nextProvider } from 'react-i18next'
 import i18next from 'i18next'
 import en from '../../../packages/shared/src/i18n/locales/en.json'
 import zh from '../../../packages/shared/src/i18n/locales/zh-Hans.json'
+import { AGNES_AI, imageProviderForConnection } from '../../../packages/shared/src/config/image-generation'
 import { TooltipProvider } from '@phaneris/ui'
 import { EscapeInterruptProvider } from '../../../apps/electron/src/renderer/context/EscapeInterruptContext'
 import { ModalProvider } from '../../../apps/electron/src/renderer/context/ModalContext'
@@ -48,13 +49,22 @@ const state = {
 }
 if (scenario === 'broken') state.connections[0] = { ...state.connections[0], isAuthenticated: false }
 if (scenario === 'gateway-only') state.connections = [{ ...catalog[2], isDefault: true }]
+if (scenario === 'agnes') state.connections.push({
+  slug: 'agnes', name: 'Agnes AI', providerType: 'pi_compat', authType: 'api_key_with_endpoint', isAuthenticated: true,
+  customEndpoint: { api: 'openai-completions' }, baseUrl: AGNES_AI.url, defaultModel: AGNES_AI.chatModels[0].id, models: AGNES_AI.chatModels.map(m => m.id),
+})
 if (scenario === 'compatible' || scenario === 'gateway-only') state.connections.push({ slug: 'compatible', name: 'Image Gateway', providerType: 'pi_compat', piAuthProvider: 'openai', authType: 'api_key_with_endpoint', customEndpoint: { api: 'openai-completions' }, baseUrl: 'https://gateway.example/v1', isAuthenticated: true, defaultModel: 'chat', models: ['chat'] })
 const clone = (value: any) => JSON.parse(JSON.stringify(value))
 const refresh = () => window.dispatchEvent(new Event('fixture-refresh'))
 const imageStatus = () => {
-  const connections = state.connections.filter(c => c.providerType === 'pi_compat' || c.authType === 'api_key' && ['openai', 'openrouter'].includes(c.piAuthProvider)).map(c => ({ slug: c.slug, name: c.name, available: c.isAuthenticated, provider: c.providerType === 'pi_compat' ? 'openai-compatible' : c.piAuthProvider,
-    defaultModel: c.providerType === 'pi_compat' ? undefined : c.piAuthProvider === 'openai' ? 'gpt-image-2' : 'google/gemini-2.5-flash-image',
-    models: c.providerType === 'pi_compat' ? (c.customEndpoint.imageModelIds ?? []).map((id: string) => ({ id, name: id })) : [{ id: c.piAuthProvider === 'openai' ? 'gpt-image-2' : 'google/gemini-2.5-flash-image', name: c.piAuthProvider === 'openai' ? 'GPT Image 2' : 'Gemini Flash Image' }] }))
+  const connections = state.connections.filter(c => imageProviderForConnection(c)).map(c => {
+    const provider = imageProviderForConnection(c)
+    const models = provider === 'agnes' ? [AGNES_AI.imageModel]
+      : provider === 'openai-compatible' ? (c.customEndpoint.imageModelIds ?? []).map((id: string) => ({ id, name: id }))
+      : provider === 'openai' ? [{ id: 'gpt-image-2', name: 'GPT Image 2' }]
+      : [{ id: 'google/gemini-2.5-flash-image', name: 'Gemini Flash Image' }]
+    return { slug: c.slug, name: c.name, available: c.isAuthenticated, provider, defaultModel: models[0]?.id, models }
+  })
   const selected = state.image.connectionSlug ? connections.find(c => c.slug === state.image.connectionSlug) : connections.find(c => c.available && c.provider !== 'openai-compatible')
   return clone({ settings: state.image, connections, ...(selected?.available ? { effective: { connectionSlug: selected.slug, connectionName: selected.name, model: state.image.model ?? selected.models[0]?.id } } : state.image.connectionSlug ? { error: 'The selected image account is unavailable. Update its key or choose another connection.' } : { error: 'No image-capable API-key connection is configured. Add an OpenAI or OpenRouter API connection in AI Settings.' }) })
 }
@@ -95,7 +105,7 @@ const handlers: Record<string, (...args: any[]) => any> = {
   setImageGenerationSettings: settings => {
     if (state.failImages) throw Error('Fixture image save failed')
     if (settings.model && !settings.connectionSlug) throw Error('Orphan image model')
-    if (state.connections.find(c => c.slug === settings.connectionSlug)?.providerType === 'pi_compat' && !settings.model) throw Error('Missing model')
+    if (settings.connectionSlug && !settings.model && !imageStatus().connections.find((c: any) => c.slug === settings.connectionSlug)?.defaultModel) throw Error('Missing model')
     state.image = settings
     return imageStatus()
   },

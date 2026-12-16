@@ -32,6 +32,8 @@ import {
 
 import type { CustomEndpointApi, CustomEndpointConfig } from '@config/llm-connections'
 import { OPENAI_REGIONAL_ENDPOINTS, openAiRegionPreset } from '@config/pi-provider-compat'
+import { AGNES_AI, knownImageBase } from '@config/image-generation'
+import { SettingsMenuSelect } from '@/components/settings/SettingsMenuSelect'
 import { useInitialFocus } from '@phaneris/ui'
 
 export type ApiKeyStatus = 'idle' | 'validating' | 'success' | 'error'
@@ -102,6 +104,7 @@ interface Preset {
 const ANTHROPIC_PRESETS: Preset[] = [
   { key: 'anthropic', label: 'Anthropic', url: 'https://api.anthropic.com', placeholder: 'sk-ant-...' },
   { key: 'openai', label: 'OpenAI', url: 'https://api.openai.com/v1', placeholder: 'sk-...' },
+  { key: 'agnes', label: 'Agnes AI', url: AGNES_AI.url },
   { key: 'openai-eu', label: 'OpenAI EU', url: OPENAI_REGIONAL_ENDPOINTS['openai-eu']!, placeholder: 'sk-...' },
   { key: 'openai-us', label: 'OpenAI US', url: OPENAI_REGIONAL_ENDPOINTS['openai-us']!, placeholder: 'sk-...' },
   { key: 'google', label: 'Google AI Studio', url: 'https://generativelanguage.googleapis.com/v1beta', placeholder: 'AIza...' },
@@ -147,7 +150,7 @@ const ANTHROPIC_PRESETS: Preset[] = [
  * OpenAI-compatible protocol. They behave like 'custom' on submit (customEndpoint
  * gets pinned to openai-completions) but stay branded in the dropdown.
  */
-const OPENAI_COMPAT_CUSTOM_URL_PRESETS: ReadonlySet<string> = new Set(['manifest'])
+const OPENAI_COMPAT_CUSTOM_URL_PRESETS: ReadonlySet<string> = new Set(['manifest', 'agnes'])
 
 // OpenAI provider presets - for Codex backend
 // Only direct OpenAI is supported; 3PP providers (OpenRouter, Vercel, Ollama) should be
@@ -244,6 +247,11 @@ export function ApiKeyInput({
   const sameConnection = activePreset === initialPreset && (activePreset !== 'custom'
     || (baseUrl.trim() === initialValues?.baseUrl?.trim()
       && customApi === (isLegacyCustomResponses ? 'openai-completions' : initialValues?.customApi ?? 'openai-completions')))
+  const agnes = activePreset === 'agnes' || (activePreset === 'custom' && knownImageBase(baseUrl) === 'agnes')
+  const agnesModels = agnes ? [...new Set([
+    ...AGNES_AI.chatModels.map(m => m.id), ...(sameConnection ? initialValues?.models ?? [] : []),
+  ])] : []
+  const agnesChat = connectionDefaultModel || (sameConnection && initialValues?.connectionDefaultModel) || AGNES_AI.chatModels[0].id
 
   // Provider-specific placeholders from the active preset
   const activePresetObj = presets.find(p => p.key === activePreset)
@@ -329,7 +337,7 @@ export function ApiKeyInput({
       return
     }
 
-    const effectiveBaseUrl = imageIds.length
+    const effectiveBaseUrl = activePreset === 'agnes' ? AGNES_AI.url : imageIds.length
       ? baseUrl.trim().replace(/\/images\/generations\/?$/, '')
       : baseUrl.trim()
 
@@ -351,15 +359,15 @@ export function ApiKeyInput({
       baseUrl: requiresEndpoint || OPENAI_COMPAT_CUSTOM_URL_PRESETS.has(activePreset)
         ? effectiveBaseUrl : (Object.hasOwn(OPENAI_REGIONAL_ENDPOINTS, activePreset) ? OPENAI_REGIONAL_ENDPOINTS[activePreset] : ''),
       brandId: activePreset,
-      connectionDefaultModel: activePreset === 'custom' && parsedModels.length
+      connectionDefaultModel: agnes ? agnesChat : activePreset === 'custom' && parsedModels.length
         ? parsedModels[0] : sameConnection ? initialValues?.connectionDefaultModel || undefined : undefined,
       utilityModel: sameConnection ? initialValues?.utilityModel : undefined,
-      models: activePreset === 'custom' && parsedModels.length
+      models: agnes ? agnesModels : activePreset === 'custom' && parsedModels.length
         ? parsedModels : sameConnection && initialValues?.models?.length ? initialValues.models : undefined,
       piAuthProvider: resolvedPiAuthProvider,
-      modelSelectionMode: isPiApiKeyFlow ? 'automaticallySyncedFromProvider' : undefined,
+      modelSelectionMode: agnes ? 'userDefined3Tier' : isPiApiKeyFlow ? 'automaticallySyncedFromProvider' : undefined,
       customEndpoint: customEndpoint && imageIds.length ? { ...customEndpoint, imageModelIds: imageIds } : customEndpoint,
-      imageModelsOnlyChange: sameConnection && initialValues?.customApi === 'openai-completions'
+      imageModelsOnlyChange: !agnes && sameConnection && initialValues?.customApi === 'openai-completions'
         && !parsedModels.length && (!apiKey.trim() || apiKey.trim() === initialValues.apiKey?.trim())
         && imageIds.join(',') !== (initialValues.imageModelIds ?? []).join(','),
     })
@@ -618,27 +626,28 @@ export function ApiKeyInput({
         </>
       )}
 
-      {activePreset === 'custom' && customApi === 'openai-completions' && (
-        <div className="space-y-2">
-          <Label htmlFor="image-model-ids">{t('settings.ai.images.ids')}</Label>
-          <Input
-            id="image-model-ids"
-            value={imageModelIds}
-            onChange={event => setImageModelIds(event.target.value)}
-            disabled={isDisabled}
-            aria-describedby="image-model-ids-hint"
-            autoComplete="off"
-          />
-          <p id="image-model-ids-hint" className="text-label text-text-secondary">{t('settings.ai.images.idsHint')}</p>
+      {agnes && (
+        <div className="grid min-w-0 gap-2" data-agnes-connection>
+          <Label htmlFor="agnes-chat-model">{t('settings.ai.model')}</Label>
+          <SettingsMenuSelect id="agnes-chat-model" className="w-full" value={agnesChat} disabled={isDisabled}
+            onValueChange={setConnectionDefaultModel}
+            options={agnesModels.map(id => ({ value: id, label: AGNES_AI.chatModels.find(m => m.id === id)?.name ?? id }))} />
+          <p className="text-label text-text-secondary">{t('settings.ai.images.sharedKey', { name: AGNES_AI.imageModel.name })}</p>
         </div>
       )}
 
-      {activePreset === 'custom' && (
+      {activePreset === 'custom' && !agnes && (
         <details className="space-y-2">
           <summary className="craft-control cursor-pointer text-meta text-text-secondary">
             {t('apiSetup.manualModels')}
           </summary>
           <div className="space-y-2 pt-2">
+            {customApi === 'openai-completions' && <>
+              <Label htmlFor="image-model-ids">{t('settings.ai.images.ids')}</Label>
+              <Input id="image-model-ids" value={imageModelIds} onChange={event => setImageModelIds(event.target.value)}
+                disabled={isDisabled} aria-describedby="image-model-ids-hint" autoComplete="off" />
+              <p id="image-model-ids-hint" className="text-label text-text-secondary">{t('settings.ai.images.idsHint')}</p>
+            </>}
             <Label htmlFor="connection-default-model">{t('apiSetup.modelIds')}</Label>
             <SearchableModelInput
               id="connection-default-model"

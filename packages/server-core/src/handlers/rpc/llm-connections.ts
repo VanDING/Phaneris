@@ -2,6 +2,7 @@ import { RPC_CHANNELS, type LlmConnectionSetup } from '@phaneris/shared/protocol
 import { getLlmConnections, getLlmConnection, addLlmConnection, updateLlmConnection, deleteLlmConnection, getDefaultLlmConnection, setDefaultLlmConnection, touchLlmConnection } from '@phaneris/shared/config/connections';
 import { isCompatProvider, getDefaultModelsForConnection, getDefaultModelForConnection, type LlmConnection, type LlmConnectionWithStatus, toBedrockNativeId, deriveBedrockRegionPrefix } from '@phaneris/shared/config';
 import { getCredentialManager } from '@phaneris/shared/credentials'
+import { knownImageBase } from '@phaneris/shared/config/image-generation'
 import { commitConnectionSetup } from '../../domain/commit-connection-setup'
 import type { CredentialId, StoredCredential } from '@phaneris/shared/credentials'
 import {
@@ -175,7 +176,9 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
 
         // Brand-name override on first setup only (user-renamed connections aren't clobbered on re-save).
         if (isNewConnection && !setup.create && transport.providerType === 'pi_compat' && updates.name === undefined) {
-          if (setup.baseUrl?.toLowerCase().includes('manifest.build')) {
+          if (knownImageBase(setup.baseUrl) === 'agnes') {
+            updates.name = 'Agnes AI'
+          } else if (setup.baseUrl?.toLowerCase().includes('manifest.build')) {
             updates.name = 'Manifest'
           } else if (setup.defaultModel) {
             // Custom endpoint: name the connection after the chosen model

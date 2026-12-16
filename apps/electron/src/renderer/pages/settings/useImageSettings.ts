@@ -3,8 +3,6 @@ import type { ImageGenerationSettings, ImageGenerationStatus } from '../../../sh
 
 export interface ImageSettings {
   imageStatus: ImageGenerationStatus | null
-  imageConfigurationOpen: boolean
-  setImageConfigurationOpen: (open: boolean) => void
   savingImages: boolean
   imageSettingsError: string | null
   setImageRetry: React.Dispatch<React.SetStateAction<number>>
@@ -13,7 +11,6 @@ export interface ImageSettings {
 
 export function useImageSettings(refreshToken: unknown): ImageSettings {
   const [imageStatus, setImageStatus] = useState<ImageGenerationStatus | null>(null)
-  const [imageConfigurationOpen, setImageConfigurationOpen] = useState(false)
   const [savingImages, setSavingImages] = useState(false)
   const [imageSettingsError, setImageSettingsError] = useState<string | null>(null)
   const [imageRetry, setImageRetry] = useState(0)
@@ -40,7 +37,6 @@ export function useImageSettings(refreshToken: unknown): ImageSettings {
       const status = await window.electronAPI.setImageGenerationSettings(settings)
       ++requestId.current
       setImageStatus(status)
-      setImageConfigurationOpen(false)
       setImageSettingsError(null)
     } catch (error) {
       setImageSettingsError(error instanceof Error ? error.message : String(error))
@@ -51,8 +47,6 @@ export function useImageSettings(refreshToken: unknown): ImageSettings {
 
   return {
     imageStatus,
-    imageConfigurationOpen,
-    setImageConfigurationOpen,
     savingImages,
     imageSettingsError,
     setImageRetry,

@@ -88,14 +88,14 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     return discoverImageGenerationModels(baseUrl, apiKey, new Set(known.map(model => model.id)));
   });
   server.handle(RPC_CHANNELS.settings.SET_IMAGE_GENERATION_SETTINGS, async (_ctx, input: unknown) => {
-    const { normalizeImageGenerationSettings, getLlmConnection, supportsNativeImageGeneration, setImageGenerationSettings } = await import('@phaneris/shared/config');
-    const { getImageGenerationStatus, getImageModels } = await import('../../services/image-generation');
+    const { normalizeImageGenerationSettings, getLlmConnection, supportsNativeImageGeneration, imageProviderForConnection, setImageGenerationSettings } = await import('@phaneris/shared/config');
+    const { getDefaultImageModel, getImageGenerationStatus, getImageModels } = await import('../../services/image-generation');
     const settings = normalizeImageGenerationSettings(input);
     if (settings.connectionSlug) {
       const connection = getLlmConnection(settings.connectionSlug);
-      if (!connection || !supportsNativeImageGeneration(connection)) throw new Error('Select an OpenAI, OpenRouter, or OpenAI-compatible Images API connection.');
-      if (connection.providerType === 'pi_compat' && !settings.model) throw new Error('Enter an image model ID for the OpenAI-compatible Images API.');
-      if (connection.providerType !== 'pi_compat' && settings.model && !(await getImageModels(connection)).some(model => model.id === settings.model)) throw new Error('Select an image generation model supported by this connection.');
+      if (!connection || !supportsNativeImageGeneration(connection)) throw new Error('Select a connection that supports image generation.');
+      if (!settings.model && !getDefaultImageModel(connection)) throw new Error('Select an image model supported by this connection.');
+      if (imageProviderForConnection(connection) !== 'openai-compatible' && settings.model && !(await getImageModels(connection)).some(model => model.id === settings.model)) throw new Error('Select an image generation model supported by this connection.');
     } else if (settings.model) throw new Error('Choose an image connection before overriding its model.');
     setImageGenerationSettings(settings);
     return getImageGenerationStatus();

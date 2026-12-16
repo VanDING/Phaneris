@@ -25,13 +25,14 @@ function ImageApproval({ input }: { input: NonNullable<PermissionRequestType['im
     }).catch(() => { /* Keep the cost warning and explicit choices visible. */ })
     return () => { active = false }
   }, [])
-  const explicit = status?.connections.find(c => c.slug === input.connectionSlug)
-  const connection = input.connectionSlug ? explicit?.name ?? input.connectionSlug : status?.effective?.connectionName
-  const model = input.model ?? (input.connectionSlug && input.connectionSlug !== status?.settings.connectionSlug
-    ? explicit?.defaultModel : status?.effective?.model)
+  const current = status?.connections.find(c => c.slug === input.sessionConnectionSlug && c.available && c.defaultModel)
+  const slug = input.connectionSlug || status?.settings.connectionSlug || current?.slug || status?.automatic?.connectionSlug
+  const selected = status?.connections.find(c => c.slug === slug)
+  const connection = selected?.name ?? slug
+  const model = input.model ?? (slug === status?.settings.connectionSlug ? status?.settings.model : undefined) ?? selected?.defaultModel
   return <div className="space-y-1.5 text-meta text-text-secondary" data-image-approval>
     <p className="break-words text-foreground">{[connection, model || t('settings.ai.images.notConfigured'),
-      input.size && input.size !== 'auto' ? input.size : input.region ? t('imageFlow.originalSize') : t('imageFlow.autoSize'),
+      input.size && input.size !== 'auto' ? input.size : selected?.provider === 'agnes' ? '1K' : input.region ? t('imageFlow.originalSize') : t('imageFlow.autoSize'),
       input.aspectRatio, input.quality].filter(x => x && x !== 'auto').join(' · ')}</p>
     <p className="text-info-text">{t('imageFlow.cost')}</p>
     <p className="max-h-20 overflow-auto whitespace-pre-wrap break-words rounded-shape-md bg-foreground/5 px-3 py-2 text-foreground">{input.prompt}</p>

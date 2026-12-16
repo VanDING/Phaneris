@@ -49,7 +49,7 @@ export interface SettingsMenuSelectRowProps {
   /** Row label */
   label: string
   /** Optional description below label */
-  description?: string
+  description?: React.ReactNode
   /** Currently selected value */
   value: string
   /** Change handler */

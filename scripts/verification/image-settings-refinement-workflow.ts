@@ -151,6 +151,27 @@ try {
       const config = loadWorkspaceConfig(workspaceRoot)!
       assert.equal(config.defaults!.defaultLlmConnection, 'openai'); assert.equal(config.defaults!.model, undefined)
     })
+    await check('An Agnes chat credential enables images without a separate setup or changes to chat defaults', async () => {
+      const slug = 'pi-api-key-2'
+      const added: any = await client.invoke(RPC_CHANNELS.settings.SETUP_LLM_CONNECTION, {
+        slug, credential, brandId: 'agnes', piAuthProvider: 'openai',
+        baseUrl: 'https://apihub.agnes-ai.com/v1', customEndpoint: { api: 'openai-completions' },
+        modelSelectionMode: 'userDefined3Tier', defaultModel: 'agnes-3.0-pro', models: ['agnes-3.0-flash', 'agnes-3.0-pro'],
+      })
+      assert.equal(added.success, true, added.error)
+      const chat = storage.getLlmConnection(slug)!
+      assert.equal(chat.name, 'Agnes AI')
+      assert.equal(chat.customEndpoint?.imageModelIds, undefined)
+      assert.equal(storage.getDefaultLlmConnection(), 'openai')
+      await client.invoke(RPC_CHANNELS.settings.SET_IMAGE_GENERATION_SETTINGS, {})
+      const status = await images.getImageGenerationStatus({ preferredConnection: chat })
+      assert.deepEqual(status.effective, { connectionSlug: slug, connectionName: 'Agnes AI', model: 'agnes-image-2.5-flash' })
+      assert(!JSON.stringify(status).includes(credential))
+      const pinned: any = await client.invoke(RPC_CHANNELS.settings.SET_IMAGE_GENERATION_SETTINGS, { connectionSlug: slug })
+      assert.equal(pinned.effective.model, 'agnes-image-2.5-flash')
+      await assert.rejects(client.invoke(RPC_CHANNELS.settings.SET_IMAGE_GENERATION_SETTINGS, { connectionSlug: slug, model: 'agnes-3.0-flash' }))
+      assert.equal(storage.getLlmConnection(slug)?.defaultModel, 'agnes-3.0-pro')
+    })
     await check('RPC status keeps an explicit account with missing credentials unavailable', async () => {
       const status: any = await client.invoke(RPC_CHANNELS.settings.SET_IMAGE_GENERATION_SETTINGS, { connectionSlug: 'router' })
       assert.equal(status.settings.connectionSlug, 'router'); assert.equal(status.effective, undefined); assert(status.error)

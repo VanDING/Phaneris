@@ -1454,7 +1454,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 846,
+          "line": 849,
           "args": [
             "args?: { state?: string }"
           ],
@@ -1475,7 +1475,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 802,
+          "line": 805,
           "args": [
             "args: {\n    flowId: string\n    code: string\n    state: string\n  }"
           ],
@@ -1496,7 +1496,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 859,
+          "line": 862,
           "args": [
             "connectionSlug: string"
           ],
@@ -1517,7 +1517,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 887,
+          "line": 890,
           "args": [
             "connectionSlug: string"
           ],
@@ -1538,7 +1538,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 777,
+          "line": 780,
           "args": [
             "connectionSlug: string"
           ],
@@ -1559,7 +1559,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 973,
+          "line": 976,
           "args": [],
           "result": "Promise<{ success: boolean }>",
           "owner": "authenticated host or handler-specific policy"
@@ -1589,7 +1589,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 983,
+          "line": 986,
           "args": [
             "connectionSlug: string"
           ],
@@ -1610,7 +1610,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 1000,
+          "line": 1003,
           "args": [
             "connectionSlug: string"
           ],
@@ -1631,7 +1631,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 904,
+          "line": 907,
           "args": [
             "connectionSlug: string"
           ],
@@ -2588,7 +2588,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 629,
+          "line": 632,
           "args": [
             "slug: string"
           ],
@@ -2609,7 +2609,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 576,
+          "line": 579,
           "args": [
             "slug: string"
           ],
@@ -2630,7 +2630,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 581,
+          "line": 584,
           "args": [
             "slug: string"
           ],
@@ -2651,7 +2651,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 554,
+          "line": 557,
           "args": [],
           "result": "Promise<LlmConnection[]>",
           "owner": "authenticated host or handler-specific policy"
@@ -2670,7 +2670,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 559,
+          "line": 562,
           "args": [],
           "result": "Promise<LlmConnectionWithStatus[]>",
           "owner": "authenticated host or handler-specific policy"
@@ -2689,7 +2689,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 733,
+          "line": 736,
           "args": [
             "slug: string"
           ],
@@ -2710,7 +2710,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 590,
+          "line": 593,
           "args": [
             "connection: LlmConnection"
           ],
@@ -2731,7 +2731,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 681,
+          "line": 684,
           "args": [
             "slug: string"
           ],
@@ -2752,7 +2752,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 697,
+          "line": 700,
           "args": [
             "workspaceId: string",
             "slug: string | null"
@@ -2774,7 +2774,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 653,
+          "line": 656,
           "args": [
             "slug: string"
           ],
@@ -4851,7 +4851,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 1242,
+          "line": 1245,
           "args": [
             "slug: string"
           ],
@@ -4872,7 +4872,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 518,
+          "line": 521,
           "args": [],
           "result": "inferred by TypeScript; see handler return",
           "owner": "authenticated host or handler-specific policy"
@@ -4891,7 +4891,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 523,
+          "line": 526,
           "args": [
             "provider: string"
           ],
@@ -4912,7 +4912,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 528,
+          "line": 531,
           "args": [
             "provider: string"
           ],
@@ -4933,7 +4933,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 1015,
+          "line": 1018,
           "args": [
             "connectionSlug: string",
             "method?: 'chatgpt_device'"
@@ -4955,7 +4955,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 1249,
+          "line": 1252,
           "args": [
             "connectionSlug: string",
             "code: string"
@@ -7077,7 +7077,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 425,
+          "line": 428,
           "args": [
             "setup: LlmConnectionSetup"
           ],
@@ -7098,7 +7098,7 @@
       "sites": [
         {
           "file": "packages/server-core/src/handlers/rpc/llm-connections.ts",
-          "line": 430,
+          "line": 433,
           "args": [
             "params: import('@phaneris/shared/protocol').TestLlmConnectionParams"
           ],

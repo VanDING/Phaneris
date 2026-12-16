@@ -73,7 +73,7 @@ Pi 的 `appendUsage()` 写入其会话统计。Phaneris 已按操作记录子任
 | MCP 工具和资源 | Pi 生成模型使用的工具名、输入 schema 和资源内容。原始操作名用于 Source 调用，已有授权继续使用宿主标识。同一会话保存名称映射，重连和恢复后可以区分清洗后重名的操作。codemode 可读取原始结构化结果。 |
 | 远程 MCP OAuth | 每次请求由宿主提供当前令牌。Pi 收到 401 或带 `insufficient_scope` 的 403 后，可用新令牌重试一次。凭证仍在工作区的凭证库中。 |
 | 分类服务 | OpenRouter、Vercel、OpenAI Decisions、GitHub Copilot 和 Cloudflare Workers AI 接入 Pi 原生适配器。Copilot 使用已登录账号发现的分类器，Workers AI 需要账号端点或 `CLOUDFLARE_ACCOUNT_ID`。OpenRouter 的 BYOK 费用计入网关和上游两部分。 |
-| 图片输入 | `image_generate.referenceArtifactId` 可以把本会话图片交给支持 `/images/edits` 的 OpenAI Images 接口或支持图片输入的 OpenRouter 模型。局部修改用 `referenceRevision` 锁定原图版本，按 `editRegion` 在本地合成独立的待审 PNG。`decide.imageArtifactId` 可对指定修订的图片和对象状态共同分类。 |
+| 图片输入 | `image_generate.referenceArtifactId` 可复用本会话的图片。OpenAI 使用 `/images/edits`，Agnes AI 通过 `/images/generations` 的 `extra_body.image` 传入参考图，OpenRouter 使用支持图片输入的模型。局部修改用 `referenceRevision` 锁定原图版本，按 `editRegion` 在本地合成独立的待审 PNG。`decide.imageArtifactId` 可对指定修订的图片和对象状态共同分类。 |
 | WebUI 登录 | ChatGPT 连接显示 Pi 提供的验证网址与设备码，用户可以在另一台设备上完成授权。桌面端继续使用浏览器回调。 |
 | 结构化输出 | `call_llm.outputSchema` 通过终止型结果工具请求 JSON。支持约束采样的模型优先在生成时约束参数，宿主使用 Pi 的 schema 验证工具或文本结果。 |
 | 手动技能 | 设置 `disable-model-invocation: true` 后，自动推荐、工作代理目录和插件提示会跳过该技能。用户可以通过技能选择器显式调用。 |

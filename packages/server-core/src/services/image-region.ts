@@ -14,7 +14,7 @@ export function validateRegion({ x, y, width, height }: ImageRegion): void {
 
 /** Only normalized coordinates travel through chat. Build the mask from the immutable source.
  * Keep an exact copy of every pixel outside the selection, even if the provider ignores its mask. */
-export async function prepareImageRegion(input: Buffer, region: ImageRegion) {
+export async function prepareImageRegion(input: Buffer, region: ImageRegion, options?: { mask: boolean }) {
   validateRegion(region)
   const sharp = (await import('sharp')).default
   const { data: image, info: { width, height } } = await sharp(input, limits)
@@ -25,12 +25,15 @@ export async function prepareImageRegion(input: Buffer, region: ImageRegion) {
   const bottom = Math.min(height, Math.ceil((region.y + region.height) * height / 100 - 1e-8))
   if (right <= left || bottom <= top) throw new Error('The selected region is too small.')
   const raw = { width, height, channels: 4 as const }
-  const alpha = Buffer.alloc(width * height * 4, 255)
-  for (let row = top; row < bottom; row++) {
-    alpha.fill(0, (row * width + left) * 4, (row * width + right) * 4)
+  let mask: Buffer | undefined
+  if (options?.mask !== false) {
+    const alpha = Buffer.alloc(width * height * 4, 255)
+    for (let row = top; row < bottom; row++) {
+      alpha.fill(0, (row * width + left) * 4, (row * width + right) * 4)
+    }
+    mask = await sharp(alpha, { raw }).png().toBuffer()
   }
-  const mask = await sharp(alpha, { raw }).png().toBuffer()
-  if (image.length >= 50 * 1024 * 1024 || mask.length >= 4 * 1024 * 1024) throw new Error('The image or mask is too large for editing.')
+  if (image.length >= 50 * 1024 * 1024 || (mask && mask.length >= 4 * 1024 * 1024)) throw new Error('The image or mask is too large for editing.')
 
   async function apply(output: Buffer) {
     const edit = sharp(output, limits).autoOrient()

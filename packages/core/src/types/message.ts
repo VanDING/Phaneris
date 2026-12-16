@@ -660,6 +660,7 @@ export interface PermissionRequest {
   toolName: string;
   /** Display-only parameters. Never put binary data or credentials in an approval. */
   imageRequest?: {
+    sessionConnectionSlug?: string;
     prompt: string; connectionSlug?: string; model?: string; size?: string;
     aspectRatio?: string; quality?: string; edit: boolean; region: boolean;
   };

@@ -1,5 +1,6 @@
 import OpenAI, { toFile } from 'openai';
 import { prepareImageRegion } from './image-region';
+import { agnesImageRequest } from './agnes-image';
 import { open } from 'node:fs/promises';
 import { relative } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -13,7 +14,7 @@ import type {
 } from 'openai/resources/images';
 import { getImageGenerationSettings } from '@phaneris/shared/config/appearance';
 import { getLlmConnections, getDefaultLlmConnection } from '@phaneris/shared/config/connections';
-import { supportsNativeImageGeneration, type ImageGenerationSettings, type ImageGenerationStatus, type LlmConnection } from '@phaneris/shared/config';
+import { AGNES_AI, imageProviderForConnection, supportsNativeImageGeneration, type ImageGenerationSettings, type ImageGenerationStatus, type ImageProvider, type LlmConnection } from '@phaneris/shared/config';
 import { getCredentialManager } from '@phaneris/shared/credentials';
 export { supportsNativeImageGeneration } from '@phaneris/shared/config/image-generation';
 
@@ -52,7 +53,7 @@ export interface OpenAIImageProviderConfig {
 }
 
 export interface ImageProviderConfig extends OpenAIImageProviderConfig {
-  provider: 'openai' | 'openrouter' | 'openai-compatible';
+  provider: ImageProvider;
 }
 
 export interface ImageApiClient {
@@ -77,17 +78,25 @@ function createClient(config: OpenAIImageProviderConfig): ImageApiClient {
 }
 
 export function getDefaultImageModel(connection: LlmConnection): string {
-  if (connection.providerType === 'pi_compat') return '';
-  return connection.piAuthProvider === 'openrouter' ? 'google/gemini-2.5-flash-image' : DEFAULT_IMAGE_GENERATION_MODEL;
+  switch (imageProviderForConnection(connection)) {
+    case 'agnes': return AGNES_AI.imageModel.id;
+    case 'openrouter': return 'google/gemini-2.5-flash-image';
+    case 'openai': return DEFAULT_IMAGE_GENERATION_MODEL;
+    case 'openai-compatible': return connection.customEndpoint?.imageModelIds?.[0] ?? '';
+    default: return '';
+  }
 }
 
 export async function getImageModels(connection: LlmConnection): Promise<Array<{ id: string; name: string }>> {
   // Chat catalog entries do not prove image output capability. Custom image
   // models are selected explicitly in settings or in the tool call.
-  if (connection.providerType === 'pi_compat') {
+  const provider = imageProviderForConnection(connection);
+  if (!provider) return [];
+  if (provider === 'agnes') return [AGNES_AI.imageModel];
+  if (provider === 'openai-compatible') {
     return (connection.customEndpoint?.imageModelIds ?? []).map(id => ({ id, name: id }));
   }
-  if (connection.piAuthProvider === 'openai') return [
+  if (provider === 'openai') return [
     { id: DEFAULT_IMAGE_GENERATION_MODEL, name: 'GPT Image 2.6 Sunburst' },
     { id: 'gpt-image-2.6-flare', name: 'GPT Image 2.6 Flare' },
     { id: 'gpt-image-2.5-sunburst', name: 'GPT Image 2.5 Sunburst' },
@@ -102,21 +111,23 @@ interface ImageResolutionOptions {
   explicitSlug?: string;
   model?: string;
   preferredConnection?: LlmConnection | null;
+  fallbackSlug?: string;
   connections: readonly LlmConnection[];
   getApiKey: (connectionSlug: string) => Promise<string | null>;
   settings?: ImageGenerationSettings;
 }
 
 /** Explicit tool choices override app defaults. A saved explicit choice never falls back. */
-export async function resolveConfiguredImageGeneration(input: ImageResolutionOptions): Promise<ResolvedImageGenerationConnection & { model: string }> {
+export async function resolveConfiguredImageGeneration(input: ImageResolutionOptions): Promise<ResolvedImageGenerationConnection & { model: string; provider: ImageProvider }> {
   const settings = input.settings ?? getImageGenerationSettings();
   const explicitSlug = input.explicitSlug?.trim();
   const selected = await resolveImageGenerationConnection({ ...input, explicitSlug: explicitSlug || settings.connectionSlug });
   // A one-off account override also uses that account's model default.
   const model = input.model?.trim() || (!explicitSlug || explicitSlug === settings.connectionSlug ? settings.model : undefined) || getDefaultImageModel(selected.connection);
-  if (!model) throw new Error('Choose an image model ID for the OpenAI-compatible Images API in AI Settings.');
-  if (selected.connection.providerType === 'pi' && selected.connection.piAuthProvider === 'openai') assertCurrentImageModel(model);
-  return { ...selected, model };
+  if (!model) throw new Error('Select a default image model for this connection in AI Settings.');
+  const provider = imageProviderForConnection(selected.connection)!;
+  if (provider === 'openai') assertCurrentImageModel(model);
+  return { ...selected, model, provider };
 }
 
 function assertCurrentImageModel(model: string) {
@@ -133,7 +144,7 @@ export async function getImageGenerationStatus(input: Partial<Pick<ImageResoluti
   for (const connection of connections.filter(supportsNativeImageGeneration)) {
     const key = await readKey(connection.slug);
     keys.set(connection.slug, key);
-    status.connections.push({ slug: connection.slug, name: connection.name, provider: connection.providerType === 'pi_compat' ? 'openai-compatible' : connection.piAuthProvider as 'openai' | 'openrouter',
+    status.connections.push({ slug: connection.slug, name: connection.name, provider: imageProviderForConnection(connection)!,
       available: !!key, defaultModel: getDefaultImageModel(connection) || undefined, models: await getImageModels(connection) });
   }
   const defaultSlug = getDefaultLlmConnection();
@@ -153,6 +164,7 @@ export async function getImageGenerationStatus(input: Partial<Pick<ImageResoluti
 export async function resolveImageGenerationConnection(input: {
   explicitSlug?: string;
   preferredConnection?: LlmConnection | null;
+  fallbackSlug?: string;
   connections: readonly LlmConnection[];
   getApiKey: (connectionSlug: string) => Promise<string | null>;
 }): Promise<ResolvedImageGenerationConnection> {
@@ -161,7 +173,8 @@ export async function resolveImageGenerationConnection(input: {
     ? input.connections.filter((connection) => connection.slug === explicitSlug)
     : [
         ...(input.preferredConnection ? [input.preferredConnection] : []),
-        ...input.connections.filter((connection) => connection.slug !== input.preferredConnection?.slug),
+        ...input.connections.filter(connection => connection.slug !== input.preferredConnection?.slug)
+          .sort((a, b) => Number(b.slug === input.fallbackSlug) - Number(a.slug === input.fallbackSlug)),
       ];
   if (explicitSlug && candidates.length === 0) {
     throw new Error(`LLM connection "${explicitSlug}" was not found.`);
@@ -172,14 +185,15 @@ export async function resolveImageGenerationConnection(input: {
 
   for (const connection of candidates) {
     if (!supportsNativeImageGeneration(connection)) continue;
-    // Unknown gateways are opt-in. Automatic selection must not send a paid
-    // image request to an arbitrary chat-compatible endpoint.
-    if (!explicitSlug && connection.providerType === 'pi_compat') continue;
+    // For custom gateways only reuse an explicitly declared image capability
+    // on the current connection. Other unrelated gateways are never candidates.
+    if (!explicitSlug && imageProviderForConnection(connection) === 'openai-compatible' &&
+        ((connection.slug !== input.preferredConnection?.slug && connection.slug !== input.fallbackSlug) || !getDefaultImageModel(connection))) continue;
     const apiKey = await input.getApiKey(connection.slug);
     if (apiKey) return { connection, apiKey };
     if (explicitSlug) throw new Error(`Image provider API key is missing for connection "${connection.slug}".`);
   }
-  throw new Error('No image-capable API-key connection is configured. Add OpenAI, OpenRouter, or an OpenAI-compatible Images API connection in AI Settings.');
+  throw new Error('No image-capable API-key connection is configured. Add Agnes AI, OpenAI, OpenRouter, or an OpenAI-compatible Images API connection in AI Settings.');
 }
 
 function decodeBase64Image(value: string): Buffer {
@@ -244,7 +258,7 @@ export async function generateImageWithOpenAI(
   if (prompt.length > 32_000) throw new Error('Image prompt exceeds the 32,000 character limit.');
 
   if ((request.aspectRatio && request.aspectRatio !== 'auto') || (request.size && request.size !== 'auto' && !/^\d{2,4}x\d{2,4}$/.test(request.size))) {
-    throw new Error('OpenAI image connections use pixel dimensions in size, e.g. 1536x1024. Aspect ratios and resolution tiers require OpenRouter.');
+    throw new Error('OpenAI image connections use pixel dimensions in size, e.g. 1536x1024. Agnes AI and OpenRouter support aspect ratios and resolution tiers.');
   }
   const model = request.model?.trim() || DEFAULT_IMAGE_GENERATION_MODEL;
   if (model.startsWith('dall-e-')) {
@@ -286,7 +300,7 @@ export async function generateImageWithOpenAI(
     }
     const mime = selection ? 'image/png' : reference.mimeType;
     const image = await toFile(selection?.image ?? source, 'original.' + mime.split('/')[1], { type: mime });
-    const mask = selection && await toFile(selection.mask, 'mask.png', { type: 'image/png' });
+    const mask = selection?.mask && await toFile(selection.mask, 'mask.png', { type: 'image/png' });
     // Reuse supported input dimensions to avoid a framing change on rectangular
     // images. A gateway may implement a smaller, provider-specific size catalog.
     let size = params.size;
@@ -307,6 +321,12 @@ export async function generateImageWithOpenAI(
   } else {
     response = await client.images.generate(params, { signal: config.signal });
   }
+  return readImagesResponse(response, config.compatible ? 'openai-compatible' : 'openai', model, request, selection);
+}
+
+async function readImagesResponse(response: ImagesResponse, provider: ImageProvider, model: string,
+  request: GenerateImageRequest, selection?: Awaited<ReturnType<typeof prepareImageRegion>>): Promise<GeneratedImage> {
+  const outputFormat = request.outputFormat ?? 'png';
   const usage = response.usage ? { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens } : undefined;
   try {
   if (response.data?.length !== 1) throw new Error('The image provider must return exactly one image.');
@@ -315,7 +335,7 @@ export async function generateImageWithOpenAI(
     throw new Error('The image provider returned no inline image data.');
   }
   const bytes = decodeBase64Image(image.b64_json);
-  const actualFormat = config.compatible
+  const actualFormat = provider !== 'openai'
     ? bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) ? 'jpeg'
       : bytes.subarray(0, 4).toString('ascii') === 'RIFF' ? 'webp' : 'png'
     : response.output_format ?? outputFormat;
@@ -329,7 +349,12 @@ export async function generateImageWithOpenAI(
     output = await selection.apply(bytes);
     format = 'png';
     if (output.length > MAX_GENERATED_IMAGE_BYTES) throw new Error('Edited image exceeds 50 MB.');
-  } else if (config.compatible && request.outputFormat && actualFormat !== request.outputFormat) {
+  } else if (provider === 'agnes' && actualFormat !== outputFormat) {
+    const sharp = (await import('sharp')).default;
+    output = await sharp(bytes, { limitInputPixels: 16_777_216 }).toFormat(outputFormat).toBuffer();
+    if (output.length > MAX_GENERATED_IMAGE_BYTES) throw new Error('Image exceeds 50 MB after conversion.');
+    format = outputFormat;
+  } else if (provider === 'openai-compatible' && request.outputFormat && actualFormat !== request.outputFormat) {
     if (request.outputFormat === 'webp') throw new Error('This compatible endpoint did not return WebP. Choose PNG or JPEG output.');
     const { convertGeneratedImage } = await import('./image-utils');
     output = await convertGeneratedImage(bytes, request.outputFormat);
@@ -342,7 +367,7 @@ export async function generateImageWithOpenAI(
     format,
     revisedPrompt: image.revised_prompt,
     providerCreatedAt: response.created,
-    provider: config.compatible ? 'openai-compatible' : 'openai',
+    provider,
     usage,
     costStatus: 'unknown',
   };
@@ -351,6 +376,14 @@ export async function generateImageWithOpenAI(
 
 /** Native Pi image models remain separate from the chat catalog. Auth is explicit. */
 export async function generateImage(config: ImageProviderConfig, request: GenerateImageRequest): Promise<GeneratedImage> {
+  if (config.provider === 'agnes') {
+    const source = request.referenceImage && decodeBase64Image(request.referenceImage.data);
+    const { body, selection } = await agnesImageRequest(request, source);
+    config.signal?.throwIfAborted();
+    const client = createClient({ ...config, baseUrl: config.baseUrl?.trim() || AGNES_AI.url });
+    const response = await client.images.generate(body, { signal: config.signal });
+    return readImagesResponse(response, 'agnes', body.model, request, selection);
+  }
   if (config.provider === 'openai') return generateImageWithOpenAI(config, request);
   if (config.provider === 'openai-compatible') {
     if (!config.baseUrl?.trim()) throw new Error('An OpenAI-compatible Images API requires an endpoint URL.');
@@ -379,7 +412,7 @@ export async function generateImage(config: ImageProviderConfig, request: Genera
   }
   // Pi has no mask parameter. Guide the model with the rectangle, then constrain its output locally.
   const selection = request.editRegion && request.referenceImage
-    ? await prepareImageRegion(decodeBase64Image(request.referenceImage.data), request.editRegion) : undefined;
+    ? await prepareImageRegion(decodeBase64Image(request.referenceImage.data), request.editRegion, { mask: false }) : undefined;
   const instruction = selection
     ? `Preserve the original framing and dimensions. Change only this rectangle (percent from top left): ${JSON.stringify(request.editRegion)}. ${prompt}`
     : prompt;

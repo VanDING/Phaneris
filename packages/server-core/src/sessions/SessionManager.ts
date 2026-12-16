@@ -6906,6 +6906,7 @@ initialSources: {
       backend.onPermissionRequest = (request: {
         requestId: string;
         toolName: string;
+        imageRequest?: import('@phaneris/core/types').PermissionRequest['imageRequest'];
         command?: string;
         description: string;
         type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval';
@@ -6966,6 +6967,7 @@ initialSources: {
           sessionId: managed.id,
           request: {
             ...request,
+            ...(request.imageRequest && { imageRequest: { ...request.imageRequest, sessionConnectionSlug: managed.llmConnection } }),
             ...brokerMetadata,
             sessionId: managed.id,
           }
@@ -7375,12 +7377,14 @@ initialSources: {
           const pending = this.imageRequests.get(managed.id) ?? new Set<AbortController>()
           pending.add(controller); this.imageRequests.set(managed.id, pending)
           try {
-          const defaultImageConnectionSlug = getDefaultLlmConnection()
+          const fallbackSlug = getDefaultLlmConnection() ?? undefined
+          const currentSlug = managed.llmConnection ?? fallbackSlug
           const credentialManager = getCredentialManager()
           const selected = await resolveConfiguredImageGeneration({
             explicitSlug: input.connectionSlug,
             model: input.model,
-            preferredConnection: defaultImageConnectionSlug ? getLlmConnection(defaultImageConnectionSlug) : null,
+            preferredConnection: currentSlug ? getLlmConnection(currentSlug) : null,
+            fallbackSlug,
             connections: getLlmConnections(),
             getApiKey: (connectionSlug) => credentialManager.getLlmApiKey(connectionSlug),
           })
@@ -7421,7 +7425,7 @@ initialSources: {
             background: input.background,
             outputFormat,
           }
-          const provider = selected.connection.providerType === 'pi_compat' ? 'openai-compatible' as const : selected.connection.piAuthProvider as 'openai' | 'openrouter'
+          const provider = selected.provider
           const generated = await auxiliaryModelEffect(this.durableRuntime, {
             workspaceRoot: managed.workspace.rootPath, sessionId: managed.id, purpose: 'image_generation', provider,
             model: selected.model, request: { ...request, ...referenceIdentity }, signal: controller.signal,

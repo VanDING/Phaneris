@@ -21,7 +21,7 @@ import { DECISION_SETTINGS_CHANGED_EVENT, guardedModeAvailableAtom } from "@/ato
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AI_SETTINGS_FOCUS_KEY, AI_SETTINGS_FOCUS_EVENT } from '@/lib/ai-settings-navigation'
-import { supportsNativeImageGeneration } from '@config/image-generation'
+import { knownImageBase, supportsNativeImageGeneration } from '@config/image-generation'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
@@ -164,7 +164,7 @@ function ConnectionRow({
   const imageUnderstanding = connectionImageUnderstanding(connection)
   const needsChatModel = (connection.providerType === 'pi_compat' || !!connection.accountCatalogId) && !connection.defaultModel && !connection.models?.length
   const imageOutput = connection.providerType === 'pi_compat'
-    ? usedForImages || !!connection.customEndpoint?.imageModelIds?.length
+    ? usedForImages || !!connection.customEndpoint?.imageModelIds?.length || !!knownImageBase(connection.baseUrl)
     : supportsNativeImageGeneration(connection)
   const capabilities = [
     needsChatModel ? (imageOutput ? null : t("apiSetup.noChatModels")) : t("settings.ai.capabilityChat"),
@@ -290,7 +290,7 @@ export default function AiSettingsPage() {
 
 
   const imageSettings = useImageSettings(llmConnections)
-  const { imageStatus, setImageConfigurationOpen } = imageSettings
+  const { imageStatus } = imageSettings
 
   // API Setup overlay state
   const [showApiSetup, setShowApiSetup] = useState(false)
@@ -524,7 +524,9 @@ export default function AiSettingsPage() {
       connectionDefaultModel: connection.defaultModel,
       utilityModel: connection.utilityModel,
       imageModelIds: connection.customEndpoint?.imageModelIds,
-      activePreset: isCustomEndpointConnection ? 'custom' : (connection.piAuthProvider || undefined),
+      activePreset: isCustomEndpointConnection
+        ? connection.brandId === 'agnes' && knownImageBase(connection.baseUrl) === 'agnes' ? 'agnes' : 'custom'
+        : (connection.piAuthProvider || undefined),
       models: modelIds,
       customApi: connection.customEndpoint?.api,
     })
@@ -757,12 +759,11 @@ export default function AiSettingsPage() {
   const target = useAtomValue(settingsTargetAtom)
   useEffect(() => {
     if (target?.page !== 'ai') return
-    if (target.key === 'settings.ai.images.title') setImageConfigurationOpen(true)
     if (target.key === 'settings.extra.deadline') setDecisionConfigurationOpen(true)
     if (target.key === 'settings.ai.promptCacheWarming' || target.key === 'settings.ai.extendedPromptCache') {
       setPerformanceOpen(true)
     }
-  }, [target, setImageConfigurationOpen, setDecisionConfigurationOpen, setPerformanceOpen])
+  }, [target, setDecisionConfigurationOpen, setPerformanceOpen])
 
   const performanceSummary = [extendedPromptCache && t("settings.ai.extendedPromptCache"), promptCacheWarming && t("settings.ai.promptCacheWarming")].filter(Boolean).join(' · ') || t("settings.ai.usingDefaults")
 
@@ -911,9 +912,9 @@ export default function AiSettingsPage() {
                 </SettingsCard></div>}
               </SettingsSection></div>
               <UtilityModelSettings connections={llmConnections} onSaved={refreshLlmConnections} />
+              <ImageGenerationModelSetting {...imageSettings} />
               <div data-ai-settings-section="advanced"><SettingsSection title={t("settings.ai.advanced")}>
                 <div className="space-y-3">
-                  <ImageGenerationModelSetting {...imageSettings} />
                   <div data-ai-advanced="decisions" data-decision-settings>
                     <SettingsDisclosure title={t("settings.ai.decisions.title")} summary={decisionSummary} open={decisionConfigurationOpen} onOpenChange={setDecisionConfigurationOpen}>
                       {decisionLoadError ? <div role="alert" className="craft-settings-padding flex flex-wrap items-center justify-between gap-3 text-body text-destructive-text">
