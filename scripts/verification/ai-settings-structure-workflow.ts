@@ -14,8 +14,8 @@ const page = await browser.newPage({ viewport: { width: 1040, height: 1000 } })
 page.setDefaultTimeout(5000)
 const records: Array<{ id: string; pass: boolean; error?: string }> = [], errors: string[] = []
 const options = page.getByRole('option')
-const advanced = (id: string) => page.locator(`[data-ai-advanced="${id}"]`)
-const toggle = (id: string) => advanced(id).locator('[data-ai-advanced-toggle]')
+const decisions = page.locator('[data-decision-settings]')
+const cacheSection = page.locator('[data-ai-settings-section="cache"]')
 page.on('pageerror', error => errors.push(error.message))
 async function check(id: string, action: () => Promise<void>) {
   try { await action(); records.push({ id, pass: true }) } catch (error) { records.push({ id, pass: false, error: error instanceof Error ? error.stack : String(error) }); await page.screenshot({ path: resolve(output, `failure-${records.length}.png`) }).catch(() => {}) }
@@ -27,6 +27,8 @@ async function load(query = '') {
   const params = new URLSearchParams(query)
   if (params.get('scenario') === 'workspace-error') {
     await page.getByRole('button', { name: 'Retry', exact: true }).waitFor()
+  } else if (params.get('page') === 'decisions') {
+    await decisions.waitFor()
   } else if (params.get('page') === 'defaults') {
     await workspaceConnection.waitFor()
   } else {
@@ -38,22 +40,24 @@ const workspace = page.locator('[data-workspace-conversation-settings]')
 const workspaceConnection = workspace.getByLabel('Connection', { exact: true })
 const workspaceModel = workspace.getByLabel('Model', { exact: true })
 const openWorkspaceDefaults = async () => {
-  await page.locator('[data-workspace-conversation-link] button[aria-label]').click()
+  assert.equal(await page.locator('[data-workspace-conversation-link]').count(), 0)
+  await page.evaluate(() => (window as any).aiStructureNavigate('defaults'))
   await workspace.locator('[data-slot="select-trigger"]').first().waitFor()
 }
 try {
-  await check('Connections, conversation, utility, image defaults and independent advanced summaries', async () => {
+  await check('Connections, conversation, utility, image defaults and cache preferences are visible together', async () => {
     await load()
-    assert.deepEqual(await page.locator('[data-ai-settings-section]').evaluateAll(nodes => nodes.map(n => n.getAttribute('data-ai-settings-section'))), ['connections', 'conversation', 'utility', 'images', 'advanced'])
+    assert.deepEqual(await page.locator('[data-ai-settings-section]').evaluateAll(nodes => nodes.map(n => n.getAttribute('data-ai-settings-section'))), ['connections', 'conversation', 'utility', 'images', 'cache'])
     assert.equal(await page.getByRole('tablist').count(), 0)
-    for (const id of ['decisions', 'performance']) { assert.equal(await toggle(id).getAttribute('aria-expanded'), 'false'); assert((await toggle(id).innerText()).trim().length > 15); await toggle(id).click() }
-    for (const id of ['decisions', 'performance']) assert.equal(await toggle(id).getAttribute('aria-expanded'), 'true')
-    assert.equal(await advanced('decisions').getByRole('button', { name: /Configuration|Configure/i }).count(), 0)
+    assert.equal(await page.locator('.settings-page-body details, .settings-page-body nav').count(), 0)
+    assert.equal(await cacheSection.getByRole('switch').count(), 2)
+    assert.equal(await decisions.count(), 0)
+    assert.equal(await page.locator('[data-workspace-conversation-status] button').count(), 0)
     await page.locator('#image-connection').focus(); await page.keyboard.press('Enter')
     await options.first().waitFor()
     await page.keyboard.press('Escape')
     assert.equal(await page.getByRole('dialog').count(), 0)
-    assert.equal(await toggle('decisions').getAttribute('aria-expanded'), 'true'); assert.equal(await toggle('performance').getAttribute('aria-expanded'), 'true')
+    assert.equal(await cacheSection.getByRole('switch').count(), 2)
   })
   await check('Context is in conversation, on the right, with persistence and rollback', async () => {
     await load()
@@ -80,6 +84,16 @@ try {
     await choose(threshold, '85%')
     await page.waitForFunction(() => (window as any).aiStructureState().compactionThreshold?.percent === 85)
     assert.equal(await threshold.evaluate(node => node.clientWidth), defaultWidth, 'Selecting a percentage preserves the compact width')
+    const rows = page.locator('[data-ai-settings-section="conversation"] [data-layout="settings-row"]')
+    const rowCount = await rows.count()
+    await choose(threshold, 'Custom percentage')
+    const percent = page.getByRole('spinbutton', { name: 'Custom percentage' })
+    await percent.waitFor()
+    assert.equal(await rows.count(), rowCount)
+    await percent.fill('75')
+    await percent.press('Escape')
+    await threshold.waitFor()
+    assert.equal(await threshold.innerText(), '85%')
     await choose(page.locator('#context-policy-select'), 'Manual')
     assert(await page.locator('#compaction-threshold-select').isDisabled())
   })
@@ -313,15 +327,28 @@ try {
     await image.getByRole('button', { name: 'Retry' }).click()
     await image.getByLabel('Connection', { exact: true }).waitFor()
   })
-  await check('Decisions are configurable while disabled; features are in the same disclosure', async () => {
-    await load(); await toggle('decisions').click()
-    assert.equal(await advanced('decisions').getByLabel('Provider / key source', { exact: true }).count(), 1)
-    assert.equal(await advanced('decisions').getByRole('switch').count(), 4)
+  await check('Decisions remain visible and configurable while paused', async () => {
+    await load('page=decisions')
+    assert.equal(await decisions.getByLabel('Provider / key source', { exact: true }).count(), 1)
+    assert.equal(await decisions.getByRole('switch').count(), 4)
     for (const label of ['Adaptive thinking', 'Large tool results', 'Mid-turn messages']) {
-      assert.equal(await advanced('decisions').getByText(label, { exact: true }).count(), 0)
+      assert.equal(await decisions.getByText(label, { exact: true }).count(), 0)
     }
-    assert((await advanced('decisions').innerText()).includes('Guarded'))
-    assert.equal(await page.locator('[data-ai-settings-section]').count(), 5)
+    assert((await decisions.innerText()).includes('Guarded'))
+    assert.equal(await decisions.locator('details, nav, [role="tablist"]').count(), 0)
+    const switches = decisions.getByRole('switch')
+    assert.equal(await decisions.locator('[data-layout="settings-row"]:has([role="switch"]) button:not([role="switch"])').count(), 0)
+    for (const toggle of (await switches.all()).slice(1)) {
+      const description = await toggle.getAttribute('aria-describedby')
+      assert(description && await page.locator('#' + description.split(' ')[0]).isVisible())
+    }
+    const height = await decisions.evaluate(node => node.scrollHeight)
+    await switches.nth(1).click()
+    await switches.first().click()
+    await switches.first().click()
+    assert.equal(await switches.nth(1).getAttribute('aria-checked'), 'false')
+    assert.equal(await switches.count(), 4)
+    assert.equal(await decisions.evaluate(node => node.scrollHeight), height)
     assert.equal(await page.locator('[data-decision-usage]').count(), 0)
     assert.equal(await page.evaluate(() => (window as any).aiStructureState().calls.filter((call: any) => call.method === 'getDecisionUsage').length), 0)
   })
@@ -332,11 +359,11 @@ try {
     assert.equal(await page.getByText('Guarded', { exact: true }).count(), 0)
   })
   await check('Decision load failure leaves a visible section with retry', async () => {
-    await load('scenario=decision-error'); await toggle('decisions').click()
-    assert((await advanced('decisions').innerText()).includes('Fixture decision unavailable'))
+    await load('page=decisions&scenario=decision-error')
+    assert((await decisions.innerText()).includes('Fixture decision unavailable'))
     await page.evaluate(() => { (window as any).aiStructureState().failDecisions = false })
-    await advanced('decisions').getByRole('button', { name: 'Retry' }).click()
-    await advanced('decisions').getByLabel('Provider / key source', { exact: true }).waitFor()
+    await decisions.getByRole('button', { name: 'Retry' }).click()
+    await decisions.getByLabel('Provider / key source', { exact: true }).waitFor()
   })
   await check('Connection identity, capability scope, default purpose and persistent validation', async () => {
     await load(); const connections = page.locator('[data-ai-settings-section="connections"]')
@@ -351,13 +378,16 @@ try {
     const rename = page.getByRole('textbox', { name: 'Rename Connection' })
     await rename.waitFor(); await rename.press('Escape'); await rename.waitFor({ state: 'detached' })
   })
-  await check('Both cache preferences persist across disclosure and roll back failed changes', async () => {
-    await load(); await toggle('performance').click()
-    const cache = advanced('performance').getByRole('switch', { name: /^Extended prompt cache/ })
-    const warming = advanced('performance').getByRole('switch', { name: /^Keep cache warm/ })
+  await check('Both cache preferences persist across page visits and roll back failed changes', async () => {
+    await load()
+    const cache = cacheSection.getByRole('switch', { name: /^Extended prompt cache/ })
+    const warming = cacheSection.getByRole('switch', { name: /^Keep cache warm/ })
     await cache.click()
     await warming.click()
-    await toggle('performance').click(); await toggle('performance').click()
+    await page.evaluate(() => (window as any).aiStructureNavigate('decisions'))
+    await decisions.waitFor()
+    await page.evaluate(() => (window as any).aiStructureNavigate('ai'))
+    await cacheSection.waitFor()
     for (const control of [cache, warming]) assert.equal(await control.getAttribute('aria-checked'), 'true')
     await page.evaluate(() => { (window as any).aiStructureState().failCache = true })
     await cache.click()
@@ -376,7 +406,7 @@ try {
     const rtk = page.getByRole('switch', { name: /^Token Optimization/ })
     await rtk.click()
     await goTo('ai')
-    await toggle('performance').waitFor()
+    await cacheSection.waitFor()
     await goTo('tools')
     assert.equal(await rtk.getAttribute('aria-checked'), 'true')
     await page.evaluate(() => { (window as any).aiStructureState().failRtk = true })
@@ -419,10 +449,11 @@ try {
     if (variant.lang === 'zh-Hans' && variant.width === 1040) {
       await image.screenshot({ path: resolve(output, 'image-settings-zh.png'), animations: 'disabled' })
     }
-    await toggle('decisions').click(); await advanced('decisions').scrollIntoViewIfNeeded()
-    await capture('decisions')
-    await toggle('performance').click(); await advanced('performance').scrollIntoViewIfNeeded()
+    await cacheSection.scrollIntoViewIfNeeded()
     await capture('performance')
+    await page.evaluate(() => (window as any).aiStructureNavigate('decisions'))
+    await decisions.getByRole('switch').first().waitFor()
+    await capture('decisions')
     await openWorkspaceDefaults()
     await workspace.scrollIntoViewIfNeeded()
     await capture('workspace')

@@ -20,6 +20,7 @@ import {
   Tag,
   ToggleRight,
   UserCircle,
+  Workflow,
 } from '@phaneris/ui/icons'
 import type { SettingsSubpage } from '../../../shared/types'
 
@@ -48,6 +49,7 @@ export const SETTINGS_ICONS: Record<SettingsSubpage, React.ComponentType<IconPro
   tools: Terminal,
   app: AppSettingsIcon,
   ai: AiSettingsIcon,
+  decisions: Workflow,
   appearance: AppearanceIcon,
   input: InputIcon,
   workspace: WorkspaceIcon,

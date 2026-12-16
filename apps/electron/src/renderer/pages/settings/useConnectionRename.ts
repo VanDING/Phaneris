@@ -1,5 +1,7 @@
 /** Inline connection name editing on the models page. */
 import { useCallback, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from '@phaneris/ui/ui/toast'
 import type { LlmConnectionWithStatus } from '../../../shared/types'
 
 export interface ConnectionRename {
@@ -13,6 +15,7 @@ export interface ConnectionRename {
 }
 
 export function useConnectionRename(refreshLlmConnections?: () => void): ConnectionRename {
+  const { t } = useTranslation()
   const [renameDialogOpen, setRenameDialogOpen] = useState(false)
   const [renamingConnection, setRenamingConnection] = useState<{ slug: string; name: string } | null>(null)
   const [renameValue, setRenameValue] = useState('')
@@ -34,21 +37,19 @@ export function useConnectionRename(refreshLlmConnections?: () => void): Connect
     try {
       // Get the full connection, update name, and save
       const connection = await window.electronAPI.getLlmConnection(renamingConnection.slug)
-      if (connection) {
-        const result = await window.electronAPI.saveLlmConnection({ ...connection, name: trimmedName })
-        if (result.success) {
-          refreshLlmConnections?.()
-        } else {
-          console.error('Failed to rename connection:', result.error)
-        }
-      }
+      if (!connection) throw new Error('Connection unavailable')
+      const result = await window.electronAPI.saveLlmConnection({ ...connection, name: trimmedName })
+      if (!result.success) throw new Error(result.error)
+      void refreshLlmConnections?.()
     } catch (error) {
       console.error('Failed to rename connection:', error)
+      toast.error(t('toast.failedToSaveSetting', { setting: t('settings.ai.renameConnection') }))
+      return
     }
     setRenameDialogOpen(false)
     setRenamingConnection(null)
     setRenameValue('')
-  }, [renamingConnection, renameValue, refreshLlmConnections])
+  }, [renamingConnection, renameValue, refreshLlmConnections, t])
 
   return {
     renameDialogOpen,

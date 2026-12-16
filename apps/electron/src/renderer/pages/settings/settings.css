@@ -1,3 +1,5 @@
+.settings-navigator .settings-nav-row[role="option"] { padding-inline-end: var(--sidebar-item-inset); }
+
 /* The panel, not the window, determines when the reading column has to shrink. */
 .settings-page-body {
   container: settings-page / inline-size;
@@ -16,6 +18,20 @@
   padding-bottom: 24px;
   margin-bottom: 24px;
   border-bottom: 1px solid var(--border);
+}
+.settings-page-body[data-decision-settings] .settings-page-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 6px;
+}
+.settings-page-body[data-decision-settings] .settings-page-heading > :first-child { display: contents; }
+.settings-page-body[data-decision-settings] .settings-page-heading > :last-child {
+  grid-area: 1 / 2;
+  align-self: center;
+}
+.settings-page-body[data-decision-settings] .settings-page-heading p {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 .settings-page-heading h1 {
   font-size: calc(var(--type-settings-heading-size) * var(--ui-scale));
@@ -62,7 +78,8 @@
   min-height: 60px;
   padding-block: 12px;
 }
-.settings-page-body .craft-settings-row p { font-size: calc(var(--type-settings-description-size) * var(--ui-scale)); }
+.settings-page-body .craft-settings-row :is(p, [id$="-description"], [id$="-note"]),
+.settings-page-body .craft-settings-row .text-text-primary + .text-text-secondary { font-size: calc(var(--type-settings-description-size) * var(--ui-scale)); }
 .settings-page-body .craft-settings-row label,
 .settings-page-body .craft-settings-row .text-text-primary { font-size: calc(var(--type-body-size) * var(--ui-scale)); }
 .settings-page-body .craft-settings-row > :first-child { flex-basis: auto; }
@@ -173,29 +190,6 @@
   border: 0;
   margin-bottom: 6px;
 }
-.settings-fold {
-  border-bottom: 1px solid var(--border);
-}
-.settings-fold > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 17px 3px 17px 0;
-  font-size: calc(var(--type-body-size) * var(--ui-scale));
-  cursor: pointer;
-}
-.settings-fold > summary::after {
-  width: 7px;
-  height: 7px;
-  content: '';
-  border: solid var(--text-secondary);
-  border-width: 1.5px 1.5px 0 0;
-  transform: rotate(45deg);
-}
-.settings-fold[open] > summary::after { transform: rotate(135deg); }
-.settings-fold[open] > summary { color: var(--accent); }
-.settings-fold[open] > :last-child { margin-block: 8px 18px; }
-
 .profile-timezone > button { border: 1px solid var(--border); }
 .settings-inline-form {
   display: flex;
@@ -203,27 +197,31 @@
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 14px 0;
+  padding: 8px 0;
   font-size: calc(var(--type-body-size) * var(--ui-scale));
 }
-.settings-inline-form > p { flex: 1 1 250px; line-height: 1.6; }
 
-.settings-setup { border-block: 1px solid var(--border); padding-block: 12px; }
-
-
-
-.settings-page-body [data-layout="settings-control"]:has(.settings-inline-color),
-.settings-page-body .settings-section-heading > div:has(.settings-inline-editor) { display: contents; }
-.settings-inline-editor {
-  display: flex;
-  flex: 1 0 100%;
-  flex-direction: column;
-  height: clamp(320px, 48vh, 520px);
-  border: 1px solid var(--border);
-  border-radius: var(--shape-settings-editor);
-  overflow: hidden;
+.settings-disclosure[data-open] {
+  background-color: color-mix(in srgb, var(--accent) 4%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--border));
 }
-.settings-inline-color { flex: 0 0 100%; padding: 12px 0; }
-.settings-inline-color > div { align-items: flex-end; }
-.settings-inline-color .react-colorful { width: min(100%, 340px) !important; }
-.settings-inline-color button { flex-shrink: 0; }
+.settings-disclosure[data-open] > :first-child {
+  background-color: color-mix(in srgb, var(--accent) 7%, transparent);
+  border-radius: inherit;
+}
+.settings-disclosure[data-open] .settings-disclosure-toggle,
+.settings-disclosure-toggle:hover { color: var(--accent); }
+.settings-disclosure-children {
+  margin: 4px 8px 8px 19px;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+.settings-disclosure-children [data-settings-child] { position: relative; }
+.settings-disclosure-children [data-settings-child]::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: -12px;
+  top: 50%;
+  width: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+}

@@ -42,14 +42,15 @@ export const SETTINGS_PAGES = [
   { id: 'display' as const, labelKey: 'settings.pages.display', group: 'application' as const },
   { id: 'input' as const, labelKey: 'settings.input.title', group: 'application' as const },
   { id: 'ai' as const, labelKey: 'settings.nav.ai', alias: 'settings.ai.title', group: 'application' as const },
+  { id: 'decisions' as const, labelKey: 'settings.nav.decisions', alias: 'settings.ai.decisions.title', group: 'application' as const },
   { id: 'tools' as const, labelKey: 'settings.nav.tools', alias: 'settings.pages.tools', group: 'application' as const },
+  { id: 'shortcuts' as const, labelKey: 'settings.shortcuts.title', group: 'application' as const },
   { id: 'server' as const, labelKey: 'settings.server.title', group: 'application' as const },
   { id: 'workspace' as const, labelKey: 'settings.nav.overview', alias: 'settings.pages.workspace', group: 'workspace' as const },
   { id: 'defaults' as const, labelKey: 'settings.nav.defaults', alias: 'settings.pages.defaults', group: 'workspace' as const },
   { id: 'permissions' as const, labelKey: 'settings.nav.permissions', alias: 'settings.permissions.title', group: 'workspace' as const },
   { id: 'labels' as const, labelKey: 'settings.labels.title', group: 'workspace' as const },
   { id: 'messaging' as const, labelKey: 'settings.nav.messaging', alias: 'settings.messaging.title', group: 'workspace' as const },
-  { id: 'shortcuts' as const, labelKey: 'settings.shortcuts.title', group: 'application' as const },
 ] satisfies readonly SettingsPageDefinition[]
 
 /**
@@ -83,13 +84,10 @@ export function getSettingsPage(id: SettingsSubpage): SettingsPageDefinition {
 export function settingsDestination(page: SettingsSubpage): SettingsSubpage {
   switch (page) {
     case 'input':
-    case 'shortcuts':
     case 'server':
       return 'app'
     case 'display':
       return 'appearance'
-    case 'labels':
-      return 'defaults'
     default:
       return page
   }

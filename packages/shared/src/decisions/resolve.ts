@@ -2,7 +2,7 @@
  * Decision layer — resolve a ready-to-use client from settings + credentials.
  *
  * Gate order (all must pass, otherwise `{ ok: false }`):
- *   1. `DecisionLayerSettings.enabled` — the Settings > AI switch is the only master gate
+ *   1. `DecisionLayerSettings.enabled` — the Settings > Decision model switch is the only master gate
  *   2. the requested feature toggle (optional)
  *   3. a key: from an LLM connection (`connectionSlug`) or `decision_api_key::{provider}`
  *   4. a valid endpoint (custom provider needs a base URL)
@@ -127,10 +127,10 @@ export async function resolveDecisionClient(options: ResolveDecisionClientOption
 
   if (!options.skipGates) {
     if (!settings.enabled) {
-      return fail({ kind: 'disabled', message: 'The decision model is disabled in Settings > AI' });
+      return fail({ kind: 'disabled', message: 'The decision model is disabled in Settings > Decision model' });
     }
     if (options.feature && !settings.features[options.feature]) {
-      return fail({ kind: 'disabled', message: `The decision model feature '${options.feature}' is disabled in Settings > AI` });
+      return fail({ kind: 'disabled', message: `The decision model feature '${options.feature}' is disabled in Settings > Decision model` });
     }
   }
 
@@ -183,7 +183,7 @@ export async function resolveDecisionClient(options: ResolveDecisionClientOption
     } else if (DECISION_PROVIDER_PRESETS[provider].requiresKey) {
       return fail({
         kind: 'unconfigured',
-        message: `Decision model: no API key stored for ${DECISION_PROVIDER_PRESETS[provider].label}. Add one in Settings > AI > Decision model`,
+        message: `Decision model: no API key stored for ${DECISION_PROVIDER_PRESETS[provider].label}. Add one in Settings > Decision model`,
       });
     }
   }

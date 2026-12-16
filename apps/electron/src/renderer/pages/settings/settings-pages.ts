@@ -18,6 +18,9 @@ const UsageSettingsPage = lazy(() => import('./UsageSettingsPage'))
 const DefaultsSettingsPage = lazy(() => import('./DefaultsSettingsPage'))
 const ToolsSettingsPage = lazy(() => import('./ToolsSettingsPage'))
 const AppSettingsPage = lazy(() => import('./AppSettingsPage'))
+const DecisionSettingsPage = lazy(() => import('./DecisionSettingsPage'))
+const ShortcutsPage = lazy(() => import('./ShortcutsPage'))
+const LabelsSettingsPage = lazy(() => import('./LabelsSettingsPage'))
 const AiSettingsPage = lazy(() => import('./AiSettingsPage'))
 const AppearanceSettingsPage = lazy(() => import('./AppearanceSettingsPage'))
 const WorkspaceSettingsPage = lazy(() => import('./WorkspaceSettingsPage'))
@@ -36,14 +39,15 @@ export const SETTINGS_PAGE_COMPONENTS: Record<SettingsSubpage, ComponentType> = 
   tools: ToolsSettingsPage,
   app: AppSettingsPage,
   ai: AiSettingsPage,
+  decisions: DecisionSettingsPage,
   appearance: AppearanceSettingsPage,
   input: () => createElement(AppSettingsPage, { initialSection: 'input' }),
   workspace: WorkspaceSettingsPage,
   permissions: PermissionsSettingsPage,
-  labels: () => createElement(DefaultsSettingsPage, { initialSection: 'labels' }),
+  labels: LabelsSettingsPage,
   messaging: MessagingSettingsPage,
   server: () => createElement(AppSettingsPage, { initialSection: 'server' }),
-  shortcuts: () => createElement(AppSettingsPage, { initialSection: 'shortcuts' }),
+  shortcuts: ShortcutsPage,
   preferences: PreferencesPage,
 }
 

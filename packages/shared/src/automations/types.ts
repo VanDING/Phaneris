@@ -215,7 +215,7 @@ export type AutomationCondition = TimeCondition | StateCondition | LogicalCondit
 
 /**
  * Yes/no question the decision model answers before a prompt action starts a
- * session (Settings > AI > Decision model, toggle `automationConditions`). The
+ * session (Settings > Decision model, toggle `automationConditions`). The
  * run is skipped when the "yes" probability is below `threshold` (default 0.5).
  * Inert when the decision model is off or unavailable: the automation runs as
  * it would without the condition.

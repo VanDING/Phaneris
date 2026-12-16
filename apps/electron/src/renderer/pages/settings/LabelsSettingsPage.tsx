@@ -11,7 +11,11 @@
  * Data is loaded via the useLabels hook which subscribes to live config changes.
  */
 
-import * as React from 'react'
+import { SettingsHeading } from './SettingsHeading'
+import { PanelHeader } from '@/components/app-shell/PanelHeader'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { HeaderMenu } from '@/components/ui/HeaderMenu'
+import { routes } from '@/lib/navigate'
 import { useTranslation } from 'react-i18next'
 
 import { EditPopover, EditButton, getEditConfig } from '@/components/ui/EditPopover'
@@ -41,78 +45,85 @@ export default function LabelsSettingsPage() {
     : undefined
 
   return (
-    <details data-section="labels" className="settings-fold">
-      <summary>{t('settings.labels.title')}</summary>
-      <div className="space-y-8">
-        {isLoading ? (
-          <div className="flex items-center justify-center py-12">
-            <Loader2 className="w-5 h-5 animate-spin text-text-secondary" />
-          </div>
-        ) : (
-          <>
-            {/* Label Hierarchy Section */}
-            <SettingsSection
-              title={t('settings.labels.labelHierarchy')}
-              action={
-                <EditPopover
-                  embedded
-                  trigger={<EditButton />}
-                  context={labelsEditConfig.context}
-                  example={labelsEditConfig.example}
-                  displayLabel={labelsEditConfig.displayLabel}
-                  model={labelsEditConfig.model}
-                  systemPromptPreset={labelsEditConfig.systemPromptPreset}
-                  secondaryAction={editFileAction}
-                />
-              }
-            >
-              <SettingsCard className="p-0">
-                {labels.length > 0 ? (
-                  <LabelsDataTable
-                    data={labels}
-                    searchable
-                    maxHeight={350}
-                    fullscreen
-                    fullscreenTitle={t('settings.labels.labelHierarchy')}
-                  />
-                ) : (
-                  <div className="p-8 text-center text-text-secondary">
-                    <p className="text-body">{t('settings.labels.noLabels')}</p>
-                    <p className="text-meta mt-1 text-text-secondary">{t('settings.labels.noLabelsDesc')}</p>
-                  </div>
-                )}
-              </SettingsCard>
-            </SettingsSection>
+    <div className="h-full flex flex-col">
+      <PanelHeader actions={<HeaderMenu route={routes.view.settings('labels')} helpFeature="workspaces" />} />
+      <ScrollArea className="flex-1 min-h-0" viewportClassName="mask-fade-y">
+        <div className="settings-page-body">
+          <SettingsHeading page="labels" />
+          <div className="space-y-8" data-section="labels">
+            {!activeWorkspaceId ? (
+              t('settings.workspace.noWorkspaceSelected')
+            ) : isLoading ? (
+              <div className="flex items-center justify-center py-12">
+                <Loader2 className="w-5 h-5 animate-spin text-text-secondary" />
+              </div>
+            ) : (
+              <>
+                {/* Label Hierarchy Section */}
+                <SettingsSection
+                  title={t('settings.labels.labelHierarchy')}
+                  action={
+                    <EditPopover
+                      embedded
+                      trigger={<EditButton />}
+                      context={labelsEditConfig.context}
+                      example={labelsEditConfig.example}
+                      displayLabel={labelsEditConfig.displayLabel}
+                      model={labelsEditConfig.model}
+                      systemPromptPreset={labelsEditConfig.systemPromptPreset}
+                      secondaryAction={editFileAction}
+                    />
+                  }
+                >
+                  <SettingsCard className="p-0">
+                    {labels.length > 0 ? (
+                      <LabelsDataTable
+                        data={labels}
+                        searchable
+                        maxHeight={350}
+                        fullscreen
+                        fullscreenTitle={t('settings.labels.labelHierarchy')}
+                      />
+                    ) : (
+                      <div className="p-8 text-center text-text-secondary">
+                        <p className="text-body">{t('settings.labels.noLabels')}</p>
+                        <p className="text-meta mt-1 text-text-secondary">{t('settings.labels.noLabelsDesc')}</p>
+                      </div>
+                    )}
+                  </SettingsCard>
+                </SettingsSection>
 
-            {/* Auto-Apply Rules Section */}
-            <SettingsSection
-              title={t('settings.labels.autoApplyRules')}
-              action={
-                <EditPopover
-                  embedded
-                  trigger={<EditButton />}
-                  context={autoRulesEditConfig.context}
-                  example={autoRulesEditConfig.example}
-                  displayLabel={autoRulesEditConfig.displayLabel}
-                  model={autoRulesEditConfig.model}
-                  systemPromptPreset={autoRulesEditConfig.systemPromptPreset}
-                  secondaryAction={editFileAction}
-                />
-              }
-            >
-              <SettingsCard className="p-0">
-                <AutoRulesDataTable
-                  data={labels}
-                  searchable
-                  maxHeight={350}
-                  fullscreen
-                  fullscreenTitle={t('settings.labels.autoApplyRules')}
-                />
-              </SettingsCard>
-            </SettingsSection>
-          </>
-        )}
-      </div>
-    </details>
+                {/* Auto-Apply Rules Section */}
+                <SettingsSection
+                  title={t('settings.labels.autoApplyRules')}
+                  action={
+                    <EditPopover
+                      embedded
+                      trigger={<EditButton />}
+                      context={autoRulesEditConfig.context}
+                      example={autoRulesEditConfig.example}
+                      displayLabel={autoRulesEditConfig.displayLabel}
+                      model={autoRulesEditConfig.model}
+                      systemPromptPreset={autoRulesEditConfig.systemPromptPreset}
+                      secondaryAction={editFileAction}
+                    />
+                  }
+                >
+                  <SettingsCard className="p-0">
+                    <AutoRulesDataTable
+                      data={labels}
+                      searchable
+                      maxHeight={350}
+                      fullscreen
+                      fullscreenTitle={t('settings.labels.autoApplyRules')}
+                    />
+                  </SettingsCard>
+                </SettingsSection>
+              </>
+            )}
+          </div>
+        </div>
+      </ScrollArea>
+    </div>
   )
 }

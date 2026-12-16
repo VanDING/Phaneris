@@ -8,12 +8,12 @@
 import * as React from 'react'
 import { Autocomplete } from '@base-ui/react/autocomplete'
 import { useTranslation } from 'react-i18next'
-import { Search } from '@phaneris/ui/icons'
+import { ChevronDown, Search } from '@phaneris/ui/icons'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@phaneris/ui'
-import { settingsEscape } from './settings-escape'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 export interface ModelOption {
   id: string
@@ -73,11 +73,7 @@ export function SearchableModelInput({
   const filteredModels = React.useMemo(() => {
     if (!searchQuery.trim()) return models
     const query = searchQuery.toLowerCase()
-    return models.filter(
-      (model) =>
-        model.id.toLowerCase().includes(query) ||
-        model.name?.toLowerCase().includes(query)
-    )
+    return models.filter((model) => model.id.toLowerCase().includes(query) || model.name?.toLowerCase().includes(query))
   }, [models, searchQuery])
 
   const handleSelect = (modelId: string) => {
@@ -96,84 +92,110 @@ export function SearchableModelInput({
     if (open && onFetchModels) {
       setFetchError(false)
       // The opener owns visibility even when the provider responds after dismissal.
-      void Promise.resolve().then(onFetchModels).catch(() => {
-        if (request === fetchRequest.current) setFetchError(true)
-      })
+      void Promise.resolve()
+        .then(onFetchModels)
+        .catch(() => {
+          if (request === fetchRequest.current) setFetchError(true)
+        })
     }
   }
 
   const browse = React.useRef<HTMLButtonElement>(null)
-  React.useLayoutEffect(() => {
-    if (isOpen) searchInputRef.current?.focus()
-  }, [isOpen])
 
   return (
     <div className={cn('relative', className)}>
       <Input
         id={id}
-        aria-label={id ? undefined : t("apiSetup.searchModels")}
+        aria-label={id ? undefined : t('apiSetup.searchModels')}
         aria-describedby={describedBy}
         disabled={disabled}
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
-        className={canBrowse ? "pr-12" : undefined}
+        className={canBrowse ? 'pr-12' : undefined}
       />
-      {canBrowse && <>
-          <Button type="button" ref={browse} aria-expanded={isOpen} onClick={() => handleOpenChange(!isOpen)}
-            aria-label={t("apiSetup.searchModels")}
-            aria-busy={isLoading || undefined}
-            variant="outline"
-            size="sm"
-            className="absolute right-1 top-1 h-7"
-            disabled={disabled || fetchDisabled}
+      {canBrowse && (
+        <Popover open={isOpen} onOpenChange={handleOpenChange}>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              ref={browse}
+              aria-label={t('apiSetup.searchModels')}
+              aria-busy={isLoading || undefined}
+              variant="outline"
+              size="sm"
+              className="absolute right-1 top-1 h-7"
+              disabled={disabled || fetchDisabled}
+            >
+              {isLoading ? <Spinner className="size-3" /> : <ChevronDown className="size-4" />}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="end"
+            className="w-80 max-w-(--available-width) max-h-(--available-height) overflow-y-auto p-2"
+            initialFocus={searchInputRef}
+            onEscapeKeyDown={(event) => {
+              if (event.isComposing) event.preventDefault()
+            }}
           >
-            {isLoading ? <Spinner className="size-3" /> : '▼'}
-          </Button>
-        {isOpen && <div className="pt-3" {...settingsEscape(() => { handleOpenChange(false); browse.current?.focus() })}>
-          {fetchError && <p role="status" className="craft-field-error px-2 py-2">{t("common.errorLoadingContent")}</p>}
-          <Autocomplete.Root<ModelOption> inline open autoHighlight="always" keepHighlight items={filteredModels}
-            filter={null} value={searchQuery} onValueChange={setSearchQuery} itemToStringValue={model => model.id}>
-            <div className="relative mb-1.5">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-text-secondary" />
-              <Autocomplete.Input
-                ref={searchInputRef}
-                type="text"
-                aria-label={t("apiSetup.searchModels")}
-                placeholder={t("apiSetup.searchModels")}
-                className={cn(
-                  'craft-control w-full h-8 pl-8 pr-3 text-body rounded-md',
-                  'bg-foreground/5 border-0',
-                  'placeholder:text-text-secondary',
+            {fetchError && (
+              <p role="status" className="craft-field-error px-2 py-2">
+                {t('common.errorLoadingContent')}
+              </p>
+            )}
+            <Autocomplete.Root<ModelOption>
+              inline
+              open
+              autoHighlight="always"
+              keepHighlight
+              items={filteredModels}
+              filter={null}
+              value={searchQuery}
+              onValueChange={setSearchQuery}
+              itemToStringValue={(model) => model.id}
+            >
+              <div className="relative mb-1.5">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-text-secondary" />
+                <Autocomplete.Input
+                  ref={searchInputRef}
+                  type="text"
+                  aria-label={t('apiSetup.searchModels')}
+                  placeholder={t('apiSetup.searchModels')}
+                  className={cn(
+                    'craft-control w-full h-8 pl-8 pr-3 text-body rounded-md',
+                    'bg-foreground/5 border-0',
+                    'placeholder:text-text-secondary'
+                  )}
+                />
+              </div>
+              {/* Model list */}
+              <Autocomplete.List aria-label={t('apiSetup.searchModels')} className="max-h-64 overflow-auto space-y-0.5">
+                {filteredModels.length === 0 ? (
+                  <div className="px-2.5 py-3 text-body text-text-secondary text-center">
+                    {isLoading ? <Spinner className="size-3" /> : t('chat.noResults')}
+                  </div>
+                ) : (
+                  filteredModels.map((model) => (
+                    <Autocomplete.Item
+                      key={model.id}
+                      value={model}
+                      className={cn(
+                        'craft-control craft-menu-item w-full px-2.5 py-[var(--theme-menu-item-padding-y)] text-left text-body rounded-lg',
+                        'data-highlighted:bg-foreground/5 transition-colors',
+                        value === model.id && 'bg-foreground/3'
+                      )}
+                      onClick={() => handleSelect(model.id)}
+                    >
+                      {model.name || model.id}
+                    </Autocomplete.Item>
+                  ))
                 )}
-              />
-            </div>
-            {/* Model list */}
-            <Autocomplete.List aria-label={t("apiSetup.searchModels")} className="max-h-64 overflow-auto space-y-0.5">
-              {filteredModels.length === 0 ? (
-                <div className="px-2.5 py-3 text-body text-text-secondary text-center">
-                  {isLoading ? <Spinner className="size-3" /> : t('chat.noResults')}
-                </div>
-              ) : (
-                filteredModels.map((model) => (
-                  <Autocomplete.Item
-                    key={model.id} value={model}
-                    className={cn(
-                      'craft-control craft-menu-item w-full px-2.5 py-[var(--theme-menu-item-padding-y)] text-left text-body rounded-lg',
-                      'data-highlighted:bg-foreground/5 transition-colors',
-                      value === model.id && 'bg-foreground/3'
-                    )}
-                    onClick={() => handleSelect(model.id)}
-                  >
-                    {model.name || model.id}
-                  </Autocomplete.Item>
-                ))
-              )}
-            </Autocomplete.List>
-          </Autocomplete.Root>
-        </div>}
-      </>}
+              </Autocomplete.List>
+            </Autocomplete.Root>
+          </PopoverContent>
+        </Popover>
+      )}
     </div>
   )
 }

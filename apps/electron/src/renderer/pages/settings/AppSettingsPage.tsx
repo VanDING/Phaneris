@@ -32,7 +32,7 @@ export const meta: DetailsPageMeta = {
   slug: 'app',
 }
 
-export default function AppSettingsPage({ initialSection }: { initialSection?: 'input' | 'shortcuts' | 'server' }) {
+export default function AppSettingsPage({ initialSection }: { initialSection?: 'input' | 'server' }) {
   const { t, i18n } = useTranslation()
 
   // Notifications state
@@ -182,13 +182,12 @@ export default function AppSettingsPage({ initialSection }: { initialSection?: '
                 )}
               </SettingsCard>
               <InputSettingsPage />
+              {(isElectron || FEATURE_FLAGS.embeddedServer) && (
+                <div data-section="server" data-setting="settings.server.title">
+                  <ServerSettingsPage />
+                </div>
+              )}
               <SettingsSection title={t("settings.general.system")}>
-                {(isElectron || FEATURE_FLAGS.embeddedServer) && (
-                  <details data-section="server" className="settings-fold">
-                    <summary>{t('settings.server.title')}</summary>
-                    <ServerSettingsPage />
-                  </details>
-                )}
                 <SettingsCard>
                   <SettingsRow label={t("settings.about.version")}>
                     <div className="flex items-center gap-2">

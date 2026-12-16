@@ -1,12 +1,12 @@
 import { useSetAtom } from 'jotai'
-import { settingsTargetAtom } from './settings-search'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { settingsTargetAtom, searchSettings } from './settings-search'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { SettingsMenuSelect } from '@/components/settings'
 import { FEATURE_FLAGS } from '@phaneris/shared/feature-flags'
 import { useTranslation } from 'react-i18next'
 import { Search, X } from '@phaneris/ui/icons'
-import { SETTINGS_PAGES, settingsDestination } from '../../../shared/settings-registry'
+import { settingsDestination } from '../../../shared/settings-registry'
 import { isWebUI } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
@@ -40,10 +40,11 @@ interface SettingsItem {
 interface SettingsItemRowProps {
   item: SettingsItem
   isSelected: boolean
+  optionId?: string
   onSelect: () => void
 }
 
-function SettingsItemRow({ item, isSelected, onSelect }: SettingsItemRowProps) {
+function SettingsItemRow({ item, isSelected, optionId, onSelect }: SettingsItemRowProps) {
   const Icon = item.icon
   return (
     <div className="settings-item relative" data-selected={isSelected || undefined}>
@@ -51,11 +52,15 @@ function SettingsItemRow({ item, isSelected, onSelect }: SettingsItemRowProps) {
         <button
           type="button"
           onClick={onSelect}
-          aria-current={isSelected ? 'page' : undefined}
+          id={optionId}
+          role={optionId ? 'option' : undefined}
+          aria-selected={optionId ? isSelected : undefined}
+          aria-current={!optionId && isSelected ? 'page' : undefined}
           className={cn(
             'settings-nav-row craft-control craft-row-focus flex w-full items-center gap-2 rounded-control text-left text-body',
             // Fast hover transition (75ms vs default 150ms)
             'transition-[background-color] duration-75',
+            item.match && 'py-1.5',
             isSelected
               ? 'bg-accent/10 font-medium text-accent hover:bg-accent/15'
               : 'font-normal text-foreground hover:bg-foreground/5'
@@ -63,125 +68,19 @@ function SettingsItemRow({ item, isSelected, onSelect }: SettingsItemRowProps) {
         >
           <Icon className="settings-nav-icon shrink-0" />
           <span className="min-w-0 truncate">
-            {item.label}
-            {item.match && <span className="block text-meta text-text-secondary">{item.match}</span>}
+            {item.match ? (
+              <>
+                <span className="block whitespace-normal break-words">{item.match}</span>
+                <span className="block text-meta text-text-secondary">{item.label}</span>
+              </>
+            ) : (
+              item.label
+            )}
           </span>
         </button>
       </div>
     </div>
   )
-}
-
-const searchTerms: Partial<Record<SettingsSubpage, string[]>> = {
-  preferences: [
-    'settings.preferences.activity',
-    'settings.profile.edit',
-    'settings.profile.callMe',
-    'settings.profile.bio',
-    'settings.preferences.name',
-    'settings.preferences.notes',
-    'settings.profile.avatar',
-    'settings.preferences.timezone',
-    'settings.preferences.location',
-    'settings.preferences.city',
-    'settings.preferences.region',
-    'settings.preferences.country',
-    'settings.profile.notes',
-    'settings.profile.language',
-  ],
-  usage: [
-    'settings.usage.trend',
-    'settings.usage.requests',
-    'run.metric.cost',
-    'settings.preferences.totalSessions',
-    'settings.preferences.lifetimeTokens',
-  ],
-  app: [
-    'settings.notifications.title',
-    'settings.power.title',
-    'settings.appearance.language',
-    'settings.extra.reminders',
-    'settings.notifications.desktopNotifications',
-    'settings.power.keepScreenAwake',
-    'settings.appearance.backgroundFinishedChip',
-    'settings.about.versionAndUpdates',
-  ],
-  appearance: [
-    'settings.appearance.mode',
-    'settings.general.colors',
-    'settings.appearance.workspaceAvatarColor',
-    'settings.appearance.colorTheme',
-    'settings.appearance.font',
-    'settings.appearance.kanbanBoard',
-    'settings.appearance.dark',
-    'settings.appearance.light',
-    'settings.appearance.connectionIcons',
-    'settings.appearance.projectColorTreatment',
-    'settings.appearance.toolIcons',
-  ],
-  display: [
-    'settings.display.layout',
-    'settings.display.nextView',
-    'settings.display.diff',
-    'diff.enableBackground',
-    'trajectory.views.trajectory',
-    'trajectory.views.context',
-    'trajectory.toolbar.duration',
-  ],
-  input: [
-    'settings.input.sendMessageWith',
-    'settings.input.typing',
-    'settings.input.autoCapitalisation',
-    'settings.input.spellCheck',
-    'settings.shortcuts.title',
-  ],
-  ai: [
-    'settings.ai.connections',
-    'settings.ai.thinking',
-    'settings.ai.context.threshold',
-    'settings.ai.images.title',
-    'settings.extra.deadline',
-    'settings.ai.promptCacheWarming',
-    'settings.ai.extendedPromptCache',
-  ],
-  tools: [
-    'settings.tools.builtInBrowser',
-    'settings.appearance.richToolDescriptions',
-    'settings.ai.rtk.title',
-    'settings.extra.remoteScripts',
-    'settings.extra.fullOutput',
-    'Git Bash',
-    'RTK',
-  ],
-  server: [
-    'settings.network.httpProxy',
-    'settings.network.bypassRules',
-    ...(FEATURE_FLAGS.embeddedServer ? ['settings.server.remoteAccess', 'settings.server.port'] : []),
-  ],
-  workspace: [
-    'settings.workspace.workspaceInfo',
-    'settings.workspace.defaultWorkingDir',
-    'settings.memory.title',
-    'settings.memory.learning',
-    'settings.memory.use',
-    'settings.assistant.branches',
-    'settings.extra.assistantTasks',
-    'settings.extra.concurrency',
-    'settings.workspace.localMcpServers',
-    'settings.workspace.icon',
-  ],
-  defaults: [
-    'settings.workspace.defaultSources',
-    'settings.workspace.chatStartersTitle',
-    'settings.ai.workspaceModels',
-  ],
-  permissions: [
-    'settings.workspace.defaultMode',
-    'settings.workspace.modeCycling',
-    'settings.permissions.defaultPermissions',
-  ],
-  labels: ['settings.labels.autoApplyRules', 'settings.labels.labelHierarchy'],
-  messaging: ['settings.extra.messaging', 'Telegram', 'WhatsApp', 'WeCom', 'Lark', 'WeChat'],
 }
 
 export default function SettingsNavigator({ selectedSubpage, onSelectSubpage }: SettingsNavigatorProps) {
@@ -190,37 +89,39 @@ export default function SettingsNavigator({ selectedSubpage, onSelectSubpage }: 
   const selectTarget = useSetAtom(settingsTargetAtom)
   const [query, setQuery] = useState('')
   const search = useRef<HTMLInputElement>(null)
-  const needle = query.trim().toLocaleLowerCase()
+  const listId = useId()
+  const [cursor, setCursor] = useState(0)
+  const needle = query.trim()
   const items = useMemo(
     () =>
-      VISIBLE_SETTINGS_ITEMS.flatMap((page) => {
-        const label = t(page.labelKey)
-        const titleMatch = label.toLocaleLowerCase().includes(needle)
-        const terms = SETTINGS_PAGES.filter((entry) => settingsDestination(entry.id) === page.id)
-          .filter((entry) => entry.id !== 'server' || !isWebUI || FEATURE_FLAGS.embeddedServer)
-          .flatMap((entry) => [...(searchTerms[entry.id] ?? []), entry.alias ?? entry.labelKey, entry.id])
-        const key = terms.find((term) => {
-          const translated = term.includes('.') ? t(term) : term
-          return translated.toLocaleLowerCase().includes(needle)
-        })
-        if (!titleMatch && !key && !page.id.includes(needle)) return []
-        const match = key && needle ? (key.includes('.') ? t(key) : key) : undefined
-        const section = SETTINGS_PAGES.find(
-          (item) => item.id !== page.id && (key === item.labelKey || key === item.id)
-        )?.id
-        return [{ ...page, label, key, match, section, icon: SETTINGS_ICONS[page.id] }]
-      }),
+      needle
+        ? searchSettings(needle, (key) => t(key), {
+            proxy: !isWebUI,
+            server: FEATURE_FLAGS.embeddedServer,
+          })
+        : [],
     [needle, t]
   )
+  const active = Math.min(cursor, Math.max(0, items.length - 1))
+  const changeQuery = (value: string) => {
+    setCursor(0)
+    setQuery(value)
+  }
 
-  const select = (item: (typeof items)[number]) => {
-    selectTarget(
-      item.match && item.key
-        ? { page: item.id, key: item.key, section: item.section, label: item.match }
-        : null
-    )
+  const select = (item: {
+    id: SettingsSubpage
+    label: string
+    key?: string
+    section?: SettingsSubpage
+    match?: string
+  }) => {
+    selectTarget({ page: item.id, key: item.key ?? '', section: item.section, label: item.match ?? item.label })
     onSelectSubpage(item.id)
   }
+
+  useEffect(() => {
+    if (items.length) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' })
+  }, [active, items, listId])
 
   useEffect(() => {
     const focus = (event: KeyboardEvent) => {
@@ -253,19 +154,32 @@ export default function SettingsNavigator({ selectedSubpage, onSelectSubpage }: 
           <Search aria-hidden="true" className="size-4 shrink-0" />
           <input
             ref={search}
+            role="combobox"
+            aria-expanded={!!needle}
+            aria-controls={needle ? listId : undefined}
+            aria-autocomplete="list"
+            aria-activedescendant={items.length ? `${listId}-${active}` : undefined}
             aria-keyshortcuts="/"
             className="craft-field-input h-9 min-w-0 flex-1 bg-transparent text-body text-foreground"
             placeholder={t('settings.nav.search')}
             aria-label={t('settings.nav.search')}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => changeQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return
               if (e.key === 'Escape') {
                 e.stopPropagation()
-                if (query) setQuery('')
+                if (query) changeQuery('')
                 else e.currentTarget.blur()
-              } else if (e.key === 'Enter' && items[0]) select(items[0])
+              } else if (items.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                e.preventDefault()
+                e.stopPropagation()
+                setCursor((active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length)
+              } else if (e.key === 'Enter' && items[active]) {
+                e.preventDefault()
+                e.stopPropagation()
+                select(items[active])
+              }
             }}
           />
           {!query && (
@@ -280,7 +194,7 @@ export default function SettingsNavigator({ selectedSubpage, onSelectSubpage }: 
             className="craft-icon-button mr-1 grid size-6 shrink-0 place-items-center hover:bg-foreground/5"
             aria-label={t('common.clear')}
             onClick={() => {
-              setQuery('')
+              changeQuery('')
               search.current?.focus()
             }}
           >
@@ -289,37 +203,63 @@ export default function SettingsNavigator({ selectedSubpage, onSelectSubpage }: 
         )}
       </div>
       <div className="sidebar-scroll min-h-0 flex-1 overflow-y-auto pb-4">
-        {(['personal', 'application', 'workspace'] as const).map((group) => {
-          const rows = items.filter((item) => item.group === group)
-          if (!rows.length) return null
-          return (
-            <section key={group} className="mb-4">
-              <div className="flex min-h-8 items-center justify-between gap-1 px-2 text-meta text-text-secondary">
-                <h2>{t(`settings.nav.${group}`)}</h2>
-                {group === 'workspace' && activeWorkspaceId && (
-                  <SettingsMenuSelect
-                    ariaLabel={t('settings.workspace.title')}
-                    className="h-7 min-w-0 max-w-[60%] border-0 bg-transparent px-1 text-meta not-focus-visible:shadow-none"
-                    value={activeWorkspaceId}
-                    options={workspaces.map((ws) => ({ value: ws.id, label: ws.name }))}
-                    onValueChange={(id) => void onSelectWorkspace(id)}
-                  />
-                )}
-              </div>
-              <div className="grid grid-cols-1 gap-y-[var(--sidebar-rail-gap)]">
-                {rows.map((item) => (
-                  <SettingsItemRow
-                    key={item.id}
-                    item={item}
-                    isSelected={selectedSubpage !== null && settingsDestination(selectedSubpage) === item.id}
-                    onSelect={() => select(item)}
-                  />
-                ))}
-              </div>
-            </section>
-          )
-        })}
-        {!items.length && (
+        {needle && (
+          <div
+            id={listId}
+            role="listbox"
+            aria-label={t('settings.nav.search')}
+            className="grid gap-y-[var(--sidebar-rail-gap)]"
+          >
+            {items.map((item, index) => (
+              <SettingsItemRow
+                key={`${item.id}/${item.key}`}
+                optionId={`${listId}-${index}`}
+                item={{ ...item, icon: SETTINGS_ICONS[item.id] }}
+                isSelected={index === active}
+                onSelect={() => {
+                  setCursor(index)
+                  select(item)
+                }}
+              />
+            ))}
+          </div>
+        )}
+        {!needle &&
+          (['personal', 'application', 'workspace'] as const).map((group) => {
+            const rows = VISIBLE_SETTINGS_ITEMS.filter((item) => item.group === group).map((item) => ({
+              ...item,
+              label: t(item.labelKey),
+              icon: SETTINGS_ICONS[item.id],
+            }))
+            if (!rows.length) return null
+            return (
+              <section key={group} className="mb-4">
+                <div className="flex min-h-8 items-center justify-between gap-1 px-2 text-meta text-text-secondary">
+                  <h2>{t(`settings.nav.${group}`)}</h2>
+                  {group === 'workspace' && activeWorkspaceId && (
+                    <SettingsMenuSelect
+                      ariaLabel={t('settings.workspace.title')}
+                      className="h-7 min-w-0 max-w-[60%] border-0 bg-transparent px-1 text-meta not-focus-visible:shadow-none"
+                      value={activeWorkspaceId}
+                      options={workspaces.map((ws) => ({ value: ws.id, label: ws.name }))}
+                      onValueChange={(id) => void onSelectWorkspace(id)}
+                    />
+                  )}
+                </div>
+                <div className="grid grid-cols-1 gap-y-[var(--sidebar-rail-gap)]">
+                  {rows.map((item) => (
+                    <SettingsItemRow
+                      key={item.id}
+                      item={item}
+                      isSelected={selectedSubpage !== null && settingsDestination(selectedSubpage) === item.id}
+                      onSelect={() => select(item)}
+                    />
+                  ))}
+                </div>
+              </section>
+            )
+          })}
+        {needle && !items.length && (
           <p role="status" className="px-2 text-body text-text-secondary">
             {t('chat.noResults')}
           </p>

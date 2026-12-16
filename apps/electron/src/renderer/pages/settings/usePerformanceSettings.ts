@@ -1,13 +1,4 @@
-/**
- * Performance settings (prompt cache, cache warming, context policy), extracted
- * from AiSettingsPage.
- *
- * Seven `useState` hooks and three optimistic-write handlers that only ever
- * concern this one settings card. Each toggle applies the new value immediately,
- * rolls back and toasts on failure — behaviour moved verbatim, not re-derived.
- *
- * The hook returns the page's original names so the JSX stays byte-identical.
- */
+/** Cache and context preferences for the active workspace. */
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@phaneris/ui/ui/toast'
@@ -16,8 +7,6 @@ import type { ContextPolicy } from '@phaneris/shared/agent/context-policy'
 export interface PerformanceSettings {
   extendedPromptCache: boolean
   savingExtendedCache: boolean
-  performanceOpen: boolean
-  setPerformanceOpen: (open: boolean) => void
   promptCacheWarming: boolean
   savingCacheWarming: boolean
   contextPolicy: ContextPolicy
@@ -31,7 +20,6 @@ export function usePerformanceSettings(workspaceId: string | null | undefined): 
   const { t } = useTranslation()
   const [extendedPromptCache, setExtendedPromptCache] = useState(false)
   const [savingExtendedCache, setSavingExtendedCache] = useState(false)
-  const [performanceOpen, setPerformanceOpen] = useState(false)
   const [promptCacheWarming, setPromptCacheWarming] = useState(false)
   const [savingCacheWarming, setSavingCacheWarming] = useState(false)
   const [contextPolicy, setContextPolicy] = useState<ContextPolicy>('compact')
@@ -46,8 +34,11 @@ export function usePerformanceSettings(workspaceId: string | null | undefined): 
         const extendedCache = await window.electronAPI.getExtendedPromptCache()
         if (cancelled) return
         setExtendedPromptCache(extendedCache)
-        setPromptCacheWarming(await window.electronAPI.getPromptCacheWarming())
-        setContextPolicy(await window.electronAPI.getContextPolicy())
+        const warming = await window.electronAPI.getPromptCacheWarming()
+        if (cancelled) return
+        setPromptCacheWarming(warming)
+        const policy = await window.electronAPI.getContextPolicy()
+        if (!cancelled) setContextPolicy(policy)
       } catch (error) {
         console.error('Failed to load performance settings:', error)
       }
@@ -96,8 +87,6 @@ export function usePerformanceSettings(workspaceId: string | null | undefined): 
   return {
     extendedPromptCache,
     savingExtendedCache,
-    performanceOpen,
-    setPerformanceOpen,
     promptCacheWarming,
     savingCacheWarming,
     contextPolicy,

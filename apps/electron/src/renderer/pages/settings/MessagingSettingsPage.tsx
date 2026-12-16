@@ -1,4 +1,3 @@
-import { InlineSettingsFlow } from '@/components/settings/SettingsFlow'
 import { GatewaySwitch } from './GatewaySwitch'
 import { SettingsHeading } from './SettingsHeading'
 /**
@@ -17,15 +16,13 @@ import { SettingsHeading } from './SettingsHeading'
  */
 
 import * as React from 'react'
-import { InlineExpand } from '@phaneris/ui'
+import { SettingsDisclosure } from '@/components/settings/SettingsDisclosure'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { toast } from '@phaneris/ui/ui/toast'
 import {
   ArrowUpRight,
-  ChevronDown,
-  ChevronRight,
   Hash,
   LockOpen,
   MessageSquare,
@@ -139,16 +136,9 @@ const PLATFORM_LABEL_KEYS: Record<Platform, string> = {
   wecom: 'settings.messaging.wecom.title',
 }
 
-// Match the icon column in TelegramAccessSection for all nested rows.
+// Keep icons aligned for channel bindings.
 const ROW_ICON_SIZE = 22
 const SUB_ROW_ICON_SIZE = 16
-
-/** 22px-wide invisible spacer that lets a row inherit the icon column's
- *  geometry without rendering an icon (used for topic rows that align to
- *  the supergroup name above). */
-function IconSpacer() {
-  return <div className="shrink-0" style={{ width: ROW_ICON_SIZE, height: ROW_ICON_SIZE }} />
-}
 
 /** Wraps a Lucide icon at `SUB_ROW_ICON_SIZE` inside the row's 22px slot
  *  so it stays centred in the same column as the other binding icons. */
@@ -342,7 +332,7 @@ function PlatformRow({ platform, workspaceId }: { platform: Platform; workspaceI
 
   return (
     <>
-      <div data-messaging-platform={platform}>
+      <div data-messaging-platform={platform} data-setting={PLATFORM_LABEL_KEYS[platform]}>
         <div className="flex flex-wrap items-center gap-3 py-3.5">
           <MessagingPlatformIcon platform={platform} size={24} />
           <div className="min-w-0 flex-1">
@@ -393,7 +383,7 @@ function PlatformRow({ platform, workspaceId }: { platform: Platform; workspaceI
               </StyledDropdownMenuItem>
             </SettingsActionMenu>
           ) : (
-            <Button variant="outline" size="sm" className="text-label" onClick={() => connectOpen ? setConnectOpen(false) : handleConnect()} aria-expanded={connectOpen}>
+            <Button variant="outline" size="sm" className="text-label" onClick={handleConnect} aria-haspopup="dialog">
               <Plus />{t('common.connect')}
             </Button>
           )}
@@ -454,7 +444,6 @@ function PlatformRow({ platform, workspaceId }: { platform: Platform; workspaceI
         )}
       </div>
 
-      <InlineSettingsFlow.Provider value={true}>
       {platform === 'telegram' && (
         <>
           <TelegramConnectDialog
@@ -482,7 +471,6 @@ function PlatformRow({ platform, workspaceId }: { platform: Platform; workspaceI
       {platform === 'wecom' && (
         <WeComConnectDialog open={connectOpen} onOpenChange={setConnectOpen} reconfigure={reconfigure} />
       )}
-      </InlineSettingsFlow.Provider>
     </>
   )
 }
@@ -694,35 +682,13 @@ function PairedSupergroupSection({
         })
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center gap-3 py-2.5 pl-4">
-        <button
-          type="button"
-          aria-expanded={isExpanded}
-          onClick={() => setIsExpanded((v) => !v)}
-          className="craft-control flex min-w-0 flex-1 items-center gap-3 text-left transition-colors hover:bg-foreground/[0.02]"
-        >
-          <SubRowIcon icon={MessagesSquare} />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-baseline gap-2">
-              <div className="truncate text-body font-medium">{supergroup.title}</div>
-              <div className="truncate text-meta text-text-secondary">({supergroup.chatId})</div>
-            </div>
-            <div className="mt-0.5 truncate text-meta text-text-secondary">{subtitle}</div>
-          </div>
-          {isExpanded ? (
-            <ChevronDown className="h-4 w-4 shrink-0 text-text-secondary" />
-          ) : (
-            <ChevronRight className="h-4 w-4 shrink-0 text-text-secondary" />
-          )}
-        </button>
-        <RowActions label={supergroup.title} onUnbind={onUnpair} />
-      </div>
-      <InlineExpand isOpen={isExpanded}>
-        <div className="border-t border-border/50">
+    <SettingsDisclosure
+      title={supergroup.title} summary={supergroup.chatId + ' · ' + subtitle} count={topicBindings.length}
+      open={isExpanded} onOpenChange={setIsExpanded}
+      action={<RowActions label={supergroup.title} onUnbind={onUnpair} />}
+    >
           {topicBindings.length === 0 ? (
-            <div className="flex items-start gap-3 px-4 py-3 text-meta text-text-secondary">
-              <IconSpacer />
+            <div data-settings-child className="py-3 text-meta text-text-secondary">
               <span>
                 {t('settings.messaging.telegram.supergroup.noTopicsHint', {
                   defaultValue:
@@ -745,9 +711,7 @@ function PairedSupergroupSection({
               ))}
             </div>
           )}
-        </div>
-      </InlineExpand>
-    </div>
+    </SettingsDisclosure>
   )
 }
 
@@ -770,8 +734,7 @@ function TopicBindingRow({
   const sessionLabel = meta ? getSessionTitle(meta) : binding.channelName || binding.channelId
   const topicName = binding.channelName || binding.channelId
   return (
-    <div className="flex flex-wrap items-center gap-3 py-2.5 pl-4">
-      <IconSpacer />
+    <div data-settings-child className="flex flex-wrap items-center gap-3 py-2.5">
       <div className="min-w-0 flex-1">
         <div className="truncate text-body">{sessionLabel}</div>
         <div className="mt-0.5 flex items-center gap-1.5 text-meta text-text-secondary">
@@ -807,10 +770,7 @@ function FlatBindingRow({
   return (
     <div className="flex flex-wrap items-center gap-3 py-2 pl-4">
       <SubRowIcon icon={MessageSquare} />
-      <button type="button" onClick={onOpen} className="craft-control flex min-w-0 flex-1 items-center gap-1.5 text-left text-body hover:text-accent-text">
-        <span className="truncate">{sessionLabel}</span>
-        <ArrowUpRight className="size-3.5 shrink-0 text-text-secondary" />
-      </button>
+      <span className="min-w-0 flex-1 truncate text-body">{sessionLabel}</span>
       <RowActions label={sessionLabel} onOpen={onOpen} onUnbind={onUnbind} />
     </div>
   )

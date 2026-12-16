@@ -5,24 +5,17 @@
  * (`/new`, `/bind`) and acts as the default `allowedSenderIds` for any
  * binding whose `mode === 'inherit'`.
  *
- * Designed to render *inside* the collapsible "Allowed users" section in
- * Settings → Messaging — so per-row content is indented with an `IconSpacer`
- * to align with the parent header's text column, mirroring topic rows under
- * a paired supergroup.
- *
  * The "add user" affordance is the pending-requests panel: typing numeric
  * Telegram user_ids by hand is a UX dead-end. Owners promote senders with
  * one click after the gateway records a rejected attempt.
  */
 
 import * as React from 'react'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Trans, useTranslation } from 'react-i18next'
 import { X } from '@phaneris/ui/icons'
 import { Button } from '@/components/ui/button'
 import type { PlatformOwner } from './types'
-
-/** Width must match the icon column used by adjacent rows / parent headers. */
-const ROW_ICON_SLOT_PX = 22
 
 interface Props {
   owners: PlatformOwner[]
@@ -34,17 +27,10 @@ interface Props {
   currentUserId?: string
 }
 
-/** 22px-wide invisible spacer keeping rows aligned with the parent header's
- *  text column (no per-row icon, matching the topic-row pattern). */
-function IconSpacer() {
-  return <div className="shrink-0" style={{ width: ROW_ICON_SLOT_PX, height: ROW_ICON_SLOT_PX }} />
-}
-
 export function OwnersListEditor({ owners, enforced, onRemove, currentUserId }: Props) {
   if (owners.length === 0) {
     return (
-      <div className="flex items-start gap-3 px-4 py-3 text-meta text-text-secondary">
-        <IconSpacer />
+      <div data-settings-child className="py-3 text-meta text-text-secondary">
         <span>
           <Trans
             i18nKey="settings.messaging.telegram.access.owners.empty"
@@ -84,6 +70,7 @@ function OwnerRow({
   onRemove: () => void
 }) {
   const { t } = useTranslation()
+  const [confirming, setConfirming] = React.useState(false)
   const primary = owner.displayName || owner.username || owner.userId
   const secondary = [
     owner.username ? `@${owner.username}` : null,
@@ -93,8 +80,7 @@ function OwnerRow({
     .join(' · ')
 
   return (
-    <div className="flex items-center gap-3 px-4 py-2.5">
-      <IconSpacer />
+    <div data-settings-child className="flex items-center gap-3 py-2.5">
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           <span className="truncate text-body">{primary}</span>
@@ -114,13 +100,17 @@ function OwnerRow({
       <Button
         variant="ghost"
         size="sm"
-        onClick={onRemove}
+        aria-haspopup="dialog" onClick={() => setConfirming(true)}
         className="text-text-secondary hover:text-destructive"
         aria-label={t('settings.messaging.telegram.access.owners.removeAria', { name: primary })}
       >
         <X className="h-3.5 w-3.5" />
         {t('settings.messaging.telegram.access.owners.remove')}
       </Button>
+      <ConfirmDialog open={confirming} onOpenChange={setConfirming}
+        title={t('settings.messaging.telegram.access.owners.removeAria', { name: primary })}
+        description={secondary} variant="destructive" confirmLabel={t('settings.messaging.telegram.access.owners.remove')}
+        onConfirm={() => { setConfirming(false); onRemove() }} />
     </div>
   )
 }

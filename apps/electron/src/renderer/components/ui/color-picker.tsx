@@ -1,4 +1,3 @@
-import { settingsEscape } from '@/components/settings/settings-escape'
 /**
  * ColorPicker - Hex color picker in a Popover.
  *
@@ -17,7 +16,6 @@ import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover
 import { cn } from '@/lib/utils'
 
 interface ColorPickerProps {
-  inline?: boolean
   value: string
   onChange: (hex: string) => void
   /** Optional preset swatches shown above the picker for quick selection. */
@@ -39,7 +37,6 @@ interface ColorPickerProps {
 }
 
 export function ColorPicker({
-  inline = false,
   value,
   onChange,
   presets,
@@ -56,88 +53,88 @@ export function ColorPicker({
 
   const [open, setOpen] = React.useState(false)
   const button = trigger ?? (
-          <button
-            type="button"
-            aria-label={ariaLabel}
-            className={cn(
-              'craft-focus h-7 w-7 rounded-md ring-1 ring-foreground/10 hover:ring-foreground/30 transition-shadow cursor-pointer',
-              triggerClassName
-            )}
-            style={{ backgroundColor: value || 'transparent' }}
-          />
+    <button
+      type="button"
+      aria-label={ariaLabel}
+      className={cn(
+        'craft-control craft-focus h-7 w-7 rounded-md ring-1 ring-foreground/10 hover:ring-foreground/30 transition-shadow cursor-pointer',
+        triggerClassName
+      )}
+      style={{ backgroundColor: value || 'transparent' }}
+    />
   )
   const controls = (
-        <div className="flex flex-col gap-3">
-          <HexColorPicker
-            color={displayColor}
-            onChange={onChange}
-            className="!w-48 !h-40"
-          />
+    <div className="flex flex-col gap-3">
+      <HexColorPicker color={displayColor} onChange={onChange} className="!w-full !h-40" />
 
-          <div className="flex items-center gap-2 px-0.5">
-            <span className="text-text-secondary text-meta font-mono">#</span>
-            <HexColorInput
-              color={displayColor}
-              onChange={onChange}
-              prefixed={false}
-              className="flex-1 bg-transparent text-body font-mono outline-none rounded px-1.5 py-1 ring-1 ring-foreground/10 focus:ring-foreground/30 transition-shadow"
-              aria-label={t('common.hexValue')}
-            />
-          </div>
+      <div className="flex items-center gap-2 px-0.5">
+        <span className="text-text-secondary text-meta font-mono">#</span>
+        <HexColorInput
+          color={displayColor}
+          onChange={onChange}
+          prefixed={false}
+          className="min-w-0 flex-1 bg-transparent text-body font-mono outline-none rounded px-1.5 py-1 ring-1 ring-foreground/10 focus:ring-foreground/30 transition-shadow"
+          aria-label={t('common.hexValue')}
+        />
+      </div>
 
-          {presets && presets.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pt-2 border-t border-foreground/5">
-              {presets.map((swatch) => {
-                const isActive = swatch.toLowerCase() === value.toLowerCase()
-                return (
-                  <button
-                    key={swatch}
-                    type="button"
-                    onClick={() => onChange(swatch)}
-                    className={cn(
-                      'craft-focus motion-interactive relative h-5 w-5 rounded-full transition-[color,background-color,box-shadow,opacity,transform] flex items-center justify-center',
-                      isActive
-                        ? 'ring-2 ring-offset-2 ring-foreground ring-offset-background'
-                        : 'ring-1 ring-foreground/10 hover:ring-foreground/40 hover:scale-110'
-                    )}
-                    style={{ backgroundColor: swatch }}
-                    aria-label={swatch}
-                    aria-pressed={isActive}
-                  >
-                    {isActive && (
-                      <Check
-                        className="h-3 w-3 text-white"
+      {presets && presets.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 pt-2 border-t border-foreground/5">
+          {presets.map((swatch) => {
+            const isActive = swatch.toLowerCase() === value.toLowerCase()
+            return (
+              <button
+                key={swatch}
+                type="button"
+                onClick={() => {
+                  onChange(swatch)
+                  setOpen(false)
+                }}
+                className={cn(
+                  'craft-control craft-focus motion-interactive relative h-5 w-5 rounded-full transition-[color,background-color,box-shadow,opacity,transform] flex items-center justify-center',
+                  isActive
+                    ? 'ring-2 ring-offset-2 ring-foreground ring-offset-background'
+                    : 'ring-1 ring-foreground/10 hover:ring-foreground/40 hover:scale-110'
+                )}
+                style={{ backgroundColor: swatch }}
+                aria-label={swatch}
+                aria-pressed={isActive}
+              >
+                {isActive && (
+                  <Check
+                    className="h-3 w-3 text-white"
 
-                        style={{ filter: 'drop-shadow(0 1px 1px rgba(0,0,0,0.4))' }}
-                      />
-                    )}
-                  </button>
-                )
-              })}
-            </div>
-          )}
-
-          {onClear && value && (
-            <button
-              type="button"
-              onClick={onClear}
-              className="craft-focus text-meta text-text-secondary hover:text-foreground self-start mt-1"
-            >
-              {clearLabel}
-            </button>
-          )}
+                    style={{ filter: 'drop-shadow(0 1px 1px rgba(0,0,0,0.4))' }}
+                  />
+                )}
+              </button>
+            )
+          })}
         </div>
+      )}
+
+      {onClear && value && (
+        <button
+          type="button"
+          onClick={() => {
+            onClear()
+            setOpen(false)
+          }}
+          className="craft-control craft-focus text-meta text-text-secondary hover:text-foreground self-start mt-1"
+        >
+          {clearLabel}
+        </button>
+      )}
+    </div>
   )
-  if (inline && React.isValidElement<React.ButtonHTMLAttributes<HTMLButtonElement>>(button)) {
-    return <>
-      {React.cloneElement(button, { 'aria-expanded': open, onClick: () => setOpen(!open) })}
-      {open && <div className="settings-inline-color" {...settingsEscape(() => setOpen(false))}>{controls}</div>}
-    </>
-  }
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{button}</PopoverTrigger>
-      <PopoverContent align={align} sideOffset={6} className="w-auto p-3 font-sans">
+      <PopoverContent
+        align={align}
+        sideOffset={6}
+        className="w-56 max-w-[calc(100dvw-1rem)] max-h-(--available-height) overflow-y-auto p-3 font-sans"
+      >
         {controls}
       </PopoverContent>
     </Popover>

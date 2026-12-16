@@ -1,26 +1,8 @@
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { useAtomValue } from 'jotai'
-import { settingsTargetAtom } from './settings-search'
-import { DECISION_MIN_DEADLINE_MS, DECISION_MAX_DEADLINE_MS } from '@phaneris/shared/decisions/types'
-import { NumberOverride } from './NumberOverride'
+import { Dialog, DialogContent, DialogTitle } from '@/components/settings/SettingsFlow'
 import { SettingsHeading } from './SettingsHeading'
-import { RETIRED_DECISION_FEATURES, type DecisionLayerFeature } from '@phaneris/shared/decisions/settings'
 import { CompactionThresholdSetting } from '@/components/settings/CompactionThresholdSetting'
-import { DECISION_SETTINGS_CHANGED_EVENT, guardedModeAvailableAtom } from "@/atoms/permission-modes"
-/**
- * AiSettingsPage
- *
- * Unified AI settings page that consolidates all LLM-related configuration:
- * - Default connection, model, and thinking level
- * - Current workspace link (overrides are edited in Workspace settings)
- * - Connection management (add/edit/delete)
- *
- * Connections → conversation → independently expandable advanced settings.
- */
-
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AI_SETTINGS_FOCUS_KEY, AI_SETTINGS_FOCUS_EVENT } from '@/lib/ai-settings-navigation'
 import { knownImageBase, supportsNativeImageGeneration } from '@config/image-generation'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -29,16 +11,13 @@ import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/d
 import { StyledDropdownMenuItem, StyledDropdownMenuSeparator } from '@/components/ui/styled-dropdown'
 import { SettingsActionMenu } from '@/components/settings/SettingsActionMenu'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
-import { navigate, routes } from '@/lib/navigate'
+import { routes } from '@/lib/navigate'
 import { getModelOptionsForConnection, connectionImageUnderstanding } from '@/lib/ai-model-options'
-import { SettingsDisclosure } from '@/components/settings/SettingsDisclosure'
-import { Pencil, Trash2, Star, ChevronRight, CheckCircle2, AlertTriangle, RefreshCcw, Settings2 } from '@phaneris/ui/icons'
+import { Pencil, Trash2, Star, CheckCircle2, AlertTriangle, RefreshCcw, Settings2 } from '@phaneris/ui/icons'
 import type { CredentialHealthStatus, CredentialHealthIssue } from '../../../shared/types'
-import { Spinner, Tooltip, TooltipTrigger, TooltipContent } from '@phaneris/ui'
-import { useSetAtom } from 'jotai'
+import { Spinner } from '@phaneris/ui'
 
 import type { LlmConnectionWithStatus, ThinkingLevel, WorkspaceSettings } from '../../../shared/types'
-import type { DecisionTestResult } from '../../../shared/types'
 import { DEFAULT_THINKING_LEVEL, THINKING_LEVELS } from '@phaneris/shared/agent/thinking-levels'
 import { type ContextPolicy } from '@phaneris/shared/agent/context-policy'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
@@ -52,20 +31,17 @@ import {
   SettingsRow,
   SettingsMenuSelectRow,
   SettingsToggle,
-  SettingsInput,
 } from '@/components/settings'
 import { useOnboarding } from '@/hooks/useOnboarding'
-import { useDecisionLayerSettings } from './useDecisionLayerSettings'
 import { usePerformanceSettings } from './usePerformanceSettings'
 import { useImageSettings } from './useImageSettings'
 import { useConnectionRename } from './useConnectionRename'
 import { UtilityModelSettings } from './UtilityModelSettings'
-import { DecisionModelSetting } from './DecisionModelSetting'
 import { ImageGenerationModelSetting } from './ImageGenerationModelSetting'
 import { OnboardingWizard, type ApiSetupMethod } from '@/components/onboarding'
 import { InlineRename } from './InlineRename'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { getModelShortName, type ModelDefinition } from '@config/models'
+import type { ModelDefinition } from '@config/models'
 import { resolveMidStreamBehavior, type CustomEndpointApi, type MidStreamBehavior } from '@config/llm-connections'
 import { toast } from '@phaneris/ui/ui/toast'
 
@@ -184,14 +160,6 @@ function ConnectionRow({
       <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 @max-[480px]/settings-page:flex @max-[480px]/settings-page:flex-wrap">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 @max-[480px]/settings-page:contents">
           <span className="text-body font-medium text-text-primary">{connection.name}</span>
-          {isDuplicateAccount && (
-            <Tooltip>
-              <TooltipTrigger className="craft-control inline-flex items-center" aria-label={t('settings.ai.duplicateAccount')}>
-                <AlertTriangle className="size-3.5 text-info" />
-              </TooltipTrigger>
-              <TooltipContent>{t('settings.ai.duplicateAccount')}</TooltipContent>
-            </Tooltip>
-          )}
           {(connection.isDefault || usedForImages) && <div className="order-1 flex flex-wrap gap-1.5">
             {connection.isDefault && (
               <span className="rounded-shape-sm bg-accent/10 px-1.5 py-0.5 text-meta font-medium text-accent-text">
@@ -210,6 +178,7 @@ function ConnectionRow({
         </span>
         <div className="order-2 basis-full space-y-0.5 text-label text-text-secondary">
           {identity && <p>{identity}</p>}
+          {isDuplicateAccount && <p className="text-info-text">{t('settings.ai.duplicateAccount')}</p>}
           <p>{capabilities.join(' · ')}</p>
           {validation && (
             <p role="status" className={cn('flex items-start gap-1.5 text-label',
@@ -288,7 +257,6 @@ export default function AiSettingsPage() {
   const { t, i18n } = useTranslation()
   const { llmConnections, refreshLlmConnections, activeWorkspaceId, workspaces } = useAppShellContext()
 
-
   const imageSettings = useImageSettings(llmConnections)
   const { imageStatus } = imageSettings
 
@@ -307,8 +275,6 @@ export default function AiSettingsPage() {
     customApi?: CustomEndpointApi
   } | undefined>(undefined)
 
-  const setGuardedAvailable = useSetAtom(guardedModeAvailableAtom)
-
   const [workspaceSettings, setWorkspaceSettings] = useState<WorkspaceSettings | null>(null)
   const [workspaceLoadError, setWorkspaceLoadError] = useState(false)
   const activeWorkspace = workspaces.find(workspace => workspace.id === activeWorkspaceId)
@@ -324,8 +290,6 @@ export default function AiSettingsPage() {
   const {
     extendedPromptCache,
     savingExtendedCache,
-    performanceOpen,
-    setPerformanceOpen,
     promptCacheWarming,
     savingCacheWarming,
     contextPolicy,
@@ -342,36 +306,6 @@ export default function AiSettingsPage() {
     { value: 'handoff', label: t("settings.ai.context.autoHandoff"), description: t("settings.ai.context.autoHandoffDesc") },
     { value: 'manual', label: t("settings.ai.context.manual"), description: t("settings.ai.context.manualDesc") },
   ]
-
-  // Decision layer: state, effects and handlers live in useDecisionLayerSettings.
-  // The derived view data below (feature groups, key-source options, probe and
-  // test descriptions) stays here because it projects `decisionStatus`.
-  const {
-    decisionConfigurationOpen,
-    setDecisionConfigurationOpen,
-    decisionLoadError,
-    savingDecisions,
-    decisionStatus,
-    decisionKeyDraft,
-    setDecisionKeyDraft,
-    decisionModelDraft,
-    setDecisionModelDraft,
-    decisionBaseUrlDraft,
-    setDecisionBaseUrlDraft,
-    decisionTesting,
-    decisionTestResult,
-    decisionProbe,
-    decisionProbing,
-    refreshDecisionStatus,
-    updateDecisionSettings,
-    probeDecisionServer,
-    clearDecisionProbe,
-    handleDecisionKeySourceChange,
-    commitDecisionField,
-    handleSaveDecisionKey,
-    handleRemoveDecisionKey,
-    handleTestDecision,
-  } = useDecisionLayerSettings(llmConnections)
 
   const {
     renameDialogOpen,
@@ -393,7 +327,6 @@ export default function AiSettingsPage() {
   // Credential health state (for startup warning banner)
   const [credentialHealthIssues, setCredentialHealthIssues] = useState<CredentialHealthIssue[]>([])
 
-
   // Load workspaces, default settings, and credential health
   useEffect(() => {
     const load = async () => {
@@ -401,7 +334,6 @@ export default function AiSettingsPage() {
       try {
         const defaultThinkingLevel = await window.electronAPI.getDefaultThinkingLevel()
         setDefaultThinking(defaultThinkingLevel)
-
 
         // Check credential health for potential issues (corruption, machine migration)
         const health = await window.electronAPI.getCredentialHealth()
@@ -478,7 +410,6 @@ export default function AiSettingsPage() {
       openApiSetup()
     }
   }, [llmConnections, openApiSetup])
-
 
   const handleReauthenticateConnection = useCallback((connection: LlmConnectionWithStatus) => {
     openApiSetup(connection.slug)
@@ -664,109 +595,6 @@ export default function AiSettingsPage() {
     }
   }, [defaultThinking])
 
-
-
-
-
-  const decisionPreset = useMemo(
-    () => decisionStatus?.presets.find(p => p.id === decisionStatus.settings.provider),
-    [decisionStatus],
-  )
-  // Decision-model features for Advanced settings, grouped by what they touch.
-  // Literal t() keys keep the i18n coverage check effective.
-  const decisionFeatureGroups: Array<{ id: string; title: string; toggles: Array<{ feature: DecisionLayerFeature; label: string; tooltip: string }> }> = [
-    { id: 'agent', title: t("settings.ai.decisions.groupAgent"), toggles: [
-      { feature: 'decideTool', label: t("settings.ai.decisions.featureDecideTool"), tooltip: t("settings.ai.decisions.featureDecideToolTooltip") },
-      { feature: 'suggestions', label: t("settings.ai.decisions.featureSuggestions"), tooltip: t("settings.ai.decisions.featureSuggestionsTooltip") },
-      { feature: 'adaptiveThinking', label: t("settings.ai.decisions.featureAdaptiveThinking"), tooltip: t("settings.ai.decisions.featureAdaptiveThinkingTooltip") },
-      { feature: 'largeResults', label: t("settings.ai.decisions.featureLargeResults"), tooltip: t("settings.ai.decisions.featureLargeResultsTooltip") },
-    ] },
-    { id: 'conversation', title: t("settings.ai.decisions.groupConversation"), toggles: [
-      { feature: 'midTurnMessages', label: t("settings.ai.decisions.featureMidTurnMessages"), tooltip: t("settings.ai.decisions.featureMidTurnMessagesTooltip") },
-      { feature: 'turnOutcome', label: t("settings.ai.decisions.featureTurnOutcome"), tooltip: t("settings.ai.decisions.featureTurnOutcomeTooltip") },
-      { feature: 'smartTitles', label: t("settings.ai.decisions.featureSmartTitles"), tooltip: t("settings.ai.decisions.featureSmartTitlesTooltip") },
-    ] },
-    { id: 'permissions', title: t("settings.ai.decisions.groupPermissions"), toggles: [
-      { feature: 'guardedMode', label: t("settings.ai.decisions.featureGuardedMode"), tooltip: t("settings.ai.decisions.featureGuardedModeTooltip") },
-      { feature: 'riskBadges', label: t("settings.ai.decisions.featureRiskBadges"), tooltip: t("settings.ai.decisions.featureRiskBadgesTooltip") },
-    ] },
-    { id: 'automations', title: t("settings.ai.decisions.groupAutomations"), toggles: [
-      { feature: 'semanticLabels', label: t("settings.ai.decisions.featureSemanticLabels"), tooltip: t("settings.ai.decisions.featureSemanticLabelsTooltip") },
-      { feature: 'automationConditions', label: t("settings.ai.decisions.featureAutomationConditions"), tooltip: t("settings.ai.decisions.featureAutomationConditionsTooltip") },
-      { feature: 'taskVerdicts', label: t("settings.ai.decisions.featureTaskVerdicts"), tooltip: t("settings.ai.decisions.featureTaskVerdictsTooltip") },
-      { feature: 'taskRepairs', label: t("settings.ai.decisions.featureTaskRepairs"), tooltip: t("settings.ai.decisions.featureTaskRepairsTooltip") },
-    ] },
-  ]
-  // A remote server on an older version reports fewer features: show and count only what it knows.
-  const decisionReportedGroups = decisionStatus
-    ? decisionFeatureGroups
-      .map(group => ({ ...group, toggles: group.toggles.filter(({ feature }) => feature in decisionStatus.settings.features && !RETIRED_DECISION_FEATURES.includes(feature)) }))
-      .filter(group => group.toggles.length > 0)
-    : []
-  const decisionKeySourceValue = decisionStatus?.settings.connectionSlug
-    ? `connection:${decisionStatus.settings.connectionSlug}`
-    : `provider:${decisionStatus?.settings.provider ?? 'typesafe'}`
-  const decisionKeySourceOptions = useMemo(() => {
-    if (!decisionStatus) return []
-    return [
-      ...decisionStatus.presets.filter(p => p.id !== 'github-copilot').map(p => ({
-        value: `provider:${p.id}`,
-        label: p.label,
-      })),
-      ...decisionStatus.reusableConnections.map(c => ({
-        value: `connection:${c.slug}`,
-        label: t("settings.ai.decisions.reuseConnection", { name: c.name }),
-      })),
-    ]
-  }, [decisionStatus, t])
-  const decisionHasStoredKey = !!decisionStatus && decisionStatus.providersWithKey.includes(decisionStatus.settings.provider)
-  const decisionApiKeyLabel = decisionPreset?.requiresKey === false
-    ? t("settings.ai.decisions.apiKeyOptional")
-    : t("settings.ai.decisions.apiKey")
-  const decisionKeyHelpUrl = decisionPreset?.dashboardUrl ?? decisionPreset?.docsUrl
-  const decisionUsesConnection = !!decisionStatus?.settings.connectionSlug
-  // Local presets (Laya, custom) expose the base URL and a probe alongside optional authentication.
-  const decisionUsesLocalProvider = !!decisionPreset?.local && !decisionUsesConnection
-  const decisionUsesCustomProvider = decisionStatus?.settings.provider === 'custom' && !decisionUsesConnection
-
-
-  // Probe whenever a local provider is selected or its base URL changes on disk.
-  useEffect(() => {
-    if (!decisionUsesLocalProvider) { clearDecisionProbe(); return }
-    void probeDecisionServer()
-  }, [decisionUsesLocalProvider, decisionStatus?.settings.provider, decisionStatus?.settings.baseUrl, probeDecisionServer, clearDecisionProbe])
-
-  const decisionProbeDescription = decisionProbing || (decisionUsesLocalProvider && !decisionProbe)
-    ? t("common.checking")
-    : decisionProbe?.reachable && decisionProbe.health
-      ? t("settings.ai.decisions.localServerRunning", { url: decisionProbe.baseUrl, models: decisionProbe.health.loaded?.length ? decisionProbe.health.loaded.join(', ') : '—' })
-      : decisionProbe?.reachable
-        ? t("settings.ai.decisions.localServerReachable", { url: decisionProbe.baseUrl })
-        : t("settings.ai.decisions.localServerUnreachable", { url: decisionProbe?.baseUrl ?? '' })
-
-
-  const decisionTestDescription = decisionTestResult
-    ? decisionTestResult.ok
-      ? t("settings.ai.decisions.testSuccess", { model: decisionTestResult.model, latency: decisionTestResult.latencyMs })
-      : t("settings.ai.decisions.testFailed", { message: decisionTestResult.failure.message })
-    : t("settings.ai.decisions.testDesc")
-
-  const decisionSummary = decisionLoadError ? t("settings.ai.statusUnavailable") : !decisionStatus ? t("common.loading")
-    : !decisionStatus.settings.enabled ? `${t("settings.ai.decisions.advancedSummaryOff")}${decisionStatus.settings.features.guardedMode ? ` · ${t("settings.ai.guarded.notReadySummary")}` : ''}`
-    : decisionStatus.settings.features.guardedMode && !decisionStatus.guardedMode?.available ? t("settings.ai.guarded.notReadySummary")
-    : !decisionStatus.settings.model && !decisionPreset?.defaultModel ? t("settings.ai.decisions.chooseModel")
-    : t("settings.ai.decisionConfigured", { provider: decisionPreset?.label, model: decisionStatus.settings.model || decisionPreset?.defaultModel })
-  const target = useAtomValue(settingsTargetAtom)
-  useEffect(() => {
-    if (target?.page !== 'ai') return
-    if (target.key === 'settings.extra.deadline') setDecisionConfigurationOpen(true)
-    if (target.key === 'settings.ai.promptCacheWarming' || target.key === 'settings.ai.extendedPromptCache') {
-      setPerformanceOpen(true)
-    }
-  }, [target, setDecisionConfigurationOpen, setPerformanceOpen])
-
-  const performanceSummary = [extendedPromptCache && t("settings.ai.extendedPromptCache"), promptCacheWarming && t("settings.ai.promptCacheWarming")].filter(Boolean).join(' · ') || t("settings.ai.usingDefaults")
-
   return (
     <div className="h-full flex flex-col">
       <Dialog open={showApiSetup} onOpenChange={open => { if (!open) handleCloseApiSetup() }}>
@@ -823,38 +651,36 @@ export default function AiSettingsPage() {
                         return a.name.localeCompare(b.name)
                       })
                       .map((conn) => (
-                        <div key={conn.slug}>
-                          <ConnectionRow
-                            connection={conn}
-                            usedForImages={imageStatus?.effective?.connectionSlug === conn.slug}
-                            confirmingDelete={deletingSlug === conn.slug}
-                            onConfirmingDeleteChange={confirm => {
-                              if (confirm) setRenameDialogOpen(false)
-                              setDeletingSlug(confirm ? conn.slug : null)
-                            }}
-                            onRenameClick={() => { setDeletingSlug(null); handleRenameClick(conn) }}
-                            onDelete={() => { setDeletingSlug(null); void handleDeleteConnection(conn.slug) }}
-                            onSetDefault={() => handleSetDefaultConnection(conn.slug)}
-                            onValidate={() => handleValidateConnection(conn.slug)}
-                            onReauthenticate={() => handleReauthenticateConnection(conn)}
-                            onEdit={() => handleEditConnection(conn)}
-                            onSetMidStreamBehavior={(behavior) => handleSetMidStreamBehavior(conn, behavior)}
-                            validationState={validationStates[conn.slug]?.state || 'idle'}
-                            validationError={validationStates[conn.slug]?.error}
-                            isDuplicateAccount={!!conn.oauthAccountUuid && duplicateAccountUuids.has(conn.oauthAccountUuid)}
-                          />
-                          {renamingConnection?.slug === conn.slug && (
-                            <InlineRename
-                              open={renameDialogOpen}
+                        <InlineRename
+                              key={conn.slug}
+                              open={renameDialogOpen && renamingConnection?.slug === conn.slug}
                               onOpenChange={setRenameDialogOpen}
                               title={t("settings.ai.renameConnection")}
                               value={renameValue}
                               onValueChange={setRenameValue}
                               onSubmit={handleRenameSubmit}
                               placeholder={t("settings.ai.enterConnectionName")}
+                        >
+                            <ConnectionRow
+                              connection={conn}
+                              usedForImages={imageStatus?.effective?.connectionSlug === conn.slug}
+                              confirmingDelete={deletingSlug === conn.slug}
+                              onConfirmingDeleteChange={confirm => {
+                                if (confirm) setRenameDialogOpen(false)
+                                setDeletingSlug(confirm ? conn.slug : null)
+                              }}
+                              onRenameClick={() => { setDeletingSlug(null); handleRenameClick(conn) }}
+                              onDelete={() => { setDeletingSlug(null); void handleDeleteConnection(conn.slug) }}
+                              onSetDefault={() => handleSetDefaultConnection(conn.slug)}
+                              onValidate={() => handleValidateConnection(conn.slug)}
+                              onReauthenticate={() => handleReauthenticateConnection(conn)}
+                              onEdit={() => handleEditConnection(conn)}
+                              onSetMidStreamBehavior={(behavior) => handleSetMidStreamBehavior(conn, behavior)}
+                              validationState={validationStates[conn.slug]?.state || 'idle'}
+                              validationError={validationStates[conn.slug]?.error}
+                              isDuplicateAccount={!!conn.oauthAccountUuid && duplicateAccountUuids.has(conn.oauthAccountUuid)}
                             />
-                          )}
-                        </div>
+                        </InlineRename>
                       ))
                   )}
                 </SettingsCard>
@@ -904,202 +730,37 @@ export default function AiSettingsPage() {
                   <CompactionThresholdSetting disabled={contextPolicy !== 'compact'} />
 
                 </SettingsCard>
-                {activeWorkspace && <div data-workspace-conversation-link><SettingsCard>
-                  <SettingsRow label={t("settings.ai.workspaceModels")} onClick={() => navigate(routes.view.settings('defaults'))}
-                    description={workspaceLoadError ? t("settings.ai.workspaceLoadFailed") : !workspaceSettings ? t("common.loading") : workspaceSettings.defaultLlmConnection || workspaceSettings.model || workspaceSettings.thinkingLevel ? t("settings.ai.workspaceOverrideStatus", { name: activeWorkspace.name }) : t("settings.ai.workspaceInherited")}>
-                    <Button variant="ghost" size="sm" onClick={() => navigate(routes.view.settings('defaults'))} aria-label={t("settings.ai.workspaceModels")}><ChevronRight className="size-4" /></Button>
-                  </SettingsRow>
-                </SettingsCard></div>}
+                {activeWorkspace && (
+                  <p className="text-label text-text-secondary" data-workspace-conversation-status>
+                    {workspaceLoadError ? t("settings.ai.workspaceLoadFailed") : !workspaceSettings ? t("common.loading")
+                      : workspaceSettings.defaultLlmConnection || workspaceSettings.model || workspaceSettings.thinkingLevel
+                        ? t("settings.ai.workspaceOverrideStatus", { name: activeWorkspace.name })
+                        : `${activeWorkspace.name} · ${t("settings.ai.workspaceInherited")}`}
+                  </p>
+                )}
               </SettingsSection></div>
               <UtilityModelSettings connections={llmConnections} onSaved={refreshLlmConnections} />
               <ImageGenerationModelSetting {...imageSettings} />
-              <div data-ai-settings-section="advanced"><SettingsSection title={t("settings.ai.advanced")}>
-                <div className="space-y-3">
-                  <div data-ai-advanced="decisions" data-decision-settings>
-                    <SettingsDisclosure title={t("settings.ai.decisions.title")} summary={decisionSummary} open={decisionConfigurationOpen} onOpenChange={setDecisionConfigurationOpen}>
-                      {decisionLoadError ? <div role="alert" className="craft-settings-padding flex flex-wrap items-center justify-between gap-3 text-body text-destructive-text">
-                        <span>{decisionLoadError}</span><Button variant="outline" size="sm" onClick={() => void refreshDecisionStatus(true)}>{t("common.retry")}</Button>
-                      </div> : decisionStatus ? <>
+              <div data-ai-settings-section="cache">
+                <SettingsSection title={t('settings.ai.cacheTitle')} description={t('settings.ai.cacheScope')}>
+                  <SettingsCard>
                     <SettingsToggle
-                      label={t("settings.ai.decisions.enable")}
-                      checked={decisionStatus.settings.enabled}
-                      disabled={savingDecisions}
-                      onCheckedChange={(enabled) => { void updateDecisionSettings({ enabled }) }}
+                      label={t("settings.ai.extendedPromptCache")}
+                      description={t("settings.ai.extendedPromptCacheDesc")}
+                      checked={extendedPromptCache}
+                      disabled={savingExtendedCache}
+                      onCheckedChange={handleExtendedPromptCacheChange}
                     />
-                    {decisionStatus.settings.enabled && decisionStatus.deadlineIsExplicit !== undefined && (
-                      <NumberOverride
-                        label={t('settings.extra.deadline')}
-                        description={t('settings.extra.coldStart')}
-                        automatic={t('settings.extra.automatic')}
-                        value={decisionStatus.deadlineIsExplicit ? decisionStatus.settings.deadlineMs : undefined}
-                        min={DECISION_MIN_DEADLINE_MS} max={DECISION_MAX_DEADLINE_MS} unit="ms"
-                        disabled={savingDecisions}
-                        onChange={value => updateDecisionSettings({ deadlineMs: value ?? null })}
-                      />
-                    )}
-                    <SettingsMenuSelectRow
-                      label={t("settings.ai.decisions.keySource")}
-                      controlWidth="long"
-                      description={t("settings.ai.decisions.keySourceDesc")}
-                      value={decisionKeySourceValue}
-                      disabled={savingDecisions}
-                      onValueChange={handleDecisionKeySourceChange}
-                      options={decisionKeySourceOptions}
-                      menuWidth={340}
+                    <SettingsToggle
+                      label={t("settings.ai.promptCacheWarming")}
+                      description={t("settings.ai.promptCacheWarmingDesc")}
+                      checked={promptCacheWarming}
+                      disabled={savingCacheWarming}
+                      onCheckedChange={handlePromptCacheWarmingChange}
                     />
-                    {(decisionUsesLocalProvider || decisionPreset?.id === 'cloudflare-workers-ai') && (
-                      <SettingsInput
-                        inCard
-                        type="url"
-                        label={t("settings.ai.decisions.baseUrl")}
-                        description={decisionPreset?.id === 'cloudflare-workers-ai' ? decisionPreset.baseUrl : decisionUsesCustomProvider ? t("settings.ai.decisions.baseUrlDesc") : t("settings.ai.decisions.baseUrlLocalDesc")}
-                        value={decisionBaseUrlDraft}
-                        disabled={savingDecisions}
-                        onChange={setDecisionBaseUrlDraft}
-                        onBlur={() => commitDecisionField('baseUrl', decisionBaseUrlDraft)}
-                        placeholder={decisionPreset?.baseUrl || 'http://localhost:8080'}
-                      />
-                    )}
-                    {decisionUsesLocalProvider && (
-                      <SettingsRow
-                        label={t("settings.ai.decisions.localServer")}
-                        description={decisionProbeDescription}
-                      >
-                        {decisionPreset?.docsUrl && (
-                          <Button
-                            size="sm"
-                            onClick={() => window.electronAPI?.openUrl(decisionPreset.docsUrl!)}
-                            className="bg-background shadow-minimal text-foreground hover:bg-foreground/5 rounded-lg"
-                          >
-                            {t("settings.ai.decisions.localServerDocs")}
-                          </Button>
-                        )}
-                        <Button
-                          size="sm"
-                          onClick={() => { void probeDecisionServer(decisionBaseUrlDraft.trim() || undefined) }}
-                          disabled={decisionProbing}
-                          className="bg-background shadow-minimal text-foreground hover:bg-foreground/5 rounded-lg"
-                        >
-                          {decisionProbing ? t("common.checking") : t("settings.ai.decisions.recheck")}
-                        </Button>
-                      </SettingsRow>
-                    )}
-                    {decisionUsesLocalProvider && decisionPreset?.installHint && decisionProbe && !decisionProbe.reachable && (
-                      <p className="px-4 pb-3 -mt-1 text-meta text-text-secondary">
-                        {t("settings.ai.decisions.localServerInstallHint")}{' '}
-                        <code className="font-mono text-meta text-text-secondary select-all">{decisionPreset.installHint}</code>
-                      </p>
-                    )}
-                    {!decisionUsesConnection && (
-                      decisionHasStoredKey ? (
-                        <SettingsRow
-                          label={decisionApiKeyLabel}
-                          description={t("settings.ai.decisions.apiKeySaved")}
-                        >
-                          <Button
-                            size="sm"
-                            onClick={handleRemoveDecisionKey}
-                            className="bg-background shadow-minimal text-foreground hover:bg-foreground/5 rounded-lg"
-                          >
-                            {t("settings.ai.decisions.removeKey")}
-                          </Button>
-                        </SettingsRow>
-                      ) : (
-                        <SettingsInput
-                          inCard
-                          type="password"
-                          label={decisionApiKeyLabel}
-                          description={decisionKeyHelpUrl && decisionPreset?.requiresKey !== false
-                            ? t("settings.ai.decisions.apiKeyDesc", { url: decisionKeyHelpUrl })
-                            : t("settings.ai.decisions.apiKeyDescGeneric")}
-                          value={decisionKeyDraft}
-                          onChange={setDecisionKeyDraft}
-                          placeholder={decisionPreset?.keyPlaceholder}
-                          action={(
-                            <Button
-                              size="sm"
-                              onClick={handleSaveDecisionKey}
-                              disabled={!decisionKeyDraft.trim()}
-                              className="bg-background shadow-minimal text-foreground hover:bg-foreground/5 rounded-lg"
-                            >
-                              {t("settings.ai.decisions.saveKey")}
-                            </Button>
-                          )}
-                        />
-                      )
-                    )}
-                    <DecisionModelSetting
-                      preset={decisionPreset}
-                      savedModel={decisionStatus.settings.model}
-                      draft={decisionModelDraft}
-                      onChange={setDecisionModelDraft}
-                      onCommit={value => commitDecisionField('model', value)}
-                      disabled={savingDecisions}
-                    />
-                    <SettingsRow
-                      label={t("settings.ai.decisions.test")}
-                      description={decisionTestDescription}
-                    >
-                      <Button
-                        size="sm"
-                        onClick={handleTestDecision}
-                        disabled={decisionTesting}
-                        className="bg-background shadow-minimal text-foreground hover:bg-foreground/5 rounded-lg"
-                      >
-                        {decisionTesting ? t("common.checking") : t("settings.ai.decisions.testRun")}
-                      </Button>
-                    </SettingsRow>
-                    <p className="px-4 pb-4 -mt-1 text-meta text-text-secondary">
-                      {t("settings.ai.decisions.privacyNote")}
-                    </p>
-                      <div className="border-t border-border/50">
-                            <div className="px-4 pt-3 text-meta text-text-secondary" aria-live="polite">
-                              {t('settings.ai.decisions.runHint')}
-                            </div>
-                            {decisionReportedGroups.map((group, index) => (
-                              <div key={group.id} className={cn(index > 0 && 'mt-1 border-t border-border/50')}>
-                                <div className="px-4 pt-3 pb-0.5 text-meta font-semibold uppercase tracking-wide text-text-secondary">
-                                  {group.title}
-                                </div>
-                                {group.toggles.map(({ feature, label, tooltip }) => (
-                                  <SettingsToggle
-                                    key={feature}
-                                    label={label}
-                                    tooltip={tooltip}
-                                    checked={decisionStatus.settings.features[feature] ?? false}
-                                    disabled={savingDecisions}
-                                    onCheckedChange={(checked) => { void updateDecisionSettings({ features: { [feature]: checked } }) }}
-                                  />
-                                ))}
-                              </div>
-                            ))}
-                      </div>
-                      </> : <SettingsRow label={t("settings.ai.decisions.title")} description={t("common.loading")} />}
-                    </SettingsDisclosure>
-                  </div>
-                  <div data-ai-advanced="performance">
-                    <SettingsDisclosure title={t("settings.ai.performance")} summary={performanceSummary} open={performanceOpen} onOpenChange={setPerformanceOpen}>
-                  <p className="px-4 pt-4 text-meta text-text-secondary">{t("settings.ai.cacheScope")}</p>
-                  <SettingsToggle
-                    label={t("settings.ai.extendedPromptCache")}
-                    description={t("settings.ai.extendedPromptCacheDesc")}
-                    checked={extendedPromptCache}
-                    disabled={savingExtendedCache}
-                    onCheckedChange={handleExtendedPromptCacheChange}
-                  />
-                  <SettingsToggle
-                    label={t("settings.ai.promptCacheWarming")}
-                    description={t("settings.ai.promptCacheWarmingDesc")}
-                    checked={promptCacheWarming}
-                    disabled={savingCacheWarming}
-                    onCheckedChange={handlePromptCacheWarmingChange}
-                  />
-                    </SettingsDisclosure>
-                  </div>
-                </div>
-              </SettingsSection></div>
-
-
+                  </SettingsCard>
+                </SettingsSection>
+              </div>
             </div>
           </div>
         </ScrollArea>

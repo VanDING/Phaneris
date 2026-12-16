@@ -113,8 +113,8 @@ try {
     assert.equal(await page.locator('[data-session-decisions]').getAttribute('data-session-decisions'), other.id)
   })
   await check('Packaged AI settings show configuration without runtime statistics', async () => {
-    await route('settings/ai'); await page.locator('[data-ai-advanced="decisions"] [data-ai-advanced-toggle]').click()
-    await page.locator('[data-decision-settings]').waitFor()
+    await route('settings/decisions')
+    await page.locator('[data-decision-settings]').getByRole('switch').first().waitFor()
     assert.equal(await page.locator('[data-decision-usage]').count(), 0)
     assert((await page.locator('[data-decision-settings]').innerText()).includes(messages['settings.ai.decisions.runHint']))
     await page.locator('[data-decision-settings]').scrollIntoViewIfNeeded()

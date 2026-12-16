@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { MoreHorizontal } from '@phaneris/ui/icons'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent } from '@/components/ui/styled-dropdown'
-import { settingsEscape } from './settings-escape'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 
 interface SettingsActionMenuProps {
   label: string
@@ -17,24 +17,17 @@ interface SettingsActionMenuProps {
   children: ReactNode
 }
 
-// Focus the safe choice once, when a user explicitly requests a destructive action.
-function focusCancel(button: HTMLButtonElement | null) {
-  button?.focus()
-}
-
-/** Place at the end of a wrapping flex row. Only confirmations take a second line. */
 export function SettingsActionMenu({ label, disabled, confirmation, children }: SettingsActionMenuProps) {
   const { t } = useTranslation()
   const trigger = useRef<HTMLButtonElement>(null)
-  function cancel() {
-    if (disabled) return
-    confirmation?.onCancel()
-    trigger.current?.focus()
-  }
-
   return (
     <>
-      <DropdownMenu modal={false} onOpenChange={open => { if (open) confirmation?.onCancel() }}>
+      <DropdownMenu
+        modal={false}
+        onOpenChange={(open) => {
+          if (open) confirmation?.onCancel()
+        }}
+      >
         <DropdownMenuTrigger asChild ref={trigger} disabled={disabled}>
           <Button
             variant="ghost"
@@ -49,22 +42,19 @@ export function SettingsActionMenu({ label, disabled, confirmation, children }: 
           {children}
         </StyledDropdownMenuContent>
       </DropdownMenu>
-      {confirmation && (
-        <div
-          role="group"
-          aria-label={confirmation.description ?? `${confirmation.action} (${label})`}
-          className="flex basis-full flex-wrap items-center justify-end gap-2 text-body"
-          {...settingsEscape(cancel)}
-        >
-          {confirmation.description && <p className="flex-[1_1_250px]">{confirmation.description}</p>}
-          <Button ref={focusCancel} size="sm" variant="outline" disabled={disabled} onClick={cancel}>
-            {t('common.cancel')}
-          </Button>
-          <Button size="sm" variant="destructive" disabled={disabled} onClick={confirmation.onConfirm}>
-            {confirmation.action}
-          </Button>
-        </div>
-      )}
+      <ConfirmDialog
+        open={!!confirmation}
+        busy={disabled}
+        finalFocus={trigger}
+        onOpenChange={(open) => {
+          if (!open) confirmation?.onCancel()
+        }}
+        title={confirmation ? `${confirmation.action} (${label})` : label}
+        description={confirmation?.description}
+        confirmLabel={confirmation?.action ?? t('common.delete')}
+        variant="destructive"
+        onConfirm={() => confirmation?.onConfirm()}
+      />
     </>
   )
 }

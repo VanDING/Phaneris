@@ -8,6 +8,11 @@ import { getSettingsPage, type SettingsSubpage } from '../../../shared/settings-
 import './settings.css'
 
 const targetKeys: Record<string, string> = {
+  WeChat: 'settings.messaging.wechat.title',
+  WeCom: 'settings.messaging.wecom.title',
+  Lark: 'settings.messaging.lark.title',
+  'settings.ai.performance': 'settings.ai.cacheTitle',
+  'settings.assistant.manageBranches': 'settings.assistant.branches',
   'settings.profile.callMe': 'settings.preferences.name',
   'settings.preferences.notes': 'settings.profile.notes',
   'settings.notifications.title': 'settings.notifications.desktopNotifications',
@@ -38,11 +43,11 @@ export function SettingsHeading({
   const anchored = useRef(false)
 
   useEffect(() => {
-    const body = header.current?.parentElement
+    const body = header.current?.closest<HTMLElement>('.settings-page-body')
     if (!body) return
     const target = request?.page === page ? request : undefined
     if (!target && (!initialSection || anchored.current)) return
-    // Some sections only mount after a settings read or a disclosure opens.
+    // Some sections only mount after asynchronous settings reads.
     const observer = new MutationObserver(findRow)
     const timeout = window.setTimeout(finish, 2200)
     function finish() {
@@ -53,27 +58,36 @@ export function SettingsHeading({
     }
     function findRow() {
       if (!body) return
+      if (target && !target.key) {
+        body.closest('[data-slot="scroll-area-viewport"]')?.scrollTo({ top: 0 })
+        finish()
+        return
+      }
       const nodes = body.querySelectorAll<HTMLElement>(
-        'label, label > span, h2, dt, summary, .text-text-primary, [aria-label], [data-setting], [data-layout="settings-row"]'
+        'label, label > span, label > div, h2, dt, .craft-field-label, .text-text-primary, [aria-label], [data-setting], [data-layout="settings-row"]'
       )
       const key = target ? (targetKeys[target.key] ?? target.key) : ''
       const label = target && key === target.key ? target.label : key && t(key)
       const section = target ? target.section : initialSection
       const match =
+        (target && body.querySelector<HTMLElement>(`[data-setting="${CSS.escape(key)}"]`)) ??
         (target &&
           Array.from(nodes).find(
-            (node) =>
-              node.dataset.setting === key ||
-              node.textContent?.trim() === label ||
-              node.getAttribute('aria-label') === label
+            (node) => node.textContent?.trim() === label || node.getAttribute('aria-label') === label
           )) ??
+        (target && (key.startsWith('settings.ai.decisions.') || key === 'settings.extra.deadline')
+          ? body.querySelector<HTMLElement>('.settings-section-heading h2')
+          : null) ??
+        (key === 'settings.extra.fullOutput' && body.querySelector<HTMLElement>('[data-rtk-unavailable]') || undefined) ??
         (section && body.querySelector<HTMLElement>(`[data-section="${section}"]`))
       if (!match) return
       const row = match.closest<HTMLElement>('[data-layout="settings-row"], .inline-meta, .labeled') ?? match
-      for (let ancestor: HTMLElement | null = row; ancestor && ancestor !== body; ancestor = ancestor.parentElement) {
-        if (ancestor instanceof HTMLDetailsElement) ancestor.open = true
-      }
-      row.scrollIntoView({ block: 'center' })
+      row.scrollIntoView({
+        block:
+          row.offsetHeight > (body.closest('[data-slot="scroll-area-viewport"]')?.clientHeight ?? body.clientHeight)
+            ? 'start'
+            : 'center',
+      })
       if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         row.animate(
           [

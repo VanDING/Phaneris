@@ -25,7 +25,7 @@ import type { ToolResult } from '../types.ts';
 import { successResponse, errorResponse } from '../response.ts';
 
 export const DECIDE_UNAVAILABLE =
-  'Decision model is not enabled. The user can enable it in Settings > AI > Decision model (Jev).';
+  'Decision model is not enabled. The user can enable it in Settings > Decision model (Jev).';
 export const DECIDE_MAX_QUESTIONS = 20;
 export const DECIDE_MAX_ITEMS = 200;
 export const DECIDE_BATCH_CONCURRENCY = 8;
@@ -92,7 +92,7 @@ export function formatDecisionError(error: DecisionToolError): string {
   switch (error.kind) {
     case 'disabled':
     case 'unconfigured':
-      return `${base}. The user can fix this in Settings > AI > Decision model (Jev).`;
+      return `${base}. The user can fix this in Settings > Decision model (Jev).`;
     case 'rate_limited':
       return `${base}. Wait a moment and retry with a smaller batch.`;
     case 'timeout':

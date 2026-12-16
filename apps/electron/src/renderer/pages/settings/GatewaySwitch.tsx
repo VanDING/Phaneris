@@ -1,9 +1,8 @@
-import { settingsEscape } from '@/components/settings/settings-escape'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@phaneris/ui/ui/toast'
 import { SettingsToggle } from '@/components/settings'
-import { Button } from '@/components/ui/button'
 
 export function GatewaySwitch({ workspaceId, children }: { workspaceId: string; children: ReactNode }) {
   const { t } = useTranslation()
@@ -58,31 +57,22 @@ export function GatewaySwitch({ workspaceId, children }: { workspaceId: string; 
         <div className="border-b border-border mb-6">
           <SettingsToggle
             label={t('settings.extra.messaging')}
-            description={confirming ? undefined : t('settings.extra.pauseHint')}
+            description={t('settings.extra.pauseHint')}
             checked={enabled}
             disabled={saving}
             onCheckedChange={(next) => (next ? void change(true) : setConfirming(true))}
           />
         </div>
       )}
-      {confirming && (
-        <div
-          className="settings-inline-form"
-          role="group"
-          aria-label={t('settings.extra.pauseTitle')}
-          {...settingsEscape(() => {
-            if (!saving) setConfirming(false)
-          })}
-        >
-          <p>{t('settings.extra.pauseHint')}</p>
-          <Button variant="outline" disabled={saving} onClick={() => setConfirming(false)}>
-            {t('common.cancel')}
-          </Button>
-          <Button disabled={saving} onClick={() => void change(false)}>
-            {t('residentAssistant.tasks.pause')}
-          </Button>
-        </div>
-      )}
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        busy={saving}
+        title={t('settings.extra.pauseTitle')}
+        description={t('settings.extra.pauseHint')}
+        confirmLabel={t('residentAssistant.tasks.pause')}
+        onConfirm={() => void change(false)}
+      />
       <div key={revision} inert={enabled === false || saving} className={enabled === false ? 'opacity-60' : undefined}>
         {children}
       </div>

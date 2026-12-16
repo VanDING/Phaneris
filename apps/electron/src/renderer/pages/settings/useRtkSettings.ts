@@ -92,14 +92,14 @@ export function useRtkSettings(workspaceId: string | null | undefined): RtkSetti
     setRtkGain((gain ?? null) as RtkGain | null)
   }, [])
 
-  // Refresh gain stats whenever rtk transitions to installed-and-enabled
+  // Refresh gain stats for installed versions, even when compression is paused
   useEffect(() => {
-    if (rtkStatus?.path && !rtkStatus.outdated && rtkEnabled) {
+    if (rtkStatus?.path && !rtkStatus.outdated) {
       void refreshRtkGain()
     } else {
       setRtkGain(null)
     }
-  }, [rtkStatus?.path, rtkStatus?.outdated, rtkEnabled, refreshRtkGain])
+  }, [rtkStatus?.path, rtkStatus?.outdated, refreshRtkGain])
 
   return {
     rtkEnabled,

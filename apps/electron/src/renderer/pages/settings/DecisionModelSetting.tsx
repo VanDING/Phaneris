@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { SettingsInput, SettingsMenuSelectRow } from '@/components/settings'
+import { SettingsInputRow, SettingsMenuSelectRow } from '@/components/settings'
 import type { DecisionLayerStatus } from '../../../shared/types'
 
 interface DecisionModelSettingProps {
@@ -28,7 +28,7 @@ export function DecisionModelSetting({ preset, savedModel, draft, disabled, onCh
     )
   }
   return (
-    <SettingsInput
+    <SettingsInputRow
       inCard
       label={label}
       description={t('settings.ai.decisions.modelDesc')}

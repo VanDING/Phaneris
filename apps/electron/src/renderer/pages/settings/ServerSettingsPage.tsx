@@ -107,24 +107,26 @@ function ServerControls() {
 
   const handleSave = async () => {
     setError(undefined)
-    const port = parseInt(form.port, 10)
-    if (isNaN(port) || port < 1024 || port > 65535) {
+    const next = form.enabled ? form : { ...savedForm, enabled: false }
+    const port = Number(next.port)
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) {
       setError(t('settings.server.portValidation'))
       return
     }
-    if (form.tlsCertPath && !form.tlsKeyPath) {
+    if (next.tlsCertPath && !next.tlsKeyPath) {
       setError(t('settings.server.privateKeyRequired'))
       return
     }
-    if (form.tlsKeyPath && !form.tlsCertPath) {
+    if (next.tlsKeyPath && !next.tlsCertPath) {
       setError(t('settings.server.certificateRequired'))
       return
     }
 
     setIsSaving(true)
     try {
-      await window.electronAPI.setServerConfig(formToConfig(form))
-      setSavedForm(form)
+      await window.electronAPI.setServerConfig(formToConfig(next))
+      setForm(next)
+      setSavedForm(next)
       const newStatus = await window.electronAPI.getServerStatus()
       setStatus(newStatus)
       toast.success(t('settings.server.saved'))
@@ -138,6 +140,7 @@ function ServerControls() {
   }
 
   const handleReset = () => {
+    setTokenVisible(false)
     setForm(savedForm)
     setError(undefined)
   }
@@ -171,7 +174,8 @@ function ServerControls() {
 
   const hasTls = !!(form.tlsCertPath && form.tlsKeyPath)
   const needsRestart = status?.needsRestart ?? false
-  const showServerDetails = form.enabled || savedForm.enabled
+  const locked = !form.enabled || isSaving
+  const showConnection = form.enabled && savedForm.enabled
 
   return (
     <div className="space-y-5">
@@ -183,7 +187,8 @@ function ServerControls() {
             label={t("settings.server.enableServerMode")}
             description={t("settings.server.allowRemoteConnections")}
             checked={form.enabled}
-            onCheckedChange={(enabled) => setForm(f => ({ ...f, enabled }))}
+            disabled={isSaving}
+            onCheckedChange={enabled => { setTokenVisible(false); setError(undefined); setForm(f => ({ ...f, enabled })) }}
           />
         </SettingsCard>
 
@@ -203,26 +208,25 @@ function ServerControls() {
         )}
       </SettingsSection>
 
-      {/* Connection + TLS — only visible when server mode is relevant */}
-      {showServerDetails && (
         <SettingsSection title={t("settings.server.connectionSection")}>
           <SettingsCard>
             <SettingsInputRow
               label={t("settings.server.port")}
               controlWidth="short"
+              disabled={locked}
               value={form.port}
               onChange={(port) => setForm(f => ({ ...f, port }))}
               placeholder="9100"
             />
 
-            {status && form.enabled && (
+            {status && (
               <>
                 <SettingsRow label={t("common.url")}>
                   <div className="flex items-center gap-1.5">
                     <code className="text-meta font-mono text-text-secondary bg-muted px-2 py-0.5 rounded">
-                      {status.url}
+                      {showConnection ? status.url : '—'}
                     </code>
-                    <Button variant="ghost" size="sm" className="h-6 w-6 p-0" onClick={() => handleCopy(status.url, 'URL')}>
+                    <Button variant="ghost" size="sm" className="h-6 w-6 p-0" disabled={!showConnection} aria-label={t('common.copy') + ' URL'} onClick={() => handleCopy(status.url, 'URL')}>
                       <Copy className="h-3 w-3" />
                     </Button>
                   </div>
@@ -231,12 +235,12 @@ function ServerControls() {
                 <SettingsRow label={t("settings.server.token")}>
                   <div className="flex items-center gap-1.5">
                     <code className="text-meta font-mono text-text-secondary bg-muted px-2 py-0.5 rounded max-w-[180px] truncate">
-                      {tokenVisible ? status.token : '••••••••••••••••'}
+                      {showConnection && tokenVisible ? status.token : '••••••••••••••••'}
                     </code>
-                    <Button variant="ghost" size="sm" className="h-6 w-6 p-0" onClick={() => setTokenVisible(v => !v)}>
+                    <Button variant="ghost" size="sm" className="h-6 w-6 p-0" disabled={!showConnection} aria-label={tokenVisible ? t('common.hideSecret') : t('common.showSecret')} onClick={() => setTokenVisible(v => !v)}>
                       {tokenVisible ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
                     </Button>
-                    <Button variant="ghost" size="sm" className="h-6 w-6 p-0" onClick={() => handleCopy(status.token, 'Token')}>
+                    <Button variant="ghost" size="sm" className="h-6 w-6 p-0" disabled={!showConnection} aria-label={t('common.copy') + ' ' + t('settings.server.token')} onClick={() => handleCopy(status.token, 'Token')}>
                       <Copy className="h-3 w-3" />
                     </Button>
                   </div>
@@ -247,10 +251,10 @@ function ServerControls() {
             <SettingsRow label={t("settings.server.certificate")}>
               <div className="flex items-center gap-2">
                 <span className="select-text text-meta text-text-secondary truncate max-w-[200px]">
-                  {form.tlsCertPath || 'Not configured'}
+                  {form.tlsCertPath || '—'}
                 </span>
-                <Button variant="outline" size="sm" className="shrink-0" onClick={handleBrowseCert}>
-                  Browse
+                <Button variant="outline" size="sm" className="shrink-0" disabled={locked} onClick={handleBrowseCert}>
+                  {t('common.browse')}
                 </Button>
               </div>
             </SettingsRow>
@@ -258,43 +262,40 @@ function ServerControls() {
             <SettingsRow label={t("settings.server.privateKey")}>
               <div className="flex items-center gap-2">
                 <span className="select-text text-meta text-text-secondary truncate max-w-[200px]">
-                  {form.tlsKeyPath || 'Not configured'}
+                  {form.tlsKeyPath || '—'}
                 </span>
-                <Button variant="outline" size="sm" className="shrink-0" onClick={handleBrowseKey}>
-                  Browse
+                <Button variant="outline" size="sm" className="shrink-0" disabled={locked} onClick={handleBrowseKey}>
+                  {t('common.browse')}
                 </Button>
               </div>
             </SettingsRow>
           </SettingsCard>
 
-          {form.enabled && !hasTls && (
+          {!hasTls && (
             <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-info/10 border border-info/20 text-meta text-info-text">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
               <span>
-                {status?.insecureWarning
+                {form.enabled && status?.insecureWarning
                   ? t("settings.server.insecureWarning")
                   : t("settings.server.noTlsWarning")}
               </span>
             </div>
           )}
         </SettingsSection>
-      )}
 
       {/* Save/Reset */}
       {error && (
         <p className="text-meta text-destructive-text px-1">{error}</p>
       )}
-      {(isDirty || error) && (
         <SettingsCardFooter>
-          <Button variant="outline" size="sm" onClick={handleReset} disabled={isSaving}>
+          <Button variant="outline" size="sm" onClick={handleReset} disabled={isSaving || !isDirty}>
             {t('common.reset')}
           </Button>
-          <Button size="sm" onClick={handleSave} disabled={isSaving}>
+          <Button size="sm" onClick={handleSave} disabled={isSaving || !isDirty}>
             {isSaving ? <Spinner className="mr-1.5" /> : null}
             {t('common.save')}
           </Button>
         </SettingsCardFooter>
-      )}
 
     </div>
   )

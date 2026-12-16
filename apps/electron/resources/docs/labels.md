@@ -267,7 +267,7 @@ Extracted values are normalized based on the label's `valueType`:
 
 ### Semantic Rules (requires the Decision Model)
 
-A semantic rule is a yes/no question instead of a regex. The decision model (Jev, Settings > AI > Decision model) answers it for every user message, and the label is applied when the "yes" probability reaches the threshold. Regex cannot express "this message is about billing"; a semantic rule can.
+A semantic rule is a yes/no question instead of a regex. The decision model (Jev, Settings > Decision model) answers it for every user message, and the label is applied when the "yes" probability reaches the threshold. Regex cannot express "this message is about billing"; a semantic rule can.
 
 ```json
 {

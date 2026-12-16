@@ -27,6 +27,7 @@ import {
   SettingsRow,
   SettingsSegmentedControl,
   SettingsMenuSelectRow,
+  SettingsMenuSelect,
   SettingsToggle,
 } from '@/components/settings'
 import { useAtom } from 'jotai'
@@ -318,9 +319,7 @@ export default function AppearanceSettingsPage({ initialSection }: { initialSect
                 </SettingsCard>
               </SettingsSection>
               <DisplaySettingsPage />
-              <details className="settings-fold">
-                <summary>{t('settings.general.colors')}</summary>
-                <div className="space-y-8">
+              <div className="space-y-8" data-setting="settings.general.colors">
               {/* Workspace identity */}
               {workspaces.length > 0 && (
                 <SettingsSection title={t("settings.appearance.workspaceAvatarColor")}>
@@ -340,7 +339,7 @@ export default function AppearanceSettingsPage({ initialSection }: { initialSect
                             <span className="truncate" title={workspace.name}>{workspace.name}</span>
                           </div>
                         }>
-                          <ColorPicker inline
+                          <ColorPicker
                             value={color}
                             onChange={hex => setWorkspaceAvatarColor(workspace.id, hex)}
                             onClear={color ? () => clearWorkspaceAvatarColor(workspace.id) : undefined}
@@ -362,14 +361,14 @@ export default function AppearanceSettingsPage({ initialSection }: { initialSect
                   </SettingsCard>
                 </SettingsSection>
               )}
-              {/* Kanban board — column colors + live-pulse toggle */}
-              <SettingsSection title={t("settings.appearance.kanbanBoard")}>
+              <SettingsSection title={t("settings.appearance.kanbanBoard")}
+                description={<span data-setting="settings.appearance.kanbanColumnStatus">{t('settings.appearance.kanbanColumnStatusDesc')}</span>}>
                 <SettingsCard>
                   {KANBAN_COLUMNS.map(column => {
                     const merged = kanbanColumnColors[column.id] ?? DEFAULT_KANBAN_COLUMN_COLORS[column.id]
                     return (
                       <SettingsRow key={column.id} label={t(column.labelKey)}>
-                        <ColorPicker inline
+                        <ColorPicker
                           value={merged}
                           onChange={(hex) => setKanbanColumnColor(column.id, hex)}
                           onClear={kanbanColumnColors[column.id] ? () => resetKanbanColumnColor(column.id) : undefined}
@@ -378,6 +377,14 @@ export default function AppearanceSettingsPage({ initialSection }: { initialSect
                           ariaLabel={t("settings.appearance.kanbanColumnColor", { column: t(column.labelKey) })}
                           align="end"
                         />
+                        <div className="settings-choice w-36 min-w-0">
+                          <SettingsMenuSelect
+                            ariaLabel={t(column.labelKey) + ' · ' + t('settings.appearance.kanbanColumnStatus')}
+                            value={kanbanColumnStatus[column.id] ?? ''}
+                            onValueChange={value => setColumnStatus(column.id, value)}
+                            options={columnStatusOptions}
+                          />
+                        </div>
                       </SettingsRow>
                     )
                   })}
@@ -389,29 +396,7 @@ export default function AppearanceSettingsPage({ initialSection }: { initialSect
                 </SettingsCard>
               </SettingsSection>
 
-              {/* Kanban status automation — status applied on drag into a column */}
-              <SettingsSection
-                title={t("settings.appearance.kanbanColumnStatus")}
-                description={t("settings.appearance.kanbanColumnStatusDesc")}
-              >
-                <SettingsCard>
-                  {KANBAN_COLUMNS.map(column => (
-                    <SettingsMenuSelectRow
-                      key={column.id}
-                      controlWidth="short"
-                      label={t(column.labelKey)}
-                      ariaLabel={t(column.labelKey) + ' · ' + (columnStatusOptions.find(option => option.value === (kanbanColumnStatus[column.id] ?? ''))?.label ?? '')}
-                      value={kanbanColumnStatus[column.id] ?? ''}
-                      onValueChange={(value) => setColumnStatus(column.id, value)}
-                      options={columnStatusOptions}
-                    />
-                  ))}
-                </SettingsCard>
-              </SettingsSection>
-                </div>
-              </details>
-              <details className="settings-fold">
-                <summary>{t('settings.appearance.toolIcons')}</summary>
+              </div>
               <SettingsSection
                 title={t("settings.appearance.toolIcons")}
                 description={t("settings.appearance.toolIconsDesc")}
@@ -438,7 +423,6 @@ export default function AppearanceSettingsPage({ initialSection }: { initialSect
                   />
                 </SettingsCard>
               </SettingsSection>
-              </details>
             </div>
           </div>
         </ScrollArea>

@@ -1,22 +1,9 @@
-/**
- * Decision-layer (Jev / TypeSafe "System One") settings, extracted from
- * AiSettingsPage.
- *
- * The page had grown to ~1,470 lines with 38 `useState` hooks in one component.
- * This domain owns eleven of them plus a seeded-drafts ref, three effects and
- * eight handlers: load status, seed the key/model/base-URL drafts once, save a
- * patch, save/remove the API key, test the connection, and probe a local server.
- *
- * The hook returns the page's original names so the JSX and the derived view
- * data (feature groups, key-source options, probe description) stay where they
- * are — those are pure projections of `decisionStatus`, not state.
- */
+/** Shared status, provider credentials and connectivity for the decision model page. */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSetAtom } from 'jotai'
 import { toast } from '@phaneris/ui/ui/toast'
 import { DECISION_SETTINGS_CHANGED_EVENT, guardedModeAvailableAtom } from '@/atoms/permission-modes'
-import { AI_SETTINGS_FOCUS_EVENT, AI_SETTINGS_FOCUS_KEY } from '@/lib/ai-settings-navigation'
 import type {
   DecisionLayerSettingsPatch,
   DecisionLayerStatus,
@@ -26,8 +13,6 @@ import type {
 } from '../../../shared/types'
 
 export interface DecisionLayerSettings {
-  decisionConfigurationOpen: boolean
-  setDecisionConfigurationOpen: (open: boolean) => void
   decisionLoadError: string | null
   savingDecisions: boolean
   decisionStatus: DecisionLayerStatus | null
@@ -62,9 +47,6 @@ export function useDecisionLayerSettings(refreshToken: unknown): DecisionLayerSe
   const { t } = useTranslation()
   const setGuardedAvailable = useSetAtom(guardedModeAvailableAtom)
 
-  const [decisionConfigurationOpen, setDecisionConfigurationOpen] = useState(
-    () => sessionStorage.getItem(AI_SETTINGS_FOCUS_KEY) === 'decisions',
-  )
   const [decisionLoadError, setDecisionLoadError] = useState<string | null>(null)
   const [savingDecisions, setSavingDecisions] = useState(false)
   const [decisionStatus, setDecisionStatus] = useState<DecisionLayerStatus | null>(null)
@@ -102,22 +84,6 @@ export function useDecisionLayerSettings(refreshToken: unknown): DecisionLayerSe
   useEffect(() => {
     void refreshDecisionStatus(!decisionDraftsSeededRef.current)
   }, [refreshDecisionStatus, refreshToken])
-
-  // Deep link: the menu asks for the decision card, then we scroll to it once the
-  // status (or its error) has rendered.
-  useEffect(() => {
-    const focus = () => {
-      if (sessionStorage.getItem(AI_SETTINGS_FOCUS_KEY) !== 'decisions') return
-      setDecisionConfigurationOpen(true)
-      if (decisionStatus || decisionLoadError) {
-        sessionStorage.removeItem(AI_SETTINGS_FOCUS_KEY)
-        requestAnimationFrame(() => document.querySelector('[data-decision-settings]')?.scrollIntoView({ block: 'start' }))
-      }
-    }
-    focus()
-    window.addEventListener(AI_SETTINGS_FOCUS_EVENT, focus)
-    return () => window.removeEventListener(AI_SETTINGS_FOCUS_EVENT, focus)
-  }, [decisionStatus, decisionLoadError])
 
   const updateDecisionSettings = useCallback(async (patch: DecisionLayerSettingsPatch) => {
     setSavingDecisions(true)
@@ -174,7 +140,8 @@ export function useDecisionLayerSettings(refreshToken: unknown): DecisionLayerSe
   }, [decisionStatus, updateDecisionSettings])
 
   const handleSaveDecisionKey = useCallback(async () => {
-    if (!decisionStatus || !decisionKeyDraft.trim()) return
+    if (savingDecisions || !decisionStatus || !decisionKeyDraft.trim()) return
+    setSavingDecisions(true)
     try {
       await window.electronAPI.setDecisionApiKey(decisionStatus.settings.provider, decisionKeyDraft.trim())
       setDecisionKeyDraft('')
@@ -184,11 +151,12 @@ export function useDecisionLayerSettings(refreshToken: unknown): DecisionLayerSe
     } catch (error) {
       console.error('Failed to save decision model key:', error)
       toast.error(t('settings.ai.decisions.saveFailed'))
-    }
-  }, [decisionStatus, decisionKeyDraft, refreshDecisionStatus, t])
+    } finally { setSavingDecisions(false) }
+  }, [savingDecisions, decisionStatus, decisionKeyDraft, refreshDecisionStatus, t])
 
   const handleRemoveDecisionKey = useCallback(async () => {
-    if (!decisionStatus) return
+    if (!decisionStatus || savingDecisions) return
+    setSavingDecisions(true)
     try {
       await window.electronAPI.deleteDecisionApiKey(decisionStatus.settings.provider)
       toast.success(t('settings.ai.decisions.keyRemoved'))
@@ -197,8 +165,8 @@ export function useDecisionLayerSettings(refreshToken: unknown): DecisionLayerSe
     } catch (error) {
       console.error('Failed to remove decision model key:', error)
       toast.error(t('settings.ai.decisions.saveFailed'))
-    }
-  }, [decisionStatus, refreshDecisionStatus, t])
+    } finally { setSavingDecisions(false) }
+  }, [savingDecisions, decisionStatus, refreshDecisionStatus, t])
 
   const handleTestDecision = useCallback(async () => {
     setDecisionTesting(true)
@@ -217,8 +185,6 @@ export function useDecisionLayerSettings(refreshToken: unknown): DecisionLayerSe
   }, [decisionModelDraft, decisionBaseUrlDraft, decisionKeyDraft])
 
   return {
-    decisionConfigurationOpen,
-    setDecisionConfigurationOpen,
     decisionLoadError,
     savingDecisions,
     decisionStatus,

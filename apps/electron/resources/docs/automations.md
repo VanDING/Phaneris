@@ -478,7 +478,7 @@ Combine conditions with `and`, `or`, and `not`:
 
 ### Semantic Condition (requires the Decision Model)
 
-`conditions` can only compare fields. `semanticCondition` asks a yes/no question that the decision model (Jev, Settings > AI > Decision model, toggle "Automation conditions") answers before a prompt action starts a session:
+`conditions` can only compare fields. `semanticCondition` asks a yes/no question that the decision model (Jev, Settings > Decision model, toggle "Automation conditions") answers before a prompt action starts a session:
 
 ```json
 {

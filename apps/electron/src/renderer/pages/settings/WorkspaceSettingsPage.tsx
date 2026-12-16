@@ -1,4 +1,3 @@
-import { InlineSettingsFlow } from '@/components/settings/SettingsFlow'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
 import { NumberOverride } from './NumberOverride'
@@ -252,9 +251,7 @@ function WorkspaceSettings() {
             <div className="space-y-8">
               <div data-setting="settings.workspace.workspaceInfo">
                 <SettingsCard>
-                  {renameDialogOpen ? (
-                    <InlineRename
-                      open={renameDialogOpen}
+                  <InlineRename open={renameDialogOpen}
                       onOpenChange={setRenameDialogOpen}
                       title={t("settings.workspace.renameWorkspace")}
                       value={wsNameEditing}
@@ -269,8 +266,7 @@ function WorkspaceSettings() {
                         setRenameDialogOpen(false)
                       }}
                       placeholder={t("settings.workspace.enterWorkspaceName")}
-                    />
-                  ) : (
+                  >
                   <SettingsRow
                     label={t("common.name")}
                     description={wsName || t("settings.workspace.untitled")}
@@ -285,7 +281,7 @@ function WorkspaceSettings() {
                       </Button>
                     }
                   />
-                  )}
+                  </InlineRename>
                   <SettingsRow
                     label={t("settings.workspace.icon")}
                     action={
@@ -343,7 +339,6 @@ function WorkspaceSettings() {
                     }
                   />
                 </SettingsCard>
-                <InlineSettingsFlow.Provider value={true}>
                 <ServerDirectoryBrowser
                   open={showWdBrowser}
                   mode={wdBrowserMode}
@@ -351,7 +346,6 @@ function WorkspaceSettings() {
                   onCancel={cancelWdBrowser}
                   initialPath={workingDirectory || undefined}
                 />
-                </InlineSettingsFlow.Provider>
               </div>
               <WorkspaceMemorySettings key={`memory:${activeWorkspaceId}`} workspaceId={activeWorkspaceId}>
                 {defaultConcurrency !== undefined && (

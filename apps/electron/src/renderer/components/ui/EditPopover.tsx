@@ -1,4 +1,5 @@
-import { settingsEscape } from '@/components/settings/settings-escape'
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { useRegisterModal } from '@/context/ModalContext'
 /**
  * EditPopover
  *
@@ -72,7 +73,7 @@ export interface SecondaryAction {
 }
 
 export interface EditPopoverProps {
-  /** Render the editor below a settings section heading. */
+  /** Run edits in a settings dialog and keep the current page in place. */
   embedded?: boolean
   /** Trigger element that opens the popover */
   trigger: React.ReactNode
@@ -481,14 +482,14 @@ export function EditPopover({
   }, [context, displayLabel, workingDirectory, model, systemPromptPreset, permissionMode, setOpen])
 
   const editor = <>
-      {secondaryAction && onOpenFile && <div className="border-b border-border px-3 pb-1 pt-5">
+      {secondaryAction && onOpenFile && <div className="border-b border-border px-3 pb-1">
         <Button type="button" variant="ghost" size="sm" onClick={() => onOpenFile(secondaryAction.filePath)}>
           {t('fileReader.viewConfiguration')}
         </Button>
       </div>}
 
       {/* Content area - always uses compact ChatDisplay */}
-      <div className="flex h-full min-h-0 flex-col bg-foreground-2">
+      <div className="flex min-h-0 flex-1 flex-col bg-foreground-2">
         <ChatDisplay
           session={displaySession}
           onSendMessage={inlineExecution ? handleInlineSendMessage : handleLegacySendMessage}
@@ -509,15 +510,23 @@ export function EditPopover({
       </div>
   </>
 
-  if (embedded) return <>
-    <Button size="sm" variant="outline" aria-expanded={open} onClick={() => setOpen(!open)} disabled={isProcessing}>
-      {open ? t('common.close') : t('common.edit')}
-    </Button>
-    {open && <div className="settings-inline-editor" {...settingsEscape(event => {
-      if (isProcessing) handleEscapeKeyDown(event.nativeEvent)
-      else setOpen(false)
-    })}>{editor}</div>}
-  </>
+  if (embedded) return (
+    <EditDialog open={open} onDismiss={() => { if (!isProcessing) setOpen(false) }} onOpenChange={(next, details) => {
+      if (!next && isProcessing) {
+        details.cancel()
+        if (details.reason === 'escape-key') handleEscapeKeyDown(details.event as KeyboardEvent)
+        else if (details.reason === 'outside-press') handleInteractOutside(details.event)
+        return
+      }
+      setOpen(next)
+    }}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent className="flex h-[min(80dvh,36rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl" showCloseButton={!isProcessing}>
+        <DialogTitle className="shrink-0 px-5 py-4 pe-12">{displayLabel ?? context.label}</DialogTitle>
+        {editor}
+      </DialogContent>
+    </EditDialog>
+  )
 
   return (
     <>
@@ -637,3 +646,8 @@ export const EditButton = React.forwardRef<
   )
 })
 
+
+function EditDialog({ onDismiss, ...props }: React.ComponentProps<typeof Dialog> & { onDismiss: () => void }) {
+  useRegisterModal(!!props.open, onDismiss)
+  return <Dialog {...props} />
+}

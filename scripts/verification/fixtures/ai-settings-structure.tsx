@@ -12,6 +12,7 @@ import { EscapeInterruptProvider } from '../../../apps/electron/src/renderer/con
 import { ModalProvider } from '../../../apps/electron/src/renderer/context/ModalContext'
 import { ThemeProvider } from '../../../apps/electron/src/renderer/context/ThemeContext'
 import { AppShellProvider, type AppShellContextType } from '../../../apps/electron/src/renderer/context/AppShellContext'
+import DecisionSettingsPage from '../../../apps/electron/src/renderer/pages/settings/DecisionSettingsPage'
 import AiSettingsPage from '../../../apps/electron/src/renderer/pages/settings/AiSettingsPage'
 import MessagingSettingsPage from '../../../apps/electron/src/renderer/pages/settings/MessagingSettingsPage'
 import { NavigationContext } from '../../../apps/electron/src/renderer/context/NavigationContext'
@@ -145,7 +146,7 @@ const handlers: Record<string, (...args: any[]) => any> = {
   },
   getLlmConnectionApiKey: slug => slug === 'compatible' ? 'synthetic-stored-key' : '', deleteLlmConnection: slug => { state.connections = state.connections.filter(c => c.slug !== slug); refresh(); return { success: true } },
 }
-const pages = { ai: AiSettingsPage, workspace: WorkspaceSettingsPage, defaults: DefaultsSettingsPage, permissions: PermissionsSettingsPage, tools: ToolsSettingsPage }
+const pages = { ai: AiSettingsPage, decisions: DecisionSettingsPage, workspace: WorkspaceSettingsPage, defaults: DefaultsSettingsPage, permissions: PermissionsSettingsPage, tools: ToolsSettingsPage }
 type Page = keyof typeof pages
 Object.assign(window, {
   electronAPI: new Proxy({}, { get: (_target, key: string) => key.startsWith('on') ? () => () => {} : async (...args: any[]) => { state.calls.push({ method: key, args }); return handlers[key]?.(...args) } }),

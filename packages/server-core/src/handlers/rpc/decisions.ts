@@ -1,7 +1,7 @@
 /**
  * Decision layer (Jev / TypeSafe System One) RPC handlers.
  *
- * Settings + key management + one-shot connectivity test for the Settings > AI
+ * Settings + key management + one-shot connectivity test for the Settings > Decision model
  * card. Everything here is opt-in configuration; no handler runs a decision
  * that affects permissions or session behaviour.
  *

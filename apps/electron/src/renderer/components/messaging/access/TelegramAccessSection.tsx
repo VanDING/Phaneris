@@ -15,17 +15,14 @@
 import * as React from 'react'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
-import { InlineExpand } from '@phaneris/ui'
+import { SettingsDisclosure } from '@/components/settings/SettingsDisclosure'
 import { toast } from '@phaneris/ui/ui/toast'
-import { ChevronDown, ChevronRight, MessageSquare, Users } from '@phaneris/ui/icons'
 import { messagingBindingsAtom } from '@/atoms/messaging'
 import { AccessModeBanner } from './AccessModeBanner'
 import { OwnersListEditor } from './OwnersListEditor'
 import { PendingSendersList } from './PendingSendersList'
 import type { PendingSender, PlatformAccessMode, PlatformOwner } from './types'
 
-const ROW_ICON_SIZE = 22
-const SUB_ROW_ICON_SIZE = 16
 
 /**
  * Two pending entries reference the same row when they share platform,
@@ -227,63 +224,12 @@ function AllowedUsersCollapsible({
         : t('settings.messaging.telegram.access.allowedUsersSubtitle', { count: owners.length })
 
   return (
-    <div>
-      <button
-        type="button"
-        onClick={() => setIsExpanded((v) => !v)}
-        className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-foreground/[0.02]"
-      >
-        <SubRowIcon icon={Users} />
-        <div className="min-w-0 flex-1">
-          <div className="text-body font-medium">
-            {t('settings.messaging.telegram.access.allowedUsersTitle')}
-          </div>
-          <div className="mt-0.5 truncate text-meta text-text-secondary">{subtitle}</div>
-        </div>
-        {isExpanded ? (
-          <ChevronDown className="h-4 w-4 shrink-0 text-text-secondary" />
-        ) : (
-          <ChevronRight className="h-4 w-4 shrink-0 text-text-secondary" />
-        )}
-      </button>
-
-      <InlineExpand isOpen={isExpanded}>
-        <div className="border-t border-border/50">
-          <OwnersListEditor
-            owners={owners}
-            enforced={accessMode === 'owner-only'}
-            onRemove={onRemove}
-          />
-        </div>
-      </InlineExpand>
-    </div>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// Shared row primitives — kept local to avoid pulling in the page-level ones
-// from MessagingSettingsPage. Matches geometry exactly (22px icon column).
-// ---------------------------------------------------------------------------
-
-function SubRowIcon({
-  icon: Icon,
-  size = SUB_ROW_ICON_SIZE,
-}: {
-  icon: typeof MessageSquare
-  size?: number
-}) {
-  return (
-    <div
-      className="shrink-0 flex items-center justify-center"
-      style={{ width: ROW_ICON_SIZE, height: ROW_ICON_SIZE }}
+    <SettingsDisclosure
+      title={t('settings.messaging.telegram.access.allowedUsersTitle')} summary={subtitle} count={owners.length}
+      open={isExpanded} onOpenChange={setIsExpanded}
     >
-      {/* Stroke comes from `.lucide { stroke-width: var(--icon-stroke-width) }`.
-          A local 1.5 was a second stroke vocabulary that themes could not tune. */}
-      <Icon
-        className="text-text-secondary"
-        style={{ width: size, height: size }}
-      />
-    </div>
+      <OwnersListEditor owners={owners} enforced={accessMode === 'owner-only'} onRemove={onRemove} />
+    </SettingsDisclosure>
   )
 }
 

@@ -30,61 +30,60 @@ export function NumberOverride({
 }: NumberOverrideProps) {
   const { t } = useTranslation()
   const [draft, setDraft] = useState<string | null>(null)
-  const valid = draft !== null && /^\d+$/.test(draft) && Number(draft) >= min && Number(draft) <= max
+  const [saving, setSaving] = useState(false)
+  const current = value === undefined ? '' : String(value)
+  const dirty = draft !== null && draft !== current
+  const locked = disabled || saving
   const save = async (next?: number) => {
-    if (!disabled && (await onChange(next))) setDraft(null)
+    if (locked) return
+    setSaving(true)
+    try {
+      if (await onChange(next)) setDraft(null)
+    } finally {
+      setSaving(false)
+    }
   }
   return (
-    <>
-      <SettingsRow label={label} description={description}>
-        <Button
-          variant="outline"
-          aria-expanded={draft !== null}
-          disabled={disabled}
-          aria-label={label}
-          onClick={() => setDraft(value === undefined ? '' : String(value))}
-        >
-          {value === undefined ? automatic : [value, unit].filter(Boolean).join(' ')}
+    <SettingsRow label={label} description={description}>
+      <form
+        className="flex max-w-full flex-wrap items-center gap-2"
+        {...settingsEscape(() => {
+          if (!locked) setDraft(null)
+        })}
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (dirty) void save(draft === '' ? undefined : Number(draft))
+        }}
+      >
+        <label className="flex min-w-0 items-center gap-2 text-label text-text-secondary">
+          <input
+            aria-label={label}
+            type="number"
+            inputMode="numeric"
+            min={min}
+            max={max}
+            step={1}
+            placeholder={automatic}
+            className="craft-field-surface h-9 w-32 min-w-0 px-2 text-body tabular-nums text-foreground invalid:border-destructive"
+            value={draft ?? current}
+            disabled={locked}
+            onChange={(event) => setDraft(event.currentTarget.value)}
+          />
+          {unit}
+        </label>
+        <Button size="sm" type="submit" disabled={!dirty || locked}>
+          {t('common.save')}
         </Button>
-      </SettingsRow>
-      {draft !== null && (
-        <form
-          className="settings-inline-form"
-          {...settingsEscape(() => {
-            if (!disabled) setDraft(null)
-          })}
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (valid) void save(Number(draft))
-          }}
+        <Button
+          size="sm"
+          type="button"
+          variant="ghost"
+          disabled={locked || (value == null && !dirty)}
+          onClick={() => (value == null ? setDraft(null) : void save())}
         >
-          <label className="flex items-center gap-3">
-            <input
-              aria-label={label}
-              type="number"
-              min={min}
-              max={max}
-              step={1}
-              required
-              placeholder={max === Number.MAX_SAFE_INTEGER ? '≥ ' + min : min + '–' + max}
-              className="craft-field-surface w-40 px-3 py-2"
-              value={draft ?? ''}
-              disabled={disabled}
-              onChange={(e) => setDraft(e.currentTarget.value)}
-            />
-            {unit}
-          </label>
-          <Button type="button" variant="ghost" disabled={disabled} onClick={() => setDraft(null)}>
-            {t('common.cancel')}
-          </Button>
-          <Button type="button" variant="ghost" disabled={disabled || value == null} onClick={() => void save()}>
-            {t('common.reset')}
-          </Button>
-          <Button type="submit" disabled={!valid || disabled}>
-            {t('common.save')}
-          </Button>
-        </form>
-      )}
-    </>
+          {t('common.reset')}
+        </Button>
+      </form>
+    </SettingsRow>
   )
 }

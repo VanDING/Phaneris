@@ -1,4 +1,3 @@
-import LabelsSettingsPage from './LabelsSettingsPage'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@phaneris/ui'
@@ -22,7 +21,7 @@ export const meta: DetailsPageMeta = {
   slug: 'defaults',
 }
 
-export default function DefaultsSettingsPage({ initialSection }: { initialSection?: 'labels' }) {
+export default function DefaultsSettingsPage() {
   const { t } = useTranslation()
   const { activeWorkspaceId } = useAppShellContext()
   return (
@@ -31,7 +30,7 @@ export default function DefaultsSettingsPage({ initialSection }: { initialSectio
       <div className="flex-1 min-h-0">
         <ScrollArea className="h-full" viewportClassName="mask-fade-y">
           <div className="settings-page-body">
-            <SettingsHeading initialSection={initialSection} page="defaults" />
+            <SettingsHeading page="defaults" />
             {activeWorkspaceId ? (
               <WorkspaceSettingsLoader key={activeWorkspaceId} workspaceId={activeWorkspaceId}>
                 {(settings) => <ConversationDefaults activeWorkspaceId={activeWorkspaceId} settings={settings} />}
@@ -136,8 +135,6 @@ function ConversationDefaults({
           <p className="text-body text-text-secondary">{t('settings.workspace.noSourcesConfigured')}</p>
         )}
       </SettingsSection>
-
-      <LabelsSettingsPage />
     </div>
   )
 }

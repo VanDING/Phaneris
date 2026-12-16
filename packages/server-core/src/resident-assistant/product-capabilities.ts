@@ -89,7 +89,7 @@ const settings: Setting[] = [
 // Navigation for workflows whose execution owner is an existing tool, a Worker, or
 // the desktop. These routes are discoverable without pretending they are direct setters.
 const routes = [
-  ['models', '模型连接 · inspect assistant_worker_options(kind=connections/models). Use Settings → AI to add provider credentials.'],
+  ['models', '模型连接 · inspect assistant_worker_options(kind=connections/models). Use Settings → Models to add provider credentials.'],
   ['memory', '助手记忆、历史、分支 · assistant_memory_search, assistant_memory_update, assistant_context; history and branch management in workspace settings.'],
   ['tasks', '任务、目标、进度、暂停、验收 · task_query/create/amend/control/verify; assistant_worker_control for execution settings.'],
   ['skills', '技能 · Sidebar → Skills (技能); assistant_worker_options(kind=skills) lists installed skills. Delegate authoring or editing.'],
@@ -103,19 +103,19 @@ const routes = [
   ['permissions', '自定义权限规则 · delegate workspace/source permission configuration and validate; workspace.permissionMode sets new-session defaults.'],
   ['preferences', '个人资料、长期协作偏好 · explicit collaboration memory via assistant_memory_update; Preferences owns profile and instruction editing.'],
   ['messaging', '消息渠道、绑定和配对 · Settings → Messaging owns platform credential entry and pairing; delegate authorized channel work after binding.'],
-  ['server', '服务器、远程访问、网络代理 · Settings → Server (设置 → 服务器) for remote connections; Settings → App for the app network proxy.'],
-  ['appearanceLocal', '语言、看板视觉、工作区头像、完成提示 · language and local window preferences in Settings → Appearance.'],
+  ['server', '服务器、远程访问、网络代理 · Settings → General (设置 → 通用) for the app network proxy and available remote access settings.'],
+  ['appearanceLocal', '语言、看板视觉、工作区头像、完成提示 · language in General, local window preferences in Appearance.'],
   ['shortcuts', '键盘快捷键 · Settings → Shortcuts shows bindings; input.sendMessageKey controls chat submission.'],
   ['usage', '使用量、用量统计 · Profile / personal usage analytics.'],
   ['updates', '版本与应用更新 · Settings → App owns download and restart.'],
   ['calendar', '日程、工作项 · Calendar shows scheduled workspace items; delegate work-item edits using supported planning tools.'],
-  ['decisions', '决策模型与辅助功能 · Settings → AI owns provider, features and connectivity testing.'],
+  ['decisions', '决策模型与辅助功能 · Settings → Decision model owns provider, features and connectivity testing.'],
 ] as const
 
 const pageTerms: Partial<Record<SettingsSubpage, string>> = {
-  app: '应用 更新 通知 电源', ai: '模型 连接 缓存 辅助决策', appearance: '外观 主题 字体 语言 看板 头像 language',
-  input: '输入 拼写 快捷发送 快捷键', workspace: '工作区 记忆 分支', permissions: '权限',
-  labels: '标签', messaging: '消息渠道 配对', server: '服务器 远程访问 网络代理', shortcuts: '快捷键', preferences: '个人资料 偏好 称呼 时区',
+  app: '应用 更新 通知 电源 语言 网络代理 language', ai: '模型 连接 缓存 辅助模型', decisions: '决策模型 决策辅助 超时 decision model', appearance: '外观 主题 字体 看板 头像',
+  input: '输入 拼写 快捷发送', workspace: '工作区 记忆 分支', permissions: '权限',
+  labels: '会话标签 标签 应用规则', messaging: '消息渠道 配对', server: '服务器 远程访问 网络代理', shortcuts: '快捷键', preferences: '个人资料 偏好 称呼 时区',
   defaults: '工作区 新会话 默认模型 目录 数据源', tools: '工具 浏览器 RTK Git Bash',
   display: '文件对比 运行视图', usage: '用量 活动 统计',
 }

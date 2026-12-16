@@ -14,8 +14,14 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 - Automatic OpenAI image generation now uses GPT Image 2.6 Sunburst. Choose Flare for quick iterations. Image approval shows the request, model and potential charge.
 
+- Find Decision model, Shortcuts and Session labels in the Settings sidebar. Search takes you to the matching control. Decision features and their descriptions appear together on one page.
+
+- Review network, cache and appearance settings directly on their pages. Expandable lists of channel members and topics show their boundaries and item counts.
+
 ## Bug Fixes
 
 - Find the image tool with Chinese queries and check output destinations before sending a paid request. Failed requests can be brought back to the composer for review.
+
+- Keep your draft if a settings edit fails. Canceling a rename or closing a confirmation returns keyboard focus to the original control.
 
 ## Breaking Changes

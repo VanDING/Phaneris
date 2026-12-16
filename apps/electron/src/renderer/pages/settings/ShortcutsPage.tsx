@@ -1,4 +1,3 @@
-
 /**
  * ShortcutsPage
  *
@@ -10,8 +9,13 @@ import { useTranslation } from 'react-i18next'
 
 import { SettingsSection, SettingsCard, SettingsRow } from '@/components/settings'
 
+import { SettingsHeading } from './SettingsHeading'
+import { PanelHeader } from '@/components/app-shell/PanelHeader'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { HeaderMenu } from '@/components/ui/HeaderMenu'
+import { routes } from '@/lib/navigate'
 import { isMac } from '@/lib/platform'
-import { actionsByCategory, ACTION_CATEGORY_LABEL_KEYS, useActionLabel, type ActionId } from '@/actions'
+import { actionsByCategory, ACTION_CATEGORY_LABEL_KEYS, useActionRegistry, type ActionId } from '@/actions'
 import type { ActionCategory } from '@/actions'
 import type { ActionDefinition } from '@/actions/types'
 
@@ -64,9 +68,6 @@ function Kbd({ children }: { children: React.ReactNode }) {
   )
 }
 
-/**
- * Renders a shortcut row for an action from the registry
- */
 // Map action IDs to i18n keys for translated labels
 const ACTION_LABEL_KEYS: Partial<Record<ActionId, string>> = {
   'app.newChat': 'shortcuts.action.newChat',
@@ -98,64 +99,92 @@ const ACTION_LABEL_KEYS: Partial<Record<ActionId, string>> = {
   'chat.prevSearchMatch': 'shortcuts.action.prevSearchMatch',
 }
 
-function ActionShortcutRow({ actionId }: { actionId: ActionId }) {
-  const { t } = useTranslation()
-  const { label, hotkey } = useActionLabel(actionId)
-
-  if (!hotkey) return null
-
-  // Split hotkey into individual keys for display
-  // Mac: symbols are concatenated (⌘⇧N) - need smart splitting
-  // Windows: separated by + (Ctrl+Shift+N) - split on +
-  const keys = isMac
-    ? hotkey.match(/[⌘⇧⌥←→]|Tab|Esc|./g) || []
-    : hotkey.split('+')
-
-  return (
-    <SettingsRow label={ACTION_LABEL_KEYS[actionId] ? t(ACTION_LABEL_KEYS[actionId]!) : label}>
-      <div className="flex items-center gap-1">
-        {keys.map((key, keyIndex) => (
-          <Kbd key={keyIndex}>{key}</Kbd>
-        ))}
-      </div>
-    </SettingsRow>
-  )
+function normalizeKeys(text: string) {
+  return text
+    .toLowerCase()
+    .replace(/⌘|command/g, 'cmd')
+    .replace(/⇧/g, 'shift')
+    .replace(/⌥|option/g, 'alt')
+    .replace(/⌃|control/g, 'ctrl')
+    .replace(/[\s+]/g, '')
 }
 
-export function ShortcutSections() {
+export default function ShortcutsPage() {
   const { t } = useTranslation()
-  const componentSpecificSections = useComponentSpecificSections()
-  return (
-    <>
-      {/* Registry-driven sections. The label key is resolved through the
-          literal map in actions/definitions so a missing translation fails
-          `lint:i18n:coverage` instead of rendering the raw key. */}
-      {(Object.entries(actionsByCategory) as [ActionCategory, ActionDefinition[]][]).map(([category, actions]) => (
-        <SettingsSection key={category} title={t(ACTION_CATEGORY_LABEL_KEYS[category])}>
-          <SettingsCard>
-            {actions.map(action => (
-              <ActionShortcutRow key={action.id} actionId={action.id as ActionId} />
-            ))}
-          </SettingsCard>
-        </SettingsSection>
-      ))}
+  const [query, setQuery] = React.useState('')
+  const { getHotkeyDisplay } = useActionRegistry()
+  const registry = (Object.entries(actionsByCategory) as [ActionCategory, ActionDefinition[]][]).map(
+    ([category, actions]) => ({
+      title: t(ACTION_CATEGORY_LABEL_KEYS[category]),
+      shortcuts: actions.flatMap((action) => {
+        const id = action.id as ActionId
+        const hotkey = getHotkeyDisplay(id)
+        if (!hotkey) return []
+        const label = ACTION_LABEL_KEYS[id]
+        const keys = isMac ? (hotkey.match(/[⌘⇧⌥⌃←→]|Tab|Esc|Enter|Space|./g) ?? []) : hotkey.split('+')
+        return [{ description: label ? t(label) : action.label, keys }]
+      }),
+    })
+  )
+  const needle = normalizeKeys(query)
+  const sections = [...registry, ...useComponentSpecificSections()]
+    .map(({ title, shortcuts }) => ({
+      title,
+      shortcuts: shortcuts.filter(({ keys, description }) =>
+        [title, description, keys.join('')].some((value) => normalizeKeys(value).includes(needle))
+      ),
+    }))
+    .filter((section) => section.shortcuts.length > 0)
 
-      {/* Component-specific sections */}
-      {componentSpecificSections.map((section) => (
-        <SettingsSection key={section.title} title={section.title}>
-          <SettingsCard>
-            {section.shortcuts.map((shortcut, index) => (
-              <SettingsRow key={index} label={shortcut.description}>
-                <div className="flex items-center gap-1">
-                  {shortcut.keys.map((key, keyIndex) => (
-                    <Kbd key={keyIndex}>{key}</Kbd>
+  return (
+    <div className="flex h-full flex-col">
+      <PanelHeader actions={<HeaderMenu route={routes.view.settings('shortcuts')} />} />
+      <ScrollArea className="min-h-0 flex-1" viewportClassName="mask-fade-y">
+        <div className="settings-page-body">
+          <SettingsHeading
+            page="shortcuts"
+            action={
+              <input
+                type="search"
+                className="craft-field-surface h-9 w-60 max-w-full px-3 text-body"
+                aria-label={t('settings.shortcuts.filter')}
+                placeholder={t('settings.shortcuts.filter')}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+                  event.stopPropagation()
+                  event.preventDefault()
+                  if (query) setQuery('')
+                  else event.currentTarget.blur()
+                }}
+              />
+            }
+          />
+          <div className="space-y-8">
+            {!sections.length && (
+              <p role="status" className="text-body text-text-secondary">
+                {t('chat.noResults')}
+              </p>
+            )}
+            {sections.map(({ title, shortcuts }) => (
+              <SettingsSection key={title} title={title}>
+                <SettingsCard>
+                  {shortcuts.map(({ description, keys }, index) => (
+                    <SettingsRow key={index} label={description}>
+                      <div className="flex flex-wrap items-center gap-1">
+                        {keys.map((key, i) => (
+                          <Kbd key={i}>{key}</Kbd>
+                        ))}
+                      </div>
+                    </SettingsRow>
                   ))}
-                </div>
-              </SettingsRow>
+                </SettingsCard>
+              </SettingsSection>
             ))}
-          </SettingsCard>
-        </SettingsSection>
-      ))}
-    </>
+          </div>
+        </div>
+      </ScrollArea>
+    </div>
   )
 }

@@ -29,6 +29,7 @@ export interface ConfirmDialogProps {
   onConfirm: () => void
   /** Disables both buttons and shows the commit button in its loading state. */
   busy?: boolean
+  finalFocus?: React.RefObject<HTMLElement | null>
   /**
    * Optional middle action, rendered between cancel and confirm. Only for
    * genuinely tri-state prompts; prefer a plain two-button confirm.
@@ -59,6 +60,7 @@ export function ConfirmDialog({
   variant = "default",
   onConfirm,
   busy = false,
+  finalFocus,
   extraLabel,
   onExtra,
 }: ConfirmDialogProps) {
@@ -71,7 +73,7 @@ export function ConfirmDialog({
 
   return (
     <AlertDialog.Root open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
-      <DialogContent className="sm:max-w-md" showCloseButton={!busy} initialFocus={cancelRef}>
+      <DialogContent className="sm:max-w-md" showCloseButton={!busy} initialFocus={cancelRef} finalFocus={finalFocus}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description ? <DialogDescription>{description}</DialogDescription> : null}

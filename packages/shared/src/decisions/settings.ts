@@ -5,7 +5,7 @@
  * `getDecisionLayerSettings` / `setDecisionLayerSettings`). Everything is
  * optional on disk; `normalizeDecisionLayerSettings` fills the defaults.
  *
- * The layer is OFF by default; the `enabled` switch in Settings > AI is the only
+ * The layer is OFF by default; the `enabled` switch in Settings > Decision model is the only
  * master gate (no environment flag).
  */
 
@@ -230,7 +230,7 @@ export function resolveDecisionEndpoint(settings: DecisionLayerSettings, provide
     throw new DecisionError('unconfigured', 'Decision model: a base URL is required for the custom provider');
   }
   const model = settings.model ?? preset.defaultModel;
-  if (!model) throw new DecisionError('unconfigured', `Choose a decision model for ${preset.label} in Settings > AI`);
+  if (!model) throw new DecisionError('unconfigured', `Choose a decision model for ${preset.label} in Settings > Decision model`);
   let endpoint: string;
   try {
     endpoint = classifierEndpoint(provider, baseUrl, model);

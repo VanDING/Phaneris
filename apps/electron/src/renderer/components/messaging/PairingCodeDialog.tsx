@@ -15,7 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-} from '@/components/ui/dialog'
+} from '@/components/settings/SettingsFlow'
 
 interface PairingCodeDialogProps {
   open: boolean
@@ -89,15 +89,14 @@ export function PairingCodeDialog({
                 {code}
               </div>
 
-              <div className="flex items-center gap-2 text-body">
-                <code className="rounded bg-muted px-2 py-1 font-mono">{pairCommand}</code>
+              <div className="flex max-w-full flex-wrap items-center justify-center gap-2 text-body">
+                <code className="min-w-0 rounded bg-muted px-2 py-1 font-mono break-all">{pairCommand}</code>
                 <button
                   type="button"
                   onClick={handleCopy}
-                  className="inline-flex items-center gap-1 rounded px-2 py-1 text-meta hover:bg-accent"
-                  title={t('common.copy')}
+                  className="craft-control inline-flex items-center gap-1 rounded px-2 py-1 text-label hover:bg-foreground/5"
                 >
-                  <Copy className="h-3.5 w-3.5" />
+                  <Copy aria-hidden className="h-3.5 w-3.5" />{t('common.copy')}
                 </button>
               </div>
 

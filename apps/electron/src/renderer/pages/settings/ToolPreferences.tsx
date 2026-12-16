@@ -1,4 +1,4 @@
-import { settingsEscape } from '@/components/settings/settings-escape'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@phaneris/ui/ui/toast'
@@ -53,34 +53,25 @@ export function RemoteScriptPermission() {
     <>
       <SettingsToggle
         label={t('settings.extra.remoteScripts')}
-        description={confirming ? undefined : t('settings.extra.remoteWarning')}
+        description={t('settings.extra.remoteWarning')}
         checked={allowed ?? false}
         disabled={allowed === undefined || saving}
         onCheckedChange={(value) => (value ? setConfirming(true) : void save(false))}
       />
-      {confirming && (
-        <div
-          className="settings-inline-form"
-          role="group"
-          aria-label={t('settings.extra.remoteScripts')}
-          {...settingsEscape(() => {
-            if (!saving) setConfirming(false)
-          })}
-        >
-          <p>{t('settings.extra.remoteWarning')}</p>
-          <Button variant="outline" onClick={() => setConfirming(false)} disabled={saving}>
-            {t('common.cancel')}
-          </Button>
-          <Button onClick={() => void save(true)} disabled={saving}>
-            {t('settings.extra.allow')}
-          </Button>
-        </div>
-      )}
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        busy={saving}
+        title={t('settings.extra.remoteScripts')}
+        description={t('settings.extra.remoteWarning')}
+        confirmLabel={t('settings.extra.allow')}
+        onConfirm={() => void save(true)}
+      />
     </>
   )
 }
 
-export function RtkExceptions() {
+export function RtkExceptions({ disabled }: { disabled: boolean }) {
   const { t } = useTranslation()
   const [saved, setSaved] = useState<string>()
   const [draft, setDraft] = useState('')
@@ -104,7 +95,7 @@ export function RtkExceptions() {
   }, [])
 
   const save = async () => {
-    if (saving || saved === draft) return
+    if (disabled || saving || saved === draft) return
     const names = draft
       .split(/[,，]/)
       .map((name) => name.trim())
@@ -128,29 +119,41 @@ export function RtkExceptions() {
 
   if (saved === undefined) return null
   return (
-    <div>
+    <div data-setting="settings.extra.fullOutput">
       <SettingsInputRow
         label={t('settings.extra.fullOutput')}
         description={t('settings.extra.commandHint')}
         value={draft}
         onChange={setDraft}
-        disabled={saving}
+        disabled={disabled || saving}
         controlWidth="long"
         placeholder="git, npm"
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing) void save()
+          if (e.nativeEvent.isComposing) return
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            void save()
+          }
+          if (e.key === 'Escape') {
+            e.stopPropagation()
+            e.preventDefault()
+            setDraft(saved)
+          }
         }}
       />
-      {draft !== saved && (
-        <div className="flex justify-end gap-2 pb-3">
-          <Button variant="ghost" size="sm" disabled={saving} onClick={() => setDraft(saved)}>
-            {t('common.cancel')}
-          </Button>
-          <Button size="sm" disabled={saving} onClick={save}>
-            {t('common.save')}
-          </Button>
-        </div>
-      )}
+      <div className="flex justify-end gap-2 pb-3">
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={disabled || saving || draft === saved}
+          onClick={() => setDraft(saved)}
+        >
+          {t('common.cancel')}
+        </Button>
+        <Button size="sm" disabled={disabled || saving || draft === saved} onClick={save}>
+          {t('common.save')}
+        </Button>
+      </div>
     </div>
   )
 }

@@ -79,17 +79,17 @@ export function NetworkProxySection() {
   }, [proxyForm, savedProxyForm])
 
   const handleSaveProxy = useCallback(async () => {
-    // Validate URLs
+    // When pausing, preserve the saved addresses even if a draft URL is invalid.
     const httpErr = validateProxyUrl(proxyForm.httpProxy)
     const httpsErr = validateProxyUrl(proxyForm.httpsProxy)
-    if (httpErr || httpsErr) {
+    if (proxyForm.enabled && (httpErr || httpsErr)) {
       setProxyError(httpErr || httpsErr)
       return
     }
     setProxyError(undefined)
     setIsSavingProxy(true)
     try {
-      const settings = toNetworkProxySettings(proxyForm)
+      const settings = toNetworkProxySettings(proxyForm.enabled ? proxyForm : { ...savedProxyForm, enabled: false })
       await window.electronAPI.setNetworkProxySettings(settings)
       // Re-read persisted state to confirm
       const persisted = await window.electronAPI.getNetworkProxySettings()
@@ -101,7 +101,7 @@ export function NetworkProxySection() {
     } finally {
       setIsSavingProxy(false)
     }
-  }, [proxyForm])
+  }, [proxyForm, savedProxyForm])
 
   const handleResetProxy = useCallback(() => {
     setProxyForm(savedProxyForm)
@@ -117,70 +117,65 @@ export function NetworkProxySection() {
       <SettingsCard>
         <SettingsToggle
           label={t("settings.network.httpProxy")}
+          description={t('settings.network.editHint')}
           checked={proxyForm.enabled}
           disabled={isSavingProxy}
-          onCheckedChange={(enabled) => setProxyForm(prev => ({ ...prev, enabled }))}
+          onCheckedChange={(enabled) => { setProxyError(undefined); setProxyForm(prev => ({ ...prev, enabled })) }}
         />
-        {proxyForm.enabled && (
-          <div className="divide-y divide-border/50">
-            <SettingsInputRow
-              controlWidth="long"
-              disabled={isSavingProxy}
-              label={t("settings.network.httpProxyLabel")}
-              value={proxyForm.httpProxy}
-              onChange={(value) => setProxyForm(prev => ({ ...prev, httpProxy: value }))}
-              placeholder={t("settings.network.proxyPlaceholder")}
-              inCard
-            />
-            <SettingsInputRow
-              controlWidth="long"
-              disabled={isSavingProxy}
-              label={t("settings.network.httpsProxyLabel")}
-              value={proxyForm.httpsProxy}
-              onChange={(value) => setProxyForm(prev => ({ ...prev, httpsProxy: value }))}
-              placeholder={t("settings.network.proxyPlaceholder")}
-              inCard
-            />
-            <SettingsInputRow
-              controlWidth="extended"
-              disabled={isSavingProxy}
-              label={t("settings.network.bypassRules")}
-              value={proxyForm.noProxy}
-              onChange={(value) => setProxyForm(prev => ({ ...prev, noProxy: value }))}
-              placeholder={t("settings.network.bypassPlaceholder")}
-              inCard
-            />
-          </div>
-        )}
-        {(isProxyDirty || proxyError) && (
-          <SettingsCardFooter>
-            {proxyError && (
-              <span className="text-destructive-text text-body mr-auto">{proxyError === 'proxyErrorProtocol' ? t("settings.network.proxyErrorProtocol") : proxyError === 'proxyErrorFormat' ? t("settings.network.proxyErrorFormat") : proxyError}</span>
+        <SettingsInputRow
+          controlWidth="long"
+          disabled={!proxyForm.enabled || isSavingProxy}
+          label={t("settings.network.httpProxyLabel")}
+          value={proxyForm.httpProxy}
+          onChange={(value) => setProxyForm(prev => ({ ...prev, httpProxy: value }))}
+          placeholder={t("settings.network.proxyPlaceholder")}
+          inCard
+        />
+        <SettingsInputRow
+          controlWidth="long"
+          disabled={!proxyForm.enabled || isSavingProxy}
+          label={t("settings.network.httpsProxyLabel")}
+          value={proxyForm.httpsProxy}
+          onChange={(value) => setProxyForm(prev => ({ ...prev, httpsProxy: value }))}
+          placeholder={t("settings.network.proxyPlaceholder")}
+          inCard
+        />
+        <SettingsInputRow
+          controlWidth="extended"
+          disabled={!proxyForm.enabled || isSavingProxy}
+          label={t("settings.network.bypassRules")}
+          value={proxyForm.noProxy}
+          onChange={(value) => setProxyForm(prev => ({ ...prev, noProxy: value }))}
+          placeholder={t("settings.network.bypassPlaceholder")}
+          inCard
+        />
+        <SettingsCardFooter>
+          {proxyError && (
+            <span role="alert" className="text-destructive-text text-body mr-auto">{proxyError === 'proxyErrorProtocol' ? t("settings.network.proxyErrorProtocol") : proxyError === 'proxyErrorFormat' ? t("settings.network.proxyErrorFormat") : proxyError}</span>
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleResetProxy}
+            disabled={!isProxyDirty || isSavingProxy}
+          >
+            {t("common.reset")}
+          </Button>
+          <Button
+            size="sm"
+            onClick={handleSaveProxy}
+            disabled={!isProxyDirty || isSavingProxy}
+          >
+            {isSavingProxy ? (
+              <>
+                <Spinner className="mr-1.5" />
+                {t("common.saving")}
+              </>
+            ) : (
+              t("common.save")
             )}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleResetProxy}
-              disabled={!isProxyDirty || isSavingProxy}
-            >
-              {t("common.reset")}
-            </Button>
-            <Button
-              size="sm"
-              onClick={handleSaveProxy}
-              disabled={!isProxyDirty || isSavingProxy}
-            >
-              {isSavingProxy ? (
-                <>
-                  <Spinner className="mr-1.5" />
-                  {t("common.saving")}
-                </>
-              ) : (
-                t("common.save")
-              )}
-            </Button>
-          </SettingsCardFooter>
-        )}
+          </Button>
+        </SettingsCardFooter>
       </SettingsCard>
     </SettingsSection>
   )

@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 /**
  * Chat starters editor (workspace settings).
  *
@@ -162,24 +163,28 @@ function WorkspaceChatStarters({ workspaceId, onSaved }: ChatStartersSectionProp
                 <p className="truncate text-body font-medium">{starter.label}</p>
                 <p className="truncate text-meta text-text-secondary">{starter.prompt}</p>
               </div>
-              {removing === index ? <div className="flex gap-1">
-                <Button size="sm" variant="ghost" disabled={saving} onClick={() => setRemoving(null)}>{t('common.cancel')}</Button>
-                <Button size="sm" variant="destructive" disabled={saving} onClick={() => void remove(index)}>{t('common.delete')}</Button>
-              </div> : <div className="flex gap-1">
+              <div className="flex gap-1">
                 <Button size="sm" variant="ghost" disabled={saving || editing !== null || !!label || !!prompt}
                   onClick={() => { setRemoving(null); setEditing(index); setLabel(starter.label); setPrompt(starter.prompt) }}>
                   {t('common.edit')}
                 </Button>
                 <Button type="button" variant="ghost" size="icon" disabled={saving || editing !== null}
-                  aria-label={t('settings.workspace.chatStartersRemove')} onClick={() => setRemoving(index)}>
+                  aria-label={t('settings.workspace.chatStartersRemove')} aria-haspopup="dialog" onClick={() => { setError(null); setRemoving(index) }}>
                   <Trash2 className="size-4" />
                 </Button>
-              </div>}
+              </div>
             </li>
           ))}
         </ul>
       )}
 
+      <ConfirmDialog
+        open={removing !== null} busy={saving} onOpenChange={next => { if (!next) setRemoving(null) }}
+        title={t('settings.workspace.chatStartersRemove')}
+        description={error || (removing !== null ? starters[removing]?.label : undefined)}
+        confirmLabel={t('common.delete')} variant="destructive"
+        onConfirm={() => { if (removing !== null) void remove(removing) }}
+      />
       <div className="space-y-2">
         <Input
           className={`${settingsControlWidths.long} max-w-full`}

@@ -1,4 +1,3 @@
-import { InlineSettingsFlow } from '@/components/settings/SettingsFlow'
 import { RemoteScriptPermission, RtkExceptions } from './ToolPreferences'
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -99,6 +98,7 @@ export default function ToolsSettingsPage() {
                 </SettingsCard>
               </SettingsSection>
               {isElectron && isWindows && <GitBashSection />}
+              <div data-rtk-unavailable={rtkStatus && (!rtkStatus.installed || rtkStatus.outdated) ? true : undefined}>
               <SettingsSection title="RTK">
                 <SettingsCard>
                   {rtkStatus?.installed ? (
@@ -115,13 +115,13 @@ export default function ToolsSettingsPage() {
                           label={t('settings.ai.rtk.outdated')}
                           description={t('settings.ai.rtk.outdatedDesc', { version: rtkStatus.version ?? '?', min: rtkStatus.minSafeVersion })}
                         >
-                          <Button variant="outline" size="sm" onClick={() => setRtkUpdateOpen(true)}>
+                          <Button variant="outline" size="sm" aria-haspopup="dialog" onClick={() => setRtkUpdateOpen(true)}>
                             {t('settings.ai.rtk.update')}
                           </Button>
                         </SettingsRow>
                       )}
-                      <InlineSettingsFlow.Provider value={true}><RtkUpdateDialog open={rtkUpdateOpen} onOpenChange={setRtkUpdateOpen} status={rtkStatus} onStatusChange={setRtkStatus} /></InlineSettingsFlow.Provider>
-                      {!rtkStatus.outdated && rtkEnabled && rtkGain && rtkGain.totalCommands > 0 && (
+                      <RtkUpdateDialog open={rtkUpdateOpen} onOpenChange={setRtkUpdateOpen} status={rtkStatus} onStatusChange={setRtkStatus} />
+                      {!rtkStatus.outdated && rtkGain && rtkGain.totalCommands > 0 && (
                         <div className="px-4 pb-4 -mt-1">
                           <div className="flex items-center justify-between text-meta text-text-secondary">
                             <span>
@@ -171,9 +171,10 @@ export default function ToolsSettingsPage() {
                       </Button>
                     </SettingsRow>
                   )}
-                  {rtkEnabled && rtkStatus?.installed && !rtkStatus.outdated && <RtkExceptions />}
+                  {rtkStatus?.installed && !rtkStatus.outdated && <RtkExceptions disabled={!rtkEnabled || savingRtk} />}
                 </SettingsCard>
               </SettingsSection>
+              </div>
             </div>
           </div>
         </ScrollArea>

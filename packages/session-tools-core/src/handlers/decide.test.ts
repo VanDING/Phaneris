@@ -39,7 +39,7 @@ describe('decide handler', () => {
     const result = await handleDecide({} as unknown as SessionToolContext, { state: 'x', questions: QUESTIONS });
     expect(result.isError).toBe(true);
     expect(result.content[0]!.text).toContain('not enabled');
-    expect(result.content[0]!.text).toContain('Settings > AI');
+    expect(result.content[0]!.text).toContain('Settings > Decision model');
   });
 
   it('validates arguments before calling the model', async () => {
@@ -90,7 +90,7 @@ describe('decide handler', () => {
     const result = await handleDecide(ctx, { state: 'x', questions: QUESTIONS });
     expect(result.isError).toBe(true);
     expect(result.content[0]!.text).toContain('unconfigured');
-    expect(result.content[0]!.text).toContain('Settings > AI');
+    expect(result.content[0]!.text).toContain('Settings > Decision model');
 
     const thrown = createCtx(async () => { throw new Error('socket hang up'); });
     const thrownResult = await handleDecide(thrown.ctx, { state: 'x', questions: QUESTIONS });

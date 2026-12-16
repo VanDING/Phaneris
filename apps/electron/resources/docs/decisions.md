@@ -1,12 +1,12 @@
 # Decision Model (`decide`)
 
-`decide` asks the configured decision provider typed questions about text or JSON and returns probabilities rather than prose. Configure Jev, a local Laya server, or a compatible custom endpoint in **Settings > AI > Advanced > Decision assistance**. The tool requires both the master switch and its feature switch; tool availability is applied when a session agent is created.
+`decide` asks the configured decision provider typed questions about text or JSON and returns probabilities rather than prose. Configure Jev, a local Laya server, or a compatible custom endpoint in **Settings > Decision model**. The tool requires both the master switch and its feature switch; tool availability is applied when a session agent is created.
 
 OpenCode Go, OpenCode Zen, and Baseten use the Pi classifier catalog. Baseten exposes five floating classifier aliases. Select one in the model menu to enable Baseten calls.
 
 ## Automatic features and permissions
 
-Advanced settings retains 13 feature fields for compatibility. Automatic result filtering and message reclassification are retired; their two legacy controls are disabled without rewriting stored preferences. The master switch is off by default. Existing defaults for `decideTool`, `taskVerdicts`, and `semanticLabels` remain enabled behind it; other features default to off. Active features also need a usable provider configuration and any required credential. Remote workspace settings and credentials belong to the target server.
+The configuration retains 13 feature fields for compatibility. Settings shows only features supported by the connected server and hides the retired result filtering, message reclassification and adaptive thinking controls. The master switch is off by default. Existing defaults for `decideTool`, `taskVerdicts`, and `semanticLabels` remain enabled behind it; other features default to off. Active features also need a usable provider configuration and any required credential. Remote workspace settings and credentials belong to the target server.
 
 | Switch | Effect |
 |---|---|

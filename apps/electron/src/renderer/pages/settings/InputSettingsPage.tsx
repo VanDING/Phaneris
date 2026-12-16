@@ -1,4 +1,3 @@
-import { ShortcutSections } from './ShortcutsPage'
 /**
  * InputSettingsPage
  *
@@ -82,12 +81,6 @@ export default function InputSettingsPage() {
             onCheckedChange={handleSpellCheckChange}
           />
         </SettingsCard>
-        <details data-section="shortcuts" className="settings-fold">
-          <summary>{t('settings.shortcuts.title')}</summary>
-          <div className="space-y-6">
-            <ShortcutSections />
-          </div>
-        </details>
       </SettingsSection>
     </div>
   )

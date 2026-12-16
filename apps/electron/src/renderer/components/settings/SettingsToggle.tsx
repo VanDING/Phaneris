@@ -6,9 +6,6 @@
  */
 
 import * as React from 'react'
-import { useTranslation } from 'react-i18next'
-import { Info } from '@phaneris/ui/icons'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@phaneris/ui'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { settingsUI } from './SettingsUIConstants'
@@ -18,8 +15,6 @@ export interface SettingsToggleProps {
   label: React.ReactNode
   /** Optional description below label */
   description?: string
-  /** Optional longer help, shown from an info icon next to the label */
-  tooltip?: React.ReactNode
   /** Observed usage or other secondary information, separate from feature help. */
   note?: React.ReactNode
   /** Current checked state */
@@ -50,7 +45,6 @@ export interface SettingsToggleProps {
 export function SettingsToggle({
   label,
   description,
-  tooltip,
   note,
   checked,
   onCheckedChange,
@@ -59,7 +53,6 @@ export function SettingsToggle({
   inCard = true,
 }: SettingsToggleProps) {
   const id = React.useId()
-  const { t } = useTranslation()
 
   return (
     <div
@@ -72,21 +65,26 @@ export function SettingsToggle({
       )}
     >
       <label htmlFor={id} className="flex-1 min-w-0 cursor-pointer select-none">
-        <div className={cn(settingsUI.label, tooltip && 'flex items-center gap-1.5')}>
+        <div className={settingsUI.label} id={id + '-label'}>
           {label}
-          {tooltip && <Tooltip><TooltipTrigger asChild>
-            <button type="button" aria-label={t('common.info')} className="craft-control inline-flex rounded-sm text-text-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={event => event.preventDefault()}><Info className="size-3.5" aria-hidden /></button>
-          </TooltipTrigger><TooltipContent className="max-w-xs">{tooltip}</TooltipContent></Tooltip>}
         </div>
         {description && (
-          <div id={id + '-description'} className={cn(settingsUI.description, settingsUI.labelDescriptionGap)}>{description}</div>
+          <div id={id + '-description'} className={cn(settingsUI.description, settingsUI.labelDescriptionGap)}>
+            {description}
+          </div>
         )}
-        {note && <div id={id + '-note'} className={cn(settingsUI.description, 'mt-1 tabular-nums')}>{note}</div>}
+        {note && (
+          <div id={id + '-note'} className={cn(settingsUI.description, 'mt-1 tabular-nums')}>
+            {note}
+          </div>
+        )}
       </label>
       <Switch
         id={id}
-        aria-describedby={[description && id + '-description', note && id + '-note'].filter(Boolean).join(' ') || undefined}
+        aria-labelledby={id + '-label'}
+        aria-describedby={
+          [description && id + '-description', note && id + '-note'].filter(Boolean).join(' ') || undefined
+        }
         checked={checked}
         onCheckedChange={onCheckedChange}
         disabled={disabled}

@@ -738,7 +738,7 @@ Question design: short option keys with a one-sentence description each (null wh
 
 Read answers honestly: confidence below 0.5 means the model is unsure — say so or ask the user instead of acting on it; choose noul thresholds for the stakes (0.8+ when a false yes is costly). Answers are hints, never permission: re-check before acting on them.
 
-Privacy: the state is sent to the user's configured decision provider. Do not include secrets or content that must not leave the machine. Only available when the user enabled the decision model in Settings > AI.`,
+Privacy: the state is sent to the user's configured decision provider. Do not include secrets or content that must not leave the machine. Only available when the user enabled the decision model in Settings > Decision model.`,
 
   spawn_session: `Create a new session that runs independently with its own prompt, connection, model, and sources.
 
