@@ -63,7 +63,8 @@ const { firstBusinessWindow } = require('./electron-windows.cjs')
       const left = chat.getBoundingClientRect(), right = tool.getBoundingClientRect()
       const chatStyle = getComputedStyle(chat), toolStyle = getComputedStyle(tool)
       return {
-        gap: right.left - left.right, chatWidth: left.width, topOffset: right.top - left.top, heightDifference: right.height - left.height,
+        atDefaultWidth: left.width === Math.round((left.width + right.width) * 0.45),
+        gap: right.left - left.right, topOffset: right.top - left.top, heightDifference: right.height - left.height,
         corners: [chatStyle.borderTopRightRadius, chatStyle.borderBottomRightRadius, toolStyle.borderTopLeftRadius, toolStyle.borderBottomLeftRadius],
         shadows: [chatStyle.boxShadow, toolStyle.boxShadow], backgrounds: [chatStyle.backgroundColor, toolStyle.backgroundColor],
       }
@@ -72,7 +73,7 @@ const { firstBusinessWindow } = require('./electron-windows.cjs')
     await ordinary.locator('[data-transcript-turn]').first().waitFor()
     await page.keyboard.press((process.platform === 'darwin' ? 'Meta' : 'Control') + '+Shift+e')
     await ordinary.getByRole('tab', { name: '已更改', exact: true }).click()
-    await until(async () => (await measureFrames(ordinary)).chatWidth === 380, 'ordinary split to reach its reading width')
+    await until(async () => (await measureFrames(ordinary)).atDefaultWidth, 'ordinary split to reach its default proportion')
     const reference = await measureFrames(ordinary)
     assert(reference.gap > 0 && reference.corners.every(radius => parseFloat(radius) > 0) && reference.shadows.every(shadow => shadow !== 'none'))
     await page.screenshot({ path: join(fixture.output, 'ordinary-files-split.png') })
@@ -141,7 +142,7 @@ const { firstBusinessWindow } = require('./electron-windows.cjs')
       assert(Math.abs(inner.width - outer.width) < 2)
       assert(Math.abs(outer.y + outer.height - inner.y - inner.height) < 2)
     }
-    await page.waitForFunction(() => document.querySelector('.resident-surface-chat').clientWidth <= 381)
+    await until(async () => (await measureFrames(assistant)).atDefaultWidth, 'assistant split to reach its default proportion')
     const desktopSize = await size()
     await assertFillsDock()
     await until(async () => (await measureFrames(assistant)).gap === reference.gap, 'assistant split to reach the workspace gutter')

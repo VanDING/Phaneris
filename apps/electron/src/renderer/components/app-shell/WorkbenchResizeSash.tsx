@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  DEFAULT_COMPANION_PRIMARY_WIDTH,
   MAX_COMPANION_PRIMARY_WIDTH,
   MIN_COMPANION_PRIMARY_WIDTH,
 } from '@/atoms/workbench'
@@ -16,7 +15,7 @@ import {
 
 interface WorkbenchResizeSashProps {
   primaryWidth: number
-  onResize(width: number, maximum: number): void
+  onResize(width: number | undefined, maximum: number): void
   /**
    * Row-aware ceiling: the widest the Primary may become without pushing the
    * Workbench below its own minimum. The constant is only a fallback, because a
@@ -113,7 +112,7 @@ export function WorkbenchResizeSash({ primaryWidth, maxWidth, onResize, onDraggi
       onMouseDown={handleMouseDown}
       onMouseMove={handlers.onMouseMove}
       onMouseLeave={handlers.onMouseLeave}
-      onDoubleClick={() => setWidth(DEFAULT_COMPANION_PRIMARY_WIDTH)}
+      onDoubleClick={() => onResize(undefined, ceiling)}
       onKeyDown={(event) => {
         if (event.key === 'ArrowLeft') setWidth(primaryWidth - 16)
         else if (event.key === 'ArrowRight') setWidth(primaryWidth + 16)

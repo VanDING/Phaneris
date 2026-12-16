@@ -9,7 +9,7 @@ import { SessionHeaderIconButton } from '@/components/app-shell/SessionHeaderIco
 import { SurfacePresentationContext } from '@/context/SurfacePresentationContext'
 import { AppShellProvider, useAppShellContext } from '@/context/AppShellContext'
 import { StoplightProvider } from '@/context/StoplightContext'
-import { clampCompanionPrimaryWidth, DEFAULT_COMPANION_PRIMARY_WIDTH, primarySurfaceAtom, primarySessionIdAtom } from '@/atoms/workbench'
+import { clampCompanionPrimaryWidth, primarySurfaceAtom, primarySessionIdAtom } from '@/atoms/workbench'
 import { closeReaderPageAtom } from '@/atoms/file-reader'
 import { WorkbenchLayout } from '../app-shell/WorkbenchLayout'
 import { SurfaceFrame } from '../app-shell/SurfaceFrame'
@@ -136,7 +136,7 @@ export function ResidentAssistantSurface() {
                 <StoplightProvider value={false}>
                   <SurfacePresentationContext.Provider value={presentationContext}>
                     <AppShellProvider value={context}>
-                      <WorkbenchLayout entry={dock?.open ? dock : undefined} fullWidth={fullWidth} primaryWidth={dock?.primaryWidth ?? DEFAULT_COMPANION_PRIMARY_WIDTH} isResizing={resizing}
+                      <WorkbenchLayout entry={dock?.open ? dock : undefined} fullWidth={fullWidth} primaryWidth={dock?.primaryWidth} isResizing={resizing}
                         onDraggingChange={setResizing}
                         onResize={(width, limit) => store.set(updateResidentDockAtom, presentation.workspaceId, { primaryWidth: clampCompanionPrimaryWidth(width, limit) })}
                         primary={<SurfaceFrame id="resident-chat" label={t('residentAssistant.title')} hidden={fullWidth}

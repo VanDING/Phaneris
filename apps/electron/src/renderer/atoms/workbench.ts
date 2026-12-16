@@ -21,7 +21,6 @@ export const PRIMARY_SURFACE_ID = 'primary-surface'
 
 export const MIN_WORKBENCH_WIDTH = 360
 export const MIN_COMPANION_PRIMARY_WIDTH = 380
-export const DEFAULT_COMPANION_PRIMARY_WIDTH = MIN_COMPANION_PRIMARY_WIDTH
 export const MAX_COMPANION_PRIMARY_WIDTH = 1600
 export const MAX_FOREGROUND_CONVERSATIONS = 3
 
@@ -60,7 +59,8 @@ export interface WorkbenchState {
   open: boolean
   activeItemId: string | null
   items: WorkbenchItem[]
-  primaryWidth: number
+  /** Explicit sash width in pixels. Unset lets the split follow the content row. */
+  primaryWidth?: number
   expandedItemId: string | null
 }
 
@@ -99,8 +99,8 @@ function generateWorkbenchItemId(): string {
   return `workbench-${++nextWorkbenchItemId}-${Date.now()}`
 }
 
-export function clampCompanionPrimaryWidth(width: number, maximum = MAX_COMPANION_PRIMARY_WIDTH): number {
-  if (!Number.isFinite(width)) return DEFAULT_COMPANION_PRIMARY_WIDTH
+export function clampCompanionPrimaryWidth(width: number | undefined, maximum = MAX_COMPANION_PRIMARY_WIDTH): number | undefined {
+  if (width === undefined || !Number.isFinite(width)) return undefined
   return Math.min(Math.max(MIN_COMPANION_PRIMARY_WIDTH, maximum), Math.max(MIN_COMPANION_PRIMARY_WIDTH, Math.round(width)))
 }
 
@@ -245,7 +245,6 @@ export const workbenchStateAtom = atom<WorkbenchState>({
   open: false,
   activeItemId: null,
   items: [],
-  primaryWidth: DEFAULT_COMPANION_PRIMARY_WIDTH,
   expandedItemId: null,
 })
 
@@ -522,7 +521,7 @@ export const openWorkbenchItemAtom = atom(
       ...current,
       open: true,
       activeItemId: item.id,
-      primaryWidth: !current.open && besideChat ? DEFAULT_COMPANION_PRIMARY_WIDTH : current.primaryWidth,
+      primaryWidth: !current.open && besideChat ? undefined : current.primaryWidth,
       expandedItemId: current.expandedItemId || !besideChat ? item.id : null,
       // Launching Files explicitly returns to its list, including Changed deep links.
       items: existing?.reader ? current.items.map(tab => tab.id === item.id ? { ...tab, reader: undefined } : tab)
@@ -616,7 +615,7 @@ export const toggleWorkbenchAtom = atom(
 
 export const setCompanionPrimaryWidthAtom = atom(
   null,
-  (get, set, width: number, maximum: number = MAX_COMPANION_PRIMARY_WIDTH) => {
+  (get, set, width: number | undefined, maximum: number = MAX_COMPANION_PRIMARY_WIDTH) => {
     const current = get(workbenchStateAtom)
     const nextWidth = clampCompanionPrimaryWidth(width, maximum)
     if (current.primaryWidth === nextWidth) return false
@@ -721,7 +720,7 @@ export const hydrateSurfaceStateAtom = atom(
       open,
       activeItemId,
       items,
-      primaryWidth: clampCompanionPrimaryWidth(restore.companionPrimaryWidth ?? current.primaryWidth),
+      primaryWidth: clampCompanionPrimaryWidth(restore.companionPrimaryWidth),
       expandedItemId: open && restore.workbenchExpanded ? activeItemId : null,
     })
     set(focusedSurfaceAtom, open && restore.workbenchExpanded ? 'workbench' : 'primary')

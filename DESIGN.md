@@ -337,10 +337,11 @@ and sticky table headers stays with the corresponding feature.
   44px targets; larger type and density grow shared row slots in both states.
 - Shell topology is content-driven: the sidebar and navigator are resizable;
   the remaining content row is shared by foreground conversations and Workbench.
-  Beside an open workbench the transcript defaults to **600px**, with a **380px**
-  reading floor, while Workbench takes the remainder with a **360px** floor.
-  The sash uses the actual content row, excluding navigation and the **6px** seam,
-  for its ceiling; the transcript may grow beyond half the row.
+  After navigation and the **6px** seam, the transcript defaults to **45%**
+  of the available width and Workbench to **55%**. Their preferred minimum
+  widths are **380px** and **360px** respectively. Dragging the sash sets a
+  pixel width and can take the transcript beyond half the row. Double-clicking
+  the sash restores the automatic split.
 - Desktop Workbench opens and closes through complementary pixel widths using
   the sidebar's spatial/move tween. Its dock stays mounted through the closing
   animation. Dragging, content-row resizing and reduced motion snap immediately.

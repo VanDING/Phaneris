@@ -72,6 +72,20 @@ describe('v2 Surface URL', () => {
     expect(parsed?.restore.companionPrimaryWidth).toBe(420)
   })
 
+  it('restores the automatic split even after a manual width was set', () => {
+    const store = createStore()
+    store.set(openWorkbenchItemAtom, 'files')
+    const params = new URLSearchParams('pw=380')
+    writeSurfaceUrlParams(params, store.get(primarySurfaceAtom), store.get(workbenchStateAtom))
+    expect(params.has('pw')).toBe(false)
+
+    const parsed = parseSurfaceUrlParams(params, { fallbackPrimaryRoute: 'allSessions', normalizeRoute })!
+    store.set(hydrateSurfaceStateAtom, { ...parsed.restore, companionPrimaryWidth: 480 })
+    expect(store.get(workbenchStateAtom).primaryWidth).toBe(480)
+    store.set(hydrateSurfaceStateAtom, parsed.restore)
+    expect(store.get(workbenchStateAtom).primaryWidth).toBeUndefined()
+  })
+
   it('ignores malformed Workbench bindings without rejecting the surface URL', () => {
     const params = new URLSearchParams('sv=2&route=allSessions&workbench=diff&wb=not-json')
     const parsed = parseSurfaceUrlParams(params, {

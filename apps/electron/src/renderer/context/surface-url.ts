@@ -158,7 +158,8 @@ export function writeSurfaceUrlParams(
   }
   params.set('sv', SURFACE_URL_VERSION)
   params.set('route', primary.route)
-  params.set('pw', String(workbench.primaryWidth))
+  if (workbench.primaryWidth === undefined) params.delete('pw')
+  else params.set('pw', String(workbench.primaryWidth))
   if (workbench.open && workbench.expandedItemId) params.set('we', '1')
   else params.delete('we')
   if (foregroundSessionIds.length > 1) params.set('fg', foregroundSessionIds.join('|'))

@@ -18,14 +18,17 @@ await verificationWorkflow('markdown-popout', async run => {
     await page.goto(fixture.url)
     await page.waitForFunction(() => window.popoutFixture?.ready)
     const reader = page.getByTestId('file-reader')
+    const waitForDefaultSplit = () => page.waitForFunction(() => {
+      const chat = document.querySelector('[data-testid="conversation"]')?.getBoundingClientRect()
+      const reader = document.querySelector('[data-testid="file-reader"]')?.getBoundingClientRect()
+      const available = document.documentElement.clientWidth - 6
+      return chat && reader && chat.width === Math.max(380, Math.round(available * 0.45))
+        && chat.right <= reader.left && reader.width === available - chat.width
+    })
     for (const kind of ['message', 'response', 'turn', 'activity', 'source', 'long', 'long-source']) {
       await page.getByTestId('open-' + kind).click()
       await reader.waitFor()
-      await page.waitForFunction(() => {
-        const bounds = document.querySelector('[data-testid="file-reader"]')?.getBoundingClientRect()
-        const chat = document.querySelector('[data-testid="conversation"]')?.getBoundingClientRect()
-        return bounds && chat && chat.width === 380 && chat.right <= bounds.left && bounds.width > 360
-      })
+      await waitForDefaultSplit()
       if (kind === 'message') {
         await reader.getByText('你好！有什么我可以帮你的？', { exact: true }).waitFor()
         await page.screenshot({ path: join(run.directory, 'message-light.png') })
@@ -121,6 +124,18 @@ await verificationWorkflow('markdown-popout', async run => {
     checks.push('narrow-source-fits-viewport')
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.getByTestId('open-response').click()
+    const sash = page.locator('[data-workbench-dock] [role="separator"][aria-valuenow]')
+    await sash.press('Home')
+    await page.setViewportSize({ width: 1866, height: 900 })
+    await page.waitForFunction(() => document.querySelector('[data-testid="conversation"]')?.clientWidth === 380)
+    await sash.locator(':scope > div').dblclick()
+    await waitForDefaultSplit()
+    for (const width of [800, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await waitForDefaultSplit()
+    }
+    checks.push('responsive-split-manual-width-and-reset')
+
     const draft = page.getByRole('textbox', { name: 'Conversation draft' })
     await draft.fill('Keep this draft')
     await reader.getByRole('tab', { name: '源码' }).click()
@@ -161,11 +176,7 @@ await verificationWorkflow('markdown-popout', async run => {
       await page.evaluate(path => window.popoutFixture.openTarget({ type: 'file', path }), file)
       const sheet = reader.locator('[data-slot="reading-sheet"]')
       await sheet.locator(selector).first().waitFor()
-      await page.waitForFunction(() => {
-        const reader = document.querySelector('[data-testid="file-reader"]')?.getBoundingClientRect()
-        const chat = document.querySelector('[data-testid="conversation"]')?.getBoundingClientRect()
-        return reader && chat && chat.width === 380 && chat.right <= reader.left && reader.width > 360
-      })
+      await waitForDefaultSplit()
       assert.equal(await sheet.getAttribute('data-layout'), layout)
       assert(await reader.evaluate(node => node.scrollWidth <= node.clientWidth), file + ' overflows its dock')
       if (file === 'reading.md') {

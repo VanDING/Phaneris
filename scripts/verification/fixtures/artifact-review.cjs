@@ -37,9 +37,10 @@ async function main() {
     const side = page.locator('[data-panel-role="sidebar"]')
     const list = page.locator('[data-panel-role="navigator"]')
     const originalSidebarWidth = (await side.boundingBox()).width
-    assert(originalSidebarWidth > 100)
+    assert.equal(originalSidebarWidth, 48)
     assert.equal(await list.evaluate(node => node.inert), false)
-    await page.keyboard.press((process.platform === 'darwin' ? 'Meta' : 'Control') + '+Shift+e')
+    const modifier = process.platform === 'darwin' ? 'Meta' : 'Control'
+    await page.keyboard.press(modifier + '+Shift+e')
     await page.getByRole('tab', { name: /^(Changed|已更改)$/ }).click()
     await page.waitForFunction(() => document.querySelector('[data-panel-role="navigator"]').inert &&
       document.querySelector('[data-panel-role="sidebar"]').getBoundingClientRect().width <= 49)
@@ -63,7 +64,7 @@ async function main() {
     await page.waitForFunction(width => !document.querySelector('[data-panel-role="navigator"]').inert &&
       Math.abs(document.querySelector('[data-panel-role="sidebar"]').getBoundingClientRect().width - width) < 1, originalSidebarWidth)
     await page.getByRole('button', { name: 'Hide navigation list' }).click()
-    await page.getByRole('button', { name: 'Toggle Sidebar' }).click()
+    await page.keyboard.press(modifier + '+b')
     const firstReply = page.locator('[data-transcript-turn]').filter({ hasText: 'The initial schedule is ready.' })
     await firstReply.getByRole('button', { name: /^(More actions|更多操作)$/ }).click()
     await page.getByRole('menuitem', { name: /^(View file changes|查看文件变更)$/ }).click()
@@ -72,8 +73,8 @@ async function main() {
     assert.equal(await page.getByTestId('file-reader').count(), 0)
     await page.getByRole('button', { name: /^(Close Files|关闭 文件)$/ }).click()
     assert(await list.evaluate(node => node.inert))
-    await page.waitForFunction(() => document.querySelector('[data-panel-role="sidebar"]').getBoundingClientRect().width <= 49)
-    await page.getByRole('button', { name: 'Toggle Sidebar' }).click()
+    await page.waitForFunction(() => document.querySelector('[data-panel-role="sidebar"]').getBoundingClientRect().width === 0)
+    await page.keyboard.press(modifier + '+b')
     await page.getByRole('button', { name: 'Show navigation list' }).click()
     await page.locator('[data-artifact-turn-content]').last().screenshot({ path: join(directory, 'chat.png') })
 
@@ -92,7 +93,15 @@ async function main() {
     const composer = page.locator('[contenteditable="true"]:visible').first()
     await composer.fill('Keep my draft')
     assert(await composer.evaluate(node => node.getBoundingClientRect().right <= document.querySelector('[data-testid="file-reader"]').getBoundingClientRect().left))
+    await headerMenu.waitFor()
+    await window.evaluate(native => native.setContentSize(1920, 900))
+    await page.waitForFunction(() => {
+      const row = document.querySelector('[data-workbench-row]')
+      const chat = row.firstElementChild.clientWidth
+      return chat > 640 && chat === Math.round((row.clientWidth - 6) * 0.45)
+    })
     await page.screenshot({ path: join(directory, 'reader-beside-chat.png') })
+    await window.evaluate(native => native.setContentSize(1400, 900))
     await headerMenu.waitFor()
     const sash = page.getByRole('separator', { name: 'Resize workbench' })
     await sash.press('End')

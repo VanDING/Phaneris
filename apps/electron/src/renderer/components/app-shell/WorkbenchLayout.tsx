@@ -6,8 +6,10 @@ import { MIN_COMPANION_PRIMARY_WIDTH, MIN_WORKBENCH_WIDTH } from '@/atoms/workbe
 import { PANEL_GAP } from './panel-constants'
 import { WorkbenchResizeSash } from './WorkbenchResizeSash'
 
+const DEFAULT_PRIMARY_SHARE = 0.45
+
 /** Both panels spend one content-row budget, excluding the sidebar/navigator. */
-function workbenchWidths(row: number, requested: number, open: boolean, full: boolean) {
+function workbenchWidths(row: number, requested: number | undefined, open: boolean, full: boolean) {
   if (!open) return { primary: row, workbench: 0, gap: 0, maximum: 0 }
   if (full) return { primary: 0, workbench: row, gap: 0, maximum: 0 }
 
@@ -18,16 +20,17 @@ function workbenchWidths(row: number, requested: number, open: boolean, full: bo
   // remains effective when the row can meet both preferred minimums again.
   const workbenchMinimum = MIN_WORKBENCH_WIDTH * Math.min(1, budget / preferredMinimum)
   const maximum = budget - workbenchMinimum
-  const primary = Math.min(maximum, Math.max(MIN_COMPANION_PRIMARY_WIDTH, requested))
+  const preferred = requested ?? Math.round(budget * DEFAULT_PRIMARY_SHARE)
+  const primary = Math.min(maximum, Math.max(MIN_COMPANION_PRIMARY_WIDTH, preferred))
   return { primary, workbench: budget - primary, gap, maximum }
 }
 
 interface WorkbenchLayoutProps<Entry> {
   entry?: Entry
   fullWidth: boolean
-  primaryWidth: number
+  primaryWidth?: number
   isResizing?: boolean
-  onResize(width: number, maximum: number): void
+  onResize(width: number | undefined, maximum: number): void
   onDraggingChange?(dragging: boolean): void
   primary: React.ReactNode
   renderWorkbench: (entry: Entry) => React.ReactNode
