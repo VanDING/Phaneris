@@ -103,6 +103,7 @@ await verificationWorkflow('deleted-provider-recovery', async run => {
       await navigate(routes.view.settings('ai'))
       await page!.locator(`[data-connection-slug="${slug}"]`).getByRole('button').click()
       await page!.getByRole('menuitem', { name: 'Delete', exact: true }).click()
+      await page!.locator(`[data-connection-slug="${slug}"]`).getByRole('button', { name: 'Delete', exact: true }).click()
       await page!.locator(`[data-connection-slug="${slug}"]`).waitFor({ state: 'detached' })
       await waitForBrowserCondition(page!, async slug => !(await window.electronAPI.listLlmConnections()).some(connection => connection.slug === slug), slug)
     }

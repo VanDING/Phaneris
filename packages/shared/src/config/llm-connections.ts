@@ -113,6 +113,8 @@ export interface CustomEndpointConfig {
   api: CustomEndpointApi;
   /** Explicit capability hint for arbitrary endpoints — never guessed automatically. */
   supportsImages?: boolean;
+  /** Manually declared Images API outputs, separate from chat models and vision inputs. */
+  imageModelIds?: string[];
 }
 
 /**

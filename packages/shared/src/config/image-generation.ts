@@ -9,8 +9,10 @@ export interface ImageGenerationSettings {
 export interface ImageGenerationStatus {
   settings: ImageGenerationSettings;
   effective?: { connectionSlug: string; connectionName: string; model: string };
+  /** The native account automatic selection would use, even while another is pinned. */
+  automatic?: { connectionSlug: string; connectionName: string; model: string };
   error?: string;
-  connections: Array<{ slug: string; name: string; provider: 'openai' | 'openrouter' | 'openai-compatible'; available: boolean; models: Array<{ id: string; name: string }> }>;
+  connections: Array<{ slug: string; name: string; provider: 'openai' | 'openrouter' | 'openai-compatible'; available: boolean; defaultModel?: string; models: Array<{ id: string; name: string }> }>;
 }
 
 export function supportsNativeImageGeneration(connection: Pick<LlmConnection, 'providerType' | 'piAuthProvider' | 'authType' | 'customEndpoint' | 'baseUrl'>): boolean {

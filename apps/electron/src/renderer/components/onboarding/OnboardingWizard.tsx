@@ -77,9 +77,8 @@ interface OnboardingWizardProps {
   onSubmitLocalModel?: (data: LocalModelSubmitData) => void
 
   // Edit mode (pre-fill existing connection values)
-  /** Restrict guided API setup to providers supported by the calling feature. */
-  allowedApiKeyPresets?: readonly string[]
   editInitialValues?: {
+    imageModelIds?: string[]
     apiKey?: string
     baseUrl?: string
     connectionDefaultModel?: string
@@ -130,7 +129,6 @@ export function OnboardingWizard({
   onSubmitLocalModel,
   // Edit mode
   editInitialValues,
-  allowedApiKeyPresets,
   className,
   embedded = false,
 }: OnboardingWizardProps) {
@@ -191,7 +189,6 @@ export function OnboardingWizard({
             onSubmitAuthCode={onSubmitAuthCode}
             onSubmitPiOAuthCode={onSubmitPiOAuthCode}
             editInitialValues={editInitialValues}
-            allowedApiKeyPresets={allowedApiKeyPresets}
             onCancelOAuth={onCancelOAuth}
             copilotDeviceCode={copilotDeviceCode}
           />

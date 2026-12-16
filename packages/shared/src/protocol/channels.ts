@@ -256,6 +256,7 @@ export const RPC_CHANNELS = {
     GET_DEFAULT_THINKING_LEVEL: 'settings:getDefaultThinkingLevel',
     SET_DEFAULT_THINKING_LEVEL: 'settings:setDefaultThinkingLevel',
     GET_IMAGE_GENERATION_SETTINGS: 'settings:getImageGenerationSettings',
+    DISCOVER_IMAGE_GENERATION_MODELS: 'settings:discoverImageGenerationModels',
     SET_IMAGE_GENERATION_SETTINGS: 'settings:setImageGenerationSettings',
     GET_NETWORK_PROXY: 'settings:getNetworkProxy',
     SET_NETWORK_PROXY: 'settings:setNetworkProxy',

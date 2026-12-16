@@ -220,6 +220,7 @@ export const CHANNEL_MAP = {
   getDefaultThinkingLevel: invoke(RPC_CHANNELS.settings.GET_DEFAULT_THINKING_LEVEL),
   setDefaultThinkingLevel: invoke(RPC_CHANNELS.settings.SET_DEFAULT_THINKING_LEVEL),
   getImageGenerationSettings: invoke(RPC_CHANNELS.settings.GET_IMAGE_GENERATION_SETTINGS),
+  discoverImageGenerationModels: invoke(RPC_CHANNELS.settings.DISCOVER_IMAGE_GENERATION_MODELS),
   setImageGenerationSettings: invoke(RPC_CHANNELS.settings.SET_IMAGE_GENERATION_SETTINGS),
   getNetworkProxySettings: invoke(RPC_CHANNELS.settings.GET_NETWORK_PROXY),
   setNetworkProxySettings: invoke(RPC_CHANNELS.settings.SET_NETWORK_PROXY),

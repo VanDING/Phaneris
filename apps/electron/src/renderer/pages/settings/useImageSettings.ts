@@ -1,14 +1,4 @@
-/**
- * Image-generation settings, extracted from AiSettingsPage.
- *
- * Four `useState` hooks plus a retry counter, the load effect (which re-runs when
- * the connection list changes or the user retries) and the save handler. The
- * "add a connection" action deliberately stays in the page: it drives the shared
- * API-setup overlay, which is not part of this domain.
- *
- * Returns the page's original names so the JSX stays byte-identical.
- */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ImageGenerationSettings, ImageGenerationStatus } from '../../../shared/types'
 
 export interface ImageSettings {
@@ -27,23 +17,36 @@ export function useImageSettings(refreshToken: unknown): ImageSettings {
   const [savingImages, setSavingImages] = useState(false)
   const [imageSettingsError, setImageSettingsError] = useState<string | null>(null)
   const [imageRetry, setImageRetry] = useState(0)
+  const requestId = useRef(0)
 
   useEffect(() => {
     let cancelled = false
-    if (typeof window.electronAPI.getImageGenerationSettings !== 'function') return
+    const id = ++requestId.current
+    if (typeof window.electronAPI.getImageGenerationSettings !== 'function') {
+      setImageSettingsError('getImageGenerationSettings is unavailable')
+      return
+    }
     window.electronAPI.getImageGenerationSettings().then(status => {
-      if (!cancelled) { setImageStatus(status); setImageSettingsError(null) }
-    }).catch(error => { if (!cancelled) setImageSettingsError(String(error)) })
+      if (!cancelled && id === requestId.current) { setImageStatus(status); setImageSettingsError(null) }
+    }).catch(error => { if (!cancelled && id === requestId.current) setImageSettingsError(String(error)) })
     return () => { cancelled = true }
-    // `refreshToken` re-reads after the connection list changes; `imageRetry` is
-    // the explicit retry from the error row.
   }, [refreshToken, imageRetry])
 
   const saveImageSettings = useCallback(async (settings: ImageGenerationSettings) => {
+    // A connection refresh may still be reading the previous persisted selection.
+    ++requestId.current
     setSavingImages(true)
-    try { setImageStatus(await window.electronAPI.setImageGenerationSettings(settings)); setImageSettingsError(null) }
-    catch (error) { setImageSettingsError(error instanceof Error ? error.message : String(error)) }
-    finally { setSavingImages(false) }
+    try {
+      const status = await window.electronAPI.setImageGenerationSettings(settings)
+      ++requestId.current
+      setImageStatus(status)
+      setImageConfigurationOpen(false)
+      setImageSettingsError(null)
+    } catch (error) {
+      setImageSettingsError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setSavingImages(false)
+    }
   }, [])
 
   return {

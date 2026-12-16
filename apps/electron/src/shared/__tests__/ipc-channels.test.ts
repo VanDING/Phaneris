@@ -355,6 +355,7 @@ const EXPECTED_CHANNELS: string[] = [
   "sessions:unreadSummaryChanged",
   "sessions:unwatchFiles",
   "sessions:watchFiles",
+  "settings:discoverImageGenerationModels",
   "settings:getDefaultThinkingLevel",
   "settings:getImageGenerationSettings",
   "settings:getNetworkProxy",

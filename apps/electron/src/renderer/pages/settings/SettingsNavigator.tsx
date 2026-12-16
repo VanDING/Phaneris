@@ -139,6 +139,7 @@ const searchTerms: Partial<Record<SettingsSubpage, string[]>> = {
     'settings.ai.connections',
     'settings.ai.thinking',
     'settings.ai.context.threshold',
+    'settings.ai.images.title',
     'settings.extra.deadline',
     'settings.ai.promptCacheWarming',
     'settings.ai.extendedPromptCache',

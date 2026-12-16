@@ -75,6 +75,7 @@ export {
 } from './factory.ts';
 
 // Shared infrastructure
+export { discoverImageGenerationModels } from './internal/drivers/custom-model-discovery.ts';
 export { BaseEventAdapter } from './base-event-adapter.ts';
 export { EventQueue } from './event-queue.ts';
 

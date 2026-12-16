@@ -86,6 +86,36 @@ function extractRows(payload: unknown): JsonObject[] {
     : [];
 }
 
+/** A chat model's image input capability is unrelated to Images API output. */
+export function parseImageGenerationModels(payload: unknown, knownIds: ReadonlySet<string>): Array<{ id: string; name: string }> {
+  const models = new Map<string, string>();
+  for (const row of extractRows(payload)) {
+    const id = typeof row.id === 'string' ? row.id.trim() : '';
+    if (!id || id.length > 256 || models.has(id) || id.startsWith('dall-e-')) continue;
+    const routes = row.supported_endpoints ?? row.supportedEndpoints;
+    const outputs = asObject(row.architecture)?.output_modalities ?? row.output_modalities;
+    // Respect explicit route restrictions even on familiar model names.
+    const supportsGeneration = Array.isArray(routes)
+      ? routes.some(route => typeof route === 'string' && /(?:^|\/)images\/generations\/?$/.test(route))
+      : Array.isArray(outputs) ? outputs.includes('image') : knownIds.has(id) || /^(?:openai\/)?gpt-image-/.test(id);
+    if (!supportsGeneration) continue;
+    models.set(id, (typeof row.name === 'string' && row.name.trim()) || id);
+  }
+  return [...models].map(([id, name]) => ({ id, name }));
+}
+
+/** Only query the configured Images API base, never a chat fallback or a redirected host. */
+export async function discoverImageGenerationModels(baseUrl: string, apiKey: string, knownIds: ReadonlySet<string>) {
+  const response = await fetch(`${baseUrl.trim().replace(/\/+$/, '')}/models`, {
+    headers: discoveryHeaders(baseUrl, 'openai-completions', apiKey),
+    redirect: 'error',
+    signal: AbortSignal.timeout(10_000),
+  });
+  if ([404, 405, 501].includes(response.status)) return [];
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return parseImageGenerationModels(await response.json(), knownIds);
+}
+
 function extractThinkingLevels(row: JsonObject): ThinkingLevel[] | undefined {
   const raw = row.supportedReasoningEfforts
     ?? row.supported_reasoning_efforts

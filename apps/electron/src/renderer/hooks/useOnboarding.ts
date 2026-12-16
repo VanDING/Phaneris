@@ -322,6 +322,9 @@ export function useOnboarding({
         bedrockAuthMethod: options?.bedrockAuthMethod,
         oauthIdentity: options?.oauthIdentity,
       }, connectionSlugOverride ?? editingSlug, existingSlugs)
+      if (setup.customEndpoint?.imageModelIds?.length && setup.baseUrl && !editingSlug && !setup.models?.length) {
+        setup.create = { name: new URL(setup.baseUrl).hostname }
+      }
       // Use new unified API
       const result = await window.electronAPI.setupLlmConnection(
         updateOnly ? { ...setup, updateOnly: true } : setup
@@ -448,8 +451,26 @@ export function useOnboarding({
         return
       }
 
+      // Keep the provider's full chat catalog and credential intact for a metadata-only edit.
+      if (editingSlug && data.imageModelsOnlyChange && data.customEndpoint) {
+        const current = await window.electronAPI.getLlmConnection(editingSlug)
+        if (current?.customEndpoint?.api !== 'openai-completions' || current.baseUrl?.trim() !== data.baseUrl) {
+          throw new Error(t('settings.preferences.saveFailed'))
+        }
+        const result = await window.electronAPI.saveLlmConnection({
+          ...current,
+          customEndpoint: { ...current.customEndpoint, imageModelIds: data.customEndpoint.imageModelIds ?? [] },
+        })
+        if (!result.success) throw new Error(result.error || t('settings.preferences.saveFailed'))
+        setState(s => ({ ...s, credentialStatus: 'success', completionStatus: 'complete',
+          completionMessage: t('settings.ai.images.savedWithoutTest'), step: 'complete' }))
+        onConfigSaved?.()
+        return
+      }
+
       // When editing an existing connection, API key is optional (empty = keep existing credential)
       const isLoopbackCustomEndpoint = isLoopbackEndpoint(data.baseUrl)
+      const imageOnly = !!data.customEndpoint?.imageModelIds?.length && !data.connectionDefaultModel && !data.models?.length
       const discoverLocalModels = isLoopbackCustomEndpoint && data.customEndpoint && !data.connectionDefaultModel && !data.models?.length
       if (!data.apiKey.trim() && editingSlug && !discoverLocalModels) {
         const saved = await handleSaveConfig(undefined, {
@@ -457,7 +478,7 @@ export function useOnboarding({
           brandId: data.brandId,
           connectionDefaultModel: data.connectionDefaultModel,
           utilityModel: data.utilityModel,
-          models: data.models,
+          models: imageOnly ? [] : data.models,
           piAuthProvider: data.piAuthProvider,
           modelSelectionMode: data.modelSelectionMode,
           customEndpoint: data.customEndpoint,
@@ -473,12 +494,30 @@ export function useOnboarding({
       // API key validation differs by endpoint locality:
       // - Local/loopback custom endpoints may be keyless (e.g. Ollama)
       // - Non-local endpoints require an API key
-      if (!data.apiKey.trim() && !isLoopbackCustomEndpoint) {
+      if (!data.apiKey.trim() && (!isLoopbackCustomEndpoint || imageOnly)) {
         setState(s => ({
           ...s,
           credentialStatus: 'error',
           errorMessage: 'Please enter a valid API key',
         }))
+        return
+      }
+
+      // Image-only credentials need neither a chat model nor a paid inference probe.
+      // An explicit empty chat list also keeps custom endpoints out of chat discovery during setup.
+      if (imageOnly) {
+        const saved = await handleSaveConfig(data.apiKey, {
+          baseUrl: data.baseUrl,
+          brandId: data.brandId,
+          piAuthProvider: data.piAuthProvider,
+          customEndpoint: data.customEndpoint,
+          models: [],
+        })
+        if (saved) {
+          setState(s => ({ ...s, credentialStatus: 'success', completionMessage: t('settings.ai.images.savedWithoutTest'), step: 'complete' }))
+        } else {
+          setState(s => ({ ...s, credentialStatus: 'error' }))
+        }
         return
       }
 
@@ -538,7 +577,7 @@ export function useOnboarding({
         errorMessage: error instanceof Error ? error.message : 'Validation failed',
       }))
     }
-  }, [handleSaveConfig, editingSlug, t])
+  }, [handleSaveConfig, editingSlug, onConfigSaved, t])
 
   // Save config, validate the connection, and update state accordingly.
   // Shared by all OAuth flows after tokens are captured.

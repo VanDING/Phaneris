@@ -11,12 +11,11 @@
  * through workspace pending requests.
  */
 
-import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { Check, ChevronDown, Lock, Globe, ShieldCheck } from '@phaneris/ui/icons'
 import { Button } from '@/components/ui/button'
-import { settingsEscape } from '@/components/settings/settings-escape'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { BindingAccess, BindingAccessMode, PlatformOwner } from './types'
 
 interface Props {
@@ -46,21 +45,22 @@ const MODE_ICONS: Record<BindingAccessMode, typeof ShieldCheck> = {
 
 export function BindingAllowListPopover({ access, workspaceOwners, onChange }: Props) {
   const { t } = useTranslation()
-  const [open, setOpen] = React.useState(false)
-
   const triggerLabel = buildTriggerLabel(access, workspaceOwners.length, t)
 
   return (
-    <>
-        <Button aria-expanded={open} onClick={() => setOpen(!open)}
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
           variant="ghost"
           size="sm"
-          className="gap-1.5 text-meta text-text-secondary hover:text-foreground"
+          className="max-w-[40%] gap-1.5 text-label text-text-secondary hover:text-foreground"
         >
-          {triggerLabel}
+          <span className="truncate">{triggerLabel}</span>
           <ChevronDown className="h-3 w-3" />
         </Button>
-      {open && <div className="order-last basis-full" {...settingsEscape(() => setOpen(false))}>
+      </PopoverTrigger>
+      <PopoverContent align="end" aria-label={t('settings.messaging.telegram.access.bindingPopover.title')}
+        className="max-h-(--available-height) w-80 max-w-(--available-width) overflow-y-auto overscroll-contain p-1">
         <div className="px-3 py-2.5">
           <div className="text-meta font-medium">
             {t('settings.messaging.telegram.access.bindingPopover.title')}
@@ -107,13 +107,14 @@ export function BindingAllowListPopover({ access, workspaceOwners, onChange }: P
                     <button
                       key={owner.userId}
                       type="button"
+                      aria-pressed={checked}
                       onClick={() => {
                         const next = checked
                           ? access.allowedSenderIds.filter((id) => id !== owner.userId)
                           : [...access.allowedSenderIds, owner.userId]
                         onChange({ mode: 'allow-list', allowedSenderIds: next })
                       }}
-                      className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left transition-colors hover:bg-foreground/[0.04]"
+                      className="craft-control flex w-full items-center gap-2 rounded px-1.5 py-1 text-left transition-colors hover:bg-foreground/[0.04]"
                     >
                       <div className="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-border/70">
                         {checked && <Check className="h-3 w-3" />}
@@ -131,8 +132,8 @@ export function BindingAllowListPopover({ access, workspaceOwners, onChange }: P
             </div>
           </div>
         )}
-      </div>}
-    </>
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -150,13 +151,11 @@ function ModeRow({
   return (
     <button
       type="button"
+      aria-pressed={selected}
       onClick={onSelect}
-      className="flex w-full items-start gap-3 px-3 py-2 text-left transition-colors hover:bg-foreground/[0.04]"
+      className="craft-control flex w-full items-start gap-3 px-3 py-2 text-left transition-colors hover:bg-foreground/[0.04]"
     >
-      <Icon
-        className="mt-0.5 h-4 w-4 shrink-0 text-text-secondary"
-
-      />
+      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-text-secondary" />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 text-meta font-medium">
           {t(MODE_LABEL_KEYS[mode])}

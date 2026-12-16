@@ -49,6 +49,8 @@ export interface ApiKeySubmitData {
   modelSelectionMode?: 'automaticallySyncedFromProvider' | 'userDefined3Tier'
   /** Custom endpoint protocol — set when user configures an arbitrary API endpoint */
   customEndpoint?: CustomEndpointConfig
+  /** Only the image model list changed on an existing custom connection. */
+  imageModelsOnlyChange?: boolean
   /** IAM credentials for Pi+Bedrock (piAuthProvider='amazon-bedrock') setup */
   iamCredentials?: {
     accessKeyId: string
@@ -75,9 +77,8 @@ export interface ApiKeyInputProps {
   /** Provider type determines which presets and placeholders to show */
   providerType?: 'anthropic' | 'openai' | 'pi' | 'google' | 'pi_api_key'
   /** Pre-fill values when editing an existing connection */
-  /** Optional provider allowlist for a feature-specific setup flow. */
-  allowedPresets?: readonly string[]
   initialValues?: {
+    imageModelIds?: string[]
     apiKey?: string
     baseUrl?: string
     connectionDefaultModel?: string
@@ -199,10 +200,9 @@ export function ApiKeyInput({
   disabled,
   providerType = 'anthropic',
   initialValues,
-  allowedPresets,
 }: ApiKeyInputProps) {
   // Get presets based on provider type
-  const presets = getPresetsForProvider(providerType).filter(preset => !allowedPresets || allowedPresets.includes(preset.key))
+  const presets = getPresetsForProvider(providerType)
   if (!presets.length) throw new Error('No supported API providers in this setup flow')
   const defaultPreset = presets[0]
 
@@ -210,7 +210,7 @@ export function ApiKeyInput({
   const savedPreset = initialValues?.activePreset
   const requestedPreset = (savedPreset === 'openai' ? openAiRegionPreset(initialValues?.baseUrl) ?? savedPreset : savedPreset)
     ?? (initialValues?.baseUrl ? getPresetForUrl(initialValues.baseUrl, presets) : defaultPreset.key)
-  const initialPreset = allowedPresets && !presets.some(p => p.key === requestedPreset) ? defaultPreset.key : requestedPreset
+  const initialPreset = requestedPreset
 
   const { t } = useTranslation()
   const initialFocusRef = useInitialFocus<HTMLInputElement>()
@@ -222,6 +222,7 @@ export function ApiKeyInput({
     initialPreset !== 'custom' ? initialPreset : defaultPreset.key
   )
   const [connectionDefaultModel, setConnectionDefaultModel] = useState('')
+  const [imageModelIds, setImageModelIds] = useState(initialValues?.imageModelIds?.join(', ') ?? '')
   const isLegacyCustomResponses = initialValues?.customApi === 'openai-responses'
   const [customApi, setCustomApi] = useState<CustomEndpointApi>(
     isLegacyCustomResponses ? 'openai-completions' : (initialValues?.customApi ?? 'openai-completions'),
@@ -268,6 +269,7 @@ export function ApiKeyInput({
     }
     setModelError(null)
     setConnectionDefaultModel('')
+    setImageModelIds('')
   }
 
   const handleBaseUrlChange = (value: string) => {
@@ -285,6 +287,14 @@ export function ApiKeyInput({
     if (requiresEndpoint && !baseUrl.trim()) {
       setModelError(t('apiSetup.endpointRequired'))
       return
+    }
+    const imageIds = activePreset === 'custom' && customApi === 'openai-completions' ? [...new Set(parseModelList(imageModelIds))] : []
+    if (imageIds.length) {
+      const endpoint = URL.parse(baseUrl.trim())
+      if (!endpoint || !['https:', 'http:'].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+        setModelError(t('settings.network.proxyErrorFormat'))
+        return
+      }
     }
 
     const effectivePiAuthProvider = resolvePiAuthProviderForSubmit(activePreset, lastNonCustomPreset)
@@ -319,7 +329,9 @@ export function ApiKeyInput({
       return
     }
 
-    const effectiveBaseUrl = baseUrl.trim()
+    const effectiveBaseUrl = imageIds.length
+      ? baseUrl.trim().replace(/\/images\/generations\/?$/, '')
+      : baseUrl.trim()
 
     const parsedModels = parseModelList(connectionDefaultModel)
 
@@ -346,7 +358,10 @@ export function ApiKeyInput({
         ? parsedModels : sameConnection && initialValues?.models?.length ? initialValues.models : undefined,
       piAuthProvider: resolvedPiAuthProvider,
       modelSelectionMode: isPiApiKeyFlow ? 'automaticallySyncedFromProvider' : undefined,
-      customEndpoint,
+      customEndpoint: customEndpoint && imageIds.length ? { ...customEndpoint, imageModelIds: imageIds } : customEndpoint,
+      imageModelsOnlyChange: sameConnection && initialValues?.customApi === 'openai-completions'
+        && !parsedModels.length && (!apiKey.trim() || apiKey.trim() === initialValues.apiKey?.trim())
+        && imageIds.join(',') !== (initialValues.imageModelIds ?? []).join(','),
     })
   }
 
@@ -601,6 +616,21 @@ export function ApiKeyInput({
             </div>
           </div>
         </>
+      )}
+
+      {activePreset === 'custom' && customApi === 'openai-completions' && (
+        <div className="space-y-2">
+          <Label htmlFor="image-model-ids">{t('settings.ai.images.ids')}</Label>
+          <Input
+            id="image-model-ids"
+            value={imageModelIds}
+            onChange={event => setImageModelIds(event.target.value)}
+            disabled={isDisabled}
+            aria-describedby="image-model-ids-hint"
+            autoComplete="off"
+          />
+          <p id="image-model-ids-hint" className="text-label text-text-secondary">{t('settings.ai.images.idsHint')}</p>
+        </div>
       )}
 
       {activePreset === 'custom' && (

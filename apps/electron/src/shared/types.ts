@@ -922,6 +922,7 @@ export interface ElectronAPI {
   setDefaultLlmConnection(slug: string): Promise<{ success: boolean; error?: string }>
   getDefaultThinkingLevel(): Promise<ThinkingLevel>
   getImageGenerationSettings(): Promise<ImageGenerationStatus>
+  discoverImageGenerationModels(connectionSlug: string): Promise<ImageGenerationStatus['connections'][number]['models']>
   setImageGenerationSettings(settings: ImageGenerationSettings): Promise<ImageGenerationStatus>
   setDefaultThinkingLevel(level: ThinkingLevel): Promise<{ success: boolean; error?: string }>
   setWorkspaceDefaultLlmConnection(workspaceId: string, slug: string | null): Promise<{ success: boolean; error?: string }>

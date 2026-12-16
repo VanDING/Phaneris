@@ -52,6 +52,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.settings.GET_DEFAULT_THINKING_LEVEL,
   RPC_CHANNELS.settings.SET_DEFAULT_THINKING_LEVEL,
   RPC_CHANNELS.settings.GET_IMAGE_GENERATION_SETTINGS,
+  RPC_CHANNELS.settings.DISCOVER_IMAGE_GENERATION_MODELS,
   RPC_CHANNELS.settings.SET_IMAGE_GENERATION_SETTINGS,
   RPC_CHANNELS.tools.GET_BROWSER_TOOL_ENABLED,
   RPC_CHANNELS.tools.SET_BROWSER_TOOL_ENABLED,
@@ -70,6 +71,22 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     const { getImageGenerationStatus } = await import('../../services/image-generation');
     return getImageGenerationStatus();
   });
+  server.handle(RPC_CHANNELS.settings.DISCOVER_IMAGE_GENERATION_MODELS, async (_ctx, slug: string) => {
+    const { getLlmConnection, supportsNativeImageGeneration } = await import('@phaneris/shared/config');
+    const connection = typeof slug === 'string' && slug ? getLlmConnection(slug) : null;
+    if (!connection || !supportsNativeImageGeneration(connection)) {
+      throw new Error('Select an image generation connection.');
+    }
+    const { getCredentialManager } = await import('@phaneris/shared/credentials');
+    const apiKey = await getCredentialManager().getLlmApiKey(connection.slug);
+    if (!apiKey) throw new Error('Missing image provider API key.');
+    const { discoverImageGenerationModels } = await import('@phaneris/shared/agent/backend');
+    const { getImageModels } = await import('../../services/image-generation');
+    const baseUrl = connection.baseUrl?.trim() || (connection.piAuthProvider === 'openrouter'
+      ? 'https://openrouter.ai/api/v1' : 'https://api.openai.com/v1');
+    const known = await getImageModels(connection);
+    return discoverImageGenerationModels(baseUrl, apiKey, new Set(known.map(model => model.id)));
+  });
   server.handle(RPC_CHANNELS.settings.SET_IMAGE_GENERATION_SETTINGS, async (_ctx, input: unknown) => {
     const { normalizeImageGenerationSettings, getLlmConnection, supportsNativeImageGeneration, setImageGenerationSettings } = await import('@phaneris/shared/config');
     const { getImageGenerationStatus, getImageModels } = await import('../../services/image-generation');
@@ -77,6 +94,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     if (settings.connectionSlug) {
       const connection = getLlmConnection(settings.connectionSlug);
       if (!connection || !supportsNativeImageGeneration(connection)) throw new Error('Select an OpenAI, OpenRouter, or OpenAI-compatible Images API connection.');
+      if (connection.providerType === 'pi_compat' && !settings.model) throw new Error('Enter an image model ID for the OpenAI-compatible Images API.');
       if (connection.providerType !== 'pi_compat' && settings.model && !(await getImageModels(connection)).some(model => model.id === settings.model)) throw new Error('Select an image generation model supported by this connection.');
     } else if (settings.model) throw new Error('Choose an image connection before overriding its model.');
     setImageGenerationSettings(settings);

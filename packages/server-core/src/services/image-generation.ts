@@ -9,7 +9,7 @@ import type {
   ImagesResponse,
 } from 'openai/resources/images';
 import { getImageGenerationSettings } from '@phaneris/shared/config/appearance';
-import { getLlmConnections, getLlmConnection, getDefaultLlmConnection } from '@phaneris/shared/config/connections';
+import { getLlmConnections, getDefaultLlmConnection } from '@phaneris/shared/config/connections';
 import { supportsNativeImageGeneration, type ImageGenerationSettings, type ImageGenerationStatus, type LlmConnection } from '@phaneris/shared/config';
 import { getCredentialManager } from '@phaneris/shared/credentials';
 export { supportsNativeImageGeneration } from '@phaneris/shared/config/image-generation';
@@ -80,7 +80,9 @@ export function getDefaultImageModel(connection: LlmConnection): string {
 export async function getImageModels(connection: LlmConnection): Promise<Array<{ id: string; name: string }>> {
   // Chat catalog entries do not prove image output capability. Custom image
   // models are selected explicitly in settings or in the tool call.
-  if (connection.providerType === 'pi_compat') return [];
+  if (connection.providerType === 'pi_compat') {
+    return (connection.customEndpoint?.imageModelIds ?? []).map(id => ({ id, name: id }));
+  }
   if (connection.piAuthProvider === 'openai') return [
     { id: 'gpt-image-2', name: 'GPT Image 2' }, { id: 'gpt-image-1.5', name: 'GPT Image 1.5' },
     { id: 'gpt-image-1-mini', name: 'GPT Image 1 Mini' },
@@ -111,17 +113,25 @@ export async function resolveConfiguredImageGeneration(input: ImageResolutionOpt
 
 export async function getImageGenerationStatus(input: Partial<Pick<ImageResolutionOptions, 'connections' | 'getApiKey' | 'preferredConnection'>> = {}): Promise<ImageGenerationStatus> {
   const settings = getImageGenerationSettings(), connections = input.connections ?? getLlmConnections();
-  const getApiKey = input.getApiKey ?? (slug => getCredentialManager().getLlmApiKey(slug));
+  const readKey = input.getApiKey ?? (slug => getCredentialManager().getLlmApiKey(slug));
   const status: ImageGenerationStatus = { settings, connections: [] };
+  const keys = new Map<string, string | null>();
   for (const connection of connections.filter(supportsNativeImageGeneration)) {
+    const key = await readKey(connection.slug);
+    keys.set(connection.slug, key);
     status.connections.push({ slug: connection.slug, name: connection.name, provider: connection.providerType === 'pi_compat' ? 'openai-compatible' : connection.piAuthProvider as 'openai' | 'openrouter',
-      available: !!await getApiKey(connection.slug), models: await getImageModels(connection) });
+      available: !!key, defaultModel: getDefaultImageModel(connection) || undefined, models: await getImageModels(connection) });
   }
+  const defaultSlug = getDefaultLlmConnection();
+  const preferredConnection = input.preferredConnection ?? connections.find(c => c.slug === defaultSlug);
+  const resolve = async (selection: ImageGenerationSettings) => {
+    const selected = await resolveConfiguredImageGeneration({ connections, getApiKey: async slug => keys.get(slug) ?? null,
+      settings: selection, preferredConnection });
+    return { connectionSlug: selected.connection.slug, connectionName: selected.connection.name, model: selected.model };
+  };
+  status.automatic = await resolve({}).catch(() => undefined);
   try {
-    const defaultSlug = getDefaultLlmConnection();
-    const preferredConnection = input.preferredConnection ?? (defaultSlug ? getLlmConnection(defaultSlug) : null);
-    const selected = await resolveConfiguredImageGeneration({ connections, getApiKey, settings, preferredConnection });
-    status.effective = { connectionSlug: selected.connection.slug, connectionName: selected.connection.name, model: selected.model };
+    status.effective = await resolve(settings);
   } catch (error) { status.error = error instanceof Error ? error.message : String(error); }
   return status;
 }

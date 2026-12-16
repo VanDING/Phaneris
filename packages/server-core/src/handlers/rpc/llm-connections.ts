@@ -68,6 +68,16 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.pi.GET_PROVIDER_MODELS,
 ] as const
 
+function normalizeImageModels(endpoint: LlmConnection['customEndpoint']) {
+  if (endpoint?.imageModelIds === undefined) return endpoint
+  const ids = endpoint.imageModelIds
+  if (endpoint.api !== 'openai-completions' || !Array.isArray(ids)
+    || ids.some(id => typeof id !== 'string' || !id.trim() || id.trim().length > 256)) {
+    throw new Error('Invalid Images API model IDs.')
+  }
+  return { ...endpoint, imageModelIds: [...new Set(ids.map(id => id.trim()))] }
+}
+
 export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerDeps): void {
   const { sessionManager } = deps
 
@@ -95,6 +105,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
           error: 'OpenAI Responses is no longer available for custom endpoints. Choose OpenAI Compatible instead.',
         }
       }
+      if (setup.customEndpoint) setup.customEndpoint = normalizeImageModels(setup.customEndpoint)
       const manager = getCredentialManager()
 
       // Resolve the transport before the connection exists: a brand new
@@ -585,6 +596,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         }
       }
       const { slug, ...updates } = connection
+      if (updates.customEndpoint) updates.customEndpoint = normalizeImageModels(updates.customEndpoint)
       if (!updateLlmConnection(slug, updates)) {
         return { success: false, error: 'Connection not found. Run connection setup to create it.' }
       }

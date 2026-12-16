@@ -12,6 +12,8 @@ import { ModalProvider } from '../../../apps/electron/src/renderer/context/Modal
 import { ThemeProvider } from '../../../apps/electron/src/renderer/context/ThemeContext'
 import { AppShellProvider, type AppShellContextType } from '../../../apps/electron/src/renderer/context/AppShellContext'
 import AiSettingsPage from '../../../apps/electron/src/renderer/pages/settings/AiSettingsPage'
+import MessagingSettingsPage from '../../../apps/electron/src/renderer/pages/settings/MessagingSettingsPage'
+import { NavigationContext } from '../../../apps/electron/src/renderer/context/NavigationContext'
 import WorkspaceSettingsPage from '../../../apps/electron/src/renderer/pages/settings/WorkspaceSettingsPage'
 import PermissionsSettingsPage from '../../../apps/electron/src/renderer/pages/settings/PermissionsSettingsPage'
 import { DEFAULT_THEME_FILE } from '../../../packages/shared/src/config/theme'
@@ -40,13 +42,15 @@ const state = {
   decision: { settings: { enabled: false, provider: 'typesafe', model: 'jev', features: { guardedMode: true, suggestions: true, smartTitles: true, adaptiveThinking: true, midTurnMessages: true, largeResults: true } }, providersWithKey: [], reusableConnections: [], guardedMode: { available: false, reason: 'disabled' }, presets: [{ id: 'typesafe', label: 'TypeSafe', requiresKey: true, baseUrl: 'https://api.typesafe.ai', defaultModel: 'jev', keyPlaceholder: 'API key' }] } as any,
 }
 if (scenario === 'broken') state.connections[0] = { ...state.connections[0], isAuthenticated: false }
-if (scenario === 'compatible') state.connections.push({ slug: 'compatible', name: 'Image Gateway', providerType: 'pi_compat', piAuthProvider: 'openai', authType: 'api_key_with_endpoint', customEndpoint: { api: 'openai-completions' }, baseUrl: 'https://gateway.example/v1', isAuthenticated: true, defaultModel: 'chat', models: ['chat'] })
+if (scenario === 'gateway-only') state.connections = [{ ...catalog[2], isDefault: true }]
+if (scenario === 'compatible' || scenario === 'gateway-only') state.connections.push({ slug: 'compatible', name: 'Image Gateway', providerType: 'pi_compat', piAuthProvider: 'openai', authType: 'api_key_with_endpoint', customEndpoint: { api: 'openai-completions' }, baseUrl: 'https://gateway.example/v1', isAuthenticated: true, defaultModel: 'chat', models: ['chat'] })
 const clone = (value: any) => JSON.parse(JSON.stringify(value))
 const refresh = () => window.dispatchEvent(new Event('fixture-refresh'))
 const imageStatus = () => {
   const connections = state.connections.filter(c => c.providerType === 'pi_compat' || c.authType === 'api_key' && ['openai', 'openrouter'].includes(c.piAuthProvider)).map(c => ({ slug: c.slug, name: c.name, available: c.isAuthenticated, provider: c.providerType === 'pi_compat' ? 'openai-compatible' : c.piAuthProvider,
-    models: c.providerType === 'pi_compat' ? [] : [{ id: c.piAuthProvider === 'openai' ? 'gpt-image-2' : 'google/gemini-2.5-flash-image', name: c.piAuthProvider === 'openai' ? 'GPT Image 2' : 'Gemini Flash Image' }] }))
-  const selected = state.image.connectionSlug ? connections.find(c => c.slug === state.image.connectionSlug) : connections.find(c => c.available)
+    defaultModel: c.providerType === 'pi_compat' ? undefined : c.piAuthProvider === 'openai' ? 'gpt-image-2' : 'google/gemini-2.5-flash-image',
+    models: c.providerType === 'pi_compat' ? (c.customEndpoint.imageModelIds ?? []).map((id: string) => ({ id, name: id })) : [{ id: c.piAuthProvider === 'openai' ? 'gpt-image-2' : 'google/gemini-2.5-flash-image', name: c.piAuthProvider === 'openai' ? 'GPT Image 2' : 'Gemini Flash Image' }] }))
+  const selected = state.image.connectionSlug ? connections.find(c => c.slug === state.image.connectionSlug) : connections.find(c => c.available && c.provider !== 'openai-compatible')
   return clone({ settings: state.image, connections, ...(selected?.available ? { effective: { connectionSlug: selected.slug, connectionName: selected.name, model: state.image.model ?? selected.models[0]?.id } } : state.image.connectionSlug ? { error: 'The selected image account is unavailable. Update its key or choose another connection.' } : { error: 'No image-capable API-key connection is configured. Add an OpenAI or OpenRouter API connection in AI Settings.' }) })
 }
 const handlers: Record<string, (...args: any[]) => any> = {
@@ -67,17 +71,52 @@ const handlers: Record<string, (...args: any[]) => any> = {
   getDecisionLayerStatus: () => { if (state.failDecisions) throw Error('Fixture decision unavailable'); return clone(state.decision) },
   setDecisionLayerSettings: patch => { Object.assign(state.decision.settings, { ...patch, features: { ...state.decision.settings.features, ...patch.features } }); return clone(state.decision.settings) },
   getImageGenerationSettings: () => { if (state.failImageLoad) throw Error('Fixture image status unavailable'); return imageStatus() },
-  setImageGenerationSettings: settings => { if (state.failImages) throw Error('Fixture image save failed'); state.image = settings; return imageStatus() },
+  discoverImageGenerationModels: slug => {
+    if (scenario === 'catalog-error') throw Error('HTTP 403')
+    return slug === 'openai' ? [{ id: 'gpt-image-2', name: 'GPT Image 2' }] : [{ id: 'studio', name: 'Studio' }]
+  },
+  setImageGenerationSettings: settings => {
+    if (state.failImages) throw Error('Fixture image save failed')
+    if (settings.model && !settings.connectionSlug) throw Error('Orphan image model')
+    if (state.connections.find(c => c.slug === settings.connectionSlug)?.providerType === 'pi_compat' && !settings.model) throw Error('Missing model')
+    state.image = settings
+    return imageStatus()
+  },
   getThemePreferences: () => ({ mode, colorTheme: 'default', font: 'theme' }), getWorkspaceColorTheme: () => null, loadPresetTheme: () => DEFAULT_THEME_FILE, getSystemTheme: () => mode === 'dark',
   getPiProviderBaseUrl: () => null, getPiProviderModels: () => ({ models: [] }), getWorkspaceIcon: () => null, readWorkspaceImage: () => null, getSources: () => [],
   getDefaultPermissionsConfig: () => ({ config: null, path: null }), getWorkspacePermissionsConfig: () => null,
   testLlmConnection: () => ({ success: false, error: 'Fixture authentication failed. Update your API key and retry.' }),
+  getLlmConnection: slug => clone(state.connections.find(c => c.slug === slug)),
+  getMessagingConfig: () => ({ enabled: true, runtime: {
+    wechat: { connected: true, state: 'connected' },
+    ...(scenario === 'telegram' && { telegram: { connected: true, state: 'connected', identity: 'test_bot' } }),
+  } }),
+  getMessagingBindings: () => (scenario === 'telegram' ? [
+    { id: 'dm', platform: 'telegram', sessionId: 'direct', channelName: 'Direct', enabled: true },
+    { id: 'topic', platform: 'telegram', sessionId: 'topic', threadId: 7, channelName: 'Review', enabled: true },
+  ] : [{ id: 'wechat-binding', platform: 'wechat', sessionId: 'wechat-session', channelName: 'Assistant', enabled: true }]),
+  getMessagingPlatformAccessMode: () => 'owner-only',
+  getMessagingPlatformOwners: () => [],
+  getMessagingPendingSenders: () => [],
+  getMessagingSupergroup: () => scenario === 'telegram' ? { chatId: '123', title: 'Team' } : null,
   setDefaultLlmConnection: slug => { state.connections = state.connections.map(c => ({ ...c, isDefault: c.slug === slug })); refresh(); return { success: true } },
   saveLlmConnection: c => { state.connections = state.connections.map(old => old.slug === c.slug ? { ...old, ...c } : old); refresh(); return { success: true } },
   renameLlmConnection: (slug, name) => { state.connections = state.connections.map(c => c.slug === slug ? { ...c, name } : c); refresh(); return { success: true } },
   testLlmConnectionSetup: () => ({ success: true }),
-  setupLlmConnection: setup => { if (setup.updateOnly) { const c = state.connections.find(c => c.slug === setup.slug); if (!c) return { success: false }; c.utilityModel = setup.utilityModel ?? undefined; refresh(); return { success: true } }; state.connections = [...state.connections, { ...catalog[0], slug: setup.slug, name: 'Image API', isDefault: false, piAuthProvider: setup.piAuthProvider }]; refresh(); return { success: true } },
-  getLlmConnectionApiKey: () => '', deleteLlmConnection: slug => { state.connections = state.connections.filter(c => c.slug !== slug); refresh(); return { success: true } },
+  setupLlmConnection: setup => {
+    if (setup.updateOnly) {
+      const c = state.connections.find(c => c.slug === setup.slug)
+      if (!c) return { success: false }
+      c.utilityModel = setup.utilityModel ?? undefined
+    } else {
+      state.connections = [...state.connections, { ...catalog[0], slug: setup.slug, name: setup.create?.name ?? 'Image API', isDefault: false,
+        piAuthProvider: setup.piAuthProvider, ...(setup.customEndpoint ? { providerType: 'pi_compat', authType: 'api_key_with_endpoint',
+          baseUrl: setup.baseUrl, customEndpoint: setup.customEndpoint, models: setup.models, defaultModel: undefined } : {}) }]
+    }
+    refresh()
+    return { success: true }
+  },
+  getLlmConnectionApiKey: slug => slug === 'compatible' ? 'synthetic-stored-key' : '', deleteLlmConnection: slug => { state.connections = state.connections.filter(c => c.slug !== slug); refresh(); return { success: true } },
 }
 Object.assign(window, {
   electronAPI: new Proxy({}, { get: (_target, key: string) => key.startsWith('on') ? () => () => {} : async (...args: any[]) => { state.calls.push({ method: key, args }); return handlers[key]?.(...args) } }),
@@ -94,6 +133,13 @@ function App() {
   }, [])
   const shell = { workspaces, activeWorkspaceId: state.activeWorkspaceId, llmConnections: state.connections, refreshLlmConnections: async () => refresh(), onRefreshWorkspaces: refresh,
     isCompactMode: false, pendingPermissions: new Map(), pendingCredentials: new Map(), pendingQuestions: new Map(), sessionOptions: new Map(), sessions: [], sources: [], skills: [], labels: [], statuses: [] } as unknown as AppShellContextType
-  return <AppShellProvider value={shell}><div className="h-screen flex flex-col bg-background">{route === 'workspace' ? <WorkspaceSettingsPage key={state.activeWorkspaceId} /> : route === 'permissions' ? <PermissionsSettingsPage /> : <AiSettingsPage />}</div></AppShellProvider>
+  const messaging = route === 'messaging' && (
+    <NavigationContext.Provider value={{
+      navigateToSession: (id: string) => { state.calls.push({ method: 'navigateToSession', args: [id] }) },
+    } as React.ContextType<typeof NavigationContext>}>
+      <MessagingSettingsPage />
+    </NavigationContext.Provider>
+  )
+  return <AppShellProvider value={shell}><div className="h-screen flex flex-col bg-background">{messaging || (route === 'workspace' ? <WorkspaceSettingsPage key={state.activeWorkspaceId} /> : route === 'permissions' ? <PermissionsSettingsPage /> : <AiSettingsPage />)}</div></AppShellProvider>
 }
 createRoot(document.getElementById('root')!).render(<Provider><I18nextProvider i18n={i18next}><TooltipProvider><ModalProvider><EscapeInterruptProvider><ThemeProvider defaultMode={mode}><App /></ThemeProvider></EscapeInterruptProvider></ModalProvider></TooltipProvider></I18nextProvider></Provider>)

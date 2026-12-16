@@ -47,8 +47,8 @@ interface CredentialsStepProps {
   onSubmitPiOAuthCode?: (code: string) => void
   // Edit mode (pre-fill existing connection values)
   /** Restrict guided API setup to providers supported by the calling feature. */
-  allowedApiKeyPresets?: readonly string[]
   editInitialValues?: {
+    imageModelIds?: string[]
     apiKey?: string
     baseUrl?: string
     connectionDefaultModel?: string
@@ -72,7 +72,6 @@ export function CredentialsStep({
   copilotDeviceCode,
   onSubmitPiOAuthCode,
   editInitialValues,
-  allowedApiKeyPresets,
 }: CredentialsStepProps) {
   const { t } = useTranslation()
   const isClaudeOAuth = apiSetupMethod === 'claude_oauth'
@@ -367,14 +366,15 @@ export function CredentialsStep({
       description={apiKeyDescription}
       actions={
         <>
-          <BackButton onClick={onBack} disabled={status === 'validating'} />
+          <BackButton onClick={onBack} disabled={status === 'validating'}>{t('common.back')}</BackButton>
           <ContinueButton
             type="submit"
             form="api-key-form"
-            disabled={false}
             loading={status === 'validating'}
-            loadingText={t("common.validating")}
-          />
+            loadingText={t('common.validating')}
+          >
+            {t('common.continue')}
+          </ContinueButton>
         </>
       }
     >
@@ -385,7 +385,6 @@ export function CredentialsStep({
         onSubmit={onSubmit}
         providerType={providerType}
         initialValues={editInitialValues}
-        allowedPresets={allowedApiKeyPresets}
       />
     </StepFormLayout>
   )
