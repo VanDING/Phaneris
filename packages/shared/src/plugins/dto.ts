@@ -12,6 +12,7 @@
  */
 
 import type { LoadedPlugin } from './types.ts';
+import type { LoadedSkill } from '../skills/types.ts';
 import { buildPluginRoster } from './plugin-context.ts';
 import { compilePluginSources } from './install.ts';
 import { loadSourceConfig } from '../sources/storage.ts';
@@ -43,8 +44,9 @@ export interface PluginSummaryDto {
 }
 
 /** Project a loaded bundle into its renderer-facing summary. */
-export function summarizePluginForRenderer(plugin: LoadedPlugin): PluginSummaryDto {
-  const roster = buildPluginRoster(plugin);
+export function summarizePluginForRenderer(plugin: LoadedPlugin, workspaceSkills?: ReadonlyMap<string, LoadedSkill>): PluginSummaryDto {
+  const roster = buildPluginRoster(plugin, workspaceSkills);
+  const nativeSkills = new Map(roster.map(entry => [entry.slug, entry]));
   let compiled: ReturnType<typeof compilePluginSources>;
   try { compiled = compilePluginSources(plugin); }
   catch (error) { compiled = { sources: [], warnings: [{ path: 'sources', message: String(error) }] }; }
@@ -74,7 +76,7 @@ export function summarizePluginForRenderer(plugin: LoadedPlugin): PluginSummaryD
     path: plugin.path,
     workspaceRelativePath: plugin.workspaceRelativePath,
     skills: plugin.resources.skills.map(skill => {
-      const native = roster.find(entry => entry.slug === skill.slug);
+      const native = nativeSkills.get(skill.slug);
       return { slug: skill.slug, name: native?.name ?? skill.slug, description: native?.description ?? '', availability: native ? 'configured' : 'missing' };
     }),
     sources: [
@@ -96,6 +98,7 @@ export function summarizePluginForRenderer(plugin: LoadedPlugin): PluginSummaryD
 }
 
 /** Project every loaded bundle in a workspace load result. */
-export function summarizePluginsForRenderer(plugins: LoadedPlugin[]): PluginSummaryDto[] {
-  return plugins.map(summarizePluginForRenderer);
+export function summarizePluginsForRenderer(plugins: LoadedPlugin[], skills?: LoadedSkill[]): PluginSummaryDto[] {
+  const native = skills && new Map(skills.filter(skill => skill.source === 'workspace').map(skill => [skill.slug, skill]));
+  return plugins.map(plugin => summarizePluginForRenderer(plugin, native));
 }

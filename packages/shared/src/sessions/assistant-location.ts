@@ -1,8 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { atomicWriteFileSync } from '../utils/files'
 import { sanitizeSessionId } from './validation'
-import { readSessionHeaderAsync } from './jsonl'
+import { readSessionHeader, readSessionHeaderAsync } from './jsonl'
+import { sessionSourceSignature } from './source-index'
 import type { SessionHeader } from './types'
 
 /** Host-owned identity mapping. Session names and caller-selected paths confer no role. */
@@ -34,8 +36,43 @@ export function ordinarySessionDirectoryEntries(workspaceRootPath: string): Arra
 export interface OrdinarySessionHeaderScan {
   readonly workspaceRootPath: string
   readonly directoryVersion: string | undefined
-  readonly headers: ReadonlyMap<string, SessionHeader | null>
+  readonly index: SessionHeaderIndex
   readonly legacyAssistantIds: readonly string[]
+}
+
+/** In-process only. Never persist a second copy of titles, previews or permission
+ * settings. Directory membership and the version of each file are independent:
+ * moving the assistant must not force a synchronous re-read of every sibling. */
+class SessionHeaderIndex {
+  private readonly files = new Map<string, { version: string; header: SessionHeader }>()
+
+  async seed(file: string) {
+    const version = await stat(file, { bigint: true }).then(sessionSourceSignature, () => undefined)
+    const header = await readSessionHeaderAsync(file)
+    if (version && header) this.files.set(file, { version, header })
+    return header
+  }
+
+  read(file: string): SessionHeader | null {
+    let version: string
+    try { version = sessionSourceSignature(file) }
+    catch { this.files.delete(file); return null }
+    const prior = this.files.get(file)
+    // Callers can mutate nested Session fields after registration.
+    if (prior?.version === version) return structuredClone(prior.header)
+    const header = readSessionHeader(file)
+    if (header) this.files.set(file, { version, header: structuredClone(header) })
+    else this.files.delete(file)
+    return header
+  }
+
+  retain(files: Set<string>) {
+    for (const file of this.files.keys()) if (!files.has(file)) this.files.delete(file)
+  }
+
+  forget(directory: string) {
+    this.files.delete(join(directory, 'session.jsonl'))
+  }
 }
 
 function ordinaryDirectoryVersion(workspaceRootPath: string): string | undefined {
@@ -51,20 +88,18 @@ export function isOrdinarySessionHeaderScanCurrent(workspaceRootPath: string, sc
 export async function scanOrdinarySessionHeaders(workspaceRootPath: string): Promise<OrdinarySessionHeaderScan> {
   const directoryVersion = ordinaryDirectoryVersion(workspaceRootPath)
   const entries = ordinarySessionDirectoryEntries(workspaceRootPath)
-  const headers = new Map<string, SessionHeader | null>()
+  const index = new SessionHeaderIndex()
   const legacyAssistantIds: string[] = []
   // Limit concurrent handles and let the Electron event loop run during I/O.
   const batchSize = 32
   for (let offset = 0; offset < entries.length; offset += batchSize) {
     const batch = entries.slice(offset, offset + batchSize)
-    const results = await Promise.all(batch.map(entry => readSessionHeaderAsync(join(entry.path, 'session.jsonl'))))
-    for (const [index, entry] of batch.entries()) {
-      const header = results[index] ?? null
-      headers.set(entry.path, header)
-      if (header?.sessionKind === 'resident_assistant') legacyAssistantIds.push(entry.id)
+    const results = await Promise.all(batch.map(entry => index.seed(join(entry.path, 'session.jsonl'))))
+    for (const [position, entry] of batch.entries()) {
+      if (results[position]?.sessionKind === 'resident_assistant') legacyAssistantIds.push(entry.id)
     }
   }
-  return { workspaceRootPath, directoryVersion, headers, legacyAssistantIds }
+  return { workspaceRootPath, directoryVersion, index, legacyAssistantIds }
 }
 
 export function sessionDirectoryEntries(workspaceRootPath: string): Array<{ id: string; path: string }> {

@@ -18,6 +18,27 @@ function seedSession(root: string, id: string, assistant = false) {
   return { file, transcript }
 }
 
+test('catalog revalidates changed files independently of directory changes and caller mutations', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'session-header-refresh-'))
+  try {
+    const { file, transcript } = seedSession(root, 'first')
+    const scan = await scanOrdinarySessionHeaders(root)
+    const update = transcript.replace('"createdAt":1', '"createdAt":1,"name":"After scan","labels":["original"]')
+    writeFileSync(file, update)
+    const initial = listSessions(root, scan)
+    expect(initial[0]?.name).toBe('After scan')
+    initial[0]!.labels!.push('local-only')
+    seedSession(root, 'added')
+    const refreshed = listSessions(root, scan)
+    expect(refreshed.map(item => item.id).sort()).toEqual(['added', 'first'])
+    expect(refreshed.find(item => item.id === 'first')?.labels).toEqual(['original'])
+    writeFileSync(file, 'invalid')
+    expect(listSessions(root, scan).map(item => item.id)).toEqual(['added'])
+    writeFileSync(file, transcript)
+    expect(listSessions(root, scan).map(item => item.id).sort()).toEqual(['added', 'first'])
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
 test('startup reuses ordinary session headers and rechecks changed legacy storage under the writer lease', async () => {
   const rootPath = mkdtempSync(join(tmpdir(), 'assistant-layout-conflict-'))
   const workspace = { id: 'restored', rootPath }

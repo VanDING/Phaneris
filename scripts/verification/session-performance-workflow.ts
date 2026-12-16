@@ -38,6 +38,7 @@ await verificationWorkflow('session-performance', async run => {
     }
   }
   const sessionId = durable.id
+  let sequences: number[] = []
   const writer = createDurableRuntime()
   try {
     for (let i = 0; i < turns; i++) {
@@ -57,6 +58,7 @@ await verificationWorkflow('session-performance', async run => {
       writer.commands.completeRun(rootPath, runOperationId, 'complete')
     }
     const facts = writer.queries.events(rootPath, { sessionId })
+    sequences = facts.map(event => { assert(event.seq !== undefined); return event.seq })
     const messages = projectCanonicalSessionMessages(facts, []).map(messageToStored)
     assert.equal(messages.length, turns * 3)
     for (const { id } of [file, durable]) await saveSession({ ...loadSession(rootPath, id)!, messages })
@@ -69,19 +71,32 @@ await verificationWorkflow('session-performance', async run => {
   const repeats: Array<{ oldUsageMs: number; hotUsageMs: number; oldContextMs: number; cursorMs: number }> = []
   const read = async (id: string, state: string) => {
     const runtime = createDurableRuntime()
+    let manager: InstanceType<typeof SessionManager> | undefined
     try {
       let fullReads = 0, eventRows = 0, usageReads = 0
+      const restored: number[] = []
+      let yielded = false
+      const changed = {}
       const queries: typeof runtime.queries = {
         ...runtime.queries,
+        readRevision(root) {
+          return state === 'changed-during-recovery' && yielded ? changed : runtime.queries.readRevision(root)
+        },
         events(root, options) {
           const rows = runtime.queries.events(root, options)
+          if (options?.limit !== 1) {
+            if (!restored.length) setImmediate(() => { yielded = true })
+            else assert(yielded, 'Other work must run between history pages')
+            restored.push(...rows.map(event => { assert(event.seq !== undefined); return event.seq }))
+            if (options?.limit !== undefined) assert(options.limit <= 256)
+          }
           if (options?.limit === undefined) fullReads++
           eventRows += rows.length
           return rows
         },
         usage(root, options) { usageReads++; return runtime.queries.usage(root, options) },
       }
-      const manager = new SessionManager({ ...runtime, queries })
+      manager = new SessionManager({ ...runtime, queries })
       const host = manager as unknown as Host
       const scanStart = performance.now()
       host.loadSessionsFromDisk()
@@ -116,7 +131,13 @@ await verificationWorkflow('session-performance', async run => {
       let shadow
       if (id === sessionId) {
         assert.equal(runtime.queries.usage(rootPath, { sessionId }).length, turns)
-        assert.equal(fullReads, 1, 'Only decode the full recovery history once in the product adapter')
+        if (state === 'changed-during-recovery') {
+          assert.equal(fullReads, 1, 'A concurrent commit must discard the partial read')
+          assert.deepEqual(restored, [...sequences.slice(0, 256), ...sequences])
+        } else {
+          assert.equal(fullReads, 0, 'Lazy recovery must avoid unbounded synchronous reads')
+          assert.deepEqual(restored, sequences, 'Recover every event exactly once in order')
+        }
         // A read-only shadow can reject a candidate. Never substitute the file
         // for the live result or replay migrations and effects during comparison.
         const path = join(getSessionPath(rootPath, id), 'session.jsonl')
@@ -153,7 +174,10 @@ await verificationWorkflow('session-performance', async run => {
       }
       samples.push({ state, headersMs, firstMs, allMs, loaded, source: latest.older.source, pageSize: latest.messages.length,
         fullReads, eventRows, usageReads, shadow })
-    } finally { await runtime.close() }
+    } finally {
+      if (manager) await manager.cleanup()
+      else await runtime.close()
+    }
   }
   for (let i = 0; i < 5; i++) {
     await read(file.id, 'product')
@@ -162,6 +186,7 @@ await verificationWorkflow('session-performance', async run => {
   const full = loadSession(rootPath, sessionId)!
   await saveSession({ ...full, messages: full.messages.slice(0, -1) })
   await read(sessionId, 'missing-last-response')
+  await read(sessionId, 'changed-during-recovery')
   run.json('cold-reads.json', { turns, sessionCount, samples, repeats })
   const { DirectoryChanges, SessionDirectoryReads } = await import('../../packages/server-core/src/handlers/rpc/session-directory')
   const directory = join(run.directory, 'tree')
@@ -199,6 +224,6 @@ await verificationWorkflow('session-performance', async run => {
   assert.notEqual(renamed[0], changed[0])
   assert.deepEqual(renamed, await trees.list(sessionId, 'session', directory))
   run.complete(['product-window', 'committed-pages', 'missing-response', 'stale-cursors', 'usage-parity',
-    'shadow-window', 'revision-invalidation', 'directory-scope', 'directory-read-sharing'],
+    'shadow-window', 'revision-invalidation', 'bounded-event-pages', 'changed-during-recovery', 'directory-scope', 'directory-read-sharing'],
     ['OS cold cache', 'provider requests', 'desktop rendering'])
 })

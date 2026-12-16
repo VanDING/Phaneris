@@ -48,6 +48,18 @@ export function getLlmConnection(slug: string): LlmConnection | null {
   return connections.find(c => c.slug === slug) || null;
 }
 
+/** One synchronous catalog pass only. Match resolveSessionConnection(slug,
+ * undefined), including its global fallback, without retaining credentials or
+ * a stale configuration across reloads. */
+export function sessionConnectionAvailability(): (slug: string) => boolean {
+  const config = loadStoredConfig();
+  const connections = config?.llmConnections ?? [];
+  const slugs = new Set(connections.map(connection => connection.slug));
+  const fallback = defaultConnectionSlug(config);
+  const hasFallback = !!fallback && slugs.has(fallback);
+  return slug => slugs.has(slug) || hasFallback;
+}
+
 /**
  * Add a new LLM connection.
  * @param connection - Connection to add (slug must be unique)
@@ -251,7 +263,10 @@ export function deleteLlmConnection(slug: string): boolean {
  * @returns Default connection slug, or null if no connections exist
  */
 export function getDefaultLlmConnection(): string | null {
-  const config = loadStoredConfig();
+  return defaultConnectionSlug(loadStoredConfig());
+}
+
+function defaultConnectionSlug(config: StoredConfig | null): string | null {
   if (!config) return null;
 
   // If no connections, return null

@@ -504,6 +504,17 @@ async function main(): Promise<void> {
   const processes: Subprocess[] = [];
   const esbuildContexts: esbuild.BuildContext[] = [];
 
+  // A Worker entry is resolved by filename, outside the main bundle graph.
+  // Finish the first build before launching Electron on a clean checkout.
+  const resourcesContext = await esbuild.context({
+    entryPoints: [join(ROOT_DIR, "apps/electron/src/main/workspace-resources-worker.ts")],
+    outfile: join(DIST_DIR, "workspace-resources-worker.cjs"),
+    bundle: true, platform: "node", format: "cjs", logLevel: "info",
+  });
+  await resourcesContext.rebuild();
+  await resourcesContext.watch();
+  esbuildContexts.push(resourcesContext);
+
   // 1. Vite dev server (strictPort ensures we don't silently switch ports)
   const viteProc = spawn({
     cmd: [VITE_BIN, "dev", "--config", "apps/electron/vite.config.ts", "--port", vitePort, "--strictPort"],

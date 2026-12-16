@@ -44,7 +44,7 @@ import { debug } from '../utils/debug.ts';
 import { getStatusCategory } from '../statuses/storage.ts';
 import { readSessionHeader, readSessionJsonl } from './jsonl.ts';
 import { sessionPersistenceQueue } from './persistence-queue.ts';
-import { isOrdinarySessionHeaderScanCurrent, sessionDirectoryEntries, type OrdinarySessionHeaderScan } from './assistant-location';
+import { sessionDirectoryEntries, type OrdinarySessionHeaderScan } from './assistant-location';
 
 // Re-export types for convenience
 export type { SessionConfig } from './types.ts';
@@ -310,21 +310,23 @@ export function listSessions(workspaceRootPath: string, scan?: OrdinarySessionHe
   include?: (id: string, path: string) => boolean): SessionMetadata[] {
   const span = perf.span('session.listSessions');
   const entries = sessionDirectoryEntries(workspaceRootPath);
-  const headers = scan && isOrdinarySessionHeaderScanCurrent(workspaceRootPath, scan) ? scan.headers : undefined;
+  const index = scan?.workspaceRootPath === workspaceRootPath ? scan.index : undefined;
+  const files = index && new Set<string>();
   const validateStatus = createSessionStatusValidator(workspaceRootPath);
   span.mark('readdir');
   const sessions: SessionMetadata[] = [];
 
   for (const entry of entries) {
     const jsonlFile = join(entry.path, 'session.jsonl');
-    const cached = headers?.get(entry.path);
-    const header = cached === undefined && existsSync(jsonlFile) ? readSessionHeader(jsonlFile) : cached;
+    files?.add(jsonlFile);
+    const header = index ? index.read(jsonlFile) : existsSync(jsonlFile) ? readSessionHeader(jsonlFile) : null;
     if (!header) continue;
     // A legacy header may name a session in a different directory.
     if (include && header.id === entry.id && !include(header.id, entry.path)) continue;
     const metadata = headerToMetadata(header, entry, workspaceRootPath, validateStatus);
     if (metadata) sessions.push(metadata);
   }
+  if (files) index?.retain(files);
   span.mark('parsed');
   span.setMetadata('count', sessions.length);
 

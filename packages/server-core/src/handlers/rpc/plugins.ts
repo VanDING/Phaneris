@@ -47,6 +47,7 @@ export function registerPluginsHandlers(server: RpcServer, deps: HandlerDeps): v
    */
   server.handle(RPC_CHANNELS.plugins.LIST, async (_ctx, workspaceId: string) => {
     const workspace = requireWorkspace(workspaceId)
+    if (deps.workspaceResources) return deps.workspaceResources.plugins(workspace.rootPath)
     const { loadAllPlugins, summarizePluginsForRenderer } = await import('@phaneris/shared/plugins')
     const { plugins, errors } = loadAllPlugins(workspace.rootPath)
 

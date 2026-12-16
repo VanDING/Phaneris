@@ -60,7 +60,7 @@ import {
   type BackendHostRuntimeContext,
   type PostInitResult,
 } from '@phaneris/shared/agent/backend'
-import { getLlmConnection, getLlmConnections, getDefaultLlmConnection, getDefaultThinkingLevel } from '@phaneris/shared/config/connections';
+import { getLlmConnection, getLlmConnections, getDefaultLlmConnection, getDefaultThinkingLevel, sessionConnectionAvailability } from '@phaneris/shared/config/connections';
 import { modelSupportsImages } from '@phaneris/shared/config/llm-connections'
 import { resolveMidStreamBehavior, getPersistedUiLanguage, resolveTitleLanguageName } from '@phaneris/shared/config';
 import type { MidStreamBehavior } from '@phaneris/shared/config';
@@ -73,7 +73,7 @@ import { TaskRuntimeFacts } from '../tasks/runtime-facts'
 import { importLegacyContext } from '../runtime-adapters/legacy-context'
 import { sessionBundleDigest, readSessionImport, completeSessionImport, publishSessionImport, recoverSessionImports } from './import-commit'
 import { PiRuntimeDriver, bindPiRuntime, type PiAgentControls } from '../runtime-adapters/pi-driver'
-import { recoverSessionQueue } from '../runtime-adapters/session-input-recovery'
+import { readSessionRecoverySnapshot, recoverSessionQueue, type SessionRecoverySnapshot } from '../runtime-adapters/session-input-recovery'
 import { sessionRuntimeView, DISCONNECTED_RUNTIME_VIEW, type SessionRuntimeView, type QueuedSessionInput } from '../runtime-adapters/session-runtime-view'
 import type { SessionCompletionEvent } from '../domain/session-completion'
 export type { SessionCompletionEvent } from '../domain/session-completion'
@@ -105,6 +105,7 @@ import {
   getPendingPlanExecution as getStoredPendingPlanExecution,
   getSessionAttachmentsPath,
   getSessionPath as getSessionStoragePath,
+  sessionPathResolver,
   resolveSessionWorkingDirectory,
   generateSessionId,
   getHeaderMetadataSignature,
@@ -1058,7 +1059,7 @@ export function createManagedSession(
     }) },
     // Caller overrides (permissionMode defaults, thinkingLevel, messagesLoaded, etc.)
     ...overrides,
-    sessionFolderPath: getSessionStoragePath(workspace.rootPath, source.id),
+    sessionFolderPath: overrides?.sessionFolderPath ?? getSessionStoragePath(workspace.rootPath, source.id),
     systemPromptPreset: sourceFields.sessionKind === 'resident_assistant'
       ? 'resident_assistant' : overrides?.systemPromptPreset ?? sourceFields.systemPromptPreset,
   } as ManagedSession
@@ -1217,6 +1218,7 @@ function directInputId(sessionId: string, channel: string, clientInputId: string
 
 export class SessionManager implements ISessionManager {
   private sessions: Map<string, ManagedSession> = new Map()
+  private readonly headerScans = new Map<string, OrdinarySessionHeaderScan>()
   private readonly readPersonalUsage = createPersonalUsageReader(join(CONFIG_DIR, 'personal-usage.json'))
   private readonly activatedSessions = new WeakSet<ManagedSession>()
   private readonly productRepository = new SessionProductRepository()
@@ -2058,7 +2060,7 @@ export class SessionManager implements ISessionManager {
       projects = createWorkspaceProjects(workspace.rootPath, {
         ready: () => this.waitForInit(),
         unbindSessions: async projectId => {
-          const stored = listStoredSessions(workspace.rootPath)
+          const stored = listStoredSessions(workspace.rootPath, this.headerScans.get(workspace.id))
           const ids = new Set(stored.filter(session => session.projectId === projectId).map(session => session.id))
           for (const managed of this.sessions.values()) {
             if (managed.workspace.id === workspace.id && managed.projectId === projectId) ids.add(managed.id)
@@ -2281,7 +2283,7 @@ export class SessionManager implements ISessionManager {
     }
   }
 
-  async initialize(): Promise<void> {
+  async initialize(mark?: (stage: 'authReady' | 'headersReady' | 'runtimeReady' | 'catalogReady') => void): Promise<void> {
     setGuardedModeActiveResolver(() => isDecisionFeatureActive('guardedMode'))
     setLargeResultFilter(buildLargeResultFilter({ log: line => sessionLog.info(line) }))
     try {
@@ -2310,13 +2312,13 @@ export class SessionManager implements ISessionManager {
       // Re-initialize auth for the resolved connection (validation + logging;
       // provider auth flows via SDK postInit()/token_update)
       await this.reinitializeAuth()
+      mark?.('authReady')
 
       // Eagerly activate ConfigWatcher + AutomationSystem for every workspace so
       // the scheduler and event handlers start at boot — not lazily on first
       // client connect. This is critical for headless servers where no UI may
       // ever connect, yet scheduled/event-driven automations must still fire.
       const workspaces = getWorkspaces()
-      const headerScans = new Map<string, OrdinarySessionHeaderScan>()
       // Only overlap independent header reads. Activate storage, writer leases,
       // recovery and watchers in workspace order, including on headless hosts.
       for (let start = 0; start < workspaces.length; start += 2) {
@@ -2327,7 +2329,7 @@ export class SessionManager implements ISessionManager {
             const result = scans[index]!
             if (result.status === 'rejected') throw result.reason
             const scan = result.value
-            headerScans.set(workspace.id, scan)
+            this.headerScans.set(workspace.id, scan)
             if (hasAssistantStorage(workspace.rootPath, scan)) this.residentService(workspace, scan)
           } catch (error) {
             if (error instanceof WriterLeaseBusyError) sessionLog.info('Assistant writer is currently busy:', workspace.id)
@@ -2338,8 +2340,10 @@ export class SessionManager implements ISessionManager {
           }
         }
       }
+      mark?.('headersReady')
       const recoveries = await this.durableRuntime.admin.start(workspaces.map(workspace => workspace.rootPath),
         (workspace, error) => sessionLog.error(`Durable Runtime storage reported a problem for ${workspace}:`, error))
+      mark?.('runtimeReady')
       for (let index = 0; index < workspaces.length; index++) {
         const workspace = workspaces[index]!
         const recovery = recoveries[index]!
@@ -2353,7 +2357,8 @@ export class SessionManager implements ISessionManager {
       this.idleSessionTimer.unref?.()
 
       // Reuse the ordinary headers already examined for assistant storage.
-      this.loadSessionsFromDisk(headerScans)
+      this.loadSessionsFromDisk()
+      mark?.('catalogReady')
 
       // A user-facing done status is not evidence that an external effect
       // settled. Only the recovery report activates history during startup.
@@ -2381,9 +2386,10 @@ export class SessionManager implements ISessionManager {
   }
 
   // Load all existing sessions from disk into memory (metadata only - messages are lazy-loaded)
-  private loadSessionsFromDisk(headerScans?: ReadonlyMap<string, OrdinarySessionHeaderScan>): void {
+  private loadSessionsFromDisk(): void {
     try {
       const workspaces = getWorkspaces()
+      const hasConnection = sessionConnectionAvailability()
       let totalSessions = 0
 
       // Iterate over each workspace and load its sessions
@@ -2392,7 +2398,7 @@ export class SessionManager implements ISessionManager {
         let unresolvedImports: Set<string>, sessionMetadata: ReturnType<typeof listStoredSessions>
         try {
           unresolvedImports = recoverSessionImports(this.durableRuntime, workspaceRootPath, sessionLog)
-          sessionMetadata = listStoredSessions(workspaceRootPath, headerScans?.get(workspace.id))
+          sessionMetadata = listStoredSessions(workspaceRootPath, this.headerScans.get(workspace.id))
         } catch (error) { sessionLog.error('Session storage requires recovery for this workspace:', workspace.id, error); continue }
         // Load workspace config once per workspace for default working directory
         const wsConfig = loadWorkspaceConfig(workspaceRootPath)
@@ -2401,6 +2407,7 @@ export class SessionManager implements ISessionManager {
         let labelTree: LabelConfig[] | undefined
         try { labelTree = listLabels(workspaceRootPath) } catch (e) { sessionLog.warn(`Could not read labels for ${workspaceRootPath}:`, e) }
 
+        const folderFor = sessionPathResolver(workspaceRootPath)
         for (const meta of sessionMetadata) {
           if (unresolvedImports.has(meta.id)) continue
           const existing = this.sessions.get(meta.id)
@@ -2409,6 +2416,7 @@ export class SessionManager implements ISessionManager {
           // This dramatically reduces memory usage at startup - messages are loaded
           // when getSession() is called for a specific session
           const managed = createManagedSession(meta, workspace, {
+            sessionFolderPath: folderFor(meta.id),
             // The header carries the session's explicit source selection (persisted at
             // creation / by setSessionSources). Seed it now so the renderer's very first
             // session list shows the right chips — sessions without one hydrate any legacy
@@ -2422,13 +2430,10 @@ export class SessionManager implements ISessionManager {
           if (labelTree) managed.labels = this.canonicalLabels(workspaceRootPath, managed.labels, labelTree)
 
           // Migration: clear orphaned llmConnection references (e.g., after connection was deleted)
-          if (managed.llmConnection) {
-            const conn = resolveSessionConnection(managed.llmConnection, undefined)
-            if (!conn) {
-              sessionLog.warn(`Session ${meta.id} has orphaned llmConnection "${managed.llmConnection}", clearing`)
-              managed.llmConnection = undefined
-              managed.connectionLocked = false
-            }
+          if (managed.llmConnection && !hasConnection(managed.llmConnection)) {
+            sessionLog.warn(`Session ${meta.id} has orphaned llmConnection "${managed.llmConnection}", clearing`)
+            managed.llmConnection = undefined
+            managed.connectionLocked = false
           }
 
           this.registerManagedSession(managed, false)
@@ -2808,6 +2813,12 @@ export class SessionManager implements ISessionManager {
     this.loadSessionsFromDisk()
   }
 
+  getSessionIds(workspaceId: string): string[] {
+    const ids: string[] = []
+    for (const session of this.sessions.values()) if (session.workspace.id === workspaceId) ids.push(session.id)
+    return ids
+  }
+
   getSessions(workspaceId?: string): Session[] {
     // Returns session metadata only - messages are NOT included to save memory
     // Use getSession(id) to load messages for a specific session
@@ -3031,18 +3042,25 @@ export class SessionManager implements ISessionManager {
     const storedSession = await this.productRepository.loadAsync(managed.workspace.rootPath, managed.id)
     if (managed.messagesLoaded || this.sessions.get(managed.id) !== managed) return
     if (storedSession) {
-      this.restoreStoredSession(managed, storedSession, 'lazy-read')
+      // Advancing a projection may commit. Start the paged read afterwards.
+      const canonicalReady = this.refreshCanonicalSession(managed)
+      const snapshot = await readSessionRecoverySnapshot(this.durableRuntime,
+        { sessionId: managed.id, workspaceRootPath: managed.workspace.rootPath })
+      // A cold write, deletion or replacement can win while reading a page.
+      if (managed.messagesLoaded || this.sessions.get(managed.id) !== managed) return
+      this.restoreStoredSession(managed, storedSession, 'lazy-read', snapshot && { ...snapshot, canonicalReady })
       sessionLog.debug(`Lazy-loaded ${managed.messages.length} messages for session ${managed.id}`)
     }
     managed.messagesLoaded = true
   }
 
   /** Restore product state synchronously; cold writes retain caller-owned metadata. */
-  private restoreStoredSession(managed: ManagedSession, stored: StoredSession, mode: 'cold-persist' | 'lazy-read'): void {
+  private restoreStoredSession(managed: ManagedSession, stored: StoredSession, mode: 'cold-persist' | 'lazy-read',
+    snapshot?: SessionRecoverySnapshot & { canonicalReady: boolean }): void {
     managed.historyGeneration = undefined
     managed.messages = (stored.messages || []).map(storedToMessage)
     managed.pendingPlanExecution = stored.pendingPlanExecution
-    const recovery = this.applyDurableRecoveryStatus(managed)
+    const recovery = this.applyDurableRecoveryStatus(managed, snapshot)
     managed.tokenUsage = stored.tokenUsage
     this.applyDurableUsageProjection(managed)
     if (mode === 'cold-persist') {
@@ -3080,22 +3098,27 @@ export class SessionManager implements ISessionManager {
     if (recovered.queued && !managed.runtime.isProcessing) this.execution.resumeQueue(managed.id)
   }
 
-  /** Project unknown T1 tails into the legacy message cache for current UI clients. */
-  private applyDurableRecoveryStatus(managed: ManagedSession) {
-    this.execution.recoverSession({ sessionId: managed.id, workspaceRootPath: managed.workspace.rootPath })
-    const workspaceRoot = managed.workspace.rootPath
-    let canonicalProjectionReady = false
+  private refreshCanonicalSession(managed: ManagedSession): boolean {
     try {
       // Advance the persisted canonical shadow projection on the production
       // read path. Legacy messages remain the fallback during parity rollout.
-      this.durableRuntime.queries.getCanonicalSessionProjection(managed.workspace.rootPath, managed.id)
-      canonicalProjectionReady = true
+      this.durableRuntime.queries.getCanonicalSessionCursor(managed.workspace.rootPath, managed.id)
+      return true
     } catch (error) {
       sessionLog.warn('Canonical session projection refresh failed; using compatibility cache', {
         sessionId: managed.id,
         error: error instanceof Error ? error.message : String(error),
       })
+      return false
     }
+  }
+
+  /** Project unknown T1 tails into the legacy message cache for current UI clients. */
+  private applyDurableRecoveryStatus(managed: ManagedSession, snapshot?: SessionRecoverySnapshot & { canonicalReady: boolean }) {
+    const workspaceRoot = managed.workspace.rootPath
+    this.execution.recoverSession({ sessionId: managed.id, workspaceRootPath: workspaceRoot })
+    if (snapshot && snapshot.revision !== this.durableRuntime.queries.readRevision(workspaceRoot)) snapshot = undefined
+    const canonicalProjectionReady = snapshot?.canonicalReady ?? this.refreshCanonicalSession(managed)
     const unsettled = this.durableRuntime.queries.unsettledTools(workspaceRoot, undefined, managed.id)
     for (const evidence of unsettled) {
       const dispatch = evidence.dispatch
@@ -3122,7 +3145,7 @@ export class SessionManager implements ISessionManager {
       })
     }
     const revision = this.durableRuntime.queries.readRevision(workspaceRoot)
-    const events = this.durableRuntime.queries.events(workspaceRoot, { sessionId: managed.id })
+    const events = snapshot?.revision === revision ? snapshot.events : this.durableRuntime.queries.events(workspaceRoot, { sessionId: managed.id })
     if (events.length > 0) {
       let parity = reportLegacyProjectionParity(events, managed.messages)
       // Recover committed semantic records missing from the product snapshot.
@@ -8788,6 +8811,7 @@ initialSources: {
     managed.autoRetryPending = undefined
 
     this.sessions.delete(sessionId)
+    if (managed.sessionFolderPath) this.headerScans.get(managed.workspace.id)?.index.forget(managed.sessionFolderPath)
 
     // Clean up session metadata in AutomationSystem (prevents memory leak)
     const automationSystem = this.automationSystems.get(workspaceRootPath)
@@ -10966,7 +10990,8 @@ initialSources: {
     if (!managed) {
       // Creation may have published its header immediately before the process
       // or caller failed, without reaching the in-memory registration step.
-      const metadata = listStoredSessions(workspace.rootPath).find(session => session.taskPublicationId === publicationId)
+      const metadata = listStoredSessions(workspace.rootPath, this.headerScans.get(workspace.id))
+        .find(session => session.taskPublicationId === publicationId)
       if (metadata) {
         managed = createManagedSession(metadata, workspace)
         this.registerManagedSession(managed, false)
@@ -13304,6 +13329,7 @@ resources: {
       sessionLog.info(`Stopped config watcher for ${path}`)
     }
     this.configWatchers.clear()
+    this.headerScans.clear()
     this.workspacePages.clear()
     this.workspaceProjects.clear()
     this.workspaceTaskPublishers.clear()

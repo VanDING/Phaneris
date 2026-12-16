@@ -27,4 +27,12 @@ export interface HandlerDeps<
   browserPaneManager?: TBrowserPaneManager
   oauthFlowStore: TOAuthFlowStore
   messagingRegistry?: IMessagingGatewayRegistry
+  /** Desktop can move filesystem-heavy, read-only resource lists off its UI thread. */
+  workspaceResources?: {
+    skills(root: string, project?: string): Promise<import('@phaneris/shared/skills').LoadedSkill[]>
+    plugins(root: string): Promise<{
+      plugins: import('@phaneris/shared/plugins').PluginSummaryDto[]
+      errors: import('@phaneris/shared/plugins').PluginLoadError[]
+    }>
+  }
 }

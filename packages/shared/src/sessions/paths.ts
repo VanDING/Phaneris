@@ -28,13 +28,22 @@ export function ensureSessionsDir(workspaceRootPath: string): string {
  * Callers should still validate sessionId before calling this function.
  */
 export function getSessionPath(workspaceRootPath: string, sessionId: string): string {
-  // Defense-in-depth: strip any path components from sessionId
-  const safeSessionId = sanitizeSessionId(sessionId);
-  if (readAssistantSessionId(workspaceRootPath) === safeSessionId) {
-    if (existsSync(join(getWorkspaceSessionsPath(workspaceRootPath), safeSessionId))) throw new Error('Assistant Session has conflicting writable locations');
-    return join(workspaceRootPath, 'assistant', 'sessions', safeSessionId);
-  }
-  return join(getWorkspaceSessionsPath(workspaceRootPath), safeSessionId);
+  return sessionPathResolver(workspaceRootPath)(sessionId);
+}
+
+/** Snapshot the host-owned location only for a synchronous directory pass. */
+export function sessionPathResolver(workspaceRootPath: string): (id: string) => string {
+  const assistantId = readAssistantSessionId(workspaceRootPath);
+  const sessions = getWorkspaceSessionsPath(workspaceRootPath);
+  return sessionId => {
+    // Defense-in-depth: strip any path components from sessionId
+    const safeSessionId = sanitizeSessionId(sessionId);
+    if (assistantId === safeSessionId) {
+      if (existsSync(join(sessions, safeSessionId))) throw new Error('Assistant Session has conflicting writable locations');
+      return join(workspaceRootPath, 'assistant', 'sessions', safeSessionId);
+    }
+    return join(sessions, safeSessionId);
+  };
 }
 
 /** Execution, prompts and file tools must agree; sdkCwd is storage metadata. */

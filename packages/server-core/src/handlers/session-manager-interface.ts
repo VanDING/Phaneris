@@ -47,6 +47,7 @@ export interface ISessionManager {
   // ---------------------------------------------------------------------------
 
   getSessions(workspaceId?: string): Session[]
+  getSessionIds?(workspaceId: string): string[]
   getSessionWorkspaceId(sessionId: string): string | null
   getSessionLocation(sessionId: string): { workspaceId: string; workingDirectory?: string } | undefined
   getSession(sessionId: string): Promise<Session | null>

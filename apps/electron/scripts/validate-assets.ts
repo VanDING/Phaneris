@@ -19,6 +19,7 @@ const required = [
   ] : []),
   'main.cjs',
   'assistant-history-worker.cjs',
+  'workspace-resources-worker.cjs',
   'office-text-worker.cjs',
   'messaging-lark.mjs',
   'messaging-wecom.mjs',

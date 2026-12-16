@@ -15,6 +15,7 @@ await verificationWorkflow('local-startup', async run => {
   const { SessionManager, setSessionPlatform } = await import('../../packages/server-core/src/sessions/SessionManager')
   const { createHeadlessPlatform } = await import('../../packages/server-core/src/runtime/platform-headless')
   const { registerSessionsHandlers } = await import('../../packages/server-core/src/handlers/rpc/sessions')
+  const { registerSettingsHandlers } = await import('../../packages/server-core/src/handlers/rpc/settings')
   const { WsRpcServer } = await import('../../packages/server-core/src/transport/server')
   const { WsRpcClient } = await import('../../packages/server-core/src/transport/client')
   const { OAuthFlowStore } = await import('../../packages/shared/src/auth')
@@ -114,10 +115,31 @@ await verificationWorkflow('local-startup', async run => {
     const getSessions = manager.getSessions.bind(manager)
     manager.getSessions = workspaceId => { lists++; return getSessions(workspaceId) }
     registerSessionsHandlers(server, { sessionManager: manager, platform, oauthFlowStore })
+    registerSettingsHandlers(server, { sessionManager: manager, platform, oauthFlowStore })
     await server.listen()
     client = new WsRpcClient(`ws://127.0.0.1:${server.port}`, { workspaceId: workspaces[0]!.id, autoReconnect: false })
     await client.connect()
     const listed = await client.invoke(RPC_CHANNELS.sessions.GET)
+    await scene('catalog-drafts-are-scoped-and-migrate-only-owned-sessions', async () => {
+      const root = workspaces[0]!.rootPath
+      const drafts = await import('../../packages/shared/src/sessions/drafts')
+      const legacy = await import('../../packages/shared/src/config/drafts')
+      const local = sessions[0]!.id, migrate = sessions[1]!.id, removed = sessions[2]!.id
+      drafts.setSessionDraft(root, local, { text: 'Current' })
+      legacy.setSessionDraft(local, { text: 'Old' })
+      legacy.setSessionDraft(migrate, { text: 'Migrate' })
+      legacy.setSessionDraft(removed, { text: 'Keep until owned' })
+      legacy.setSessionDraft('other-session', { text: 'Unrelated' })
+      assert.deepEqual(await drafts.getCatalogDrafts(root, [removed, '../invalid'], () => false), {})
+      assert.equal(legacy.getSessionDraft(removed)?.text, 'Keep until owned')
+      const before = lists
+      const restored = await client!.invoke(RPC_CHANNELS.drafts.GET_ALL)
+      assert.equal(lists, before, 'Draft loading must not serialize the session list again')
+      assert.deepEqual(restored, { [local]: { text: 'Current' }, [migrate]: { text: 'Migrate' }, [removed]: { text: 'Keep until owned' } })
+      assert.deepEqual(legacy.getAllSessionDrafts(), { 'other-session': { text: 'Unrelated' } })
+      assert.deepEqual(drafts.getAllSessionDrafts(root), restored)
+      assert.equal(slots.size, 0)
+    })
     await scene('LS13-list-snapshot-does-not-reread-location-file', () => {
       const path = join(workspaces[0]!.rootPath, 'assistant/session-location.json'), original = readFileSync(path)
       writeFileSync(path, 'unreadable mapping during list serialization')
@@ -138,6 +160,7 @@ await verificationWorkflow('local-startup', async run => {
       const otherClient = new WsRpcClient(`ws://127.0.0.1:${server.port}`, { workspaceId: workspaces[1]!.id, autoReconnect: false })
       try {
         await otherClient.connect()
+        assert.deepEqual(await otherClient.invoke(RPC_CHANNELS.drafts.GET_ALL), {})
         await assert.rejects(otherClient.invoke(RPC_CHANNELS.sessions.GET_PERMISSION_MODE_STATE, sessions[0]!.id), /does not belong/)
         await assert.rejects(otherClient.invoke(RPC_CHANNELS.sessions.GET_PERMISSION_MODE_STATE, '../invalid'), /Invalid session/)
       } finally { otherClient.destroy() }

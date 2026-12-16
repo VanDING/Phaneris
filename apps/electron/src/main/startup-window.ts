@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { BACKGROUND_HEX } from '@phaneris/shared/config/theme'
 import { windowLog } from './logger'
 
+export type StartupStage = 'coverShown' | 'workspaceReady' | 'workspaceVisible'
+
 interface StartupTarget {
   window: BrowserWindow
   maximized: boolean
@@ -26,6 +28,7 @@ export class StartupPresentation {
     maximized: boolean,
     mode: 'light' | 'dark',
     private readonly onSettled: () => void,
+    private readonly mark?: (stage: StartupStage) => void,
   ) {
     // Cover the window with the selected paper color even before the first canvas frame.
     this.view.setBackgroundColor(BACKGROUND_HEX[mode])
@@ -48,6 +51,7 @@ export class StartupPresentation {
       if (maximized) primary.maximize()
       if (!primary.isVisible() && !primary.isMinimized()) primary.show()
       this.shown = true
+      this.mark?.('coverShown')
       if (primary.isFocused()) contents.focus()
     }).catch(error => {
       if (this.finished) return
@@ -120,6 +124,7 @@ export class StartupPresentation {
     if (this.finished) {
       this.release(senderId)
     } else if (target.window === this.primary) {
+      this.mark?.('workspaceReady')
       void this.reveal().catch(error => {
         if (this.finished) return
         windowLog.error('Startup animation failed; revealing application', error)
@@ -144,7 +149,9 @@ export class StartupPresentation {
     await this.view.webContents.executeJavaScript('window.playStartupLogo()')
     // Minimized during the animation: never raise a restored sibling over the desktop.
     await this.waitForRestore()
+    if (this.finished || this.primary.isDestroyed()) return
     this.finish()
+    this.mark?.('workspaceVisible')
   }
 
   private finish(): void {

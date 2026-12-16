@@ -307,6 +307,11 @@ async function main(): Promise<void> {
       });
     }
     await esbuild.build({
+      entryPoints: [join(ROOT_DIR, "apps/electron/src/main/workspace-resources-worker.ts")],
+      outfile: join(DIST_DIR, "workspace-resources-worker.cjs"),
+      bundle: true, platform: "node", format: "cjs", minify: true,
+    });
+    await esbuild.build({
       entryPoints: ["packages/server-core/src/resident-assistant/history-worker.ts"],
       outfile: join(DIST_DIR, "assistant-history-worker.cjs"),
       bundle: true, platform: "node", format: "cjs", minify: true,
@@ -348,7 +353,7 @@ async function main(): Promise<void> {
 
   // Verify the output
   console.log("🔍 Verifying build output...");
-  const companionFiles = [MERMAID_OUTPUT, OFFICE_OUTPUT, "assistant-history-worker.cjs", ...messagingCompanions.map(item => item.output)];
+  const companionFiles = [MERMAID_OUTPUT, OFFICE_OUTPUT, "assistant-history-worker.cjs", "workspace-resources-worker.cjs", ...messagingCompanions.map(item => item.output)];
   for (const file of [OUTPUT_FILE, ...companionFiles.map(file => join(DIST_DIR, file))]) {
     const verification = await verifyJsFile(file);
     if (!verification.valid) {

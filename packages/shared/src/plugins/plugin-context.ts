@@ -29,6 +29,7 @@ import { join } from 'node:path';
 import { defangPromptClosingTags, sanitizePromptBody, escapePromptXmlAttr } from '../prompts/prompt-sanitize.ts';
 import type { LoadedPlugin } from './types.ts';
 import { loadSkill } from '../skills/storage.ts';
+import type { LoadedSkill } from '../skills/types.ts';
 import { pluginResourcePath, assertPluginPath } from './paths.ts';
 
 /** Opening tag of the block, with the plugin name as an attribute (P3-5). */
@@ -70,12 +71,16 @@ export interface PluginRosterEntry {
  * Paths are absolute on purpose: the model is expected to `Read` them directly,
  * and a relative path would make it guess against the working directory.
  */
-export function buildPluginRoster(plugin: LoadedPlugin): PluginRosterEntry[] {
+export function buildPluginRoster(plugin: LoadedPlugin, workspaceSkills?: ReadonlyMap<string, LoadedSkill>): PluginRosterEntry[] {
   return plugin.resources.skills.flatMap(skill => {
     try {
       const nativePath = pluginResourcePath(join(plugin.workspaceRootPath, 'skills'), skill.slug);
       assertPluginPath(nativePath, join(nativePath, 'SKILL.md'));
-      const native = loadSkill(plugin.workspaceRootPath, skill.slug);
+      // Reuse only the exact native directory from the same listing. Project
+      // and global shadows cannot establish availability of a plugin skill.
+      const listed = workspaceSkills?.get(skill.slug);
+      const native = listed?.source === 'workspace' && listed.path === nativePath
+        ? listed : loadSkill(plugin.workspaceRootPath, skill.slug);
       return native && typeof native.metadata.name === 'string' && typeof native.metadata.description === 'string' ? [{ ...(native.metadata.disableModelInvocation || skill.disableModelInvocation ? { disableModelInvocation: true } : {}), slug: native.slug, name: native.metadata.name, description: native.metadata.description, skillMdPath: join(native.path, 'SKILL.md') }] : [];
     } catch { return []; }
   });

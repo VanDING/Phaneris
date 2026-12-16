@@ -24,7 +24,7 @@ export type {
 
 // Field constants
 export { SESSION_PERSISTENT_FIELDS } from './types.ts';
-export { resolveSessionWorkingDirectory } from './paths.ts';
+export { resolveSessionWorkingDirectory, sessionPathResolver } from './paths.ts';
 export {
   readAssistantSessionId, registerAssistantSessionLocation, sessionDirectoryEntries,
   ordinarySessionDirectoryEntries, scanOrdinarySessionHeaders, isOrdinarySessionHeaderScanCurrent, type OrdinarySessionHeaderScan,
@@ -142,7 +142,7 @@ export {
   MAX_BUNDLE_SIZE_BYTES,
 } from './bundle.ts';
 
-export { getSessionDraft, setSessionDraft, deleteSessionDraft, getAllSessionDrafts } from './drafts.ts';
+export { getSessionDraft, setSessionDraft, deleteSessionDraft, getAllSessionDrafts, getCatalogDrafts } from './drafts.ts';
 export { accessReaderFollowUps } from './reader-follow-ups.ts';
 
 

@@ -9,7 +9,7 @@ import { classifyExternalUrl, formatBlockedUrlError } from '@phaneris/shared/uti
 import { RPC_CHANNELS, type WindowCloseRequestSource } from '../shared/types'
 import type { SavedWindow, WindowBounds } from './window-state'
 import { defaultWindowBounds, fitWindowBounds } from './window-geometry'
-import { StartupPresentation } from './startup-window'
+import { StartupPresentation, type StartupStage } from './startup-window'
 
 // Vite dev server URL for hot reload
 const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL
@@ -62,11 +62,11 @@ export class WindowManager {
   private startupPresentation: StartupPresentation | null = null
 
   /** Create the real frame now, but defer workspace navigation and preload until RPC is ready. */
-  prepareStartup(title: string, mode: 'light' | 'dark', saved?: SavedWindow): void {
+  prepareStartup(title: string, mode: 'light' | 'dark', saved?: SavedWindow, mark?: (stage: StartupStage) => void): void {
     this.initialWindow = this.createNativeWindow(saved ?? {}, title)
     this.startupPresentation = new StartupPresentation(this.initialWindow, !!saved?.maximized, mode, () => {
       this.startupPresentation = null
-    })
+    }, mark)
   }
 
   completeStartup(webContentsId: number): boolean {

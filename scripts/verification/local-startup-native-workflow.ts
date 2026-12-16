@@ -15,15 +15,29 @@ await verificationWorkflow('local-startup-native', async run => {
   mkdirSync(config, { recursive: true })
   writeFileSync(join(config, 'config.json'), JSON.stringify({
     workspaces: [{ id: 'fixture', slug: 'fixture', name: 'Startup acceptance', rootPath: workspace, createdAt: 1 }],
-    activeWorkspaceId: 'fixture', activeSessionId: null, setupDeferred: true, llmConnections: [],
+    activeWorkspaceId: 'fixture', activeSessionId: null, setupDeferred: true, defaultLlmConnection: 'offline',
+    llmConnections: [{ slug: 'offline', name: 'Offline', providerType: 'pi_compat', piAuthProvider: 'probe',
+      authType: 'api_key_with_endpoint', baseUrl: 'http://127.0.0.1:1/v1', customEndpoint: { api: 'openai-completions' },
+      models: ['fixture'], defaultModel: 'fixture', createdAt: 1 }],
+  }))
+  const plugin = join(workspace, 'plugins', 'startup-probe')
+  for (const base of [plugin, workspace, join(workspace, '.agents')]) {
+    const dir = join(base, 'skills', 'startup-skill')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'SKILL.md'), `---\nname: startup-skill\ndescription: ${base === workspace ? 'native' : 'shadow'}\n---\nOffline test`)
+  }
+  writeFileSync(join(plugin, 'plugin.json'), JSON.stringify({
+    $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name: 'startup-probe', version: '1.0.0',
   }))
   const histories = Array.from({ length: 640 }, (_, index) => `cold-history-${index}`)
   for (const [index, id] of histories.entries()) {
     const directory = join(workspace, 'sessions', id); mkdirSync(directory, { recursive: true })
     writeSessionJsonl(join(directory, 'session.jsonl'), { id, workspaceRootPath: workspace, name: `Completed history ${index}`,
+      llmConnection: index % 2 ? 'offline' : 'removed', connectionLocked: true,
       createdAt: 1, lastUsedAt: index + 1, sessionStatus: 'done', permissionMode: 'ask', messages: [],
       tokenUsage: { inputTokens: 100, outputTokens: 10, totalTokens: 110, contextTokens: 100, costUsd: 0.01 } })
   }
+  writeFileSync(join(workspace, 'sessions', histories[0]!, 'draft.json'), JSON.stringify({ text: 'Unsaved text' }))
   const residentId = 'cold-resident'
   const residentDir = join(workspace, 'sessions', residentId)
   mkdirSync(residentDir, { recursive: true })
@@ -34,7 +48,7 @@ await verificationWorkflow('local-startup-native', async run => {
     })), tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0 } })
   const executablePath = process.env.PHANERIS_VERIFY_ELECTRON_EXECUTABLE
   const appRoot = executablePath ? join(dirname(executablePath), 'resources/app') : join(root, 'apps/electron')
-  const files = ['dist/main.cjs', 'dist/bootstrap-preload.cjs', 'dist/renderer/index.html',
+  const files = ['dist/main.cjs', 'dist/workspace-resources-worker.cjs', 'dist/bootstrap-preload.cjs', 'dist/renderer/index.html',
     ...readdirSync(join(appRoot, 'dist/renderer/assets')).filter(file => /\.(js|css)$/.test(file)).map(file => `dist/renderer/assets/${file}`)]
   const hash = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex')
   const builds = Object.fromEntries(files.map(file => [file, hash(join(appRoot, file))]))

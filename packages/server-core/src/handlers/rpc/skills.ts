@@ -27,6 +27,7 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
     const effectiveWorkingDir = workingDirectory && existsSync(workingDirectory)
       ? workingDirectory
       : undefined
+    if (deps.workspaceResources) return deps.workspaceResources.skills(workspace.rootPath, effectiveWorkingDir)
     const { loadAllSkills } = await import('@phaneris/shared/skills')
     const skills = loadAllSkills(workspace.rootPath, effectiveWorkingDir)
     deps.platform.logger?.info(`SKILLS_GET: Loaded ${skills.length} skills from ${workspace.rootPath}`)

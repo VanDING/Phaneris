@@ -174,6 +174,8 @@ function loadingState() {
         }
         if (scene !== 'reduced') {
           await page.locator('[data-startup-phase="revealing"]').waitFor()
+          const entrance = await page.locator('.startup-ink').evaluate(node => node.getAnimations()[0].effect.getComputedTiming().endTime)
+          assert(entrance > 200 && entrance <= 500, 'Include the loading fade but cap logo entry at 500ms')
           assert(await page.evaluate(() => window.startupCanvas === document.querySelector('canvas')))
           assert.equal(await page.getByTestId('startup-logo').evaluate(node => getComputedStyle(node).color),
             dark ? 'rgb(177, 148, 223)' : 'rgb(120, 81, 169)')
@@ -181,12 +183,12 @@ function loadingState() {
           if (scene === 'slow') {
             await page.evaluate(() => {
               for (const animation of document.querySelector('[data-testid="startup-logo"]').getAnimations({ subtree: true })) {
-                animation.pause(); animation.currentTime = 120
+                animation.pause(); animation.currentTime = 180
               }
             })
             await page.screenshot({ path: join(fixture.output, 'white-logo-trace.png') })
             await page.evaluate(() => {
-              for (const animation of document.querySelector('[data-testid="startup-logo"]').getAnimations({ subtree: true })) animation.currentTime = 1450
+              for (const animation of document.querySelector('[data-testid="startup-logo"]').getAnimations({ subtree: true })) animation.currentTime = 400
             })
             await page.screenshot({ path: join(fixture.output, 'white-logo-fill.png') })
             await page.evaluate(() => {
@@ -194,6 +196,7 @@ function loadingState() {
               surface.addEventListener('animationstart', event => {
                 if (event.target !== surface) return
                 const fade = surface.getAnimations()[0]
+                if (fade.effect.getComputedTiming().endTime > 160) throw new Error('Startup fade exceeds 160ms')
                 fade.pause()
                 fade.currentTime = fade.effect.getTiming().duration / 2
               })
@@ -225,7 +228,7 @@ function loadingState() {
         const elapsed = Date.now() - start
         console.log(JSON.stringify({ scene, elapsed }))
         if (scene === 'reduced') assert(elapsed < 1500, 'Reduced motion must not wait for the logo animation')
-        else if (scene !== 'slow') assert(elapsed >= 1800, `${scene}: Handoff must wait for the loading fade and real logo entrance (${elapsed}ms)`)
+        else if (scene !== 'slow') assert(elapsed >= 640, `${scene}: Handoff must wait for the mark and exit fade (${elapsed}ms)`)
         samples.push({ scene, elapsed, logoClockControlled: scene === 'slow', webglCapabilityEmulated: scene === 'no-webgl', isolated })
       }
       const deadline = Date.now() + 10000
@@ -295,6 +298,7 @@ function loadingState() {
       })
       assert.deepEqual(initial, { logo: false, paper: dark ? 'rgb(8, 9, 10)' : 'rgb(255, 255, 255)' })
       if (mode === 'dark-workspace') await startup.screenshot({ path: join(fixture.output, 'dark-loading.png') })
+      const closed = startup.waitForEvent('close', { timeout: 70000 })
       await revealing
       assert(await startup.evaluate(() => window.startupCanvas === document.querySelector('canvas')))
       const business = application.windows().find(page => /\/renderer\/index\.html/.test(page.url()))
@@ -306,7 +310,7 @@ function loadingState() {
         startupManaged: window.electronAPI.startupManaged, splashCanvases: document.querySelectorAll('.startup-field canvas').length }))
       assert.equal(state.status, 'ready'); assert.equal(state.fonts, 'loaded'); assert.equal(state.dark, dark)
       assert.equal(state.startupManaged, true); assert.equal(state.splashCanvases, 0)
-      await startup.waitForEvent('close', { timeout: 10000 })
+      await closed
       assert(await frame.evaluate(window => window.isVisible() && window.contentView.children.length === 0))
       assert.deepEqual(await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(w => w.id)), [initialId])
       if (mode === 'dark-workspace') assert(await frame.evaluate(window => window.isMaximized()))

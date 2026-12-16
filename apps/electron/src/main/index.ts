@@ -96,6 +96,7 @@ import { registerCoreRpcHandlers, cleanupSessionFileWatchForClient } from '@phan
 import type { PlatformServices } from '../runtime/platform'
 import { createElectronPlatform, getElectronNodeRuntimePath } from './platform'
 import type { HandlerDeps } from './handlers/handler-deps'
+import { WorkspaceResourceReader } from './workspace-resources'
 import { bootstrapServer, releaseServerLock } from '@phaneris/server-core/bootstrap'
 
 const processStartedAt = Date.now()
@@ -228,6 +229,7 @@ const DEEPLINK_SCHEME = RESOLVED_DEEPLINK_SCHEME
 
 let windowManager: WindowManager | null = null
 let sessionManager: SessionManager | null = null
+const workspaceResources = new WorkspaceResourceReader()
 let stopLocalRpc: (() => void) | undefined
 let browserPaneManager: BrowserPaneManager | null = null
 let terminalManager: TerminalManager | null = null
@@ -534,6 +536,14 @@ async function createInitialWindows(savedState: WindowState | null): Promise<voi
 }
 
 app.whenReady().then(async () => {
+  // One record per launch. Monotonic offsets include pre-ready process work
+  // and allow concurrent phases to be distinguished without logging any IDs.
+  const startupMs: Record<string, number> = {}
+  const markStartup = (stage: string) => {
+    startupMs[stage] = Math.round(process.uptime() * 1000)
+    if (stage === 'workspaceVisible') lifecycleLog.info('Startup milestones (ms since process start)', startupMs)
+  }
+  markStartup('electronReady')
   // Export packaged state as env var so logger.ts (and headless Bun) don't need 'electron'
   process.env.PHANERIS_IS_PACKAGED = app.isPackaged ? 'true' : 'false'
 
@@ -657,7 +667,7 @@ app.whenReady().then(async () => {
       // the visible frame later, even if the user resizes it during bootstrap.
       const config = loadStoredConfig()
       const primary = savedState?.windows.find(saved => config?.workspaces.some(ws => ws.id === saved.workspaceId))
-      windowManager.prepareStartup(PRODUCT_NAME, resolveStartupThemeMode(config, nativeTheme.shouldUseDarkColors), primary)
+      windowManager.prepareStartup(PRODUCT_NAME, resolveStartupThemeMode(config, nativeTheme.shouldUseDarkColors), primary, markStartup)
     }
 
     if (isClientOnly) {
@@ -1022,6 +1032,7 @@ app.whenReady().then(async () => {
             windowManager: windowManager ?? undefined,
             browserPaneManager: browserPaneManager ?? undefined,
             terminalManager: terminalManager!,
+            workspaceResources,
             oauthFlowStore: ofs,
             messagingRegistry: messagingHandle.registry,
           }
@@ -1035,7 +1046,9 @@ app.whenReady().then(async () => {
         initializeSessionManager: async (sm) => {
           const startedAt = Date.now()
           mainLog.info('[startup] SessionManager.initialize begin')
-          await sm.initialize()
+          markStartup('sessionsStart')
+          await sm.initialize(markStartup)
+          markStartup('sessionsReady')
           mainLog.info('[startup] SessionManager.initialize complete', { ms: Date.now() - startedAt })
         },
         cleanupSessionManager: async (sm) => { await sm.cleanup() },
@@ -1481,6 +1494,7 @@ app.whenReady().then(async () => {
         if (!isTrustedWindowSender(event)) throw new Error('Personal usage request rejected: untrusted sender')
         return sessionManager?.getPersonalUsage(refresh === true) ?? null
       })
+      markStartup('windowsStart')
       await createInitialWindows(savedState)
       startupWindowsReady = true
     }
@@ -1669,6 +1683,7 @@ function performQuitCleanup(): Promise<void> {
   }
 
   const manager = sessionManager
+  workspaceResources.close()
   if (manager) {
     await clean('flush sessions', async () => {
       await manager.flushAllSessions()

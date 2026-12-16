@@ -4,7 +4,7 @@ import { dirname } from 'node:path'
 import { atomicWriteFileSync } from '@phaneris/shared/utils/files'
 import { RPC_CHANNELS } from '@phaneris/shared/protocol'
 import { getPreferencesPath } from '@phaneris/shared/config';
-import { getSessionDraft, setSessionDraft, deleteSessionDraft, getAllSessionDrafts } from '@phaneris/shared/sessions';
+import { getSessionDraft, setSessionDraft, deleteSessionDraft, getCatalogDrafts } from '@phaneris/shared/sessions';
 import { accessReaderFollowUps } from '@phaneris/shared/sessions'
 import type { ReaderFollowUpChange } from '@phaneris/shared/protocol'
 import type { RequestContext } from '@phaneris/server-core/transport'
@@ -305,15 +305,16 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   // Session Drafts (persisted input text)
   // ============================================================
 
-  const draftWorkspace = async (ctx: RequestContext, sessionId?: string) => {
+  const draftOwner = async (ctx: RequestContext, sessionId?: string) => {
     await deps.sessionManager.waitForInit()
     const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
     const workspace = getWorkspaceOrThrow(workspaceId ?? '')
     if (sessionId && deps.sessionManager.getSessionWorkspaceId(sessionId) !== workspace.id) {
       throw new Error(`Session ${sessionId} not found in workspace`)
     }
-    return workspace.rootPath
+    return workspace
   }
+  const draftWorkspace = async (ctx: RequestContext, id: string) => (await draftOwner(ctx, id)).rootPath
   // Get draft for a session (text + attachment refs)
   server.handle(RPC_CHANNELS.drafts.GET, async (ctx, sessionId: string) => {
     return getSessionDraft(await draftWorkspace(ctx, sessionId), sessionId)
@@ -339,7 +340,11 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
 
   // Get all drafts (for loading on app start)
   server.handle(RPC_CHANNELS.drafts.GET_ALL, async (ctx) => {
-    return getAllSessionDrafts(await draftWorkspace(ctx))
+    const workspace = await draftOwner(ctx)
+    const manager = deps.sessionManager
+    const ids = manager.getSessionIds?.(workspace.id) ?? manager.getSessions(workspace.id).map(session => session.id)
+    return getCatalogDrafts(workspace.rootPath, ids,
+      id => manager.getSessionWorkspaceId(id) === workspace.id)
   })
 
   // ============================================================

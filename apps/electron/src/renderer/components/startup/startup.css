@@ -37,22 +37,24 @@
   transform: translate(-50%, -50%); pointer-events: none;
 }
 .startup-logo svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.startup-ink { position: relative; z-index: var(--z-component-overlay, 1); height: 100%; animation: startup-ink 900ms cubic-bezier(.65,0,.35,1) 900ms both; }
+/* The workspace is already usable. Overlap the loading fade with the trace
+   and finish the mark within 500ms, including the stagger. */
+.startup-ink { position: relative; z-index: var(--z-component-overlay, 1); height: 100%; animation: startup-ink 300ms cubic-bezier(.65,0,.35,1) 200ms both; }
 .startup-logo > .startup-quiet {
   position: absolute; inset: 0; color: var(--startup-paper); stroke: var(--startup-paper);
   stroke-width: 54; stroke-linejoin: round; filter: blur(6px);
-  animation: startup-ink 900ms cubic-bezier(.65,0,.35,1) 700ms both;
+  animation: startup-ink 280ms cubic-bezier(.65,0,.35,1) 140ms both;
 }
 .startup-logo > .startup-trace { position: absolute; inset: 0; z-index: var(--z-component-header, 2); }
 .startup-trace polygon {
   fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linejoin: round; stroke-dasharray: 2600;
-  animation: startup-trace 1200ms cubic-bezier(.65,0,.35,1) 200ms both, startup-trace-out 350ms ease 1400ms both;
+  animation: startup-trace 320ms cubic-bezier(.65,0,.35,1) 60ms both, startup-trace-out 120ms ease 380ms both;
 }
 /* Clear the grid before the workspace text comes into focus. The paper and
    mark fade together, with a gentle start even against a dark workspace. */
-.startup-exiting { pointer-events: none; animation: startup-exit 240ms ease-in-out both; }
+.startup-exiting { pointer-events: none; animation: startup-exit 160ms ease-in-out both; }
 .startup-exiting .startup-field,
-.startup-exiting .startup-fallback { animation: startup-exit 160ms var(--motion-ease-move, cubic-bezier(.2, 0, 0, 1)) both; }
+.startup-exiting .startup-fallback { animation: startup-exit 120ms var(--motion-ease-move, cubic-bezier(.2, 0, 0, 1)) both; }
 @keyframes startup-ink { from { opacity: 0; } to { opacity: 1; } }
 @keyframes startup-trace { from { stroke-dashoffset: 2600; } to { stroke-dashoffset: 0; } }
 @keyframes startup-trace-out { to { opacity: 0; } }

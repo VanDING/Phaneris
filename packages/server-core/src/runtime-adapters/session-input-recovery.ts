@@ -3,9 +3,32 @@ import type { SendMessageOptions } from '@phaneris/shared/protocol'
 import type { DurableRuntime, RuntimeScope, RuntimeInputReceipt } from '../durable-runtime/index.js'
 import type { QueuedSessionInput } from './session-runtime-view.js'
 
+export type SessionRecoverySnapshot = { revision: object; events: ReturnType<DurableRuntime['queries']['events']> }
+
+/** Give the desktop event loop a turn between bounded SQLite/JSON batches.
+ * Never combine pages from different database revisions. A concurrent commit
+ * sends the caller back to its synchronous authoritative restore path. */
+export async function readSessionRecoverySnapshot(runtime: DurableRuntime, scope: RuntimeScope): Promise<SessionRecoverySnapshot | undefined> {
+  const { workspaceRootPath: root, sessionId } = scope
+  const revision = runtime.queries.readRevision(root)
+  const events: SessionRecoverySnapshot['events'] = []
+  const limit = 256
+  let afterSeq = 0
+  for (;;) {
+    const page = runtime.queries.events(root, { sessionId, afterSeq, limit })
+    events.push(...page)
+    if (page.length < limit) return { revision, events }
+    const next = page.at(-1)?.seq
+    if (next === undefined || next <= afterSeq) throw new Error('Session event cursor did not advance')
+    afterSeq = next
+    await new Promise<void>(resolve => setImmediate(resolve))
+    if (runtime.queries.readRevision(root) !== revision) return undefined
+  }
+}
+
 /** Compatibility storage supplies candidates; only Host decides whether they can be delivered. */
 export function recoverSessionQueue(runtime: DurableRuntime, scope: RuntimeScope, messages: Message[],
-  snapshot?: { revision: object; events: ReturnType<DurableRuntime['queries']['events']> }) {
+  snapshot?: SessionRecoverySnapshot) {
   const possible = messages.filter(message => message.role === 'user'
     && (!message.delegationInput || message.delegationInput.submittedAt !== undefined)
     && message.inputReception?.disposition !== 'rejected'
