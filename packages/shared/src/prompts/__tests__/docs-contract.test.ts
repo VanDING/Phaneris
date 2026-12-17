@@ -33,6 +33,14 @@ describe('bundled documentation contracts', () => {
     expect(names.sort()).toEqual(Object.keys(tool.inputSchema).sort())
   })
 
+  it('keeps Pages examples technical and points to the bundled build helper', () => {
+    const guide = readDoc('pages.md')
+    expect(guide).not.toMatch(/<!doctype html>|^```(?:html|css|tsx|jsx)\b/im)
+    expect(guide).toContain('phaneris-pages/v1')
+    expect(guide).toContain('pages-scaffold.mjs')
+    expect(existsSync(join(docsRoot, 'pages-scaffold.mjs'))).toBe(true)
+  })
+
   it('validates every permissions JSON example against the live schema', () => {
     const permissions = readDoc('permissions.md')
     const restriction = permissions.split('### Workspace restrictions')[1]!.split('### Approval policy')[0]!

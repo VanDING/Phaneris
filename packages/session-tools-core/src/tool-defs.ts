@@ -426,6 +426,11 @@ export const GetPageSchema = z.object({
   includeContent: z.boolean().optional().describe('Also return the full index.html content (can be large). Default false — the response always includes contentPath for reading it from disk instead.'),
 });
 
+const pageContentFields = {
+  content: z.string().optional().describe('Complete standalone HTML with inline CSS, scripts and assets. No external requests.'),
+  contentFile: z.string().optional().describe('Import a UTF-8 .html or .htm file inside the workspace (absolute or workspace-relative, max 5 MiB). Mutually exclusive with content.'),
+};
+
 export const CreatePageSchema = z.object({
   name: z.string().describe('Page name shown on the tile (also drives the slug)'),
   description: z.string().optional().describe('Short description shown in lists'),
@@ -433,8 +438,7 @@ export const CreatePageSchema = z.object({
     .optional()
     .describe('Runtime capability class: static = no JS, interactive = JS allowed, live = JS + receives data snapshot updates while open. Default: interactive.'),
   projectId: z.string().optional().describe('Stable Project ID to bind the page to'),
-  content: z.string().optional().describe('Full self-contained HTML document for index.html (inline CSS/JS, no external requests). Read ~/.phaneris/docs/pages.md for the authoring guide and data-bridge snippet BEFORE writing page HTML.'),
-  contentFile: z.string().optional().describe('Path to a built UTF-8 HTML file inside the workspace (absolute or workspace-relative, max 5 MiB). Use for React/shadcn/Tailwind build output. Mutually exclusive with content.'),
+  ...pageContentFields,
   refresh: PageRefreshSpecInputSchema.optional().describe('Scheduled data refresh: cron + workspace-relative Bun script that updates the page data store'),
 });
 
@@ -444,8 +448,7 @@ export const UpdatePageSchema = z.object({
   description: z.string().nullable().optional().describe('New description. Pass null to clear.'),
   kind: z.enum(['static', 'interactive', 'live']).optional().describe('New runtime capability class'),
   projectId: z.string().nullable().optional().describe('New Project ID. Pass null to unbind from its project.'),
-  content: z.string().optional().describe('Replacement index.html (full document). Re-digests the content — existing source-action grants become stale by design and need re-approval.'),
-  contentFile: z.string().optional().describe('Replacement HTML artifact inside the workspace (absolute or workspace-relative, max 5 MiB). Mutually exclusive with content. Uses the same digest, grant invalidation and thumbnail flow as content.'),
+  ...pageContentFields,
   refresh: PageRefreshSpecInputSchema.nullable().optional().describe('New refresh spec. Pass null to remove scheduled refresh.'),
 });
 
@@ -813,7 +816,7 @@ This does not write the final sourcePath. Only the user-facing Artifact Card/Wor
 
 A ready image completes this request. Leave visual review to the user. Do not read back, analyze, delegate checks or regenerate unless the user explicitly asks. Never automatically retry a potentially charged request. The generated binary is validated and kept in managed Artifact storage; the final outputPath is not written until the user accepts it. Use a descriptive prompt. Omit connectionSlug and model unless the user requests an override. The host prefers the current chat connection when supported and honors pinned image settings. Agnes AI and OpenRouter accept aspectRatio and a resolution tier in size. For editing use Agnes AI, an OpenAI Images edits connection or an image-input OpenRouter model. For a selected region copy referenceArtifactId, referenceRevision and editRegion exactly from the user's file follow-up. Leave outputPath and size unset for local edits. Never substitute text-to-image when editing fails. OpenAI accepts pixel dimensions in size, quality and background. Transparent output requires png or webp. This is a cost-incurring operation and is unavailable in Explore/Safe mode.`,
 
-  list_pages: `List the workspace's Pages — persistent, agent-authored HTML mini dashboards/documents rendered in the app's Pages section (sidebar) and optionally shared via password-protected public links.
+  list_pages: `List the workspace's persistent HTML pages.
 
 Returns compact summaries: slug, name, kind (static/interactive/live), project, refresh schedule, last refresh outcome, share state, and folder path. Optionally filter by projectId. Use get_page for full details on one page.`,
 
@@ -821,17 +824,13 @@ Returns compact summaries: slug, name, kind (static/interactive/live), project, 
 
 The response includes absolute paths (contentPath, data.snapshotPath) — Read those files for the full HTML or the complete data snapshot. Pass includeContent: true only when you need the HTML inline.`,
 
-  create_page: `Create a new Page: a persistent, self-contained HTML document stored at pages/{slug}/ in the workspace, shown as a tile in the app's Pages section, and rendered in a sandboxed iframe.
+  create_page: `Create a persistent workspace Page in a sandboxed iframe. Choose the design and implementation for the user's task. Supply standalone HTML via content or import a file via contentFile. Omit both for a blank page. Returns the page details and slug.
 
-IMPORTANT — read ~/.phaneris/docs/pages.md BEFORE authoring page HTML. Key rules: provide a FULL standalone HTML document with ALL CSS/JS inline (no external requests — shared copies get network egress blocked); to display data from the page's data store, listen for the 'phaneris-pages/v1' bridge messages (init/data) documented there; kind 'live' pages receive replacement data snapshots automatically while open.
+Use the phaneris-pages/v1 bridge for workspace data and actions. See ~/.phaneris/docs/pages.md as needed for message formats, grants, scheduled refresh and optional build tooling.`,
 
-For React/shadcn/Tailwind pages, use the scaffold/build workflow in pages.md, then pass contentFile pointing to dist/index.html; do not paste compiled bundles into tool arguments.
+  update_page: `Update a workspace Page by slug. Only supplied fields change. Pass null to clear description, projectId or refresh. The slug stays fixed.
 
-Use Pages (instead of chat previews) when the user wants something persistent: a dashboard that an automation refreshes, a report they'll revisit or share, a tracker fed by write_page_data. Returns the created page details including the slug.`,
-
-  update_page: `Update an existing Page: metadata (name, description, kind, projectId), the scheduled refresh spec, and/or replace its HTML content (inline content or a workspace contentFile build artifact).
-
-Only provided fields change; pass null to clear description/projectId/refresh. Replacing content re-computes the content digest, so existing source-action grants go stale by design (the user must re-approve them). The slug never changes.`,
+Supply the complete HTML via content or contentFile to replace the page. Changing its digest requires fresh user approval for actions. See ~/.phaneris/docs/pages.md for the phaneris-pages/v1 bridge and build details.`,
 
   write_page_data: `Write to a Page's data store: KV upserts/deletes plus numeric timeseries appends/prunes, applied in one transaction. The data snapshot (data/snapshot.json) is regenerated and pushed to open renders — 'live' pages update on screen without a reload.
 

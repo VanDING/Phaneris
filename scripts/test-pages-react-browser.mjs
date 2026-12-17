@@ -1,13 +1,13 @@
-/** Optional browser smoke test for an unmodified Pages starter build.
- * bun run scripts/test-pages-react-browser.mjs /absolute/path/to/dist/index.html
+/** Browser smoke test for the separate Pages counter fixture.
+ * bun run scripts/test-pages-react-browser.mjs [path/to/prebuilt-counter.html]
  * Requires the repository's Playwright Chromium installation.
  */
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
+import { buildCounterPage, withPageProject } from '../apps/electron/src/main/__tests__/pages-react-fixture.mjs'
 
-if (!process.argv[2]) throw new Error('Pass the built Pages starter HTML path')
-const html = await readFile(process.argv[2], 'utf8')
+const html = process.argv[2] ? await readFile(process.argv[2], 'utf8') : await withPageProject(buildCounterPage)
 const hostHtml = await readFile(new URL('../apps/electron/src/renderer/index.html', import.meta.url), 'utf8')
 const csp = hostHtml.match(/<meta http-equiv="Content-Security-Policy"[^>]+>/i)?.[0]
 assert(csp, 'Host CSP must be present')
@@ -27,7 +27,7 @@ try {
     const snapshot = { version: 1, generatedAt: 1000, kv: { total: 42 }, series: {} }
     window.addEventListener('message', event => {
       if (event.source === frame.contentWindow && event.data?.type === 'ready') {
-        frame.contentWindow.postMessage({ protocol: 'craft-pages/v1', type: 'init', payload: {
+        frame.contentWindow.postMessage({ protocol: 'phaneris-pages/v1', type: 'init', payload: {
           nonce: 'smoke-test-nonce', page: { slug: 'smoke', kind: 'live' }, snapshot, grants: [],
         } }, '*')
       }
@@ -45,12 +45,14 @@ try {
     try { void window.parent.document; return false } catch { return true }
   })
   assert(isolated, 'Pages must retain an opaque origin')
-  await page.evaluate(() => {
-    document.querySelector('#page').contentWindow.postMessage({ protocol: 'craft-pages/v1', type: 'data', payload: {
-      snapshot: { version: 1, generatedAt: 2000, kv: { total: 99 }, series: {} },
-    } }, '*')
-  })
-  await frame.getByText('"total": 99', { exact: false }).waitFor()
+  for (const [protocol, total] of [['phaneris-pages/v1', 72], ['craft-pages/v1', 99]]) {
+    await page.evaluate(({ protocol, total }) => {
+      document.querySelector('#page').contentWindow.postMessage({ protocol, type: 'data', payload: {
+        snapshot: { version: 1, generatedAt: 2000, kv: { total }, series: {} },
+      } }, '*')
+    }, { protocol, total })
+    await frame.getByText('"total": ' + total, { exact: false }).waitFor()
+  }
   // Optional fixture extension installed with the official shadcn CLI.
   if (await frame.getByRole('button', { name: 'Open dialog', exact: true }).count()) {
     await frame.getByRole('button', { name: 'Open dialog', exact: true }).click()

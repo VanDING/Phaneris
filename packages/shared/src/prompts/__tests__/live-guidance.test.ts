@@ -25,11 +25,18 @@ describe('current task and capability guidance', () => {
       }
   })
 
-  it('teaches the current Pages bridge in the tool schema and its workflow', () => {
-    const page = getSessionToolProxyDefs('/ws').find(tool => tool.name.endsWith('__create_page'))!
-    for (const text of [page.description, page.namespace?.instructions]) {
-      expect(text).toContain('phaneris-pages/v1')
-      expect(text).not.toContain('craft-pages/v1')
+  it('teaches the Pages bridge without prescribing a stack or a required manual read', () => {
+    const defs = getSessionToolProxyDefs('/ws')
+    for (const name of ['create_page', 'update_page']) {
+      const page = defs.find(tool => tool.name === 'mcp__session__' + name)!
+      for (const text of [page.description, page.namespace?.instructions]) {
+        expect(text).toContain('phaneris-pages/v1')
+        expect(text).not.toContain('craft-pages/v1')
+      }
+      expect(page.inputSchema.properties).toHaveProperty('content')
+      expect(page.inputSchema.properties).toHaveProperty('contentFile')
+      const guidance = [page.description, page.namespace?.instructions, JSON.stringify(page.inputSchema)].join(' ')
+      expect(guidance).not.toMatch(/\b(?:React|Tailwind|shadcn)\b|read .*pages\.md.*before/i)
     }
   })
 

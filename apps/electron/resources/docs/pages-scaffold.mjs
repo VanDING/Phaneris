@@ -1,5 +1,5 @@
-/** Bundled authoring helper; synced with docs so it also works in packaged installs.
- * Run: bun ~/.phaneris/docs/pages-scaffold.mjs <new-project-directory>
+/** Optional React build helper for self-contained Pages.
+ * Run: bun "$HOME/.phaneris/docs/pages-scaffold.mjs" <new-project-directory>
  * Only creates source files. Dependency installation and builds are explicit commands.
  */
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -14,8 +14,6 @@ export const templateFiles = {
     scripts: { build: 'node build.mjs', typecheck: 'tsc --noEmit' },
     dependencies: {
       react: '19.2.7', 'react-dom': '19.2.7',
-      '@radix-ui/react-slot': '1.3.0', 'class-variance-authority': '0.7.1',
-      clsx: '2.1.1', 'tailwind-merge': '3.6.0', 'lucide-react': '1.0.0',
     },
     devDependencies: {
       vite: '8.1.5', '@vitejs/plugin-react': '5.2.0',
@@ -30,13 +28,7 @@ export const templateFiles = {
     strict: true, skipLibCheck: true, noEmit: true, esModuleInterop: true, types: ['vite/client'],
     baseUrl: '.', paths: { '@/*': ['./src/*'] },
   }, include: ['src'] }),
-  'components.json': json({
-    $schema: 'https://ui.shadcn.com/schema.json', style: 'new-york', rsc: false, tsx: true,
-    tailwind: { config: '', css: 'src/styles.css', baseColor: 'neutral', cssVariables: true },
-    iconLibrary: 'lucide',
-    aliases: { components: '@/components', utils: '@/lib/utils', ui: '@/components/ui', lib: '@/lib', hooks: '@/hooks' },
-  }),
-  'page.json': json({ title: 'My Page', lang: 'en' }),
+  'page.json': json({ title: '', lang: '' }),
   'build.mjs': String.raw`import { build } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwind from '@tailwindcss/vite'
@@ -88,9 +80,9 @@ const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({
 // Raw-text HTML elements must not be terminated by strings in bundled code/CSS.
 const js = chunks[0].code.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '\\x3c!--')
 const styles = css.replace(/<\/style/gi, '\\3c /style')
-const html = '<!doctype html>\n<html lang="' + escapeHtml(metadata.lang ?? 'en') + '"><head>'
+const html = '<!doctype html>\n<html lang="' + escapeHtml(metadata.lang ?? '') + '"><head>'
   + '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-  + '<title>' + escapeHtml(metadata.title ?? 'Phaneris Page') + '</title><style>' + styles + '</style>'
+  + '<title>' + escapeHtml(metadata.title ?? '') + '</title><style>' + styles + '</style>'
   + '</head><body><div id="root"></div><script>' + js + '</script></body></html>\n'
 if (Buffer.byteLength(html) > 5 * 1024 * 1024) throw new Error('Built page exceeds the 5 MiB HTML limit')
 await mkdir(dirname(output), { recursive: true })
@@ -103,41 +95,6 @@ import { App } from './App'
 import './styles.css'
 
 createRoot(document.getElementById('root')!).render(<App />)
-`,
-  'src/lib/utils.ts': String.raw`import { clsx, type ClassValue } from 'clsx'
-import { twMerge } from 'tailwind-merge'
-
-export function cn(...inputs: ClassValue[]) { return twMerge(clsx(inputs)) }
-`,
-  'src/components/ui/button.tsx': String.raw`import * as React from 'react'
-import { Slot } from '@radix-ui/react-slot'
-import { cva, type VariantProps } from 'class-variance-authority'
-import { cn } from '@/lib/utils'
-
-const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
-  { variants: {
-    variant: {
-      default: 'bg-primary text-primary-foreground hover:bg-primary/90',
-      outline: 'border border-input bg-background hover:bg-accent hover:text-accent-foreground',
-      secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-      ghost: 'hover:bg-accent hover:text-accent-foreground',
-      destructive: 'bg-destructive text-white hover:bg-destructive/90',
-      link: 'text-primary underline-offset-4 hover:underline',
-    },
-    size: {
-      default: 'h-10 px-4 py-2', xs: 'h-7 rounded-md px-2', sm: 'h-9 rounded-md px-3', lg: 'h-11 rounded-md px-8',
-      icon: 'size-10', 'icon-xs': 'size-7', 'icon-sm': 'size-9', 'icon-lg': 'size-11',
-    },
-  }, defaultVariants: { variant: 'default', size: 'default' } },
-)
-
-function Button({ className, variant, size, asChild = false, ...props }:
-  React.ComponentProps<'button'> & VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
-  const Comp = asChild ? Slot : 'button'
-  return <Comp data-slot="button" className={cn(buttonVariants({ variant, size, className }))} {...props} />
-}
-export { Button, buttonVariants }
 `,
   'src/hooks/use-page.ts': String.raw`import { useSyncExternalStore } from 'react'
 
@@ -181,63 +138,11 @@ export function postPageMessage(message: Record<string, unknown>) {
   window.parent.postMessage({ ...message, protocol: 'phaneris-pages/v1', nonce }, '*')
 }
 `,
-  'src/App.tsx': String.raw`import { useState } from 'react'
-import { Plus } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { usePageSnapshot } from '@/hooks/use-page'
-
-export function App() {
-  const [count, setCount] = useState(0)
-  const snapshot = usePageSnapshot()
-  return <main className="mx-auto max-w-2xl space-y-6 p-8">
-    <header className="space-y-2">
-      <p className="text-sm text-muted-foreground">Phaneris Pages</p>
-      <h1 className="text-3xl font-semibold tracking-tight">My Page</h1>
-      <p className="text-muted-foreground">Build something useful with React and reusable components.</p>
-    </header>
-    <section className="rounded-xl border bg-card p-6 text-card-foreground shadow-sm">
-      <Button onClick={() => setCount(value => value + 1)}><Plus size={16} /> Count: {count}</Button>
-      <p className="mt-4 text-sm text-muted-foreground" data-testid="snapshot-status">
-        {snapshot ? 'Data updated: ' + new Date(snapshot.generatedAt).toLocaleString() : 'Waiting for page data…'}
-      </p>
-      {snapshot && <pre className="mt-3 overflow-auto text-xs">{JSON.stringify(snapshot.kv, null, 2)}</pre>}
-    </section>
-  </main>
+  'src/App.tsx': `export function App() {
+  return null
 }
 `,
-  'src/styles.css': String.raw`@import "tailwindcss";
-@custom-variant dark (&:is(.dark *));
-
-:root {
-  --background: oklch(1 0 0); --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0); --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0); --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0); --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0); --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0); --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0); --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0); --input: oklch(0.922 0 0); --ring: oklch(0.708 0 0);
-  --radius: 0.625rem;
-}
-@theme inline {
-  --color-background: var(--background); --color-foreground: var(--foreground);
-  --color-card: var(--card); --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
-}
-@layer base {
-  * { @apply border-border; }
-  body { @apply bg-background text-foreground; margin: 0; font-family: system-ui, sans-serif; }
-}
-`,
+  'src/styles.css': '',
 }
 
 export async function scaffoldPage(directory) {
@@ -260,7 +165,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   } else {
     try {
       console.log('Created ' + await scaffoldPage(process.argv[2]))
-      console.log('Next: cd into the project, bun install, bun run build; import dist/index.html with contentFile.')
+      console.log('Implement src/App.tsx and set title and lang in page.json. Run bun install, bun run typecheck and bun run build in the project.')
     } catch (error) {
       console.error(error.message)
       process.exitCode = 1
