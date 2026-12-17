@@ -6,8 +6,6 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 ## Improvements
 
-- Agents now design Pages around your request. The optional React setup starts with a blank page and no preset theme or components. Existing pages are unchanged.
-
 ## Bug Fixes
 
 ## Breaking Changes

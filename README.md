@@ -10,7 +10,7 @@
 
 Run capable AI agents across your files, tools, services, and documents — with a desktop workspace that makes every important action reviewable.
 
-[![Version](https://img.shields.io/badge/version-0.7.3-6d5bd0?style=flat-square)](apps/electron/resources/release-notes/0.7.3.md)
+[![Version](https://img.shields.io/badge/version-0.7.4-6d5bd0?style=flat-square)](apps/electron/resources/release-notes/0.7.4.md)
 [![Pi SDK](https://img.shields.io/badge/Pi%20SDK-1.10.0-5b7cfa?style=flat-square)](docs/guides/pi-kernel.md)
 [![Bun](https://img.shields.io/badge/Bun-1.4.5-f9f1e1?style=flat-square&logo=bun&logoColor=000)](https://bun.sh/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-2f80ed?style=flat-square)](LICENSE)
@@ -22,7 +22,7 @@ Phaneris is an open-source desktop and server workspace for serious agent work. 
 
 The defining difference is trust: a run is not just a stream of prose. Phaneris records execution boundaries, tool outcomes, context growth, token usage, cost, and recovery state so you can understand what happened and decide what should happen next.
 
-In 0.7.3, you can compare and edit generated images in chat. Settings search takes you directly to a control, and the Decision model page shows all its options together. [Release notes](apps/electron/resources/release-notes/0.7.3.md)
+In 0.7.4, agents design Pages around your request without a preset layout. The chat composer groups tools under a plus menu in narrow panes and shows model and context usage together. [Release notes](apps/electron/resources/release-notes/0.7.4.md)
 
 ## A workspace, not a chat window
 
