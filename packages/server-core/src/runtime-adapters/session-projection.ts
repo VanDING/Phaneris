@@ -59,8 +59,8 @@ export function annotateToolSources(events: RuntimeEvent[], messages: Message[],
 export function projectCanonicalSessionMessages(events: RuntimeEvent[], legacy: Message[]): Message[] {
   const byMessageId = indexSessionMessages(events, legacy)
   const origins = new Map(events.filter(event => event.type === 'user_input_admitted').map(event => {
-    const input = event.payload as { messageId: string; inputSource?: Message['inputSource'] }
-    return [input.messageId, input.inputSource] as const
+    const input = event.payload as { messageId: string; content?: string; inputSource?: Message['inputSource']; options?: Pick<Message, 'references' | 'badges'> }
+    return [input.messageId, input] as const
   }))
   const byToolCallId = new Map(legacy.filter(message => message.toolUseId).map(message => [message.toolUseId!, message]))
   const canonical: Message[] = []
@@ -72,12 +72,15 @@ export function projectCanonicalSessionMessages(events: RuntimeEvent[], legacy: 
     if (event.type === 'legacy_context_imported') {
       const payload = event.payload as {
         kind?: unknown; messageId?: unknown; content?: unknown; toolCallId?: unknown
+        body?: string; references?: Message['references']
         toolName?: unknown; args?: unknown; result?: unknown; isError?: unknown; hasOutcome?: unknown
       }
       if ((payload.kind === 'user' || payload.kind === 'assistant') && typeof payload.messageId === 'string' && typeof payload.content === 'string') {
         const cached = byMessageId.get(payload.messageId)
         canonical.push({ id: payload.messageId, role: payload.kind, timestamp: event.createdAt, turnId: event.turnId,
-          ...cached, content: payload.content, durableOperationId: event.operationId, durableSeq: event.seq })
+          ...cached, content: payload.body ?? payload.content,
+          ...(payload.references && { references: cached?.references ?? payload.references }),
+          durableOperationId: event.operationId, durableSeq: event.seq })
       } else if (payload.kind === 'tool' && typeof payload.toolCallId === 'string' && typeof payload.toolName === 'string') {
         const cached = byToolCallId.get(payload.toolCallId)
         canonicalToolIndex.set(payload.toolCallId, canonical.length)
@@ -102,12 +105,20 @@ export function projectCanonicalSessionMessages(events: RuntimeEvent[], legacy: 
       const payload = event.payload as { messageId?: unknown; content?: unknown; isIntermediate?: boolean }
       if (typeof payload.messageId !== 'string' || typeof payload.content !== 'string') continue
       const cached = byMessageId.get(payload.messageId)
+      const admitted = event.type === 'user_message_committed' ? origins.get(payload.messageId) : undefined
+      const references = cached?.references ?? admitted?.options?.references
       canonical.push({
         id: payload.messageId, timestamp: event.createdAt, turnId: event.turnId,
         isIntermediate: payload.isIntermediate, ...cached,
         role: event.type === 'user_message_committed' ? 'user' : 'assistant',
-        ...(event.type === 'user_message_committed' ? { inputSource: cached?.inputSource ?? origins.get(payload.messageId) } : {}),
-        content: payload.content,
+        ...(event.type === 'user_message_committed' ? {
+          inputSource: cached?.inputSource ?? admitted?.inputSource,
+          references,
+          badges: cached?.badges ?? admitted?.options?.badges,
+        } : {}),
+        // The model record includes the serialized reference context. Restore only the
+        // original body from admission and keep portable/rebased file paths in the snapshot.
+        content: references ? admitted?.content ?? cached?.content ?? payload.content : payload.content,
         durableOperationId: event.operationId,
         durableSeq: event.seq,
       })

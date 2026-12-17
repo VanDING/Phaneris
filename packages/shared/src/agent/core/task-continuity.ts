@@ -10,6 +10,7 @@ export interface TaskInput {
   hidden?: boolean;
   isQueued?: boolean;
   isIntermediate?: boolean;
+  references?: import('@phaneris/core/types').MessageReferences;
   skillSlugs?: readonly string[];
   badges?: readonly { type: string; rawText?: string; filePath?: string }[];
 }

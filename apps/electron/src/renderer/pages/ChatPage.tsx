@@ -907,7 +907,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
                 {...sharedChatProps}
                 ref={chatDisplayRef}
                 session={skeletonSession}
-                onSendMessage={(message, attachments, skillSlugs, inputId, readerFollowUps) => onSendMessage(sessionId, message, attachments, skillSlugs, undefined, inputId, readerFollowUps)}
+                onSendMessage={(message, attachments, skillSlugs, inputId, review) => onSendMessage(sessionId, message, attachments, skillSlugs, undefined, inputId, review)}
 
                 pendingPermission={undefined}
                 pendingCredential={undefined}
@@ -953,9 +953,9 @@ const ChatPage = React.memo(function ChatPage({ sessionId }: ChatPageProps) {
                 <Button size="sm" disabled={!shareSelected.size} onClick={() => setSharePreview(true)}>{t('chat.imageShare.preview')}</Button>
               </div>
             </footer>}
-            onSendMessage={(message, attachments, skillSlugs, inputId, readerFollowUps) => {
+            onSendMessage={(message, attachments, skillSlugs, inputId, review) => {
               if (session) {
-                return onSendMessage(session.id, message, attachments, skillSlugs, undefined, inputId, readerFollowUps)
+                return onSendMessage(session.id, message, attachments, skillSlugs, undefined, inputId, review)
               }
             }}
 

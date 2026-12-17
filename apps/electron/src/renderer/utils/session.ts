@@ -1,5 +1,6 @@
 import * as React from "react"
 import i18next from "i18next"
+import { userMessageText } from '@phaneris/core/utils'
 import type { Session, Message } from "../../shared/types"
 import type { SessionMeta } from "../atoms/sessions"
 import type { SessionStatusId } from "../config/session-status-config"
@@ -41,8 +42,8 @@ export function getSessionTitle(session: SessionLike | SessionMeta): string {
   // Check loaded messages first (only available on full Session)
   if ('messages' in session && session.messages) {
     const firstUserMessage = session.messages.find(m => m.role === 'user')
-    if (firstUserMessage?.content) {
-      const sanitized = sanitizePreview(firstUserMessage.content)
+    if (firstUserMessage) {
+      const sanitized = sanitizePreview(userMessageText(firstUserMessage))
       if (sanitized) {
         const trimmed = sanitized.slice(0, 50)
         const truncated = trimmed.length < sanitized.length ? trimmed + '…' : trimmed
@@ -69,10 +70,8 @@ export function getSessionTitle(session: SessionLike | SessionMeta): string {
  * Prefers the stored preview/first user message, but avoids duplicating the title.
  */
 export function getSessionPreviewText(session: SessionLike | SessionMeta, maxLength = 88): string | null {
-  const source = session.preview
-    || (('messages' in session && session.messages)
-      ? session.messages.find(m => m.role === 'user')?.content
-      : undefined)
+  const first = 'messages' in session && session.messages?.find(m => m.role === 'user')
+  const source = session.preview || (first && userMessageText(first))
 
   if (!source) return null
 

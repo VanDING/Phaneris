@@ -1,6 +1,7 @@
 import type { RuntimeEvent } from '@phaneris/shared/durable-runtime'
 import type { DurableRuntime } from '../durable-runtime/index.js'
 import { redactDurablePayload } from '../durable-runtime/index.js'
+import { modelHistoryText } from '../sessions/reference-context.js'
 
   /**
    * Safe compatibility import for branch/history context. These facts carry an
@@ -38,7 +39,9 @@ export function importLegacyContext(
           dispatchEvidence: false,
           kind,
           messageId: message.id,
-          content: message.content,
+          // Imported turns have no local admission record. Preserve both views here.
+          content: kind === 'user' ? modelHistoryText(message) : message.content,
+          ...(kind === 'user' && message.references && { body: message.content, references: message.references }),
           toolCallId: message.toolUseId,
           toolName: message.toolName,
           args: message.toolInput,

@@ -3,6 +3,7 @@
  */
 
 export { debug } from './debug.ts';
+export * from './user-message-view.ts';
 export { sumTokenUsage } from './token-usage.ts';
 export { readAssistantTiming, type AssistantTimingValues, type AssistantTimingUnavailableReason } from './assistant-timing.ts';
 export { normalizePath, pathStartsWith, stripPathPrefix } from './paths.ts';

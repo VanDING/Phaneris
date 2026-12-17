@@ -1,5 +1,6 @@
 import { FileReadingScope } from '@/components/content-panels/FileReadingScope'
-import { getMessageStructureSource } from '@phaneris/core/utils'
+import { getMessageStructureSource, userMessageText } from '@phaneris/core/utils'
+import type { MessageReference } from '@phaneris/core/types'
 import { useSessionCacheReader } from '@/hooks/useSessionCacheReader'
 import { useInputPreferences } from '@/hooks/useInputPreferences'
 import * as React from "react"
@@ -149,7 +150,7 @@ interface ChatDisplayProps {
   shareSelectionBar?: React.ReactNode
   session: Session | null
   onRetrySend?: (inputId: string) => Promise<boolean>
-  onSendMessage: (message: string, attachments?: FileAttachment[], skillSlugs?: string[], inputId?: string, readerFollowUps?: import('@phaneris/shared/protocol').SubmittedReaderFollowUps) => void | Promise<boolean | void>
+  onSendMessage: (message: string, attachments?: FileAttachment[], skillSlugs?: string[], inputId?: string, review?: import('@phaneris/shared/protocol').SubmittedReferences) => void | Promise<boolean | void>
   onOpenFile: (path: string) => void
   onOpenUrl: (url: string) => void
   // Model selection
@@ -277,10 +278,8 @@ interface ChatDisplayProps {
 }
 
 import {
-  formatFollowUpSection,
-  formatReaderFollowUps,
+  snapshotReferences,
   readerImageAttachments,
-  normalizeFollowUpsMarkdown,
   truncateForChipTooltip,
   type PendingFollowUpAnnotation,
 } from './ChatDisplay.follow-ups'
@@ -581,7 +580,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       if (turn.type === 'user') {
         const content = turn.message.content as unknown
         if (typeof content === 'string') {
-          textContent = content
+          textContent = userMessageText(turn.message)
         } else if (Array.isArray(content)) {
           textContent = content
             .filter((block: { type?: string }) => block.type === 'text')
@@ -849,6 +848,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
         pending.push({
           messageId: message.id,
+          role: message.role,
           annotationId: annotation.id,
           note,
           selectedText: extractAnnotationSelectedText(annotation, message.content),
@@ -1023,22 +1023,16 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // Handle message submission from InputContainer
   // Backend handles interruption and queueing if currently processing
   const handleSubmit = async (message: string, attachments?: FileAttachment[], skillSlugs?: string[], inputId?: string) => {
-    const hasBaseMessage = message.trim().length > 0
-    const followUpSection = formatFollowUpSection(pendingFollowUpAnnotations, {
-      includeTopSeparator: hasBaseMessage,
-    })
-    const messageWithFollowUps = followUpSection.length > 0
-      ? (hasBaseMessage ? `${message}\n\n${followUpSection}` : followUpSection)
-      : message
-    const fileQuestions = formatReaderFollowUps(readerDrafts, pendingFollowUpAnnotations.length + 1)
-    const normalizedMessage = [normalizeFollowUpsMarkdown(messageWithFollowUps), fileQuestions].filter(Boolean).join('\n\n')
+    // Compact is a control turn. The actual approval after compaction consumes the drafts.
+    if (message === '/compact') return (await onSendMessage(message, attachments, skillSlugs, inputId)) === true
+    const references = snapshotReferences(pendingFollowUpAnnotations, readerDrafts, attachments?.length ?? 0)
     const images = readerImageAttachments(readerDrafts)
 
     // Force stick-to-bottom when user sends a message
     isStickToBottomRef.current = true
     const submittedNotes = readerDrafts.map(({ id, note }) => ({ id, note }))
-    if (await onSendMessage(normalizedMessage, images.length ? [...(attachments ?? []), ...images] : attachments,
-      skillSlugs, inputId, submittedNotes.length ? submittedNotes : undefined) !== true) return false
+    if (await onSendMessage(message, images.length ? [...(attachments ?? []), ...images] : attachments,
+      skillSlugs, inputId, references ? { references, readerFollowUps: submittedNotes.length ? submittedNotes : undefined } : undefined) !== true) return false
     if (readerDrafts.length && session && readerWorkspaceId) {
       await accessReaderDraft({ workspaceId: readerWorkspaceId, sessionId: session.id }, {
         type: 'remove', items: submittedNotes,
@@ -1329,16 +1323,28 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     })
   }, [assistantTurnIndexByMessageId, revealTurn])
 
+  const openReference = useCallback((item: MessageReference) => {
+    if (item.kind === 'message') {
+      if (!assistantTurnIndexByMessageId.has(item.messageId)) { toast.info(t('common.unavailable')); return }
+      scrollToFollowUpTurn({ messageId: item.messageId, annotationId: item.id })
+      if (structuralMessages?.some(m => m.id === item.messageId && m.annotations?.some(a => a.id === item.id))) {
+        setOpenAnnotationRequest({ messageId: item.messageId, annotationId: item.id, mode: 'view', nonce: ++followUpOpenNonceRef.current })
+      }
+      return
+    }
+    if (!readerWorkspaceId || !session?.id) return
+    const { source } = item
+    const location = { ...source, quote: item.quote }
+    openReader(readerWorkspaceId, source.artifactId
+      ? { type: 'artifact', artifactId: source.artifactId, revision: source.revision, sessionId: source.sourceSessionId, location }
+      : { type: 'file', path: source.path, sessionId: source.sourceSessionId, location }, session.id)
+  }, [assistantTurnIndexByMessageId, structuralMessages, scrollToFollowUpTurn, t, readerWorkspaceId, session?.id, openReader])
+
   const handleFollowUpIndexClick = useCallback((item: FollowUpInputItem) => {
     const draft = item.readerFollowUpId && readerDrafts.find(entry => entry.id === item.readerFollowUpId)
-    if (draft && readerWorkspaceId && session) {
-      const { source } = draft
-      const location = { ...source, quote: draft.quote }
-      openReader(readerWorkspaceId, source.artifactId
-        ? { type: 'artifact', artifactId: source.artifactId, revision: source.revision, sessionId: source.sourceSessionId, location }
-        : { type: 'file', path: source.path, sessionId: source.sourceSessionId, location }, session.id)
-    } else if (item.messageId) scrollToFollowUpTurn({ messageId: item.messageId, annotationId: item.annotationId })
-  }, [readerDrafts, readerWorkspaceId, session, openReader, scrollToFollowUpTurn])
+    if (draft) openReference({ ...draft, kind: 'file' })
+    else if (item.messageId) scrollToFollowUpTurn({ messageId: item.messageId, annotationId: item.annotationId })
+  }, [readerDrafts, openReference, scrollToFollowUpTurn])
 
   // Compute if we should skip scroll-to-bottom (when search is active on session switch)
   // At render time, prevSessionIdForScrollRef still has the OLD session ID, so we can detect the switch
@@ -1638,6 +1644,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             sessionId={session?.id}
                             compactMode={compactMode}
                             foldUserMessage={variant === 'conversation' && !isSearchActive && !isSelectingShare}
+                            revealReferences={isSearchActive || isSelectingShare}
+                            onOpenReference={turn.message.references || turn.message.content?.includes('**File follow-ups**') ? openReference : undefined}
                             onRetry={turn.message.inputReception?.disposition === 'rejected' ? () => {
                               const input = turn.message
                               if (input.inputReception?.reason === 'client_send_failed' && onRetrySend) {

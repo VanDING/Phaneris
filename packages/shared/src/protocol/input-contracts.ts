@@ -11,7 +11,7 @@ import { TaskOutputVisibilitySchema } from '@phaneris/session-tools-core/task-re
 import { DelegationTaskControlSchema, DelegationTaskDispatchSchema, DelegationTaskQuerySchema, DelegationTaskRetryDeliverySchema, DelegationTaskVerifySchema } from '@phaneris/session-tools-core/task-delegation-contracts'
 import { WorkerControlSchema } from '@phaneris/session-tools-core/worker-control-contracts'
 import { SessionHistoryQuerySchema } from '@phaneris/session-tools-core/session-history-contracts'
-import { readerFollowUpChangeSchema, submittedReaderFollowUpsSchema } from './reader-follow-ups'
+import { messageReferencesSchema, readerFollowUpChangeSchema, submittedReaderFollowUpsSchema } from './reader-follow-ups'
 
 const text = z.string()
 const id = text.min(1)
@@ -26,6 +26,7 @@ const sendOptions: z.ZodType<SendMessageOptions> = z.object({
   skillSlugs: strings.optional(), clientInputId: text.min(1).max(512).optional(), optimisticMessageId: text.optional(), hidden: z.boolean().optional(),
   thinkingLevel: z.enum(THINKING_LEVEL_IDS).optional(),
   readerFollowUps: submittedReaderFollowUpsSchema.optional(),
+  references: messageReferencesSchema.optional(),
 }).passthrough()
 const credential: z.ZodType<CredentialResponse> = z.object({
   type: z.literal('credential'), cancelled: z.boolean(), value: text.optional(), username: text.optional(),

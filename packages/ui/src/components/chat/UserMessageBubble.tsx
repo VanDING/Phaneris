@@ -14,7 +14,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Clock } from '@phaneris/ui/icons'
 import type { StoredAttachment, ContentBadge, Message } from '@phaneris/core'
-import { normalizePath } from '@phaneris/core/utils'
+import { normalizePath, readableUserText, userMessageView } from '@phaneris/core/utils'
+import { MessageSelections } from './MessageSelections'
 import { cn } from '../../lib/utils'
 import { Markdown } from '../markdown'
 import { FileTypeIcon, getFileTypeLabel } from './attachment-helpers'
@@ -31,12 +32,7 @@ const SOURCE_ICON_TEXT = '⊕'
 const CONTEXT_ICON_TEXT = '⚙'
 const COMMAND_ICON_TEXT = '/'
 
-/**
- * Check if a badge is an edit_request badge (identified by XML tag in rawText)
- */
-function isEditRequestBadge(badge: ContentBadge): boolean {
-  return badge.type === 'context' && !!badge.rawText?.includes('<edit_request>')
-}
+
 
 /**
  * EditRequestBadge - Standalone badge rendered above the user message bubble
@@ -275,6 +271,9 @@ export interface UserMessageBubbleProps {
   messageId?: string
   /** Message content (markdown supported) */
   content: string
+  references?: Message['references']
+  onOpenReference?: (item: import('@phaneris/core/types').MessageReference) => void
+  revealReferences?: boolean
   /** Additional className for the outer container */
   className?: string
   /** Callback when a URL is clicked */
@@ -375,6 +374,9 @@ export function UserMessageBubble({
   onFileClick,
   attachments,
   badges,
+  references,
+  onOpenReference,
+  revealReferences,
   isQueued,
   inputReception,
   compactMode,
@@ -434,29 +436,18 @@ export function UserMessageBubble({
     }, remaining)
   }, [isQueued])
 
-  // Separate edit_request badges (rendered above bubble) from other badges (rendered inline)
-  const editRequestBadges = badges?.filter(isEditRequestBadge) ?? []
-  const inlineBadges = badges?.filter(b => !isEditRequestBadge(b)) ?? []
+  const view = userMessageView({ content, references, badges })
+  const { body: displayContent, badges: inlineBadges, editBadges: editRequestBadges } = view
   const hasEditRequestBadges = editRequestBadges.length > 0
-
-  // Strip edit_request content from the displayed text
-  // Each badge has start/end positions marking where to remove content
-  let displayContent = content
-  if (hasEditRequestBadges) {
-    // Sort badges by start position descending so we can remove from end to start
-    // (this preserves positions for earlier removals)
-    const sortedBadges = [...editRequestBadges].sort((a, b) => b.start - a.start)
-    for (const badge of sortedBadges) {
-      displayContent = displayContent.slice(0, badge.start) + displayContent.slice(badge.end)
-    }
-    displayContent = displayContent.trim()
-  }
-
-  const body = renderContentWithBadges(displayContent, inlineBadges, onUrlClick, onFileClick)
+  const body = displayContent && renderContentWithBadges(displayContent, inlineBadges, onUrlClick, onFileClick)
+  const selectedImages = new Set(references?.items.flatMap(item =>
+    item.kind === 'file' && item.attachmentIndex !== undefined && attachments?.[item.attachmentIndex]?.type === 'image'
+      ? [item.attachmentIndex] : []))
 
   return (
     <div className={cn("flex flex-col items-end gap-3 w-full", className)}>
-      <UserMessageAttachments attachments={attachments} onFileClick={onFileClick} className="max-w-[80%] justify-end" />
+      <UserMessageAttachments attachments={selectedImages.size ? attachments?.filter((_, i) => !selectedImages.has(i)) : attachments}
+        onFileClick={onFileClick} className="max-w-[80%] justify-end" />
 
       {/* Badges row - edit request badges above text bubble */}
       {hasEditRequestBadges && (
@@ -472,7 +463,7 @@ export function UserMessageBubble({
           separate pill below — keeps the chat to one bubble per message
           while the chip and pulsing icon make the waiting state obvious
           (#616 follow-up). */}
-      <ShareSelectableMessage messageId={messageId} messageRole="user" content={displayContent}
+      <ShareSelectableMessage messageId={messageId} messageRole="user" content={readableUserText(view)}
         className={cn(
           "max-w-[80%] bg-user-message-bubble rounded-bubble break-words min-w-0 select-text animate-bubble-enter [&_p]:m-0",
           compactMode ? "px-4 py-2" : "px-5 py-3.5"
@@ -494,7 +485,12 @@ export function UserMessageBubble({
             {isQueued ? t('chat.queuedBadge') : receptionLabels[inputReception.disposition]}
           </div>
         )}
-        {foldLongText ? <FoldableContent previewLines={5} className="text-body">{body}</FoldableContent> : body}
+        {body && foldLongText ? <FoldableContent previewLines={5} className="text-body">{body}</FoldableContent> : body}
+        {(view.groups.length > 0 || view.plan) && (
+          <MessageSelections key={messageId} view={view} reveal={revealReferences} onOpen={onOpenReference}
+            renderImage={(index, title) => selectedImages.has(index) && attachments?.[index] &&
+              <UserMessageAttachments attachments={[{ ...attachments[index], name: title }]} onFileClick={onFileClick} />} />
+        )}
       </ShareSelectableMessage>
     </div>
   )

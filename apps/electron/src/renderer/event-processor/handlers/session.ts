@@ -556,7 +556,7 @@ export function handleUserMessage(
   // exactly one unbound candidate exists; SDK receipts always require identity.
   if (existingIndex < 0 && !event.receptionOnly && !event.optimisticMessageId) {
     const candidates = session.messages.flatMap((m, index) => m.role === 'user' && !m.backendMessageId
-      && m.content === message.content && Math.abs(m.timestamp - message.timestamp) < 5000 ? [index] : [])
+      && !m.references && !message.references && m.content === message.content && Math.abs(m.timestamp - message.timestamp) < 5000 ? [index] : [])
     if (candidates.length === 1) existingIndex = candidates[0]!
   }
   if (event.receptionOnly) {
@@ -599,6 +599,7 @@ export function handleUserMessage(
         return {
           ...m,
           backendMessageId: message.id,
+          references: message.references ?? m.references,
           inputSource: message.inputSource ?? m.inputSource,
           inputReception: message.inputReception ?? m.inputReception,
           ...(status === 'processing' ? { timestamp: message.timestamp, delegationInput: message.delegationInput ?? m.delegationInput } : {}),

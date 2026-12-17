@@ -7,7 +7,7 @@
 
 import { openSync, readSync, closeSync, readFileSync, createReadStream } from 'fs';
 import { createHash } from 'node:crypto';
-import { SnapshotEncoder, SnapshotDecoder, SnapshotReferenceError } from '@phaneris/core/utils';
+import { SnapshotEncoder, SnapshotDecoder, SnapshotReferenceError, userMessageText } from '@phaneris/core/utils';
 import { atomicWriteFileSync } from '../utils/files.ts';
 import { open, readFile } from 'fs/promises';
 import { dirname } from 'path';
@@ -291,10 +291,10 @@ function extractLastFinalMessageId(messages: StoredMessage[]): string | undefine
  */
 function extractPreview(messages: StoredMessage[]): string | undefined {
   const firstUserMessage = messages.find(m => m.type === 'user');
-  if (!firstUserMessage?.content) return undefined;
+  if (!firstUserMessage) return undefined;
 
   // Sanitize: strip special blocks, tags, and bracket mentions, normalize whitespace
-  const sanitized = firstUserMessage.content
+  const sanitized = userMessageText(firstUserMessage)
     .replace(/<edit_request>[\s\S]*?<\/edit_request>/g, '') // Strip entire edit_request blocks
     .replace(/<[^>]+>/g, '')     // Strip remaining XML/HTML tags
     .replace(/\[skill:(?:[\w-]+:)?[\w-]+\]/g, '')   // Strip [skill:...] mentions

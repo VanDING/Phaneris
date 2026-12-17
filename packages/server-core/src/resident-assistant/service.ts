@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { assertAutomationRunIntent } from './product-automations'
 import { signedFindingGap, substantiveFindings, synthesisReviewEvidence } from '../assistant-tasks/synthesis'
-import { storedToMessage, type Message } from '@phaneris/core/types'
+import { authoredText, storedToMessage, type Message } from '@phaneris/core/types'
 import { getSessionFilePath, getSessionPath, readSessionJsonlAsync, type OrdinarySessionHeaderScan } from '@phaneris/shared/sessions'
 import { getArtifact } from '@phaneris/shared/artifacts'
 import { resolveCanonicalPath } from '@phaneris/shared/utils'
@@ -211,7 +211,7 @@ export class ResidentAssistantService {
       && !/^(?:assistant-work:|agent-message:)/.test(message.id) && !/^\s*\[Message from session\b/i.test(message.content))
     if (!origin) throw new Error('Delegation requires a direct user instruction in the resident assistant')
     if (origin.isQueued) throw new Error('A newer user instruction is pending; wait for it before dispatching work')
-    if (request.goalQuote && !origin.content.includes(request.goalQuote)) throw new Error('Task goal quote must match the original direct user input exactly')
+    if (request.goalQuote && !authoredText(origin.content, origin.references).includes(request.goalQuote)) throw new Error('Task goal quote must match the original direct user input exactly')
     if (continuation) {
       const { receipt, input } = continuation, grant = input.originGrant!
       if (!request.goalQuote || !grant.quote.includes(request.goalQuote)) throw new Error('Continuation quote must remain within the original task scope. Read assistant_work.goal for its pinned quote; changing quotes or switching control tools cannot widen that authorization')

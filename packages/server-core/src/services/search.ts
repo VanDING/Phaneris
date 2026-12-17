@@ -7,6 +7,8 @@
 
 import { spawn, ChildProcess } from 'child_process';
 import { existsSync } from 'fs';
+import { userMessageText } from '@phaneris/core/utils';
+import type { StoredMessage } from '@phaneris/core/types';
 import { resolveBackendHostTooling } from '@phaneris/shared/agent/backend';
 import { createScopedLogger, CONSOLE_LOGGER, type PlatformServices, type Logger } from '../runtime/platform';
 
@@ -321,12 +323,12 @@ export async function searchSessions(
           let matchCount = data.submatches?.length || 1;
           let matchText = data.submatches?.[0]?.match?.text || query;
           let snippetLine = rawLine;
-          if (/base64/i.test(rawLine)) {
+          if (/base64/i.test(rawLine) || rawLine.includes('"type":"user"')) {
             // A message can contain visible text and encoded attachments. Search
             // only its text, without dropping ordinary uses of the word base64.
             // Keep the normal text-only path free of a full message parse.
-            const message = JSON.parse(rawLine) as { content?: string | Array<{ type?: string; text?: string }> };
-            const text = typeof message.content === 'string' ? message.content
+            const message = JSON.parse(rawLine) as { type?: string; content?: string | Array<{ type?: string; text?: string }> };
+            const text = typeof message.content === 'string' ? (message.type === 'user' ? userMessageText(message as StoredMessage) : message.content)
               : Array.isArray(message.content) ? message.content.filter(block => block.type === 'text' && typeof block.text === 'string').map(block => block.text).join('\n') : '';
             const matches = text.match(new RegExp(escapedQuery, ignoreCase ? 'gi' : 'g'));
             if (!matches) continue;

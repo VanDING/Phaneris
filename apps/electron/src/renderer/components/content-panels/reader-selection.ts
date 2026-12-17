@@ -95,7 +95,7 @@ export function readerSourceLabel(source: ReaderSource) {
 /** Office and PDF render asynchronously. Stop looking after the first reveal
  * or when the reader starts interacting with the document. */
 export function revealReaderLocation(root: HTMLElement, location?: ReaderLocation) {
-  if (!location || !(location.quote || location.cell || location.slide || location.paragraph)) return
+  if (!location || !(location.quote || location.cell || location.slide || location.paragraph || location.page || location.line)) return
   function reveal() {
     if (!location) return false
     if (location.sheet) {
@@ -109,7 +109,14 @@ export function revealReaderLocation(root: HTMLElement, location?: ReaderLocatio
     else if (location.slide) target = root.querySelector('[data-slide-index="' + (location.slide - 1) + '"]')
     else if (location.paragraph) target = root.querySelectorAll<HTMLElement>('.ofv-docx-document p')[location.paragraph - 1]
     else if (location.line) target = root.querySelectorAll<HTMLElement>('.shiki code .line')[location.line - 1]
-    else if (location.page) target = root.querySelector('[data-page-number="' + location.page + '"] .textLayer')
+    else if (location.page) {
+      const page = root.querySelector<HTMLElement>('[data-page-number="' + location.page + '"]')
+      if (page && !location.quote) {
+        page.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        return true
+      }
+      target = page?.querySelector('.textLayer')
+    }
     if ((location.cell || location.slide || location.paragraph || location.line || location.page) && !target) return false
     let range = location.quote && collectHighlightRanges(target ?? root, location.quote, 1, location.occurrence)[0]
     if (!range && target && !location.page) {

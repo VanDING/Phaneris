@@ -1,5 +1,5 @@
 import { isDirectUserSource } from '../sessions/input-contracts'
-import type { StoredMessage } from '@phaneris/core/types'
+import { authoredText, type StoredMessage } from '@phaneris/core/types'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { getSessionPath } from '@phaneris/shared/sessions/paths'
@@ -14,6 +14,7 @@ export function isDirectUserMessage(message: StoredMessage): boolean {
 /** Tool input/result fields own the evidence even when the display text is empty.
  * Search and exact reads must hash and expose the same deterministic source view. */
 export function historySourceContent(message: StoredMessage): string {
+  if (message.type === 'user') return authoredText(message.content, message.references)
   if (message.type !== 'tool') return message.content
   return JSON.stringify({ content: message.content, toolName: message.toolName, toolUseId: message.toolUseId,
     toolInput: message.toolInput, toolResult: message.toolResult, toolStatus: message.toolStatus, isError: message.isError })

@@ -10,7 +10,7 @@ import { useAtomValue, useStore } from 'jotai'
 import type { AutomationInputSource } from '@phaneris/core/types'
 import type { Message, Session } from '../../../shared/types'
 import { AutomationRunCard, UserMessageBubble } from '@phaneris/ui'
-import { displayImageFollowUps } from './ChatDisplay.follow-ups'
+import type { MessageReference } from '@phaneris/core/types'
 import { DelegatedTaskInputCard } from '@phaneris/ui/chat'
 import { automationsAtom } from '@/atoms/automations'
 import { chatFocusRequestAtom } from '@/atoms/content-panel-ui'
@@ -41,6 +41,8 @@ interface MessageBubbleProps {
   /** Compact mode - reduces padding for popover embedding */
   compactMode?: boolean
   foldUserMessage?: boolean
+  revealReferences?: boolean
+  onOpenReference?: (item: MessageReference) => void
   /** Retry the exact input associated with this row. */
   onRetry?: () => void
 }
@@ -88,6 +90,8 @@ export function MessageBubble({
   onPopOut,
   compactMode,
   foldUserMessage,
+  revealReferences,
+  onOpenReference,
   onRetry,
 }: MessageBubbleProps) {
   const { t } = useTranslation()
@@ -102,7 +106,10 @@ export function MessageBubble({
         ) : (
           <UserMessageBubble
             messageId={message.id}
-            content={displayImageFollowUps(message.content)}
+            content={message.content}
+            references={message.references}
+            onOpenReference={onOpenReference}
+            revealReferences={revealReferences}
             attachments={message.attachments}
             badges={message.badges}
             isQueued={message.isQueued}
@@ -277,6 +284,10 @@ export const MemoizedMessageBubble = React.memo(MessageBubble, (prev, next) => {
   return (
     prev.message.id === next.message.id &&
     prev.message.content === next.message.content &&
+    prev.message.references === next.message.references &&
+    prev.message.badges === next.message.badges &&
+    prev.revealReferences === next.revealReferences &&
+    prev.onOpenReference === next.onOpenReference &&
     prev.message.role === next.message.role &&
     prev.message.inputSource === next.message.inputSource &&
     prev.message.delegationInput === next.message.delegationInput &&

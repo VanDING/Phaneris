@@ -440,7 +440,7 @@ export function EditPopover({
 
   // Handle sending message from ChatDisplay (inline mode)
   // Creates hidden session on first message, then uses App context for sending
-  const handleInlineSendMessage = useCallback(async (message: string) => {
+  const handleInlineSendMessage = useCallback<React.ComponentProps<typeof ChatDisplay>['onSendMessage']>(async (message, attachments, skills, inputId, review) => {
     const { prompt, badges } = buildEditPrompt(context, message, displayLabel)
 
     // Create session on first message
@@ -461,7 +461,7 @@ export function EditPopover({
     // Send message via App context (includes optimistic user message update)
     // Pass badges to hide the <edit_request> XML metadata in the user message bubble
     if (sessionId) {
-      onSendMessage(sessionId, prompt, undefined, undefined, badges)
+      return onSendMessage(sessionId, prompt, attachments, skills, badges, inputId, review)
     }
   }, [context, displayLabel, inlineSessionId, workspace?.id, model, systemPromptPreset, permissionMode, workingDirectory, onCreateSession, onSendMessage])
 

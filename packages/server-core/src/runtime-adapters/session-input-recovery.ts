@@ -54,7 +54,8 @@ export function recoverSessionQueue(runtime: DurableRuntime, scope: RuntimeScope
   const candidates = possible.filter(message => message.isQueued === true || message.inputReception?.disposition === 'unknown'
     || (admissions.has(message.id) && !committedInputs.has(message.id))).map(message => ({
     message: message.content, messageId: message.id, storedAttachments: message.attachments ?? admissions.get(message.id)?.attachments,
-    options: admissions.get(message.id)?.options ?? (message.hidden ? { hidden: true } : undefined),
+    options: admissions.get(message.id)?.options ?? (message.references ? { references: message.references, badges: message.badges,
+      skillSlugs: message.skillSlugs, hidden: message.hidden } : message.hidden ? { hidden: true } : undefined),
     reception: message.inputReception as RuntimeInputReceipt | undefined,
   } satisfies QueuedSessionInput & { reception?: RuntimeInputReceipt }))
   if (!candidates.length) return runtime.execution.recoverQueued(scope, candidates)

@@ -3,6 +3,7 @@ import type { ThinkingLevel } from '@phaneris/shared/agent/thinking-levels'
 import type { SessionAgentCallbacks } from './agent-assembly'
 import type { SessionTaskContext } from '@phaneris/shared/sessions'
 import { buildSessionTaskContext } from './agent-product-context'
+import { modelHistoryText } from './reference-context'
 import { projectTaskContinuity, type TaskInput, type TaskArtifact } from '@phaneris/shared/agent/task-continuity'
 
 export interface AgentProductView extends SessionTaskContext {
@@ -39,7 +40,8 @@ export function createSessionAgentCallbacks(ports: AgentProductPorts): Omit<Sess
   }
   const messages = (view: AgentProductView) => view.messages
     .filter(message => (message.role === 'user' || message.role === 'assistant') && !message.isIntermediate)
-    .map(message => ({ type: message.role as 'user' | 'assistant', content: message.content }))
+    .map(message => ({ type: message.role as 'user' | 'assistant', content: modelHistoryText(message),
+      ...(message.references && { mentionText: message.content }) }))
   return {
     getSessionTaskContext: () => buildSessionTaskContext(ports.read()),
     getTaskContinuityContext: budget => projectTaskContinuity({ task: buildSessionTaskContext(ports.read()),
@@ -75,7 +77,7 @@ export function createSessionAgentCallbacks(ports: AgentProductPorts): Omit<Sess
     getRecoveryMessages: () => {
       const all = messages(ports.read())
       const goal = all.find(message => message.type === 'user')
-      const accepted = all.findLast(message => message.type === 'user' && message.content.includes('Accepted plan message:') && /Content (?:sha256|revision):/.test(message.content))
+      const accepted = all.findLast(message => message.type === 'user' && (message.mentionText ?? message.content).includes('Accepted plan message:') && /Content (?:sha256|revision):/.test(message.mentionText ?? message.content))
       const selected = new Set([goal, accepted, ...all.slice(-6)])
       return all.filter(message => selected.has(message)).map(message => ({ ...message,
         ...((message === goal || message === accepted) ? { preserveContent: true } : {}) }))

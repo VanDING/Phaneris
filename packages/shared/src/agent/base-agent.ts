@@ -943,9 +943,11 @@ ${formattedMessages}
     if (selectedSkillSlugs !== undefined || parsed.skills.length || parsed.invalidSkills?.length) this.selectedSkillSlugs = [...parsed.skills];
     // Continue the current selection; do not accumulate every historical mention.
     if (selectedSkillSlugs === undefined && !this.selectedSkillSlugs.length && !parsed.invalidSkills?.length) {
-      const selected = selectedSkillMessage;
-      const previous = (selected !== undefined ? [{ type: 'user', content: selected }] : this.config.getRecoveryMessages?.() ?? []).filter(item => item.type === 'user').reverse()
-        .map(item => parseMentions(item.content, skillSlugs, []))
+      const history: RecoveryMessage[] = selectedSkillMessage !== undefined
+        ? [{ type: 'user', content: selectedSkillMessage }]
+        : this.config.getRecoveryMessages?.() ?? [];
+      const previous = history.filter(item => item.type === 'user').reverse()
+        .map(item => parseMentions(item.mentionText ?? item.content, skillSlugs, []))
         .find(item => item.skills.length || item.invalidSkills?.length);
       if (previous) this.selectedSkillSlugs = [...previous.skills];
     }

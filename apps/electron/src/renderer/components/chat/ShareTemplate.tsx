@@ -95,7 +95,10 @@ export const ShareTemplate = React.forwardRef<HTMLElement, {
                       <span>{message.role === 'user' ? labels.question : labels.answer}</span>
                       {include.time && <time className="share-time">{formatTime(message.timestamp)}</time>}
                     </div>
-                    <Markdown className="share-markdown" mode="minimal" collapsible={false}>{message.content}</Markdown>
+                    {message.literal ? <div className="share-markdown">
+                      {message.content.split('\n').map((line, i) => <p key={i} className="whitespace-pre-wrap [overflow-wrap:anywhere]">{line || '\u00a0'}</p>)}
+                    </div>
+                      : <Markdown className="share-markdown" mode="minimal" collapsible={false}>{message.content}</Markdown>}
                   </div>
                 </section>
               )

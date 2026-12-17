@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { StoredSession } from '@phaneris/core'
+import { messageReferencesSchema } from '@phaneris/shared/protocol/reader-follow-ups'
 
 const text = z.string(), number = z.number().finite(), flag = z.boolean()
 const attachment = z.object({
@@ -40,6 +41,7 @@ const message = z.object({
   isBackground: flag.optional(), isError: flag.optional(), isIntermediate: flag.optional(), hidden: flag.optional(),
   isQueued: flag.optional(), turnId: text.optional(), promptSnapshot: text.optional(),
   attachments: z.array(attachment).optional(), badges: z.array(badge).optional(), annotations: z.array(annotation).optional(),
+  references: messageReferencesSchema.optional(),
   skillSlugs: z.array(text).optional(), errorDetails: z.array(text).optional(),
   errorCode: text.optional(), errorTitle: text.optional(), errorOriginal: text.optional(), errorCanRetry: flag.optional(),
   errorActions: z.array(z.object({ key: text, label: text, action: text.optional(), url: text.optional(), sourceSlug: text.optional() }).passthrough()).optional(),

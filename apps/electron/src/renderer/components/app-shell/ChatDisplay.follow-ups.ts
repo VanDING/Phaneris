@@ -5,15 +5,9 @@
  * pulling in React or the rest of the renderer. `ChatDisplay.tsx`
  * re-imports these — do not duplicate the logic there.
  *
- * Two distinct transforms live here:
- *   - `normalizeFollowUpText` (re-exported from `@phaneris/ui`) — the
- *     content-preserving whitespace collapse used for the agent-facing
- *     message. NO length cap.
- *   - `truncateForChipTooltip` — UI helper that shortens + ellipsizes for
- *     the hover tooltip on the chip's index badge. Caller MUST supply the
- *     cap — there is no sensible default, and a default was the root
- *     cause of a past bug (OSS #580) where the agent-facing path
- *     accidentally reused it.
+ * snapshotReferences keeps the original text and offsets. Only the tooltip
+ * may shorten it. Markdown helpers below reproduce the legacy wire format
+ * for compatibility tests and are never used for new submissions.
  */
 
 import { normalizeFollowUpText } from '@phaneris/ui/annotations/follow-up-state'
@@ -21,6 +15,7 @@ import { FILE_FOLLOW_UP_HEADING, imageFollowUpInstruction, parseImageFollowUps, 
 
 export type PendingFollowUpAnnotation = {
   messageId: string
+  role?: 'assistant' | 'plan'
   annotationId: string
   note: string
   selectedText: string
@@ -29,7 +24,23 @@ export type PendingFollowUpAnnotation = {
   meta?: Record<string, unknown>
 }
 
-/** A file quotation can contain Markdown, source code or the chat annotation
+/** Snapshot only the submitted material. Image bytes use the attachment channel. */
+export function snapshotReferences(chat: PendingFollowUpAnnotation[], files: ReaderFollowUp[], attachmentCount: number):
+  import('@phaneris/core/types').MessageReferences | undefined {
+  if (!chat.length && !files.length) return
+  let index = attachmentCount
+  return { version: 1, items: [
+    ...chat.map(item => ({ kind: 'message' as const, role: item.role ?? 'assistant', messageId: item.messageId,
+      id: item.annotationId, quote: item.selectedText, note: item.note })),
+    ...files.map(({ id, quote, note, source, image, editRegion }) => ({
+      kind: 'file' as const, id, quote, note, source: { ...source },
+      ...(editRegion ? { editRegion: { ...editRegion } } : image ? { attachmentIndex: index++ } : {}),
+    })),
+  ] }
+}
+
+/** Legacy transcript fixture format. New submissions use snapshotReferences.
+ * A file quotation can contain Markdown, source code or the chat annotation
  * delimiters. Preserve it verbatim, outside the chat annotation normalizer. */
 export function formatReaderFollowUps(items: ReaderFollowUp[], firstIndex: number) {
   if (!items.length) return ''
@@ -66,8 +77,7 @@ export function readerImageAttachments(items: ReaderFollowUp[]): FileAttachment[
 
 /**
  * Whitespace-normalize + truncate for the hover tooltip shown on the
- * chip's index badge. Do NOT use for agent-facing messages — use
- * `normalizeFollowUpText` directly so the agent sees the full quote.
+ * chip's index badge. Never use this transform for the submitted selection.
  */
 export function truncateForChipTooltip(text: string, maxLength: number): string {
   const normalized = normalizeFollowUpText(text)
@@ -76,10 +86,7 @@ export function truncateForChipTooltip(text: string, maxLength: number): string 
 }
 
 /**
- * Format pending follow-up annotations as a markdown section appended to
- * the user's message before it is sent to the agent. Quotes pass through
- * in full — only whitespace is normalized so the round-trip parser
- * (`normalizeFollowUpsMarkdown`) can re-parse them on message edit.
+ * Reproduce the old chat annotation section for legacy round-trip tests.
  */
 export function formatFollowUpSection(
   followUps: PendingFollowUpAnnotation[],

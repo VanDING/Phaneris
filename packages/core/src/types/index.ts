@@ -24,6 +24,8 @@ export type {
 // Context occupancy (agent → host → renderer)
 export type { ContextUsageSnapshot } from './context-usage.ts';
 
+export * from './message-references.ts';
+
 // Message types
 export type {
   MessageRole,

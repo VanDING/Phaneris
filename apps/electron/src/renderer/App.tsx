@@ -1502,8 +1502,8 @@ export default function App({ onReady }: { onReady?: () => void }) {
   const selectionAtReceipt = useRef(sessionSelection.selected)
   selectionAtReceipt.current = sessionSelection.selected
   const failedSubmissions = useRef(new Map<string, { sessionId: string; message: string; attachments?: FileAttachment[];
-    skillSlugs?: string[]; badges?: ContentBadge[]; readerFollowUps?: import('@phaneris/shared/protocol').SubmittedReaderFollowUps }>())
-  const handleSendMessage = useCallback(async (sessionId: string, message: string, attachments?: FileAttachment[], skillSlugs?: string[], externalBadges?: ContentBadge[], inputId = generateMessageId(), readerFollowUps?: import('@phaneris/shared/protocol').SubmittedReaderFollowUps) => {
+    skillSlugs?: string[]; badges?: ContentBadge[]; review?: import('@phaneris/shared/protocol').SubmittedReferences }>())
+  const handleSendMessage = useCallback(async (sessionId: string, message: string, attachments?: FileAttachment[], skillSlugs?: string[], externalBadges?: ContentBadge[], inputId = generateMessageId(), review?: import('@phaneris/shared/protocol').SubmittedReferences) => {
     let storedAttachments: StoredAttachment[] | undefined
     try {
       // Capture pre-send processing state so we can flag mid-stream sends
@@ -1638,6 +1638,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
         id: inputId,
         role: 'user',
         content: message,
+        references: review?.references,
         timestamp: Date.now(),
         attachments: storedAttachments,
         badges: badges.length > 0 ? badges : undefined,
@@ -1654,9 +1655,9 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
       // Step 6: Send to Claude with processed attachments + stored attachments for persistence
       // Pre-flight the combined envelope: all attachments travel in one request here.
-      if (processedAttachments?.length || storedAttachments?.length) {
+      if (processedAttachments?.length || storedAttachments?.length || review) {
         const maxBytes = MAX_MESSAGE_PAYLOAD_BYTES - MAX_MESSAGE_PAYLOAD_MARGIN_BYTES
-        const sendBytes = wireBytesOf(['sessions:sendMessage', sessionId, message, processedAttachments, storedAttachments, {}])
+        const sendBytes = wireBytesOf(['sessions:sendMessage', sessionId, message, processedAttachments, storedAttachments, { ...review, skillSlugs, badges }])
         if (sendBytes > maxBytes) {
           throw new Error(
             `Message with attachments is too large to send (${Math.ceil(sendBytes / 1024 / 1024)} MB). Maximum message size is ${Math.floor(maxBytes / 1024 / 1024)} MB — attach fewer or smaller files.`,
@@ -1670,7 +1671,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
         badges: badges.length > 0 ? badges : undefined,
         optimisticMessageId: userMessage.id,
         clientInputId: inputId,
-        readerFollowUps,
+        ...review,
       })
       if (attached && !receipt) {
         updateSessionById(sessionId, current => ({ messages: current.messages.filter(m => m.id !== inputId || m.backendMessageId) }))
@@ -1693,12 +1694,12 @@ export default function App({ onReady }: { onReady?: () => void }) {
         return true
       }
       console.error('Failed to send message:', error)
-      failedSubmissions.current.set(inputId, { sessionId, message, attachments, skillSlugs, badges: externalBadges, readerFollowUps })
+      failedSubmissions.current.set(inputId, { sessionId, message, attachments, skillSlugs, badges: externalBadges, review })
       updateSessionById(sessionId, (s) => ({
         messages: [
           ...s.messages.filter(item => item.id !== inputId || item.backendMessageId),
           ...(!s.messages.some(item => item.id === inputId && item.backendMessageId) ? [{
-            id: inputId, role: 'user' as const, content: message, timestamp: Date.now(), skillSlugs, attachments: storedAttachments,
+            id: inputId, role: 'user' as const, content: message, references: review?.references, timestamp: Date.now(), skillSlugs, attachments: storedAttachments,
             inputReception: { disposition: 'rejected' as const, reason: 'client_send_failed' },
           }] : []),
           {
@@ -1716,7 +1717,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
   const handleRetrySend = useCallback(async (sessionId: string, inputId: string) => {
     const failed = failedSubmissions.current.get(inputId)
     if (!failed || failed.sessionId !== sessionId) return false
-    return handleSendMessage(sessionId, failed.message, failed.attachments, failed.skillSlugs, failed.badges, inputId, failed.readerFollowUps)
+    return handleSendMessage(sessionId, failed.message, failed.attachments, failed.skillSlugs, failed.badges, inputId, failed.review)
   }, [handleSendMessage])
 
   /**

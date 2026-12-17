@@ -79,6 +79,7 @@ Historical upstream integration (October 2026): [0.15.0 / 0.15.1 non-UI implemen
 
 | Document | Status | Scope |
 | --- | --- | --- |
+| [用户消息中的引用](design/message-references-2026-12-17.md) | 已接入 | 聊天、计划、阅读器和媒体选段的展示、发送、恢复、搜索与分享。 |
 | [原生电脑操作与 Cua Driver 集成](design/computer-use-native-integration-2026-12-14.md) | Windows x64 首版记录 | 首版选窗和驱动接入记录。现行权限与操作范围见下一篇。 |
 | [Computer Use 继承会话权限](design/computer-use-session-permissions-2026-12-14.md) | Windows x64 已接入 | 会话权限、文字和键盘输入、资源管理器、跨屏拖拽、文件投递与临时管理员窗口。含使用方法与验收范围。 |
 | [OpenUI reply presentation assessment and plan](design/openui-reply-presentation-plan-2026-10-13.md) | Proposed — documentation only; not approved for implementation | Optional generated reply blocks, custom Phaneris components, text fallback, compatibility and evidence gates. Proposal status is recorded in the [value register](process/implementation-value-register-2026-10-13.md); no prototype or dependency installation is authorized. |

@@ -146,6 +146,22 @@ describe('source_activated auto-retry', () => {
     ])
   })
 
+  it('continues a reference-only turn with its snapshot after a source activates', async () => {
+    const id = 'selections-only'
+    const managed = buildSession(id)
+    const calls = spyOnSendMessage(id)
+    const references = { version: 1 as const, items: [
+      { kind: 'message' as const, role: 'assistant' as const, id: 'one', messageId: 'm', quote: 'selected', note: 'explain' },
+    ] }
+    managed.lastSentOptions = { references }
+    managed.messages.push({ id: 'prior', role: 'user', content: 'previous task', timestamp: 1 })
+    await fireSourceActivated(id, 'github', '')
+    expect(managed.autoRetryPending?.options?.references).toEqual(references)
+    await new Promise(r => setTimeout(r, 150))
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).not.toMatch(/previous task|explain|selected/)
+  })
+
   it('empty originalMessage and no prior user message — skips (nothing to resend)', async () => {
     // With no user message in history there is genuinely nothing to fall back to,
     // so the auto-retry is skipped rather than re-sending a bogus empty message.

@@ -211,7 +211,10 @@ import { AutomationSystem, createPromptHistoryEntry, appendAutomationHistoryEntr
 import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from './runtime-config'
 import { prepareAttachmentsForModelInput } from './model-image-input'
 import { auxiliaryModelEffect } from '../services/auxiliary-model-effect'
-import { bindImageSelection } from '@phaneris/shared/protocol'
+import { bindImageSelection, messageReferencesSchema } from '@phaneris/shared/protocol'
+import { authoredText } from '@phaneris/core/types'
+import { modelHistoryText, referenceContext, turnReferences } from './reference-context'
+import { viewerMessage } from './viewer-message'
 import { validateArchiveTarget } from './archive-guards'
 import { tryRenderOfficeArtifactPreview, sessionArtifactContext } from '../services/artifact-preview'
 import {
@@ -1006,8 +1009,8 @@ export function claimAutoRetryPending(
 export function lastUserMessageContent(messages: Message[]): string {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]
-    if (m.role === 'user' && typeof m.content === 'string' && m.content.trim()) {
-      return m.content
+    if (m.role === 'user' && typeof m.content === 'string' && (m.content.trim() || m.references)) {
+      return m.content || authoredText(m.content, m.references)
     }
   }
   return ''
@@ -4560,10 +4563,11 @@ export class SessionManager implements ISessionManager {
     const continuation = request.continuationOf ? await service.continuationContext(assistant.id, request.continuationOf) : undefined
     const selected = request.context?.branchIds ?? continuation?.branchIds ?? (originMessageId ? [] : context.get(false).selectedBranchIds ?? [])
     const id = `direct:${request.requestId}`
-    if (!continuation && request.goalQuote && !origin.content.includes(request.goalQuote)) throw new Error('Task goal quote must match the original direct user input exactly')
+    const instructions = authoredText(origin.content, origin.references)
+    if (!continuation && request.goalQuote && !instructions.includes(request.goalQuote)) throw new Error('Task goal quote must match the original direct user input exactly')
     const command = { action: 'prepare' as const, requestId: id, continuationOf: request.continuationOf, target: selected.length
       ? { kind: 'select' as const, branchIds: selected } : { kind: 'create' as const, label: request.title },
-      requirements: continuation ? [] : [{ scope: 'input' as const, source: { sessionId: assistant.id, messageId: origin.id, quote: request.goalQuote ?? origin.content } }] }
+      requirements: continuation ? [] : [{ scope: 'input' as const, source: { sessionId: assistant.id, messageId: origin.id, quote: request.goalQuote ?? instructions } }] }
     await context.warm(managed.messages, origin.id, command)
     context.command(command, managed.messages, origin.id, managed.projectId, undefined, continuation)
     context.prepare(this.durableRuntime.queries.getCanonicalModelContext(managed.workspace.rootPath, managed.id), managed.messages, `direct-work:${managed.id}:${request.requestId}`, origin.id)
@@ -6095,7 +6099,7 @@ export class SessionManager implements ISessionManager {
         handoffsPath: dirname(state.documentPath),
         workingDirectory: managed.workingDirectory,
         activePlugin: managed.activePlugin,
-        lateMessages: late.map(message => `${message.content}\n${JSON.stringify(message.attachments ?? [])}`),
+        lateMessages: late.map(message => `${modelHistoryText(message)}\n${JSON.stringify(message.attachments ?? [])}`),
         continuity,
       })
       const unknownActions = [...new Set([managed.id, ...this.runtimeScopeFor(managed).recoverySessionIds])].flatMap(sessionId =>
@@ -6354,7 +6358,7 @@ export class SessionManager implements ISessionManager {
           messages: managed.messages.filter(message => (!retireHistory || message.role === 'user' && isDirectUserSource(message.inputSource) && !message.hidden)
             && (!message.delegationInput || message.delegationInput.submittedAt !== undefined)
             && (!message.delegationInput?.materialDependencies || this.delegatedMaterialsValid(managed, message.delegationInput.materialDependencies)))
-            .map(({ id, role, content, isIntermediate, hidden, isQueued, badges, skillSlugs }) => ({ id, role, content, isIntermediate, hidden, isQueued, badges, skillSlugs })) }
+            .map(({ id, role, content, isIntermediate, hidden, isQueued, badges, skillSlugs, references }) => ({ id, role, content, isIntermediate, hidden, isQueued, badges, skillSlugs, references })) }
         },
         artifacts: () => sessionArtifactContext(managed.workspace.rootPath, managed.id),
         patch: changes => { Object.assign(managed, changes) },
@@ -7381,7 +7385,8 @@ initialSources: {
           return artifactEventResult(submitted)
         },
         imageGenerateFn: async (args) => {
-          const requested = bindImageSelection(args, backend?.getCurrentTurnUserMessage?.() ?? '')
+          const selected = turnReferences(managed.messages.filter(m => managed.lastSentMessageIds?.includes(m.id)))
+          const requested = bindImageSelection(args, backend?.getCurrentTurnUserMessage?.() ?? '', selected)
           const controller = new AbortController()
           const pending = this.imageRequests.get(managed.id) ?? new Set<AbortController>()
           pending.add(controller); this.imageRequests.set(managed.id, pending)
@@ -8142,7 +8147,7 @@ initialSources: {
       const response = await fetch(`${VIEWER_URL}/s/api`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(storedSession)
+        body: JSON.stringify({ ...storedSession, messages: storedSession.messages.map(viewerMessage) })
       })
 
       if (!response.ok) {
@@ -8211,7 +8216,7 @@ initialSources: {
       const response = await fetch(`${VIEWER_URL}/s/api/${managed.sharedId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(storedSession)
+        body: JSON.stringify({ ...storedSession, messages: storedSession.messages.map(viewerMessage) })
       })
 
       if (!response.ok) {
@@ -8983,12 +8988,20 @@ initialSources: {
   }
 
   private async runInputSubmission(sessionId: string, input: SessionInputIntent, origin: InputOrigin, onAck: (messageId: string, ownerSessionId?: string) => void): Promise<void> {
-    const { text: message, attachments, storedAttachments, options } = input
+    const { text: message, attachments, storedAttachments } = input
+    const options = input.options?.references
+      ? { ...input.options, references: messageReferencesSchema.parse(input.options.references) }
+      : input.options
+    for (const ref of options?.references?.items ?? []) {
+      if (ref.kind === 'file' && ref.attachmentIndex !== undefined &&
+        (attachments ?? storedAttachments)?.[ref.attachmentIndex]?.type !== 'image') throw new Error('Missing selection image')
+    }
     const clientInputId = origin.kind === 'direct_user' ? input.clientInputId ?? options?.clientInputId : undefined
     const admissionMessageId = input.messageId ?? (clientInputId && origin.kind === 'direct_user'
       ? directInputId(sessionId, origin.channel, clientInputId) : undefined)
     const fingerprint = clientInputId ? createHash('sha256').update(canonicalJson({
       message, skills: options?.skillSlugs, thinking: options?.thinkingLevel, hidden: options?.hidden,
+      ...(options?.references && { references: options.references }),
       attachments: (attachments?.length ? attachments : storedAttachments)?.map(attachment => [
         attachment.name, attachment.type, attachment.mimeType, attachment.size,
         'path' in attachment ? attachment.base64 ?? attachment.text ?? attachment.path : attachment.storedPath,
@@ -9000,7 +9013,7 @@ initialSources: {
     const inputSource = existingMessageId ? this.sessions.get(sessionId)?.messages.find(message => message.id === existingMessageId)?.inputSource : attributedSource
     let receipted = false
     const managed = this.sessions.get(sessionId)
-    if (managed && !managed.sessionKind && origin.kind === 'direct_user' && !existingMessageId && !options?.hidden
+    if (managed && !managed.sessionKind && origin.kind === 'direct_user' && !existingMessageId && !options?.hidden && !options?.references
       && !attachments?.length && !storedAttachments?.length && !options?.skillSlugs?.length && /^(?:继续(?:本任务)?|continue(?: this task)?|resume(?: this task)?)[.!。！]?$/iu.test(message.trim())) {
       const messageId = admissionMessageId || randomUUID()
       if (await this.continueWorkerInput(managed,message,messageId)) { onAck(messageId,sessionId); return }
@@ -9091,6 +9104,7 @@ initialSources: {
               timestamp: this.monotonic(),
               attachments: storedAttachments,
               badges: options?.badges,
+              references: options?.references,
               skillSlugs: options?.skillSlugs,
             },
             status: 'accepted',
@@ -9155,7 +9169,7 @@ initialSources: {
           // attempt. Recover exactly that input under the same identity.
           original = { id: admissionMessageId, role: 'user', content: message, timestamp: this.monotonic(),
             projectScope: admittedProjectScope, attachments: previous.attachments as StoredAttachment[] | undefined,
-            badges: options?.badges, skillSlugs: options?.skillSlugs, inputSource, hidden: options?.hidden,
+            badges: options?.badges, references: options?.references, skillSlugs: options?.skillSlugs, inputSource, hidden: options?.hidden,
             inputReception: { disposition: 'saved' } }
           managed.messages.push(original)
         }
@@ -9241,6 +9255,7 @@ initialSources: {
         timestamp: this.monotonic(),
         attachments: storedAttachments,
         badges: options?.badges,
+        references: options?.references,
         skillSlugs: options?.skillSlugs,
         inputSource,
         inputReception: { disposition: 'saved' },
@@ -9357,6 +9372,7 @@ initialSources: {
         timestamp: this.monotonic(),
         attachments: storedAttachments, // Include for persistence (has thumbnailBase64)
         badges: options?.badges,  // Include content badges (sources, skills with embedded icons)
+        references: options?.references,
         skillSlugs: options?.skillSlugs,
         inputSource,
         inputReception: { disposition: 'saved' },
@@ -9398,7 +9414,7 @@ initialSources: {
       if (isFirstUserMessage && !managed.name && !managed.triggeredBy) {
         // Replace bracket mentions with their display labels (e.g. [skill:ws:commit] -> "Commit")
         // so titles show human-readable names instead of raw IDs
-        let titleSource = message
+        let titleSource = authoredText(message, userMessage.references)
         if (options?.badges) {
           for (const badge of options.badges) {
             if (badge.rawText && badge.label) {
@@ -9422,8 +9438,8 @@ initialSources: {
 
         // Generate AI title asynchronously using agent's SDK
         // (waits briefly for agent creation if needed)
-        if (this.decisionFeatureActive('smartTitles')) void this.generateTitleUnlessSmallTalk(managed, message)
-        else void this.generateTitle(managed, message)
+        if (this.decisionFeatureActive('smartTitles')) void this.generateTitleUnlessSmallTalk(managed, titleSource)
+        else void this.generateTitle(managed, titleSource)
       }
     }
 
@@ -9622,12 +9638,12 @@ initialSources: {
       sendSpan.mark('chat.starting')
       const durableRunOperationId = `run_${userMessage.id}_${randomUUID()}`
       this.execution.accept(handle, { operationId: durableRunOperationId,
-        turnId: userMessage.id, userMessageId: userMessage.id, userMessage: userMessage.content,
+        turnId: userMessage.id, userMessageId: userMessage.id, userMessage: modelHistoryText(userMessage),
         ...(userMessage.inputSource?.kind === 'resident_event' || userMessage.inputSource?.kind === 'memory_maintenance' ? { kind: 'system' as const } : {}) })
       for (const original of replayedMessages ?? []) {
         if (original.id !== userMessage.id) this.durableRuntime.commands.commitAdditionalUserMessage({
           workspaceRootPath, sessionId, turnId: userMessage.id, operationId: durableRunOperationId,
-          messageId: original.id, content: original.content, createdAt: original.timestamp,
+          messageId: original.id, content: modelHistoryText(original), createdAt: original.timestamp,
         })
       }
       const turnDecision = preTurnDecisions ? await preTurnDecisions : null
@@ -9794,7 +9810,10 @@ initialSources: {
           message: effectiveMessage, attachments: modelInputAttachments.attachments,
           options: { inputId: userMessage.id, thinkingOverride: userMessage.inputSource?.kind === 'memory_maintenance' ? 'off' : turnDecision?.thinkingOverride ?? undefined,
             selectedSkillSlugs: options?.skillSlugs,
-            turnContext: turnDecision?.suggestionHint ?? undefined }, beforeRun: () => turnDecision?.apply?.(),
+            // Build only at delivery, after durable admission. BaseAgent appends turnContext
+            // after resolving mentions so an excerpt cannot select skills, files or sources.
+            turnContext: [referenceContext(turnReferences(replayedMessages ?? [userMessage])), turnDecision?.suggestionHint]
+              .filter(Boolean).join('\n\n') || undefined }, beforeRun: () => turnDecision?.apply?.(),
         })
         deferred = result.kind === 'deferred'
       } finally { unsubscribe() }
@@ -9958,7 +9977,7 @@ initialSources: {
     workspaceId: string,
     failureErrorCode?: string,
   ): boolean {
-    if (managed.authRetryAttempted || !managed.lastSentMessage) return false
+    if (managed.authRetryAttempted || (!managed.lastSentMessage && !managed.lastSentOptions?.references)) return false
     const retryHandle = this.execution.current(sessionId)
     if (!retryHandle) return false
 
@@ -9986,7 +10005,7 @@ initialSources: {
         const retryStoredAttachments = managed.lastSentStoredAttachments
         const retryOptions = managed.lastSentOptions
 
-        if (retryMessage) {
+        if (retryMessage !== undefined) {
           sessionLog.info(`[auth-retry] Retrying message for session ${sessionId}`)
           await this.pauseSessionExecution(managed)
           if (this.shuttingDown || this.sessions.get(sessionId) !== managed || !this.execution.isCurrent(retryHandle)) return
@@ -10454,7 +10473,8 @@ initialSources: {
       ? `${input.content}\n\n<system-reminder>Resume this original request. Check existing outputs and receipts before continuing. Do not repeat completed effects or effects with an unknown outcome.</system-reminder>`
       : input.content
     await this.submitInput(sessionId, { text, attachments, storedAttachments, options: {
-      ...options, optimisticMessageId: undefined, clientInputId: undefined, skillSlugs: options?.skillSlugs ?? input.skillSlugs,
+      ...options, references: input.references ?? options?.references,
+      optimisticMessageId: undefined, clientInputId: undefined, skillSlugs: options?.skillSlugs ?? input.skillSlugs,
     }, replay: { messageId: input.id, userRetry: true } }, { kind: 'direct_user', channel: 'host' }).accepted
   }
 
@@ -12629,7 +12649,7 @@ initialSources: {
         const capturedMessage = event.originalMessage ?? ''
         const resendMessage = capturedMessage.trim()
           ? capturedMessage
-          : lastUserMessageContent(managed.messages)
+          : managed.lastSentOptions?.references ? 'Continue with the submitted selections.' : lastUserMessageContent(managed.messages)
         if (!resendMessage.trim()) {
           sessionLog.warn(`Source "${event.sourceSlug}" activated for session ${sessionId}, but no message to resend (empty capture, no prior user message); skipping auto-retry`)
           break

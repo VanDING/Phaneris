@@ -9,6 +9,22 @@ const input: Message = {
   inputSource: { kind: 'direct_user', channel: 'host' }, inputReception: { disposition: 'saved' },
 }
 
+test('a queued reference-only message retains its selections if the admission log is unavailable', () => {
+  const references: Message['references'] = { version: 1, items: [
+    { kind: 'message', role: 'assistant', messageId: 'previous', id: 'one', quote: 'selected', note: 'revise' },
+  ] }
+  let recovered: unknown
+  const runtime = {
+    queries: { events: () => { throw new Error('rebuilding') } },
+    execution: { recoverQueued: (_: unknown, batch: unknown[]) => {
+      recovered = batch[0]
+      return { queued: batch.length, held: 0 }
+    } },
+  } as unknown as DurableRuntime
+  recoverSessionQueue(runtime, scope, [{ ...input, isQueued: true, content: '', references }])
+  expect(recovered).toMatchObject({ message: '', messageId: 'u', options: { references } })
+})
+
 test('restore shares only a current admission snapshot and always asks the host to recover', () => {
   const revision = {}
   const snapshot = {

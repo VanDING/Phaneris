@@ -520,8 +520,13 @@ export interface SendMessageReceipt {
   sessionId?: string
 }
 
-export interface SendMessageOptions {
+export interface SubmittedReferences {
+  /** Removed only on a matching acceptance. The draft ids never replace the snapshot. */
   readerFollowUps?: import('./reader-follow-ups').SubmittedReaderFollowUps
+  references?: import('@phaneris/core/types').MessageReferences
+}
+
+export interface SendMessageOptions extends SubmittedReferences {
   /** Explicit turn-level choice; does not rewrite the session's saved preference. */
   thinkingLevel?: ThinkingLevel
   /** Explicit input selection; omit to continue the task's selection, [] clears it. */

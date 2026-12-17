@@ -340,6 +340,8 @@ export interface Message {
   attachments?: StoredAttachment[];
   // Content badges for inline display (sources, skills)
   badges?: ContentBadge[];
+  /** User selections frozen on send, separate from the authored message body. */
+  references?: import('./message-references.ts').MessageReferences;
   /** Explicit input selection; undefined preserves legacy inline mentions, [] clears selection. */
   skillSlugs?: string[];
   /** Host-attributed actor; provider role=user alone does not grant user authority. */
@@ -484,6 +486,8 @@ export interface StoredMessage {
   attachments?: StoredAttachment[];
   /** Content badges for inline display (sources, skills) */
   badges?: ContentBadge[];
+  /** User selections frozen on send, separate from the authored message body. */
+  references?: import('./message-references.ts').MessageReferences;
   /** Persist the original explicit input selection across recovery and handoff. */
   skillSlugs?: string[];
   inputSource?: Message['inputSource'];

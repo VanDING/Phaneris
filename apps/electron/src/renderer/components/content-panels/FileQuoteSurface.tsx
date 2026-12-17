@@ -130,7 +130,8 @@ export function FileQuoteSurface({ source, format, children, onSource, location 
     setStartTime(undefined)
     try {
       const image = player instanceof HTMLVideoElement && player.videoWidth && from === undefined ? capturePixels(player, whole) : undefined
-      open({ selection: { quote: '', location, seconds: Math.min(from ?? time, time), image }, anchor }, true)
+      open({ selection: { quote: '', location, seconds: Math.min(from ?? time, time),
+        endSeconds: from === undefined ? undefined : Math.max(from, time), image }, anchor }, true)
     } catch (error) { toast.error(t('fileReader.followUpFailed'), { description: String(error) }) }
   }
   if (!owner) return <>{children}</>

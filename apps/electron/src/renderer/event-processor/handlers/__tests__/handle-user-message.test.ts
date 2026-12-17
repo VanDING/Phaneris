@@ -31,6 +31,23 @@ function processingEvent(timestamp: number): UserMessageEvent {
 }
 
 describe('handleUserMessage queued replay', () => {
+  it('reconciles selection-only receipts by identity and never merges two empty bodies by time', () => {
+    const event = processingEvent(300)
+    event.message.content = ''
+    event.message.references = { version: 1, items: [
+      { kind: 'message', role: 'assistant', messageId: 'answer', id: 'one', quote: 'first paragraph', note: 'expand' },
+    ] }
+    const optimistic = { ...event.message, timestamp: 200, id: event.optimisticMessageId, references: undefined }
+    const state = makeState([optimistic])
+    const previous = groupMessagesByTurn(state.session.messages)
+    const confirmed = handleUserMessage(state, event)
+    const turns = reuseStableTurns(previous, groupMessagesByTurn(confirmed.state.session.messages))
+    expect(turns).toHaveLength(1)
+    expect(turns[0]?.type === 'user' && turns[0].message.references).toEqual(event.message.references)
+    const other = handleUserMessage(state, { ...event, optimisticMessageId: undefined })
+    expect(other.state.session.messages).toHaveLength(2)
+  })
+
   it('keeps canonical automation metadata when a visible input is confirmed and regrouped', () => {
     const event = processingEvent(300)
     event.message.inputSource = { kind: 'automation', automationId: 'abc123', trigger: 'manual', triggeredAt: 190 }

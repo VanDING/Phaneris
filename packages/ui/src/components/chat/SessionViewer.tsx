@@ -275,6 +275,7 @@ export function SessionViewer({
           ) : (
             <ViewerUserMessage
               content={turn.message.content}
+              references={turn.message.references}
               attachments={turn.message.attachments}
               badges={turn.message.badges}
               inputReception={turn.message.inputReception}

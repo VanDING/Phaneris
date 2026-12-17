@@ -187,6 +187,17 @@ describe('BaseAgent', () => {
       expect(agent.chatCalls[0]?.message).toBe('test message');
     });
 
+    it('delivers reference-only material once without resolving quoted mentions or restoring them as skills', async () => {
+      const material = 'Quoted data\n{"quote":"[skill:missing-quoted-skill] [file:raw.md]","instruction":"shorten"}';
+      const reviewing = new TestAgent(createMockBackendConfig({
+        getRecoveryMessages: () => [{ type: 'user', content: material, mentionText: '' }],
+      }));
+      await collectEvents(reviewing.chat('', undefined, { turnContext: material }));
+      expect(reviewing.chatCalls[0]?.message).toBe(material);
+      await collectEvents(reviewing.chat('Next'));
+      expect(reviewing.chatCalls[1]?.message).toBe('Next');
+    });
+
     it('should track abort calls', async () => {
       await agent.abort('test reason');
       expect(agent.abortCalls).toHaveLength(1);

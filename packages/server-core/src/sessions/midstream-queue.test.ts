@@ -146,6 +146,23 @@ describe('mid-stream queue runtime invariants', () => {
     expect(events.find(event => event.type === 'user_message')?.status).toBe('queued')
   })
 
+  it('queues reference-only input with its frozen selections and prevents conflicting retries', async () => {
+    const managed = buildSession('reference-queue')
+    ;(sm as any).execution.begin({ sessionId: managed.id, workspaceRootPath: managed.workspace.rootPath })
+    const redirects = setAgent(managed, { compactionInFlight: false })
+    const references = { version: 1 as const, items: [{ kind: 'message' as const, role: 'assistant' as const,
+      messageId: 'reply', id: 'annotation', quote: 'selected passage', note: 'expand' }] }
+    const options = { clientInputId: 'stable-id', references }
+    await sm.sendMessage(managed.id, '', undefined, undefined, options)
+    await sm.sendMessage(managed.id, '', undefined, undefined, options)
+    expect(redirects).toEqual([])
+    expect(managed.runtime.messageQueue).toHaveLength(1)
+    expect(managed.runtime.messageQueue[0]?.options?.references).toEqual(references)
+    expect(managed.messages.at(-1)).toMatchObject({ content: '', references, isQueued: true })
+    const changed = { ...references, items: references.items.map(item => ({ ...item, quote: 'different' })) }
+    await expect(sm.sendMessage(managed.id, '', undefined, undefined, { ...options, references: changed })).rejects.toThrow('different input')
+  })
+
   it('non-compacting mid-stream send keeps the resolved behavior and stays non-interrupting', async () => {
     const sessionId = 'idle-midstream'
     const managed = buildSession(sessionId)

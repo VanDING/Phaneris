@@ -52,18 +52,20 @@ function FilePage({ target, workspaceId, onOpenFile, onOpenUrl, onOpenRevision, 
     onOpenFile={onOpenFile} onOpenUrl={onOpenUrl} onOpenRevision={onOpenRevision} onOpenSource={onOpenSource} />
   const name = getPathBasename(file?.path ?? path) || path
   const location = target.location ?? file?.location
+  const changed = target.location?.modifiedAt != null && file?.modifiedAt != null && target.location.modifiedAt !== file.modifiedAt
   const mode = chosenMode ?? (location?.line ? 'source' : 'preview')
   return <section className="flex h-full min-h-0 flex-col">
     <ReaderHeader title={name}>
       {file?.type === 'file' && <FilePreviewModes path={file.path} mimeType={file.mimeType} mode={mode} onChange={setMode} />}
       {file && <ReaderFileActions file={{ ...file, name }} sourcePath={file.path} revealPath={file.path} directory={file.type === 'directory'} />}
     </ReaderHeader>
+    {changed && <p role="status" className="px-4 py-2 text-label text-text-secondary">{t('chat.references.fileChanged')}</p>}
     <div className="min-h-0 flex-1">
       {!result ? <div className="grid h-full place-items-center bg-foreground-3" aria-label={t('artifact.loading')}><Spinner /></div>
         : result.error ? <ReadingFrame><div role="alert" className="space-y-3"><p>{result.error}</p>
           <Button variant="outline" size="sm" onClick={() => setRetry(value => value + 1)}>{t('common.retry')}</Button></div></ReadingFrame>
         : file?.type === 'directory' ? <ReadingFrame><p>{file.path}</p></ReadingFrame>
-        : file && <FilePreviewContent filePath={file.path} mode={mode} mimeType={file.mimeType} fileSize={file.size} sessionId={sessionId} location={location}
+        : file && <FilePreviewContent filePath={file.path} mode={mode} mimeType={file.mimeType} fileSize={file.size} sessionId={sessionId} location={changed ? undefined : location}
             readerSource={{ title: name, path: file.path, modifiedAt: file.modifiedAt, sourceSessionId: sessionId }} onRequestSource={() => setMode('source')}
             onFileClick={next => onOpenFile(next, sessionId, file.path)} onOpenUrl={onOpenUrl} />}
     </div>
