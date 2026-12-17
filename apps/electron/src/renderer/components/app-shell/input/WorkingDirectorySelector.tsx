@@ -9,6 +9,7 @@ import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover
 import { cn } from '@/lib/utils'
 import { PATH_SEP, getPathBasename } from '@/lib/platform'
 import { useWorkingDirectoryState } from './use-working-directory-state'
+import type { ComposerPickerControl } from './FreeFormInputContextBadge'
 
 /**
  * Format a path for display with the home directory shortened, e.g.
@@ -55,6 +56,7 @@ export interface WorkingDirectorySelectorProps {
    * ref-forwarding component).
    */
   renderTrigger: (state: WorkingDirectoryTriggerState) => React.ReactElement
+  menuControl?: ComposerPickerControl
   /** Popover side/align — defaults match the chat input badge. */
   side?: 'top' | 'bottom' | 'left' | 'right'
   align?: 'start' | 'center' | 'end'
@@ -75,14 +77,17 @@ export function WorkingDirectorySelector({
   sessionFolderPath,
   workspaceId,
   renderTrigger,
+  menuControl,
   side = 'top',
   align = 'start',
   sideOffset = 8,
 }: WorkingDirectorySelectorProps) {
   const { t } = useTranslation()
-  const [popoverOpen, setPopoverOpen] = React.useState(false)
+  const [localOpen, setLocalOpen] = React.useState(false)
+  const popoverOpen = menuControl?.open ?? localOpen
+  const setPopoverOpen = menuControl?.onOpenChange ?? setLocalOpen
   const inputRef = React.useRef<HTMLInputElement>(null)
-  const closePopover = React.useCallback(() => setPopoverOpen(false), [])
+  const closePopover = React.useCallback(() => setPopoverOpen(false), [setPopoverOpen])
 
   const {
     homeDir,
@@ -121,10 +126,13 @@ export function WorkingDirectorySelector({
   return (
     <>
       <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
-        <PopoverTrigger asChild>
-          {renderTrigger({ open: popoverOpen, hasFolder, folderName, workingDirectory, homeDir, gitBranch })}
-        </PopoverTrigger>
-        <PopoverContent side={side} align={align} sideOffset={sideOffset} className={MENU_CONTAINER_STYLE} initialFocus={inputRef}>
+        {!menuControl && (
+          <PopoverTrigger asChild>
+            {renderTrigger({ open: popoverOpen, hasFolder, folderName, workingDirectory, homeDir, gitBranch })}
+          </PopoverTrigger>
+        )}
+        <PopoverContent side={side} align={align} sideOffset={sideOffset} className={MENU_CONTAINER_STYLE}
+          initialFocus={inputRef} anchor={menuControl?.anchorRef} finalFocus={menuControl?.anchorRef}>
           <Command value={filter} onValueChange={value => { if (showFilter) setFilter(value) }} items={filteredRecent}>
             {/* Filter input - only shown when more than 5 recent folders */}
               <div className={showFilter ? "border-b border-border/50 px-3 py-2" : "sr-only"}>

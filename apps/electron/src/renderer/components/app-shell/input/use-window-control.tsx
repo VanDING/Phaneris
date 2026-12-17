@@ -4,9 +4,8 @@ import { Minus, Monitor, X } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'
 import type { WindowControl, WindowState } from '../../../../shared/computer-use'
-import { FreeFormInputContextBadge } from './FreeFormInputContextBadge'
 
-export function useWindowControl(sessionId: string | undefined, disabled: boolean, model?: string) {
+export function useWindowControl(sessionId: string | undefined, model?: string) {
   const { t } = useTranslation()
   const [live, setLive] = React.useState<WindowState>()
   const bridge = window.computerUse
@@ -46,19 +45,7 @@ export function useWindowControl(sessionId: string | undefined, disabled: boolea
     })
   }
   const icon = <Monitor aria-hidden className="h-4 w-4 shrink-0" />
-  if (live.phase === 'available')
-    return {
-      picker: (
-        <FreeFormInputContextBadge
-          icon={icon}
-          label={t('computer.window')}
-          tooltip={t('computer.choose')}
-          showChevron={false}
-          onClick={() => control('pick')}
-          disabled={disabled}
-        />
-      ),
-    }
+  if (live.phase === 'available') return { pick: () => control('pick') }
   const selected = live.phase === 'selected'
   const paused = live.phase === 'paused'
   const active = live.phase === 'active' || paused

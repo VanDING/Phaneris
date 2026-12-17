@@ -14,6 +14,7 @@ import {
 import type { LoadedSource } from '../../../shared/types'
 
 export interface CompactSourceSelectorProps {
+  returnFocusRef?: React.RefObject<HTMLButtonElement | null>
   open: boolean
   onOpenChange: (open: boolean) => void
   sources: LoadedSource[]
@@ -30,6 +31,7 @@ export interface CompactSourceSelectorProps {
  * this component is open-state-driven.
  */
 export function CompactSourceSelector({
+  returnFocusRef,
   open,
   onOpenChange,
   sources,
@@ -52,7 +54,7 @@ export function CompactSourceSelector({
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent>
+      <DrawerContent finalFocus={returnFocusRef}>
         <DrawerHeader>
           <DrawerTitle>{t('chat.sourcesTooltip')}</DrawerTitle>
         </DrawerHeader>

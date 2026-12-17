@@ -15,6 +15,7 @@ import {
   type PermissionMode,
 } from '@phaneris/shared/agent/modes'
 import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
+import type { ComposerPickerControl } from './FreeFormInputContextBadge'
 
 // ============================================================================
 // Mode Icon (same SVG pattern as ActiveOptionBadges.PermissionModeIcon)
@@ -73,14 +74,29 @@ const MODE_LABEL_KEYS: Record<PermissionMode, { name: string; short: string }> =
 interface CompactPermissionModeSelectorProps {
   permissionMode: PermissionMode
   onPermissionModeChange?: (mode: PermissionMode) => void
+  menuControl?: ComposerPickerControl
+}
+
+export function PermissionMenuLabel({ mode }: { mode: PermissionMode }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <ModeIcon mode={mode} className="size-4" />
+      {t('mode.permissionMode')}
+      <span className="ml-auto text-label text-text-secondary">{t((MODE_LABEL_KEYS[mode] ?? MODE_LABEL_KEYS.ask).short)}</span>
+    </>
+  )
 }
 
 export function CompactPermissionModeSelector({
   permissionMode,
   onPermissionModeChange,
+  menuControl,
 }: CompactPermissionModeSelectorProps) {
   const { t } = useTranslation()
-  const [open, setOpen] = React.useState(false)
+  const [localOpen, setLocalOpen] = React.useState(false)
+  const open = menuControl?.open ?? localOpen
+  const setOpen = menuControl?.onOpenChange ?? setLocalOpen
   // Optimistic local state — updates immediately, syncs with prop
   const [optimisticMode, setOptimisticMode] = React.useState(permissionMode)
 
@@ -92,7 +108,7 @@ export function CompactPermissionModeSelector({
     setOptimisticMode(mode)
     onPermissionModeChange?.(mode)
     setOpen(false)
-  }, [onPermissionModeChange])
+  }, [onPermissionModeChange, setOpen])
 
   // A mode this build does not know (newer server) renders as Ask instead of crashing the input
   const shownMode: PermissionMode = optimisticMode in MODE_STYLES ? optimisticMode : 'ask'
@@ -102,7 +118,7 @@ export function CompactPermissionModeSelector({
 
   return (
     <Drawer open={open} onOpenChange={setOpen}>
-      <DrawerTrigger asChild>
+      {!menuControl && <DrawerTrigger asChild>
         <button
           type="button"
           aria-label={`${t('mode.permissionMode')}: ${t(MODE_LABEL_KEYS[shownMode].name)}`}
@@ -115,9 +131,9 @@ export function CompactPermissionModeSelector({
           <ModeIcon mode={shownMode} className="h-3.5 w-3.5" />
           <span>{t(MODE_LABEL_KEYS[shownMode].short)}</span>
         </button>
-      </DrawerTrigger>
+      </DrawerTrigger>}
 
-      <DrawerContent>
+      <DrawerContent finalFocus={menuControl?.anchorRef}>
         <DrawerHeader>
           <DrawerTitle>{t('mode.permissionMode')}</DrawerTitle>
         </DrawerHeader>

@@ -7,21 +7,16 @@ import { generateMessageId, checkAttachmentSizes, checkAttachmentPayload, format
 import { useTranslation } from "react-i18next"
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  Paperclip,
   ArrowUp,
   Square,
   Check,
-  DatabaseZap,
-  ChevronDown,
   ChevronUp,
   AlertCircle,
-  Cpu,
   Image as ImageIcon,
 } from '@phaneris/ui/icons'
-import { Icon_Home, Spinner } from '@phaneris/ui'
+import { Spinner } from '@phaneris/ui'
 import { MOTION_DURATION, MOTION_EASE } from '@phaneris/ui/motion'
 
-import * as storage from '@/lib/local-storage'
 import { Button } from '@/components/ui/button'
 import {
   InlineSlashCommand,
@@ -47,7 +42,6 @@ import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuSub,
-  DropdownMenuPortal,
 } from '@/components/ui/dropdown-menu'
 import {
   StyledDropdownMenuContent,
@@ -58,12 +52,11 @@ import {
 } from '@/components/ui/styled-dropdown'
 import { cn } from '@/lib/utils'
 import { coerceInputText } from '@/lib/input-text'
-import { isMac } from '@/lib/platform'
 import { navigate, routes } from '@/lib/navigate'
 import { applySmartTypography } from '@/lib/smart-typography'
 import { AttachmentPreview } from '../AttachmentPreview'
 import { ImageSupportWarningBanner } from './ImageSupportWarningBanner'
-import { MODEL_REGISTRY, getModelShortName, getModelDisplayName, type ModelDefinition } from '@config/models'
+import { MODEL_REGISTRY, getModelShortName } from '@config/models'
 import {
   resolveEffectiveConnectionSlug,
   isCompatProvider,
@@ -72,17 +65,13 @@ import {
 import { useSurfacePresentation } from '@/context/SurfacePresentationContext'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { EditPopover, getEditConfig } from '@/components/ui/EditPopover'
-import { SourceAvatar } from '@/components/ui/source-avatar'
-import { SourceSelectorPopover } from '@/components/ui/SourceSelectorPopover'
-import { CompactSourceSelector } from '@/components/ui/CompactSourceSelector'
-import { CompactWorkingDirectorySelector } from '@/components/ui/CompactWorkingDirectorySelector'
 import { ConnectionIcon } from '@/components/icons/ConnectionIcon'
-import { FreeFormInputContextBadge } from './FreeFormInputContextBadge'
+import { ComposerTools } from './ComposerTools'
 import { useWindowControl } from './use-window-control'
 import { derivePickerMode } from './picker-mode'
 import type { FileAttachment, LoadedSource, LoadedSkill, PluginSummary } from '../../../../shared/types'
 import { planExecutionMode, type PermissionMode } from '@phaneris/shared/agent/modes'
-import { type ThinkingLevel, getThinkingLevelNameKey, getThinkingLevelsForModel } from '@phaneris/shared/agent/thinking-levels'
+import type { ThinkingLevel } from '@phaneris/shared/agent/thinking-levels'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
 import { hasOpenOverlay } from '@/lib/overlay-detection'
 import { ToolbarStatusSlot } from './ToolbarStatusSlot'
@@ -94,15 +83,11 @@ import {
   getRecentWorkingDirs,
   addRecentWorkingDir,
 } from './working-directory-history'
-import { WorkingDirectorySelector, formatPathForDisplay } from './WorkingDirectorySelector'
-import { CompactPermissionModeSelector } from './CompactPermissionModeSelector'
 import { CompactModelSelector } from './CompactModelSelector'
-import {
-  formatTokenCount,
-  stripPiPrefixForDisplay,
-} from './model-picker-helpers'
+import { ModelPickerTrigger, useContextLabel } from './ModelPickerTrigger'
+import { getContextMeter, getModelPickerDetails, stripPiPrefixForDisplay, type ModelContextStatus } from './model-picker-helpers'
 import { useModelVisionToggle } from './useModelVisionToggle'
-import { WorkingDirectoryBadge, cmdKey, formatFollowUpChipText, shuffleArray } from './composer-badges'
+import { cmdKey, formatFollowUpChipText, shuffleArray } from './composer-badges'
 
 
 export interface FollowUpInputItem {
@@ -199,22 +184,10 @@ export interface FreeFormInputProps {
   currentSessionStatus?: string
   /** Disable send action (for tutorial guidance) */
   disableSend?: boolean
-  /** Whether the session is empty (no messages yet) - affects context badge prominence */
+  /** Whether the session is empty (no messages yet). */
   isEmptySession?: boolean
   /** Context status for showing compaction indicator and token usage */
-  contextStatus?: {
-    /** True when SDK is actively compacting the conversation */
-    isCompacting?: boolean
-    /** Input tokens used so far in this session */
-    inputTokens?: number
-    /** Model's context window size in tokens */
-    contextWindow?: number
-    /**
-     * The context changed (compaction) and no fresh occupancy count exists yet.
-     * The badge shows its unknown state instead of any previous number.
-     */
-    isUsageUnknown?: boolean
-  }
+  contextStatus?: ModelContextStatus
   /** Follow-up annotations shown as context chips above the input */
   followUpItems?: FollowUpInputItem[]
   /** Callback when user clicks a follow-up chip body */
@@ -230,7 +203,7 @@ export interface FreeFormInputProps {
   compactMode?: boolean
   /**
    * When `compactMode` is true, render the compact (drawer-based) model
-   * selector next to the permission-mode pill. Defaults to false so that
+   * selector next to the send button. Defaults to false so that
    * EditPopover (which has no use for a model picker) keeps its current
    * behavior.
    */
@@ -379,45 +352,6 @@ export function FreeFormInput({
     return connection.models || MODEL_REGISTRY
   }, [llmConnections, currentConnection, workspaceDefaultConnection, connectionUnavailable])
 
-  const currentModelDefinition = React.useMemo(() => {
-    const model = availableModels.find(m => typeof m !== 'string' && m.id === currentModel)
-    if (typeof model !== 'string' && model) return model
-    const effectiveSlug = resolveEffectiveConnectionSlug(currentConnection, workspaceDefaultConnection, llmConnections)
-    const connection = llmConnections.find(item => item.slug === effectiveSlug)
-    // A bare manual custom model has no advertised capabilities. Match the Pi
-    // runtime's conservative default instead of presenting unsupported levels.
-    return connection && isCompatProvider(connection.providerType)
-      ? { supportsThinking: false as const }
-      : undefined
-  }, [availableModels, currentModel, currentConnection, workspaceDefaultConnection, llmConnections])
-
-  const availableThinkingLevels = React.useMemo(
-    () => getThinkingLevelsForModel(currentModelDefinition),
-    [currentModelDefinition],
-  )
-
-  // Disable thinking selector when the current model explicitly doesn't support it
-  const thinkingDisabled = React.useMemo(() => {
-    return currentModelDefinition?.supportsThinking === false
-  }, [currentModelDefinition])
-
-  // Get display name for current model (full name, not short name)
-  const currentModelDisplayName = React.useMemo(() => {
-    const modelToDisplay = connectionDefaultModel ?? currentModel
-    const model = availableModels.find(m =>
-      typeof m === 'string' ? m === modelToDisplay : m.id === modelToDisplay
-    )
-    if (!model) {
-      // Fallback: use helper function to format unknown model IDs nicely
-      return stripPiPrefixForDisplay(getModelDisplayName(modelToDisplay))
-    }
-    if (typeof model === 'string') return stripPiPrefixForDisplay(model)
-    // Defensive: partial entries (custom-endpoint user-config or vision-toggle
-    // promotions) may lack `name`. Fall back to the id so the trigger button
-    // never goes blank.
-    return model.name ?? stripPiPrefixForDisplay(model.id)
-  }, [availableModels, currentModel, connectionDefaultModel])
-
   // Find current connection details for display
   const currentConnectionDetails = React.useMemo(() => {
     if (!currentConnection) return null
@@ -435,6 +369,13 @@ export function FreeFormInput({
     return llmConnections.find(c => c.slug === effectiveConnection) ?? null
   }, [llmConnections, effectiveConnection])
 
+  const pickerModel = React.useMemo(() => getModelPickerDetails(
+    availableModels, connectionDefaultModel ?? currentModel, thinkingLevel,
+    !!effectiveConnectionDetails && isCompatProvider(effectiveConnectionDetails.providerType),
+  ), [availableModels, connectionDefaultModel, currentModel, thinkingLevel, effectiveConnectionDetails])
+  const { levels: availableThinkingLevels, thinkingDisabled, selected } = pickerModel
+  const meter = getContextMeter(contextStatus, pickerModel.contextWindow)
+  const contextLabel = useContextLabel(meter)
 
   // Access sessionStatuses and onSessionStatusChange from context for the # menu state picker
   const sessionStatuses = appShellCtx?.sessionStatuses ?? []
@@ -465,7 +406,7 @@ export function FreeFormInput({
   const [attachments, setAttachments] = React.useState<FileAttachment[]>(attachmentsValue ?? [])
   const submissionsInFlight = React.useRef(new Set<string>())
   const draftSessionRef = React.useRef(sessionId)
-  const windowControl = useWindowControl(sessionId, !!disabled || !!isProcessing, currentModel)
+  const windowControl = useWindowControl(sessionId, currentModel)
   draftSessionRef.current = sessionId
 
   // Ref to track current attachments for use in event handlers (avoids stale closure issues)
@@ -524,7 +465,7 @@ export function FreeFormInput({
 
   const [isDraggingOver, setIsDraggingOver] = React.useState(false)
   const [loadingCount, setLoadingCount] = React.useState(0)
-  const [sourceDropdownOpen, setSourceDropdownOpen] = React.useState(false)
+  const [narrowTools, setNarrowTools] = React.useState(false)
   const [isFocused, setIsFocused] = React.useState(false)
   const [inputMaxHeight, setInputMaxHeight] = React.useState(540)
   const [modelDropdownOpen, setModelDropdownOpen] = React.useState(false)
@@ -548,7 +489,6 @@ export function FreeFormInput({
 
   const dragCounterRef = React.useRef(0)
   const containerRef = React.useRef<HTMLDivElement>(null)
-  const sourceButtonRef = React.useRef<HTMLButtonElement>(null)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
 
   // Merge refs for RichTextInput
@@ -916,29 +856,28 @@ export function FreeFormInput({
     return getEditConfig('add-label', workspaceRootPath)
   }, [workspaceRootPath])
 
-  // Report height changes to parent (for external animation sync)
+  // Split panes can be narrow even in a large desktop window. Only update React
+  // when the composer crosses the breakpoint, not on every pixel of a resize.
   React.useLayoutEffect(() => {
-    if (!onHeightChange || !containerRef.current) return
+    const container = containerRef.current
+    if (!container) return
 
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        onHeightChange(entry.contentRect.height)
-      }
+    const updateTools = (width: number) => setNarrowTools(width > 0 && width <= 480)
+    updateTools(container.getBoundingClientRect().width)
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return
+      updateTools(entry.contentRect.width)
+      onHeightChange?.(entry.contentRect.height)
     })
-
-    observer.observe(containerRef.current)
+    observer.observe(container)
     return () => observer.disconnect()
   }, [onHeightChange])
 
-  // In compact mode, immediately report collapsed height when the input is
-  // collapsed during processing. This ensures smooth animation timing.
-  // When the user expands (or processing ends), the ResizeObserver takes
-  // over and reports the actual rendered height.
-  React.useEffect(() => {
-    if (!onHeightChange) return
-    if (isCollapsedInCompact) {
-      // Collapsed state - only bottom bar visible (~44px)
-      onHeightChange(44)
+  // Report the collapsed height before paint. Touch controls and wrapped rows
+  // can be taller than the desktop toolbar.
+  React.useLayoutEffect(() => {
+    if (isCollapsedInCompact && containerRef.current) {
+      onHeightChange?.(containerRef.current.offsetHeight)
     }
   }, [isCollapsedInCompact, onHeightChange])
 
@@ -1537,6 +1476,13 @@ export function FreeFormInput({
   }, [followUpLayoutKey])
 
   const hasContent = input.trim() || attachments.length > 0 || followUpItems.length > 0
+  const handleToggleSource = (slug: string) => {
+    const newSlugs = optimisticSourceSlugs.includes(slug)
+      ? optimisticSourceSlugs.filter(currentSlug => currentSlug !== slug)
+      : [...optimisticSourceSlugs, slug]
+    setOptimisticSourceSlugs(newSlugs)
+    onSourcesChange?.(newSlugs)
+  }
 
   // Pre-flight image-support check: warn when staged images would be silently
   // stripped by Pi SDK because the active custom-endpoint model is text-only.
@@ -1548,19 +1494,6 @@ export function FreeFormInput({
     && !!effectiveConnectionDetails
     && isCompatProvider(effectiveConnectionDetails.providerType)
     && !modelSupportsImages(effectiveConnectionDetails, currentModel)
-
-  // Context footer occupancy. `null` from the SDK (context changed, no fresh count
-  // yet) renders as unknown rather than a stale pre-compaction number, so the
-  // badge never shows a value the context no longer holds.
-  const contextUsageLabel = contextStatus?.isUsageUnknown
-    ? t('chat.contextUsage.unknown')
-    : contextStatus?.inputTokens != null && contextStatus.inputTokens > 0
-      ? t('chat.tokensUsed', { displayCount: formatTokenCount(contextStatus.inputTokens) })
-      : null
-  const contextUsageWindow = !contextStatus?.isUsageUnknown
-    && contextStatus?.contextWindow != null && contextStatus.contextWindow > 0
-      ? contextStatus.contextWindow
-      : null
 
   return (
     <form className="craft-composer" onSubmit={handleSubmit} onCompositionEnd={() => { lastCompositionEndAt.current = performance.now() }}>
@@ -1651,7 +1584,7 @@ export function FreeFormInput({
             flip the per-model supportsImages override on the spot. */}
         {showVisionWarning && effectiveConnectionDetails && (
           <ImageSupportWarningBanner
-            modelName={currentModelDisplayName}
+            modelName={pickerModel.name}
             onEnable={() => handleToggleModelVision(effectiveConnectionDetails.slug, currentModel, true)}
           />
         )}
@@ -1798,24 +1731,45 @@ export function FreeFormInput({
             onChange={handleFileInputChange}
           />
 
-          {/* Compact mode: permission mode drawer + standard icon badges for attach/sources/working dir.
-              Wrapper absorbs all squeeze so the model label truncates first and the send button stays
-              anchored to the right (craft-agents-oss#798). overflow-hidden is safe — Radix Drawer /
-              dropdowns inside render via portals, so they aren't clipped. */}
-          {compactMode && (
-          <div className="composer-toolbar flex items-center gap-1 min-w-0 shrink overflow-hidden">
-          {onPermissionModeChange && (
-            <CompactPermissionModeSelector
-              permissionMode={permissionMode}
-              onPermissionModeChange={onPermissionModeChange}
-            />
+          <ComposerTools
+            narrow={narrowTools && (!compactMode || enableCompactModelPicker)}
+            compact={compactMode}
+            disabled={disabled}
+            isProcessing={isProcessing}
+            fileCount={attachments.length}
+            onAttach={handleAttachClick}
+            onPickWindow={windowControl.pick}
+            sources={sources}
+            selectedSlugs={optimisticSourceSlugs}
+            onToggleSource={onSourcesChange ? handleToggleSource : undefined}
+            permissionMode={permissionMode}
+            onPermissionModeChange={onPermissionModeChange}
+            workingDirectory={workingDirectory}
+            sessionFolderPath={sessionFolderPath}
+            workspaceId={workspaceId}
+            onWorkingDirectoryChange={onWorkingDirectoryChange}
+          />
+
+          {/* Allow a follow-up while the compact input is collapsed. */}
+          {isCollapsedInCompact && (
+            <button
+              type="button"
+              onClick={onRequestExpand}
+              onMouseEnter={onRequestExpand}
+              aria-label={t('chat.tapToType')}
+              className="craft-control min-w-7 flex-1 h-7 mx-1 flex items-center justify-center text-text-secondary hover:text-foreground transition-colors cursor-pointer rounded-shape-md hover:bg-foreground/5 focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <ChevronUp className="h-4 w-4" />
+            </button>
           )}
-          {enableCompactModelPicker && (
+
+          {/* Let the model label yield space while the send control keeps its size. */}
+          <div className="composer-model-send ml-auto flex min-w-0 items-center">
+          {compactMode && enableCompactModelPicker && (
             <CompactModelSelector
               currentModel={currentModel}
               currentConnection={currentConnection}
               onModelChange={onModelChange}
-
               thinkingLevel={thinkingLevel}
               onThinkingLevelChange={onThinkingLevelChange}
               isEmptySession={isEmptySession}
@@ -1824,277 +1778,19 @@ export function FreeFormInput({
               contextStatus={contextStatus}
             />
           )}
-          <FreeFormInputContextBadge
-            icon={<Paperclip className="h-4 w-4" />}
-            label={attachments.length > 0
-              ? t("chat.filesCount", { count: attachments.length })
-              : t("chat.attach")
-            }
-            isExpanded={false}
-            hasSelection={attachments.length > 0}
-            showChevron={false}
-            onClick={handleAttachClick}
-            tooltip={t("chat.attachFilesTooltip")}
-            disabled={disabled}
-          />
-          {windowControl.picker}
-          {onSourcesChange && (
-            <div className="composer-source-badge relative shrink min-w-0">
-              <FreeFormInputContextBadge
-                buttonRef={sourceButtonRef}
-                icon={
-                  optimisticSourceSlugs.length === 0 ? (
-                    <DatabaseZap className="h-4 w-4" />
-                  ) : (
-                    <div className="flex items-center -ml-0.5">
-                      {(() => {
-                        const enabledSources = sources.filter(s => optimisticSourceSlugs.includes(s.config.slug))
-                        const displaySources = enabledSources.slice(0, 3)
-                        const remainingCount = enabledSources.length - 3
-                        return (
-                          <>
-                            {displaySources.map((source, index) => (
-                              <div
-                                key={source.config.slug}
-                                className={cn("relative h-5 w-5 rounded-shape-sm bg-background shadow-minimal flex items-center justify-center", index > 0 && "-ml-1")}
-                                style={{ zIndex: index + 1 }}
-                              >
-                                <SourceAvatar source={source} size="xs" />
-                              </div>
-                            ))}
-                            {remainingCount > 0 && (
-                              <div
-                                className="-ml-1 h-5 w-5 rounded-shape-sm bg-background shadow-minimal flex items-center justify-center text-micro font-medium text-muted-foreground"
-                                style={{ zIndex: displaySources.length + 1 }}
-                              >
-                                +{remainingCount}
-                              </div>
-                            )}
-                          </>
-                        )
-                      })()}
-                    </div>
-                  )
-                }
-                label={
-                  optimisticSourceSlugs.length === 0
-                    ? t("chat.sourcesTooltip")
-                    : (() => {
-                        const enabledSources = sources.filter(s => optimisticSourceSlugs.includes(s.config.slug))
-                        if (enabledSources.length === 1) return enabledSources[0].config.name
-                        return t("chat.sourcesCount", { count: enabledSources.length })
-                      })()
-                }
-                isExpanded={false}
-                hasSelection={optimisticSourceSlugs.length > 0}
-                showChevron={false}
-                aria-haspopup="dialog"
-                aria-expanded={sourceDropdownOpen}
-                isOpen={sourceDropdownOpen}
-                disabled={disabled}
-                onClick={() => setSourceDropdownOpen(prev => !prev)}
-                tooltip={t("chat.sourcesTooltip")}
-              />
-              <CompactSourceSelector
-                open={sourceDropdownOpen}
-                onOpenChange={setSourceDropdownOpen}
-                sources={sources}
-                selectedSlugs={optimisticSourceSlugs}
-                onToggleSlug={(slug) => {
-                  const isEnabled = optimisticSourceSlugs.includes(slug)
-                  const newSlugs = isEnabled
-                    ? optimisticSourceSlugs.filter(currentSlug => currentSlug !== slug)
-                    : [...optimisticSourceSlugs, slug]
-                  setOptimisticSourceSlugs(newSlugs)
-                  onSourcesChange?.(newSlugs)
-                }}
-              />
-            </div>
-          )}
-          {onWorkingDirectoryChange && (
-            <CompactWorkingDirectorySelector
-              workingDirectory={workingDirectory}
-              onWorkingDirectoryChange={onWorkingDirectoryChange}
-              sessionFolderPath={sessionFolderPath}
-              isEmptySession={false}
-              workspaceId={workspaceId}
-            />
-          )}
-          </div>
-          )}
-
-          {/* Desktop: full badges row with labels and working directory */}
-          {!compactMode && (
-          <div className="composer-toolbar flex items-center gap-1 min-w-0 shrink overflow-hidden">
-          {/* 1. Attach Files Badge */}
-          <FreeFormInputContextBadge
-            icon={<Paperclip className="h-4 w-4" />}
-            label={attachments.length > 0
-              ? t("chat.filesCount", { count: attachments.length })
-              : t("chat.attachFiles")
-            }
-            isExpanded={isEmptySession}
-            hasSelection={attachments.length > 0}
-            showChevron={false}
-            onClick={handleAttachClick}
-            tooltip={t("chat.attachFilesTooltip")}
-            disabled={disabled}
-          />
-          {windowControl.picker}
-
-          {/* 2. Source Selector Badge - only show if onSourcesChange is provided */}
-          {onSourcesChange && (
-            <div className="composer-source-badge relative shrink min-w-0 overflow-hidden">
-              <FreeFormInputContextBadge
-                buttonRef={sourceButtonRef}
-                icon={
-                  optimisticSourceSlugs.length === 0 ? (
-                    <DatabaseZap className="h-4 w-4" />
-                  ) : (
-                    <div className="flex items-center -ml-0.5">
-                      {(() => {
-                        const enabledSources = sources.filter(s => optimisticSourceSlugs.includes(s.config.slug))
-                        const displaySources = enabledSources.slice(0, 3)
-                        const remainingCount = enabledSources.length - 3
-                        return (
-                          <>
-                            {displaySources.map((source, index) => (
-                              <div
-                                key={source.config.slug}
-                                className={cn("relative h-5 w-5 rounded-shape-sm bg-background shadow-minimal flex items-center justify-center", index > 0 && "-ml-1")}
-                                style={{ zIndex: index + 1 }}
-                              >
-                                <SourceAvatar source={source} size="xs" />
-                              </div>
-                            ))}
-                            {remainingCount > 0 && (
-                              <div
-                                className="-ml-1 h-5 w-5 rounded-shape-sm bg-background shadow-minimal flex items-center justify-center text-micro font-medium text-muted-foreground"
-                                style={{ zIndex: displaySources.length + 1 }}
-                              >
-                                +{remainingCount}
-                              </div>
-                            )}
-                          </>
-                        )
-                      })()}
-                    </div>
-                  )
-                }
-                label={
-                  optimisticSourceSlugs.length === 0
-                    ? t("chat.chooseSources")
-                    : (() => {
-                        const enabledSources = sources.filter(s => optimisticSourceSlugs.includes(s.config.slug))
-                        if (enabledSources.length === 1) return enabledSources[0].config.name
-                        if (enabledSources.length === 2) return enabledSources.map(s => s.config.name).join(', ')
-                        return t("chat.sourcesCount", { count: enabledSources.length })
-                      })()
-                }
-                isExpanded={isEmptySession}
-                hasSelection={optimisticSourceSlugs.length > 0}
-                showChevron={true}
-                aria-haspopup="listbox"
-                aria-expanded={sourceDropdownOpen}
-                isOpen={sourceDropdownOpen}
-                disabled={disabled}
-                data-tutorial="source-selector-button"
-                onClick={() => setSourceDropdownOpen(prev => !prev)}
-                tooltip={t("chat.sourcesTooltip")}
-              />
-
-              <SourceSelectorPopover
-                open={sourceDropdownOpen}
-                onOpenChange={setSourceDropdownOpen}
-                anchorRef={sourceButtonRef}
-                sources={sources}
-                selectedSlugs={optimisticSourceSlugs}
-                onToggleSlug={(slug) => {
-                  const isEnabled = optimisticSourceSlugs.includes(slug)
-                  const newSlugs = isEnabled
-                    ? optimisticSourceSlugs.filter(currentSlug => currentSlug !== slug)
-                    : [...optimisticSourceSlugs, slug]
-                  setOptimisticSourceSlugs(newSlugs)
-                  onSourcesChange?.(newSlugs)
-                }}
-              />
-            </div>
-          )}
-
-          {/* 3. Working Directory Selector Badge */}
-          {onWorkingDirectoryChange && (
-            <WorkingDirectoryBadge
-              workingDirectory={workingDirectory}
-              onWorkingDirectoryChange={onWorkingDirectoryChange}
-              sessionFolderPath={sessionFolderPath}
-              isEmptySession={isEmptySession}
-              workspaceId={workspaceId}
-            />
-          )}
-          </div>
-          )}
-
-          {/* Spacer — doubles as a tap / hover target while the input is
-              collapsed during processing in compact mode, so the user can
-              type a follow-up without waiting for the agent to finish. */}
-          {isCollapsedInCompact ? (
-            <button
-              type="button"
-              onClick={onRequestExpand}
-              onMouseEnter={onRequestExpand}
-              aria-label={t('chat.tapToType')}
-              className="craft-control flex-1 h-7 mx-1 flex items-center justify-center text-text-secondary hover:text-foreground transition-colors cursor-pointer rounded-shape-md hover:bg-foreground/5 focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              <ChevronUp className="h-4 w-4" />
-            </button>
-          ) : (
-            <div className="flex-1" />
-          )}
-
-          {/* Let the model label yield space while the send control keeps its size. */}
-          <div className="composer-model-send flex min-w-0 items-center">
-          {/* 5. Model/Connection Selector - Hidden in compact mode (EditPopover embedding) */}
           {!compactMode && (
           <DropdownMenu open={modelDropdownOpen} onOpenChange={(open) => { setModelDropdownOpen(open); if (!open) setModelConnectionSubmenu(null) }}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    disabled={isProcessing}
-                    // The visible content is a provider icon plus a model name, and
-                    // on a locked single-model connection the name can be absent —
-                    // axe then reports a button with no discernible text. A name
-                    // that states the control's purpose covers every state.
-                    aria-label={t('common.model')}
-                    className={cn(
-                      "craft-control input-toolbar-btn inline-flex min-w-0 items-center h-7 px-1.5 gap-0.5 text-body rounded-shape-md hover:bg-foreground/5 transition-colors select-none",
-                      modelDropdownOpen && "bg-foreground/5",
-                      connectionUnavailable && "text-destructive",
-                      isProcessing && "pointer-events-none opacity-50",
-                    )}
-                  >
-                    {connectionUnavailable ? (
-                      <>
-                        <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                        <span className="composer-model-label truncate">{t('common.unavailable')}</span>
-                      </>
-                    ) : (
-                      <>
-                        {effectiveConnectionDetails && llmConnections.length > 1 && storage.get(storage.KEYS.showConnectionIcons, true)
-                          ? <ConnectionIcon connection={effectiveConnectionDetails} size={14} showTooltip />
-                          : <Cpu aria-hidden className="composer-model-fallback size-3.5 shrink-0" />}
-                        <span className="composer-model-label truncate">{currentModelDisplayName}</span>
-                      </>
-                    )}
-                    {pickerMode !== 'locked-single' && <ChevronDown className="h-3 w-3 opacity-50 shrink-0" />}
-                  </button>
-                </DropdownMenuTrigger>
-              </TooltipTrigger>
-              <TooltipContent side="top">
-                {connectionUnavailable ? t('common.unavailable') : currentModelDisplayName || t('common.model')}
-              </TooltipContent>
-            </Tooltip>
+            <DropdownMenuTrigger asChild>
+              <ModelPickerTrigger
+                model={pickerModel}
+                meter={meter}
+                contextLabel={contextLabel}
+                connection={llmConnections.length > 1 ? effectiveConnectionDetails : null}
+                unavailable={connectionUnavailable}
+                open={modelDropdownOpen}
+                disabled={isProcessing}
+              />
+            </DropdownMenuTrigger>
             <StyledDropdownMenuContent side="top" align="end" sideOffset={8} className="min-w-[260px]">
               <div className="max-h-[min(360px,45vh)] overflow-y-auto overscroll-contain">
               {/* Connection unavailable message */}
@@ -2339,23 +2035,21 @@ export function FreeFormInput({
               )}
 
               </div>
-              {/* Thinking level selector — only shown when thinking levels are available
-                  (Claude supports extended thinking, OpenAI backends may not) */}
-              {availableThinkingLevels.length > 0 && (
+              {selected && !connectionUnavailable && (
                 <>
                   <StyledDropdownMenuSeparator className="my-1" />
 
                   <DropdownMenuSub>
                     <StyledDropdownMenuSubTrigger
                       disabled={thinkingDisabled}
-                      aria-label={thinkingDisabled ? `${t(getThinkingLevelNameKey(thinkingLevel))}, ${t('thinking.notSupported')}` : undefined}
+                      aria-label={thinkingDisabled ? `${t(selected.nameKey)}, ${t('thinking.notSupported')}` : undefined}
                       className={cn("flex items-center justify-between px-2 py-2 rounded-lg", thinkingDisabled && "opacity-50 cursor-not-allowed")}
                     >
-                      <span className="font-medium text-body">{t(getThinkingLevelNameKey(thinkingLevel))}</span>
+                      <span className="font-medium text-body">{t(selected.nameKey)}</span>
                     </StyledDropdownMenuSubTrigger>
                     <StyledDropdownMenuSubContent className="min-w-[220px]">
                       {availableThinkingLevels.map(({ id, nameKey }) => {
-                        const isSelected = thinkingLevel === id
+                        const isSelected = selected.id === id
                         return (
                           <StyledDropdownMenuItem
                             key={id}
@@ -2375,9 +2069,7 @@ export function FreeFormInput({
                 </>
               )}
 
-              {/* Context usage footer - authoritative occupancy; the unknown state
-                  when a compaction left the context without a fresh count */}
-              {contextUsageLabel && (
+              {!connectionUnavailable && (
                 <>
                   <StyledDropdownMenuSeparator className="my-1" />
                   <div className="px-2 py-1.5 select-none">
@@ -2387,10 +2079,7 @@ export function FreeFormInput({
                         {contextStatus?.isCompacting && (
                           <Spinner className="h-3 w-3" />
                         )}
-                        {contextUsageLabel}
-                        {contextUsageWindow != null && (
-                          <span className="opacity-60"> / {formatTokenCount(contextUsageWindow)}</span>
-                        )}
+                        {contextLabel}
                       </span>
                     </div>
                   </div>

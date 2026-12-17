@@ -667,32 +667,26 @@ html[data-scenic] .fullscreen-overlay-background {
     0 4px 24px color-mix(in srgb, var(--theme-shadow-color) 9%, transparent);
 }
 
-/* Container-responsive composer: labels drop before anything is clipped.
-   4-step ladder: ≥576 full → <480 icon badges → <384 icon model → <320 icons only. */
+/* Keep the icon tools and send button intact. In a narrow pane, truncate
+   the model first, then let the entire model/send group move together. */
 .theme-composer-surface,
 .composer-standalone {
   container-type: inline-size;
 }
 
-@container (max-width: 480px) {
-  .composer-toolbar { gap: 2px; }
-  .composer-badge-label { display: none; }
-}
-
-.composer-model-fallback { display: none; }
-
-@container (max-width: 384px) {
-  .composer-model-label { display: none; }
-  .composer-model-fallback { display: block; }
-}
-
-@container (max-width: 320px) {
-  .composer-source-badge { display: none; }
+@container (max-width: 220px) {
+  .composer-controls { flex-wrap: wrap; }
+  .composer-toolbar { max-width: 100%; flex-wrap: wrap; }
+  .composer-model-send { flex: 1 1 144px; justify-content: flex-end; }
 }
 
 @container (max-width: 160px) {
-  .composer-controls { flex-wrap: wrap; }
-  .composer-model-send { margin-inline-start: auto; }
+  .composer-thinking-label { display: none; }
+}
+
+@media (pointer: coarse) {
+  .composer-controls .craft-control { min-width: var(--touch-target); }
+  .composer-tools-menu .craft-menu-item { min-height: var(--touch-target); }
 }
 
 html[data-scenic] .input-container.theme-composer-surface {

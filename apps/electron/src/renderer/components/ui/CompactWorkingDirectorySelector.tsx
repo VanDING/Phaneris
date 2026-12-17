@@ -10,7 +10,7 @@ import {
   DrawerTitle,
   DrawerClose,
 } from '@/components/ui/drawer'
-import { FreeFormInputContextBadge } from '../app-shell/input/FreeFormInputContextBadge'
+import { FreeFormInputContextBadge, type ComposerPickerControl } from '../app-shell/input/FreeFormInputContextBadge'
 import { useWorkingDirectoryState } from '../app-shell/input/use-working-directory-state'
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
 import { PATH_SEP, getPathBasename } from '@/lib/platform'
@@ -20,8 +20,8 @@ export interface CompactWorkingDirectorySelectorProps {
   workingDirectory?: string
   onWorkingDirectoryChange: (path: string) => void
   sessionFolderPath?: string
-  isEmptySession?: boolean
   workspaceId?: string
+  menuControl?: ComposerPickerControl
 }
 
 /**
@@ -39,12 +39,14 @@ export function CompactWorkingDirectorySelector({
   workingDirectory,
   onWorkingDirectoryChange,
   sessionFolderPath,
-  isEmptySession = false,
   workspaceId,
+  menuControl,
 }: CompactWorkingDirectorySelectorProps) {
   const { t } = useTranslation()
-  const [open, setOpen] = React.useState(false)
-  const closeDrawer = React.useCallback(() => setOpen(false), [])
+  const [localOpen, setLocalOpen] = React.useState(false)
+  const open = menuControl?.open ?? localOpen
+  const setOpen = menuControl?.onOpenChange ?? setLocalOpen
+  const closeDrawer = React.useCallback(() => setOpen(false), [setOpen])
 
   const {
     homeDir,
@@ -90,14 +92,12 @@ export function CompactWorkingDirectorySelector({
 
   return (
     <>
-      <FreeFormInputContextBadge
+      {!menuControl && <FreeFormInputContextBadge
         icon={<Icon_Home className="h-4 w-4" />}
         label={displayFolderName}
-        isExpanded={isEmptySession}
         hasSelection={hasFolder}
-        showChevron={true}
         isOpen={open}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => setOpen(!open)}
         tooltip={
           hasFolder ? (
             <span className="flex flex-col gap-0.5">
@@ -111,10 +111,10 @@ export function CompactWorkingDirectorySelector({
             t('chat.chooseWorkingDirectory')
           )
         }
-      />
+      />}
 
       <Drawer open={open} onOpenChange={setOpen}>
-        <DrawerContent>
+        <DrawerContent finalFocus={menuControl?.anchorRef}>
           <DrawerHeader>
             <DrawerTitle>{t('chat.workingDirectory')}</DrawerTitle>
           </DrawerHeader>

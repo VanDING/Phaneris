@@ -53,11 +53,29 @@ await verificationWorkflow('chat-prompt-reading', async run => {
       return style.fill === 'none' && style.animationName === 'none'
     })), 'reduced motion shows all five unfilled paths without animation')
     await page.screenshot({ path: join(run.directory, 'new-session-hero.png') })
+    const tools = page.locator('.composer-toolbar')
+    const model = page.locator('.composer-model-send')
+    const sources = tools.getByRole('button', { name: '选择数据源' })
+    await sources.waitFor()
+    assert.equal((await tools.innerText()).trim(), '', 'the wide toolbar has no repeated labels')
+    await sources.hover()
+    await page.getByRole('tooltip').getByText('数据源', { exact: true }).waitFor()
     await page.setViewportSize({ width: 390, height: 410 })
+    const more = tools.getByRole('button', { name: '更多操作' })
+    await more.waitFor()
+    assert.equal(await tools.getByRole('button').count(), 1)
+    assert(await model.getByText('Fixture', { exact: true }).isVisible())
+    assert(await model.getByText('中等', { exact: true }).isVisible())
+    await more.press('Enter')
+    await page.getByRole('menuitem', { name: '选择数据源' }).click()
+    await page.getByRole('listbox').getByText('GitHub', { exact: true }).waitFor()
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '更多操作')
     await editor.fill('多行草稿。\n'.repeat(8))
     assert(await greeting.isVisible(), 'the greeting still fits above a tall composer in a compact pane')
     await editor.fill('')
     await page.setViewportSize({ width: 1160, height: 890 })
+    await sources.waitFor()
 
     const prompt = page.locator('[data-share-message-role="user"]').last()
     const expand = prompt.getByRole('button', { name: '展开全文' })
@@ -114,7 +132,7 @@ await verificationWorkflow('chat-prompt-reading', async run => {
     assert.equal(await expand.count(), 0)
     assert.deepEqual(errors, [])
     run.json('layout.json', folded)
-    run.complete(['localized-greeting-draft-and-first-send', 'five-lines-with-receipt', 'six-lines-fold-at-five', 'expand-and-collapse', 'wrapped-text', 'ordinary-bottom-scroll'],
+    run.complete(['localized-greeting-draft-and-first-send', 'responsive-composer-tools', 'five-lines-with-receipt', 'six-lines-fold-at-five', 'expand-and-collapse', 'wrapped-text', 'ordinary-bottom-scroll'],
       ['Live model and packaged application'])
   } finally {
     await launched.close()

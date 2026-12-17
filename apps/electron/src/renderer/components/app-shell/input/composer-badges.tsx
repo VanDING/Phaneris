@@ -1,15 +1,15 @@
 /**
  * Small pieces of the composer that are not the composer.
  *
- * Three pure helpers and one props-only badge, moved out of FreeFormInput (2,527
- * lines, one component) so the file starts with the component instead of utility
- * code. They keep their names so call sites do not move.
+ * Shared helpers and toolbar icons for FreeFormInput.
  */
 import { useTranslation } from 'react-i18next'
 import { Icon_Home } from '@phaneris/ui'
+import type { LoadedSource } from '../../../../shared/types'
+import { SourceAvatar } from '@/components/ui/source-avatar'
 import { isMac } from '@/lib/platform'
-import { FreeFormInputContextBadge } from './FreeFormInputContextBadge'
-import { WorkingDirectorySelector, formatPathForDisplay } from './WorkingDirectorySelector'
+import { FreeFormInputContextBadge, type ComposerPickerControl } from './FreeFormInputContextBadge'
+import { WorkingDirectorySelector } from './WorkingDirectorySelector'
 
 /** Collapse whitespace and elide a follow-up chip label to `maxLength`. */
 export function formatFollowUpChipText(text: string, fallback: string, maxLength = 50): string {
@@ -33,6 +33,25 @@ export function shuffleArray<T>(array: T[]): T[] {
   return shuffled
 }
 
+/** Keep selected sources identifiable without repeating their names in the toolbar. */
+export function SourceBadgeIcon({ sources }: { sources: LoadedSource[] }) {
+  const visible = sources.slice(0, 3)
+  return (
+    <span className="flex items-center -space-x-1">
+      {visible.map(source => (
+        <span key={source.config.slug} className="flex size-5 items-center justify-center rounded-shape-sm bg-background shadow-minimal">
+          <SourceAvatar source={source} size="xs" />
+        </span>
+      ))}
+      {sources.length > visible.length && (
+        <span className="flex size-5 items-center justify-center rounded-shape-sm bg-background text-micro font-medium text-muted-foreground shadow-minimal">
+          +{sources.length - visible.length}
+        </span>
+      )}
+    </span>
+  )
+}
+
 /**
  * WorkingDirectoryBadge - chat-input trigger for the shared WorkingDirectorySelector.
  *
@@ -44,14 +63,14 @@ export function WorkingDirectoryBadge({
   workingDirectory,
   onWorkingDirectoryChange,
   sessionFolderPath,
-  isEmptySession = false,
   workspaceId,
+  menuControl,
 }: {
   workingDirectory?: string
   onWorkingDirectoryChange: (path: string) => void
   sessionFolderPath?: string
-  isEmptySession?: boolean
   workspaceId?: string
+  menuControl?: ComposerPickerControl
 }) {
   const { t } = useTranslation()
   return (
@@ -60,26 +79,18 @@ export function WorkingDirectoryBadge({
       onWorkingDirectoryChange={onWorkingDirectoryChange}
       sessionFolderPath={sessionFolderPath}
       workspaceId={workspaceId}
-      renderTrigger={({ open, hasFolder, folderName, workingDirectory: wd, homeDir, gitBranch }) => (
-        /* The badge itself is the trigger. `renderTrigger` must return the element
-           that receives Radix's popover props — `WorkingDirectorySelector` wraps it
-           in `PopoverTrigger asChild`, and an extra `<span>` in between swallowed
-           those props onto a roleless element, which is what made `aria-expanded`
-           invalid here. The layout classes the span carried move onto the button. */
+      menuControl={menuControl}
+      renderTrigger={({ open, hasFolder, folderName, workingDirectory: wd, gitBranch }) => (
         <FreeFormInputContextBadge
-          asTrigger
-          className="shrink min-w-0 overflow-hidden"
           icon={<Icon_Home className="h-4 w-4" />}
-          label={folderName ?? t('chat.workInFolder')}
-          isExpanded={isEmptySession}
+          label={hasFolder ? `${t('chat.workingDirectory')}: ${folderName ?? wd}` : t('chat.workInFolder')}
           hasSelection={hasFolder}
-          showChevron={true}
           isOpen={open}
           tooltip={
             hasFolder ? (
               <span className="flex flex-col gap-0.5">
                 <span className="font-medium">{t("chat.workingDirectory")}</span>
-                <span className="text-meta opacity-70">{formatPathForDisplay(wd, homeDir)}</span>
+                <span className="text-meta break-all">{wd}</span>
                 {gitBranch && <span className="text-meta opacity-70">{t("chat.onBranch", { branch: gitBranch })}</span>}
               </span>
             ) : t("chat.chooseWorkingDirectory")

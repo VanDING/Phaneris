@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import {
   AlertCircle,
   Check,
-  ChevronDown,
   ChevronRight,
   Image as ImageIcon,
 } from '@phaneris/ui/icons'
@@ -17,12 +16,10 @@ import {
   DrawerClose,
 } from '@/components/ui/drawer'
 import { cn } from '@/lib/utils'
-import * as storage from '@/lib/local-storage'
 import { navigate, routes } from '@/lib/navigate'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import {
   MODEL_REGISTRY,
-  getModelDisplayName,
   getModelShortName,
 } from '@config/models'
 import {
@@ -31,16 +28,11 @@ import {
   resolveEffectiveConnectionSlug,
   type LlmConnectionWithStatus,
 } from '@config/llm-connections'
-import {
-  getThinkingLevelsForModel,
-  type ThinkingLevel,
-} from '@phaneris/shared/agent/thinking-levels'
+import type { ThinkingLevel } from '@phaneris/shared/agent/thinking-levels'
 import { ConnectionIcon } from '@/components/icons/ConnectionIcon'
 import { derivePickerMode } from './picker-mode'
-import {
-  formatTokenCount,
-  stripPiPrefixForDisplay,
-} from './model-picker-helpers'
+import { ModelPickerTrigger, useContextLabel } from './ModelPickerTrigger'
+import { getContextMeter, getModelPickerDetails, stripPiPrefixForDisplay, type ModelContextStatus } from './model-picker-helpers'
 import { useModelVisionToggle } from './useModelVisionToggle'
 
 interface CompactModelSelectorProps {
@@ -53,16 +45,7 @@ interface CompactModelSelectorProps {
   isEmptySession?: boolean
   connectionUnavailable?: boolean
   isProcessing?: boolean
-  contextStatus?: {
-    isCompacting?: boolean
-    inputTokens?: number
-    contextWindow?: number
-    /**
-     * The context changed (compaction) and no fresh occupancy count exists yet.
-     * The badge shows its unknown state instead of any previous number.
-     */
-    isUsageUnknown?: boolean
-  }
+  contextStatus?: ModelContextStatus
 }
 
 /** One shared empty list: a fresh [] in a dependency array re-creates the value
@@ -122,44 +105,13 @@ export function CompactModelSelector({
     return effectiveConnectionDetails.models || MODEL_REGISTRY
   }, [effectiveConnectionDetails, connectionUnavailable])
 
-  const currentModelDisplayName = React.useMemo(() => {
-    const modelToDisplay = connectionDefaultModel ?? currentModel
-    const model = availableModels.find(m =>
-      typeof m === 'string' ? m === modelToDisplay : m.id === modelToDisplay,
-    )
-    if (!model) return stripPiPrefixForDisplay(getModelDisplayName(modelToDisplay))
-    if (typeof model === 'string') return stripPiPrefixForDisplay(model)
-    return model.name ?? stripPiPrefixForDisplay(model.id)
-  }, [availableModels, currentModel, connectionDefaultModel])
-
-  const thinkingDisabled = React.useMemo(() => {
-    const model = availableModels.find(
-      m => typeof m !== 'string' && m.id === currentModel,
-    )
-    return typeof model !== 'string' && model?.supportsThinking === false
-  }, [availableModels, currentModel])
-
-  const availableThinkingLevels = React.useMemo(() => {
-    const model = availableModels.find(
-      m => typeof m !== 'string' && m.id === currentModel,
-    )
-    const capability = typeof model !== 'string' && model
-      ? model
-      : effectiveConnectionDetails && isCompatProvider(effectiveConnectionDetails.providerType)
-        ? { supportsThinking: false as const }
-        : undefined
-    return getThinkingLevelsForModel(capability)
-  }, [availableModels, currentModel, effectiveConnectionDetails])
-
-  // Reset accordion state when the drawer closes so re-open shows top-level switcher.
-  React.useEffect(() => {
-    if (!open) setExpandedConnection(null)
-  }, [open])
-
-  const showConnectionIcon =
-    !!effectiveConnectionDetails &&
-    llmConnections.length > 1 &&
-    storage.get(storage.KEYS.showConnectionIcons, true)
+  const pickerModel = React.useMemo(() => getModelPickerDetails(
+    availableModels, connectionDefaultModel ?? currentModel, thinkingLevel,
+    !!effectiveConnectionDetails && isCompatProvider(effectiveConnectionDetails.providerType),
+  ), [availableModels, connectionDefaultModel, currentModel, thinkingLevel, effectiveConnectionDetails])
+  const { levels: availableThinkingLevels, thinkingDisabled, selected } = pickerModel
+  const meter = getContextMeter(contextStatus, pickerModel.contextWindow)
+  const contextLabel = useContextLabel(meter)
 
   // Reset accordion state when the drawer closes so re-open shows top-level switcher.
   React.useEffect(() => {
@@ -181,56 +133,18 @@ export function CompactModelSelector({
     [onModelChange],
   )
 
-  // Context section occupancy. `null` from the SDK (context changed, no fresh count
-  // yet) renders as unknown rather than a stale pre-compaction number, so the
-  // drawer never shows a value the context no longer holds.
-  const contextUsageLabel = contextStatus?.isUsageUnknown
-    ? t('chat.contextUsage.unknown')
-    : contextStatus?.inputTokens != null && contextStatus.inputTokens > 0
-      ? t('chat.tokensUsed', { displayCount: formatTokenCount(contextStatus.inputTokens) })
-      : null
-  const contextUsageWindow =
-    !contextStatus?.isUsageUnknown &&
-    contextStatus?.contextWindow != null &&
-    contextStatus.contextWindow > 0
-      ? contextStatus.contextWindow
-      : null
-
   return (
     <Drawer open={open} onOpenChange={setOpen}>
       <DrawerTrigger asChild>
-        <button
-          type="button"
+        <ModelPickerTrigger
+          model={pickerModel}
+          meter={meter}
+          contextLabel={contextLabel}
+          connection={llmConnections.length > 1 ? effectiveConnectionDetails : null}
+          unavailable={connectionUnavailable}
+          open={open}
           disabled={isProcessing}
-          aria-label={connectionUnavailable
-            ? t('common.unavailable')
-            : `${t('common.model')}: ${currentModelDisplayName}`}
-          className={cn(
-            'h-7 pl-2 pr-2 text-meta font-medium rounded-shape-md flex items-center gap-1.5 shadow-tinted outline-none select-none min-w-[64px] shrink',
-            connectionUnavailable
-              ? 'bg-destructive/10 text-destructive'
-              : 'bg-foreground/5 text-text-secondary',
-            isProcessing && 'pointer-events-none opacity-50',
-          )}
-          style={{ '--shadow-color': 'var(--foreground)' } as React.CSSProperties}
-        >
-          {connectionUnavailable ? (
-            <>
-              <AlertCircle className="h-3.5 w-3.5" />
-              <span>{t('common.unavailable')}</span>
-            </>
-          ) : (
-            <>
-              {showConnectionIcon && effectiveConnectionDetails && (
-                <ConnectionIcon connection={effectiveConnectionDetails} size={14} />
-              )}
-              <span className="composer-model-label truncate min-w-0">{currentModelDisplayName}</span>
-            </>
-          )}
-          {pickerMode !== 'locked-single' && (
-            <ChevronDown className="h-3 w-3 opacity-50 shrink-0" />
-          )}
-        </button>
+        />
       </DrawerTrigger>
 
       <DrawerContent>
@@ -407,13 +321,13 @@ export function CompactModelSelector({
           )}
 
           {/* === Thinking section === */}
-          {availableThinkingLevels.length > 0 && pickerMode !== 'unavailable' && (
+          {selected && !connectionUnavailable && (
             <>
               <div className="px-3 pt-4 pb-1 text-meta font-medium text-text-secondary uppercase tracking-wide select-none">
                 {t('chat.modelPicker.thinkingSection')}
               </div>
               {availableThinkingLevels.map(({ id, nameKey }) => {
-                const isSelected = thinkingLevel === id
+                const isSelected = selected.id === id
                 return (
                   <DrawerClose asChild key={id}>
                     <button
@@ -441,22 +355,14 @@ export function CompactModelSelector({
           )}
 
           {/* === Context section === */}
-          {contextUsageLabel && (
-            <>
-              <div className="px-3 pt-4 pb-1 text-meta font-medium text-text-secondary uppercase tracking-wide select-none">
-                {t('chat.modelPicker.contextSection')}
-              </div>
-              <div className="flex items-center justify-between px-3 py-2 text-meta text-text-secondary select-none">
-                <span>{t('chat.context')}</span>
-                <span className="flex items-center gap-1.5 tabular-nums">
-                  {contextStatus?.isCompacting && <Spinner className="h-3 w-3" />}
-                  {contextUsageLabel}
-                  {contextUsageWindow != null && (
-                    <span className="opacity-60"> / {formatTokenCount(contextUsageWindow)}</span>
-                  )}
-                </span>
-              </div>
-            </>
+          {!connectionUnavailable && (
+            <div className="flex items-center justify-between gap-2 px-3 pt-4 pb-2 text-meta text-text-secondary select-none">
+              <span>{t('chat.modelPicker.contextSection')}</span>
+              <span className="flex items-center gap-1.5 tabular-nums">
+                {meter.isCompacting && <Spinner className="h-3 w-3" />}
+                {contextLabel}
+              </span>
+            </div>
           )}
         </div>
       </DrawerContent>
