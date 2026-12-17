@@ -58,6 +58,19 @@ afterEach(() => {
 });
 
 describe('PiAgent.queryLlm — subprocess RPC round-trip', () => {
+  it('cancels only the auxiliary query belonging to the aborted tool', async () => {
+    const agent = new PiAgent(createConfig());
+    const { sent } = installFakeSubprocess(agent);
+    const controller = new AbortController();
+    const pending = agent.queryLlm({ prompt: 'cancel' }, controller.signal);
+    await flushMicrotasks();
+    controller.abort();
+    await expect(pending).rejects.toThrow('call_llm cancelled');
+    expect(sent.at(-1)).toEqual({ type: 'cancel_ephemeral_query', id: sent[0]!.id });
+    expect((agent as any).pendingLlmQueries.size).toBe(0);
+    agent.destroy();
+  });
+
   it('wraps mini completion and compaction calls in isolated durable runs', async () => {
     const completed: Array<{ id: string; reason: string }> = [];
     const agent = new PiAgent(createConfig({

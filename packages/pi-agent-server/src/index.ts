@@ -238,7 +238,6 @@ import {
 // Direct source imports from shared (bundled by bun build)
 import { setLargeResultFilter } from '@phaneris/shared/utils/large-response';
 import { getSessionPlansPath, getSessionPath } from '@phaneris/shared/sessions/paths';
-import { buildCallLlmRequest } from '@phaneris/shared/agent/llm-tool';
 import type { LLMQueryRequest, LLMQueryResult } from '@phaneris/shared/agent/llm-tool';
 import { PI_TOOL_NAME_MAP, THINKING_TO_PI, isDesktopTool } from '@phaneris/shared/agent/backend/pi/constants';
 import { getDefaultSummarizationModel } from '@phaneris/shared/config/models';
@@ -1496,6 +1495,11 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
       if (sdkToolName === 'mcp__session__report_task_result' && outcomeSeq !== undefined && result.details?.continuation === 'complete_assignment') {
         result.terminate = true;
       }
+      // A confirmed image is the answer. End a pure image batch through Pi's
+      // native loop hint, after journaling the receipt and without an abort.
+      if (sdkToolName === 'mcp__session__image_generate' && outcomeSeq !== undefined && result.details?.continuation === 'complete_image') {
+        result.terminate = true;
+      }
       return result;
     }, preflight).finally(() => { toolResultBudgets.get(toolCallId)?.finish(toolCallId); toolResultBudgets.delete(toolCallId); });
   };
@@ -1688,6 +1692,7 @@ async function queryLlm(
     const resolvedProvider = (resolved as any)?.provider;
     const isCompatible = resolvedProvider === authProvider || resolvedProvider === 'custom-endpoint';
     if (!resolved || !isCompatible || isDeniedMiniModelId(model, piAuthProvider)) {
+      if (request.exactModel) throw new Error(`The selected call_llm model "${model}" is unavailable on this connection.`);
       // Anthropic: keep Haiku (the cheap/fast mini). For every other provider
       // Haiku is unresolvable, so walk PI_PREFERRED_DEFAULTS for a model that
       // actually works under the user's auth.
@@ -1721,6 +1726,9 @@ async function queryLlm(
     const promptForSession =
       request.systemPrompt ?? 'Reply with ONLY the requested text. No explanation.';
 
+    if (request.images?.length && !piModel.input.includes('image')) {
+      throw new Error(`The selected call_llm model "${modelId}" does not accept images. Choose a vision-capable model in AI Settings.`);
+    }
     const structured = request.outputSchema ? createStructuredQueryOutput(request.outputSchema) : undefined;
     // Create minimal ephemeral session
     const ephemeralSettings = createPhanerisSettingsManager('ephemeral');
@@ -1802,7 +1810,7 @@ async function queryLlm(
       });
 
       lifecycle.throwIfCancelled();
-      await ephemeralSession.prompt(request.prompt);
+      await ephemeralSession.prompt(request.prompt, { images: request.images });
       lifecycle.throwIfCancelled();
       debugLog(`[queryLlm] Result length: ${result.trim().length}`);
 
@@ -1825,6 +1833,7 @@ async function queryLlm(
   // deadline/cancellation scope for every attempt.
   return queryMiniModel({
     model,
+    exactModel: request.exactModel,
     miniModel: initConfig.miniModel,
     sessionModel: initConfig.model,
     authProvider: piAuthProvider,
@@ -1848,11 +1857,16 @@ function runEphemeralLlmQuery(
 }
 
 async function preExecuteCallLlm(input: Record<string, unknown>): Promise<LLMQueryResult> {
-  const sessionPath = initConfig
-    ? getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId)
-    : undefined;
-  const request = await buildCallLlmRequest(input, { backendName: 'Pi', sessionPath });
-  return runEphemeralLlmQuery(nextLocalEphemeralQueryId('callback'), request);
+  // The MCP callback and the native tool must resolve the same host-owned
+  // connection, credentials, user overrides and attachment policy.
+  const requestId = nextLocalEphemeralQueryId('callback');
+  const timeout = { content: 'call_llm callback timed out', isError: true };
+  const pending = pendingToolExecutions.wait(requestId, timeout, { timeoutMs: PHANERIS_PI_EPHEMERAL_QUERY_DEADLINE_MS });
+  send({ type: 'tool_execute_request', requestId, toolName: 'mcp__session__call_llm', args: input });
+  const result = await pending;
+  if (result === timeout) send({ type: 'tool_execute_cancel', requestId });
+  if (result.isError) throw new Error(result.content);
+  return { text: result.content };
 }
 
 async function runMiniCompletion(prompt: string): Promise<string | null> {

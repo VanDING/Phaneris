@@ -21,6 +21,33 @@ import {
 // Pi Model Resolver (dependency injection to avoid Pi SDK in renderer)
 // ============================================================
 
+/** Null selects automatic routing on the active session connection. */
+export type CallLlmSettings = { connectionSlug: string; model: string } | null;
+
+/** Migrate the previous default connection's explicit choice once. A saved
+ * null is intentional automatic mode, including after the default changes. */
+export function legacyCallLlmSelection(connections: readonly LlmConnection[] = [], defaultSlug?: string): CallLlmSettings {
+  const connection = connections.find(c => c.slug === defaultSlug) ?? (!defaultSlug ? connections[0] : undefined);
+  return connection?.utilityModel ? { connectionSlug: connection.slug, model: connection.utilityModel } : null;
+}
+
+export function validateCallLlmSettings(input: unknown, connections: readonly LlmConnection[]): CallLlmSettings {
+  if (input === null) return null;
+  const { connectionSlug, model } = (input ?? {}) as Partial<NonNullable<CallLlmSettings>>;
+  const connection = connections.find(c => c.slug === connectionSlug);
+  if (!connection || !connectionSlug) throw new Error('The selected call_llm connection is unavailable. Update AI Settings.');
+  const models = getStoredModelCatalog(connection) ?? getModelsForProviderType(connection.providerType, connection.piAuthProvider);
+  // Native Pi catalogs use pi/ IDs. A bare ID may be supplied by a user,
+  // but must resolve within the same account's catalog.
+  const ids = models.map(m => typeof m === 'string' ? m : m.id);
+  const selected = typeof model === 'string' && (ids.includes(model) ? model
+    : ids.find(id => id.replace(/^pi\//, '') === model.replace(/^pi\//, '')));
+  if (!selected || isDeniedMiniModelId(selected, connection.piAuthProvider)) {
+    throw new Error('The selected call_llm model is unavailable on this connection. Update AI Settings.');
+  }
+  return { connectionSlug, model: selected };
+}
+
 type PiModelResolver = (piAuthProvider?: string) => ModelDefinition[];
 let _piModelResolver: PiModelResolver = () => [];
 

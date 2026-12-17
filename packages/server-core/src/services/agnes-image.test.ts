@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import sharp from 'sharp'
 import { AGNES_AI, knownImageBase, type LlmConnection } from '@phaneris/shared/config'
-import { generateImage, getImageModels, resolveConfiguredImageGeneration } from './image-generation'
+import { generateImage, getImageModels, normalizeImageControls, resolveConfiguredImageGeneration } from './image-generation'
 
 const chat: LlmConnection = {
   slug: 'chat-1', name: 'Personal account', providerType: 'pi_compat', authType: 'api_key_with_endpoint',
@@ -53,6 +53,24 @@ describe('reusing the current chat connection for images', () => {
 })
 
 describe('Agnes Images API', () => {
+  it('delivers the original 2K JPEG request in one provider call despite generic quality hints', async () => {
+    const png = await sharp({ create: { width: 90, height: 160, channels: 3, background: '#415646' } }).png().toBuffer()
+    const calls: unknown[] = []
+    const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
+      calls.push(await request.json())
+      return Response.json({ data: [{ b64_json: png.toString('base64') }] })
+    } })
+    try {
+      const input = { prompt: 'fixture', size: '2K', aspectRatio: '9:16', quality: 'high', outputFormat: 'jpeg' } as const
+      const result = await generateImage({ provider: 'agnes', apiKey: 'fixture', baseUrl: server.url.href },
+        normalizeImageControls('agnes', input))
+      expect(calls).toEqual([{ model: 'agnes-image-2.5-flash', prompt: 'fixture', size: '2K', ratio: '9:16', return_base64: true }])
+      expect((await sharp(result.bytes).metadata()).format).toBe('jpeg')
+      expect(normalizeImageControls('openai', input)).toEqual(input)
+      expect(normalizeImageControls('openrouter', input)).not.toHaveProperty('quality')
+      expect(() => normalizeImageControls('agnes', { ...input, background: 'transparent' })).toThrow('transparent')
+    } finally { server.stop(true) }
+  })
   it('submits one JSON request per generation or edit and preserves the pixels outside a selection', async () => {
     const original = await sharp({ create: { width: 96, height: 64, channels: 4, background: '#12345680' } }).png().toBuffer()
     const result = await sharp({ create: { width: 96, height: 64, channels: 3, background: '#abcdef' } }).png().toBuffer()

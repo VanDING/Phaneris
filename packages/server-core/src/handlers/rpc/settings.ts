@@ -51,6 +51,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.sessions.SET_MODEL,
   RPC_CHANNELS.settings.GET_DEFAULT_THINKING_LEVEL,
   RPC_CHANNELS.settings.SET_DEFAULT_THINKING_LEVEL,
+  RPC_CHANNELS.settings.GET_CALL_LLM_SETTINGS,
+  RPC_CHANNELS.settings.SET_CALL_LLM_SETTINGS,
   RPC_CHANNELS.settings.GET_IMAGE_GENERATION_SETTINGS,
   RPC_CHANNELS.settings.DISCOVER_IMAGE_GENERATION_MODELS,
   RPC_CHANNELS.settings.SET_IMAGE_GENERATION_SETTINGS,
@@ -67,6 +69,14 @@ export const HANDLED_CHANNELS = [
 ] as const
 
 export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): void {
+  server.handle(RPC_CHANNELS.settings.GET_CALL_LLM_SETTINGS, async () => {
+    const { getCallLlmSettings } = await import('@phaneris/shared/config/appearance');
+    return getCallLlmSettings();
+  });
+  server.handle(RPC_CHANNELS.settings.SET_CALL_LLM_SETTINGS, async (_ctx, input: unknown) => {
+    const { setCallLlmSettings } = await import('@phaneris/shared/config/appearance');
+    return setCallLlmSettings(input);
+  });
   server.handle(RPC_CHANNELS.settings.GET_IMAGE_GENERATION_SETTINGS, async () => {
     const { getImageGenerationStatus } = await import('../../services/image-generation');
     return getImageGenerationStatus();

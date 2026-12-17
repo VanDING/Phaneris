@@ -743,7 +743,7 @@ export default function AiSettingsPage() {
                   </p>
                 )}
               </SettingsSection></div>
-              <UtilityModelSettings connections={llmConnections} onSaved={refreshLlmConnections} />
+              <UtilityModelSettings connections={llmConnections} />
               <ImageGenerationModelSetting {...imageSettings} />
               <div data-ai-settings-section="cache">
                 <SettingsSection title={t('settings.ai.cacheTitle')} description={t('settings.ai.cacheScope')}>

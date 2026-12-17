@@ -23,6 +23,7 @@ npmRebuild: false
 beforePack: scripts/beforePack.cjs
 
 # Hook to compile macOS 26+ Liquid Glass icon after packaging
+# Also stages sharp and the native bindings for the target in app/node_modules.
 afterPack: scripts/afterPack.cjs
 
 directories:

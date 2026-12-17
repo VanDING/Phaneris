@@ -9,7 +9,7 @@ Artifacts keep a proposed file revision separate from the final destination unti
 | Inspect or display an existing file without changing it | Open the existing file in the file reader |
 | Show a temporary query result or analysis table in chat | `datatable`, `spreadsheet`, or a Preview block as appropriate |
 | Create or change a report, Office document, PDF, image, or other user deliverable | Managed Artifact draft → inspect → submit → user accepts |
-| Generate a new AI image | `image_generate` performs generation, validation, and submission as one workflow |
+| Generate or edit an AI image | `image_generate` validates the file and submits it. A ready card completes the request. Leave visual review to the user unless they explicitly request analysis. |
 | Create a persistent dashboard or mini app | Pages tools and [pages.md](./pages.md) |
 | Change repository code/configuration as part of development | Normal authorized repository tools and project rules; do not wrap each source edit in an Artifact |
 

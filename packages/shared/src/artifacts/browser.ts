@@ -40,5 +40,6 @@ export {
   artifactRevision,
   createArtifactEventSnapshot,
   parseArtifactEvent,
+  recoveredImageAttempts,
   serializeArtifactEvent,
 } from './events.ts';

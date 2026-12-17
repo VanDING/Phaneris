@@ -6,7 +6,7 @@ import { type ThinkingLevel } from '../agent/thinking-levels.ts';
 
 import { type DecisionLayerStoredSettings } from '../decisions/settings.ts';
 
-import { type LlmConnection } from './llm-connections.ts';
+import { type LlmConnection, type CallLlmSettings } from './llm-connections.ts';
 
 import { type ImageGenerationSettings } from './image-generation.ts';
 
@@ -21,6 +21,7 @@ export interface StoredConfig {
   defaultLlmConnection?: string;  // Slug of default connection for new sessions
   defaultThinkingLevel?: ThinkingLevel;  // App-level default thinking level for new sessions
   imageGeneration?: ImageGenerationSettings;
+  callLlm?: CallLlmSettings;
 
   workspaces: Workspace[];
   activeWorkspaceId: string | null;

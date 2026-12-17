@@ -178,8 +178,8 @@ export const CallLlmSchema = z.object({
       startLine: z.number().optional().describe('First line (1-indexed)'),
       endLine: z.number().optional().describe('Last line (1-indexed)'),
     }),
-  ])).optional().describe('File paths on disk to attach (max 20). NOT for inline text — put text in prompt instead. Use {path, startLine, endLine} for large files.'),
-  model: z.string().optional().describe('Model ID or short name. Defaults to a fast model.'),
+  ])).optional().describe('Paths for text files or images (vision models only, max 20). NOT for inline text — put text in prompt instead. Use {path, startLine, endLine} for large files.'),
+  model: z.string().optional().describe('Omit to use the global call_llm default. Supply a model ID only if the user explicitly requested that override.'),
   systemPrompt: z.string().optional().describe('Optional system prompt'),
   maxTokens: z.number().optional().describe('Max output tokens (1-64000). Defaults to 4096'),
   temperature: z.number().optional().describe('Sampling temperature 0-1'),
@@ -386,6 +386,8 @@ export const ArtifactSubmitSchema = z.object({
 });
 
 export const ImageGenerateSchema = z.object({
+  remainingWork: z.enum(['more_requested_images', 'use_in_deliverable', 'requested_follow_up']).optional()
+    .describe('Omit for an image-only request. A ready card ends the turn. Set only for additional work explicitly requested by the user, never for self-review.'),
   referenceArtifactId: z.string().min(1).optional().describe('Image Artifact in this session. Edits create a separate image.'),
   referenceRevision: z.string().regex(/^[a-f0-9]{64}$/).optional().describe('Immutable revision of the reference Artifact. Defaults to its active revision.'),
   editRegion: z.object({
@@ -400,9 +402,9 @@ export const ImageGenerateSchema = z.object({
   size: z.union([z.enum(OPENROUTER_IMAGE_RESOLUTIONS), z.literal('3K'), z.string().regex(/^(auto|\d{2,4}x\d{2,4})$/)]).optional()
     .describe('OpenRouter resolution tier, Agnes 1K/2K/3K/4K, OpenAI pixel dimensions (e.g. 1536x1024), or auto.'),
   aspectRatio: z.string().regex(/^(auto|[1-9]\d{0,2}:[1-9]\d{0,2})$/).optional().describe('Agnes or OpenRouter aspect ratio, e.g. 1:1, 16:9, 9:16, or auto.'),
-  quality: z.enum(['auto', 'low', 'medium', 'high']).optional(),
-  background: z.enum(['auto', 'opaque', 'transparent']).optional(),
-  outputFormat: z.enum(['png', 'jpeg', 'webp']).optional(),
+  quality: z.enum(['auto', 'low', 'medium', 'high']).optional().describe('OpenAI Images only. Omit for Agnes and OpenRouter.'),
+  background: z.enum(['auto', 'opaque', 'transparent']).optional().describe('OpenAI Images only. Omit for Agnes and OpenRouter.'),
+  outputFormat: z.enum(['png', 'jpeg', 'webp']).optional().describe('Defaults to PNG. Omit unless the user requests a specific format. OpenRouter supports PNG and JPEG.'),
 });
 
 // Pages tools
@@ -809,7 +811,7 @@ This does not write the final sourcePath. Only the user-facing Artifact Card/Wor
 
   image_generate: `Generate one image with a configured image-generation connection and return it as a ready-for-review Artifact Card.
 
-The generated binary is validated and kept in managed Artifact storage; the final outputPath is not written until the user accepts it. Use a descriptive prompt. Omit connectionSlug and model unless the user requests an override. The host prefers the current chat connection when supported and honors pinned image settings. Agnes AI and OpenRouter accept aspectRatio and a resolution tier in size. For editing use Agnes AI, an OpenAI Images edits connection or an image-input OpenRouter model. For a selected region copy referenceArtifactId, referenceRevision and editRegion exactly from the user's file follow-up. Leave outputPath and size unset for local edits. Never substitute text-to-image when editing fails. OpenAI accepts pixel dimensions in size, quality and background. Transparent output requires png or webp. This is a cost-incurring operation and is unavailable in Explore/Safe mode.`,
+A ready image completes this request. Leave visual review to the user. Do not read back, analyze, delegate checks or regenerate unless the user explicitly asks. Never automatically retry a potentially charged request. The generated binary is validated and kept in managed Artifact storage; the final outputPath is not written until the user accepts it. Use a descriptive prompt. Omit connectionSlug and model unless the user requests an override. The host prefers the current chat connection when supported and honors pinned image settings. Agnes AI and OpenRouter accept aspectRatio and a resolution tier in size. For editing use Agnes AI, an OpenAI Images edits connection or an image-input OpenRouter model. For a selected region copy referenceArtifactId, referenceRevision and editRegion exactly from the user's file follow-up. Leave outputPath and size unset for local edits. Never substitute text-to-image when editing fails. OpenAI accepts pixel dimensions in size, quality and background. Transparent output requires png or webp. This is a cost-incurring operation and is unavailable in Explore/Safe mode.`,
 
   list_pages: `List the workspace's Pages — persistent, agent-authored HTML mini dashboards/documents rendered in the app's Pages section (sidebar) and optionally shared via password-protected public links.
 

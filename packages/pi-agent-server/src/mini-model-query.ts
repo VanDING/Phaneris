@@ -7,6 +7,7 @@ import { isDeniedMiniModelId, isModelRejectionError, resolvePiModel } from './mo
 
 interface MiniModelQueryOptions {
   model: string;
+  exactModel?: boolean;
   miniModel?: string;
   sessionModel?: string;
   authProvider?: string;
@@ -55,6 +56,7 @@ export async function queryMiniModel(
       const text = await runQuery(currentModel);
       return { text, model: currentModel };
     } catch (error) {
+      if (options.exactModel) throw error;
       const message = error instanceof Error ? error.message : String(error);
       // A compatible gateway can list a model that only accepts another wire
       // protocol. Its explicit model-level code is safe to retry; generic tool,

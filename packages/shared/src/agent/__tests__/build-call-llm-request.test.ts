@@ -6,7 +6,7 @@
  * and the validateModel callback hook.
  */
 import { describe, it, expect } from 'bun:test';
-import { buildCallLlmRequest } from '../llm-tool.ts';
+import { buildCallLlmRequest, callLlmModelOverride } from '../llm-tool.ts';
 import { join } from 'path';
 import { writeFileSync, mkdirSync, rmSync } from 'fs';
 
@@ -30,6 +30,19 @@ function cleanupFixtures() {
 // ============================================================
 // Tests
 // ============================================================
+
+describe('explicit call_llm model selection', () => {
+  it('recognizes the model ID in a direct request', () => {
+    expect(callLlmModelOverride('pi/vision', '这次用 `pi/vision` 识别')).toBe('pi/vision');
+    expect(callLlmModelOverride('vision', 'Please use model vision.')).toBe('vision');
+  });
+  it('does not treat a tool argument, a mention, a different model, or negation as a choice', () => {
+    for (const text of [null, 'vision 支持什么？', 'use vision-v2', 'use vision.5', '子会话用 vision',
+      '不要使用 vision', '不用 vision', 'do not use vision', 'never use model vision']) {
+      expect(callLlmModelOverride('vision', text)).toBeUndefined();
+    }
+  });
+});
 
 describe('buildCallLlmRequest()', () => {
   // Setup/teardown
@@ -97,13 +110,23 @@ describe('buildCallLlmRequest()', () => {
     expect(result.prompt).toContain('Summarize');
   });
 
-  it('rejects image attachments', async () => {
-    await expect(
-      buildCallLlmRequest(
-        { prompt: 'test', attachments: [join(TMP_DIR, 'image.png')] },
-        { backendName: 'Codex' }
-      )
-    ).rejects.toThrow('Image attachments are not supported in Codex mode');
+  it('rejects an invalid image signature before making a request', async () => {
+    await expect(buildCallLlmRequest(
+      { prompt: 'test', attachments: [join(TMP_DIR, 'image.png')] },
+      { backendName: 'Pi' }
+    )).rejects.toThrow('Invalid or oversized image');
+  });
+
+  it('separates image blocks from text files and the utility prompt', async () => {
+    const data = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+    writeFileSync(join(TMP_DIR, 'sample.png'), Buffer.from(data, 'base64'));
+    const request = await buildCallLlmRequest(
+      { prompt: 'describe', attachments: ['test.ts', 'sample.png'] },
+      { backendName: 'Pi', sessionPath: TMP_DIR }
+    );
+    expect(request.images).toEqual([{ type: 'image', mimeType: 'image/png', data }]);
+    expect(request.prompt).toContain('const x');
+    expect(request.prompt).not.toContain(data);
   });
 
   it('rejects missing file attachments', async () => {

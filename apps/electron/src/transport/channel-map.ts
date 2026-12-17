@@ -219,6 +219,8 @@ export const CHANNEL_MAP = {
   testLlmConnectionSetup: invoke(RPC_CHANNELS.settings.TEST_LLM_CONNECTION_SETUP),
   getDefaultThinkingLevel: invoke(RPC_CHANNELS.settings.GET_DEFAULT_THINKING_LEVEL),
   setDefaultThinkingLevel: invoke(RPC_CHANNELS.settings.SET_DEFAULT_THINKING_LEVEL),
+  getCallLlmSettings: invoke(RPC_CHANNELS.settings.GET_CALL_LLM_SETTINGS),
+  setCallLlmSettings: invoke(RPC_CHANNELS.settings.SET_CALL_LLM_SETTINGS),
   getImageGenerationSettings: invoke(RPC_CHANNELS.settings.GET_IMAGE_GENERATION_SETTINGS),
   discoverImageGenerationModels: invoke(RPC_CHANNELS.settings.DISCOVER_IMAGE_GENERATION_MODELS),
   setImageGenerationSettings: invoke(RPC_CHANNELS.settings.SET_IMAGE_GENERATION_SETTINGS),

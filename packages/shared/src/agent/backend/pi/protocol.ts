@@ -37,7 +37,7 @@ export interface PiProxyToolResult {
   /** Transient only. Never copy to content, durable receipts or error objects. */
   computerView?: import('../../computer-use.ts').ComputerView;
   computerUnknown?: true;
-  continuation?: 'continue' | 'await_user' | 'complete_assignment';
+  continuation?: 'continue' | 'await_user' | 'complete_assignment' | 'complete_image';
   content: string;
   isError: boolean;
   /** Native model view of Source results. Original blocks remain available to codemode. */

@@ -255,6 +255,8 @@ export const RPC_CHANNELS = {
     TEST_LLM_CONNECTION_SETUP: 'settings:testLlmConnectionSetup',
     GET_DEFAULT_THINKING_LEVEL: 'settings:getDefaultThinkingLevel',
     SET_DEFAULT_THINKING_LEVEL: 'settings:setDefaultThinkingLevel',
+    GET_CALL_LLM_SETTINGS: 'settings:getCallLlmSettings',
+    SET_CALL_LLM_SETTINGS: 'settings:setCallLlmSettings',
     GET_IMAGE_GENERATION_SETTINGS: 'settings:getImageGenerationSettings',
     DISCOVER_IMAGE_GENERATION_MODELS: 'settings:discoverImageGenerationModels',
     SET_IMAGE_GENERATION_SETTINGS: 'settings:setImageGenerationSettings',

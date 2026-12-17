@@ -1,36 +1,44 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { isDeniedMiniModelId } from '@config/llm-connections'
+import { isDeniedMiniModelId, type CallLlmSettings } from '@config/llm-connections'
 import { getModelOptionsForConnection } from '@/lib/ai-model-options'
 import { SettingsCard, SettingsMenuSelectRow, SettingsSection } from '@/components/settings'
 import type { LlmConnectionWithStatus } from '../../../shared/types'
 
-/** Utility calls stay on the session's connection, including its credentials. */
-export function UtilityModelSettings({ connections, onSaved }: {
-  connections: LlmConnectionWithStatus[]
-  onSaved: () => void | Promise<void>
-}) {
+/** Store account and model atomically even when multiple catalogs share IDs. */
+export function UtilityModelSettings({ connections }: { connections: LlmConnectionWithStatus[] }) {
   const { t } = useTranslation()
-  const [selectedSlug, setSelectedSlug] = useState('')
+  const [selection, setSelection] = useState<CallLlmSettings>()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
-  const connection = connections.find(item => item.slug === selectedSlug)
-    ?? connections.find(item => item.isDefault) ?? connections[0]
-  const options = getModelOptionsForConnection(connection)
-    .filter(model => !isDeniedMiniModelId(model.value, connection?.piAuthProvider))
+  useEffect(() => {
+    let active = true
+    window.electronAPI.getCallLlmSettings().then(value => {
+      if (active) setSelection(value)
+    }).catch(err => { if (active) setError(String(err)) })
+    return () => { active = false }
+  }, [])
+  const options = connections.flatMap(connection => getModelOptionsForConnection(connection)
+    .filter(model => !isDeniedMiniModelId(model.value, connection.piAuthProvider))
+    .map(model => ({
+      value: JSON.stringify([connection.slug, model.value]),
+      label: connection.name + ' · ' + model.label,
+      selection: { connectionSlug: connection.slug, model: model.value },
+    })))
+  const current = selection ? JSON.stringify([selection.connectionSlug, selection.model]) : 'automatic'
+  const unavailable = selection && !options.some(item => item.value === current)
 
   const save = async (value: string) => {
-    if (!connection || saving) return
+    if (saving) return
+    const next = value === 'automatic' ? null : options.find(item => item.value === value)?.selection
+    if (next === undefined) return
     setSaving(true)
     setError(undefined)
-    const result = await window.electronAPI.setupLlmConnection({
-      slug: connection.slug,
-      updateOnly: true,
-      utilityModel: value === 'automatic' ? null : value,
-    }).catch(() => ({ success: false }))
-    if (result.success) await Promise.resolve(onSaved()).catch(() => setError(t('settings.ai.utility.saveFailed')))
-    else setError(t('settings.ai.utility.saveFailed'))
-    setSaving(false)
+    try {
+      setSelection(await window.electronAPI.setCallLlmSettings(next))
+    } catch {
+      setError(t('settings.ai.utility.saveFailed'))
+    } finally { setSaving(false) }
   }
 
   return (
@@ -38,24 +46,20 @@ export function UtilityModelSettings({ connections, onSaved }: {
       <SettingsSection title={t('settings.ai.utility.title')}>
         <SettingsCard>
           <SettingsMenuSelectRow
-            label={t('settings.ai.connection')}
-            value={connection?.slug ?? ''}
-            disabled={saving || !connections.length}
-            onValueChange={slug => { setSelectedSlug(slug); setError(undefined) }}
-            options={connections.map(item => ({ value: item.slug, label: item.name }))}
-          />
-          <SettingsMenuSelectRow
             label={t('settings.ai.utility.model')}
             controlWidth="long"
             description={t('settings.ai.utility.modelDescription')}
-            value={connection?.utilityModel ?? 'automatic'}
-            disabled={saving || !connection}
+            value={current}
+            disabled={saving || selection === undefined || (!options.length && !selection)}
+            menuWidth={384}
             onValueChange={value => void save(value)}
             options={[
               { value: 'automatic', label: t('settings.ai.utility.automatic') },
+              ...(unavailable ? [{ value: current, label: selection.connectionSlug + ' · ' + selection.model }] : []),
               ...options,
             ]}
           />
+          {unavailable && <p role="alert" className="px-4 pb-4 text-meta text-destructive">{t('settings.ai.utility.unavailable')}</p>}
           {error && <p role="alert" className="px-4 pb-4 text-meta text-destructive">{error}</p>}
         </SettingsCard>
       </SettingsSection>

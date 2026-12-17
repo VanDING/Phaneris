@@ -57,6 +57,8 @@ await verificationWorkflow('api-connection-setup', async run => {
     testLlmConnectionSetup: RPC_CHANNELS.settings.TEST_LLM_CONNECTION_SETUP,
     getCompactionThreshold: RPC_CHANNELS.caching.GET_COMPACTION_THRESHOLD,
     setCompactionThreshold: RPC_CHANNELS.caching.SET_COMPACTION_THRESHOLD,
+    getCallLlmSettings: RPC_CHANNELS.settings.GET_CALL_LLM_SETTINGS,
+    setCallLlmSettings: RPC_CHANNELS.settings.SET_CALL_LLM_SETTINGS,
     getImageGenerationSettings: RPC_CHANNELS.settings.GET_IMAGE_GENERATION_SETTINGS,
     setImageGenerationSettings: RPC_CHANNELS.settings.SET_IMAGE_GENERATION_SETTINGS,
   }
@@ -73,6 +75,7 @@ await verificationWorkflow('api-connection-setup', async run => {
       try {
         if (method === 'snapshot') return Response.json(snapshot(), { headers })
         if (method === 'failSave') { failSave = !!args[0]; return Response.json(null, { headers }) }
+        if (method === 'setCallLlmSettings' && failSave) throw new Error('Fixture save failed')
         if (method === 'setupLlmConnection' && failSave) return Response.json({ success: false, error: 'Fixture save failed' }, { headers })
         return Response.json(await invoke(method, ...args) ?? null, { headers })
       } catch (error) { return Response.json({ error: String(error) }, { status: 500, headers }) }
@@ -206,21 +209,28 @@ await verificationWorkflow('api-connection-setup', async run => {
       assert(!connection.defaultModel); assert.deepEqual(connection.models, [])
       assert(!providerRequests.some(request => request.body))
     })
-    await check('Auxiliary model persists, clears and reports rejected writes', async () => {
+    await check('Global call_llm persists independently, clears and reports rejected writes', async () => {
       await load('view=settings')
       const section = page.locator('[data-ai-settings-section="utility"]')
       await section.getByLabel('Default model for call_llm', { exact: true }).click()
       await page.getByRole('option').filter({ hasText: 'Small model' }).click()
-      await page.waitForFunction(() => window.apiConnectionFixture.connections[0]?.utilityModel === 'fixture-small')
-      assert.equal(getMiniModel(getLlmConnections()[0]!), 'fixture-small')
+      await section.getByText(/Small model/).waitFor()
+      assert.deepEqual(await invoke('getCallLlmSettings'), { connectionSlug: getLlmConnections()[0]!.slug, model: 'fixture-small' })
+      assert.equal(getMiniModel(getLlmConnections()[0]!), 'deepseek/deepseek-v4-flash')
+      await load('view=settings')
+      await section.getByText(/Small model/).waitFor()
       await section.getByLabel('Default model for call_llm', { exact: true }).click()
       await page.getByRole('option').filter({ hasText: 'Automatic' }).click()
-      await page.waitForFunction(() => !window.apiConnectionFixture.connections[0]?.utilityModel)
+      await section.getByText('Automatic', { exact: true }).waitFor()
+      assert.equal(await invoke('getCallLlmSettings'), null)
       assert.equal(getMiniModel(getLlmConnections()[0]!), 'deepseek/deepseek-v4-flash')
       failSave = true
       await section.getByLabel('Default model for call_llm', { exact: true }).click()
       await page.getByRole('option').filter({ hasText: 'Small model' }).click()
-      await section.getByRole('alert').waitFor(); assert.equal(getLlmConnections()[0]!.utilityModel, undefined); failSave = false
+      await section.getByRole('alert').waitFor()
+      assert.equal(await invoke('getCallLlmSettings'), null)
+      assert.equal(getLlmConnections()[0]!.utilityModel, undefined)
+      failSave = false
     })
     await check('Percentage thresholds persist, scale per model, retain legacy and clear', async () => {
       await chooseSetting('#compaction-threshold-select', '80%')

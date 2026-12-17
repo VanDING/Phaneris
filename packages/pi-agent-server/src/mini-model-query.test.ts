@@ -17,6 +17,15 @@ function rejection(model: string): Error {
   return new Error(`Codex error: The '${model.replace(/^pi\//, '')}' model is not supported when using Codex with a ChatGPT account.`);
 }
 
+it('does not fall back after rejection of a pinned call_llm model', async () => {
+  const attempts: string[] = [];
+  await expect(queryMiniModel({ ...codexOptions, exactModel: true }, async id => {
+    attempts.push(id);
+    throw rejection(id);
+  })).rejects.toThrow('not supported');
+  expect(attempts).toEqual([codexOptions.model]);
+});
+
 const codexOptions = {
   model: 'pi/gpt-5.4-mini',
   miniModel: 'pi/gpt-5.4-mini',

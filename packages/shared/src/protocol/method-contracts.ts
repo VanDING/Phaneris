@@ -10,7 +10,7 @@ import type { CreatePageInput, LoadedPage, UpdatePagePatch, AddPageGrantInput, P
 import type { RPC_INPUT_CONTRACTS, RpcSchemaArguments } from './input-contracts'
 import type { AuthState, SetupNeeds } from '../auth/types'
 import type { Workspace, WorkspaceInfo, StoredAttachment } from '@phaneris/core/types'
-import type { LlmConnection, LlmConnectionWithStatus } from '../config/llm-connections'
+import type { CallLlmSettings, LlmConnection, LlmConnectionWithStatus } from '../config/llm-connections'
 import type { CredentialHealthStatus } from '../credentials/types'
 import type { SessionDecisionReport } from '../decisions/session'
 import type { DecisionUsageReport } from '../decisions/usage'
@@ -39,6 +39,8 @@ export interface RpcMethodArguments {
   [c.sessions.IMPORT_REMOTE_TRANSFER]: [workspaceId: string, payload: RemoteSessionTransferPayload]
   [c.pi.START_OAUTH]: [connectionSlug: string, method?: 'chatgpt_device']
   [c.llmConnections.SAVE]: [connection: LlmConnection]
+  [c.settings.GET_CALL_LLM_SETTINGS]: []
+  [c.settings.SET_CALL_LLM_SETTINGS]: [selection: CallLlmSettings]
 
   [c.workItems.LIST]: [workspaceId: string]
   [c.workItems.CREATE]: [workspaceId: string, input: CreateWorkItemInput]
@@ -123,6 +125,8 @@ export interface RpcMethodResults {
   [c.sources.GET]: LoadedSource[]
   [c.sources.CREATE]: FolderSourceConfig
   [c.settings.SETUP_LLM_CONNECTION]: { success: boolean; error?: string }
+  [c.settings.GET_CALL_LLM_SETTINGS]: CallLlmSettings
+  [c.settings.SET_CALL_LLM_SETTINGS]: CallLlmSettings
   [c.automations.GET]: import('../automations/types').AutomationRuleSnapshot
   [c.automations.CHANGE]: number
   [c.automations.TEST]: TestAutomationResult

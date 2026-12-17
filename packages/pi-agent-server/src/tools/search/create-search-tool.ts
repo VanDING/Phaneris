@@ -34,7 +34,6 @@ const schema = Type.Object({
           'Public search engines to query concurrently. When set, bypasses the configured native provider and aggregates these engines.',
         minItems: 1,
         maxItems: PUBLIC_SEARCH_ENGINES.length,
-        uniqueItems: true,
       },
     ),
   ),
@@ -114,7 +113,9 @@ export function createSearchTool(
     async execute(toolCallId, params) {
       const { query } = params;
       const count = Math.max(1, Math.min(10, params.count ?? 5));
-      const engines = params.engines as PublicSearchEngine[] | undefined;
+      // Codex validates all tool schemas before the first token. Its strict
+      // schema dialect rejects uniqueItems, so enforce uniqueness here.
+      const engines = params.engines ? [...new Set(params.engines as PublicSearchEngine[])] : undefined;
 
       if (engines?.length) {
         try {

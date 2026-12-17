@@ -5,6 +5,19 @@ import {
   stripPiPrefix,
 } from './custom-endpoint-models.ts'
 
+it('translates upstream effort values only for Command Code chat completions', () => {
+  const overrides = { supportsThinking: true, thinkingLevelMap: { off: 'none', minimal: 'minimal', high: 'high' } }
+  const build = (baseUrl: string) => buildCustomEndpointModelDef('vendor/model', { baseUrl }, overrides, 'openai-completions')
+  expect(build('https://api.commandcode.ai/v1').thinkingLevelMap).toEqual({ off: 'off', minimal: 'low', high: 'high' })
+  expect(build('https://example.org/v1').thinkingLevelMap).toEqual({ off: 'none', minimal: 'minimal', high: 'high' })
+})
+
+it('preserves disabled effort levels and only remaps unsupported wire values', () => {
+  const model = buildCustomEndpointModelDef('deepseek/flash', { baseUrl: 'https://api.commandcode.ai/provider/v1' },
+    { supportsThinking: true, thinkingLevelMap: { off: 'none', minimal: null, low: null, high: 'high' } }, 'openai-completions')
+  expect(model.thinkingLevelMap).toEqual({ off: 'off', minimal: null, low: null, high: 'high' })
+})
+
 describe('normalizeCustomEndpointModelEntry', () => {
   it('strips pi/ prefixes from string model IDs', () => {
     expect(stripPiPrefix('pi/my-model')).toBe('my-model')

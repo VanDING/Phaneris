@@ -56,6 +56,7 @@ import type {
 
 // Event adapter
 import { PiEventAdapter } from './backend/pi/event-adapter.ts';
+import { isReadyImageReceipt } from '../artifacts/events.ts';
 import type { PiCompactResult, PiLargeResultGateRequest, PiLargeResultGateResponse, PiLargeResultFilterRequest } from './backend/pi/protocol.ts';
 import { askLargeResultSummaryGate, askLargeResultFilter } from '../utils/large-response.ts';
 import { applyGuardedModeCheck, needsGuardedModeCheck } from './core/guarded-mode.ts';
@@ -633,7 +634,7 @@ export class PiAgent extends BaseAgent {
     this.resetSubprocessErrorDedup();
 
     // Build session ID and session dir path upfront (used for spawn env + init command)
-    const sessionId = this.config.session?.id || `agent-${Date.now()}`;
+    const sessionId = this.config.utilitySessionId || this.config.session?.id || `agent-${Date.now()}`;
     const sessionDir = this.config.session
       ? getSessionPath(this.config.workspace.rootPath, sessionId)
       : undefined;
@@ -825,6 +826,7 @@ export class PiAgent extends BaseAgent {
     try { await this.subprocessReady; } finally { clearTimeout(readyTimer); }
     if (epoch !== this.subprocessEpoch) throw new Error('Pi subprocess startup cancelled');
     this.debug('Pi subprocess is ready');
+    if (this.config.utilitySessionId) return;
 
     // Apply the policy before the first model request, including resumed sessions.
     // PI defaults this to enabled, but we set it proactively for clarity and resilience.
@@ -844,13 +846,9 @@ export class PiAgent extends BaseAgent {
     this.assertBackendSessionToolParity();
     let sessionToolDefs = getSessionToolProxyDefs(this.config.workspace.rootPath, this.config.systemPromptPreset);
 
-    // Patch call_llm description with provider-specific model hint
-    if (this.config.miniModel) {
-      const callLlmDef = sessionToolDefs.find(d => d.name === 'mcp__session__call_llm');
-      if (callLlmDef) {
-        callLlmDef.description += `\n\nDefault fast model for this session: ${this.config.miniModel}. Omit the model parameter to use it automatically.`;
-      }
-    }
+    // The global route is resolved on every call, including in already open sessions.
+    const callLlmDef = sessionToolDefs.find(d => d.name === 'mcp__session__call_llm');
+    if (callLlmDef) callLlmDef.description += '\n\nOmit model to use the global default. Only override it when the user explicitly requests a model.';
 
     this.sessionProxyToolDefs = sessionToolDefs;
     if (epoch !== this.subprocessEpoch) throw new Error('Pi subprocess startup cancelled');
@@ -1543,6 +1541,12 @@ export class PiAgent extends BaseAgent {
       }
     }
 
+    if (eventType === 'tool_execution_start' && event.toolName === 'mcp__session__call_llm') {
+      const args = (event.args ?? {}) as Record<string, unknown>;
+      const target = this.callLlmTarget(args.model);
+      adaptedEvent = { ...adaptedEvent, args: { ...args, model: target.model ?? this.config.miniModel } };
+    }
+
     // Adapt event to ProductAgentEvents
     // The event adapter expects typed PiAgentEvent/AgentSessionEvent objects,
     // but since we're receiving plain JSON, we cast through unknown.
@@ -2136,7 +2140,7 @@ export class PiAgent extends BaseAgent {
       // call_llm uses the shared pre-execution pipeline from BaseAgent
       if (toolName === 'call_llm') {
         try {
-          const result = await this.preExecuteCallLlm(args);
+          const result = await this.preExecuteCallLlm(args, signal);
           return { content: result.text || '(Model returned empty response)', isError: false };
         } catch (error) {
           const msg = error instanceof Error ? error.message : String(error);
@@ -2241,6 +2245,10 @@ export class PiAgent extends BaseAgent {
           const current = loadProjectMemorySnapshot(this.config.workspace.rootPath, project.config.slug);
           if (current.contentHash === receipt.contentHash) this.projectMemorySnapshot = current;
         }
+      }
+      if (toolName === 'image_generate' && !result.isError && !args.remainingWork && !this.config.getExecutionRole?.()
+        && isReadyImageReceipt(text, this._sessionId)) {
+        return { content: text, isError: false, structuredContent: result.structuredContent, continuation: 'complete_image' };
       }
       return { content: text, isError: !!result.isError, structuredContent: result.structuredContent, continuation: result.continuation };
     } catch (error) {
@@ -2755,7 +2763,7 @@ export class PiAgent extends BaseAgent {
       mergeSessionScopedToolCallbacks(sessionId, {
         onPlanSubmitted: (planPath) => this.onPlanSubmitted?.(planPath),
         onAuthRequest: (request) => this.onAuthRequest?.(request),
-        queryFn: (request) => this.queryLlm(request),
+        queryFn: (request) => this.routeCallLlm(request),
       });
     }
 
@@ -3681,27 +3689,31 @@ export class PiAgent extends BaseAgent {
    * and (transitively via buildCallLlmRequest) `request.outputSchema`.
    * The subprocess handles this contract in handleLlmQuery.
    */
-  async queryLlm(request: LLMQueryRequest): Promise<LLMQueryResult> {
+  async queryLlm(request: LLMQueryRequest, signal?: AbortSignal): Promise<LLMQueryResult> {
     this.debug('[PiAgent.queryLlm] Starting');
 
+    signal?.throwIfAborted();
     await this.ensureSubprocess();
+    signal?.throwIfAborted();
 
-    const id = `llm-${++this.rpcIdCounter}`;
+    const id = this.config.utilitySessionId ? `llm-${crypto.randomUUID()}` : `llm-${++this.rpcIdCounter}`;
     const durableRun = this.config.beginDurableUtilityRun?.({
       requestId: id,
       prompt: request.prompt,
       kind: 'llm_query',
     });
+    const cancel = (reason: Error) => {
+      const pending = this.takePendingEphemeral(this.pendingLlmQueries, id);
+      if (!pending) return;
+      this.send({ type: 'cancel_ephemeral_query', id });
+      pending.reject(reason);
+    };
+    const abort = () => cancel(new DOMException('call_llm cancelled', 'AbortError'));
     const resultPromise = new Promise<LLMQueryResult>((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        const pending = this.takePendingEphemeral(this.pendingLlmQueries, id);
-        if (!pending) return;
-
-        this.send({ type: 'cancel_ephemeral_query', id });
-        pending.reject(new Error(`queryLlm timed out after ${LLM_QUERY_TIMEOUT_MS / 1000}s`));
-      }, LLM_QUERY_TIMEOUT_MS);
+      const timeout = setTimeout(() => cancel(new Error(`queryLlm timed out after ${LLM_QUERY_TIMEOUT_MS / 1000}s`)), LLM_QUERY_TIMEOUT_MS);
       this.pendingLlmQueries.set(id, { resolve, reject, timeout });
     });
+    signal?.addEventListener('abort', abort, { once: true });
 
     this.send({
       type: 'llm_query',
@@ -3721,6 +3733,8 @@ export class PiAgent extends BaseAgent {
         error instanceof Error && error.message.includes('timed out') ? 'timeout' : 'error',
       );
       throw error;
+    } finally {
+      signal?.removeEventListener('abort', abort);
     }
   }
 

@@ -36,6 +36,7 @@ const catalog: any[] = [
 ]
 const workspaces = ['Research', 'Writing', 'Design'].map((name, index) => ({ id: `workspace-${index}`, name, rootPath: `/fixture/${name}` }))
 const state = {
+  callLlm: null as { connectionSlug: string; model: string } | null,
   connections: scenario === 'subscription' ? [{ ...catalog[2], isDefault: true }] : catalog,
   compactionThreshold: null as { percent: number } | number | null, failThreshold: false,
   activeWorkspaceId: 'workspace-0', contextPolicy: 'compact', thinking: 'medium', extendedCache: false, warming: false, rtk: false,
@@ -98,6 +99,8 @@ const handlers: Record<string, (...args: any[]) => any> = {
   getRtkStatus: () => ({ installed: true, path: '/fixture/rtk', version: '0.31.0', outdated: false }), getRtkGain: () => null, getCredentialHealth: () => ({ issues: [], healthy: true }),
   getDecisionLayerStatus: () => { if (state.failDecisions) throw Error('Fixture decision unavailable'); return clone(state.decision) },
   setDecisionLayerSettings: patch => { Object.assign(state.decision.settings, { ...patch, features: { ...state.decision.settings.features, ...patch.features } }); return clone(state.decision.settings) },
+  getCallLlmSettings: () => state.callLlm,
+  setCallLlmSettings: settings => { state.callLlm = settings; return settings },
   getImageGenerationSettings: () => { if (state.failImageLoad) throw Error('Fixture image status unavailable'); return imageStatus() },
   discoverImageGenerationModels: slug => {
     if (scenario === 'catalog-error') throw Error('HTTP 403')

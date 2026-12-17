@@ -15,6 +15,7 @@ import { debug } from '../utils/debug.ts';
 import { atomicWriteFileSync, readJsonFileSync } from '../utils/files.ts';
 
 import { CONFIG_DIR } from './paths.ts';
+import { legacyCallLlmSelection } from './llm-connections.ts';
 
 import { ensureConfigDefaults } from './defaults.ts';
 
@@ -57,6 +58,12 @@ export function loadStoredConfig(): StoredConfig | null {
     // Must have workspaces array
     if (!Array.isArray(config.workspaces)) {
       return null;
+    }
+
+    // Materialize the legacy default before any operation changes accounts.
+    // The next regular config save persists it without touching other utility models.
+    if (config.callLlm === undefined) {
+      config.callLlm = legacyCallLlmSelection(config.llmConnections, config.defaultLlmConnection);
     }
 
     // Expand path variables (~ and ${HOME}) for portability

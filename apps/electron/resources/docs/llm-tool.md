@@ -1,6 +1,6 @@
 # LLM Tool (`call_llm`)
 
-`call_llm` is available for an additional, isolated model completion: summarize a file, classify records, or extract structured data. It has no tools and does not inherit the main conversation. Supply the task, relevant constraints, and input explicitly. Calls use the active agent backend's authenticated model runtime; there is no separate direct-Anthropic API-key feature path.
+`call_llm` is available for an additional, isolated model completion: summarize a file, classify records, or extract structured data. It has no tools and does not inherit the main conversation. Supply the task, relevant constraints, and input explicitly. A global call_llm selection uses the configured connection and its credentials across sessions.
 
 ## Choose the right path
 
@@ -8,10 +8,10 @@
 |------|------|
 | Reason about the current conversation | Continue in the main session |
 | Isolated text processing | `call_llm` with a prompt and optional text-file attachments |
-| Inspect an image | Use the main session's image input/read capability with a vision-capable model |
-| Explore files or use other tools autonomously | Use an available agent/session delegation tool, when appropriate to the user's scope |
+| Inspect an image on request | Use a vision-capable conversation or auxiliary model |
+| Explore files or use other tools autonomously | Delegate only within the user's scope |
 
-**Image support is specific to the input path.** The chat/model-picker “Enable image support” control enables image input for that configured model in the main conversation. It does not enable image attachments in `call_llm`: this tool currently rejects them before making the model request, including for vision-capable models and API-key connections. Do not retry that rejection by changing authentication. Image support in this secondary-call path is a capability gap, not evidence that the main session cannot see images.
+The selected auxiliary model must support image input. A ready image from `image_generate` already completed file validation. Leave visual review to the user unless requested.
 
 ## Parameters
 
@@ -20,7 +20,7 @@ Use the live tool schema for exact accepted fields. The current fields are:
 | Parameter | Type | Meaning |
 |-----------|------|---------|
 | `prompt` | string, required | Instructions and/or inline text to process |
-| `attachments` | array | Existing text-file paths, or `{ path, startLine?, endLine? }` objects |
+| `attachments` | array | Existing text and image paths, or `{ path, startLine?, endLine? }` objects |
 | `model` | string | Requested model ID or recognized short name; availability depends on the configured provider |
 | `systemPrompt` | string | Instructions for this isolated completion |
 | `maxTokens` | integer, 1–64000 | Requested output limit; effective enforcement depends on the backend |
@@ -30,7 +30,7 @@ Use the live tool schema for exact accepted fields. The current fields are:
 
 `thinking` and `thinkingBudget` are not parameters of this tool. Their absence says nothing about the main model's reasoning capability or the main session's thinking setting.
 
-When `model` is omitted, the Pi path uses the configured mini model or a summarization fallback. An unavailable or provider-incompatible request may fall back to a compatible model. Do not promise a particular model or cost from a short name alone. The tool's returned text is not a reliable model-selection receipt; consult runtime metadata when the effective model matters.
+Omit `model` to use the global selection. Only supply an override the user explicitly requested. Pinned connections and models fail visibly when unavailable. Automatic mode uses the current connection's utility model.
 
 ## Attachments and limits
 
@@ -38,7 +38,7 @@ When `model` is omitted, the Pi path uses the configured mini model or a summari
 - Use absolute paths when possible. Relative paths resolve from the session path.
 - For files over 2000 lines or 500,000 bytes, select a line range, for example `{ "path": "/logs/app.log", "startLine": 100, "endLine": 500 }`. Line numbers are one-based. Keep selected content within the tool's limits.
 - Keep calls within 20 attachments and 2,000,000 bytes of combined text. Split larger jobs into independent batches; do not depend on every dispatch path enforcing the same aggregate limit.
-- Binary documents are not text attachments. Extract their text first with an appropriate document tool. For images use the main session's vision path, not text conversion as a substitute for visual inspection.
+- Binary documents are not text attachments. Extract their text first with an appropriate document tool. Image attachments accept PNG, JPEG, GIF and WebP files up to 5 MB each and 20 MB combined.
 
 ## Structured output
 

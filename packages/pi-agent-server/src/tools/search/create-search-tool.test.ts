@@ -15,6 +15,7 @@ describe('createSearchTool', () => {
     const tool = createSearchTool(provider);
 
     expect(tool.name).toBe('web_search');
+    expect(JSON.stringify(tool.parameters)).not.toContain('uniqueItems');
     expect(tool.label).toBe('Web Search');
     expect(tool.description).toContain('Search the web');
   });
@@ -180,7 +181,7 @@ describe('createSearchTool', () => {
     const result = await tool.execute('tool-multi', {
       query: 'craft',
       count: 5,
-      engines: ['bing', 'sogou'],
+      engines: ['bing', 'sogou', 'bing'],
     });
     const text = (result.content[0] as any).text;
 

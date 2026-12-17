@@ -657,6 +657,8 @@ export interface ArtifactToolResult {
 export const OPENROUTER_IMAGE_RESOLUTIONS = ['512', '768', '1K', '1.5K', '2K', '4K'] as const;
 
 export interface ImageGenerateInput {
+  /** Continue only for additional work requested alongside the image. */
+  remainingWork?: 'more_requested_images' | 'use_in_deliverable' | 'requested_follow_up';
   referenceArtifactId?: string;
   referenceRevision?: string;
   /** Rectangle in percentages of the oriented original, starting at top left. */

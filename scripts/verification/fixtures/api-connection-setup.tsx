@@ -77,7 +77,7 @@ function Fixture() {
     <button type="submit" form="api-key-form">Submit</button>
   </div>
   if (view === 'settings') return <div className="mx-auto max-w-2xl space-y-8 p-8">
-    <UtilityModelSettings connections={connections} onSaved={refresh} />
+    <UtilityModelSettings connections={connections} />
     <CompactionThresholdSetting />
     {[
       { name: 'DeepSeek', providerType: 'pi', piAuthProvider: 'deepseek', defaultModel: 'deepseek-flash' },

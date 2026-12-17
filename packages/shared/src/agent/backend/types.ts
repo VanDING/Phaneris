@@ -186,6 +186,11 @@ export interface CoreBackendConfig {
 
   /** Mini/utility model for summarization/title generation/mini-completions */
   miniModel?: string;
+  /** An isolated auxiliary backend attributes usage to this parent without
+   * taking ownership of the parent's tool callbacks or session lifecycle. */
+  utilitySessionId?: string;
+  queryCallLlmConnection?: (slug: string, request: import('../llm-tool.ts').LLMQueryRequest, signal?: AbortSignal) =>
+    Promise<import('../llm-tool.ts').LLMQueryResult>;
 
   /** Initial thinking level */
   thinkingLevel?: ThinkingLevel;
@@ -468,6 +473,7 @@ export interface AgentBackend {
    * Used for connection testing, title generation, and summarization.
    */
   runMiniCompletion(prompt: string): Promise<string | null>;
+  queryLlm?(request: import('../llm-tool.ts').LLMQueryRequest, signal?: AbortSignal): Promise<import('../llm-tool.ts').LLMQueryResult>;
 
   /**
    * Clean up resources (MCP connections, watchers, etc.)

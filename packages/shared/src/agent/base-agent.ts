@@ -25,7 +25,8 @@ import type { ThinkingLevel } from './thinking-levels.ts';
 import { DEFAULT_THINKING_LEVEL, normalizeThinkingLevel } from './thinking-levels.ts';
 import type { PermissionMode } from './mode-manager.ts';
 import type { LoadedSource } from '../sources/types.ts';
-import { buildCallLlmRequest, type LLMQueryRequest, type LLMQueryResult } from './llm-tool.ts';
+import { buildCallLlmRequest, callLlmModelOverride, type LLMQueryRequest, type LLMQueryResult } from './llm-tool.ts';
+import { getCallLlmSettings } from '../config/appearance.ts';
 import { getLlmConnections, getDefaultLlmConnection } from '../config/connections.ts';
 import { loadAllSources } from '../sources/storage.ts';
 import type { McpServer } from '@modelcontextprotocol/server';
@@ -1151,20 +1152,37 @@ ${formattedMessages}
    * @param request - The query request (prompt, model, systemPrompt, etc.)
    * @returns The model's response text and optional token usage
    */
-  abstract queryLlm(request: LLMQueryRequest): Promise<LLMQueryResult>;
+  abstract queryLlm(request: LLMQueryRequest, signal?: AbortSignal): Promise<LLMQueryResult>;
 
   /**
    * Pre-execute a call_llm request: resolve attachments, validate model, run query.
    * Shared across all backends. Codex overrides validateCallLlmModel() for provider filtering.
    */
-  protected async preExecuteCallLlm(input: Record<string, unknown>): Promise<LLMQueryResult> {
+  protected async preExecuteCallLlm(input: Record<string, unknown>, signal?: AbortSignal): Promise<LLMQueryResult> {
+    signal?.throwIfAborted();
     const sessionPath = getSessionPath(this.config.workspace.rootPath, this._sessionId);
     const request = await buildCallLlmRequest(input, {
       backendName: this.backendName,
       sessionPath,
       validateModel: this.validateCallLlmModel?.bind(this),
     });
-    return this.queryLlm(request);
+    return this.routeCallLlm(request, input.model, signal);
+  }
+
+  protected callLlmTarget(model: unknown) {
+    const saved = getCallLlmSettings();
+    const override = callLlmModelOverride(model, this.getCurrentTurnUserMessage());
+    return { connectionSlug: saved?.connectionSlug, model: override ?? saved?.model };
+  }
+
+  /** Only the call_llm tool uses this route. Internal utilities keep their own defaults. */
+  protected routeCallLlm(request: LLMQueryRequest, model: unknown = request.model, signal?: AbortSignal): Promise<LLMQueryResult> {
+    const target = this.callLlmTarget(model);
+    const query = { ...request, model: target.model, exactModel: !!target.model };
+    if (!target.connectionSlug) return this.queryLlm(query, signal);
+    if (this.config.queryCallLlmConnection) return this.config.queryCallLlmConnection(target.connectionSlug, query, signal);
+    if (target.connectionSlug === this.config.connectionSlug) return this.queryLlm(query, signal);
+    throw new Error('The global call_llm connection is unavailable in this session.');
   }
 
   /**

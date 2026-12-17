@@ -95,6 +95,7 @@ export type { ExportResourcesOptions, ExportResult, ResourceImportMode, Resource
 // LLM connection types
 import type { LlmConnection, LlmConnectionWithStatus, LlmAuthType, LlmProviderType, NetworkProxySettings } from '@phaneris/shared/config';
 import type { ImageGenerationSettings, ImageGenerationStatus } from '@phaneris/shared/config/image-generation';
+import type { CallLlmSettings } from '@phaneris/shared/config/llm-connections';
 export type { ImageGenerationSettings, ImageGenerationStatus };
 export type { LlmConnection, LlmConnectionWithStatus, LlmAuthType, LlmProviderType, NetworkProxySettings };
 
@@ -921,6 +922,8 @@ export interface ElectronAPI {
   testLlmConnection(slug: string): Promise<{ success: boolean; error?: string }>
   setDefaultLlmConnection(slug: string): Promise<{ success: boolean; error?: string }>
   getDefaultThinkingLevel(): Promise<ThinkingLevel>
+  getCallLlmSettings(): Promise<CallLlmSettings>
+  setCallLlmSettings(settings: CallLlmSettings): Promise<CallLlmSettings>
   getImageGenerationSettings(): Promise<ImageGenerationStatus>
   discoverImageGenerationModels(connectionSlug: string): Promise<ImageGenerationStatus['connections'][number]['models']>
   setImageGenerationSettings(settings: ImageGenerationSettings): Promise<ImageGenerationStatus>

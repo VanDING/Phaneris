@@ -5,6 +5,7 @@ import { isDirectUserSource, hasDirectUserAuthority, isPrivateResidentReview, ty
 import { SessionDeltaBatcher, type ThinkingDelta } from './session-deltas'
 import { getContextPolicy, getCompactionThreshold } from '@phaneris/shared/config/appearance';
 import { assembleSessionAgent } from './agent-assembly'
+import { createCallLlmDispatcher } from '../runtime-adapters/call-llm'
 import { buildPlanApproval } from './plan-approval'
 import { buildAgentSessionSnapshot, buildSessionTaskContext } from './agent-product-context'
 import { createSessionAgentCallbacks } from './agent-product-callbacks'
@@ -138,6 +139,7 @@ import {
   rebindSessionArtifactCopy,
   rebindArtifactEvent,
   serializeArtifactEvent,
+  isReadyImageReceipt,
   submitArtifact,
   type ArtifactStorageScope,
   type ResolvedArtifact,
@@ -214,6 +216,7 @@ import { validateArchiveTarget } from './archive-guards'
 import { tryRenderOfficeArtifactPreview, sessionArtifactContext } from '../services/artifact-preview'
 import {
   generateImage,
+  normalizeImageControls,
   resolveConfiguredImageGeneration,
   readArtifactImage,
   type GeneratedImageFormat,
@@ -6430,14 +6433,30 @@ export class SessionManager implements ISessionManager {
         },
         committed: (request, valid) => this.residentService(managed.workspace).context(managed.id).committed(request, valid, this.activeDelegationInput(managed)?.invalidation),
       }
+      const hostRuntime = buildBackendHostRuntimeContext()
+      const runtimeBindings = bindPiRuntime(this.durableRuntime, this.runtimeScopeFor(managed), {
+        modelContext: { ...modelPolicy, valid: request => !managed.projectMaterialsStale && modelPolicy.valid(request) },
+        compatibilityMessages: () => managed.messages,
+        auxiliarySettled: () => {
+          this.applyDurableUsageProjection(managed)
+          if (this.sessions.get(managed.id) !== managed || this.shuttingDown) return
+          if (managed.tokenUsage) this.sendEvent({ type: 'usage_update', sessionId: managed.id, tokenUsage: managed.tokenUsage }, managed.workspace.id)
+          this.persistSession(managed)
+        },
+        observerError: error => sessionLog.warn('Runtime auxiliary projection failed', error),
+      })
       const backend = assembleSessionAgent({
 context: backendContext,
-hostRuntime: buildBackendHostRuntimeContext(),
+hostRuntime,
 config: {
 contextPolicy: managed.contextPolicy ?? getContextPolicy(),
 compactionThresholdTokens: getCompactionThreshold(),
 workspace: managed.workspace,
 miniModel,
+queryCallLlmConnection: createCallLlmDispatcher({
+  workspace: managed.workspace, sessionId: managed.id, hostRuntime,
+  runtime: runtimeBindings, retain: driver => this.execution.retainDriver(driver),
+}),
 thinkingLevel: managed.thinkingLevel,
 session: sessionConfig,
 envOverrides,
@@ -6475,17 +6494,7 @@ onImageResize: async (filePath: string, maxSizeBytes: number): Promise<string | 
 resources: {
 mcpPool: managed.mcpPool,
 poolServerUrl,
-...bindPiRuntime(this.durableRuntime, this.runtimeScopeFor(managed), {
-          modelContext: { ...modelPolicy, valid: request => !managed.projectMaterialsStale && modelPolicy.valid(request) },
-          compatibilityMessages: () => managed.messages,
-          auxiliarySettled: () => {
-            this.applyDurableUsageProjection(managed)
-            if (this.sessions.get(managed.id) !== managed || this.shuttingDown) return
-            if (managed.tokenUsage) this.sendEvent({ type: 'usage_update', sessionId: managed.id, tokenUsage: managed.tokenUsage }, managed.workspace.id)
-            this.persistSession(managed)
-          },
-          observerError: error => sessionLog.warn('Runtime auxiliary projection failed', error),
-        }),
+...runtimeBindings,
 automationSystem: this.automationSystems.get(managed.workspace.rootPath),
 initialSources: {
           enabledSources,
@@ -7372,7 +7381,7 @@ initialSources: {
           return artifactEventResult(submitted)
         },
         imageGenerateFn: async (args) => {
-          const input = bindImageSelection(args, backend?.getCurrentTurnUserMessage?.() ?? '')
+          const requested = bindImageSelection(args, backend?.getCurrentTurnUserMessage?.() ?? '')
           const controller = new AbortController()
           const pending = this.imageRequests.get(managed.id) ?? new Set<AbortController>()
           pending.add(controller); this.imageRequests.set(managed.id, pending)
@@ -7381,14 +7390,15 @@ initialSources: {
           const currentSlug = managed.llmConnection ?? fallbackSlug
           const credentialManager = getCredentialManager()
           const selected = await resolveConfiguredImageGeneration({
-            explicitSlug: input.connectionSlug,
-            model: input.model,
+            explicitSlug: requested.connectionSlug,
+            model: requested.model,
             preferredConnection: currentSlug ? getLlmConnection(currentSlug) : null,
             fallbackSlug,
             connections: getLlmConnections(),
             getApiKey: (connectionSlug) => credentialManager.getLlmApiKey(connectionSlug),
           })
 
+          const input = normalizeImageControls(selected.provider, requested)
           const requestedPathExtension = input.outputPath ? extname(input.outputPath.trim()).toLowerCase() : ''
           const extensionFormat: GeneratedImageFormat | undefined = requestedPathExtension === '.png'
             ? 'png'
@@ -7478,6 +7488,7 @@ initialSources: {
           this.broadcastArtifactsChanged(managed.workspace.id, managed.id, submitted.artifact.id)
           return artifactEventResult(submitted, {
             imageGeneration: {
+              completion: 'File verified and ready for user review. Finish the image request here. Only analyze or regenerate if the user explicitly requested it.',
               provider,
               connectionSlug: selected.connection.slug,
               model: generated.model,
@@ -9716,9 +9727,13 @@ initialSources: {
           )
           const lastUserMsg = [...managed.messages].reverse().find(m => m.role === 'user')
 
-          // If the last user message is newer than any assistant response, we got no reply
-          // This can happen due to context overflow or API issues
-          if (lastUserMsg && (!lastAssistantMsg || lastUserMsg.timestamp > lastAssistantMsg.timestamp)) {
+          // A terminating image batch has a durable Artifact answer without a
+          // follow-up prose message. Do not surface a stale API error for it.
+          const lastTool = managed.messages.findLast(m => m.role === 'tool')
+          const imageAnswer = lastUserMsg && lastTool && lastTool.timestamp >= lastUserMsg.timestamp
+            && lastTool.toolName === 'mcp__session__image_generate' && !lastTool.isError && !lastTool.toolInput?.remainingWork
+            && isReadyImageReceipt(lastTool.toolResult, sessionId)
+          if (lastUserMsg && !imageAnswer && (!lastAssistantMsg || lastUserMsg.timestamp > lastAssistantMsg.timestamp)) {
             sessionLog.warn(`Session ${sessionId} completed without assistant response - possible context overflow or API issue`)
 
             // Check if there's a captured API error that explains the silent failure.

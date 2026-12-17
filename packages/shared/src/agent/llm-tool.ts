@@ -26,7 +26,7 @@ type ToolResult = {
 import { readFile } from 'fs/promises';
 import { existsSync, statSync } from 'fs';
 import path from 'node:path';
-import { getModelById, getDefaultSummarizationModel, MODEL_REGISTRY } from '../config/models.ts';
+import { getModelById, MODEL_REGISTRY } from '../config/models.ts';
 
 // ============================================================================
 // QUERY INTERFACES (used by agent backends to implement queryFn)
@@ -39,6 +39,10 @@ import { getModelById, getDefaultSummarizationModel, MODEL_REGISTRY } from '../c
 export interface LLMQueryRequest {
   /** Full prompt including serialized file content */
   prompt: string;
+  /** Kept separate from the text and from the durable utility prompt. */
+  images?: Array<{ type: 'image'; data: string; mimeType: string }>;
+  /** Host-only. Never select another model after rejection of an explicit route. */
+  exactModel?: boolean;
   /** Optional system prompt */
   systemPrompt?: string;
   /** Model to use (validated against registry) */
@@ -69,6 +73,23 @@ export interface LLMQueryResult {
  */
 export const LLM_QUERY_TIMEOUT_MS = 120000;
 
+/** A tool argument alone is not a user override. Only use a model the
+ * current user explicitly selected. Do not infer consent from tool history. */
+export function callLlmModelOverride(requested: unknown, userMessage: string | null): string | undefined {
+  if (typeof requested !== 'string' || !requested.trim() || !userMessage) return;
+  const id = requested.trim().toLowerCase().replace(/^pi\//, '');
+  if (!id) return;
+  const text = userMessage.toLowerCase();
+  const start = text.lastIndexOf(id);
+  if (start < 0 || /^(?:[\w/-]|\.\w)/.test(text.slice(start + id.length))) return;
+  const prefix = text.slice(0, start).replace(/pi\/$/, '').trimEnd().replace(/[`"'“「]+$/, '').trimEnd();
+  const directive = /(?:使用|用|选择|指定|换成|改为|调用|切换到|\buse|\busing|\bwith|\bvia|\bcall_llm)\s*(?:模型|model)?\s*[=:：]?$/.exec(prefix);
+  if (!directive) return;
+  const before = prefix.slice(0, directive.index).trimEnd();
+  if (/(?:不|不要|不想|禁止|别|无需|避免|子会话|子对话|\bnot|\bdon['’]t|\bnever|\bavoid|\bwithout|\bspawn_session)$/.test(before)) return;
+  return requested.trim();
+}
+
 // ============================================================================
 // UTILITY: TIMEOUT HELPER
 // Races a promise against a timeout, cleaning up the timer on completion
@@ -92,7 +113,7 @@ const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
 const MAX_FILE_LINES = 2000;
 const MAX_FILE_BYTES = 500_000; // 500KB per text file
 const MAX_ATTACHMENTS = 20;
-const MAX_TOTAL_CONTENT_BYTES = 2_000_000; // 2MB total across all attachments
+const MAX_TOTAL_CONTENT_BYTES = 2_000_000; // 2MB total across text attachments
 
 // ============================================================================
 // PREDEFINED OUTPUT FORMATS
@@ -185,22 +206,30 @@ export async function buildCallLlmRequest(
     throw new Error('Prompt is required and cannot be empty.');
   }
 
-  // Process attachments
+  if (input.outputFormat && input.outputSchema) throw new Error('Cannot use both outputFormat and outputSchema.');
+  const images: NonNullable<LLMQueryRequest['images']> = [];
+  let textBytes = 0;
+  let imageBytes = 0;
   const textParts: string[] = [];
   const attachments = input.attachments as Array<string | { path: string; startLine?: number; endLine?: number }> | undefined;
 
   if (attachments?.length) {
+    if (!Array.isArray(attachments) || attachments.length > MAX_ATTACHMENTS) {
+      throw new Error('Provide up to 20 attachment paths.');
+    }
     for (let i = 0; i < attachments.length; i++) {
       const result = await processAttachment(attachments[i]!, i, options.sessionPath);
       if (result.type === 'error') {
         throw new Error(result.message);
       }
       if (result.type === 'image') {
-        throw new Error(
-          `Attachment ${i + 1}: Image attachments are not supported in ${options.backendName} mode. Use text files only.`
-        );
+        imageBytes += Buffer.byteLength(result.base64, 'base64');
+        if (imageBytes > 20_000_000) throw new Error('Image attachments exceed the combined 20 MB limit.');
+        images.push({ type: 'image', data: result.base64, mimeType: result.mediaType });
       }
       if (result.type === 'text') {
+        textBytes += result.bytes;
+        if (textBytes > MAX_TOTAL_CONTENT_BYTES) throw new Error('Text attachments exceed the combined 2 MB limit.');
         textParts.push(`<file path="${result.filename}">\n${result.content}\n</file>`);
       }
     }
@@ -243,6 +272,7 @@ export async function buildCallLlmRequest(
 
   return {
     prompt: textParts.join('\n\n'),
+    ...(images.length ? { images } : {}),
     systemPrompt: systemPrompt || undefined,
     model,
     maxTokens: input.maxTokens as number | undefined,
@@ -350,6 +380,9 @@ export async function processAttachment(
     ? { path: input }
     : input;
 
+  if (!attachment || typeof attachment.path !== 'string' || !attachment.path.trim()) {
+    return { type: 'error', message: `Attachment ${index + 1}: Invalid path` };
+  }
   let { path: filePath, startLine, endLine } = attachment;
 
   // Resolve relative paths against basePath (session directory)
@@ -360,10 +393,6 @@ export async function processAttachment(
   const safeFilename = escapeXml(filename); // Escape for use in XML-like tags
 
   // --- Validate path exists and is a file ---
-  if (!filePath || typeof filePath !== 'string') {
-    return { type: 'error', message: `Attachment ${index + 1}: Invalid path (got ${typeof filePath})` };
-  }
-
   if (!existsSync(filePath)) {
     return { type: 'error', message: `Attachment ${index + 1}: File not found: ${filePath}` };
   }
@@ -427,8 +456,16 @@ export async function processAttachment(
 
     try {
       const imageData = await readFile(filePath);
+      const header = imageData.subarray(0, 12);
+      const mediaType = header.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) ? 'image/png'
+        : header.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex')) ? 'image/jpeg'
+        : /^GIF8[79]a/.test(header.toString('latin1')) ? 'image/gif'
+        : header.toString('ascii', 0, 4) === 'RIFF' && header.toString('ascii', 8, 12) === 'WEBP' ? 'image/webp'
+        : undefined;
+      if (!mediaType || imageData.length > maxImageBytes) {
+        return { type: 'error', message: `Attachment ${index + 1}: Invalid or oversized image "${safeFilename}".` };
+      }
       const base64 = imageData.toString('base64');
-      const mediaType = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
       return { type: 'image', base64, mediaType };
     } catch (err) {
       return { type: 'error', message: `Attachment ${index + 1}: Failed to read image "${safeFilename}": ${err instanceof Error ? err.message : err}` };
@@ -564,7 +601,7 @@ export function createLLMTool(options: LLMToolOptions) {
 - Context isolation: process content without polluting main context
 
 Put text/content directly in the 'prompt' parameter. Do NOT pass inline text via attachments.
-Only use 'attachments' for existing text-file paths on disk - the tool loads file content automatically. Image attachments are currently rejected even when the main session supports vision.
+Use attachments for existing text files or image files supported by the selected auxiliary model.
 For large files (>2000 lines), use {path, startLine, endLine} to select a portion.`,
     {
       prompt: z.string().min(1, 'Prompt cannot be empty')
@@ -574,7 +611,7 @@ For large files (>2000 lines), use {path, startLine, endLine} to select a portio
         .describe(`File paths on disk (max ${MAX_ATTACHMENTS}). NOT for inline text — put text in prompt instead. Use {path, startLine, endLine} for large files.`),
 
       model: z.string().optional()
-        .describe('Requested model ID or short name. The backend selects a configured mini/summarization model when omitted and may use a provider-compatible fallback.'),
+        .describe('Omit for the global default. Only specify a model ID when the user requests it.'),
 
       systemPrompt: z.string().optional()
         .describe('Optional system prompt'),
@@ -608,95 +645,11 @@ For large files (>2000 lines), use {path, startLine, endLine} to select a portio
         );
       }
 
-      // --- Validate and resolve model against registry ---
-      if (args.model) {
-        let modelDef = getModelById(args.model as string);
-        if (!modelDef) {
-          modelDef = MODEL_REGISTRY.find(m => m.shortName.toLowerCase() === (args.model as string).toLowerCase())
-            || MODEL_REGISTRY.find(m => m.name.toLowerCase() === (args.model as string).toLowerCase());
-          if (modelDef) {
-            args.model = modelDef.id;
-          } else {
-            const available = MODEL_REGISTRY.map(m => `  - ${m.id} (${m.shortName})`).join('\n');
-            return errorResponse(
-              `Unknown model: "${args.model}"\n\n` +
-              `Available models:\n${available}`
-            );
-          }
-        }
-      }
-
-      // ========================================
-      // RESOLVE QUERY FUNCTION
-      // ========================================
-
       const queryFn = options.getQueryFn();
-
-      if (!queryFn) {
-        return errorResponse(
-          'No authentication configured for call_llm.\n\n' +
-          'Sign in with your AI provider to use this tool.'
-        );
-      }
-
-      // ========================================
-      // PROCESS ATTACHMENTS
-      // ========================================
-
-      const textParts: string[] = [];
-      let totalContentBytes = 0;
-
-      if ((args.attachments as AttachmentInput[] | undefined)?.length) {
-        for (let i = 0; i < (args.attachments as AttachmentInput[]).length; i++) {
-          const attachment = (args.attachments as AttachmentInput[])[i]!;
-          const result = await processAttachment(attachment, i, options.sessionPath);
-
-          if (result.type === 'error') {
-            return errorResponse(result.message);
-          }
-
-          if (result.type === 'image') {
-            return errorResponse(
-              `Attachment ${i + 1}: Image attachments are not supported. Use text files only.`
-            );
-          }
-
-          if (result.type === 'text') {
-            totalContentBytes += result.bytes;
-
-            if (totalContentBytes > MAX_TOTAL_CONTENT_BYTES) {
-              return errorResponse(
-                `Total attachment size exceeds ${MAX_TOTAL_CONTENT_BYTES / 1_000_000}MB limit.\n\n` +
-                'Options:\n' +
-                '1. Use line ranges to reduce content: {path: "...", startLine: X, endLine: Y}\n' +
-                '2. Split into multiple call_llm calls\n' +
-                '3. Remove some attachments'
-              );
-            }
-
-            textParts.push(`<file path="${result.filename}">\n${result.content}\n</file>`);
-          }
-        }
-      }
-
-      textParts.push(args.prompt as string);
-
-      // ========================================
-      // EXECUTE QUERY
-      // ========================================
-
-      const model = (args.model as string) || getDefaultSummarizationModel();
-      const schema = (args.outputSchema as Record<string, unknown> | undefined) || ((args.outputFormat as string | undefined) ? OUTPUT_FORMATS[args.outputFormat as keyof typeof OUTPUT_FORMATS] : null);
-
+      if (!queryFn) return errorResponse('No authentication configured for call_llm.');
       try {
-        const result = await queryFn({
-          prompt: textParts.join('\n\n'),
-          systemPrompt: (args.systemPrompt as string | undefined) || undefined,
-          model,
-          maxTokens: args.maxTokens as number | undefined,
-          temperature: args.temperature as number | undefined,
-          outputSchema: schema ? (schema as Record<string, unknown>) : undefined,
-        });
+        const request = await buildCallLlmRequest(args, { backendName: 'Pi', sessionPath: options.sessionPath });
+        const result = await queryFn(request);
 
         if (!result.text && !result.warning) {
           return { content: [{ type: 'text' as const, text: '(Model returned empty response)' }] };

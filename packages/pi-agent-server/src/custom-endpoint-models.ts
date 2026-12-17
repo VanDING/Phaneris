@@ -86,8 +86,20 @@ export function buildCustomEndpointModelDef(
   const supportsImages = overrides?.supportsImages ?? defaults?.supportsImages ?? false
   const input: CustomEndpointInput[] = supportsImages ? ['text', 'image'] : ['text']
   let deepseek = false
+  let thinkingLevelMap = overrides?.thinkingLevelMap
   try {
     const host = new URL(defaults?.baseUrl ?? '').hostname
+    // The gateway validates the wire enum before selecting the upstream
+    // model. Catalog mappings for Gemini and DeepSeek can use minimal/none.
+    // Apply this at registration so previously discovered models also work.
+    if (host === 'api.commandcode.ai' && api === 'openai-completions' && overrides?.supportsThinking) {
+      // Keep nulls (disabled levels) and valid provider-specific overrides.
+      thinkingLevelMap = { minimal: 'low', ...thinkingLevelMap }
+      for (const level of Object.keys(thinkingLevelMap) as (keyof typeof thinkingLevelMap)[]) {
+        if (thinkingLevelMap[level] === 'none') thinkingLevelMap[level] = 'off'
+        if (thinkingLevelMap[level] === 'minimal') thinkingLevelMap[level] = 'low'
+      }
+    }
     deepseek = /^deepseek(?:-|\/)/i.test(id) && (host === 'api.deepseek.com' || host === 'opencode.ai')
   } catch { /* Unknown endpoints retain the generic protocol. */ }
 
@@ -95,7 +107,7 @@ export function buildCustomEndpointModelDef(
     id,
     name: id,
     reasoning: overrides?.supportsThinking ?? false,
-    ...(overrides?.thinkingLevelMap ? { thinkingLevelMap: overrides.thinkingLevelMap } : {}),
+    ...(thinkingLevelMap ? { thinkingLevelMap } : {}),
     input,
     cost: overrides?.cost ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     ...(overrides?.inputLimits ? { inputLimits: overrides.inputLimits } : {}),

@@ -39,6 +39,21 @@ function activity(toolName: string, snapshot: ArtifactEventSnapshot, id = toolNa
 }
 
 describe('artifactEventsForTurn', () => {
+  it('removes only failures superseded by a later ready image for the same output', () => {
+    const ready = { ...activity('mcp__session__image_generate', event({ kind: 'image', status: 'ready' })),
+      toolInput: { prompt: 'portrait', aspectRatio: '9:16' } }
+    const error = { ...ready, status: 'error' as const, content: 'failed',
+      toolInput: { ...ready.toolInput, size: '2K', quality: 'high', outputFormat: 'jpeg' } }
+    const other = { ...error, toolInput: { prompt: 'garden' } }
+    const edit = { ...error, toolInput: { ...ready.toolInput, referenceArtifactId: 'different' } }
+    const landscape = { ...error, toolInput: { ...ready.toolInput, aspectRatio: '16:9' } }
+    const later = { ...error, id: 'later' }
+    const activities = [error, { ...error, id: 'retry' }, other, edit, landscape, ready, later]
+    expect(imageActivitiesForTurn(activities, true)).toEqual([other, edit, landscape, later])
+    expect(imageActivitiesForTurn([error, { ...ready, content: 'no receipt' }], true)).toEqual([error])
+    expect(activities[0]!.status).toBe('error')
+  })
+
   it('accepts canonical and MCP-prefixed Artifact tools but ignores arbitrary prose', () => {
     const snapshot = event()
     const result = artifactEventsForTurn([

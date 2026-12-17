@@ -7,6 +7,7 @@
  * tool-rendering surface would reuse, so they live in their own module.
  */
 import { isParentTaskTool } from '@phaneris/shared/utils/toolNames'
+import { recoveredImageAttempts } from '@phaneris/shared/artifacts/browser'
 import { normalizePath, pathStartsWith, stripPathPrefix } from '@phaneris/core/utils'
 import i18n from 'i18next'
 import type { ActivityItem } from './TurnCard'
@@ -248,7 +249,8 @@ export function getPreviewText(
 
   // Get running and completed tools (not intermediate messages)
   const runningTools = activities.filter(a => a.status === 'running' && a.toolName)
-  const errorCount = activities.filter(a => a.status === 'error').length
+  const recovered = recoveredImageAttempts(activities)
+  const errorCount = activities.filter(a => a.status === 'error' && !recovered.has(a)).length
 
   // Show running tool names
   if (runningTools.length > 0) {

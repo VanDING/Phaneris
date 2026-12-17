@@ -25,6 +25,17 @@ export type GeneratedImageFormat = 'png' | 'jpeg' | 'webp';
 
 export type GenerateImageRequest = Pick<ImageGenerateInput, 'prompt' | 'model' | 'size' | 'aspectRatio' | 'quality' | 'background' | 'outputFormat' | 'editRegion'> & { referenceImage?: ImageContent };
 
+/** The shared tool schema is a union. Apply provider controls before creating
+ * the paid operation, and record only the parameters actually requested. */
+export function normalizeImageControls(provider: ImageProvider, input: ImageGenerateInput): ImageGenerateInput {
+  if (provider !== 'agnes' && provider !== 'openrouter') return input;
+  if (input.background === 'transparent') {
+    throw new Error('This image connection cannot guarantee transparent output. Choose an OpenAI Images connection.');
+  }
+  const { quality: _quality, background: _background, ...supported } = input;
+  return supported;
+}
+
 export interface GeneratedImage {
   bytes: Buffer;
   model: string;
@@ -379,6 +390,9 @@ export async function generateImage(config: ImageProviderConfig, request: Genera
   if (config.provider === 'agnes') {
     const source = request.referenceImage && decodeBase64Image(request.referenceImage.data);
     const { body, selection } = await agnesImageRequest(request, source);
+    // Resolve the native converter before a billable non-default format
+    // request. An incomplete install must never waste a paid response.
+    if (request.outputFormat && request.outputFormat !== 'png') await import('sharp');
     config.signal?.throwIfAborted();
     const client = createClient({ ...config, baseUrl: config.baseUrl?.trim() || AGNES_AI.url });
     const response = await client.images.generate(body, { signal: config.signal });

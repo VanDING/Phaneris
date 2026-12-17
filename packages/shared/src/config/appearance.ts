@@ -15,6 +15,7 @@ import { PresetThemeSchema, ThemeOverrideSchema } from './schemas.ts';
 import { mergeDecisionLayerSettings, normalizeDecisionLayerSettings, type DecisionLayerSettings, type DecisionLayerStoredSettings } from '../decisions/settings.ts';
 
 import { normalizeImageGenerationSettings, type ImageGenerationSettings } from './image-generation.ts';
+import { validateCallLlmSettings, type CallLlmSettings } from './llm-connections.ts';
 
 import { BUILTIN_THEMES, DEFAULT_THEME_FILE, normalizeBuiltinThemeId, resolveProductThemeId, DEFAULT_THEME_PREFERENCES, isValidUserThemeId, resolveTheme, resolveThemeMode, type ThemeOverrides, type ThemeFile, type PresetTheme, type ThemePreferences, type ThemeSummary } from './theme.ts';
 import type { StoredConfig } from './persisted-types.ts';
@@ -322,6 +323,18 @@ export function setDecisionLayerSettings(
   config.decisionLayer = mergeDecisionLayerSettings(config.decisionLayer, patch);
   saveConfig(config);
   return normalizeDecisionLayerSettings(config.decisionLayer);
+}
+
+export function getCallLlmSettings(): CallLlmSettings {
+  return loadStoredConfig()?.callLlm ?? null;
+}
+
+export function setCallLlmSettings(input: unknown): CallLlmSettings {
+  const config = loadStoredConfig();
+  if (!config) throw new Error('Cannot save call_llm settings before configuration is initialized.');
+  config.callLlm = validateCallLlmSettings(input, config.llmConnections ?? []);
+  saveConfig(config);
+  return config.callLlm;
 }
 
 export function getImageGenerationSettings(): ImageGenerationSettings {

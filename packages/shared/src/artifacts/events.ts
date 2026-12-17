@@ -2,6 +2,38 @@ import type { ArtifactDescriptor, ArtifactEventSnapshot, ResolvedArtifact } from
 
 export const ARTIFACT_EVENT_PREFIX = 'PHANERIS_ARTIFACT_EVENT:';
 
+export function isReadyImageReceipt(text: string | undefined, sessionId: string): boolean {
+  const receipt = parseArtifactEvent(text);
+  return receipt?.kind === 'image' && receipt.status === 'ready' && receipt.sessionId === sessionId
+    && !!receipt.revision && receipt.validation?.valid === true && receipt.validation.revision === receipt.revision;
+}
+
+type ImageActivity = {
+  toolName?: string; status: string; content?: string; toolInput?: Record<string, unknown>;
+};
+
+/** A retry may change its provider, quality, size or encoding. Only suppress
+ * earlier failed attempts for the same output within this turn. History is intact. */
+export function recoveredImageAttempts<T extends ImageActivity>(activities: readonly T[]): Set<T> {
+  const recovered = new Set<T>();
+  if (!activities.some(item => item.status === 'error' && item.toolName?.endsWith('image_generate'))) return recovered;
+  const delivered = new Set<string>();
+  for (let i = activities.length - 1; i >= 0; i--) {
+    const item = activities[i]!;
+    if (item.toolName?.split('__').at(-1) !== 'image_generate') continue;
+    const input = item.toolInput;
+    if (typeof input?.prompt !== 'string' || !input.prompt.trim()) continue;
+    const region = input.editRegion as Record<string, unknown> | undefined;
+    const key = JSON.stringify([input.prompt.trim(), input.outputPath, input.title, input.aspectRatio,
+      input.referenceArtifactId, input.referenceRevision, region?.x, region?.y, region?.width, region?.height]);
+    if (item.status === 'error' && delivered.has(key)) recovered.add(item);
+    if (item.status !== 'completed') continue;
+    const event = parseArtifactEvent(item.content);
+    if (event?.kind === 'image' && event.status === 'ready' && event.validation?.valid !== false) delivered.add(key);
+  }
+  return recovered;
+}
+
 export function createArtifactEventSnapshot(resolved: ResolvedArtifact): ArtifactEventSnapshot {
   const artifact = resolved.artifact;
   return {

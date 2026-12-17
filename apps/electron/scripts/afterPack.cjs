@@ -17,6 +17,7 @@
 
 const path = require('path');
 const fs = require('fs');
+const { packageSharp } = require('./package-sharp.cjs');
 
 module.exports = async function afterPack(context) {
   // The packaged .app bundle is named after the product name, which comes from
@@ -25,6 +26,14 @@ module.exports = async function afterPack(context) {
   // moment the packaged name changes, and the Liquid Glass icon is then skipped
   // without failing the build.
   const productFilename = context.packager?.appInfo?.productFilename;
+  const platform = context.electronPlatformName;
+  const resources = platform === 'darwin'
+    ? path.join(context.appOutDir, productFilename + '.app', 'Contents', 'Resources')
+    : path.join(context.appOutDir, 'resources');
+  // Same x64 and arm64 targets as beforePack.cjs.
+  const arch = { 1: 'x64', 3: 'arm64' }[context.arch];
+  if (!arch) throw new Error('Unsupported packaging architecture ' + context.arch);
+  packageSharp(context.packager.projectDir, path.join(resources, 'app'), platform, arch);
 
   // Generic resource globs omit nested node_modules. Keep the complete,
   // version-checked ESM runtime outside resources/app on Windows x64 only.

@@ -60,6 +60,7 @@ export {
   artifactRevision,
   createArtifactEventSnapshot,
   parseArtifactEvent,
+  isReadyImageReceipt,
   serializeArtifactEvent,
   rebindArtifactEvent,
 } from './events.ts';
