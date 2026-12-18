@@ -18,4 +18,4 @@ The Assistant coordinates the goal. Workers perform the assigned research, writi
 
 The Assistant checks the pinned result against the agreed criteria and can return incomplete work for repair. If you reserve sign-off, say so explicitly. Open each [file revision](phaneris://docs/go-further/file-reader) before accepting it. Reviewing a task does not authorize publishing or sending the file.
 
-See [task types](phaneris://docs/go-further/tasks) and [memory controls](phaneris://docs/core-concepts/memory).
+See [task types](phaneris://docs/go-further/tasks) and [Conversation records and project notes](phaneris://docs/core-concepts/memory).

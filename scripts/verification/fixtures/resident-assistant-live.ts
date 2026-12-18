@@ -11,7 +11,7 @@ writeFileSync(join(config, 'config.json'), JSON.stringify({ workspaces: [workspa
   slug: 'sample', name: 'Configured live sample', providerType: 'pi_compat', piAuthProvider: 'openai', authType: 'api_key', createdAt: 1, baseUrl: proxy,
   customEndpoint: { api: 'openai-completions' }, defaultModel: model, models: [{ id: model, name: model, shortName: model, description: 'Live sample', provider: 'pi', contextWindow: 64000, maxTokens: 4096, supportsThinking: false }],
 }] }))
-writeFileSync(join(root, 'config.json'), JSON.stringify({ ...workspace, assistantMemory: { version: 1, learning: 'explicit', use: false }, defaults: { permissionMode: 'safe', defaultLlmConnection: 'sample', model, workingDirectory: 'none' } }))
+writeFileSync(join(root, 'config.json'), JSON.stringify({ ...workspace, assistantMemory: { version: 1, use: false }, defaults: { permissionMode: 'safe', defaultLlmConnection: 'sample', model, workingDirectory: 'none' } }))
 const { saveSession } = await import('@phaneris/shared/sessions')
 await saveSession({ id: 'live-originals', workspaceRootPath: root, name: 'Synthetic original record', isArchived: true, createdAt: 1, lastUsedAt: 1,
   tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0 }, messages: [

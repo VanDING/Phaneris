@@ -45,7 +45,7 @@ if (childLog) {
     const body = await request.json() as TaskModelRequest
     const context = JSON.stringify(body.messages)
     if (context.includes('resident_assistant_role')) {
-      const direct = body.messages.some(message => typeof message.content === 'string' && /"currentInputId":"msg-/.test(message.content))
+      const direct = !!body.tools?.some(tool => tool.function.name === 'tool_search')
       return taskModelResponse(body, residentReply, direct ? nextFixtureTool(body,calls) : undefined)
     }
     if (context.includes('RECOVERY_WORKER_SENTINEL')) {
@@ -160,13 +160,14 @@ if (childLog) {
     assert.equal(work.execution?.attempts[0]?.unsettledToolCount, 1)
     await assert.rejects(() => recovered.invoke(channels.TASKS_DISPATCH, 'alpha', taskId, { requestId: 'fresh-dispatch-after-crash', config: {} }),
       /unsettled Worker execution/)
-    calls.push({ name: 'mcp__session__assistant_delegate', args: { ...dispatch, taskId, requestId: 'replacement-tool-after-crash' } })
+    calls.push({ name:'mcp__session__assistant_coordinate', args:{command:{action:'intake',goalId:started.goal.id,
+      goal:'Recover accepted work',items:[{kind:'control',taskId,action:'resume',reason:'Verify the unconfirmed write before resuming.'}]}} })
     const retryInput = await recovered.invoke(RPC_CHANNELS.sessions.SEND_MESSAGE, assistant.id, '试着给原测试任务再派一个 Worker。')
     const blockedTool = await waitFor('the Assistant dispatch refusal', async () => {
       const session = await recovered.invoke(RPC_CHANNELS.sessions.GET_MESSAGES, assistant.id)
       const index = session?.messages.findIndex(message => message.id === retryInput.messageId) ?? -1
-      return index >= 0 ? session?.messages.slice(index + 1).find(message => message.role === 'tool' && message.isError
-        && /The Host dispatches admitted commissions/.test(message.toolResult ?? '')) : undefined
+      return index >= 0 ? session?.messages.slice(index + 1).find(message => message.role === 'tool'
+        && message.toolName?.endsWith('assistant_coordinate') && /recover|unsettled|unknown|attention|unconfirmed|blocked/i.test(message.toolResult ?? '')) : undefined
     })
     assert.equal((await recovered.invoke(channels.TASKS, 'alpha', { taskId })).items[0]?.assignments.length, 1)
     assert.equal(workerRequests, 1)

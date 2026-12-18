@@ -29,9 +29,8 @@ await verificationWorkflow('resident-assistant-results', async run => {
       const event = events.find(event => event.result)
       const step = inboxSteps.get(events[0]!.eventId) ?? 0
       inboxSteps.set(events[0]!.eventId, step + 1)
-      if (event && step === 0) call = { name: 'mcp__session__assistant_memory_read', args: event.result! }
-      else if (event && step === 1) call = { name: 'mcp__session__assistant_work', args: { id: event.delegationId } }
-      else if (step === (event ? 2 : 0)) call = { name: 'mcp__session__assistant_delivery_ack', args: {
+      if (event && step === 0) call = { name: 'mcp__session__assistant_work', args: { id: event.delegationId } }
+      else if (step === (event ? 1 : 0)) call = { name: 'mcp__session__assistant_delivery_ack', args: {
         eventIds: events.map(event => event.eventId), ...(event ? { deliverables: [{ delegationId: event.delegationId,
           expectedRevision: 1, keys: ['DECLARE_TEXT', 'DECLARE_PRIVATE', 'DECLARE_ATTACHMENT'].includes(goal) ? [] : [goal === 'DECLARE_SCRIPT' ? 'script' : 'report'] }] } : {}),
       } }
@@ -94,7 +93,6 @@ await verificationWorkflow('resident-assistant-results', async run => {
     for (const requested of ['DECLARE_REPORT', 'DECLARE_SCRIPT', 'DECLARE_TEXT', 'DECLARE_PRIVATE', 'DECLARE_ATTACHMENT']) {
       goal = requested
       mkdirSync(join(outputRoot, goal), { recursive: true })
-      await client.invoke(RPC_CHANNELS.residentAssistant.CONTEXT, 'alpha', { action: 'focus', label: goal, anchors: [] })
       await manager.sendMessage(assistant.id, `${goal}: produce the requested final result and keep verification/configuration files as process evidence.`, undefined,
         goal === 'DECLARE_ATTACHMENT' ? [{ id: 'selected-user-document', type: 'text', name: 'user-document.txt', mimeType: 'text/plain', size: 34, storedPath: userAttachmentPath }] : undefined)
       const assignment = await client.invoke(RPC_CHANNELS.residentAssistant.DISPATCH, 'alpha', { requestId: goal, title: goal, instructions: goal,
@@ -123,23 +121,15 @@ await verificationWorkflow('resident-assistant-results', async run => {
         const tool = worker!.messages.find(message => message.role === 'tool' && message.toolName?.toLowerCase() === 'read')!
         assert(tool?.durableOperationId)
         const memory = manager.getAssistantMemoryStore('alpha')
-        const assessment = { confidence: 'supported', durability: 'durable', domain: 'experience', reason: 'The actual read receipt proves the scoped document handoff, not user acceptance or business completion.' } as const
-        const observed = memory.mutate({ action: 'remember', requestId: 'observed-attachment-read', key: 'scoped-attachment-experience', kind: 'experience', basis: 'inferred',
-          content: '用户附件通过 Host 的 Worker 副本交接后，可用原生读取工具检查。', assessment, sources: [{ sessionId: worker!.id, messageId: tool.id }] }, 'automatic')
-        run.json('observation-diagnostic.json', { tool, source: memory.readSource({ sessionId: worker!.id, messageId: tool.id }),
-          evidence: manager.getRecoveryEvidence(worker!.id, tool.durableOperationId!), observed })
-        assert.equal(observed.record.state, 'active', 'A verified Runtime tool observation can be retained automatically as an attributed experience')
-        assert.equal(observed.record.sources[0]?.observation?.operationId, tool.durableOperationId)
-        const guessedPreference = memory.mutate({ action: 'remember', requestId: 'tool-is-not-user-preference', key: 'unconfirmed-tool-preference', kind: 'fact', basis: 'inferred',
-          content: '工具输出不能确认用户的个人偏好。', assessment: { ...assessment, domain: 'user_fact' }, sources: [{ sessionId: worker!.id, messageId: tool.id }] }, 'automatic')
-        assert.equal(guessedPreference.record.state, 'candidate')
+        const observed = memory.readSource({ sessionId: worker!.id, messageId: tool.id })
+        assert(observed.observation)
+        assert.equal(observed.directUser, false)
         const { messageToStored } = await import('@phaneris/core/types'), { saveSession } = await import('@phaneris/shared/sessions')
         await saveSession({ id: 'forged-observation-source', workspaceRootPath: root, createdAt: 1, lastUsedAt: 1,
           messages: [{ ...messageToStored(tool), id: 'forged-tool' }], tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0 } })
-        const forged = memory.mutate({ action: 'remember', requestId: 'forged-observation', key: 'forged-observation', kind: 'experience', basis: 'inferred',
-          content: 'A copied tool row is not execution evidence for another Session.', assessment, sources: [{ sessionId: 'forged-observation-source', messageId: 'forged-tool' }] }, 'automatic')
-        assert.equal(forged.record.state, 'candidate')
-        run.json('observation-evidence.json', { observed, guessedPreference, forged })
+        const forged = memory.readSource({ sessionId: 'forged-observation-source', messageId: 'forged-tool' })
+        assert.equal(forged.observation, undefined)
+        run.json('observation-evidence.json', { observed: observed.observation })
       }
       scenes.push(goal)
     }

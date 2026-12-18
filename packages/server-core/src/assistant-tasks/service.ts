@@ -59,9 +59,7 @@ export class AssistantTaskService {
    * `inputContent` is the trusted text of the input being defined around. When
    * the Host supplies it, every requirement quote must be an excerpt of it: a
    * quote the user never wrote would otherwise be stored as evidence of
-   * something they did not ask for. `assistant_context.prepare` enforced this
-   * for its own requirements, so the delegation path has to hold the same line
-   * before the old contract can be retired.
+   * something they did not ask for.
    */
   create(input: DelegationTaskCreate, inputMessageId: string | undefined, authority: DefinitionAuthority): TaskProjectionView {
     if (!authority.directUser) throw new Error('task_authority: only a direct user instruction can define new work')

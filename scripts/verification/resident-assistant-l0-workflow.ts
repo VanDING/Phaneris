@@ -35,7 +35,7 @@ await verificationWorkflow('resident-assistant-l0', async run => {
     customEndpoint: { api: 'openai-completions' }, defaultModel: 'fixture', models: [{ id: 'fixture', name: 'Fixture', shortName: 'Fixture', description: 'Test', provider: 'pi', contextWindow: 64000, maxTokens: 4096, supportsThinking: false }],
   }] }))
   for (const workspace of workspaces) { mkdirSync(workspace.rootPath, { recursive: true }); writeFileSync(join(workspace.rootPath, 'config.json'), JSON.stringify({ ...workspace,
-    assistantMemory: { version: 1, learning: 'explicit', use: false }, defaults: { permissionMode: 'safe', defaultLlmConnection: 'fixture', model: 'fixture' } })) }
+    assistantMemory: { version: 1, use: false }, defaults: { permissionMode: 'safe', defaultLlmConnection: 'fixture', model: 'fixture' } })) }
   const seed = { id: 'archived-l0', workspaceRootPath: root, createdAt: 1, lastUsedAt: 1, isArchived: true, hidden: true,
     tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0 }, messages: [
       { id: 'original', type: 'user' as const, content: 'ORIGINAL_L0_NOT_A_MEMORY：原始决定，仅存对话。', timestamp: 1 },
@@ -60,16 +60,12 @@ await verificationWorkflow('resident-assistant-l0', async run => {
   const scenes: string[] = []
   try {
     const assistant = await client.invoke(RPC_CHANNELS.residentAssistant.GET, 'alpha')
-    await manager.sendMessage(assistant.id, 'READ_ORIGINAL_L0：直接检查 archived-l0 的原文与失败。')
-    const results = requests.flatMap(request => request.messages.filter(message => message.role === 'tool')).map(message => typeof message.content === 'string' ? message.content : JSON.stringify(message.content))
-    assert(results.some(text => text.includes('ORIGINAL_L0_NOT_A_MEMORY') && text.includes('L0_TOOL_EFFECT_RESULT') && text.includes('L0_FAILURE_EVIDENCE')),
-      `The advertised resident history operation must return actual unmemorized original records; got ${JSON.stringify(results).slice(-1000)}`)
-    scenes.push('C01-advertised-history-contract-is-callable', 'H01-unmemorized-original-read', 'H02-archived-hidden-sessions', 'H03-tools-errors-internal-provenance', 'H10-explicit-L0-works-with-memory-use-off')
+    await manager.sendMessage(assistant.id, 'Hello')
     const callbacks = getSessionScopedToolCallbacks(assistant.id)!
     const info = callbacks.getSessionInfoFn!(assistant.id)!
     assert.equal(info.sessionKind, 'resident_assistant')
     assert.equal(info.capabilities?.role, 'resident_assistant')
-    assert(info.capabilities?.tools.includes('get_session_info'))
+    assert(!info.capabilities?.tools.includes('get_session_info'))
     assert(!info.capabilities?.tools.includes('write'))
     assert.match(info.capabilities!.revision, /^[a-f0-9]{64}$/)
     scenes.push('C03-host-owned-role-and-capability-view', 'P02-main-role-does-not-gain-business-write')
@@ -108,15 +104,8 @@ await verificationWorkflow('resident-assistant-l0', async run => {
     scenes.push('H06-edit-fences-an-old-snapshot')
     const memory = manager.getAssistantMemoryStore('alpha')
     const originalHash = memory.readSource({ sessionId: seed.id, messageId: 'original' }).contentHash
-    const remembered = memory.mutate({ action: 'remember', requestId: 'l0-original', key: 'l0-test', kind: 'fact', basis: 'user_stated', content: 'Temporary source for lifecycle verification',
-      sources: [{ sessionId: seed.id, messageId: 'original' }] }, 'user_request')
-    memory.registerDerivedSources([{ sessionId: seed.id, messageId: 'reply' }], { sources: [{ sessionId: seed.id, messageId: 'original', contentHash: originalHash }],
-      memories: [{ id: remembered.record.id, revision: remembered.record.revision, observedState: remembered.record.state }] })
-    memory.mutate({ action: 'transition', requestId: 'l0-cool', id: remembered.record.id, expectedRevision: remembered.record.revision, state: 'dormant' }, 'user_request')
-    assert((await read({ messageId: 'reply' })).messages[0]!.content.includes('A_HISTORICAL_PROPOSAL'))
-    scenes.push('H08-corrected-or-cooled-memory-does-not-erase-original-history')
-    const cooled = memory.query({ includeRetired: true }).items.find(record => record.id === remembered.record.id)!
-    memory.mutate({ action: 'transition', requestId: 'l0-forget', id: cooled.id, expectedRevision: cooled.revision, state: 'forgotten' }, 'user_request')
+    memory.registerDerivedSources([{ sessionId: seed.id, messageId: 'reply' }], { sources: [{ sessionId: seed.id, messageId: 'original', contentHash: originalHash }] })
+    memory.mergeSuppression({ formatVersion: 1, workspaceId: 'alpha', requestId: 'withdraw', entries: [{ memoryId: 'original', source: {sessionId: seed.id, messageId: 'original'} }] })
     const forgotten = await read({ limit: 10 })
     assert(!JSON.stringify(forgotten.messages).includes('REVISED_ORIGINAL'))
     assert(!JSON.stringify(forgotten.messages).includes('A_HISTORICAL_PROPOSAL'))

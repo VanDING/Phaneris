@@ -9,7 +9,7 @@ import type { SessionHeader } from './types'
 
 /** Host-owned identity mapping. Session names and caller-selected paths confer no role. */
 export function readAssistantSessionId(workspaceRootPath: string): string | undefined {
-  const file = join(workspaceRootPath, 'assistant', 'session-location.json')
+  const file = join(workspaceRootPath, 'assistant', 'foreground', 'session-location.json')
   if (!existsSync(file)) return undefined
   const value = JSON.parse(readFileSync(file, 'utf8')) as { version?: unknown; sessionId?: unknown }
   if (value.version !== 1 || typeof value.sessionId !== 'string' || !value.sessionId || sanitizeSessionId(value.sessionId) !== value.sessionId)
@@ -21,10 +21,10 @@ export function registerAssistantSessionLocation(workspaceRootPath: string, sess
   if (!sessionId || sanitizeSessionId(sessionId) !== sessionId) throw new Error('Invalid assistant Session identity')
   const existing = readAssistantSessionId(workspaceRootPath)
   if (existing && existing !== sessionId) throw new Error('Workspace already owns another assistant Session identity')
-  if (existsSync(join(workspaceRootPath, 'sessions', sessionId))) throw new Error('Migrate the legacy assistant Session before changing its writable location')
+  if (existsSync(join(workspaceRootPath, 'sessions', sessionId))) throw new Error('Assistant id conflicts with an ordinary session')
   if (existing) return
-  mkdirSync(join(workspaceRootPath, 'assistant'), { recursive: true, mode: 0o700 })
-  atomicWriteFileSync(join(workspaceRootPath, 'assistant', 'session-location.json'), JSON.stringify({ version: 1, sessionId }) + '\n', { mode: 0o600 })
+  mkdirSync(join(workspaceRootPath, 'assistant', 'foreground'), { recursive: true, mode: 0o700 })
+  atomicWriteFileSync(join(workspaceRootPath, 'assistant', 'foreground', 'session-location.json'), JSON.stringify({ version: 1, sessionId }) + '\n', { mode: 0o600 })
 }
 
 export function ordinarySessionDirectoryEntries(workspaceRootPath: string): Array<{ id: string; path: string }> {
@@ -37,7 +37,6 @@ export interface OrdinarySessionHeaderScan {
   readonly workspaceRootPath: string
   readonly directoryVersion: string | undefined
   readonly index: SessionHeaderIndex
-  readonly legacyAssistantIds: readonly string[]
 }
 
 /** In-process only. Never persist a second copy of titles, previews or permission
@@ -84,22 +83,18 @@ export function isOrdinarySessionHeaderScanCurrent(workspaceRootPath: string, sc
   return scan.workspaceRootPath === workspaceRootPath && scan.directoryVersion === ordinaryDirectoryVersion(workspaceRootPath)
 }
 
-/** Read the same headers for the desktop session list and the assistant layout check. */
+/** Seed the index once for the desktop session list. */
 export async function scanOrdinarySessionHeaders(workspaceRootPath: string): Promise<OrdinarySessionHeaderScan> {
   const directoryVersion = ordinaryDirectoryVersion(workspaceRootPath)
   const entries = ordinarySessionDirectoryEntries(workspaceRootPath)
   const index = new SessionHeaderIndex()
-  const legacyAssistantIds: string[] = []
   // Limit concurrent handles and let the Electron event loop run during I/O.
   const batchSize = 32
   for (let offset = 0; offset < entries.length; offset += batchSize) {
     const batch = entries.slice(offset, offset + batchSize)
-    const results = await Promise.all(batch.map(entry => index.seed(join(entry.path, 'session.jsonl'))))
-    for (const [position, entry] of batch.entries()) {
-      if (results[position]?.sessionKind === 'resident_assistant') legacyAssistantIds.push(entry.id)
-    }
+    await Promise.all(batch.map(entry => index.seed(join(entry.path, 'session.jsonl'))))
   }
-  return { workspaceRootPath, directoryVersion, index, legacyAssistantIds }
+  return { workspaceRootPath, directoryVersion, index }
 }
 
 export function sessionDirectoryEntries(workspaceRootPath: string): Array<{ id: string; path: string }> {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { verificationWorkflow } from './verification-artifacts'
-import { fixtureToolDiscovery, restorePreCoordinationTask } from './fixtures/resident-task-host'
+import { fixtureToolDiscovery, seedHostTask } from './fixtures/resident-task-host'
 
 /** Exercise the single commission entry and persisted Tasks created before the cutover
  * through real Host/RPC/Pi against a loopback provider. */
@@ -28,7 +28,7 @@ await verificationWorkflow('assistant-task-desktop-entry', async run => {
     const body = await request.json() as { model: string; messages: Array<{ role: string; content: unknown }>; tools?: Array<{ function: { name: string } }> }
     const resident = JSON.stringify(body.messages).includes('resident_assistant_role')
     const context = body.messages.map(message => typeof message.content === 'string' ? message.content : '').join('\n')
-    const direct = resident && /"currentInputId":"msg-/.test(context)
+    const direct = resident && !!body.tools?.some(tool => tool.function.name === 'tool_search')
     requests.push({ main: resident, toolNames: body.tools?.map(tool => tool.function.name) ?? [] })
     assert(requests.length < 60, 'Bounded inference budget')
     const chunk = (delta: object, finish: string | null = null) => `data: ${JSON.stringify({ id: 'entry-fixture', object: 'chat.completion.chunk', model: body.model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`
@@ -109,7 +109,7 @@ await verificationWorkflow('assistant-task-desktop-entry', async run => {
     await send('你好')
     assert.equal((await tasks()).total, 0, 'A greeting must not create a Task')
     const mainTools = requests.find(request => request.main)?.toolNames ?? []
-    assert(mainTools.includes('mcp__session__assistant_coordinate'))
+    assert(mainTools.includes('tool_search') && !mainTools.includes('mcp__session__assistant_coordinate'))
     assert(!mainTools.includes('mcp__session__task_create'))
     scenes.push('D01-greeting-creates-no-task')
 
@@ -121,7 +121,7 @@ await verificationWorkflow('assistant-task-desktop-entry', async run => {
         {statement:'A pelican rides a bicycle',scope:'task' as const,quote:beforeCutover},
         {statement:'One self-contained file',scope:'task' as const}],
       acceptance:['The file opens in a browser','The pelican and bicycle are visible'],deliverable:'self-contained HTML'}
-    await restorePreCoordinationTask(workspace,originalInput.id,definition)
+    await seedHostTask(workspace,originalInput.id,definition)
     const created=await tasks()
     assert.equal(created.total,1)
     const task=created.items[0]!
@@ -130,7 +130,7 @@ await verificationWorkflow('assistant-task-desktop-entry', async run => {
     assert.equal(task.changes[0]!.inputMessageId,originalInput.id)
     evidence.push({restored:task.task.id,version:task.definitionVersion})
     scenes.push('D02-existing-versioned-task-and-user-authority-are-readable')
-    await restorePreCoordinationTask(workspace,originalInput.id,definition)
+    await seedHostTask(workspace,originalInput.id,definition)
     assert.equal((await tasks()).total,1)
     scenes.push('D03-restored-request-is-idempotent')
 
@@ -181,12 +181,12 @@ await verificationWorkflow('assistant-task-desktop-entry', async run => {
     const granted='直接派工，不需要先准备。'
     await send(granted)
     const grant=(await getSession()).messages.findLast(m=>m.role==='user' && m.content===granted)!
-    const prior=await restorePreCoordinationTask(workspace,grant.id,{requestId:'entry-direct',goalTitle:'Direct dispatch goal',
-      title:'Direct dispatch without preparation',scopeIn:['one HTML file'],requirements:[{statement:'Save pelican.html',scope:'task'}],
+    const prior=await seedHostTask(workspace,grant.id,{requestId:'entry-direct',goalTitle:'Direct dispatch goal',
+      title:'Direct dispatch without preparation',scopeIn:['one HTML file'],requirements:[{statement:'Save pelican.html with DIRECT_DISPATCH_TEXT.',scope:'task'}],
       acceptance:['The requested HTML opens with the current colors'],deliverable:'pelican.html'})
-    script.push({name:'assistant_delegate',arguments:{requestId:'entry-direct-dispatch',taskId:prior.task.id,
-      title:prior.task.title,goalQuote:'制作鹈鹕 HTML 并保留修订',instructions:'Create pelican.html with DIRECT_DISPATCH_TEXT.',config:{}}})
     await send('继续原任务，制作鹈鹕 HTML 并保留修订。')
+    await client.invoke(RPC_CHANNELS.residentAssistant.TASKS_DISPATCH, 'alpha', prior.task.id, {
+      requestId:'entry-direct-dispatch', expectedDefinitionVersion:prior.definitionVersion, config:{} })
     const directTask = (await tasks()).items.find(item => item.task.id !== task.task.id)
     assert(directTask, 'The direct dispatch must have recorded its own Task')
     const directWork = await client.invoke(RPC_CHANNELS.residentAssistant.WORK, 'alpha', { view: 'current', limit: 20 })

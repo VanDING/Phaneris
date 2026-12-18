@@ -3,6 +3,17 @@ import type { ExtensionAPI, ToolDefinition } from '@earendil-works/pi-coding-age
 
 type Catalog = Pick<ExtensionAPI, 'getAllTools' | 'getActiveTools' | 'setActiveTools'>;
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' });
+const aliases: Record<string, string> = {
+  assistant_coordinate: '委托 办理 创建任务 跟进 交付 验收 修改',
+  task_query: '查询 任务 进度 状态 工作',
+  assistant_capabilities: '产品 功能 设置 选项',
+  assistant_inspect: '查看 检查 设置 读取配置',
+  assistant_configure: '修改 设置 配置 应用',
+  project_memory_append: '记住 保存 项目约定 项目笔记',
+  source_activate: '激活 连接 数据源',
+  source_oauth_trigger: '授权 登录 认证',
+  source_credential_prompt: '密钥 凭据 认证',
+}
 const schema = Type.Object({
   query: Type.String({ description: 'Purpose, exact tool name, namespace, or empty for a directory. Chinese and mixed queries are supported.' }),
   limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })),
@@ -44,7 +55,7 @@ export function createPhanerisToolSearch(tools: Catalog, availability: (name: st
         const parametersJson = JSON.stringify(tool.parameters);
         let document = documents.get(tool.name);
         if (!document || document.parametersJson !== parametersJson || document.description !== tool.description || document.namespace !== namespace) {
-          const text = `${tool.name} ${tool.description} ${parametersJson} ${namespace}`.normalize('NFKC').toLowerCase();
+          const text = `${tool.name} ${aliases[tool.name.replace(/^mcp__session__/, '')] ?? ''} ${tool.description} ${parametersJson} ${namespace}`.normalize('NFKC').toLowerCase();
           document = { parametersJson, description: tool.description, namespace, text, words: new Set(terms(text)) };
         }
         nextDocuments.set(tool.name, document);

@@ -47,6 +47,7 @@ import { Type } from 'typebox';
 // Pi SDK
 import {
   createAgentSession,
+  estimateTokens,
   SessionManager as PiSessionManager,
   ModelRegistry as PiModelRegistry,
   ModelRuntime,
@@ -104,7 +105,6 @@ function withDurableAccounting(stream: StreamFn, purposeInput?: 'cache_warm' | (
     const requestSeq = ++promptSnapshotSeq;
     const main = sessionLifecycle.current;
     const mainContext = !purpose && currentDurableModelRun()?.runOperationId === currentDurableRunOperationId && !!currentDurableRunOperationId;
-    if (mainContext && refreshedWorkingContext && !workingContextApplied) throw new Error('context_projection_failed: The selected work view was not installed in this provider request');
     const consumedInputIds = mainContext ? nativeInputs.snapshot() : [];
     const occupancy = main && mainContext ? readContextUsage(main) : undefined;
     const reserve = occupancy?.compactionSettings?.reserveTokens;
@@ -151,7 +151,7 @@ function withDurableAccounting(stream: StreamFn, purposeInput?: 'cache_warm' | (
     }
     if (blocked) throw new Error('Private review stopped after repeated unsuccessful attempts. The original result remains available for review: ' + blocked);
     if (purpose || initConfig?.sessionKind !== 'resident_assistant' || !residentContext) return metered(model, context, options);
-    if (residentContext.reviewScope) {
+    if (residentContext.reviewScope && residentContext.reviewScope !== 'delivery') {
       // Restrict both the SDK tool list and its accumulated system tool changes.
       const name = 'mcp__session__assistant_coordinate';
       const goal = residentContext.reviewScope === 'goal';
@@ -183,7 +183,7 @@ function withDurableAccounting(stream: StreamFn, purposeInput?: 'cache_warm' | (
     let bounded = { ...context, messages: context.messages.map(message => message.role === 'user'
       && typeof message.content === 'string' && message.content.includes(selected)
       ? { ...message, content: message.content.replace(selected, smaller) } : message) };
-    if (!residentContext.preparation && requestCapacity(model, bounded, reserve).availableInputTokens < 1000) {
+    if (requestCapacity(model, bounded, reserve).availableInputTokens < 1000) {
       // Keep the verbatim current user input, including images. A reduced view
       // can explain and clarify but carries no authority to run tools.
       const current = context.messages.slice().reverse().find(message => message.role === 'user' && (typeof message.content === 'string'
@@ -244,7 +244,7 @@ import { createWebFetchTool } from './tools/web-fetch.ts';
 import { modelMetering } from './model-metering.ts';
 import { CompactionThresholdController } from './compaction-threshold.ts';
 import { isCompactionThreshold } from '@phaneris/shared/agent/compaction-threshold';
-import { isResidentAssistantToolAllowed } from '@phaneris/shared/agent/resident-role';
+import { ASSISTANT_BASE_TOOLS, isResidentAssistantToolAllowed } from '@phaneris/shared/agent/resident-role';
 import { resolveSearchProvider } from './tools/search/resolve-provider.ts';
 import { createSearchTool } from './tools/search/create-search-tool.ts';
 import { stripPhanerisMetadata } from './phaneris-metadata-schema.ts';
@@ -259,7 +259,7 @@ import { createStructuredQueryOutput } from './structured-query-output.ts';
 import { applyProxyDeclarationPolicy, liveSourceTools, proxyToolDefinitionsChanged } from './proxy-tool-sync.ts';
 import type { DurableCanonicalModelContext, DurableToolExecutionIdentity, ToolRecoveryMode } from '@phaneris/shared/durable-runtime/types';
 import { attachDurableToolContext, durableToolFromContext } from './durable-tool-context.ts';
-import { canonicalContextToPiMessages, convergeCanonicalContext, recordCanonicalCompaction, residentTurnTail } from './canonical-model-context.ts';
+import { fitConversation, convergeCanonicalContext, recordCanonicalCompaction, recordConversationCompaction } from './canonical-model-context.ts';
 import {
   hasSupportedBaseUrlScheme,
   isLocalhostUrl,
@@ -317,14 +317,11 @@ let residentContext: DurableCanonicalModelContext['resident'];
 const residentAdmissionFailures = new Map<string, number>();
 const suspendedResidentTools = new Set<string>();
 let contextFenced = false;
-let refreshedWorkingContext: DurableCanonicalModelContext | undefined;
-let workingContextApplied = false;
+let foregroundContext: DurableCanonicalModelContext | undefined;
 let workingInput = '';
 let residentConversationOnly = false;
-let baseTaskInstructions: string[] = [];
 const promptTrace = new PromptModuleTrace();
 let promptModules: PromptModule[] = [];
-let nativeCompactedSelection: DurableCanonicalModelContext | undefined;
 
 // Mutable state
 let currentDurableRunOperationId: string | undefined;
@@ -890,22 +887,16 @@ async function createSession(): Promise<AgentSession> {
       },
       installCompaction: pi => {
         pi.on('session_compact', event => {
-          nativeCompactedSelection = refreshedWorkingContext;
-          if (ownedSession && initConfig) recordCanonicalCompaction(ownedSession.sessionManager, event.compactionEntry.id,
+          if (!ownedSession || !initConfig) return;
+          if (foregroundContext) recordConversationCompaction(ownedSession.sessionManager, event.compactionEntry.id, foregroundContext);
+          else if (!residentContext) recordCanonicalCompaction(ownedSession.sessionManager, event.compactionEntry.id,
             JSON.stringify([initConfig.workspaceRootPath, initConfig.sessionId]), lastCanonicalCoveredSeq);
         });
       },
       wrapOrchestrationTool: wrapSingleTool,
       productTools: () => proxyToolDefs,
       privateReview: () => !!residentContext?.reviewScope,
-      workingContext: messages => {
-        if (!refreshedWorkingContext) return messages;
-        // A native summary may stand in for the current run only after the exact
-        // selected journal was installed. Requirements remain pinned separately.
-        const suffix = nativeCompactedSelection === refreshedWorkingContext ? messages.filter(m => m.role !== 'system') : residentTurnTail(messages, workingInput);
-        workingContextApplied = true;
-        return [...messages.filter(m => m.role === 'system'), ...canonicalContextToPiMessages(refreshedWorkingContext, ownedSession!.agent.state.model), ...suffix];
-      },
+      isAssistant: () => !!residentContext,
       gateToolCall: async (toolName, input, toolCallId) => {
         if (toolName.startsWith('mcp__')) assertProxyToolAvailable(toolName);
         await requestPreToolUseApproval(proxyToolDefs.find(def => def.name === toolName)?.hostName ?? (PI_TOOL_NAME_MAP[toolName] || toolName), input, toolCallId, true);
@@ -998,7 +989,8 @@ async function createSession(): Promise<AgentSession> {
   const restoredToolNames = getCurrentTools(session.sessionManager.buildSessionContext().messages)
     .map(tool => availableNames.has(tool.name) ? tool.name : historical.get(tool.name))
     .filter((name): name is string => !!name && availableNames.has(name));
-  session.setActiveToolsByName([...new Set([...catalog.activeNames, ...restoredToolNames])].filter(canDeclareTool));
+  session.setActiveToolsByName((initConfig.sessionKind === 'resident_assistant'
+    ? [...ASSISTANT_BASE_TOOLS] : [...new Set([...catalog.activeNames, ...restoredToolNames])]).filter(canDeclareTool));
   // Ordinary requests keep their existing boundary. SDK background refreshes
   // use a distinct boundary and never publish assistant/tool output.
   const sessionStream = installCacheWarmingAccounting(
@@ -1115,10 +1107,7 @@ async function requestDurableToolPrepare(
     } });
     const reason = response.reason || `Durable T1 failed for "${toolName}"`;
     if (initConfig.sessionKind === 'resident_assistant' && /^(?:effect_outcome_unknown|work_[a-z_]+|context_[a-z_]+):/.test(reason)) {
-      const command = input.command as Record<string, unknown> | undefined;
-      const effect = toolName.replace(/^mcp__session__/, '') === 'assistant_context' && command
-        ? { ...input, command: { ...command, requestId: undefined } } : input;
-      const key = canonicalToolArgsHash(toolName, { effect, code: reason.split(':', 1)[0], preparation: residentContext?.preparation });
+      const key = canonicalToolArgsHash(toolName, { effect: input, code: reason.split(':', 1)[0] });
       const failures = (residentAdmissionFailures.get(key) ?? 0) + 1;
       residentAdmissionFailures.set(key, failures);
       if (failures >= 3) {
@@ -1173,17 +1162,6 @@ async function requestDurableToolOutcome(
   send(request);
   const response = await responsePromise;
   if (!response.ok) { retainPendingOutcome({ kind: 'tool', request }); return undefined; }
-  if (response.canonicalContext?.resident) {
-    const main = sessionLifecycle.current!;
-    const tail = residentTurnTail(main.agent.state.messages, workingInput);
-    convergeCanonicalContext(main.sessionManager, response.canonicalContext, main.agent.state.model);
-    for (const message of tail) main.sessionManager.appendMessage(message as Parameters<typeof main.sessionManager.appendMessage>[0]);
-    main.refreshContext();
-    refreshedWorkingContext = response.canonicalContext;
-    workingContextApplied = false;
-    residentContext = response.canonicalContext.resident;
-    setPhanerisTaskInstructions([...baseTaskInstructions, residentContext.contextText]);
-  }
   if (response.committedSeq === undefined && !response.deferred) throw new Error(`Durable T2 returned no receipt for "${toolName}"`);
   durableToolAccounting.rememberCommit(toolCallId, {
     operationId: prepared.operationId,
@@ -1226,7 +1204,7 @@ async function requestDurableModelPrepare(
     model,
     canonicalRequestHash,
     contextSnapshot: snapshot,
-    residentContext: residentContext ? { segmentId: residentContext.segmentId, preparation: residentContext.preparation, snapshot } : undefined,
+    residentContext: residentContext ? { segmentId: residentContext.segmentId, snapshot } : undefined,
   });
   const response = await responsePromise;
   if (!response.ok || !response.prepared) throw new Error(response.reason || 'Durable model T1 failed');
@@ -1332,6 +1310,7 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
   ) => {
     const sdkToolName = proxyToolDefs.find(def => def.name === tool.name)?.hostName ?? (PI_TOOL_NAME_MAP[tool.name] || tool.name);
     let inputObj: Record<string, unknown> = { ...(params as Record<string, unknown>) };
+    const virtual = () => ['read','grep','ls','find'].includes(tool.name) && typeof inputObj.path === 'string' && /^conversations:/i.test(inputObj.path);
     const resources = toolExecutionResources(tool.name, params as Record<string, unknown>,
       resolvedCwd(),
       tool.name.startsWith('mcp__session__') && proxyToolDefs.some(def => def.name === tool.name && def.readOnly === true));
@@ -1403,7 +1382,13 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
         signal?.throwIfAborted();
         assertToolAvailable();
         implementationInvoked = true;
-        result = await readCapture.run(capturedRead, () => originalExecute(toolCallId, inputObj, signal, onUpdate, executionContext));
+        if (virtual()) {
+          const response = await executeOnHost(sdkToolName, inputObj, toolCallId, signal, durableTool);
+          if (response.isError) throw new Error(response.content);
+          result = { content: [{type:'text',text:response.content}], details: undefined };
+        } else {
+          result = await readCapture.run(capturedRead, () => originalExecute(toolCallId, inputObj, signal, onUpdate, executionContext));
+        }
       } catch (error) {
         if (error instanceof UnknownDesktopEffect) {
           desktopViews.clear();
@@ -1453,9 +1438,16 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
 
       const sourceResourceRead = sdkToolName === SOURCE_RESOURCE_READ_TOOL && typeof inputObj.sourceSlug === 'string' && typeof inputObj.uri === 'string'
         ? verifiedResourceRead(inputObj.sourceSlug.trim(), inputObj.uri.trim(), result) : undefined;
-      const prepareView = async (budgetChars: number) => initConfig ? await prepareToolResultView({ result,
+      const prepareView = async (budgetChars: number) => {
+        // Conversation ranges remain revocable. Never spill a second plaintext copy to long_responses.
+        if (virtual()) return resultText.length <= budgetChars ? result : {
+          content: [{ type: 'text' as const, text: resultText.slice(0, Math.max(0, budgetChars - 100)) + '\n[Partial result. Narrow the query or read a smaller range.]' }],
+          details: undefined,
+        };
+        return initConfig ? await prepareToolResultView({ result,
         toolName: sdkToolName, input: inputObj, sessionPath: getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId),
         budgetChars, capture: capturedRead, supportsImages: sessionLifecycle.current?.model?.input.includes('image') }) as AgentToolResult<any> : result;
+      };
       result = await (toolResultBudgets.get(toolCallId)?.project(toolCallId, prepareView) ?? prepareView(48_000));
 
       // Commit exactly the representation Pi will append to model context.
@@ -1521,6 +1513,38 @@ function canDeclareTool(name: string): boolean {
   return !undeclarableProxyNames.has(name) && residentToolAllowed(name);
 }
 
+async function executeOnHost(name: string, approvedInput: Record<string, unknown>, toolCallId: string, signal: AbortSignal | undefined,
+  durableTool: ReturnType<typeof durableToolFromContext>): Promise<PiProxyToolResult> {
+  // Execute via main process
+  const requestId = `proxy-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+  signal?.throwIfAborted();
+  send({
+    type: 'tool_execute_request',
+    requestId,
+    toolCallId,
+    toolName: name,
+    args: approvedInput,
+    durableTool,
+  });
+
+  const result = await new Promise<PiProxyToolResult>((resolve, reject) => {
+    const abort = () => {
+      pendingToolExecutions.delete(requestId);
+      send({ type: 'tool_execute_cancel', requestId });
+      reject(new DOMException('Tool execution aborted; external outcome is unknown', 'AbortError'));
+    };
+    if (signal?.aborted) { abort(); return; }
+    signal?.addEventListener('abort', abort, { once: true });
+    pendingToolExecutions.register(requestId, result => {
+      signal?.removeEventListener('abort', abort);
+      resolve(result);
+    });
+  });
+
+  return result;
+}
+
 function buildProxyTools(definitions: PiProxyToolDefinition[]): ToolDefinition<any, any>[] {
   return definitions.map<ToolDefinition<any, any>>(def => ({
     name: def.name,
@@ -1564,32 +1588,7 @@ function buildProxyTools(definitions: PiProxyToolDefinition[]): ToolDefinition<a
       const approvedInput = inputObj;
       const reviewRun = residentContext?.reviewScope && def.name === 'mcp__session__assistant_coordinate' ? currentDurableRunOperationId : undefined;
 
-      // Execute via main process
-      const requestId = `proxy-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-
-      signal?.throwIfAborted();
-      send({
-        type: 'tool_execute_request',
-        requestId,
-        toolCallId,
-        toolName: def.hostName ?? def.name,
-        args: approvedInput,
-        durableTool: durableToolFromContext(ctx),
-      });
-
-      const result = await new Promise<PiProxyToolResult>((resolve, reject) => {
-        const abort = () => {
-          pendingToolExecutions.delete(requestId);
-          send({ type: 'tool_execute_cancel', requestId });
-          reject(new DOMException('Tool execution aborted; external outcome is unknown', 'AbortError'));
-        };
-        if (signal?.aborted) { abort(); return; }
-        signal?.addEventListener('abort', abort, { once: true });
-        pendingToolExecutions.register(requestId, result => {
-          signal?.removeEventListener('abort', abort);
-          resolve(result);
-        });
-      });
+      const result = await executeOnHost(def.hostName ?? def.name, approvedInput, toolCallId, signal, durableToolFromContext(ctx));
 
       if (isDesktopTool(def.name)) {
         if (result.computerUnknown) throw new UnknownDesktopEffect('Window delivery unknown. Inspect the application before proceeding.');
@@ -1960,11 +1959,8 @@ async function handleInit(msg: Extract<InboundMessage, { type: 'init' }>): Promi
 
 async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): Promise<void> {
   const epoch = compactionEpoch;
-  refreshedWorkingContext = undefined;
-  nativeCompactedSelection = undefined;
   workingInput = msg.message;
   residentConversationOnly = false;
-  baseTaskInstructions = [msg.taskPreparation?.instructions ?? '', msg.taskPreparation?.sourceContext ?? ''];
   let received = false;
   lengthContinuationTracker.reset();
   durableToolAccounting.resetBatches();
@@ -2007,25 +2003,6 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
     residentContext = msg.canonicalContext?.resident;
     contextFenced = !!msg.canonicalContext?.fenced || !!residentContext;
 
-    if (msg.canonicalContext) {
-      if (!session.isIdle) {
-        debugLog('[canonical-context] session is active; retaining current Pi transcript');
-      } else if (msg.canonicalContext.cursor < lastCanonicalContextCursor) {
-        debugLog(`[canonical-context] stale cursor ${msg.canonicalContext.cursor} < ${lastCanonicalContextCursor}; retaining Pi transcript`);
-      } else {
-        // Pi 0.87.0 made SessionManager authoritative for provider context, so the
-        // durable facts are installed as append-only context edits rather than by
-        // replacing agent state — see convergeCanonicalContext for why the three
-        // cases matter and when nothing is written.
-        const outcome = convergeCanonicalContext(session.sessionManager, msg.canonicalContext, session.agent.state.model,
-          JSON.stringify([initConfig!.workspaceRootPath, initConfig!.sessionId]));
-        if (outcome !== 'aligned') session.refreshContext();
-        lastCanonicalContextCursor = msg.canonicalContext.cursor;
-        lastCanonicalCoveredSeq = Math.max(0, ...msg.canonicalContext.items.map(item => item.seq));
-        debugLog(`[canonical-context] ${outcome} ${msg.canonicalContext.items.length} committed facts at cursor ${msg.canonicalContext.cursor}`);
-      }
-    }
-
     // Supply the Phaneris-built system prompt via the loader's before_agent_start
     // hook — re-applied every turn, surviving the SDK's per-turn reset and
     // tool-change rebuilds (see phaneris-resource-loader.ts).
@@ -2040,7 +2017,57 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
       const slug = tool.sourceSlug ?? tool.name.split('__')[1];
       return !!slug && selectedSources.has(slug) && proxyToolDefs.filter(candidate => (candidate.sourceSlug ?? candidate.name.split('__')[1]) === slug).length <= 24;
     });
-    if (prepared.length) session.setActiveToolsByName([...new Set([...session.getActiveToolNames(), ...prepared.map(tool => tool.name)])]);
+    if (residentContext) {
+      // A new public request starts clean, even after resuming a long-lived SDK journal.
+      // Inference steps inside this request keep discoveries until the chain ends.
+      const names = residentContext.reviewScope === 'delivery'
+        ? ['mcp__session__assistant_work', 'mcp__session__assistant_delivery_ack']
+        : residentContext.reviewScope ? ['mcp__session__assistant_coordinate'] : [...ASSISTANT_BASE_TOOLS]
+      session.setActiveToolsByName(names.filter(canDeclareTool))
+    } else if (prepared.length) session.setActiveToolsByName([...new Set([...session.getActiveToolNames(), ...prepared.map(tool => tool.name)])]);
+
+    if (msg.canonicalContext) {
+      if (!session.isIdle) {
+        debugLog('[canonical-context] session is active; retaining current Pi transcript');
+      } else if (msg.canonicalContext.cursor < lastCanonicalContextCursor) {
+        debugLog(`[canonical-context] stale cursor ${msg.canonicalContext.cursor} < ${lastCanonicalContextCursor}; retaining Pi transcript`);
+      } else {
+        // Pi 0.87.0 made SessionManager authoritative for provider context, so the
+        // durable facts are installed as append-only context edits rather than by
+        // replacing agent state — see convergeCanonicalContext for why the three
+        // cases matter and when nothing is written.
+        const model = session.agent.state.model;
+        let canonical = msg.canonicalContext;
+        let room: number | undefined;
+        if (canonical.resident?.conversationScope) {
+          const reserve = session.settingsManager.getCompactionSettings(model).reserveTokens;
+          const system = [msg.systemPrompt || session.systemPrompt, msg.taskPreparation?.instructions,
+            msg.taskPreparation?.sourceContext, canonical.resident.contextText].filter(Boolean).join('\n');
+          const toolsAdded = session.agent.state.tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
+          const messages = [{ role: 'system' as const, content: system, toolsAdded, timestamp: 0 },
+            { role: 'user' as const, content: [{ type: 'text' as const, text: msg.message }, ...msg.images ?? []], timestamp: 0 }];
+          room = requestCapacity(model, { messages }, reserve).availableInputTokens;
+          canonical = fitConversation(canonical, room);
+        }
+        const outcome = convergeCanonicalContext(session.sessionManager, canonical, model,
+          JSON.stringify([initConfig!.workspaceRootPath, initConfig!.sessionId]));
+        foregroundContext = canonical.resident?.conversationScope ? canonical : undefined;
+        if (outcome !== 'aligned') session.refreshContext();
+        if (room !== undefined && foregroundContext?.items.length && session.isIdle) {
+          const historyTokens = session.agent.state.messages.reduce((sum, m) => sum + (m.role === 'system' ? 0 : estimateTokens(m)), 0);
+          if (historyTokens > room) {
+            try {
+              await session.compact('Keep user decisions, corrections, rejected alternatives and reasons, audience limits, unresolved questions and exact original file, message and delivery revision references.');
+            } catch (error) {
+              debugLog('[foreground] compaction failed, no coverage advanced: ' + String(error));
+            }
+          }
+        }
+        lastCanonicalContextCursor = msg.canonicalContext.cursor;
+        lastCanonicalCoveredSeq = Math.max(0, ...msg.canonicalContext.items.map(item => item.seq));
+        debugLog(`[canonical-context] ${outcome} ${msg.canonicalContext.items.length} committed facts at cursor ${msg.canonicalContext.cursor}`);
+      }
+    }
 
     // Wire up event handler
     if (unsubscribeEvents) {

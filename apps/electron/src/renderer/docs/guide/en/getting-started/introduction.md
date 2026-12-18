@@ -81,7 +81,7 @@ sandbox. Task runs must declare their permission modes explicitly.
 Start in Explore. Escalate when you have seen enough to trust the plan. See
 [Permissions](phaneris://docs/core-concepts/permissions).
 
-See the [Workspace Assistant](phaneris://docs/core-concepts/assistant) for delegation, [Memory and Learning](phaneris://docs/core-concepts/memory) for retained context and [Run](phaneris://docs/go-further/run) for request details.
+See the [Workspace Assistant](phaneris://docs/core-concepts/assistant) for delegation, [Conversation records and project notes](phaneris://docs/core-concepts/memory) for retained context and [Run](phaneris://docs/go-further/run) for request details.
 
 ## Next steps
 

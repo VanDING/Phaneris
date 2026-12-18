@@ -30,42 +30,10 @@ await verificationWorkflow('resident-assistant-tasks', async run => {
   const consumed: Array<{ main: boolean; call: string | null; internal: boolean }> = []
   let workerStatusIssued = false
   let hold: ReturnType<typeof Promise.withResolvers<void>> | undefined
-  /**
-   * A Host wakeup is not a scripted model turn.
-   *
-   * The resident Session is also woken by the Host itself: material refresh,
-   * memory maintenance and inbox delivery all reach the same provider carrying
-   * `resident_assistant_role`. Treating those as scripted turns shifted `calls`
-   * for a turn the test never asked for, so later assertions waited 30 s for
-   * tools that had been spent early — the source of this workflow's flake.
-   *
-   * The trustworthy discriminator is the committed input identity. A scripted
-   * turn always carries the `msg-…` user message the test just sent, while the
-   * Host's own wakeups carry `resident-refresh:…` / `resident-event:…` /
-   * `memory-maintenance:…`.
-   *
-   * Memory maintenance is the case that must not be missed: its context text is
-   * a fixed sentence with no `currentInputId` at all, so matching only on that
-   * field silently classified maintenance as a scripted turn and consumed a
-   * scripted call for it. Treating "no `msg-` input" as internal covers all three
-   * shapes, including the field-less one.
-   *
-   * Do not match on `<resident_inbox>` / `<resident_memory_maintenance>` either:
-   * a genuine user turn's context carries pending inbox events too, so that
-   * check would misclassify scripted turns.
-   */
-  const isInternalWakeup = (messages: Array<{ role: string; content: unknown }>): boolean => {
-    // Read the raw message content, never `JSON.stringify(messages)`: inside the
-    // stringified array every quote of the embedded context is escaped, so a
-    // regex for `"currentInputId":"…"` cannot match there.
-    const context = messages.map(message => typeof message.content === 'string' ? message.content : '').join('\n')
-    const inputId = context.match(/"currentInputId":"((?:[^"\\]|\\.)*)"/)?.[1] ?? ''
-    return !/^msg-/.test(inputId)
-  }
   const api = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
     const body = await request.json() as { model: string; messages: Array<{ role: string; content: unknown }>; tools?: Array<{ function: { name: string } }> }
     const text = JSON.stringify(body.messages)
-    const resident = text.includes('resident_assistant_role'), internal = resident && isInternalWakeup(body.messages)
+    const resident = text.includes('resident_assistant_role'), internal = resident && (text.includes('<resident_inbox>') || !body.tools?.some(t => t.function.name === 'tool_search'))
     const main = resident && !internal
     requests.push({ main, at: Date.now() })
     assert(requests.length < 100, 'Bounded inference budget')
@@ -76,7 +44,9 @@ await verificationWorkflow('resident-assistant-tasks', async run => {
     if (!main && text.includes('TM_FAILURE'))
       return Response.json({ error: { message: 'TM_FAILURE: controlled provider rejection', type: 'invalid_request_error' } }, { status: 400 })
     if (!main && hold) await hold.promise
-    const call = main ? calls.shift() : undefined
+    const pending = main && calls[0]
+    const call = pending && !body.tools?.some(t => t.function.name === 'mcp__session__' + pending.name)
+      ? {name: 'tool_search', arguments: {query: 'mcp__session__' + pending.name}} : main ? calls.shift() : undefined
     consumed.push({ main, call: call?.name ?? null, internal })
     let workerStatus: Call | undefined
     if (!main && text.includes('TM_OPEN_STATUS') && !workerStatusIssued) {
@@ -95,7 +65,7 @@ await verificationWorkflow('resident-assistant-tasks', async run => {
     defaultLlmConnection: 'fixture', llmConnections: [{ slug: 'fixture', name: 'Loopback', providerType: 'pi_compat', piAuthProvider: 'openai',
       authType: 'api_key', createdAt: 1, baseUrl: api.url.href, customEndpoint: { api: 'openai-completions' }, defaultModel: 'fixture',
       models: [{ id: 'fixture', name: 'Fixture', shortName: 'Fixture', description: 'Test only', provider: 'pi', contextWindow: 64000, maxTokens: 4096, supportsThinking: false }] }] }))
-  writeFileSync(join(root, 'config.json'), JSON.stringify({ ...workspace, assistantTasks: { concurrency: 1 }, assistantMemory: { version: 1, learning: 'explicit', use: true },
+  writeFileSync(join(root, 'config.json'), JSON.stringify({ ...workspace, assistantTasks: { concurrency: 1 }, assistantMemory: { version: 1, use: true },
     defaults: { permissionMode: 'safe', defaultLlmConnection: 'fixture', model: 'fixture' } }))
   await getCredentialManager().setLlmApiKey('fixture', 'loopback-only')
   let manager!: InstanceType<typeof SessionManager>
@@ -117,7 +87,7 @@ await verificationWorkflow('resident-assistant-tasks', async run => {
   try {
     const assistant = await client.invoke(RPC_CHANNELS.residentAssistant.GET, 'alpha')
     const mainTurns = () => requests.filter(request => request.main).length
-    const consumedCalls = () => consumed.filter(entry => entry.main && entry.call !== null).length
+    const consumedCalls = () => consumed.filter(entry => entry.main && entry.call !== null && entry.call !== 'tool_search').length
     /**
      * Send one scripted input and wait until its turn has both completed and
      * consumed every call it was given.
@@ -177,13 +147,13 @@ await verificationWorkflow('resident-assistant-tasks', async run => {
     calls.push({ name: 'assistant_delivery_ack', arguments: { eventIds: [], reviews: [review] } })
     await scripted('按原要求核对已有结果。', 1)
     assert.equal(await status(work.sessionId!), 'needs-review', 'Result references alone do not prove the assistant read the result')
-    calls.push({ name: 'assistant_memory_read', arguments: review.result },
+    calls.push({ name: 'assistant_work', arguments: { id: review.delegationId } },
       { name: 'assistant_delivery_ack', arguments: { eventIds: [], reviews: [{ ...review, expectedSeq: result.seq - 1 }] } })
     await scripted('检查已有任务的复核依据。', 2)
     assert.equal(await status(work.sessionId!), 'needs-review', 'A stale receipt cannot close a task')
     scenes.push('TM09-unread-result-and-stale-sequence-cannot-close-work')
     const acknowledge = async (input: typeof review, includeReview = true) => {
-      calls.push({ name: 'assistant_memory_read', arguments: input.result },
+      calls.push({ name: 'assistant_work', arguments: { id: input.delegationId } },
         { name: 'assistant_delivery_ack', arguments: { eventIds: [`${input.delegationId}:result_ready:${input.result.messageId}`],
           deliverables: [{ delegationId: input.delegationId, expectedRevision: 1, keys: [] }], ...(includeReview ? { reviews: [input] } : {}) } })
       await scripted('复核并交付已有报告，沿用原任务要求。', 2)
@@ -198,12 +168,12 @@ await verificationWorkflow('resident-assistant-tasks', async run => {
     scenes.push('TM06-text-only-without-manifest-selects-no-files-and-delivers')
     assert.equal(await status(work.sessionId!), 'needs-review', 'An ACK alone cannot mark work complete')
     // Read and review in a fresh turn after delivery; no second delivery is required.
-    calls.push({ name: 'assistant_memory_read', arguments: review.result }, { name: 'assistant_delivery_ack', arguments: { eventIds: [], reviews: [review] } })
+    calls.push({ name: 'assistant_work', arguments: { id: review.delegationId } }, { name: 'assistant_delivery_ack', arguments: { eventIds: [], reviews: [review] } })
     await sendMain('已授权助手验收，通过后完成原工作。')
     assert.equal(await status(work.sessionId!), 'done')
     assert.equal((await board()).find(item => item.id === work.sessionId)?.statusId, 'done')
     scenes.push('TM06-result-needs-review-ack-alone-preserves-state-explicit-review-closes-session')
-    calls.push({ name: 'assistant_memory_read', arguments: review.result }, { name: 'assistant_delivery_ack', arguments: { eventIds: [], reviews: [{ ...review, reason: 'Equivalent accepted conclusion with regenerated wording.' }] } })
+    calls.push({ name: 'assistant_work', arguments: { id: review.delegationId } }, { name: 'assistant_delivery_ack', arguments: { eventIds: [], reviews: [{ ...review, reason: 'Equivalent accepted conclusion with regenerated wording.' }] } })
     await sendMain('确认已有复核回执。')
     assert.equal(await status(work.sessionId!), 'done')
     assert.notEqual((await manager.getSession(assistant.id))!.messages.findLast(message => message.role === 'tool')?.isError, true)

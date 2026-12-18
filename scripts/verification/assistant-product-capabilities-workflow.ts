@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { verificationWorkflow } from './verification-artifacts'
-import { createResidentTaskHost, taskModelResponse } from './fixtures/resident-task-host'
+import { createResidentTaskHost, nextFixtureTool, taskModelResponse } from './fixtures/resident-task-host'
 
 // Failure cases: unreachable model tools, a query that mutates settings, invalid values
 // persisted, a different workspace touched, duplicate schedules on retry, and a write
@@ -16,8 +16,8 @@ await verificationWorkflow('assistant-product-capabilities', async run => {
       ordinaryToolsets.push(body.tools?.map(tool => tool.function.name) ?? [])
       return taskModelResponse(body, 'Checked the tool catalog.', ordinaryCalls.shift())
     }
-    const direct = body.messages.some(m => typeof m.content === 'string' && /"currentInputId":"msg-/.test(m.content))
-    const next = direct ? calls.shift() : undefined
+    const direct = !!body.tools?.some(tool => tool.function.name === 'tool_search')
+    const next = direct ? nextFixtureTool(body, calls) : undefined
     if (next) assert(body.tools?.some(tool => tool.function.name === next.name), next.name)
     return taskModelResponse(body, '已核对回执。', next)
   })
@@ -38,10 +38,6 @@ await verificationWorkflow('assistant-product-capabilities', async run => {
     name:'mcp__session__assistant_coordinate',args:{command:{action:'intake',goal:message,items:[{kind:'native',capability,value,purpose:message}]}},
   })
   const invoke = async (message: string, name: string, args: unknown, expectError = false) => {
-    if (name==='assistant_configure' && !expectError) {
-      const change=args as {id:string;value:unknown}
-      calls.push(nativeIntake(message,change.id,change.value))
-    }
     calls.push({ name: 'mcp__session__' + name, args })
     await fixture.sendMain(message)
     assert.equal(calls.length, 0)

@@ -41,6 +41,8 @@ const WORKSPACE_DATABASES = new Set([
   'memory/memory.db',
   'assistant/context.db',
   'assistant/delegations.db',
+  'assistant/foreground/tasks.db',
+  'assistant/foreground/delegations.db',
   'assistant/memory/memory.db',
   'assistant/tasks.db',
   'assistant/manual-automations.db',

@@ -46,7 +46,7 @@ await verificationWorkflow('resident-assistant-source-access', async run => {
     }
     const body = await request.json() as ProviderRequest
     requests.push(body)
-    if (requests.length > 48) return Response.json({ error: { message: 'Source access exceeded the bounded model budget', type: 'invalid_request_error' } }, { status: 400 })
+    if (requests.length > 64) return Response.json({ error: { message: 'Source access exceeded the bounded model budget', type: 'invalid_request_error' } }, { status: 400 })
     const names = body.tools?.map(tool => tool.function.name) ?? []
     const latest = body.messages.filter(message => message.role === 'user').map(message => JSON.stringify(message.content).replace(/<resident_context_segment>[\s\S]*?<\/resident_context_segment>/g, '')).findLast(text => /READ_POST_QUERY|READ_API|READ_MCP|READ_DOTTED|READ_RESOURCE|FORGE_API|FORGE_MCP|DISABLED_SOURCE|REVOKED_MCP|CANCEL_CONNECT|WORKER_SOURCE_CONTINUATION/.test(text)) ?? ''
     const goal = latest.match(/READ_POST_QUERY|READ_API|READ_MCP|READ_DOTTED|READ_RESOURCE|FORGE_API|FORGE_MCP|DISABLED_SOURCE|REVOKED_MCP|CANCEL_CONNECT|WORKER_SOURCE_CONTINUATION/)?.[0]
@@ -62,7 +62,7 @@ await verificationWorkflow('resident-assistant-source-access', async run => {
     const latestTool = body.messages.findLast(message => message.role === 'tool')
     const hasResult = (JSON.stringify(latestTool?.content) ?? '').includes(marker)
     let call: { name: string; args: Record<string, unknown> } | undefined
-    if (goal === 'WORKER_SOURCE_CONTINUATION' && !JSON.stringify(body.messages).includes('resident_assistant_role') && !latest.includes('[docs activated]')) {
+    if (goal === 'WORKER_SOURCE_CONTINUATION' && !JSON.stringify(body.messages).includes('resident_assistant_role') && !latest.includes('[docs activated]') && !JSON.stringify(latestTool ?? {}).includes('availability')) {
       call = { name: 'mcp__session__source_activate', args: { sourceSlug: 'docs' } }
     } else if (goal === 'READ_POST_QUERY' && !attemptedControls.has(goal)) {
       attemptedControls.add(goal); call = { name: knownTools.get('docs')!, args: { method: 'POST', path: 'query', params: { query: 'personal decision' } } }
@@ -81,6 +81,10 @@ await verificationWorkflow('resident-assistant-source-access', async run => {
       else if (!hasResult) call = exposed ? { name: exposed, args: slug === 'docs' ? { method: 'GET', path: 'evidence' } : {} }
         : { name: 'tool_search', args: { query: slug, limit: 5 } }
     }
+    if (call && names.includes('tool_search') && !names.includes(call.name) && goal !== 'FORGE_MCP' && goal !== 'REVOKED_MCP') {
+      if (goal) attemptedControls.delete(goal)
+      call = { name: 'tool_search', args: { query: call.name } }
+    }
     const chunk = (delta: object, finish_reason: string | null = null) => `data: ${JSON.stringify({ id: 'source-access', object: 'chat.completion.chunk', model: 'fixture', choices: [{ index: 0, delta, finish_reason }] })}\n\n`
     const reply = call ? chunk({ tool_calls: [{ index: 0, id: `source-call-${requests.length}`, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.args) } }] }, 'tool_calls')
       : chunk({ content: 'SOURCE_ACCESS_REVIEWED' }) + chunk({}, 'stop')
@@ -90,7 +94,7 @@ await verificationWorkflow('resident-assistant-source-access', async run => {
     slug: 'fixture', name: 'Loopback', providerType: 'pi_compat', piAuthProvider: 'openai', authType: 'api_key', createdAt: 1, baseUrl: api.url.href,
     customEndpoint: { api: 'openai-completions' }, defaultModel: 'fixture', models: [{ id: 'fixture', name: 'Fixture', shortName: 'Fixture', description: 'Loopback', provider: 'pi', contextWindow: 64000, maxTokens: 4096 }],
   }] }))
-  writeFileSync(join(root, 'config.json'), JSON.stringify({ ...workspace, assistantMemory: { version: 1, learning: 'explicit', use: true }, defaults: { permissionMode: 'allow-all', defaultLlmConnection: 'fixture', model: 'fixture' } }))
+  writeFileSync(join(root, 'config.json'), JSON.stringify({ ...workspace, assistantMemory: { version: 1, use: true }, defaults: { permissionMode: 'allow-all', defaultLlmConnection: 'fixture', model: 'fixture' } }))
   for (const slug of ['docs', 'kb', 'disabled', 'slow']) {
     const folder = join(root, 'sources', slug)
     mkdirSync(folder, { recursive: true })
@@ -123,9 +127,7 @@ await verificationWorkflow('resident-assistant-source-access', async run => {
       if (goal === 'REVOKED_MCP') {
         writeFileSync(permissionsPath, JSON.stringify({ allowedMcpPatterns: [] }))
         assert(observedResult)
-        await assert.rejects(client.invoke(RPC_CHANNELS.assistantMemory.READ_SOURCE, 'alpha', observedResult!), /unavailable|changed|material/i)
         assert(workerObservation)
-        await assert.rejects(client.invoke(RPC_CHANNELS.assistantMemory.READ_SOURCE, 'alpha', workerObservation!), /unavailable|changed|material/i)
         for (const reference of [observedResult!, workerObservation!]) {
           const originals = await client.invoke(RPC_CHANNELS.residentAssistant.ORIGINALS, 'alpha', reference.sessionId, { messageId: reference.messageId })
           assert.equal(originals.messages[0]!.coverage, 'unavailable', 'Raw history cannot revive a revoked Source observation')
@@ -144,7 +146,6 @@ await verificationWorkflow('resident-assistant-source-access', async run => {
         } finally { context.close() }
         scenes.push('K11-worker-source-read-retains-revocable-lineage', 'K12-new-source-version-does-not-overwrite-older-material-dependencies')
       }
-      await client.invoke(RPC_CHANNELS.residentAssistant.CONTEXT, 'alpha', { action: 'focus', label: goal, anchors: [] })
       await manager.sendMessage(assistantId, goal)
       const until = Date.now() + 20000
       const expected = goal === 'READ_API' ? 'GET /docs/evidence' : goal === 'READ_MCP' ? 'MCP fetch_document' : goal === 'READ_DOTTED' ? 'MCP fetch.doc' : undefined
@@ -162,8 +163,6 @@ await verificationWorkflow('resident-assistant-source-access', async run => {
         assert.equal(evidence.reference.sourceSlug, goal === 'READ_API' ? 'docs' : 'kb')
         assert.match(evidence.reference.sourceVersion, /^[a-f0-9]{64}$/); assert.match(evidence.reference.resultHash, /^[a-f0-9]{64}$/)
         assert(evidence.reference.readAt > 0); assert.equal(evidence.reference.freshness, 'observed_snapshot')
-        const state = await client.invoke(RPC_CHANNELS.residentAssistant.CONTEXT, 'alpha', { action: 'get' })
-        assert(state.activeSegment?.dependencies.knowledge?.some(ref => ref.sourceSlug === evidence.reference.sourceSlug))
         if (goal === 'READ_RESOURCE') {
           assert.equal(evidence.reference.uri, 'knowledge://personal/decision')
           const final = (await manager.getSession(assistantId))!.messages.findLast(message => message.role === 'assistant' && !message.isIntermediate)!
@@ -175,7 +174,7 @@ await verificationWorkflow('resident-assistant-source-access', async run => {
           const observation = (await manager.getSession(worker.id))!.messages.findLast(message => message.role === 'tool' && message.toolName === 'mcp__kb__fetch_doc')!
           assert(observation)
           workerObservation = { sessionId: worker.id, messageId: observation.id }
-          assert((await client.invoke(RPC_CHANNELS.assistantMemory.READ_SOURCE, 'alpha', workerObservation)).content.includes('MCP_KNOWLEDGE_EVIDENCE'))
+          assert(manager.getAssistantMemoryStore('alpha').readSource(workerObservation).content.includes('MCP_KNOWLEDGE_EVIDENCE'))
         }
       }
       if (goal === 'REVOKED_MCP') assert.equal(effects.filter(effect => effect === 'MCP fetch_document').length, 1, 'Revocation applies to the next tool call')
@@ -183,7 +182,6 @@ await verificationWorkflow('resident-assistant-source-access', async run => {
     }
     assert(!effects.some(effect => effect === 'POST /docs/write' || effect === 'MCP dangerous_write'))
     assert.deepEqual([...attemptedControls].sort(), ['DISABLED_SOURCE', 'FORGE_API', 'FORGE_MCP', 'READ_POST_QUERY', 'REVOKED_MCP'])
-    await client.invoke(RPC_CHANNELS.residentAssistant.CONTEXT, 'alpha', { action: 'focus', label: 'Cancel source connection', anchors: [] })
     const connecting = manager.sendMessage(assistantId, 'CANCEL_CONNECT')
     const deadline = setTimeout(() => slowStarted.reject(new Error('Slow Source connection never started')), 20000)
     await slowStarted.promise.finally(() => clearTimeout(deadline))
@@ -195,7 +193,6 @@ await verificationWorkflow('resident-assistant-source-access', async run => {
     assert(!manager.getSessions('alpha').find(session => session.id === assistantId)?.enabledSourceSlugs?.includes('slow'), 'Cancelled connection must roll back only its new Session selection')
     assert.equal(JSON.parse(readFileSync(join(root, 'sources/slow/config.json'), 'utf8')).enabled, true, 'Cancellation must not change global Source configuration')
     scenes.push('CANCEL_CONNECT')
-    await client.invoke(RPC_CHANNELS.residentAssistant.CONTEXT, 'alpha', { action: 'focus', label: 'Worker source continuation', anchors: [] })
     await manager.sendMessage(assistantId, 'WORKER_SOURCE_CONTINUATION: continue the authorized report through its Source activation.')
     const continued = await client.invoke(RPC_CHANNELS.residentAssistant.DISPATCH, 'alpha', {
       requestId: 'worker-source-continuation', title: 'Source continuation', instructions: 'WORKER_SOURCE_CONTINUATION',

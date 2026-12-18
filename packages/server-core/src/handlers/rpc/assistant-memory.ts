@@ -1,11 +1,11 @@
 import { getWorkspaceByNameOrId } from '@phaneris/shared/config/workspace-selection'
-import { RPC_CHANNELS, type MemoryMutation, type MemoryQuery, type MemorySourceRead, type HistoryQuery, type MemorySuppressionQuery, type MemorySuppressionMerge } from '@phaneris/shared/protocol'
+import { RPC_CHANNELS, type MemorySuppressionQuery, type MemorySuppressionMerge } from '@phaneris/shared/protocol'
 import type { RequestContext, RpcServer } from '../../transport/types'
 import { pushTyped } from '../../transport/push'
 import type { HandlerDeps } from '../handler-deps'
 import { AssistantMemoryStore } from '../../resident-assistant/memory-store'
 
-export const HANDLED_CHANNELS = [RPC_CHANNELS.assistantMemory.QUERY, RPC_CHANNELS.assistantMemory.HISTORY, RPC_CHANNELS.assistantMemory.MUTATE, RPC_CHANNELS.assistantMemory.READ_SOURCE, RPC_CHANNELS.assistantMemory.SUPPRESSION_EXPORT, RPC_CHANNELS.assistantMemory.SUPPRESSION_MERGE] as const
+export const HANDLED_CHANNELS = [RPC_CHANNELS.assistantMemory.SUPPRESSION_EXPORT, RPC_CHANNELS.assistantMemory.SUPPRESSION_MERGE] as const
 
 export function registerAssistantMemoryHandlers(
   server: RpcServer,
@@ -24,24 +24,12 @@ export function registerAssistantMemoryHandlers(
     const store = new AssistantMemoryStore(workspace)
     try { return await operation(store) } finally { store.close() }
   }
-  server.handle(RPC_CHANNELS.assistantMemory.QUERY, (ctx, workspaceId: string, query: MemoryQuery) =>
-    access(ctx, workspaceId, store => store.query(query)))
   server.handle(RPC_CHANNELS.assistantMemory.SUPPRESSION_EXPORT, (ctx, workspaceId: string, query: MemorySuppressionQuery) =>
     access(ctx, workspaceId, store => store.exportSuppression(query)))
   server.handle(RPC_CHANNELS.assistantMemory.SUPPRESSION_MERGE, async (ctx, workspaceId: string, command: MemorySuppressionMerge) => {
     const result = await access(ctx, workspaceId, store => store.mergeSuppression(command))
     pushTyped(server, RPC_CHANNELS.assistantMemory.CHANGED, { to: 'workspace', workspaceId },
       { workspaceId, id: command.entries[0]!.memoryId, version: result.version })
-    return result
-  })
-  server.handle(RPC_CHANNELS.assistantMemory.HISTORY, (ctx, workspaceId: string, query: HistoryQuery) =>
-    access(ctx, workspaceId, store => store.history(query)))
-  server.handle(RPC_CHANNELS.assistantMemory.READ_SOURCE, (ctx, workspaceId: string, source: MemorySourceRead) =>
-    access(ctx, workspaceId, store => store.readSourceRange(source)))
-  server.handle(RPC_CHANNELS.assistantMemory.MUTATE, async (ctx, workspaceId: string, command: MemoryMutation) => {
-    const result = await access(ctx, workspaceId, store => store.mutate(command))
-    pushTyped(server, RPC_CHANNELS.assistantMemory.CHANGED, { to: 'workspace', workspaceId },
-      { workspaceId, id: result.record.id, version: result.version })
     return result
   })
 }

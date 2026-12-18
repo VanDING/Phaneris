@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { MemoryAssessmentSchema, MemorySourceSchema } from './memory-contracts'
+import { MemorySourceSchema } from './memory-contracts'
 
 const id = z.string().trim().min(1).max(200), hash = z.string().regex(/^[a-f0-9]{64}$/)
 /** Persisted append marker, validated by the Project file owner rather than the model. */
@@ -11,9 +11,8 @@ export const ProjectMemoryReadSchema = z.object({ projectId: id.optional(), expe
 export const ProjectMemorySearchSchema = z.object({ projectId: id.optional(), query: z.string().trim().min(1).max(500), limit: z.number().int().min(1).max(10).optional(),
   cursor: z.object({ contentHash: hash, fingerprint: hash, offset: z.number().int().nonnegative() }).strict().optional(),
 }).strict()
-export const ProjectMemoryAppendSchema = z.object({ projectId: id.optional(), requestId: id, expectedContentHash: hash,
-  note: z.string().trim().min(1).max(4000), intent: z.enum(['automatic', 'user_request']).optional(), assessment: MemoryAssessmentSchema,
-  evidence: z.object({ source: MemorySourceSchema, quote: z.string().trim().min(1).max(4000) }).strict(),
+export const ProjectMemoryAppendSchema = z.object({ projectId: id.optional(), requestId: id, expectedContentHash: hash.optional(),
+  note: z.string().trim().min(1).max(4000), quote: z.string().trim().min(1).max(4000),
 }).strict()
 export type ProjectMemoryRead = z.infer<typeof ProjectMemoryReadSchema>
 export type ProjectMemorySearch = z.infer<typeof ProjectMemorySearchSchema>

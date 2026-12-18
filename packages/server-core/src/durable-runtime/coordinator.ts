@@ -1013,32 +1013,18 @@ export class DurableRuntimeCoordinator {
     assertRunOpenForDispatch(runState)
 
     const operationId = durableToolOperationId(request.runOperationId, request.providerToolCallId)
-    const localContext = ['assistant_context', 'mcp__session__assistant_context'].includes(request.toolName)
-    const action = localContext ? String((request.args.command as { action?: string } | undefined)?.action ?? '') : ''
-    const recoveryMode = localContext ? ['get', 'branches', 'topics', 'preparation', 'receipt'].includes(action) ? 'safe_replay' : 'reconcilable'
-      : request.recoveryMode ?? defaultToolRecoveryMode(request.toolName)
+    const recoveryMode = request.recoveryMode ?? defaultToolRecoveryMode(request.toolName)
     if (store.databasePath === ':memory:' && recoveryMode !== 'safe_replay') {
       throw new Error('Persistent intent storage is unavailable; this action was not dispatched. Inspection and independent work may continue.')
     }
     const canonicalArgsHash = canonicalToolArgsHash(request.toolName, request.args)
-    const contextEffectHash = (args: Record<string, unknown>) => {
-      const command = args.command as Record<string, unknown> | undefined
-      return canonicalToolArgsHash(request.toolName, command && ['prepare', 'create', 'checkpoint'].includes(String(command.action))
-        ? { ...args, command: { ...command, requestId: undefined } } : args)
-    }
     if (recoveryMode !== 'safe_replay') {
       const unresolved = [...new Set([request.sessionId, ...request.recoverySessionIds ?? []])]
         .flatMap(sessionId => store.listUnsettledToolOperations(undefined, sessionId)).find(item => item.dispatch
         && item.dispatch.operationId !== operationId && item.dispatch.toolName === request.toolName
-        && (item.dispatch.canonicalArgsHash === canonicalArgsHash || localContext && item.dispatch.contextCommandHash === contextEffectHash(request.args))
-        && (!localContext || item.dispatch.contextInputId === request.contextInputId))
+        && item.dispatch.canonicalArgsHash === canonicalArgsHash)
       if (unresolved?.dispatch) {
-        if (localContext && action !== 'reconcile') {
-          await this.queryAndReconcileTool(workspaceRootPath, { sessionId: request.sessionId, toolOperationId: unresolved.dispatch.operationId,
-            actor: { type: 'system', id: 'context-command-recovery' } })
-          runState = store.getOperation(request.runOperationId)!
-          assertRunOpenForDispatch(runState)
-        } else throw new Error(`effect_outcome_unknown: An earlier invocation has an unconfirmed outcome (${unresolved.dispatch.operationId}). Inspect its receipt; do not repeat this effect. Independent work may continue.`)
+        throw new Error(`effect_outcome_unknown: An earlier invocation has an unconfirmed outcome (${unresolved.dispatch.operationId}). Inspect its receipt; do not repeat this effect. Independent work may continue.`)
       }
     }
     const intent: ToolDispatchIntent = {
@@ -1052,7 +1038,6 @@ export class DurableRuntimeCoordinator {
       canonicalArgsHash,
       recoveryMode,
       idempotencyKey: operationId,
-      ...(localContext ? { contextInputId: request.contextInputId, contextCommandHash: contextEffectHash(request.args) } : {}),
     }
     const now = Date.now()
     if (request.deadlineAt !== undefined && now >= request.deadlineAt) throw new Error('tool_prepare_expired: Validation exceeded the admission deadline')

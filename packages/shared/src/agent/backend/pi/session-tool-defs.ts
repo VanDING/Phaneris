@@ -16,7 +16,7 @@ import { ACT, OBSERVE, type ComputerGrant } from '../../computer-use.ts';
 import type { PiProxyToolDefinition } from './protocol.ts';
 import { isDecideToolEnabled } from '../../../decisions/resolve.ts';
 import { getCapabilityPromptSections } from '../../../prompts/system.ts';
-import { isResidentAssistantToolAllowed, isDeferredResidentTaskTool } from '../../resident-role.ts';
+import { isResidentAssistantToolAllowed, ASSISTANT_BASE_TOOLS } from '../../resident-role.ts';
 
 export function computerToolDefs(grant?: ComputerGrant): PiProxyToolDefinition[] {
   if (!grant) return [];
@@ -77,16 +77,16 @@ export function getSessionToolProxyDefs(workspaceRootPath?: string, role?: strin
     const ids = family === 'resources' ? ['resources', 'automations']
       : family === 'core' && !def.name.endsWith('__browser_tool') ? [] : [family];
     const instructions = guidance.filter(s => ids.includes(s.id)).map(s => s.content).join('');
-    const residentAuth = role === 'resident_assistant'
-      && /^mcp__session__source_(?:(?:\w+_)?oauth_trigger|credential_prompt)$/.test(def.name);
-    const deferred = role === 'resident_assistant' && isDeferredResidentTaskTool(def.name);
+    if (role === 'resident_assistant' && def.exposure !== 'hidden') {
+      return { ...def, exposure: (ASSISTANT_BASE_TOOLS as readonly string[]).includes(def.name) ? 'direct' as const : 'deferred' as const }
+    }
     // Keep the complete catalog discoverable without publishing unrelated
     // workflows while the user is editing one configuration object.
     if (role === 'mini' && def.exposure !== 'hidden') {
       const direct = ['SubmitPlan', 'ask_user', 'config_validate', 'skill_validate', 'source_test', 'update_user_preferences'];
       return { ...def, exposure: direct.includes(def.name.slice('mcp__session__'.length)) ? 'direct' as const : 'deferred' as const };
     }
-    return { ...def, ...(residentAuth ? { exposure: 'direct' as const } : deferred ? { exposure: 'deferred' as const } : {}),
+    return { ...def,
       ...(def.namespace ? { namespace: { ...def.namespace, ...(instructions ? { instructions } : {}) } } : {}) };
   });
 }

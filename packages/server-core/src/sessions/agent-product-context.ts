@@ -18,7 +18,7 @@ export function buildSessionTaskContext(product: Readonly<SessionTaskContext>): 
 export function buildAgentSessionSnapshot(product: Readonly<AgentProductContext>): AgentSessionConfig {
   const fork = product.branchContextStrategy === 'sdk-fork'
   return {
-    ...buildSessionTaskContext(product), workspaceRootPath: product.workspaceRootPath, sdkSessionId: product.sdkSessionId,
+    ...buildSessionTaskContext(product), sessionKind: product.sessionKind, workspaceRootPath: product.workspaceRootPath, sdkSessionId: product.sdkSessionId,
     branchFromSdkSessionId: fork ? product.branchFromSdkSessionId : undefined,
     branchFromSessionPath: fork ? product.branchFromSessionPath : undefined,
     branchFromSdkCwd: fork ? product.branchFromSdkCwd : undefined,

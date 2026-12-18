@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto'
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
-import type { SessionManager } from '@earendil-works/pi-coding-agent';
+import { estimateTokens, type SessionManager } from '@earendil-works/pi-coding-agent';
 import type { Model } from '@earendil-works/pi-ai';
 import type { DurableCanonicalModelContext } from '@phaneris/shared/durable-runtime/types';
 
@@ -12,22 +13,102 @@ const zeroUsage = () => ({
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 });
 
-/** Retain the current input and the settled management boundary, retiring older
- * process from other work. Shared tool batches remain paired as one boundary. */
-export function residentTurnTail(messages: readonly AgentMessage[], input: string): AgentMessage[] {
-  let current = -1, management = -1;
-  messages.forEach((m, index) => {
-    const text = 'content' in m ? typeof m.content === 'string' ? m.content : m.content.filter(b => b.type === 'text').map(b => 'text' in b ? b.text : '').join('\n') : '';
-    if (m.role === 'user' && text.includes(input)) current = index;
-    if (m.role === 'assistant' && m.content.some(b => b.type === 'toolCall' && /(?:^|__)assistant_context$/.test(b.name))) management = index;
-  });
-  if (current < 0) throw new Error('context_coverage_gap: Current input is absent after selection');
-  if (management <= current) return messages.slice(current);
-  const batch = messages[management] as Extract<AgentMessage, { role: 'assistant' }>;
-  const siblingCalls = new Set(batch.content.filter(b => b.type === 'toolCall' && !/(?:^|__)assistant_context$/.test(b.name)).map(b => b.type === 'toolCall' ? b.id : ''));
-  return [messages[current]!, ...messages.slice(management).map(message => message.role === 'toolResult' && siblingCalls.has(message.toolCallId)
-    ? { ...message, content: [{ type: 'text' as const, text: `Earlier work output folded at context selection: ${message.toolName}, call ${message.toolCallId}. Original outcome remains in this Session/Runtime. Recover that source if needed; do not replay the tool.` }], structuredContent: undefined, details: undefined }
-    : message)];
+/** Use the actual model and SDK estimator. Keep normal drafts verbatim until
+ * there is pressure. Only old long bodies can be exchanged for a locator. */
+export function fitConversation(context: DurableCanonicalModelContext, available: number) {
+  if (!context.resident?.conversationScope) return context
+  const costs = context.items.map(item => 'content' in item
+    ? estimateTokens({ role: 'user', content: item.content, timestamp: 0 }) : 0)
+  let excess = costs.reduce((sum, tokens) => sum + tokens, 0) - available
+  if (excess <= 0) return context
+  const items = context.items.map((item, i) => {
+    if (excess <= 0 || !('content' in item) || costs[i]! < Math.max(1024, available / 8)) return item
+    const notice = '\n[Long body. Find message ' + item.eventId.replace(/^mainline:/, '') + ' in the conversation file for the original.]\n'
+    const content = item.content.slice(0, 600) + notice + item.content.slice(-600)
+    excess -= costs[i]! - estimateTokens({ role: 'user', content, timestamp: 0 })
+    return { ...item, content }
+  })
+  return { ...context, items }
+}
+
+const FOREGROUND = 'phaneris:foreground'
+const SUMMARY = 'phaneris:foreground-summary'
+
+interface Foreground {
+  scope: string
+  count: number
+  digest: string
+  covered: number
+}
+interface Summary { scope: string; count: number; digest: string; compactionId: string }
+
+// Match persistent identities and the actual visible contents, never SDK timestamps.
+// A late arrival extends the sequence. A withdrawal invalidates the affected prefix.
+function prefixDigest(context: DurableCanonicalModelContext, count: number) {
+  const hash = createHash('sha256')
+  for (let n = 0; n < count; n++) {
+    const item = context.items[n]!
+    hash.update(JSON.stringify([item.eventId, item.operationId, item.kind, 'content' in item && item.content]))
+  }
+  return hash.digest('hex')
+}
+
+export function recordConversationCompaction(manager: SessionManager, compactionId: string, context: DurableCanonicalModelContext) {
+  const scope = context.resident?.conversationScope
+  if (!scope) return
+  const branch = manager.getBranch(compactionId)
+  const end = branch.at(-1)
+  const marker = [...branch].reverse().find(entry => entry.type === 'custom' && entry.customType === FOREGROUND)
+  if (end?.type !== 'compaction' || !end.summary.trim() || marker?.type !== 'custom') return
+  const view = marker.data as Foreground
+  if (view.scope !== scope || view.count !== context.items.length || view.digest !== prefixDigest(context, view.count)) return
+
+  const kept = branch.findIndex(entry => entry.id === end.firstKeptEntryId)
+  const last = branch.indexOf(marker)
+  if (kept < 0) return
+  // Native compaction can also run mid-tool-batch. Only persist a summary if
+  // every message it covered belongs to the confirmed public prefix.
+  if (branch.slice(last + 1, kept).some(e => e.type === 'message' || e.type === 'custom_message' || e.type === 'branch_summary')) return
+  const retained = branch.slice(kept, last).filter(e => e.type === 'message').length
+  const count = view.count - retained
+  if (count <= view.covered) return
+  manager.appendCustomEntry(SUMMARY, { scope, count, digest: prefixDigest(context, count), compactionId } satisfies Summary)
+}
+
+function installConversation(manager: SessionManager, context: DurableCanonicalModelContext, model: Model<any>) {
+  const scope = context.resident?.conversationScope
+  // A private review has no foreground ancestry. It cannot update that scope.
+  let start = 0, covered = 0
+  const entries = scope ? manager.getEntries() : []
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const entry = entries[i]!
+    if (entry.type !== 'custom' || (entry.customType !== FOREGROUND && entry.customType !== SUMMARY)) continue
+    const view = entry.data as Foreground | Summary
+    if (scope !== view.scope || view.count > context.items.length || view.digest !== prefixDigest(context, view.count)) continue
+    if ('compactionId' in view) {
+      const native = manager.getEntry(view.compactionId)
+      if (native?.type !== 'compaction') continue
+      // Reuse just the SDK summary. The original branch also contains raw
+      // tools, private system messages and a possibly unfinished current turn.
+      manager.resetLeaf()
+      manager.appendCompaction(native.summary, null, native.tokensBefore)
+      covered = start = view.count
+    } else {
+      manager.branch(entry.id)
+      start = view.count
+      covered = view.covered
+    }
+    break
+  }
+  if (!start) manager.resetLeaf()
+  const remaining = { ...context, items: context.items.slice(start) }
+  for (const message of canonicalContextToPiMessages(remaining, model)) {
+    manager.appendMessage(message as Parameters<SessionManager['appendMessage']>[0])
+  }
+  if (scope) manager.appendCustomEntry(FOREGROUND, {
+    scope, count: context.items.length, digest: prefixDigest(context, context.items.length), covered,
+  } satisfies Foreground)
+  else manager.appendCustomEntry('phaneris:review', { segmentId: context.resident!.segmentId })
 }
 
 function resultText(result: unknown): string {
@@ -223,20 +304,7 @@ export function convergeCanonicalContext(
   scope?: string,
 ): CanonicalConvergence {
   if (context.resident) {
-    // An exact logical segment replaces the entire provider view, including an
-    // empty one. Raw journal branches remain available for audit and UI history.
-    const firstSummary = sessionManager.getBranch().find(entry => entry.type === 'compaction' || entry.type === 'branch_summary');
-    if (firstSummary) {
-      const previousLeaf = sessionManager.getLeafId();
-      if (firstSummary.parentId) sessionManager.branch(firstSummary.parentId); else sessionManager.resetLeaf();
-      sessionManager.appendCustomEntry('phaneris:resident-segment', { segmentId: context.resident.segmentId, previousLeaf });
-    } else sessionManager.appendCustomEntry('phaneris:resident-segment', { segmentId: context.resident.segmentId });
-    for (const entry of sessionManager.buildSessionProjection().entries) {
-      const editable = entry.sourceEntry.type === 'custom_message' || (entry.sourceEntry.type === 'message'
-        && ['user', 'assistant', 'toolResult'].includes(entry.sourceEntry.message.role));
-      if (entry.messages.length && editable) sessionManager.appendContextEdit(entry.sourceEntry.id, null);
-    }
-    for (const message of canonicalContextToPiMessages(context, model)) sessionManager.appendMessage(message as Parameters<SessionManager['appendMessage']>[0]);
+    installConversation(sessionManager, context, model)
     return 'replaced';
   }
   let boundary = compactedBoundary(sessionManager, scope);

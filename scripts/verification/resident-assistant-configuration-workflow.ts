@@ -11,7 +11,7 @@ await verificationWorkflow('resident-assistant-configuration', async run => {
   const fixture = await createResidentTaskHost(run.directory, async (body, request) => {
     const text = JSON.stringify(body.messages), worker = !text.includes('resident_assistant_role')
     requests.push({ at: Date.now(), worker, body })
-    if (!worker && holdNotice && /"currentInputId":"resident-event:/.test(text.replaceAll('\\"', '"'))) {
+    if (!worker && holdNotice && text.includes('<resident_inbox>')) {
       holdNotice = false
       noticeStarted = true
       await Promise.race([releaseNotice.promise, new Promise<void>(resolve => request.signal.addEventListener('abort', () => resolve(), { once: true }))])
@@ -75,26 +75,21 @@ await verificationWorkflow('resident-assistant-configuration', async run => {
     assert.equal(resumed.command.phase, 'applied'); await settle(tightened.id)
     scenes.push('TM15-fenced-request-can-continue-with-current-legitimate-configuration')
 
-    // Selecting and hibernating an unrelated branch must not invalidate a Worker.
     const originalGoal = '只读核对这项独立工作，代号 ORIGINAL_BRANCH；输出文字结果。'
     await fixture.sendMain(originalGoal)
-    const branch = await fixture.manager.assistantContext('alpha', { action: 'create', requestId: 'original-branch', label: 'Original work' })
-    const originalBranch = branch.focus.topicId!; assert(originalBranch)
     started = false; release = Promise.withResolvers<void>()
     const isolated = await fixture.dispatch('unrelated-context', { goalQuote: originalGoal,
-      context: { branchIds: [originalBranch] }, instructions: 'HOLD_CONFIGURATION: retain this task packet.' })
+      instructions: 'HOLD_CONFIGURATION: retain this task packet.' })
     await until(() => started)
     await fixture.sendMain('另一项独立讨论，代号 UNRELATED_BRANCH；仅确认。')
-    const unrelated = await fixture.manager.assistantContext('alpha', { action: 'create', requestId: 'unrelated-branch', label: 'Unrelated discussion' })
-    await fixture.manager.assistantContext('alpha', { action: 'hibernate', branchIds: [unrelated.focus.topicId!] })
+    await fixture.manager.assistantContext('alpha', { action: 'reset' })
     holdNotice = true
     release.resolve(); await settle(isolated.id)
     await until(() => noticeStarted)
-    const switched = await fixture.manager.assistantContext('alpha', { action: 'create', requestId: 'foreground-before-notice', label: 'Foreground request' })
-    assert(switched.focus.topicId)
+    await fixture.manager.assistantContext('alpha', { action: 'reset' })
     releaseNotice.resolve()
     scenes.push('foreground-context-admission-preempts-background-result-notification')
-    evidence.push({ branch, work: await fixture.work(isolated.id) })
+    evidence.push({ work: await fixture.work(isolated.id) })
     scenes.push('TM15-unrelated-focus-does-not-invalidate-a-worker-material-packet')
     run.complete(scenes, ['Paid model management quality (separate live workflow)', 'Provider-side cancellation of already dispatched effects'])
   } finally { release.resolve(); releaseNotice.resolve(); run.json('configuration-evidence.json', { scenes, evidence, requests }); await fixture.close() }

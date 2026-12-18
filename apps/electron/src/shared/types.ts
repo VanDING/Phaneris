@@ -359,14 +359,10 @@ export interface ElectronAPI {
   retryAssistantTaskDelivery(workspaceId: string, command: import('@phaneris/session-tools-core/task-delegation-contracts').DelegationTaskRetryDelivery): Promise<import('@phaneris/session-tools-core/task-delegation-contracts').TaskResultNotificationView>
   dispatchAssistantTask(workspaceId: string, taskId: string, request: import('@phaneris/session-tools-core/task-delegation-contracts').DelegationTaskDispatch): Promise<{ assignment: import('@phaneris/session-tools-core/task-delegation-contracts').AssignmentView; receipt: import('@phaneris/session-tools-core/delegation-contracts').AssistantDelegationReceipt }>
   onAssistantTasksChanged(callback: (workspaceId: string, taskId?: string) => void): () => void
-  queryAssistantMemory(workspaceId: string, query: import('@phaneris/shared/protocol').MemoryQuery): Promise<import('@phaneris/shared/protocol').MemoryQueryResult>
   exportAssistantMemorySuppression(workspaceId: string, query: import('@phaneris/shared/protocol').MemorySuppressionQuery): Promise<import('@phaneris/shared/protocol').MemorySuppressionPage>
   mergeAssistantMemorySuppression(workspaceId: string, command: import('@phaneris/shared/protocol').MemorySuppressionMerge): Promise<import('@phaneris/shared/protocol').MemorySuppressionMergeResult>
-  queryAssistantHistory(workspaceId: string, query: import('@phaneris/shared/protocol').HistoryQuery): Promise<import('@phaneris/shared/protocol').HistoryPage>
   residentAssistantContext(workspaceId: string, command: import('@phaneris/session-tools-core/resident-context-contracts').ResidentContextCommand): Promise<import('@phaneris/session-tools-core/resident-context-contracts').ResidentContextState>
   residentAssistantEvents(workspaceId: string, query: { after?: number; limit?: number }): Promise<import('@phaneris/session-tools-core/resident-context-contracts').ResidentEventsPage>
-  mutateAssistantMemory(workspaceId: string, command: import('@phaneris/shared/protocol').MemoryMutation): Promise<import('@phaneris/shared/protocol').MemoryMutationResult>
-  readAssistantMemorySource(workspaceId: string, source: import('@phaneris/shared/protocol').MemorySourceRead): Promise<import('@phaneris/shared/protocol').MemorySourcePage>
   onAssistantMemoryChanged(callback: (event: import('@phaneris/shared/protocol').MemoryChanged) => void): () => void
   deleteSession(sessionId: string): Promise<void>
   sendMessage(sessionId: string, message: string, attachments?: FileAttachment[], storedAttachments?: StoredAttachmentType[], options?: SendMessageOptions): Promise<SendMessageReceipt>

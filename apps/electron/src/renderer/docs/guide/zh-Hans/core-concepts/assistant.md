@@ -18,4 +18,4 @@
 
 助手根据约定条件检查所交回的具体修订，发现遗漏可以要求返工。如果最终判断必须由你本人作出，请在委托时明确。接受前，在[文件阅读器](phaneris://docs/go-further/file-reader)里检查每份文件。任务审阅通过不会自动授权对外发布或发送。
 
-另见[任务类型](phaneris://docs/go-further/tasks)与[记忆设置](phaneris://docs/core-concepts/memory)。
+另见[任务类型](phaneris://docs/go-further/tasks)与[对话记录和项目约定](phaneris://docs/core-concepts/memory)。

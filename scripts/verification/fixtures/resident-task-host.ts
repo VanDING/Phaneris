@@ -24,8 +24,8 @@ export function taskModelResponse(body: TaskModelRequest, content: string, call?
     : chunk({ content }) + chunk({}, 'stop')) + 'data: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
 }
 
-/** Restore the persisted shape produced by older assistant releases into a fixture workspace. */
-export async function restorePreCoordinationTask(workspace: { id: string; rootPath: string }, inputId: string,
+/** Seed a host-owned task directly in the fresh workspace for RPC tests. */
+export async function seedHostTask(workspace: { id: string; rootPath: string }, inputId: string,
   definition: import('@phaneris/session-tools-core/task-delegation-contracts').DelegationTaskCreate) {
   const { AssistantTaskStore } = await import('../../../packages/server-core/src/assistant-tasks/store')
   const store = new AssistantTaskStore(workspace)
@@ -46,7 +46,7 @@ export async function createResidentTaskHost(directory: string,
     baseUrl: api.url.href, customEndpoint: { api: 'openai-completions' }, defaultModel: model, models: [{ id: model, name: model, shortName: model, description: 'Test only', provider: 'pi', contextWindow: 64000, maxTokens: 4096, supportsThinking: false }],
   }] }))
   writeFileSync(join(root, 'config.json'), JSON.stringify({ ...workspace, assistantTasks: options.concurrency ? { concurrency: options.concurrency } : undefined,
-    assistantMemory: { version: 1, learning: 'explicit', use: true }, defaults: { permissionMode: 'allow-all', defaultLlmConnection: 'fixture', model } }))
+    assistantMemory: { version: 1, use: true }, defaults: { permissionMode: 'allow-all', defaultLlmConnection: 'fixture', model } }))
   mkdirSync(join(root, 'sources', 'shared'), { recursive: true })
   writeFileSync(join(root, 'sources', 'shared', 'config.json'), JSON.stringify({ id: 'shared', slug: 'shared', name: 'Shared fixture resource', type: 'local', provider: 'local', enabled: true, local: { path: root }, createdAt: 1, updatedAt: 1 }))
   writeFileSync(join(root, 'sources', 'shared', 'guide.md'), 'Synthetic shared resource. No external service.')

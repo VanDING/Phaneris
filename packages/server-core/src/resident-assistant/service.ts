@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { assertAutomationRunIntent } from './product-automations'
 import { signedFindingGap, substantiveFindings, synthesisReviewEvidence } from '../assistant-tasks/synthesis'
 import { authoredText, storedToMessage, type Message } from '@phaneris/core/types'
-import { getSessionFilePath, getSessionPath, readSessionJsonlAsync, type OrdinarySessionHeaderScan } from '@phaneris/shared/sessions'
+import { getSessionFilePath, getSessionPath, readSessionJsonlAsync } from '@phaneris/shared/sessions'
 import { getArtifact } from '@phaneris/shared/artifacts'
 import { resolveCanonicalPath } from '@phaneris/shared/utils'
 import type { DurableCanonicalModelContext, RuntimeEvent } from '@phaneris/shared/durable-runtime/types'
@@ -25,21 +25,17 @@ import { mandateInForce } from '../assistant-tasks/authority'
 import { AssistantTaskService, type TaskServiceHost } from '../assistant-tasks/service'
 import { activeAssignmentConflict, assignmentStateOf, workerCompletionEvidence } from '../assistant-tasks/dispatch'
 import { resolveWorkerConfig } from './worker-config'
-import { buildResidentMemoryCallbacks } from './memory-callbacks'
 import { readWorkerOptions } from './worker-options'
 import { annotateToolSources, indexSessionMessages } from '../runtime-adapters/session-projection'
 import { registerDelegatedDeliverables } from './deliverables'
 import type { SessionCompletionEvent } from '../domain/session-completion'
 import type { ResidentDependencies, ResidentSource } from '@phaneris/session-tools-core/resident-context-contracts'
 import { acquireAssistantWriter } from './storage-lease'
-import { migrateAssistantStorage } from './storage-migration'
-import { initializeAssistantMemoryPolicy, readAssistantMemoryPolicy } from '@phaneris/shared/workspaces'
+import { initializeAssistantMemoryPolicy } from '@phaneris/shared/workspaces'
 import { selectedInputAttachments } from './assignment-attachments'
 import type { ObservationVerifier } from './source-observation'
-import type { MemoryMaintenanceJob } from './memory-maintenance-queue'
 import { knowledgeSourceVersion, knowledgeFromToolOutcome } from '@phaneris/shared/agent/knowledge-materials'
 import type { DurableRuntime } from '../durable-runtime'
-import { contextReconciliationAdapter } from '../context/runtime-reconciliation'
 import { decisionBeforeWork, requestedFirstDialog } from './clarification'
 import { WorkerControlSchema } from '@phaneris/session-tools-core/worker-control-contracts'
 import { durableToolOperationId } from '@phaneris/shared/durable-runtime/identity'
@@ -124,24 +120,16 @@ export class ResidentAssistantService {
   private keyInitialized = false
   private readonly releaseWriter: () => void
   constructor(readonly workspace: { id: string; rootPath: string }, private readonly verifyObservation?: ObservationVerifier,
-    private readonly runtimeEvidence?: DurableRuntime['evidence'], private readonly queries?: DurableRuntime['queries'], scan?: OrdinarySessionHeaderScan) {
+    private readonly queries?: DurableRuntime['queries']) {
     const release = acquireAssistantWriter(workspace.rootPath)
-    try { migrateAssistantStorage(workspace, undefined, scan); initializeAssistantMemoryPolicy(workspace); this.releaseWriter = release }
+    try { initializeAssistantMemoryPolicy(workspace); this.releaseWriter = release }
     catch (error) { release(); throw error }
-    if (runtimeEvidence) {
-      const adapter = contextReconciliationAdapter(operationId => {
-        const snapshot = runtimeEvidence.getRecoveryEvidence(workspace.rootPath, operationId)
-        return snapshot ? this.context(snapshot.sessionId).toolReceipt(operationId) : undefined
-      })
-      for (const name of ['assistant_context', 'mcp__session__assistant_context']) runtimeEvidence.registerReconciliationAdapter(name, adapter, workspace.rootPath)
-    }
   }
 
   private assertOpen(): void { if (this.closed) throw new Error('Resident service is closed') }
   get memory(): AssistantMemoryStore {
     this.assertOpen()
-    return this.memoryStore ??= new AssistantMemoryStore(this.workspace, this.verifyObservation, (id, target) =>
-      !!mandateInForce(this.taskStore?.store.mandates().filter(m => m.id === id && m.scope === 'standing') ?? [], 'write', target, Date.now()))
+    return this.memoryStore ??= new AssistantMemoryStore(this.workspace, this.verifyObservation)
   }
   /**
    * Workspace delegation store. The Host owns readiness facts and panel
@@ -152,7 +140,6 @@ export class ResidentAssistantService {
     if (!this.taskStore) {
       this.taskStore = new AssistantTaskService(this.workspace, host)
       this.taskStore.store.recoverNativeClaims()
-      this.memoryStore?.methods.recover()
     }
     return this.taskStore
   }
@@ -200,7 +187,6 @@ export class ResidentAssistantService {
   }
   async dispatch(sessionId: string, messages: readonly Message[], request: AssistantDispatch, originMessageId?: string,
     onDispatched?: (receipt: AssistantDelegationReceipt) => void): Promise<AssistantWork> {
-    if (request.config.learnedMethods?.length && !request.taskBinding) throw new Error('A learned method requires a versioned Task assignment')
     const identityRequest = request, prior = await this.delegation!.existingDispatch(sessionId, request)
     if (prior) return prior
     const continuation = request.continuationOf ? await this.delegation!.continuation(request.continuationOf, sessionId) : undefined
@@ -223,11 +209,13 @@ export class ResidentAssistantService {
       if (request.config.projectId && request.config.projectId !== input.effectiveConfig.projectId) throw new Error('Continuation cannot widen the original task project')
       const attachmentIds = [...new Set(input.attachmentMaterials?.map(material => material.attachmentId) ?? [])]
       if (request.attachmentIds?.some(id => !attachmentIds.includes(id))) throw new Error('Continuation attachments must belong to the original task materials')
-      request = { ...request, context: { ...request.context, branchIds: Object.keys(input.contextBinding?.branchRevisions ?? {}) },
+      request = { ...request,
+        // The verified grant belongs to the original turn, even when a user
+        // resumes the work after discussing a different subject.
+        directUserInputId: request.directUserInputId ? origin.id : undefined,
         attachmentIds: request.attachmentIds ?? attachmentIds,
         config: { ...input.effectiveConfig,
-          skillSlugs: input.effectiveConfig.skillSlugs.filter(slug => !input.effectiveConfig.learnedMethods?.some(ref => slug === 'learned-' + ref.id + '-r' + ref.revision)),
-          learnedMethods: undefined, ...request.config, permissionMode: clampPermissionMode(request.config.permissionMode ?? input.effectiveConfig.permissionMode, input.executionPermissionCeiling ?? 'safe') },
+          ...request.config, permissionMode: clampPermissionMode(request.config.permissionMode ?? input.effectiveConfig.permissionMode, input.executionPermissionCeiling ?? 'safe') },
         completionPolicy: input.completionPolicy, acceptanceCriteria: request.acceptanceCriteria ?? input.acceptanceCriteria }
     }
     selectedInputAttachments(origin, request.attachmentIds)
@@ -253,12 +241,6 @@ export class ResidentAssistantService {
       this.refreshTaskAssignments(tasks, { taskId: taskBinding.taskId })
       tasks.changed(taskBinding.taskId)
     }
-  }
-  async continuationContext(sessionId: string, id: string): Promise<import('../context/work-preparation').WorkContinuation> {
-    const { input } = await this.delegation!.continuation(id, sessionId)
-    const preparation = input.contextBinding?.preparationId ? this.context(sessionId).workPreparation(input.contextBinding.preparationId) : undefined
-    return { id, branchIds: Object.keys(input.contextBinding?.branchRevisions ?? {}),
-      requirements: preparation?.requirements.filter(requirement => requirement.scope === 'input') ?? [] }
   }
   async deliverInbox(messages: readonly Message[], admit: (id: string, text: string, eventIds: string[], taskResultsOnly: boolean) => Promise<void>,
     publishStatus: (id:string,originId:string,text:string) => Promise<{sessionId:string;messageId:string}|undefined>): Promise<void> {
@@ -313,7 +295,7 @@ export class ResidentAssistantService {
     })
     const taskResultsOnly = reviewTasks.length === events.length && events.every(event => event.kind==='result_ready')
     const instructions = !reviewTasks.length ? 'Read the original work event and its status. A result review requires a recorded result. A decision belongs to the original user.' : 'Inspect the indicated Tasks with assistant_coordinate, compare each pinned output with its criteria, then review each result. Omit taskId for a single result. The Host acknowledges reviewed events, dispatches ready dependents and returns signed files to the original conversation. Finish after this batch.'
-    const text = `<task_results_to_review>${JSON.stringify(reviewTasks)}</task_results_to_review>\n${instructions}${taskResultsOnly ? '' : ' For legacy results use assistant_delivery_ack after reading their source.'} These notifications carry no new user authority.\n<resident_inbox>\n${JSON.stringify(events)}\n</resident_inbox>`
+    const text = `<task_results_to_review>${JSON.stringify(reviewTasks)}</task_results_to_review>\n${instructions}${taskResultsOnly ? '' : ' Use assistant_work with the notified delegation id before assistant_delivery_ack.'} These notifications carry no new user authority.\n<resident_inbox>\n${JSON.stringify(events)}\n</resident_inbox>`
     await admit(inputId, text, ids, taskResultsOnly).catch(error => { work.finishEvents(inputId); throw error })
   }
   reconcileDeliveries(sessionId: string, messages: Message[], facts: RuntimeEvent[]): void {
@@ -335,8 +317,6 @@ export class ResidentAssistantService {
     if (owner && input.resident) for (const pins of [this.inspecting,this.inspectedReplies]) for (const key of pins.keys()) {
       if (key.startsWith(owner.operationId + '/')) pins.delete(key)
     }
-    const maintenanceIndex = input.messages.findIndex(message => input.inputIds?.includes(message.id) && message.inputSource?.kind === 'memory_maintenance')
-    if (maintenanceIndex >= 0) for (const message of input.messages.slice(maintenanceIndex + 1)) if (message.role !== 'user') message.hidden = true
     annotateToolSources(facts, input.messages, input.inputIds ?? [])
     const base = segment?.dependencies ?? input.dependencies
     const index = input.messages.findLastIndex(message => message.id === input.inputIds?.[0])
@@ -348,7 +328,7 @@ export class ResidentAssistantService {
       const outcome = fact.payload as import('@phaneris/shared/durable-runtime').ToolOutcome, tool = tools.get(outcome.operationId)
       return tool && !outcome.isError ? knowledgeFromToolOutcome(outcome.toolName, tool.toolInput ?? {}, outcome.result) : []
     })
-    const dependencies = base || knowledge.length ? { sources: base?.sources ?? [], memories: base?.memories ?? [], scenarios: base?.scenarios,
+    const dependencies = base || knowledge.length ? { sources: base?.sources ?? [],
       knowledge: [...new Map([...base?.knowledge ?? [], ...knowledge].map(source => [JSON.stringify([source.sourceSlug, source.version]), source])).values()] } : undefined
     if (dependencies) {
       const aliases = indexSessionMessages(facts, input.messages)
@@ -376,18 +356,8 @@ export class ResidentAssistantService {
         }
       }
     }
-    if (input.resident && segment && !input.messages.some(m => input.inputIds?.includes(m.id) && m.inputSource?.kind === 'memory_maintenance')) {
-      const separateGoal = this.taskStore?.store.hasCommissionWork(segment.inputMessageId)
-      this.context(input.sessionId).recordTurn(input.messages,input.inputIds ?? [],segment,!separateGoal)
-    }
     if (input.resident) for (const message of input.messages) if (input.inputIds?.includes(message.id) && message.inputSource?.kind === 'runtime_continuation' && message.inputSource.reason === 'memory_refresh') {
       this.context(input.sessionId).finishRefresh(message.id, input.completion.reason === 'complete')
-    }
-    const maintenanceInput = input.messages.find(message => input.inputIds?.includes(message.id) && message.inputSource?.kind === 'memory_maintenance')
-    const maintenance = maintenanceInput && this.memory.maintenance.active(maintenanceInput.id)
-    if (maintenance) this.memory.maintenance.finish(maintenance, input.completion.reason === 'complete')
-    else if (input.completion.reason === 'complete' && !input.handoffContinuing && !this.stopping && !input.messages.some(message => input.inputIds?.includes(message.id) && message.inputSource?.kind === 'resident_event')) {
-      this.memory.enqueueMaintenance(input.sessionId, input.projectId, input.resident, turn, input.inputIds ?? [])
     }
     if (segment) {
       const delivered = input.completion.reason === 'complete' && input.completion.finalMessageId && segment.requests.some(request => request.disposition === 'committed')
@@ -414,27 +384,8 @@ export class ResidentAssistantService {
     }
     input.wake()
   }
-  /** Older commission material stays in its Goal. The recent public exchange
-   * is assembled separately from checkpoint and branch references. */
-  private priorCommissionSources(session: ResidentSessionPort, messages: readonly Message[], inputId: string) {
-    let byId: Map<string,Message> | undefined
-    const context = this.context(session.id), store = this.tasks(this.taskHost(session)).store
-    return (ref: ResidentSource) => {
-      if (ref.sessionId !== session.id || ref.messageId === inputId) return false
-      byId ??= new Map(messages.map(message => [message.id,message]))
-      const message = byId.get(ref.messageId)
-      const origin = message?.role === 'user' ? message.id : message?.durableOperationId && context.segmentForRun(message.durableOperationId)?.inputMessageId
-      if (!origin || origin === inputId) return false
-      const source = byId.get(origin)?.inputSource
-      if (source?.kind === 'resident_event' || source?.kind === 'runtime_continuation' && source.reason === 'commission_review') return true
-      if (source?.kind !== 'runtime_continuation') return store.hasCommissionWork(origin)
-      return attributedRuntimeInputIds(messages,[origin]).some(id => id !== inputId && store.hasCommissionWork(id))
-    }
-  }
-
   modelContext(session: ResidentSessionPort): ModelContextPolicy {
     const context = this.context(session.id)
-    const job = () => this.maintenanceJob(session)
     let warmError: string | undefined
     return {
       warm: async () => {
@@ -443,27 +394,23 @@ export class ResidentAssistantService {
         catch (error) { warmError = error instanceof Error ? error.message : String(error) }
       },
       select: operationId => {
-        const maintenance = job()
         let selection
         if (warmError) selection = context.prepareDiagnostic(session.canonical(operationId), operationId!, session.input()?.id ?? '', warmError,
-          !['resident_event', 'memory_maintenance'].includes(session.input()?.inputSource?.kind ?? ''))
-        else if (maintenance) selection = context.prepareMaintenance(session.canonical(operationId), operationId!, maintenance)
+          session.input()?.inputSource?.kind !== 'resident_event')
         else {
           const input = session.input()
           const events = input?.inputSource?.kind === 'resident_event' ? this.delegation?.deliveryEvents(input.inputSource.eventIds)
             : []
           try {
             const messages = session.messages()
-            const referenceOnly = input && hasDirectUserAuthority(input.inputSource)
-              ? this.priorCommissionSources(session,messages,input.id) : undefined
-            selection = context.prepare(session.canonical(operationId),messages,operationId!,input?.id ?? '',events ?? [],referenceOnly)
+            selection = context.prepare(session.canonical(operationId),messages,operationId!,input?.id ?? '',events ?? [])
           }
           catch (error) { selection = context.prepareDiagnostic(session.canonical(operationId), operationId!, session.input()?.id ?? '', error instanceof Error ? error.message : String(error),
-            !['resident_event', 'memory_maintenance'].includes(session.input()?.inputSource?.kind ?? '')) }
+            session.input()?.inputSource?.kind !== 'resident_event') }
         }
         const source = session.input()?.inputSource
-        if (source?.kind === 'resident_event' && source.taskResultsOnly) {
-          selection.resident!.reviewScope = 'task'
+        if (source?.kind === 'resident_event') {
+          selection.resident!.reviewScope = source.taskResultsOnly ? 'task' : 'delivery'
           return selection
         }
         if (source?.kind === 'runtime_continuation' && source.reason === 'commission_review') {
@@ -471,17 +418,12 @@ export class ResidentAssistantService {
           selection.resident!.contextText += '\nRead this Goal and compare its execution receipts and published replies with the original instruction. Record your assessment with action=goal. Include userReply only for a missing answer, correction or newly confirmed effect that the user still needs. The Host delivers it once. If work remains, leave the Goal open.'
           return selection
         }
-        if (!maintenance) {
+        {
           try {
             const tasks = this.tasks(this.taskHost(session))
             const current = session.input()
             const projectId = current?.projectScope ? current.projectScope.projectId ?? undefined : session.projectId()
             const directTurn = current && hasDirectUserAuthority(current.inputSource)
-            if (directTurn) {
-              const methods = this.memory.methods.search(current.content.slice(0, 500), projectId)
-              if (methods.items.length) selection.resident!.contextText += '\n<available_methods>' + JSON.stringify(methods.items.map(m => ({id:m.id, revision:m.revision, name:m.name, applies:m.applies, excludes:m.excludes, skillSlug:m.slug}))) + '</available_methods>'
-            }
-            selection.resident!.contextText += '\n<coordination>Current commission tool: mcp__session__assistant_coordinate. Arguments: {"command":{"action":"intake","goal":"intended user outcome","items":[{"kind":"work","title":"deliverable","instructions":"materials and requirements","acceptance":["checkable condition"]}]}}. Capture each independently promised deliverable including the combined final deliverable. Set its after to the prerequisite titles. A reply is an answer in conversation. Use change, keep or control with an existing taskId. The Host dispatches ready work. Inspect and review results. Plain conversation needs no tool.</coordination>'
             const visible = directTurn ? tasks.store.commissionSteps({inputId:current.id}).map(({item:_item,...step}) => step)
               : tasks.store.recentCommissions(projectId)
             if (visible.length) selection.resident!.contextText += '\n<recent_commissions>' + JSON.stringify(visible) + '</recent_commissions>'
@@ -500,8 +442,6 @@ export class ResidentAssistantService {
                   } catch { return [receipt] }
                 })
               if (nativeReceipts.length) selection.resident!.contextText += '\n<recent_product_receipts>'+JSON.stringify(nativeReceipts)+'</recent_product_receipts>'
-              selection.resident!.contextText += '\n<resident_capabilities>'+JSON.stringify(session.capabilities())+'</resident_capabilities>'
-              selection.resident!.contextText += '\nUse the recent public exchange to resolve references, edits and confirmations. Answer a change of subject on its own. Execution receipts establish what was done. When asked to confirm a product setting, read and report the named target. For earlier work whose status or definition is needed, use assistant_coordinate action=goal or task_query. A later edit applies to the part the user named. Report any new result or decision in plain language.'
               return selection
             }
             const overview = this.delegation?.overview() ?? { observedAt: Date.now(), items: [], total: 0, omitted: 0 }
@@ -546,19 +486,15 @@ export class ResidentAssistantService {
         return valid
       },
       assert: request => {
-        const maintenance = job()
-        if (maintenance) {
-          this.memory.assertMaintenance(maintenance)
-          this.memory.maintenance.bindRun(maintenance, request.runOperationId)
-          this.memory.maintenance.reserve(maintenance, 'model', request.providerRequestId)
-        }
         try { context.assertRequest(request) } catch (error) { session.materialsStale(); throw error }
       },
       assertTool: async request => {
-        const maintenance = job()
-        if (!maintenance) {
+        {
           const tool = request.toolName.replace(/^mcp__session__/, '')
           const source = session.input()?.inputSource
+          if (source?.kind === 'resident_event' && !source.taskResultsOnly && !['assistant_work','assistant_delivery_ack'].includes(tool)) {
+            throw new Error('A delivery can only inspect and acknowledge its own results.')
+          }
           if (source?.kind === 'resident_event' && source.taskResultsOnly && (tool !== 'assistant_coordinate'
             || !['inspect','review'].includes(String((request.args.command as {action?:string} | undefined)?.action)))) {
             throw new Error('This result notification can inspect and review only the Tasks in its batch.')
@@ -588,21 +524,18 @@ export class ResidentAssistantService {
             }
             if (sourceAuth && (typeof request.args.sourceSlug !== 'string' || !/^[\w-]+$/.test(request.args.sourceSlug))) throw new Error('Select an installed source slug.')
           }
-          if ((tool === 'assistant_delegate' || tool === 'assistant_worker_control' && !['pause', 'plan'].includes(String((request.args.command as { action?: string } | undefined)?.action)))
+          if ((tool === 'assistant_worker_control' && !['pause', 'plan'].includes(String((request.args.command as { action?: string } | undefined)?.action)))
             && session.messages().some(message => message.role === 'user' && message.isQueued && hasDirectUserAuthority(message.inputSource))) {
             throw new Error('work_input_pending: A newer user instruction must be handled before new business effects')
           }
-          request.contextInputId = session.input()?.id
           context.assertBusinessTool(request, session.input()?.id)
           if (tool === 'assistant_worker_control') {
             const control = WorkerControlSchema.parse(request.args.command)
             if (['resume', 'retry', 'message', 'configure'].includes(control.action)) {
               const receipt = (await (await session.work()).query({ id: control.id })).items[0]
-              const scope = context.admittedScope(durableToolOperationId(request.runOperationId, request.providerToolCallId))
-              // Without a preparation the receipt's own branch scope is the bound.
-              if (!receipt || receipt.assistantSessionId !== session.id || !receipt.branchIds?.length
-                || scope.preparationId && receipt.branchIds.some(id => !scope.branchIds.includes(id))) {
-                throw new Error('context_task_scope_conflict: Prepare this Worker work before business control')
+              context.admittedScope(durableToolOperationId(request.runOperationId, request.providerToolCallId))
+              if (!receipt || receipt.assistantSessionId !== session.id) {
+                throw new Error('Worker receipt belongs to another assistant')
               }
             }
           }
@@ -612,15 +545,11 @@ export class ResidentAssistantService {
           if (slug && slug !== 'session') context.track({ knowledge: [{ sourceSlug: slug, version: knowledgeSourceVersion(this.workspace.rootPath, slug) }] }, session.runId())
           return
         }
-        this.memory.assertMaintenance(maintenance)
-        const name = request.toolName.replace(/^mcp__session__/, '')
-        if (!['assistant_method', 'assistant_memory_maintenance', 'assistant_memory_update', 'assistant_memory_search', 'assistant_memory_inspect', 'assistant_memory_read', 'project_memory_read', 'project_memory_search', 'project_memory_append'].includes(name)) throw new Error('Background maintenance cannot perform this tool effect')
-        this.memory.maintenance.reserve(maintenance, 'tool', request.providerToolCallId)
       },
       canRecoverTool: request => {
         const name = request.toolName.replace(/^mcp__session__/, '').toLowerCase()
-        return ['assistant_context', 'assistant_work', 'assistant_cancel_work', 'get_session_info', 'assistant_memory_read', 'assistant_history_search',
-          'assistant_context_history', 'assistant_worker_options', 'read', 'ls', 'find', 'grep'].includes(name)
+        return ['assistant_work', 'assistant_cancel_work',
+          'assistant_worker_options', 'read', 'ls', 'find', 'grep'].includes(name)
           || name === 'assistant_worker_control' && ['pause', 'inspect'].includes(String((request.args.command as { action?: string } | undefined)?.action))
       },
       entered: (request, operationId) => {
@@ -880,55 +809,15 @@ export class ResidentAssistantService {
           ? 'Review any remaining result in this notification. Once its results are reviewed, end this turn. The Host schedules dependents and any overall assessment.'
           : canAssess && !goal.assessment ? 'Read action=goal, including repliesToAssess. Compare actual published answers and deliverables to the original purpose, then submit the combined assessment if satisfied.' : undefined }
       },
-      assistantContextFn: async (command, toolExecutionId, signal) => {
-        signal?.throwIfAborted()
-        const state = this.memory.withSourceSnapshot(() => context.command(command, session.messages(), session.input()?.id, session.projectId(), toolExecutionId))
-        return { ...state, activeSegment: state.activeSegment ? { ...state.activeSegment, requests: [] } : undefined }
-      },
-      assistantScenarioCaptureFn: async command => {
-        const input = session.input(), direct = input?.role === 'user' && !input.hidden && hasDirectUserAuthority(input.inputSource)
-        if (command.intent === 'user_request' && !direct) throw new Error('An internal input cannot authorize an explicit scenario operation')
-        if (input?.inputSource?.kind === 'memory_maintenance') throw new Error('Background extraction cannot widen its source grant through scenario capture')
-        const result = this.memory.captureScenario(command, direct && command.intent === 'user_request' ? 'user_request' : 'automatic')
-        session.memoryChanged({ record: { id: result.id }, version: this.memory.contextVersion() })
-        return result
-      },
-      assistantScenarioSearchFn: async input => {
-        const projectId = input.scope === 'workspace' ? undefined : input.projectId ?? session.projectId()
-        const result = this.memory.scenarios({ ...input, projectId, includeWorkspace: input.includeWorkspace ?? !!projectId })
-        context.track({ sources: result.items.flatMap(item => item.sources), memories: result.items.flatMap(item => item.atoms.map(atom => ({ id: atom.id, revision: atom.revision, observedState: 'active' as const }))),
-          scenarios: result.items.map(item => ({ id: item.id, revision: item.revision, derivedVersion: item.derivedVersion })) }, session.runId())
-        return result
-      },
-      ...buildResidentMemoryCallbacks({ workspace: this.workspace, memory: this.memory, assertResidentRole: () => {},
-        sessionId: session.id, currentProject: () => { const job = this.maintenanceJob(session); return job ? job.projectId : session.projectId() }, maintenanceJob: () => this.maintenanceJob(session),
-        track: dependencies => context.track(this.maintenanceJob(session) ? { sources: dependencies.sources } : dependencies, session.runId()),
-        currentRun: () => {
-          const segment = session.runId() ? context.segmentForRun(session.runId()!) : undefined
-          if (!segment || segment.runOperationId !== session.runId() || !context.valid(segment)) throw new Error('Incremental extraction requires a current valid resident Runtime run')
-          return segment.runOperationId
-        } }),
-      assistantMemoryUpdateFn: async command => {
-        const input = session.input()
-        const direct = input?.role === 'user' && !input.hidden && hasDirectUserAuthority(input.inputSource)
-        const explicit = direct && command.intent === 'user_request'
-        if (command.intent === 'user_request' && !direct) throw new Error('Internal or historical inputs cannot authorize an explicit memory operation')
-        if (command.action === 'transition' && command.state === 'forgotten' && !explicit) throw new Error('Permanent forgetting requires an explicit current user request')
-        const job = this.maintenanceJob(session)
-        if (job) this.memory.assertMaintenanceMutation(job, command)
-        const result = this.memory.mutate(command, explicit ? 'user_request' : 'automatic')
-        if (!result.record.redacted && (result.record.state === 'active' || result.record.state === 'candidate')) context.track({ sources: result.record.sources,
-          ...(!job ? { memories: [{ id: result.record.id, revision: result.record.revision, observedState: result.record.state }] } : {}) }, session.runId())
-        session.memoryChanged(result)
-        return result
-      },
       assistantDeliveryAckFn: async ({ eventIds, deliverables = [], reviews = [] }) => {
         const work = await session.work(), segment = session.runId() ? context.segmentForRun(session.runId()!) : undefined
         if (!segment || !context.valid(segment)) throw new Error('Delivery context is stale')
-        const pending = work.deliveryEvents(segment.eventIds).filter(event => event.phase !== 'delivered')
+        const direct = hasDirectUserAuthority(session.input()?.inputSource)
+        const pending = work.deliveryEvents(direct ? eventIds : segment.eventIds).filter(event =>
+          direct ? !!event.result && (event.phase === 'pending' || event.phase === 'attention') : event.phase !== 'delivered')
         for (const id of eventIds) {
           const event = pending.find(event => event.eventId === id)
-          if (!event || !segment.eventIds.includes(id)) throw new Error('Event was not selected for this turn')
+          if (!event) throw new Error('Event was not selected for this turn')
           const taskId = event.result && this.taskStore?.store.assignmentForDelegation(event.delegationId)?.taskId
           if (taskId && this.taskStore?.store.commissionSteps({taskId}).length) throw new Error('Inspect and review the coordinated result with assistant_coordinate.')
           if (event.result && !segment.dependencies.sources.some(source => source.sessionId === event.result!.sessionId && source.messageId === event.result!.messageId)) throw new Error('Read the actual result source before acknowledging delivery')
@@ -942,145 +831,44 @@ export class ResidentAssistantService {
         // review. Commit rechecks after those asynchronous Session writes.
         for (const selection of selections) work.results.validateSelection(selection)
         for (const review of reviews) {
+          if (session.input()?.inputSource?.kind === 'resident_event' && !pending.some(event =>
+            event.delegationId === review.delegationId && event.result?.messageId === review.result.messageId &&
+            event.result.sessionId === review.result.sessionId)) throw new Error('Review is outside this notification')
           if (!segment.dependencies.sources.some(source => source.sessionId === review.result.sessionId && source.messageId === review.result.messageId))
             throw new Error('Read the actual result source in this turn before reviewing the task')
           await work.review(review)
         }
+        if (direct && eventIds.length) {
+          work.claimEvents(eventIds, segment.runOperationId)
+          work.enterEvents(eventIds, segment.runOperationId)
+        }
         work.handledEvents(eventIds, segment.runOperationId, selections)
         return { acknowledged: eventIds, reviewed: reviews.map(review => ({ delegationId: review.delegationId, outcome: review.outcome })) }
       },
-      assistantMethodFn: async command => {
-        const methods = this.memory.methods, direct = foregroundInstruction(session), job = this.maintenanceJob(session)
-        const tasks = this.tasks(this.taskHost(session))
-        const projectId = direct?.projectScope ? direct.projectScope.projectId ?? undefined : session.projectId()
-        if (job) this.memory.assertMaintenance(job)
-        if (command.action === 'no_candidate') {
-          if (!job?.taskEvent) throw new Error('No Task extraction grant')
-          this.memory.maintenance.concludeMethod(job, command.reason)
-          return { state: 'no_candidate' }
-        }
-        if (job && command.action !== 'propose') throw new Error('Maintenance may only propose a method')
-        if (command.action === 'propose') {
-          const task = tasks.store.projection(command.taskId)
-          if (!task) throw new Error('Unknown source Task')
-          if (job && (!job.taskEvent || job.taskEvent.taskId !== task.task.id || job.taskEvent.messageId !== command.sourceMessageId))
-            throw new Error('Method proposal must match the assigned Task event')
-          const reviewId = job?.taskEvent?.kind === 'review' ? job.taskEvent.id : command.reviewId
-          const review = reviewId ? tasks.store.verification(reviewId) : task.verification
-          if (reviewId && review?.taskId !== task.task.id) throw new Error('Review belongs to another Task')
-          const sourceSession = review?.result?.source.messageId === command.sourceMessageId ? review.result.source.sessionId : session.id
-          if (job && !job.sources.some(s => s.sessionId===sourceSession && s.messageId===command.sourceMessageId))
-            throw new Error('Method source is outside the maintenance grant')
-          if (!job && !direct) throw new Error('Method proposal requires a direct input or a maintenance grant')
-          const source = this.memory.readSource({ sessionId:sourceSession,messageId:command.sourceMessageId })
-          if ((job ? job.projectId : projectId) !== source.projectId) throw new Error('Method proposal scope differs from its source')
-          const explicit = !!direct && !!command.learnRequestQuote && direct.content.includes(command.learnRequestQuote)
-          if (job && !source.content.slice(0,6000).includes(command.quote) && !(job.taskEvent?.kind === 'review' && review?.results.some(item => item.evidence?.includes(command.quote))))
-            throw new Error('Method quote exceeds the maintenance evidence grant')
-          let candidate = methods.propose(command, source, { ...task, verification: review }, explicit ? 'user_request' : 'automatic')
-          if (job) {
-            const grant = mandateInForce(tasks.store.mandates().filter(m => m.scope === 'standing'), 'write', 'learned-methods:' + (source.projectId ?? 'workspace'), Date.now())
-            if (grant && ['candidate','publishing'].includes(candidate.state)) candidate = methods.publish(candidate.id, candidate.revision, grant.id)
-            this.memory.maintenance.concludeMethod(job, candidate.id + '/' + candidate.revision)
-          }
-          return candidate
-        }
-        if (!direct) throw new Error('Method access requires the current direct user task')
-        if (command.action === 'grant_publication' || command.action === 'revoke_publication') {
-          if (!direct.content.includes(command.authorityQuote) || session.messages().some(m => m.isQueued && hasDirectUserAuthority(m.inputSource)))
-            throw new Error('Changing standing publication authority requires the current direct user instruction')
-          const target = 'learned-methods:' + (projectId ?? 'workspace')
-          const existing = mandateInForce(tasks.store.mandates().filter(m => m.scope === 'standing'), 'write', target, Date.now())
-          if (command.action === 'revoke_publication') {
-            if (existing) tasks.store.revokeMandate(existing.id, command.authorityQuote)
-            return { target, authorized: false }
-          }
-          const mandate = existing ?? tasks.store.grantMandate({
-            requestId: 'method-grant:' + direct.id, action: 'write', target, scope: 'standing', quote: command.authorityQuote
-          }, direct.id)
-          return { target, authorized: !mandate.revokedAt, mandateId: mandate.id }
-        }
-        if (command.action === 'search') {
-          if (command.projectId && command.projectId!==projectId) throw new Error('Method search is outside this project')
-          return methods.search(command.query,projectId)
-        }
-        if (command.action === 'list') return methods.list(projectId, command.state)
-        methods.assertScope(command.id, projectId)
-        if (command.action === 'publish' && !command.authorityQuote) {
-          const grant = mandateInForce(tasks.store.mandates().filter(m => m.scope === 'standing'), 'write', methods.grantTarget(command.id), Date.now())
-          if (!grant) throw new Error('Publishing requires a direct instruction or an active standing mandate')
-          return methods.publish(command.id, command.revision, grant.id)
-        }
-        if (command.action === 'inspect') return methods.inspect(command.id,id=>{
-          this.refreshTaskAssignments(tasks,{taskId:id})
-          return tasks.store.projection(id)
-        },workerId=>this.queries?.events(this.workspace.rootPath,{sessionId:workerId}) ?? [], command.revision, id => tasks.store.verificationForAssignment(id))
-        if (!command.authorityQuote || !direct.content.includes(command.authorityQuote) || session.messages().some(m=>m.isQueued && hasDirectUserAuthority(m.inputSource)))
-          throw new Error('Method management needs current direct user authority')
-        if (command.action === 'publish') {
-          const authorization = this.memory.readSource({ sessionId: session.id, messageId: direct.id })
-          if (!authorization.directUser || !authorization.content.includes(command.authorityQuote)) throw new Error('Publication authority is unavailable')
-          return methods.publish(command.id, command.revision, JSON.stringify({ sessionId: session.id, messageId: direct.id, expectedContentHash: authorization.contentHash }))
-        }
-        return methods.disable(command.id,command.revision)
-      },
       assistantWorkerOptionsFn: async query => readWorkerOptions(this.workspace.rootPath, query, session.executionMode()),
-      assistantDelegateFn: async (request, toolExecutionId) => {
-        const input = session.input(), segment = session.runId() ? context.segmentForRun(session.runId()!) : undefined
-        const sourceContinuation = input?.inputSource?.kind === 'runtime_continuation' && input.inputSource.reason === 'source_activation'
-        const resultContinuation = input?.inputSource?.kind === 'resident_event' && !!request.continuationOf
-        if (!input || (!hasDirectUserAuthority(input.inputSource) || input.hidden) && !sourceContinuation && !resultContinuation) throw new Error('Internal events require a verified continuationOf the original user grant')
-        if (!segment || !context.valid(segment)) throw new Error('Resident materials changed; review current requirements in a fresh turn before delegation')
-        if (!toolExecutionId) throw new Error('work_not_prepared: Delegation requires Host producer admission')
-        context.assertContinuation(toolExecutionId, request.continuationOf)
-        context.preparedTaskMaterials(toolExecutionId, request.context?.branchIds, request.context?.sources)
-        const admitted = { ...request, workAdmissionId: toolExecutionId, directUserPreparationId: undefined }
-        const tasks = this.tasks(this.taskHost(session)), work = await session.work()
-        const priorWork = request.continuationOf ? (await work.query({ id: request.continuationOf })).items[0] : undefined
-        const priorTaskId = priorWork?.taskBinding?.taskId
-        const direct = hasDirectUserAuthority(input.inputSource) ? instructionBeforeNudge(session.messages(), input) : input
-        const sourceIds = sourceContinuation && input.inputSource?.kind === 'runtime_continuation' ? input.inputSource.inputMessageIds
-          : direct.id === input.id ? [input.id] : [input.id, direct.id]
-        const target = request.taskId ?? priorTaskId
-        if (!target && !priorWork || target && tasks.store.commissionSteps({taskId:target}).length
-          || !request.continuationOf && sourceIds.some(id => tasks.store.commissionSteps({inputId:id}).length)) {
-          throw new Error('The Host dispatches admitted commissions. Submit new work with assistant_coordinate intake, or read the existing receipt.')
+      assistantWorkFn: async query => {
+        const work = await session.work()
+        const input = session.input()?.inputSource
+        const event = input?.kind === 'resident_event'
+          ? work.deliveryEvents(input.eventIds).find(item => item.delegationId === query.id && item.phase !== 'delivered')
+          : undefined
+        if (input?.kind === 'resident_event' && !event) throw new Error('Work is outside this notification')
+        const page = await work.query(query)
+        const receipt = query.id && page.items.find(item => item.id === query.id)
+        if (!receipt || !receipt.result) return page
+        const ref = receipt.result
+        if (event && (event.result?.sessionId !== ref.sessionId || event.result.messageId !== ref.messageId)) {
+          throw new Error('The result changed. Wait for its own notification.')
         }
-        if (request.continuationOf && request.taskId && request.taskId !== priorTaskId)
-          throw new Error('A continuation cannot change the original assignment’s Task')
-        // Pre-Task assignments can continue only from their existing work receipt.
-        if (!target) return session.dispatch(admitted, direct.id === input.id ? undefined : direct.id)
-        const taskId = target
-        // Resolve a follow-up against this Task's recorded instructions. Historical material
-        // can support requirements, but cannot independently grant new execution authority.
-        if (!request.continuationOf && hasDirectUserAuthority(input.inputSource)) {
-          const definition = tasks.store.projection(taskId)
-          const originalId = definition?.changes[0]?.inputMessageId
-          const original = session.messages().find(message => message.id === originalId)
-          if (original && (original.projectScope?.projectId ?? null) === (input.projectScope?.projectId ?? null) &&
-            definition?.changes.some(change => change.inputMessageId === direct.id)) {
-            let grant = request.goalQuote && direct.content.includes(request.goalQuote) ? direct : original
-            if (request.goalQuote && !grant.content.includes(request.goalQuote)) {
-              // Late intake after a clarification can cite the immediately preceding original
-              // instruction as its goal. Older sources stay evidence only.
-              const messages = session.messages()
-              const originalIndex = messages.findIndex(message => message.id === original.id)
-              const preceding = messages.slice(0, originalIndex).findLast(message => message.role === 'user'
-                && !message.hidden && hasDirectUserAuthority(message.inputSource))
-              if (preceding && !preceding.isQueued && (preceding.projectScope?.projectId ?? null) === (original.projectScope?.projectId ?? null) &&
-                definition.activeRequirements.some(item => item.scope === 'goal' && item.inputMessageId === preceding.id && item.quote === request.goalQuote))
-                grant = preceding
-            }
-            return this.dispatchRecordedTask({ ...session, input: () => grant, dispatch: bound => session.dispatch(bound, grant.id) }, tasks, work, taskId, admitted)
-          }
-          if (direct.id !== input.id) throw new Error('task_authority: this follow-up has no recorded instruction for the selected Task')
-        }
-        return this.dispatchRecordedTask(session, tasks, work, taskId, admitted)
+        const taskId = this.taskStore?.store.assignmentForDelegation(receipt.id)?.taskId
+        if (taskId && this.taskStore?.store.commissionSteps({taskId}).length) return page
+        const source = this.memory.readSource(ref)
+        context.track({ sources: [{ ...ref, contentHash: source.contentHash }] }, session.runId())
+        return { ...page, resultText: source.content.slice(0, 16000), truncated: source.content.length > 16000 }
       },
-      assistantWorkFn: async query => (await session.work()).query(query),
       assistantCancelWorkFn: async id => (await session.work()).cancel(id),
       assistantWorkerControlFn: async (command, toolExecutionId) => {
-        const evidence = command.action === 'message' && toolExecutionId ? context.preparedTaskMaterials(toolExecutionId) : undefined
+        const evidence = command.action === 'message' && toolExecutionId ? context.controlEvidence(toolExecutionId) : undefined
         return (await session.work()).controls.control(command, 'assistant', evidence)
       },
       // Reconcile an existing pre-coordination Task through its original owner.
@@ -1146,7 +934,7 @@ export class ResidentAssistantService {
           if (message.length > 6000) throw new Error('The recorded correction exceeds the Worker message limit')
           await work.controls.control({ action: 'message', id: receipt.id, expectedSeq: receipt.seq, commandId,
             message,
-          }, 'assistant', { sources: [{ sessionId: session.id, messageId: origin.id, contentHash: source.contentHash }], memories: [] }, true)
+          }, 'assistant', { sources: [{ sessionId: session.id, messageId: origin.id, contentHash: source.contentHash }] }, true)
         } catch (error) {
           const latest = tasks.store.projection(current.task.id)?.assignments.find(item => item.id === assignment.id)
           if (latest?.definitionDelivery?.commandId === commandId) tasks.store.recordAssignment({ ...latest,
@@ -1201,12 +989,20 @@ export class ResidentAssistantService {
     if (!foreground) throw new Error('Product changes require a current user instruction')
     const direct = instructionBeforeNudge(session.messages(),foreground)
     const store = this.tasks(this.taskHost(session)).store
-    const step = store.commissionSteps({ inputId: direct.id }).find(s => s.item.kind === 'native' && s.item.capability === id
-      && isDeepStrictEqual(s.item.value, value))
-    if (step?.state==='done') return JSON.parse(step.evidence!)
+    const steps = store.commissionSteps({ inputId: direct.id })
+    let step = steps.find(s => s.item.kind === 'native' && s.item.capability === id && isDeepStrictEqual(s.item.value, value))
+    if (step?.state === 'done') return JSON.parse(step.evidence!)
     validate?.()
     if (!step) {
-      throw new Error('Before applying a product change, record the exact native capability and value with assistant_coordinate intake. If this input already has receipts, append only this omitted item with remainingQuote copied verbatim from the direct user request. Keep the previous receipts.')
+      if (steps.length || store.createdTaskIds(direct.id).length) throw new Error('This instruction already has receipts. Check the current plan before adding another operation.')
+      const projectId = direct.projectScope ? direct.projectScope.projectId ?? undefined : session.projectId()
+      // Claim the exact effect under the originating input before invoking the
+      // product writer. An interrupted call must never be retried as a new one.
+      const goal = direct.content.trim().slice(0, 500)
+      ;[step] = store.acceptCommission(direct.id, projectId,
+        { action: 'intake', goal, items: [{kind:'native', capability:id, value, purpose:goal}] },
+        inputId => inputId === direct.id, direct.timestamp, direct.content)
+      if (!step) throw new Error('Product change admission failed')
     }
     const unresolved = store.unresolvedNative(id).flatMap(other => other.inputId !== step.inputId && other.item.kind === 'native' ? [other.item.value] : [])
     if (id === 'automations.run') assertAutomationRunIntent(value, unresolved, direct.content)
@@ -1277,12 +1073,12 @@ export class ResidentAssistantService {
       const original = item.kind === 'work' ? item : tasks.store.commissionSteps({taskId:step.taskId}).map(s => s.item).find(s => s.kind === 'work')
       const prior = revision?.assignmentId ? task.assignments.find(a => a.id === revision.assignmentId) : undefined
       const receipt = await this.dispatchRecordedTask({ ...session, input: () => origin, dispatch: command => session.dispatch(command, origin.id) }, tasks, work, step.taskId,
-        { requestId: key, commissionInputId: origin.id, title: task.task.title, ...(sources.length ? {context:{branchIds:[],sources}} : {}),
+        { requestId: key, commissionInputId: origin.id, title: task.task.title, ...(sources.length ? {context:{sources}} : {}),
           ...(prior?.delegationId ? {targetSessionId:prior.sessionId,continuationOf:prior.delegationId} : item.kind === 'change' && previous?.sessionId ? {targetSessionId:previous.sessionId} : {}),
           instructions: [item.instructions, ...(tasks.store.transcription(step.taskId) ? ['Transcribe only these source excerpts as the factual body. Use the recorded task title for an optional heading: ' + JSON.stringify(tasks.store.transcription(step.taskId))] : []), ...(revision ? ['Correction required by the review: ' + revision.reason, ...revision.results.map(r => r.evidence)] : []),
           ...(materials.length ? [tasks.store.combinesFindings(step.taskId) ? 'This is a synthesis. Integrate the signed findings under their corresponding conclusions in the final document. When the requested format permits, quote the short source passages verbatim alongside your explanation and identify their source. If paraphrasing, make the units, time basis, values and qualifications explicit. Check the final file against each signed finding before submitting it.' : 'Use the permitted prerequisite materials for this work.', 'Accepted prerequisites: ' + JSON.stringify(materials)] : [])].join('\n'),
           attachmentIds: original?.attachmentIds ?? (tasks.store.commissionSteps({ inputId: origin.id }).filter(s => s.kind === 'work').length > 1 ? [] : undefined),
-          config: { projectId: origin.projectScope?.projectId ?? undefined, skillSlugs: original?.skillSlugs, learnedMethods: original?.learnedMethods, enabledSourceSlugs: original?.sources },
+          config: { projectId: origin.projectScope?.projectId ?? undefined, skillSlugs: original?.skillSlugs, enabledSourceSlugs: original?.sources },
           completionPolicy: original?.personalReview ? 'user_review' : 'assistant_review' })
       tasks.store.moveCommissionStep({ ...step,state:'running' },'recorded',receipt.id)
     } catch (error) {
@@ -1342,17 +1138,20 @@ export class ResidentAssistantService {
     if (existing && existing.definitionVersion !== definitionVersion) throw new Error('This dispatch request belongs to an older Task definition')
     if (definition.assignments.some(item => item.id !== assignmentId && ['admitted', 'queued', 'running', 'stopping', 'stopped'].includes(item.state)))
       throw new Error(activeAssignmentConflict(taskId))
-    const selected = request.config.learnedMethods ?? []
-    for (const method of selected) this.memory.methods.assertScope(method.id, session.projectId())
-    const methods = selected.length ? this.memory.methods.validate(request.config, request.config.projectId ?? session.projectId()) : []
-    const learnedMethods = selected.map((selection, index) => ({ ...selection, name: methods[index]!.name }))
+    if (options?.requiresReportedResult && !request.commissionInputId && definition.task.dependsOn.length) {
+      const prerequisites = this.prerequisiteMaterials(tasks, definition.task.dependsOn)
+      if (!prerequisites) throw new Error('This task requires the verified results of its prerequisites')
+      const sources = prerequisites.sources.map(({sessionId, messageId, contentHash}) =>
+        ({sessionId, messageId, expectedContentHash: contentHash}))
+      request = { ...request, context: { sources },
+        instructions: request.instructions + '\nAccepted prerequisites: ' + JSON.stringify(prerequisites.materials) }
+    }
     const taskBinding = { taskId, assignmentId, definitionVersion }
     const assignment: AssignmentView = existing ?? { id: assignmentId, taskId, dispatchRequestId: request.requestId,
-      requiresReportedResult: options?.requiresReportedResult, ...(learnedMethods?.length ? {learnedMethods} : {}),
+      requiresReportedResult: options?.requiresReportedResult,
       definitionVersion, requirementIds: definition.activeRequirements.map(requirement => requirement.id),
       state: 'admitted', createdAt: Date.now(), updatedAt: Date.now() }
     tasks.store.recordAssignment(assignment)
-    if (assignment.learnedMethods?.length) this.memory.methods.bind(assignmentId, taskId, definitionVersion, assignment.learnedMethods)
     session.taskChanged(taskId)
     const cwd = request.config.workingDirectory
     // The Assistant's session folder is private. Asking to use it as the Worker
@@ -1417,7 +1216,7 @@ export class ResidentAssistantService {
 
   refreshTaskAssignments(tasks: AssistantTaskService, query: DelegationTaskQuery & { taskIds?: readonly string[] }): void {
     if (!this.delegation) return
-    this.refreshAssignments(tasks, tasks.store.list(query).items.flatMap(item => item.assignments), true)
+    this.refreshAssignments(tasks, tasks.store.list(query).items.flatMap(item => item.assignments))
   }
 
   workspaceTaskSummary(tasks: AssistantTaskService): AssistantWorkspaceTaskSummary {
@@ -1432,13 +1231,10 @@ export class ResidentAssistantService {
     return value
   }
 
-  private refreshAssignments(tasks: AssistantTaskService, assignments: AssignmentView[], bindMethods = false): AssignmentView[] {
+  private refreshAssignments(tasks: AssistantTaskService, assignments: AssignmentView[]): AssignmentView[] {
     const work = this.delegation
     if (!work) return assignments
     return assignments.map(assignment => {
-      if (bindMethods && assignment.learnedMethods?.length) {
-        this.memory.methods.bind(assignment.id, assignment.taskId, assignment.definitionVersion, assignment.learnedMethods)
-      }
       const receipt = work.assignmentReceipt(assignment)
       if (!receipt) return assignment
       let delivery = assignment.definitionDelivery
@@ -1491,33 +1287,17 @@ export class ResidentAssistantService {
     }
     const key = readFileSync(path)
     if (key.length !== 32) throw new Error('Worker capability version key is invalid; pending work requires review')
-    const learned = requested.learnedMethods?.length || requested.skillSlugs?.some(slug => /^learned-[a-f0-9]{32}-r\d+$/.test(slug))
-      ? this.memory.methods.validate(requested, requested.projectId ?? parent.projectId) : []
-    return resolveWorkerConfig(this.workspace, requested, parent, key, new Map(learned.map(method => [method.slug, method.path])))
-  }
-  private maintenanceJob(session: ResidentSessionPort): MemoryMaintenanceJob | undefined {
-    const input = session.input()
-    if (input?.inputSource?.kind !== 'memory_maintenance') return
-    const job = this.memory.maintenance.active(input.id)
-    if (!job || job.id !== input.inputSource.jobId) throw new Error('Maintenance input has no active Host grant')
-    return job
+    return resolveWorkerConfig(this.workspace, requested, parent, key)
   }
   materialChanged(projectId?: string) {
     if (projectId) this.taskStore?.store.wakeWatches(projectId)
     this.taskStore?.store.wakeStalledDeliveries(projectId)
   }
 
-  private maintenanceWakeAt(): number | undefined {
-    if (readAssistantMemoryPolicy(this.workspace).learning !== 'automatic') return
-    const deadlines = [this.taskStore?.store.nextLearningEventAt(), this.memory.maintenance.nextAt()].filter((n): n is number => n !== undefined)
-    return deadlines.length ? Math.min(...deadlines) : undefined
-  }
-
   schedule(deliver: () => Promise<void>, reportError: (error: unknown) => void): void {
     if (this.stopping) return
-    const maintenanceAt = this.maintenanceWakeAt()
     const refreshAt = [...this.contexts.values()].map(context => context.pendingRefresh()?.nextAt).filter((value): value is number => value !== undefined)
-    const retryAt = [this.delegation?.nextDeliveryWakeAt(), this.taskStore?.store.nextWatchAt(), maintenanceAt, ...refreshAt].filter((value): value is number => value !== undefined).sort((a, b) => a - b)[0]
+    const retryAt = [this.delegation?.nextDeliveryWakeAt(), this.taskStore?.store.nextWatchAt(), ...refreshAt].filter((value): value is number => value !== undefined).sort((a, b) => a - b)[0]
     const hasWork = this.delegation?.pendingEvents(true).length || this.taskStore?.store.nextCommissionFollowup() || this.taskStore?.store.commissionSteps({pending:true}).length
     if (!hasWork && retryAt === undefined) return
     const delay = hasWork ? 100 : Math.max(100, (retryAt ?? Date.now()) - Date.now())
@@ -1531,7 +1311,7 @@ export class ResidentAssistantService {
       void deliver().catch(reportError).finally(() => {
         // An active assistant is woken by its settlement. Only a future retry
         // deadline needs a timer; this is not a foreground/model polling loop.
-        const nextAt = !this.stopping ? [this.delegation?.nextDeliveryWakeAt(), this.taskStore?.store.nextWatchAt(), this.maintenanceWakeAt(),
+        const nextAt = !this.stopping ? [this.delegation?.nextDeliveryWakeAt(), this.taskStore?.store.nextWatchAt(),
           ...[...this.contexts.values()].map(context => context.pendingRefresh()?.nextAt)]
           .filter((value): value is number => value !== undefined).sort((a, b) => a - b)[0] : undefined
         if (nextAt !== undefined && nextAt > Date.now()) this.schedule(deliver, reportError)

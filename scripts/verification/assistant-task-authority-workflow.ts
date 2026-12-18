@@ -3,18 +3,7 @@ import { mkdtempSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { verificationWorkflow } from './verification-artifacts'
 
-/**
- * The authorization boundary of the delegation task store.
- *
- * Retiring `assistant_context.prepare` removes the only place that currently
- * checks "a requirement must quote the direct user input it came from". Before
- * that contract can be retired, the replacement has to prove it holds the same
- * line. This workflow measures what the `task_*` path does today, so the gap is
- * a recorded fact rather than an assumption.
- *
- * Nothing here is deleted or changed: the scenes describe the current behaviour
- * and fail when the behaviour is weaker than the security property.
- */
+/** Task admission validates the direct input, original wording and idempotency. */
 await verificationWorkflow('assistant-task-authority', async run => {
   const root = mkdtempSync(resolve('.cache/verification/assistant-authority-'))
   const workspace = { id: 'alpha', name: 'Authority', rootPath: root, createdAt: 1 }
@@ -38,10 +27,6 @@ await verificationWorkflow('assistant-task-authority', async run => {
     scenes.push('AU02-a-direct-input-records-its-requirement-and-source')
 
     // ── 3 · A quote the user never wrote is refused ─────────────────────────
-    // `assistant_context.prepare` used to be the only place that checked a
-    // requirement quoted the direct user input. That check now lives in the
-    // task service, which is why the old contract can be retired without
-    // weakening the boundary.
     assert.throws(() => service.create({ requestId: 'r-3', goalTitle: 'G2', title: 'T2',
       requirements: [{ statement: 'Also publish to a public URL', scope: 'task', quote: 'words the user never wrote' }], acceptance: [] },
       'msg-1', { directUser: true, inputContent: INPUT }),
@@ -73,7 +58,6 @@ await verificationWorkflow('assistant-task-authority', async run => {
     run.json('authority-evidence.json', { scenes })
     run.complete(scenes, [
       'Whether a live model produces quotes that are absent from the input (needs the desktop replay)',
-      'The same check on the pre-retirement assistant_context path (that path is being retired)',
     ])
     console.log(JSON.stringify({ passed: scenes.length, output: run.directory }))
   } finally { service.close() }

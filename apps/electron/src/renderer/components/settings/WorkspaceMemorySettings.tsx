@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AssistantMemoryPolicy } from '@phaneris/shared/workspaces'
-import { SettingsCard, SettingsMenuSelectRow, SettingsSection, SettingsToggle } from './index'
+import { SettingsCard, SettingsSection, SettingsToggle } from './index'
 import { Button } from '@/components/ui/button'
 import { announceWorkspaceSettingsChanged } from '@/lib/workspace-settings-events'
 
@@ -9,6 +9,7 @@ import { announceWorkspaceSettingsChanged } from '@/lib/workspace-settings-event
 export function WorkspaceMemorySettings({ workspaceId, children }: { workspaceId: string; children?: React.ReactNode }) {
   const { t } = useTranslation()
   const [policy, setPolicy] = React.useState<AssistantMemoryPolicy>()
+  const [reset, setReset] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string>()
   const [retry, setRetry] = React.useState(0)
@@ -38,10 +39,19 @@ export function WorkspaceMemorySettings({ workspaceId, children }: { workspaceId
   return <div data-testid="workspace-memory-settings">
     <SettingsSection title={t('settings.general.assistant')}>
       <SettingsCard>
-        <SettingsMenuSelectRow label={t('settings.memory.learning')} ariaLabel={t('settings.memory.learning')}
-          value={policy?.learning ?? 'paused'} disabled={!policy || busy}
-          onValueChange={learning => void update({ learning: learning as AssistantMemoryPolicy['learning'] })}
-          options={(['automatic', 'explicit', 'paused'] as const).map(value => ({ value, label: t(`settings.memory.mode.${value}`) }))} />
+        <div className="flex items-center gap-4 p-4">
+          <div className="flex-1 text-sm text-muted-foreground">{t('settings.memory.resetHint')}</div>
+          <Button variant="outline" disabled={busy} onClick={async () => {
+            setBusy(true)
+            setError(undefined)
+            try {
+              await window.electronAPI.residentAssistantContext(workspaceId, { action: 'reset' })
+              setReset(true)
+            } catch (reason) { setError(String(reason)) }
+            finally { setBusy(false) }
+          }}>{t('settings.memory.reset')}</Button>
+        </div>
+        {reset && <div role="status" className="px-4 pb-3 text-sm">{t('settings.memory.resetDone')}</div>}
         <SettingsToggle label={t('settings.memory.use')} description={t('settings.memory.useHint')} checked={policy?.use ?? false} disabled={!policy || busy} onCheckedChange={use => void update({ use })} />
         {children}
       </SettingsCard>

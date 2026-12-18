@@ -14,14 +14,13 @@ await verificationWorkflow('resident-assistant-rollout', async run => {
     writeFileSync(join(run.directory, `${build.replaceAll(':', '-')}.log`), out + err)
     assert.equal(exit, 0, `Required build ${build} failed: ${(out + err).slice(-3000)}`)
   }
-  const cases = ['memory', 'automatic-memory', 'history', 'extraction', 'temporal', 'relations', 'sources', 'structure',
-    'recall', 'project-memory', 'layout', 'identity', 'native', 'private-state', 'source-access',
-    'maintenance', 'context', 'delegation', 'deliverables', 'results', 'l0', 'control', 'history-repair', 'memory-repair', 'ui'] as const
+  const cases = ['file-first', 'structure', 'project-memory', 'identity', 'private-state', 'source-access', 'delegation', 'deliverables', 'results', 'l0', 'control', 'ui'] as const
   const results: Array<{ case: string; passed: number; directory: string; exitCode: number }> = []
   for (const name of cases) {
     console.log(`Running resident assistant ${name}`)
     const directory = join(run.directory, name)
-    const child = Bun.spawn([process.execPath, 'run', `scripts/verification/resident-assistant-${name}-workflow.ts`, `--output-dir=${directory}`],
+    const workflow = name === 'file-first' ? 'assistant-file-first' : 'resident-assistant-' + name
+    const child = Bun.spawn([process.execPath, 'run', `scripts/verification/${workflow}-workflow.ts`, `--output-dir=${directory}`],
       { cwd: process.cwd(), stdout: 'pipe', stderr: 'pipe' })
     const [out, err, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
     writeFileSync(join(run.directory, `${name}.log`), out + err)

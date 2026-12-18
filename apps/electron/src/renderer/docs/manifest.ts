@@ -65,7 +65,7 @@ export const DOCS_SECTIONS: DocsSection[] = [
       { slug: 'core-concepts/permissions', title: 'Permissions', titleZh: '权限' },
       { slug: 'core-concepts/interactions', title: 'Interactions', titleZh: '交互请求' },
       { slug: 'core-concepts/assistant', title: 'Workspace Assistant', titleZh: '工作区助手' },
-      { slug: 'core-concepts/memory', title: 'Memory and Learning', titleZh: '记忆与学习' },
+      { slug: 'core-concepts/memory', title: 'Conversation records and project notes', titleZh: '对话记录和项目约定' },
       { slug: 'core-concepts/computer-use', title: 'Computer Use', titleZh: '电脑操作' },
     ],
   },

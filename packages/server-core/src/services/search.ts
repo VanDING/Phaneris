@@ -94,8 +94,8 @@ export interface SearchOptions {
  * Get the path to the ripgrep binary.
  * Path discovery is delegated to backend runtime tooling resolvers.
  */
-function getRipgrepPath(): string | undefined {
-  if (!_platform) throw new Error('setSearchPlatform() must be called before search');
+export function getRipgrepPath(): string | undefined {
+  if (!_platform) return undefined;
   const { ripgrepPath } = resolveBackendHostTooling({
     hostRuntime: {
       appRootPath: _platform.appRootPath,

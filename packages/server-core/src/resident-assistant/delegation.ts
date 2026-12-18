@@ -8,7 +8,6 @@ import type { SessionCompletionEvent } from '../domain/session-completion'
 import { openSqliteDatabase, sqliteChangeToken, type SqliteDatabase } from '../runtime/sqlite'
 import type { ResidentInboxEvent, ResidentEventsPage } from '@phaneris/session-tools-core/resident-context-contracts'
 
-import type { LegacyDelegation } from './delegation-migration'
 import { TaskResultStore } from './task-results'
 import type { TaskDeliverableSelection, TaskReview } from '@phaneris/session-tools-core/task-result-contracts'
 import { WorkerControls } from './worker-controls'
@@ -23,10 +22,9 @@ const deliveryBudget = '3 + (SELECT COUNT(*) FROM inbox_manual_retry m WHERE m.e
 const WAIT_CHECK_INTERVAL_MS = 30_000
 
 export interface SessionDelegationPlan { config: EffectiveWorkerConfig; adjustments: string[]; configRevision?: string; capabilityRevision?: string }
-export type { LegacyDelegation } from './delegation-migration'
 export class SessionDelegationConflict extends Error {}
 export function dispatchFingerprint(assistantSessionId: string, request: AssistantDispatch): string {
-  const { workAdmissionId: _admission, directUserPreparationId: _direct, ...userRequest } = request
+  const { directUserInputId: _direct, ...userRequest } = request
   return createHash('sha256').update(canonicalJson({ assistantSessionId, request: userRequest })).digest('hex')
 }
 export class SessionDelegationWait extends Error {
@@ -43,7 +41,7 @@ export interface DelegationHost {
   taskAdmissionBlock?(receipt: AssistantDelegationReceipt): DelegationWaitBlocker | undefined
   plan(request: AssistantDispatch): Promise<SessionDelegationPlan>
   prepare(receipt: AssistantDelegationReceipt, request: AssistantDispatch, plan: SessionDelegationPlan,
-    bind: (sessionId: string) => void): Promise<{ sessionId: string; inputMessageId: string; branchIds?: string[] }>
+    bind: (sessionId: string) => void): Promise<{ sessionId: string; inputMessageId: string }>
   snapshot(receipt: AssistantDelegationReceipt): Promise<SessionDelegationInput | undefined>
   pendingInput?(receipt: AssistantDelegationReceipt): boolean
   controlStatus?(receipt: WorkerControlReceipt): Pick<WorkerControlReceipt, 'processedAt'>
@@ -51,7 +49,6 @@ export interface DelegationHost {
   requiredResources?(receipt: AssistantDelegationReceipt, resources: NonNullable<SessionDelegationInput['requiredResources']>): Promise<AssistantWork['requiredResources']>
   recover(receipt: AssistantDelegationReceipt): Promise<{ sessionId?: string; inputMessageId?: string; resume?: 'original' | 'materials'; completedResult?: { sessionId: string; messageId: string };
     completedDefinitionVersion?: number; revisedResult?: Parameters<TaskResultStore['recoverRevision']>[1] }>
-  importLegacy(legacy: LegacyDelegation): Promise<{ sessionId: string; inputMessageId: string }>
   start(receipt: AssistantDelegationReceipt, maySubmit: () => boolean): Promise<void>
   /** A stopped receipt must not hide a live lease or an unsettled external effect. */
   heldSessionIds?(): readonly string[]
@@ -85,7 +82,7 @@ export class AssistantDelegation {
   private readonly resources: DelegationResources
   constructor(private readonly workspace: { id: string; rootPath: string }, private readonly host: DelegationHost) {
     this.resources = new DelegationResources(workspace.rootPath, () => this.kick())
-    const root = join(workspace.rootPath, 'assistant')
+    const root = join(workspace.rootPath, 'assistant', 'foreground')
     mkdirSync(root, { recursive: true })
     this.db = openSqliteDatabase(join(root, 'delegations.db'))
     this.db.exec(`PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
@@ -101,7 +98,6 @@ export class AssistantDelegation {
       CREATE TABLE IF NOT EXISTS work_recovery(id TEXT NOT NULL,stage TEXT NOT NULL,seq INTEGER NOT NULL,PRIMARY KEY(id,stage));
       CREATE TABLE IF NOT EXISTS clock (singleton INTEGER PRIMARY KEY CHECK(singleton=1), value INTEGER NOT NULL);
       INSERT OR IGNORE INTO clock VALUES (1,0);
-      CREATE TABLE IF NOT EXISTS legacy_work_archive (id TEXT PRIMARY KEY, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS inbox_events(sequence INTEGER PRIMARY KEY AUTOINCREMENT,event_id TEXT NOT NULL UNIQUE,body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS inbox_consumption(event_id TEXT PRIMARY KEY,phase TEXT NOT NULL,run_id TEXT,delivery TEXT);
       CREATE TABLE IF NOT EXISTS inbox_retry(event_id TEXT PRIMARY KEY,attempts INTEGER NOT NULL,next_at INTEGER NOT NULL);
@@ -115,7 +111,7 @@ export class AssistantDelegation {
     this.results = new TaskResultStore(this.db, this.workspace)
     this.controls = new WorkerControls(this.db, {
       read: id => this.get(id), save: receipt => this.save(receipt), view: receipt => this.view(receipt, { id: receipt.id }),
-      evidence: async receipt => this.host.controlEvidence?.(receipt) ?? { sources: [], memories: [] },
+      evidence: async receipt => this.host.controlEvidence?.(receipt) ?? { sources: [] },
       status: receipt => this.host.controlStatus?.(receipt) ?? {},
       evidenceValid: evidence => this.host.controlEvidenceValid?.(evidence) ?? false,
       apply: (receipt, command, supplements, context) => {
@@ -134,10 +130,6 @@ export class AssistantDelegation {
     this.ready = this.initialize()
   }
   private async initialize(): Promise<void> {
-    if ((this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version < 2) {
-      const { migrateDelegations } = await import('./delegation-migration')
-      await migrateDelegations(this.db, this.workspace.id, legacy => this.host.importLegacy(legacy), receipt => this.save(receipt))
-    }
     // Reconcile both journals before worker command replay or queue admission.
     if (this.host.recoverOwner) {
       const rows = this.db.prepare("SELECT w.body,i.title FROM work w LEFT JOIN work_index i ON i.id=w.id WHERE json_extract(w.body,'$.state') NOT IN ('result_ready','cancelled')").all() as Array<{ body: string; title?: string }>
@@ -259,7 +251,7 @@ export class AssistantDelegation {
       }
       const eventId = `${receipt.id}:${receipt.state}:${receipt.result?.messageId ?? ''}`
       const event = { eventId, workspaceId: receipt.workspaceId, delegationId: receipt.id, assistantSessionId: receipt.assistantSessionId,
-        originMessageId: receipt.originMessageId, branchIds: receipt.branchIds, projectId: receipt.projectId ?? null, kind: receipt.state, sessionId: receipt.sessionId, inputMessageId: receipt.inputMessageId,
+        originMessageId: receipt.originMessageId, projectId: receipt.projectId ?? null, kind: receipt.state, sessionId: receipt.sessionId, inputMessageId: receipt.inputMessageId,
         result: receipt.result, createdAt: saved.updatedAt }
       this.db.prepare('INSERT OR IGNORE INTO inbox_events(event_id,body) VALUES(?,?)').run(eventId, JSON.stringify(event))
       this.db.exec('COMMIT')
@@ -647,18 +639,11 @@ export class AssistantDelegation {
       items: rows.map(row => {
         const work = JSON.parse(row.body) as AssistantDelegationReceipt, live = this.host.live?.(work)
         return { id: work.id, seq: work.seq, sessionId: work.sessionId, inputMessageId: work.inputMessageId, originMessageId: work.originMessageId,
-          taskBinding: work.taskBinding, branchIds: work.branchIds, title: row.title?.slice(0, 160), goal: live?.goal?.slice(0, 300), state: work.state, waitingFor: work.waitingFor,
+          taskBinding: work.taskBinding, title: row.title?.slice(0, 160), goal: live?.goal?.slice(0, 300), state: work.state, waitingFor: work.waitingFor,
           result: work.result, error: work.error?.slice(0, 400), sessionStatus: live?.sessionStatus, runtime: live?.runtime,
           ageMs: Math.max(0, observedAt - work.createdAt), ...(work.state === 'accepted' ? { waitingMs: Math.max(0, observedAt - work.createdAt) } : {}) }
       }) }
   }
-  branchHolders(): Array<{ branchId: string; title: string; sessionId?: string }> {
-    return this.db.prepare(`SELECT branches.value AS branchId, COALESCE(i.title, w.id) AS title,
-      json_extract(w.body,'$.sessionId') AS sessionId
-      FROM work w LEFT JOIN work_index i ON w.id=i.id, json_each(json_extract(w.body,'$.branchIds')) branches
-      WHERE json_extract(w.body,'$.state') IN ('preparing','accepted','submitting','submitted','cancel_requested','pause_requested','paused','needs_attention')`).all() as Array<{ branchId: string; title: string; sessionId?: string }>
-  }
-
   scheduling(): NonNullable<AssistantWorkPage['scheduling']> {
     const counts = this.db.prepare(`SELECT
       sum(json_extract(body,'$.state') IN ('submitting','submitted','cancel_requested','pause_requested')) AS occupied,

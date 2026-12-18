@@ -33,7 +33,6 @@ export interface LocalMcpConfig {
  */
 export interface AssistantMemoryPolicy {
   version: 1;
-  learning: 'automatic' | 'explicit' | 'paused';
   use: boolean;
 }
 

@@ -48,7 +48,7 @@ Phaneris 是一款桌面 AI 协作应用。你在会话中描述目标，代理�
 
 先用探索模式了解材料，再根据需要选择询问编辑或执行模式。执行模式仍受明确的限制性工具规则约束。未知的外部效果在恢复后会停放等待核查，不会自动重放。
 
-[工作区助手](phaneris://docs/core-concepts/assistant)可以接收委托。[记忆与学习](phaneris://docs/core-concepts/memory)说明哪些上下文会被保留。[运行记录](phaneris://docs/go-further/run)展示请求明细。
+[工作区助手](phaneris://docs/core-concepts/assistant)可以接收委托。[对话记录和项目约定](phaneris://docs/core-concepts/memory)说明哪些上下文会被保留。[运行记录](phaneris://docs/go-further/run)展示请求明细。
 
 ## 下一步
 

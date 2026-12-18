@@ -1,3 +1,4 @@
+import { openSqliteDatabase } from '../../../packages/server-core/src/runtime/sqlite'
 import assert from 'node:assert/strict'
 import { readWorkerOptions } from '../../../packages/server-core/src/resident-assistant/worker-options'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs'
@@ -9,9 +10,6 @@ import { registerCoreRpcHandlers } from '@phaneris/server-core/handlers/rpc'
 import { WsRpcClient } from '../../../packages/server-core/src/transport/client'
 import { RPC_CHANNELS } from '@phaneris/shared/protocol'
 import { saveSession, loadSession } from '@phaneris/shared/sessions'
-import { openSqliteDatabase } from '../../../packages/server-core/src/runtime/sqlite'
-import { canonicalJson } from '@phaneris/shared/durable-runtime/identity'
-import { createHash } from 'node:crypto'
 import { createArtifactDraft, applyArtifactDraft } from '@phaneris/shared/artifacts'
 
 const config = process.env.PHANERIS_CONFIG_DIR!, output = process.argv[2]!
@@ -22,7 +20,7 @@ mkdirSync(otherWorkspace.rootPath, { recursive: true })
 const requests: Array<Record<string, unknown>> = []
 const nativeRequest = { requestId: 'native-model-work', title: 'Native model delegation', instructions: 'Return native delegation evidence.',
   targetSessionId: 'native-existing-session',
-  config: { llmConnection: 'fixture', model: 'fixture', thinkingLevel: 'off', permissionMode: 'safe', workingDirectory: 'none' } }
+  config: { llmConnection: 'fixture', model: 'fixture', thinkingLevel: 'off', permissionMode: 'safe', workingDirectory: 'none' } } as const
 let release!: () => void
 let gate: Promise<void> | undefined
 const provider = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
@@ -34,17 +32,15 @@ const provider = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request
   const messages = body.messages as Array<{ role: string; content?: unknown; name?: string }>
   const inbox = JSON.stringify(messages).includes('<resident_inbox>')
   if (inbox) return new Response(chunk({ role: 'assistant' }) + chunk({ content: 'Internal delivery references reviewed; inspect source Sessions for details.' }) + chunk({}, 'stop') + 'data: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
-  if (JSON.stringify(messages).includes('resident_assistant_role') && !messages.some(message => message.role === 'tool' && JSON.stringify(message).includes('native-model-work'))) {
-    const discovering = !messages.some(message => message.role === 'tool')
-    // A retired preparation action must be refused by the real tool boundary,
-    // not silently accepted because the schema stopped advertising it. The
-    // refusal is an error result, so it will not echo this request id back.
-    const probingRetired = !discovering && !messages.some(message => JSON.stringify(message).includes('native-retired-probe'))
-    const name = discovering ? 'mcp__session__assistant_worker_options' : probingRetired ? 'mcp__session__assistant_context' : 'mcp__session__assistant_delegate'
-    assert(JSON.stringify(body.tools).includes(name), 'Actual resident model catalog must expose delegation')
-    assert(JSON.stringify(body.tools).includes('targetSessionId'), 'Actual tool schema must support ordinary Session reuse')
-    return new Response(chunk({ role: 'assistant' }) + chunk({ tool_calls: [{ index: 0, id: discovering ? 'native-options-call' : probingRetired ? 'native-retired-probe' : 'native-delegation-call', type: 'function', function: { name, arguments: JSON.stringify(discovering ? { kind: 'models', connectionSlug: 'fixture' }
-      : probingRetired ? { command: { action: 'prepare', requestId: 'native-retired-prepare', target: { kind: 'create', label: 'Retired action probe' }, requirements: [{ scope: 'input' }] } } : nativeRequest) } }] }, 'tool_calls') + 'data: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
+  if (JSON.stringify(messages).includes('List the available worker models.') && !JSON.stringify(messages).includes('native-options-call')) {
+    const options = 'mcp__session__assistant_worker_options'
+    const discovering = !JSON.stringify(body.tools).includes(options)
+    const name = discovering ? 'tool_search' : options
+    assert(!/assistant_(context|delegate)\b/.test(JSON.stringify(body.tools)))
+    const args = discovering ? {query:options} : {kind:'models',connectionSlug:'fixture'}
+    const id = discovering ? 'discover-native-options' : 'native-options-call'
+    return new Response(chunk({role:'assistant'}) + chunk({tool_calls:[{index:0,id,type:'function',
+      function:{name, arguments:JSON.stringify(args)}}]},'tool_calls') + 'data: [DONE]\n\n', {headers:{'Content-Type':'text/event-stream'}})
   }
   return new Response(chunk({ role: 'assistant' }) + chunk({ content: 'WORKER_RESULT_EVIDENCE' }) + chunk({}, 'stop') + 'data: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
 } })
@@ -73,24 +69,6 @@ const emptyUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTok
 await saveSession({ id: nativeRequest.targetSessionId, workspaceRootPath: workspace.rootPath, createdAt: 1, lastUsedAt: 1,
   model: 'fixture', llmConnection: 'fixture', thinkingLevel: 'off', permissionMode: 'safe', contextPolicy: 'compact', enabledSourceSlugs: [],
   messages: [{ id: 'native-existing-human', type: 'user', content: 'NATIVE_EXISTING_HISTORY', timestamp: 1 }], tokenUsage: emptyUsage })
-const legacyConfig = { llmConnection: 'fixture', model: 'fixture', thinkingLevel: 'off', permissionMode: 'safe',
-  workingDirectory: 'none', contextPolicy: 'compact', enabledSourceSlugs: [], skillSlugs: [], activePlugin: null, labels: [] }
-await saveSession({ id: 'legacy-session', workspaceRootPath: workspace.rootPath, createdAt: 1, lastUsedAt: 1, residentDelegationId: 'legacy-completed',
-  model: 'fixture', llmConnection: 'fixture', thinkingLevel: 'off', permissionMode: 'safe', contextPolicy: 'compact', enabledSourceSlugs: [],
-  messages: [{ id: 'assistant-work:legacy-completed', type: 'user', content: 'LEGACY_ORIGINAL_ASSIGNMENT', timestamp: 1 },
-    { id: 'legacy-final', type: 'assistant', content: 'CANONICAL_LEGACY_RESULT', timestamp: 2 }], tokenUsage: emptyUsage })
-mkdirSync(join(workspace.rootPath, 'assistant'), { recursive: true })
-const legacyDb = openSqliteDatabase(join(workspace.rootPath, 'assistant', 'delegations.db'))
-legacyDb.exec('CREATE TABLE owner(singleton INTEGER PRIMARY KEY,workspace_id TEXT); INSERT INTO owner VALUES(1,\'alpha\'); CREATE TABLE clock(singleton INTEGER PRIMARY KEY,value INTEGER); INSERT INTO clock VALUES(1,2); CREATE TABLE work(id TEXT PRIMARY KEY,request_id TEXT UNIQUE,fingerprint TEXT,seq INTEGER,body TEXT);')
-for (const [index, id] of ['legacy-completed', 'legacy-missing'].entries()) {
-  const request = { requestId: id, title: id, instructions: 'LEGACY_ORIGINAL_ASSIGNMENT', config: legacyConfig }
-  const body = { id, workspaceId: 'alpha', assistantSessionId: assistantId, originMessageId: 'human-origin', request,
-    effectiveConfig: legacyConfig, adjustments: [], state: 'result_ready', workerSessionId: id === 'legacy-completed' ? 'legacy-session' : 'missing-original-session',
-    inputMessageId: `assistant-work:${id}`, createdAt: 1, updatedAt: 2, seq: index + 1,
-    result: { text: 'OUTDATED_DELIVERY_COPY', truncated: false, sessionId: id === 'legacy-completed' ? 'legacy-session' : 'missing-original-session', messageId: 'legacy-final' } }
-  legacyDb.prepare('INSERT INTO work VALUES(?,?,?,?,?)').run(id, id, createHash('sha256').update(canonicalJson({ assistantSessionId: assistantId, request })).digest('hex'), index + 1, JSON.stringify(body))
-}
-legacyDb.close()
 const { getCredentialManager } = await import('@phaneris/shared/credentials')
 await getCredentialManager().setLlmApiKey('fixture', 'loopback-only-key')
 const scenes: string[] = []
@@ -109,15 +87,7 @@ const command = { requestId: 'work-one', title: '配置验证', instructions: 'R
   permissionMode: 'allow-all' as const, workingDirectory: 'none', contextPolicy: 'compact' as const, enabledSourceSlugs: [], skillSlugs: [], activePlugin: null } }
 try {
   assert.equal((await client.invoke(RPC_CHANNELS.residentAssistant.GET, 'alpha')).id, assistantId)
-  const migrated = (await client.invoke(RPC_CHANNELS.residentAssistant.WORK, 'alpha', { id: 'legacy-completed' })).items[0]!
-  assert.equal(migrated.result?.sessionId, 'legacy-session')
-  assert.equal('text' in migrated.result!, false)
-  assert(loadSession(workspace.rootPath, 'legacy-session')?.messages[0]?.delegationInput)
-  assert.equal((await client.invoke(RPC_CHANNELS.assistantMemory.READ_SOURCE, 'alpha', migrated.result!)).content, 'CANONICAL_LEGACY_RESULT')
-  assert.equal((await client.invoke(RPC_CHANNELS.residentAssistant.WORK, 'alpha', { id: 'legacy-missing' })).items[0]?.state, 'needs_attention')
-  assert.equal(manager.getSessions('alpha').some(session => session.id === 'missing-original-session'), false)
-  await client.invoke(RPC_CHANNELS.residentAssistant.CANCEL_WORK, 'alpha', 'legacy-missing')
-  scenes.push('RS08-legacy-migration-preserves-canonical-result', 'RS08-missing-source-not-resurrected')
+  assert.deepEqual((await client.invoke(RPC_CHANNELS.residentAssistant.WORK, 'alpha', {})).items, [])
   const presets = await Promise.resolve().then(() => readWorkerOptions(workspace.rootPath, { kind: 'presets', limit: 1 }, 'safe'))
   assert.equal(presets.items[0]?.id, 'default')
   assert.match(presets.catalogRevision, /^[a-f0-9]{64}$/)
@@ -164,9 +134,7 @@ try {
   const worker = loadSession(workspace.rootPath, result.sessionId!)!
   assert.equal(worker.messages.filter(message => message.type === 'user').length, 1)
   assert.equal(worker.messages.find(message => message.type === 'user')?.inputSource?.kind, 'delegation')
-  await assert.rejects(client.invoke(RPC_CHANNELS.assistantMemory.MUTATE, 'alpha', { action: 'remember', requestId: 'worker-is-not-human',
-    key: 'forged-user-statement', content: 'Worker assignment is not a user statement', basis: 'user_stated', kind: 'fact',
-    sources: [{ sessionId: result.sessionId!, messageId: result.inputMessageId! }] }), /user|statement/i)
+  assert.equal(manager.getAssistantMemoryStore('alpha').readSource({ sessionId: result.sessionId!, messageId: result.inputMessageId! }).directUser, false)
   assert.equal(loadSession(workspace.rootPath, assistantId)?.messages.filter(message => message.type === 'user').length, 1)
   assert(requests.some(body => body.model === 'fixture'))
   scenes.push('RW04-permission-ceiling', 'RW06-real-worker-result', 'RW09-attributed-input-and-no-user-echo')
@@ -225,23 +193,13 @@ try {
   assert.equal((await waitState(miniReuse.id, 'result_ready')).effectiveConfig?.systemPromptPreset, 'mini')
   scenes.push('RV01-registered-preset-reaches-actual-provider', 'RV02-compatible-reuse-preserves-preset')
   while ((await manager.getSession(assistantId))?.isProcessing) await Bun.sleep(25)
-  await manager.sendMessage(assistantId, 'Please delegate a native model fixture task.')
-  let native = (await client.invoke(RPC_CHANNELS.residentAssistant.WORK, 'alpha', {})).items.find(item => item.requestId === nativeRequest.requestId)
-  for (let tick = 0; !native && tick < 1800; tick++) {
-    await Bun.sleep(50)
-    native = (await client.invoke(RPC_CHANNELS.residentAssistant.WORK, 'alpha', {})).items.find(item => item.requestId === nativeRequest.requestId)
-  }
-  assert(native, 'Resident model tool must create a durable work receipt through its real Host callback')
-  await waitState(native.id, 'result_ready')
+  await manager.sendMessage(assistantId, 'List the available worker models.')
+  while ((await manager.getSession(assistantId))?.isProcessing) await Bun.sleep(25)
+  const receipt = await client.invoke(RPC_CHANNELS.residentAssistant.DISPATCH, 'alpha', nativeRequest)
+  const native = await waitState(receipt.id, 'result_ready')
   assert.equal(native.sessionId, nativeRequest.targetSessionId)
   assert(loadSession(workspace.rootPath, nativeRequest.targetSessionId)?.messages.some(message => message.content === 'NATIVE_EXISTING_HISTORY'))
-  scenes.push('RW06-native-assistant-tool-to-worker')
-  // The retired action is refused at the real tool boundary, not just dropped
-  // from the advertised catalog: the probe above ran through the actual Host.
-  const probeRefusal = (await manager.getSession(assistantId))!.messages.findLast(message => message.role === 'tool'
-    && message.isError === true && (message.toolName ?? '').includes('assistant_context'))
-  assert(probeRefusal, 'The retired assistant_context preparation action must be refused at the tool boundary')
-  scenes.push('RW13-retired-preparation-action-refused-at-the-tool-boundary')
+  scenes.push('RW06-host-reuses-authorized-session', 'RW13-model-excludes-retired-tools')
   const optionResult = requests.find(body => JSON.stringify(body).includes('native-options-call') && JSON.stringify(body).includes('supportedThinkingLevels'))
   assert(optionResult, 'The model must receive structured capabilities before choosing configuration')
   assert(!JSON.stringify(optionResult).includes('loopback-only-key'))
@@ -353,7 +311,7 @@ try {
   await manager.deleteSession(continued.id)
   const retainedReceipt = (await client.invoke(RPC_CHANNELS.residentAssistant.WORK, 'alpha', { id: reuse.id })).items[0]!
   assert.deepEqual(retainedReceipt.result, reuseResult.result)
-  await assert.rejects(client.invoke(RPC_CHANNELS.assistantMemory.READ_SOURCE, 'alpha', retainedReceipt.result!), /missing|exist|source/i)
+  assert.throws(() => manager.getAssistantMemoryStore('alpha').readSource(retainedReceipt.result!), /missing|exist|source/i)
   assert.equal('text' in retainedReceipt.result!, false)
   scenes.push('RS07-source-deletion-does-not-return-a-cached-result')
   gate = new Promise<void>(resolve => { release = resolve })
@@ -475,7 +433,7 @@ try {
   assert(resolve(retiredResource).startsWith(resolve(workspace.rootPath) + sep) && resolve(archivedResource).startsWith(resolve(workspace.rootPath) + sep))
   renameSync(retiredResource, archivedResource)
   // Reproduce an interrupted binding commit: Session/input survived, receipt references did not.
-  const bindingDb = openSqliteDatabase(join(workspace.rootPath, 'assistant', 'delegations.db'))
+  const bindingDb = openSqliteDatabase(join(workspace.rootPath, 'assistant', 'foreground', 'delegations.db'))
   const bindingRow = bindingDb.prepare('SELECT body FROM work WHERE id=?').get(uncertain.id) as { body: string }
   const interruptedBinding = JSON.parse(bindingRow.body)
   delete interruptedBinding.sessionId
@@ -503,7 +461,7 @@ try {
   scenes.push('W05-accepted-original-with-no-model-delivery-resumes-after-restart-without-a-new-user-prompt')
   assert.equal(restoredAttempt.operationId, originalAttempt.operationId)
   assert.equal(restoredAttempt.acceptedSeq, originalAttempt.acceptedSeq)
-  const receipts = openSqliteDatabase(join(workspace.rootPath, 'assistant/delegations.db'))
+  const receipts = openSqliteDatabase(join(workspace.rootPath, 'assistant/foreground/delegations.db'))
   const receiptBody = JSON.parse((receipts.prepare('SELECT body FROM work WHERE id=?').get(reuse.id) as { body: string }).body)
   assert.equal(receiptBody.execution, undefined)
   assert.equal(receiptBody.configRevision, undefined)

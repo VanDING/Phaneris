@@ -82,7 +82,7 @@ await verificationWorkflow('assistant-task-live-model', async run => {
     appearance: { mode: 'light', colorTheme: 'default', font: 'inter' },
   }))
   writeFileSync(join(root, 'config.json'), JSON.stringify({ ...workspace,
-    assistantMemory: { version: 1, learning: 'paused', use: true },
+    assistantMemory: { version: 1, use: true },
     defaults: { permissionMode: 'allow-all', defaultLlmConnection: connection.slug, model: connection.defaultModel,
       thinkingLevel: 'off', workingDirectory: 'none' } }))
   for (const file of ['credentials.enc', 'credentials.key', 'credentials.json'])

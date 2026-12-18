@@ -17,16 +17,6 @@ import { decisionBeforeWork, requiresEarlyDecision, reservesPersonalReview } fro
 import type { ApprovalInput, ApprovalRecord, MandateInput, MandateRecord } from './authority'
 import { openSqliteDatabase, sqliteChangeToken, type SqliteDatabase } from '../runtime/sqlite'
 
-import { readAssistantMemoryPolicy } from '@phaneris/shared/workspaces'
-
-export interface TaskLearningEvent {
-  id: string
-  taskId: string
-  sessionId: string | null
-  messageId: string
-  definitionVersion: number
-  kind: 'correction' | 'review'
-}
 interface MaterialWatchRow { inputId: string; position: number; projectId: string; since: number; nextAt: number; item: Extract<CommissionItem,{kind:'watch'}> }
 const SCHEMA_VERSION = 10
 
@@ -56,12 +46,12 @@ export class AssistantTaskStore {
   private readonly db: SqliteDatabase
   private writing = false
   constructor(readonly workspace: { id: string; rootPath: string }) {
-    const path = join(workspace.rootPath, 'assistant', 'tasks.db')
+    const path = join(workspace.rootPath, 'assistant', 'foreground', 'tasks.db')
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
     this.db = openSqliteDatabase(path)
     try {
       this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000')
-      this.migrate()
+      this.initializeSchema()
       const owner = this.db.prepare('SELECT workspace_id FROM owner WHERE singleton=1').get() as { workspace_id: string } | undefined
       if (!owner) this.db.prepare('INSERT INTO owner (singleton, workspace_id) VALUES (1, ?)').run(workspace.id)
       else if (owner.workspace_id !== workspace.id) throw new Error('Assistant task database belongs to another workspace')
@@ -71,9 +61,9 @@ export class AssistantTaskStore {
     }
   }
 
-  private migrate(): void {
+  private initializeSchema(): void {
     const current = (this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
-    if (current > SCHEMA_VERSION) throw new Error(`Assistant task schema ${current} is newer than supported ${SCHEMA_VERSION}`)
+    if (current !== 0 && current !== SCHEMA_VERSION) throw new Error(`Unsupported assistant task schema ${current}`)
     if (current >= SCHEMA_VERSION) return
     if (current === 0) this.db.exec(`BEGIN IMMEDIATE;
       CREATE TABLE IF NOT EXISTS owner (singleton INTEGER PRIMARY KEY, workspace_id TEXT NOT NULL);
@@ -85,7 +75,7 @@ export class AssistantTaskStore {
       CREATE TABLE IF NOT EXISTS ready (task_id TEXT PRIMARY KEY, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS controls (task_id TEXT PRIMARY KEY, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS verifications (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, body TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS requests (request_id TEXT PRIMARY KEY, kind TEXT NOT NULL, result TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS requests (request_id TEXT PRIMARY KEY, kind TEXT NOT NULL, result TEXT NOT NULL, input_message_id TEXT, intent_key TEXT NOT NULL DEFAULT '');
       CREATE TABLE IF NOT EXISTS mandates (id TEXT PRIMARY KEY, action TEXT NOT NULL, target TEXT NOT NULL, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS approvals (id TEXT PRIMARY KEY, action TEXT NOT NULL, target TEXT NOT NULL, body TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS mandates_action_target ON mandates (action, target);
@@ -94,32 +84,9 @@ export class AssistantTaskStore {
       CREATE INDEX IF NOT EXISTS changes_task ON changes (task_id);
       CREATE INDEX IF NOT EXISTS assignments_task ON assignments (task_id);
       CREATE INDEX IF NOT EXISTS verifications_task ON verifications (task_id);
-      PRAGMA user_version=1;
-      COMMIT;`)
-    // v2 · record which trusted input produced a request, so one input cannot
-    // define the same kind of work twice under a fresh request id.
-    if (current < 2) this.db.exec(`BEGIN IMMEDIATE;
-      ALTER TABLE requests ADD COLUMN input_message_id TEXT;
       CREATE INDEX IF NOT EXISTS requests_input_kind ON requests (input_message_id, kind);
-      PRAGMA user_version=2;
-      COMMIT;`)
-    if (current < 3) this.db.exec(`BEGIN IMMEDIATE;
-      ALTER TABLE requests ADD COLUMN intent_key TEXT NOT NULL DEFAULT '';
-      UPDATE requests SET intent_key=json_extract(result,'$.task.id') WHERE kind='amend';
       CREATE INDEX IF NOT EXISTS requests_input_intent ON requests(input_message_id, kind, intent_key);
       CREATE INDEX IF NOT EXISTS tasks_goal ON tasks(goal_id);
-      PRAGMA user_version=3;
-      COMMIT;`)
-    if (current < 4) this.db.exec(`BEGIN IMMEDIATE;
-      CREATE TABLE learning_events (id TEXT PRIMARY KEY, body TEXT NOT NULL, next_at INTEGER NOT NULL);
-      CREATE INDEX learning_events_pending ON learning_events(next_at);
-      PRAGMA user_version=4;
-      COMMIT;`)
-    if (current < 5) this.db.exec(`BEGIN IMMEDIATE;
-      ALTER TABLE learning_events ADD COLUMN failures INTEGER NOT NULL DEFAULT 0;
-      PRAGMA user_version=5;
-      COMMIT;`)
-    if (current < 6) this.db.exec(`BEGIN IMMEDIATE;
       CREATE TABLE commission_inputs(input_id TEXT PRIMARY KEY, project_id TEXT, plan TEXT NOT NULL);
       CREATE INDEX commission_project ON commission_inputs(project_id);
       CREATE TABLE commission_steps(input_id TEXT NOT NULL, position INTEGER NOT NULL, goal_id TEXT NOT NULL, task_id TEXT,
@@ -129,29 +96,16 @@ export class AssistantTaskStore {
       CREATE INDEX commission_task ON commission_steps(task_id);
       CREATE TABLE commission_answers(input_id TEXT NOT NULL, request_id TEXT PRIMARY KEY, body TEXT NOT NULL);
       CREATE INDEX commission_answers_input ON commission_answers(input_id);
-      CREATE TABLE commission_assessments(goal_id TEXT PRIMARY KEY, signature TEXT NOT NULL, assessment TEXT NOT NULL);
-      PRAGMA user_version=6;
-      COMMIT;`)
-    if (current < 7) this.db.exec(`BEGIN IMMEDIATE;
+      CREATE TABLE commission_assessments(goal_id TEXT PRIMARY KEY, signature TEXT NOT NULL, assessment TEXT NOT NULL, user_reply TEXT);
       CREATE TABLE commission_followups(id TEXT PRIMARY KEY, input_id TEXT NOT NULL, goal_id TEXT, pending INTEGER NOT NULL, attempt INTEGER NOT NULL);
       CREATE INDEX commission_followups_pending ON commission_followups(pending) WHERE pending=1;
-      PRAGMA user_version=7;
-      COMMIT;`)
-    if (current < 8) this.db.exec(`BEGIN IMMEDIATE;
       CREATE TABLE commission_watches(input_id TEXT NOT NULL, position INTEGER NOT NULL, project_id TEXT NOT NULL, since INTEGER NOT NULL, next_at INTEGER NOT NULL, state TEXT NOT NULL,
         PRIMARY KEY(input_id,position));
       CREATE INDEX due_material_watches ON commission_watches(next_at) WHERE state='active';
       CREATE TABLE commission_stalls(id TEXT PRIMARY KEY, reason TEXT NOT NULL);
-      PRAGMA user_version=8;
-      COMMIT;`)
-    if (current < 9) this.db.exec(`BEGIN IMMEDIATE;
       CREATE TABLE synthesis_coverage(task_id TEXT NOT NULL, signature TEXT NOT NULL, evidence TEXT NOT NULL,
         PRIMARY KEY(task_id,signature));
-      PRAGMA user_version=9;
-      COMMIT;`)
-    if (current < 10) this.db.exec(`BEGIN IMMEDIATE;
-      ALTER TABLE commission_assessments ADD COLUMN user_reply TEXT;
-      PRAGMA user_version=10;
+      PRAGMA user_version=${SCHEMA_VERSION};
       COMMIT;`)
   }
 
@@ -710,25 +664,6 @@ export class AssistantTaskStore {
     })
   }
 
-  private recordLearningEvent(event: TaskLearningEvent): void {
-    if (readAssistantMemoryPolicy(this.workspace).learning === 'automatic')
-      this.db.prepare('INSERT INTO learning_events(id,body,next_at) VALUES(?,?,?)').run(event.id, JSON.stringify(event), Date.now())
-  }
-
-  nextLearningEventAt(): number | undefined {
-    const row = this.db.prepare('SELECT MIN(next_at) AS due FROM learning_events WHERE failures<3').get() as {due: number | null}
-    return row.due ?? undefined
-  }
-
-  pendingLearningEvents(): TaskLearningEvent[] {
-    const rows = this.db.prepare('SELECT body FROM learning_events WHERE failures<3 AND next_at<=? ORDER BY next_at,rowid LIMIT 32').all(Date.now()) as {body: string}[]
-    return rows.map(row => JSON.parse(row.body) as TaskLearningEvent)
-  }
-
-  settleLearningEvent(id: string, retry = false): void {
-    if (retry) this.db.prepare('UPDATE learning_events SET failures=failures+1, next_at=? WHERE id=?').run(Date.now() + 60000, id)
-    else this.db.prepare('DELETE FROM learning_events WHERE id=?').run(id)
-  }
 
   verificationForAssignment(id: string): VerificationView | undefined {
     const row = this.db.prepare("SELECT body FROM verifications WHERE json_extract(body,'$.assignmentId')=? ORDER BY rowid DESC LIMIT 1").get(id) as { body: string } | undefined
@@ -1011,8 +946,6 @@ export class AssistantTaskStore {
       const change: ChangeView = { id: `chg-${randomUUID()}`, taskId: task.id, requestId: input.requestId, inputMessageId,
         reason: input.reason, items, dependencies, acceptance, producedVersion: version, createdAt: now }
       this.db.prepare('INSERT INTO changes (id, task_id, request_id, body) VALUES (?, ?, ?, ?)').run(change.id, change.taskId, change.requestId, JSON.stringify(change))
-      if (inputMessageId && (acceptance || items.some(item => item.action !== 'kept')))
-        this.recordLearningEvent({ id: change.id, kind: 'correction', taskId: task.id, definitionVersion: version, sessionId: null, messageId: inputMessageId })
       const projection = this.assertProjection(task.id)
       this.db.prepare('INSERT INTO requests (request_id, kind, result, input_message_id, intent_key) VALUES (?, ?, ?, ?, ?)')
         .run(input.requestId, 'amend', JSON.stringify(projection), inputMessageId ?? null, intentKey)
@@ -1175,8 +1108,6 @@ export class AssistantTaskStore {
         ...(input.verdict !== 'needs_user' ? {prerequisiteReviews:this.prerequisiteReviews(input.taskId)} : {}), ...(failedCheck ? {failedCheck} : {}), ...(input.findings?.length ? {findings:input.findings} : {}), reason: input.reason, createdAt: Date.now() }
       this.db.prepare('INSERT INTO verifications (id, task_id, body) VALUES (?, ?, ?)').run(record.id, record.taskId, JSON.stringify(record))
       if (record.verdict === 'accepted') this.reopenSupersededSyntheses(record)
-      if (result && record.results.some(item => item.evidence?.trim()))
-        this.recordLearningEvent({ id: record.id, kind: 'review', taskId: input.taskId, definitionVersion, ...result.source })
       const projection = this.assertProjection(input.taskId)
       if (record.verdict === 'accepted' && this.commissionSteps({taskId:input.taskId}).length) this.queueReadyGoal(projection.goal.id)
       if (record.verdict === 'needs_user' && projection.stage === 'needs_user') {

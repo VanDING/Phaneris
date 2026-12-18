@@ -37,16 +37,16 @@ await verificationWorkflow('resident-assistant-structure', async run => {
     service = new ResidentAssistantService(workspace)
     context = service.context('assistant')
     assert.throws(() => context.get(), /view|unavailable/i)
-    context.command({ action: 'focus', label: 'Explicit recovery', anchors: [] }, messages)
+    context.reset()
     context.prepare({ cursor: 22, items: [] }, messages, 'recovered-run', 'requirement')
     assert.equal(context.get().activeSegment!.runOperationId, 'recovered-run')
     scenes.push('RZ02-reference-only-pointer-and-explicit-recovery-without-history-fallback')
     const external = new AssistantMemoryStore(workspace)
     try {
-      const entry = external.mutate({ action: 'remember', requestId: 'remember', key: 'original', content: 'LIVE_EXTERNAL_MEMORY', kind: 'fact', basis: 'user_stated', sources: [{ sessionId: 'assistant', messageId: 'requirement' }] })
-      assert.equal(service.memory.query({ text: 'LIVE_EXTERNAL_MEMORY' }).items.length, 1)
-      external.mutate({ action: 'transition', requestId: 'forget', id: entry.record.id, expectedRevision: 1, state: 'forgotten' })
-      assert.equal(service.memory.query({ text: 'LIVE_EXTERNAL_MEMORY' }).items.length, 0)
+      const source = {sessionId: 'assistant', messageId: 'requirement'}
+      assert(service.memory.readSource(source).directUser)
+      external.mergeSuppression({ formatVersion: 1, workspaceId: workspace.id, requestId: 'withdraw', entries: [{ memoryId:'source', source }] })
+      assert.throws(() => service.memory.readSource(source), /withdrawn/)
     } finally { external.close() }
     scenes.push('RZ04-shared-service-observes-external-connection-forgetting')
     await service.close()

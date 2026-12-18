@@ -1,10 +1,8 @@
 /** Session execution settings shared by ordinary creation and attributed inputs. */
 export const EXECUTION_PROMPT_PRESETS = ['default', 'mini'] as const
 export type ExecutionPromptPreset = typeof EXECUTION_PROMPT_PRESETS[number]
-export interface WorkPreparationBinding { commandId: string; generation: number; requirementsHash: string; materialsHash: string }
 export interface SessionArtifactBaseline { artifactId: string; expectedRevision: string }
 export interface SessionExecutionConfig {
-  learnedMethods?: Array<{ id: string; revision: number; reason: string }>
   llmConnection?: string; model?: string
   systemPromptPreset?: ExecutionPromptPreset
   /** Session override, ahead of workspace/global defaults. Normal SDKs may ignore
@@ -25,9 +23,6 @@ export interface ResolvedSessionExecutionConfig extends SessionExecutionConfig {
   activePlugin: string | null; contextPolicy: NonNullable<SessionExecutionConfig['contextPolicy']>
   workingDirectory: string; labels: string[]
 }
-export type MemoryLifecycleState = 'candidate' | 'active' | 'scheduled' | 'dormant' | 'superseded' | 'expired' | 'invalidated' | 'forgotten'
-export interface MemoryMaterialReference { id: string; revision: number; observedState?: MemoryLifecycleState; observedDispute?: boolean }
-export interface ScenarioMaterialReference { id: string; revision: number; derivedVersion: string }
 /** Read-only facts projected from the existing Runtime for one ordinary input. */
 export interface SessionExecutionAttempt {
   operationId: string; sessionId: string; inputMessageId: string; acceptedSeq: number; acceptedAt: number; updatedAt: number
@@ -69,13 +64,13 @@ export interface SessionDelegationInput {
   /** Optimistic ownership of automatic Session status changes, not a task state.
    * A manual status edit withdraws this guard. Review is bound to one result. */
   statusControl?: { expectedStatus: string; withdrawn?: true; review?: { result: { sessionId: string; messageId: string }; outcome: 'accepted' | 'rework' | 'needs_user_review'; reason: string } }
-  contextBinding?: { assistantSessionId: string; branchRevisions: Record<string, number>; preparationId?: string; reading?: ContextReadMetrics }
+  contextBinding?: { assistantSessionId: string; reading?: ContextReadMetrics }
   executionPermissionCeiling?: NonNullable<SessionExecutionConfig['permissionMode']>
   originGrant?: SourceMaterialReference & { quote: string }
   attachmentMaterials?: Array<{ attachmentId: string; originSessionId: string; originMessageId: string; path: string; contentHash: string }>
   artifactBaselines?: SessionArtifactBaseline[]
   requiredResources?: RequiredSourceResource[]
-  materialDependencies?: { sources: SourceMaterialReference[]; memories: MemoryMaterialReference[]; scenarios?: ScenarioMaterialReference[]; knowledge?: KnowledgeMaterialReference[] }
+  materialDependencies?: { sources: SourceMaterialReference[]; knowledge?: KnowledgeMaterialReference[] }
   requestId: string; fingerprint: string; title: string; acceptanceCriteria?: string[]
   requestedConfig: SessionExecutionConfig; effectiveConfig: ResolvedSessionExecutionConfig; adjustments: string[]
   /** Source activation ceiling at admission. Older assignments retain their explicit sources. */

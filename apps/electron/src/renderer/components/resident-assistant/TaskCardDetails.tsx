@@ -142,9 +142,6 @@ export function TaskCard({ task, workspaceId, connected, onRefresh, summary, ass
         <ul>{task.task.acceptance.map(criterion => <li key={criterion.id}>{criterion.statement}</li>)}</ul>
       </div>}
       {!priority && files}{dependencies}
-      {attempt?.learnedMethods?.map(method => <p key={method.id} className="focus-meta" title={method.id}>
-        {t('residentAssistant.summary.learnedMethod', { name: method.name ?? method.id, revision: method.revision, reason: method.reason })}
-      </p>)}
       {(priority || archived) && progress}
       {blockerId && <Button size="sm" variant="ghost" className="focus-card-link" onClick={() => openSession(blockerId)}>{blockerTitle}</Button>}
       {notification?.phase === 'exhausted' && <div data-testid="focus-notification-exhausted">

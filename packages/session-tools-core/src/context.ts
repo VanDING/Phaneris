@@ -168,19 +168,8 @@ export interface ValidatorInterface {
  */
 export interface SessionToolContext {
   /** Host-bound workspace assistant reads; absent in ordinary sessions. */
-  assistantMemorySearch?: (input: import('./memory-lookup-contracts').MemoryLookupQuery) => Promise<import('./memory-lookup-contracts').MemoryLookupResult>;
-  assistantMemoryInspect?: (input: import('./memory-lookup-contracts').MemoryInspectQuery) => Promise<import('./memory-lookup-contracts').MemoryInspectResult>;
-  assistantMethod?: (input: import('./method-contracts').MethodCommand) => Promise<unknown>;
-  assistantScenarioCapture?: (input: import('./memory-derived-contracts').ScenarioCapture) => Promise<{ id: string; revision: number }>;
-  assistantScenarioSearch?: (input: import('./memory-derived-contracts').ScenarioQuery) => Promise<import('./memory-derived-contracts').ScenarioPage>;
-  assistantHistorySearch?: (input: import('./history-contracts').HistoryQuery) => Promise<import('./history-contracts').HistoryPage>;
-  assistantMemoryUpdate?: (input: import('./memory-contracts').MemoryMutation) => Promise<unknown>;
-  assistantMemoryMaintenance?: (input: import('./memory-maintenance-contracts').MemoryMaintenanceCommand) => Promise<import('./memory-maintenance-contracts').MemoryMaintenanceResult>;
-  assistantContextHistory?: (input: { query?: string; offset?: number; limit?: number }) => Promise<unknown>;
-  assistantContext?: (input: import('./resident-context-contracts').ResidentContextCommand, toolExecutionId?: string, signal?: AbortSignal) => Promise<import('./resident-context-contracts').ResidentContextState>;
   assistantDeliveryAck?: (input: import('./task-result-contracts').AssistantDeliveryAck) => Promise<unknown>;
   reportTaskResult?: (input: import('./task-result-contracts').ReportTaskResult, toolOperationId?: string) => Promise<import('./task-result-contracts').TaskOutputManifest & { finishAssignmentTurn?: boolean }>;
-  assistantDelegate?: (input: import('./delegation-contracts').AssistantDispatch, toolExecutionId?: string) => Promise<import('./delegation-contracts').AssistantWork>;
   assistantWorkerOptions?: (input: import('./delegation-contracts').WorkerOptionsQuery) => Promise<import('./delegation-contracts').WorkerOptionsPage>;
   assistantWork?: (input: import('./delegation-contracts').AssistantWorkQuery) => Promise<import('./delegation-contracts').AssistantWorkPage>;
   assistantCancelWork?: (id: string) => Promise<import('./delegation-contracts').AssistantWork>;
@@ -190,7 +179,6 @@ export interface SessionToolContext {
   delegationQuery?: (input: import('./task-delegation-contracts').DelegationTaskQuery) => Promise<import('./task-delegation-contracts').TaskPageView>;
   delegationControl?: (input: import('./task-delegation-contracts').DelegationTaskControl, toolExecutionId?: string) => Promise<import('./task-delegation-contracts').TaskControlResult>;
   delegationVerify?: (input: import('./task-delegation-contracts').DelegationTaskVerify) => Promise<import('./task-delegation-contracts').TaskProjectionView>;
-  assistantMemoryRead?: (input: { sessionId: string; messageId: string; expectedContentHash?: string; offset?: number; maxChars?: number }) => Promise<unknown>;
   /** Scoped to one tool call; never shared between concurrent executions. */
   signal?: AbortSignal;
   /** Stable host-owned tool identity, used to deduplicate durable deliveries. */

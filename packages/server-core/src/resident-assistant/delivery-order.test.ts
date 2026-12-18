@@ -10,13 +10,13 @@ test('automatic result delivery orders by eligibility across retries, backlog, a
   const unexpected = async () => { throw new Error('No worker was dispatched in this inbox test') }
   const host: DelegationHost = {
     plan: unexpected, prepare: unexpected, snapshot: unexpected, start: unexpected, recover: unexpected,
-    importLegacy: unexpected, rejectStaged: unexpected, cancel: unexpected, reportError(error) { throw error },
+    rejectStaged: unexpected, cancel: unexpected, reportError(error) { throw error },
   }
   const workspace = { id:'archive', rootPath:root }
   let owner = new AssistantDelegation(workspace, host)
   try {
     await owner.ready
-    const ledger = openSqliteDatabase(join(root,'assistant','delegations.db'))
+    const ledger = openSqliteDatabase(join(root,'assistant', 'foreground', 'delegations.db'))
     try {
       const now = Date.now()
       const event = (id: string, createdAt: number, retry?: { attempts:number; nextAt:number }) => {

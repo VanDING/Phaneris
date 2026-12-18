@@ -114,12 +114,8 @@ export interface RpcMethodResults {
   [c.residentAssistant.TASKS_VERIFY]: import('@phaneris/session-tools-core/task-delegation-contracts').TaskProjectionView
   [c.residentAssistant.TASKS_RETRY_DELIVERY]: import('@phaneris/session-tools-core/task-delegation-contracts').TaskResultNotificationView
   [c.residentAssistant.TASKS_DISPATCH]: { assignment: import('@phaneris/session-tools-core/task-delegation-contracts').AssignmentView; receipt: import('@phaneris/session-tools-core/delegation-contracts').AssistantDelegationReceipt }
-  [c.assistantMemory.QUERY]: import('./assistant-memory').MemoryQueryResult
   [c.assistantMemory.SUPPRESSION_EXPORT]: import('./assistant-memory').MemorySuppressionPage
   [c.assistantMemory.SUPPRESSION_MERGE]: import('./assistant-memory').MemorySuppressionMergeResult
-  [c.assistantMemory.HISTORY]: import('./assistant-memory').HistoryPage
-  [c.assistantMemory.MUTATE]: import('./assistant-memory').MemoryMutationResult
-  [c.assistantMemory.READ_SOURCE]: import('./assistant-memory').MemorySourcePage
   [c.sources.GET]: LoadedSource[]
   [c.sources.CREATE]: FolderSourceConfig
   [c.settings.SETUP_LLM_CONNECTION]: { success: boolean; error?: string }

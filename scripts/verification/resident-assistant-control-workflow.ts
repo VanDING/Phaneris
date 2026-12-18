@@ -20,8 +20,6 @@ await verificationWorkflow('resident-assistant-control', async run => {
   const { getCredentialManager } = await import('@phaneris/shared/credentials')
   const requests: Array<{ model: string; messages: Array<{ role: string; content?: unknown }>; tools?: Array<{ function: { name: string } }> }> = []
   let nativeControl: import('@phaneris/session-tools-core/worker-control-contracts').WorkerControl | undefined
-  let nativePreparation: { requestId: string; branchIds: string[] } | undefined
-  let catalogMismatch = false
   let holding = true, workerStarted = false
   let release = Promise.withResolvers<void>()
   let effectRelease = Promise.withResolvers<void>()
@@ -36,7 +34,6 @@ await verificationWorkflow('resident-assistant-control', async run => {
     const body = await request.json() as typeof requests[number]; requests.push(body)
     assert(requests.length < 90, 'Control verification inference budget')
     const main = JSON.stringify(body.messages).includes('resident_assistant_role')
-    if (main && !body.tools?.some(tool => tool.function.name === 'mcp__session__assistant_worker_control')) catalogMismatch = true
     if (!main && holding) {
       workerStarted = true
       await Promise.race([release.promise, new Promise<void>(resolve => { if (request.signal.aborted) resolve(); else request.signal.addEventListener('abort', () => resolve(), { once: true }) })])
@@ -60,12 +57,9 @@ await verificationWorkflow('resident-assistant-control', async run => {
         name, arguments: JSON.stringify({ method: 'POST', path: 'followup', params: { mustNotRunAfterPause: true } }) } }] }, 'tool_calls') + 'data: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
     }
     if (main && nativeControl) {
-      // The retired preparation generation is gone; material selection is the
-      // retained way to name the work a management call refers to.
-      if (nativePreparation) {
-        const preparation = nativePreparation; nativePreparation = undefined
+      if (!body.tools?.some(tool => tool.function.name === 'mcp__session__assistant_worker_control')) {
         return new Response(chunk({ role: 'assistant' }) + chunk({ tool_calls: [{ index: 0, id: 'native-control-prepare', type: 'function', function: {
-          name: 'mcp__session__assistant_context', arguments: JSON.stringify({ command: { action: 'select', branchIds: preparation.branchIds } }) } }] }, 'tool_calls') + 'data: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
+          name: 'tool_search', arguments: JSON.stringify({ query: 'mcp__session__assistant_worker_control' }) } }] }, 'tool_calls') + 'data: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
       }
       const command = nativeControl; nativeControl = undefined
       return new Response(chunk({ role: 'assistant' }) + chunk({ tool_calls: [{ index: 0, id: 'native-worker-control', type: 'function', function: {
@@ -77,7 +71,7 @@ await verificationWorkflow('resident-assistant-control', async run => {
     slug: 'fixture', name: 'Loopback', providerType: 'pi_compat', piAuthProvider: 'openai', authType: 'api_key', createdAt: 1, baseUrl: api.url.href,
     customEndpoint: { api: 'openai-completions' }, defaultModel: 'fixture', models: ['fixture', 'fixture-b'].map(id => ({ id, name: id, shortName: id, description: 'Test', provider: 'pi', contextWindow: 64000, maxTokens: 4096, supportsThinking: false })),
   }] }))
-  writeFileSync(join(root, 'config.json'), JSON.stringify({ ...workspace, assistantMemory: { version: 1, learning: 'explicit', use: true },
+  writeFileSync(join(root, 'config.json'), JSON.stringify({ ...workspace, assistantMemory: { version: 1, use: true },
     defaults: { permissionMode: 'allow-all', defaultLlmConnection: 'fixture', model: 'fixture' } }))
   mkdirSync(join(root, 'sources/effect'), { recursive: true })
   writeFileSync(join(root, 'sources/effect/config.json'), JSON.stringify({ id: 'effect', slug: 'effect', name: 'Controlled effect', provider: 'fixture', type: 'api', enabled: true,
@@ -105,7 +99,9 @@ await verificationWorkflow('resident-assistant-control', async run => {
     }
     const goal = 'CONTROL_TARGET：完成授权报告，可以按原目标调整执行方式。'
     await sendMain(goal)
-    assert(!catalogMismatch, 'Published main capabilities must exist in the actual Pi model tool catalog')
+    const initial = requests.find(request => JSON.stringify(request.messages).includes('resident_assistant_role'))!
+    assert(initial.tools?.some(tool => tool.function.name === 'tool_search'))
+    assert(!initial.tools?.some(tool => tool.function.name === 'mcp__session__assistant_worker_control'))
     const work = await client.invoke(RPC_CHANNELS.residentAssistant.DISPATCH, 'alpha', { requestId: 'control-target', title: 'CONTROL_TARGET', goalQuote: goal,
       instructions: goal, config: { llmConnection: 'fixture', model: 'fixture', thinkingLevel: 'off', permissionMode: 'safe', workingDirectory: 'none' } })
     activeWorkId = work.id
@@ -139,7 +135,7 @@ await verificationWorkflow('resident-assistant-control', async run => {
     await client.invoke('residentAssistant:control', 'alpha', recoveryCommand)
     client.destroy(); await host.stop()
     const { openSqliteDatabase } = await import('../../packages/server-core/src/runtime/sqlite')
-    const commandsDb = openSqliteDatabase(join(root, 'assistant/delegations.db'))
+    const commandsDb = openSqliteDatabase(join(root, 'assistant/foreground/delegations.db'))
     commandsDb.prepare("UPDATE worker_commands SET receipt=json_set(receipt,'$.phase','accepted') WHERE id=?").run(recoveryCommand.commandId)
     commandsDb.prepare("UPDATE work SET body=json_set(body,'$.pendingControlId',?) WHERE id=?").run(recoveryCommand.commandId, work.id)
     commandsDb.close()
@@ -159,7 +155,6 @@ await verificationWorkflow('resident-assistant-control', async run => {
     assert.equal(supplement.work.state, 'paused')
     scenes.push('W01-paused-supplement-is-not-a-direct-user-turn')
     nativeControl = { commandId: 'native-supplement', id: work.id, expectedSeq: (await latest()).seq, action: 'message', message: 'CONTROL_NATIVE_SUPPLEMENT：保留来源。' }
-    nativePreparation = { requestId: 'prepare-native-supplement', branchIds: (await latest()).branchIds! }
     await sendMain('向当前 CONTROL_TARGET 补充：保留来源。')
     assert((await latest()).controls?.some(command => command.commandId === 'native-supplement' && command.phase === 'applied' && command.actor === 'assistant'))
     scenes.push('C01-native-model-catalog-and-management-call-match-host-capabilities')
@@ -286,14 +281,14 @@ await verificationWorkflow('resident-assistant-control', async run => {
     const materialGoal = 'CONTROL_REFRESH_GOAL: finish the authorized report from current original requirements.'
     await sendMain(materialGoal)
     const memory = manager.getAssistantMemoryStore('alpha')
-    const support = memory.mutate({ action: 'remember', requestId: 'control-support', key: 'control-support', content: 'CONTROL_WITHDRAWN_SUPPORT_ONLY',
-      kind: 'fact', basis: 'user_stated', sources: [{ sessionId: supportSession.id, messageId: supportInput.id }] }, 'user_request')
+    const support = { sessionId: supportSession.id, messageId: supportInput.id }
+    const sources = [{ ...support, contentHash: memory.readSource(support).contentHash }]
     const { AssistantContextStore } = await import('../../packages/server-core/src/resident-assistant/context-store')
     const context = new AssistantContextStore(workspace, assistant.id, memory)
-    context.track({ memories: [{ id: support.record.id, revision: support.record.revision, observedState: support.record.state }], sources: support.record.sources }); context.close()
+    context.track({ sources }); context.close()
     holding = true; workerStarted = false; release = Promise.withResolvers<void>()
     const materials = await client.invoke(RPC_CHANNELS.residentAssistant.DISPATCH, 'alpha', { requestId: 'withdraw-materials', title: 'Material refresh',
-      context: { branchIds: [], sources: support.record.sources.map(source => ({ sessionId: source.sessionId, messageId: source.messageId, expectedContentHash: source.contentHash })) },
+      context: { sources: sources.map(source => ({ sessionId: source.sessionId, messageId: source.messageId, expectedContentHash: source.contentHash })) },
       goalQuote: materialGoal, instructions: `${materialGoal}\nCONTROL_WITHDRAWN_SUPPORT_ONLY`, config: { permissionMode: 'safe', workingDirectory: 'none' } })
     const materialsWork = async () => (await client.invoke(RPC_CHANNELS.residentAssistant.WORK, 'alpha', { id: materials.id })).items[0]!
     await until(() => workerStarted)
@@ -302,10 +297,10 @@ await verificationWorkflow('resident-assistant-control', async run => {
     // The new context contract deliberately does not inherit a previous global
     // view. Bind the source actually used for this supplement at its boundary.
     const supplementContext = new AssistantContextStore(workspace, assistant.id, memory)
-    supplementContext.track({ memories: [{ id: support.record.id, revision: support.record.revision, observedState: support.record.state }], sources: support.record.sources }); supplementContext.close()
+    supplementContext.track({ sources }); supplementContext.close()
     await getSessionScopedToolCallbacks(assistant.id)!.assistantWorkerControlFn!({ commandId: 'derived-support-message', id: materials.id, expectedSeq: (await materialsWork()).seq,
       action: 'message', message: 'CONTROL_WITHDRAWN_SUPPORT_ONLY: a supplement derived from the recalled support.' })
-    memory.mutate({ action: 'transition', requestId: 'forget-control-support', id: support.record.id, expectedRevision: support.record.revision, state: 'forgotten' }, 'user_request')
+    memory.mergeSuppression({ formatVersion: 1, workspaceId: 'alpha', requestId: 'forget-control-support', entries: [{ memoryId: 'support', source: support }] })
     const refreshRequest = requests.length
     holding = false; release.resolve()
     await client.invoke('residentAssistant:control', 'alpha', { commandId: 'resume-current-materials', id: materials.id, expectedSeq: (await materialsWork()).seq, action: 'resume' })
@@ -343,7 +338,7 @@ await verificationWorkflow('resident-assistant-control', async run => {
     scenes.push('W05-handoff-child-controls-preserve-root-receipt-and-internal-provenance')
     const handedResult = (await handoffWork()).result
     client.destroy(); await host.stop()
-    const handoffDb = openSqliteDatabase(join(root, 'assistant/delegations.db'))
+    const handoffDb = openSqliteDatabase(join(root, 'assistant/foreground/delegations.db'))
     handoffDb.prepare("UPDATE work SET body=json_remove(json_set(body,'$.state','submitted','$.pendingControlId','resume-handoff-child'),'$.result') WHERE id=?").run(handed.id)
     handoffDb.prepare("UPDATE worker_commands SET receipt=json_set(receipt,'$.phase','accepted') WHERE id='resume-handoff-child'").run()
     handoffDb.close()

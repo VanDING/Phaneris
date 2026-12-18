@@ -472,8 +472,6 @@ export class DurableRuntimeStore {
       canonicalArgsHash: row.canonical_args_hash,
       recoveryMode: row.recovery_mode,
       idempotencyKey: row.idempotency_key,
-      contextInputId: committedDispatch?.contextInputId,
-      contextCommandHash: committedDispatch?.contextCommandHash,
     }
     return {
       call: {

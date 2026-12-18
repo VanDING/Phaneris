@@ -16,7 +16,7 @@ test('startup reuses indexed results and retries only unfinished reconciliation 
   const errors: unknown[] = []
   const host: DelegationHost = {
     plan: unexpected, prepare: unexpected, snapshot: unexpected, start: unexpected, recover: unexpected,
-    importLegacy: unexpected, rejectStaged: unexpected, cancel: unexpected, reportError: error => errors.push(error),
+    rejectStaged: unexpected, cancel: unexpected, reportError: error => errors.push(error),
     restoreDeliverables: async receipt => {
       recoveredOutputs.push(receipt.id)
       if (receipt.id === 'retry' && recoveredOutputs.filter(id => id === 'retry').length === 1) throw new Error('Interrupted output recovery')
@@ -43,7 +43,7 @@ test('startup reuses indexed results and retries only unfinished reconciliation 
   const artifact = registerCurrentArtifact(scope, { sessionId: indexed.id, sourcePath })
   expect(artifact.activePath).toBeTruthy()
 
-  const databasePath = join(rootPath, 'assistant', 'delegations.db')
+  const databasePath = join(rootPath, 'assistant', 'foreground', 'delegations.db')
   let coordinator: AssistantDelegation | undefined
   const restart = async () => {
     if (coordinator) await coordinator.close()

@@ -1,18 +1,20 @@
-# Memory and Learning
+# Conversation records and project notes
 
-A conversation contains the current request. Project details, project files and accumulated project notes provide shared background. The [workspace Assistant](phaneris://docs/core-concepts/assistant) can also use supported long-term knowledge and methods. A remembered preference never grants permission to edit or send.
+The [workspace assistant](phaneris://docs/core-concepts/assistant) continues your previous discussion. As a long conversation fills the model window, it can summarize earlier turns while keeping recent wording. Ask for the original passage when a specific quote or delivered revision matters.
 
-## Choose what persists
+## Where to keep information
 
-| Control | Effect |
-|---|---|
-| Automatic learning | Allows supported, low-risk information from direct user input or verified observations to be retained under the workspace policy. |
-| Explicit requests only | Ask to save or revise a durable fact. |
-| Pause learning | Stops background learning and retains existing material. |
-| Turn off memory use | Stops automatic reuse. Learning and deletion are separate decisions. |
+| Material | How to use it |
+| --- | --- |
+| Conversations and deliveries | Ask for a phrase, title, project or date to locate an earlier discussion |
+| Project conventions | Explicitly ask to save a decision to the current project. It is appended to `MEMORY.md` and may be visible to other project members |
+| Preferences and routines | Keep personal instructions in Preferences and repeatable procedures in [Skills](phaneris://docs/skills/overview) |
+| Keys and tokens | Use [credential storage](phaneris://docs/reference/credentials) |
 
-## Check and correct
+## Control future use
 
-Ask where a conclusion came from, which project it applies to and whether it is still current. Correct the specific fact and indicate its scope. Changing topics leaves saved knowledge intact. Ask explicitly for permanent forgetting when required.
+Turn off **Use project notes** in workspace settings to stop including project notes automatically. The file remains in place.
 
-Keep temporary goals in the conversation, recurring instructions in [skills](phaneris://docs/skills/overview) and project conventions in the [project](phaneris://docs/core-concepts/projects). Keep secrets in [credential storage](phaneris://docs/reference/credentials).
+**Start fresh** starts the next turn with an empty conversation. You can still request earlier records and active assignments continue. To remove records, use the deletion controls in the original conversation. Saved files and completed external actions require separate handling.
+
+On a message, choose **Stop referencing** to withdraw it from future assistant searches and replies. The message remains in the conversation.

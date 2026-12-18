@@ -75,9 +75,9 @@ export { generateMessageId } from './message.ts';
 // Message persistence mappers
 export { messageToStored, storedToMessage } from './message-mapper.ts';
 export { EXECUTION_PROMPT_PRESETS } from './session-execution.ts';
-export type { ToolObservationReference, SourceMaterialReference, ScenarioMaterialReference, KnowledgeMaterialReference, RequiredSourceResource } from './session-execution.ts';
-export type { ExecutionPromptPreset, SessionArtifactBaseline, SessionExecutionConfig, ResolvedSessionExecutionConfig, SessionDelegationInput, MemoryLifecycleState, MemoryMaterialReference, SessionExecutionAttempt, SessionInputExecutionsPage } from './session-execution.ts';
-export type { AssistantDispatchBrief, AssistantTaskDispatch, WorkPreparationBinding } from './session-execution.ts';
+export type { ToolObservationReference, SourceMaterialReference, KnowledgeMaterialReference, RequiredSourceResource } from './session-execution.ts';
+export type { ExecutionPromptPreset, SessionArtifactBaseline, SessionExecutionConfig, ResolvedSessionExecutionConfig, SessionDelegationInput, SessionExecutionAttempt, SessionInputExecutionsPage } from './session-execution.ts';
+export type { AssistantDispatchBrief, AssistantTaskDispatch } from './session-execution.ts';
 
 // Server types (headless operations)
 export type {

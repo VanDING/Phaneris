@@ -40,30 +40,17 @@ export function attachSessionSelfManagementBindings(
     Object.defineProperty(context, key, { get: () => getSessionScopedToolCallbacks(sessionId)?.[key], configurable: true, enumerable: true });
   }
   Object.defineProperty(context, 'reportTaskResult', { get: () => getSessionScopedToolCallbacks(sessionId)?.reportTaskResultFn, configurable: true, enumerable: true });
-  Object.defineProperty(context, 'assistantContext', { get: () => getSessionScopedToolCallbacks(sessionId)?.assistantContextFn, configurable: true, enumerable: true });
   Object.defineProperty(context, 'assistantWorkerControl', { get: () => getSessionScopedToolCallbacks(sessionId)?.assistantWorkerControlFn, configurable: true, enumerable: true });
-  // Direct pass-through bindings — signatures match, no wrapping needed.
-  for (const [key, callback] of [['assistantMethod', 'assistantMethodFn'], ['assistantScenarioCapture', 'assistantScenarioCaptureFn'], ['assistantScenarioSearch', 'assistantScenarioSearchFn'], ['assistantMemoryInspect', 'assistantMemoryInspectFn'], ['assistantMemoryMaintenance', 'assistantMemoryMaintenanceFn'], ['assistantContextHistory', 'assistantContextHistoryFn'], ['assistantMemoryUpdate', 'assistantMemoryUpdateFn'], ['assistantDelegate', 'assistantDelegateFn'], ['assistantWorkerOptions', 'assistantWorkerOptionsFn'], ['assistantWork', 'assistantWorkFn'], ['assistantCancelWork', 'assistantCancelWorkFn'], ['delegationAmend', 'delegationAmendFn'], ['delegationQuery', 'delegationQueryFn'], ['delegationControl', 'delegationControlFn'], ['delegationVerify', 'delegationVerifyFn']] as const) {
+  for (const key of ['assistantWorkerOptions', 'assistantWork', 'assistantCancelWork',
+    'delegationAmend', 'delegationQuery', 'delegationControl', 'delegationVerify'] as const) {
     Object.defineProperty(context, key, {
-      get: () => getSessionScopedToolCallbacks(sessionId)?.[callback],
+      get: () => getSessionScopedToolCallbacks(sessionId)?.[`${key}Fn` as const],
       configurable: true, enumerable: true,
-    });
+    })
   }
-  Object.defineProperty(context, 'assistantMemorySearch', {
-    get: () => getSessionScopedToolCallbacks(sessionId)?.assistantMemorySearchFn,
-    configurable: true, enumerable: true,
-  });
-  Object.defineProperty(context, 'assistantHistorySearch', {
-    get: () => getSessionScopedToolCallbacks(sessionId)?.assistantHistorySearchFn,
-    configurable: true,
-  });
   Object.defineProperty(context, 'assistantDeliveryAck', {
     get: () => getSessionScopedToolCallbacks(sessionId)?.assistantDeliveryAckFn,
     configurable: true,
-  });
-  Object.defineProperty(context, 'assistantMemoryRead', {
-    get: () => getSessionScopedToolCallbacks(sessionId)?.assistantMemoryReadFn,
-    configurable: true, enumerable: true,
   });
   // Each getter resolves fresh from the registry on every access.
   Object.defineProperty(context, 'appendProjectMemory', {

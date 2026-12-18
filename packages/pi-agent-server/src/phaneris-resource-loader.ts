@@ -92,7 +92,7 @@ export async function createPhanerisResourceLoader(options: {
   gateToolCall?: (toolName: string, input: Record<string, unknown>, toolCallId: string) => Promise<void>;
   productTools?: () => readonly ProductTool[];
   privateReview?: () => boolean;
-  workingContext?: (messages: import('@earendil-works/pi-agent-core').AgentMessage[]) => import('@earendil-works/pi-agent-core').AgentMessage[];
+  isAssistant?: () => boolean;
 }): Promise<DefaultResourceLoader> {
   mkdirSync(options.agentDir, { recursive: true });
   const getPrompt = options.getPrompt ?? (() => currentPhanerisPrompt);
@@ -140,14 +140,20 @@ export async function createPhanerisResourceLoader(options: {
               ? capabilitySections(options.productTools?.() ?? [], declared, selectedFamilies, usedTools,
                 options.privateReview?.(), system?.sections)
               : {};
-            const messages = options.workingContext?.(event.messages) ?? [...event.messages];
+            const messages = [...event.messages];
             if (options.wrapOrchestrationTool) liveSections = sections;
             if (Object.keys(sections).length) messages.push({ role: 'system' as const, content: '', sections, timestamp: 0 });
-            // Rehydrate the host's explicit selection after native compression,
-            // without granting external instructions privileged system scope.
+            // Place metadata before the user's request. Never make an old receipt
+            // or a quoted excerpt look like a new instruction after a tool result.
+            let position = messages.length;
+            if (options.isAssistant?.()) {
+              for (let i = messages.length - 1; i >= 0; i--) {
+                if (messages[i]?.role === 'user') { position = i; break; }
+              }
+            }
             if (options.wrapOrchestrationTool) for (const instruction of currentTaskInstructions) {
               if (!event.messages.some(message => 'content' in message && JSON.stringify(message.content).includes(JSON.stringify(instruction).slice(1, -1))))
-                messages.push({ role: 'user', content: instruction, timestamp: 0 });
+                messages.splice(position++, 0, { role: 'user', content: instruction, timestamp: 0 });
             }
             return { messages: options.wrapOrchestrationTool ? completeToolResultContext(messages) : messages };
           });

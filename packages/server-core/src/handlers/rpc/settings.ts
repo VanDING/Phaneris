@@ -1,3 +1,4 @@
+import { parseAssistantMemoryPolicy, readAssistantMemoryPolicy } from '@phaneris/shared/workspaces'
 import { DEFAULT_ASSISTANT_TASK_CONCURRENCY } from '@phaneris/session-tools-core/delegation-contracts'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -18,7 +19,6 @@ import { pushTyped, type RpcServer } from '@phaneris/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { requestClientOpenFileDialog } from '@phaneris/server-core/transport'
 import { isValidWorkingDirectory } from '../../utils/path-validation'
-import { parseAssistantMemoryPolicy, readAssistantMemoryPolicy } from '@phaneris/shared/workspaces'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.workspace.SETTINGS_GET,
@@ -172,7 +172,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
 
     const memoryPolicy = readAssistantMemoryPolicy(workspace)
     return {
-      assistantMemory: { version: memoryPolicy.version, learning: memoryPolicy.learning, use: memoryPolicy.use },
+      assistantMemory: { version: memoryPolicy.version, use: memoryPolicy.use },
       name: config?.name,
       model: config?.defaults?.model,
       permissionMode: config?.defaults?.permissionMode,
@@ -278,7 +278,6 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
 
     // Save the config
     saveWorkspaceConfig(workspace.rootPath, config)
-    if (key === 'assistantMemory') deps.sessionManager?.scheduleAssistantMemory?.(workspaceId)
     deps.platform.logger.info(`Workspace setting updated: ${key} = ${JSON.stringify(normalizedValue)}`)
   })
 

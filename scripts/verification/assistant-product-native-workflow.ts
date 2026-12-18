@@ -44,7 +44,7 @@ if (requestedScenes.length > 1 && requestedScenes.every(id => id.startsWith('com
       notificationsEnabled: true, keepAwakeWhileRunning: false, sendMessageKey: 'enter', spellCheck: false,
     }))
     writeFileSync(join(rootPath, 'config.json'), JSON.stringify({ ...workspace,
-      assistantMemory: { version: 1, learning: 'paused', use: false },
+      assistantMemory: { version: 1, use: false },
       defaults: { permissionMode: 'allow-all', defaultLlmConnection: connectionSlug, model, thinkingLevel: 'off', workingDirectory: 'none' },
     }))
     const largeHistory = process.env.PHANERIS_VERIFICATION_HISTORY === 'large'

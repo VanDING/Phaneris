@@ -4,7 +4,7 @@ import { copyFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { TaskProjectionView } from '@phaneris/session-tools-core/task-delegation-contracts'
-import { nextFixtureTool, createResidentTaskHost, restorePreCoordinationTask, taskModelResponse } from './fixtures/resident-task-host'
+import { nextFixtureTool, createResidentTaskHost, seedHostTask, taskModelResponse } from './fixtures/resident-task-host'
 import { verificationWorkflow } from './verification-artifacts'
 
 const parts = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const
@@ -20,7 +20,7 @@ await verificationWorkflow('assistant-task-goal-execution', async run => {
   const fixture = await createResidentTaskHost(run.directory, async body => {
     const context = JSON.stringify(body.messages)
     if (context.includes('resident_assistant_role')) {
-      const direct = body.messages.some(message => typeof message.content === 'string' && /"currentInputId":"msg-/.test(message.content))
+      const direct = !!body.tools?.some(tool => tool.function.name === 'tool_search')
       return taskModelResponse(body, 'CARE_PLAN_RECORDED', direct ? nextFixtureTool(body,script) : undefined)
     }
     const part = context.match(/\bCARE_OUTPUT_(SUMMARY|[A-H])\b/)?.[1]
@@ -58,14 +58,12 @@ await verificationWorkflow('assistant-task-goal-execution', async run => {
   }
   const titleOf = (part: string) => `养老分篇 ${part}`
   const lastDirect = async () => (await fixture.manager.getSession(fixture.assistant.id))!.messages.findLast(m=>m.role==='user' && !m.hidden)!.id
-  const createPart = async (part: string, goalId?: string) => restorePreCoordinationTask(fixture.workspace,await lastDirect(),{
+  const createPart = async (part: string, goalId?: string) => seedHostTask(fixture.workspace,await lastDirect(),{
     requestId: `care-create-${part}`, title: titleOf(part), ...(goalId ? { goalId } : { goalTitle: '养老调研交付', successCriteria: ['八篇可读，汇总引用逐篇已验收成果'] }),
-    requirements: [{ statement: '只用虚构资料并保存自包含 HTML', scope: 'task' }], acceptance: ['分篇 HTML 可打开'],
+    requirements: [{ statement: '只用虚构资料并保存自包含 HTML CARE_OUTPUT_' + part, scope: 'task' }], acceptance: ['分篇 HTML 可打开'],
   })
-  const dispatch = (task: TaskProjectionView, part: string, extra = '') => script.push({ name: 'mcp__session__assistant_delegate', args: {
-    requestId: `care-dispatch-${part}${extra ? '-complete' : ''}`, taskId: task.task.id, title: task.task.title,
-    instructions: `CARE_OUTPUT_${part}\n${extra}`, config: { workingDirectory: 'none' },
-  } })
+  const dispatch = (task: TaskProjectionView, part: string) => fixture.client.invoke(channels.TASKS_DISPATCH, workspaceId,
+    task.task.id, { requestId: 'care-dispatch-' + part, expectedDefinitionVersion: task.definitionVersion, config: {} })
   const accept = async (task: TaskProjectionView) => {
     const assignment = task.assignments.at(-1)!, manifest = assignment.result!
     const accepted = await fixture.client.invoke(channels.TASKS_VERIFY, workspaceId, { requestId: `care-verify-${task.task.id}`, taskId: task.task.id,
@@ -88,15 +86,15 @@ await verificationWorkflow('assistant-task-goal-execution', async run => {
     await createPart('A')
     await fixture.sendMain('登记养老调研 Goal，第一篇是 A。')
     const a = await byTitle(titleOf('A')), goalId = a.goal.id
-    dispatch(a, 'A')
+    await dispatch(a, 'A')
     await fixture.sendMain('按已登记要求先派工分篇 A。')
     await fixture.until(() => requests.has('A'))
     const original = (await byTitle(titleOf('A'))).assignments[0]!
     for (const part of parts.slice(1, 4)) await createPart(part, goalId)
     await fixture.sendMain('把 B、C、D 登记在同一 Goal 下。')
     const initialParts = (await tasks()).map(item => item.task.id)
-    await restorePreCoordinationTask(fixture.workspace,await lastDirect(),{ requestId: 'care-create-summary', goalId, title: '养老汇总', dependsOn: initialParts,
-      requirements: [{ statement: '引用已验收分篇，标记成本口径缺口', scope: 'task' }], acceptance: ['精确引用全部分篇并说明成本口径'] })
+    await seedHostTask(fixture.workspace,await lastDirect(),{ requestId: 'care-create-summary', goalId, title: '养老汇总', dependsOn: initialParts,
+      requirements: [{ statement: 'CARE_OUTPUT_SUMMARY 引用已验收分篇，标记成本口径缺口', scope: 'task' }], acceptance: ['精确引用全部分篇并说明成本口径'] })
     await fixture.sendMain('登记汇总，等 A 到 D 全部验收后再做。')
     const previousSummary = await byTitle('养老汇总')
     for (const part of parts.slice(4)) await createPart(part, goalId)
@@ -112,7 +110,7 @@ await verificationWorkflow('assistant-task-goal-execution', async run => {
     const readiness = (await fixture.client.invoke(channels.TASKS, workspaceId, { taskId: summary.task.id, checkReady: true })).items[0]!
     assert.equal(readiness.ready?.ready, false)
     assert.equal(readiness.ready?.missing.length, 8)
-    for (const part of parts.slice(1)) dispatch(reportTasks.find(item => item.task.title === titleOf(part))!, part)
+    for (const part of parts.slice(1)) await dispatch(reportTasks.find(item => item.task.title === titleOf(part))!, part)
     await fixture.sendMain('派工 B 到 H，A 按原分派继续。')
     releaseA.resolve()
     await fixture.until(async () => (await tasks()).filter(item => item.stage === 'candidate_result').length === 8, 90_000)
@@ -130,7 +128,7 @@ await verificationWorkflow('assistant-task-goal-execution', async run => {
         sources.push({ part, artifactId: output.artifactId, revision: output.revision, text: text! })
       }
       assert.equal((await fixture.client.invoke(channels.TASKS, workspaceId, { taskId: summary.task.id, checkReady: true })).items[0]?.ready?.ready, true)
-      dispatch(summary, 'SUMMARY', JSON.stringify(sources))
+      await dispatch(summary, 'SUMMARY')
       await fixture.sendMain('八篇已验收，按锁定的分篇版本生成汇总文件。')
       await fixture.until(async () => (await byTitle('养老汇总')).stage === 'candidate_result')
       const final = await byTitle('养老汇总'), output = resolveFinal(final)

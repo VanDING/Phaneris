@@ -4,7 +4,7 @@ import { RPC_CHANNELS as c } from './channels'
 import type { SendMessageOptions, FileAttachment, CredentialResponse } from './dto'
 import { LlmConnectionSchema } from '../config/schemas'
 import { THINKING_LEVEL_IDS } from '../agent/thinking-levels'
-import { MemoryMutationSchema, MemoryQuerySchema, MemorySourceReadSchema, HistoryQuerySchema, MemorySuppressionQuerySchema, MemorySuppressionMergeSchema } from './assistant-memory'
+import { MemorySuppressionQuerySchema, MemorySuppressionMergeSchema } from './assistant-memory'
 import { AssistantDispatchSchema, AssistantWorkQuerySchema } from '@phaneris/session-tools-core/delegation-contracts'
 import { ResidentContextSchema, ResidentEventsQuerySchema } from '@phaneris/session-tools-core/resident-context-contracts'
 import { TaskOutputVisibilitySchema } from '@phaneris/session-tools-core/task-result-contracts'
@@ -62,12 +62,8 @@ export const RPC_INPUT_CONTRACTS = {
   [c.residentAssistant.TASKS_DISPATCH]: tuple(id, id, DelegationTaskDispatchSchema),
   [c.residentAssistant.TASKS_VERIFY]: tuple(id, DelegationTaskVerifySchema),
   [c.residentAssistant.TASKS_RETRY_DELIVERY]: tuple(id, DelegationTaskRetryDeliverySchema),
-  [c.assistantMemory.QUERY]: tuple(id, MemoryQuerySchema),
   [c.assistantMemory.SUPPRESSION_EXPORT]: tuple(id, MemorySuppressionQuerySchema),
   [c.assistantMemory.SUPPRESSION_MERGE]: tuple(id, MemorySuppressionMergeSchema),
-  [c.assistantMemory.HISTORY]: tuple(id, HistoryQuerySchema),
-  [c.assistantMemory.MUTATE]: tuple(id, MemoryMutationSchema),
-  [c.assistantMemory.READ_SOURCE]: tuple(id, MemorySourceReadSchema),
   [c.drafts.READER_FOLLOW_UPS]: tuple(id, readerFollowUpChangeSchema.optional()),
   [c.sessions.SEND_MESSAGE]: tuple(id, text, z.array(attachment).optional(), z.array(object).optional(), sendOptions.optional()),
   [c.sessions.CREATE]: tuple(id, object.optional()),

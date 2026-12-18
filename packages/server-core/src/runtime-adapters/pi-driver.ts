@@ -101,7 +101,7 @@ export function bindPiRuntime(runtime: DurableRuntime, scope: RuntimeScope, opti
     getCanonicalModelContext: async excludeOperationId => {
       await options.modelContext?.warm?.()
       const materialContext = options.modelContext?.select(excludeOperationId)
-      if (materialContext) return assembleContext({ strategy: materialContext.resident ? 'branches' : 'task', canonical: materialContext,
+      if (materialContext) return assembleContext({ strategy: materialContext.resident ? 'foreground' : 'task', canonical: materialContext,
         items: materialContext.items, segmentId: materialContext.resident?.segmentId, contextText: materialContext.resident?.contextText, blocked: materialContext.blocked })
       try {
       // Until a known result is backfilled, the native journal has the newer

@@ -1564,7 +1564,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           style={historyStyle}
                           ref={el => { if (el) turnRefs.current.set(turnKey, el); else turnRefs.current.delete(turnKey) }}
                           className={cn(
-                            compactMode ? "pt-2 pb-1" : CHAT_LAYOUT.userMessagePadding,
+                            "group/source", compactMode ? "pt-2 pb-1" : CHAT_LAYOUT.userMessagePadding,
                             historyStyle && HISTORY_SHADOW_ROOM,
                             "motion-content rounded-lg transition-[box-shadow,background-color]",
                             isCurrentMatch && "ring-2 ring-info ring-offset-2 ring-offset-background",
@@ -1572,6 +1572,27 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             focusedTrajectoryTurnKey === turnKey && "ring-2 ring-accent ring-offset-2 ring-offset-background"
                           )}
                         >
+                          {session?.workspaceId && !isSelectingShare && !turn.message.hidden && !turn.message.isQueued &&
+                            (!turn.message.inputSource || turn.message.inputSource.kind === 'direct_user') && (
+                              <button type="button"
+                                className="craft-row-actions float-left text-xs text-muted-foreground opacity-0 focus-visible:opacity-100 group-hover/source:opacity-100 hover:text-foreground"
+                                onClick={() => {
+                                  const workspaceId = session.workspaceId
+                                  const source = {sessionId:session.id, messageId:turn.message.backendMessageId ?? turn.message.id}
+                                  toast.warning(t('settings.memory.withdraw'), {
+                                    description:t('settings.memory.withdrawHint'),
+                                    action:{ label:t('settings.memory.withdraw'), onClick: async () => {
+                                      try {
+                                        await window.electronAPI.mergeAssistantMemorySuppression(workspaceId, {
+                                          workspaceId, formatVersion:1, requestId:crypto.randomUUID(),
+                                          entries:[{memoryId:crypto.randomUUID(),source}],
+                                        })
+                                        toast.info(t('settings.memory.withdrawDone'))
+                                      } catch(error) { toast.error(String(error)) }
+                                    }},
+                                  })
+                                }}>{t('settings.memory.withdraw')}</button>
+                            )}
                           <MemoizedMessageBubble
                             message={turn.message}
                             onOpenFile={onOpenFile}

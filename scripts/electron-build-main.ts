@@ -312,11 +312,6 @@ async function main(): Promise<void> {
       bundle: true, platform: "node", format: "cjs", minify: true,
     });
     await esbuild.build({
-      entryPoints: ["packages/server-core/src/resident-assistant/history-worker.ts"],
-      outfile: join(DIST_DIR, "assistant-history-worker.cjs"),
-      bundle: true, platform: "node", format: "cjs", minify: true,
-    });
-    await esbuild.build({
       entryPoints: ["apps/electron/src/main/index.ts"],
       bundle: true,
       platform: "node",
@@ -353,7 +348,7 @@ async function main(): Promise<void> {
 
   // Verify the output
   console.log("🔍 Verifying build output...");
-  const companionFiles = [MERMAID_OUTPUT, OFFICE_OUTPUT, "assistant-history-worker.cjs", "workspace-resources-worker.cjs", ...messagingCompanions.map(item => item.output)];
+  const companionFiles = [MERMAID_OUTPUT, OFFICE_OUTPUT, "workspace-resources-worker.cjs", ...messagingCompanions.map(item => item.output)];
   for (const file of [OUTPUT_FILE, ...companionFiles.map(file => join(DIST_DIR, file))]) {
     const verification = await verifyJsFile(file);
     if (!verification.valid) {

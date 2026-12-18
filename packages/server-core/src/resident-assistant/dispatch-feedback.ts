@@ -8,8 +8,8 @@ export function rejectedDispatches(messages: readonly Message[], inputId: string
   for (const message of messages.slice(start + 1)) {
     if (message.role !== 'tool' || message.hidden || message.parentToolUseId) continue
     const name = message.toolName?.replace(/^mcp__session__/, '')
-    if (name === 'assistant_delegate') {
-      attempts.set(String(message.toolInput?.taskId ?? message.toolInput?.requestId ?? message.id), message)
+    if (name === 'assistant_coordinate' && (message.toolInput?.command as {action?:string})?.action === 'intake') {
+      attempts.set('intake', message)
     } else if (name === 'assistant_configure' && message.toolInput?.id === 'automations.run') {
       attempts.set('automation:' + JSON.stringify(message.toolInput.value), message)
     }

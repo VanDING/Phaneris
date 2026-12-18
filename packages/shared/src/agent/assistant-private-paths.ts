@@ -24,7 +24,7 @@ export class AssistantPrivatePaths {
       .flatMap(root => [canonical(join(root, 'assistant')), canonical(join(root, 'memory')), canonical(join(root, 'runtime'))])
     // Only the Host-attributed assistant may inspect its own downloaded/source files.
     // Never turn a junction from a data folder into a grant over internal state.
-    this.ownData = principal ? ['downloads', 'attachments', 'data', 'long_responses', 'plans'].map(name => join(canonical(workspaceRoot), 'assistant', 'sessions', principal.sessionId, name))
+    this.ownData = principal ? ['downloads', 'attachments', 'data', 'long_responses', 'plans', 'notes'].map(name => join(canonical(workspaceRoot), 'assistant', 'sessions', principal.sessionId, name))
       .filter(path => relative(path, canonical(path)) === '') : []
   }
   isPrivate(path: string): boolean {
@@ -38,7 +38,7 @@ export class AssistantPrivatePaths {
     return control || !this.ownData.some(root => contains(root, target)) && this.roots.some(root => contains(root, target))
   }
   assertPublic(path: string): void {
-    if (this.isPrivate(path)) throw new Error('Assistant private state is protected. The assistant uses its scoped memory interfaces; task sessions receive selected material only.')
+    if (this.isPrivate(path)) throw new Error('This path contains private state. Read authorized conversations through conversations://.')
   }
   assertWritable(path: string): void {
     this.assertPublic(path)

@@ -49,7 +49,7 @@ const settings: Setting[] = [
   workspace('cyclablePermissionModes', '可切换权限模式 · cycling order', z.array(mode).min(2).max(3).refine(v => new Set(v).size === v.length)),
   workspace('localMcpEnabled', '本地 MCP 服务开关 · local MCP servers', flag),
   workspace('enabledSourceSlugs', '新会话默认数据源 · default sources', z.array(text).refine(v => new Set(v).size === v.length)),
-  workspace('assistantMemory', '助手记忆学习与使用 · memory policy', z.object({ version: z.literal(1), learning: z.enum(['automatic', 'explicit', 'paused']), use: flag }).strict()),
+  workspace('assistantMemory', '项目约定 · project notes', z.object({ version: z.literal(1), use: flag }).strict()),
   workspace('chatStarters', '新对话快捷提示 · chat starters', z.array(z.object({ label: z.string().trim().min(1).max(60), prompt: z.string().trim().min(1).max(2000) }).strict()).max(3)),
   setting('app.notifications', '应用通知 · desktop notifications', c.notification.GET_ENABLED, c.notification.SET_ENABLED),
   setting('app.keepAwake', '运行期间保持唤醒 · keep awake', c.power.GET_KEEP_AWAKE, c.power.SET_KEEP_AWAKE),
@@ -78,7 +78,7 @@ const settings: Setting[] = [
 // the desktop. These routes are discoverable without pretending they are direct setters.
 const routes = [
   ['models', '模型连接 · inspect assistant_worker_options(kind=connections/models). Use Settings → Models to add provider credentials.'],
-  ['memory', '助手记忆、历史、分支 · assistant_memory_search, assistant_memory_update, assistant_context; history and branch management in workspace settings.'],
+  ['memory', '会话原文 · ls, find, grep, read on conversations://. Use project_memory_append only on explicit instruction.'],
   ['tasks', '任务、目标、进度、暂停、验收 · task_query/create/amend/control/verify; assistant_worker_control for execution settings.'],
   ['skills', '技能 · Sidebar → Skills (技能); assistant_worker_options(kind=skills) lists installed skills. Delegate authoring or editing.'],
   ['plugins', '插件 · Sidebar → Plugins (插件). plugins.install installs a named local bundle of skills or prompt material. Replacements and packages with sources or startup commands need desktop review.'],
@@ -89,7 +89,7 @@ const routes = [
   ['sourceSetup', '数据源、API、本地或 stdio、鉴权 · delegate custom connector setup and testing; inspect configured sources, then authenticate and activate in the requesting Session.'],
   ['labels', '标签、自动标签、状态与视图 · delegate taxonomy configuration; validate definitions and read them back.'],
   ['permissions', '自定义权限规则 · delegate workspace/source permission configuration and validate; workspace.permissionMode sets new-session defaults.'],
-  ['preferences', '个人资料、长期协作偏好 · explicit collaboration memory via assistant_memory_update; Preferences owns profile and instruction editing.'],
+  ['preferences', '个人资料、长期协作偏好 · Preferences owns profile and instructions.'],
   ['messaging', '消息渠道、绑定和配对 · Settings → Messaging owns platform credential entry and pairing; delegate authorized channel work after binding.'],
   ['server', '服务器、远程访问、网络代理 · Settings → General (设置 → 通用) for the app network proxy and available remote access settings.'],
   ['appearanceLocal', '语言、看板视觉、工作区头像、完成提示 · language in General, local window preferences in Appearance.'],

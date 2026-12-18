@@ -250,12 +250,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.residentAssistant.TASKS_DISPATCH,
   RPC_CHANNELS.residentAssistant.TASKS_VERIFY,
   RPC_CHANNELS.residentAssistant.TASKS_RETRY_DELIVERY,
-  RPC_CHANNELS.assistantMemory.QUERY,
   RPC_CHANNELS.assistantMemory.SUPPRESSION_EXPORT,
   RPC_CHANNELS.assistantMemory.SUPPRESSION_MERGE,
-  RPC_CHANNELS.assistantMemory.HISTORY,
-  RPC_CHANNELS.assistantMemory.MUTATE,
-  RPC_CHANNELS.assistantMemory.READ_SOURCE,
   RPC_CHANNELS.assistantMemory.CHANGED,
   // Decision settings and credentials belong to the authenticated workspace server.
   RPC_CHANNELS.decisions.SET_SETTINGS,

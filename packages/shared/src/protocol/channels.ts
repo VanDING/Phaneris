@@ -9,10 +9,6 @@ export const RPC_CHANNELS = {
   assistantMemory: {
     SUPPRESSION_EXPORT: 'assistantMemory:suppressionExport',
     SUPPRESSION_MERGE: 'assistantMemory:suppressionMerge',
-    HISTORY: 'assistantMemory:history',
-    QUERY: 'assistantMemory:query',
-    MUTATE: 'assistantMemory:mutate',
-    READ_SOURCE: 'assistantMemory:readSource',
     CHANGED: 'assistantMemory:changed',
   },
   remote: {

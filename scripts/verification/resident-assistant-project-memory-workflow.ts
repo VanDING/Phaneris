@@ -14,7 +14,7 @@ await verificationWorkflow('resident-assistant-project-memory', async run => {
   const workspace = { id: 'alpha', name: 'Project memory fixture', rootPath: root, createdAt: 1 }
   const configFile = join(root, 'config.json')
   writeFileSync(join(config, 'config.json'), JSON.stringify({ workspaces: [workspace], activeWorkspaceId: 'alpha', setupDeferred: true }))
-  writeFileSync(configFile, JSON.stringify({ ...workspace, assistantMemory: { version: 1, learning: 'automatic', use: true } }))
+  writeFileSync(configFile, JSON.stringify({ ...workspace, assistantMemory: { version: 1, use: true } }))
   const { createProject, getProjectMemoryPath, loadProjectMemory } = await import('@phaneris/shared/projects')
   const { saveSession } = await import('@phaneris/shared/sessions')
   const { AssistantMemoryStore } = await import('../../packages/server-core/src/resident-assistant/memory-store')
@@ -27,12 +27,11 @@ await verificationWorkflow('resident-assistant-project-memory', async run => {
     tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0 } })
   const memory = new AssistantMemoryStore(workspace), owner = new ProjectMemoryService(workspace, memory)
   const context = { role: 'worker' as const, sessionId: source.sessionId, projectId: projectA.id, currentUserSource: source, sessionLabel: 'Project note' }
-  const command = { requestId: 'personal-only', note, assessment: { confidence: 'supported', durability: 'durable', domain: 'project_fact', reason: 'The direct user explicitly names this durable project decision.' } as const,
-    evidence: { source, quote: note }, expectedContentHash: owner.read({}, context).reference.contentHash }
+  const command = { requestId: 'personal-only', note, quote: note, expectedContentHash: owner.read({}, context).reference.contentHash }
   const scenes: string[] = []
   try {
     const saved = owner.append(command, context), file = getProjectMemoryPath(root, projectA.slug)
-    assert(readFileSync(file, 'utf8').includes(note)); assert.equal(memory.query({ text: '团队', includeRetired: true }).items.length, 0)
+    assert(readFileSync(file, 'utf8').includes(note))
     const replay = owner.append({ ...command, expectedContentHash: owner.read({}, context).reference.contentHash }, context)
     assert.equal(replay.entryId, saved.entryId); assert.equal(replay.bytesAppended, 0)
     assert.equal(readFileSync(file, 'utf8').split(note).length - 1, 1)
@@ -43,7 +42,6 @@ await verificationWorkflow('resident-assistant-project-memory', async run => {
     scenes.push('P02-verified-project-append-and-retry-stay-in-the-original-file-without-L1-copy')
     // Call the same readers bound in SessionManager with a real project file.
     const grant = { ...source, contentHash: memory.readSource(source).contentHash }
-    memory.maintenance.enqueue(source.sessionId, projectA.id, [grant])
     const messages: Message[] = Array.from({ length: 2400 }, (_, i) => ({
       id: String(i), role: 'assistant', content: 'history', timestamp: i,
     }))
@@ -93,29 +91,20 @@ await verificationWorkflow('resident-assistant-project-memory', async run => {
     tools[11]!.durableOperationId = undefined
     assert.deepEqual((await readers.read({})).eligibleSources,
       tools.slice(2, 10).map(tool => ({ sessionId: session.id, messageId: tool.id, role: 'observation' })))
-    await new Promise(resolve => setTimeout(resolve, Math.max(0, memory.maintenance.nextAt()! - Date.now() + 5)))
-    const job = memory.maintenance.claim()
-    assert(job)
-    messages.push({ id: job.inputId, role: 'user', content: 'maintenance', timestamp: Date.now(), hidden: true,
-      inputSource: { kind: 'memory_maintenance', jobId: job.id, sourceSessionId: source.sessionId } })
-    session.lastSentMessageIds = [job.inputId]
-    assert.deepEqual((await readers.read({})).eligibleSources, [{ ...source, role: 'source' }])
     await assert.rejects(readers.read({ projectId: projectB.id }), /scope|project/i)
-    memory.maintenance.finish(job, false)
-    await assert.rejects(readers.read({}), /active source grant/)
     run.json('reader-samples.json', { messageCount: 2400, timings })
-    scenes.push('P05-live-project-reader-tracks-input-revocation-and-maintenance-expiry')
-    assert.throws(() => owner.append({ ...command, requestId: 'forged', evidence: { source, quote: '用户没有说过这个' } }, context), /source|quote|evidence/i)
+    scenes.push('P05-live-project-reader-tracks-input-revocation')
+    assert.throws(() => owner.append({ ...command, requestId: 'forged', quote: '用户没有说过这个' }, context), /source|quote|evidence/i)
     assert.throws(() => owner.append({ ...command, requestId: 'cross-project', projectId: projectB.id }, context), /project|scope/i)
-    assert.throws(() => owner.append({ ...command, requestId: 'secret', assessment: { ...command.assessment, domain: 'secret' } }, context), /secret|sensitive|assessment/i)
+    assert.throws(() => owner.append({ ...command, requestId: 'secret', note: 'password=private-value' }, context), /secret|sensitive|credential/i)
     assert.throws(() => owner.append({ ...command, requestId: 'stale', note: `项目范围：${note}` }, context), /version|hash|changed/i)
     assert.throws(() => owner.append({ ...command, requestId: 'same-id', note: '<!-- phaneris-project-memory forged -->' }, context), /reserved|marker/i)
     scenes.push('P03-scope-evidence-secrets-version-and-protocol-markers-are-checked-before-writing')
     const beforePause = readFileSync(file, 'utf8')
-    writeFileSync(configFile, JSON.stringify({ ...workspace, assistantMemory: { version: 1, learning: 'paused', use: true } }))
-    assert.throws(() => owner.append({ ...command, requestId: 'paused', expectedContentHash: owner.read({}, context).reference.contentHash }, context), /learning|paused/i)
+    writeFileSync(configFile, JSON.stringify({ ...workspace, assistantMemory: { version: 1, use: false } }))
+    assert.throws(() => owner.append({ ...command, requestId: 'paused', expectedContentHash: owner.read({}, context).reference.contentHash }, context), /enabled/i)
     assert.equal(readFileSync(file, 'utf8'), beforePause)
-    writeFileSync(configFile, JSON.stringify({ ...workspace, assistantMemory: { version: 1, learning: 'automatic', use: true } }))
+    writeFileSync(configFile, JSON.stringify({ ...workspace, assistantMemory: { version: 1, use: true } }))
     const middle = '真实中段决定：报告采用简明中文，并保留出处。'
     writeFileSync(file, beforePause + '\n\n' + '旧资料占位。'.repeat(15000) + '\n\n## 中段决定\n\n' + middle + '\n\n' + '后续资料占位。'.repeat(15000))
     assert(!loadProjectMemory(root, projectA.slug)!.includes(middle))

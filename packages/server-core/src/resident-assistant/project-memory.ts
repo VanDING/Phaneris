@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { appendProjectMemoryEntry, getProjectMemoryPath, loadProjectById } from '@phaneris/shared/projects'
-import { readAssistantMemoryPolicy, assertAssistantMemoryLearning } from '@phaneris/shared/workspaces'
+import { readAssistantMemoryPolicy } from '@phaneris/shared/workspaces'
 import { AssistantPrivatePaths } from '@phaneris/shared/agent/assistant-private-paths'
 import { resolveCanonicalPath } from '@phaneris/shared/utils'
 import type { MemorySource, MemorySourceResult } from '@phaneris/session-tools-core/memory-contracts'
@@ -14,7 +14,6 @@ import { lexicalTokens } from './memory-lexical'
 export interface ProjectMemoryContext {
   role: 'resident_assistant' | 'worker'; sessionId: string; projectId?: string; sessionLabel: string
   currentUserSource?: MemorySource; delegatedSource?: MemorySource & { contentHash: string }
-  allowedSources?: Array<MemorySource & { contentHash: string }>
 }
 export interface ProjectMemoryRequestReceipt { fingerprint: string; projectId: string; entryId: string }
 const digest = (text: string) => createHash('sha256').update(text).digest('hex')
@@ -33,7 +32,6 @@ export class ProjectMemoryService {
     const id = projectId ?? context.projectId
     if (!id) throw new Error('Select the target project before accessing its memory')
     if (context.role === 'worker' && id !== context.projectId) throw new Error('A Worker cannot access another project memory scope')
-    if (context.allowedSources && id !== context.projectId) throw new Error('Background maintenance cannot widen its project scope')
     const project = loadProjectById(this.workspace.rootPath, id)
     if (!project || !/^[a-z0-9][a-z0-9-]*$/.test(project.config.slug)) throw new Error('Project no longer exists in this workspace')
     if (write && id !== context.projectId && (!context.currentUserSource || context.role !== 'resident_assistant')) throw new Error('Project write scope differs from the current instruction')
@@ -108,26 +106,18 @@ export class ProjectMemoryService {
   }
   append(input: ProjectMemoryAppendInput, context: ProjectMemoryContext): ProjectMemoryAppendResult {
     const project = this.project(input.projectId, context, true), note = normalizeNote(input.note), policy = readAssistantMemoryPolicy(this.workspace)
+    if (/(?:password|passwd|api[_-]?key|access[_-]?token|密钥|密码)\s*[:=：]\s*\S|-----BEGIN [A-Z ]*PRIVATE KEY-----/i.test(note)) throw new Error('Credentials cannot be saved in project notes')
     if (/<!-- \/?phaneris-project-memory/.test(note)) throw new Error('Project memory metadata markers are reserved')
-    const allowed = context.allowedSources?.find(source => same(source, input.evidence.source))
-    if (context.allowedSources && !allowed) throw new Error('Project evidence is outside the maintenance source grant')
-    if (context.role === 'worker' && input.evidence.source.sessionId !== context.sessionId && !same(context.delegatedSource, input.evidence.source)) throw new Error('A Worker cannot inspect private evidence outside its assignment')
-    const source = this.memory.readSource({ ...input.evidence.source, expectedContentHash: allowed?.contentHash
-      ?? (same(context.delegatedSource, input.evidence.source) ? context.delegatedSource?.contentHash : undefined) })
-    const explicit = input.intent === 'user_request' && same(context.currentUserSource, source) && source.directUser
-    if (input.intent === 'user_request' && !explicit) throw new Error('Historical or internal inputs cannot authorize an explicit project memory operation')
-    assertAssistantMemoryLearning(policy, explicit ? 'user_request' : 'automatic')
-    if (input.assessment.confidence !== 'supported' || input.assessment.durability !== 'durable' || !['project_fact', 'experience'].includes(input.assessment.domain)) throw new Error('Project memory requires a supported durable assessment; sensitive, secret and authority material is ineligible')
-    const quote = input.evidence.quote
-    if (![quote, JSON.stringify(quote).slice(1, -1), JSON.stringify(JSON.stringify(quote).slice(1, -1)).slice(1, -1)].some(text => source.content.includes(text))) throw new Error('Project memory evidence quote does not match the actual source')
-    const observation = !!source.observation && source.role === 'tool' && !/"toolName":"(?:mcp__session__)?(?:assistant_|project_memory_)/.test(source.content)
-    if (!source.directUser && !observation) throw new Error('Project memory needs a direct user source or a verified non-memory execution observation')
+    if (!context.currentUserSource || !policy.valid || !policy.use) throw new Error('Project notes require a current user request and enabled project context')
+    const source = this.memory.readSource(context.currentUserSource)
+    const quote = input.quote
+    if (!source.directUser || !source.content.includes(quote)) throw new Error('Quote the current user instruction authorizing this project note')
     const crossProject = project.config.id !== context.projectId
-    if (crossProject && (!explicit || ![project.config.id, project.config.name, project.config.slug].some(name => source.content.includes(name)))) throw new Error('An explicit cross-project write needs the named project in the current user request')
+    if (crossProject && (![project.config.id, project.config.name, project.config.slug].some(name => source.content.includes(name)))) throw new Error('An explicit cross-project write needs the named project in the current user request')
     if (!crossProject && source.projectId !== project.config.id && !same(context.delegatedSource, source)) throw new Error('Project evidence belongs to another scope')
     const id = digest(JSON.stringify([this.workspace.id, project.config.id, context.sessionId, input.requestId]))
     const sourceReference = { sessionId: source.sessionId, messageId: source.messageId, contentHash: source.contentHash }
-    const fingerprint = digest(JSON.stringify([project.config.id, note, sourceReference, quote, input.assessment.domain]))
+    const fingerprint = digest(JSON.stringify([project.config.id, note, sourceReference, quote]))
     const before = this.snapshot(project), entries = this.entries(before.content)
     const receipt = this.memory.projectRequest(id)
     if (receipt && (receipt.fingerprint !== fingerprint || receipt.projectId !== project.config.id)) throw new Error('Project memory request identity conflict')
@@ -137,7 +127,7 @@ export class ProjectMemoryService {
       this.memory.recordProjectRequest(id, { fingerprint, projectId: project.config.id, entryId: entry.metadata.id })
       return { path: before.reference.path, heading: entry.metadata.heading, bytesAppended: 0, entryId: entry.metadata.id, contentHash: before.reference.contentHash, replayed: true }
     }
-    if (input.expectedContentHash !== before.reference.contentHash) throw new Error('Project memory version hash changed; search its current content before appending')
+    if (input.expectedContentHash && input.expectedContentHash !== before.reference.contentHash) throw new Error('Project memory version hash changed; search its current content before appending')
     const heading = `${new Date().toISOString()} — ${context.sessionLabel.replace(/\s+/g, ' ').trim()}`
     const metadata = { version: 1, id, fingerprint, noteHash: digest(note), source: sourceReference, heading }
     const payload = `<!-- phaneris-project-memory ${JSON.stringify(metadata)} -->\n${note}\n<!-- /phaneris-project-memory -->`

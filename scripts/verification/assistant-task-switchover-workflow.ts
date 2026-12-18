@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { verificationWorkflow } from './verification-artifacts'
-import { createResidentTaskHost, restorePreCoordinationTask, taskModelResponse } from './fixtures/resident-task-host'
+import { createResidentTaskHost, fixtureToolDiscovery, seedHostTask, taskModelResponse } from './fixtures/resident-task-host'
 import { RESIDENT_ROLE_PROMPT, isResidentAssistantToolAllowed } from '../../packages/shared/src/agent/resident-role'
 import type { AssistantCoordinate } from '@phaneris/session-tools-core/task-delegation-contracts'
 
@@ -10,7 +10,9 @@ await verificationWorkflow('assistant-task-switchover', async run => {
   const previous = process.env.PHANERIS_ASSISTANT_COORDINATION
   process.env.PHANERIS_ASSISTANT_COORDINATION = 'legacy'
   const host = await createResidentTaskHost(run.directory, body => {
-    const direct = body.messages.some(m => typeof m.content==='string' && /"currentInputId":"msg-/.test(m.content))
+    const direct = !!body.tools?.some(tool => tool.function.name === 'tool_search')
+    const search = direct && calls.length ? fixtureToolDiscovery(body,'mcp__session__assistant_coordinate') : undefined
+    if (search) return taskModelResponse(body, '', search)
     const next = direct && calls.shift()
     return taskModelResponse(body,'委托已登记。',next ? {name:'mcp__session__assistant_coordinate',args:{command:next}} : undefined)
   })
@@ -25,7 +27,7 @@ await verificationWorkflow('assistant-task-switchover', async run => {
     const oldInstruction='原有包装单保留纸张要求。'
     await host.sendMain(oldInstruction)
     const original=(await host.manager.getSession(host.assistant.id))!.messages.findLast(m=>m.role==='user' && m.content===oldInstruction)!
-    const prior=await restorePreCoordinationTask(host.workspace,original.id,{
+    const prior=await seedHostTask(host.workspace,original.id,{
       requestId:'saved-packlist',goalTitle:'整理旧包装单',title:'原包装单',requirements:[{scope:'task',statement:'保留纸张要求'}],
       acceptance:['可供打包人员使用'],
     })

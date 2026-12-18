@@ -375,7 +375,7 @@ export interface SystemPromptOptions {
   preset?: SystemPromptPreset | string;
   projectContext?: ProjectPromptContext;
   role?: 'worker' | 'unattended';
-  reviewScope?: 'goal' | 'task';
+  reviewScope?: 'goal' | 'task' | 'delivery';
 }
 
 /**

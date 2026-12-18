@@ -1588,7 +1588,12 @@ export class PiAgent extends BaseAgent {
       this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: 'The resident assistant role does not permit this tool. Delegate execution to a work session.' });
       return;
     }
-    if (['read', 'grep', 'find', 'ls', 'write', 'edit'].includes(toolName.toLowerCase())) {
+    const virtual = typeof input.path === 'string' && /^conversations:/i.test(input.path);
+    if (virtual && (!['read','grep','find','ls'].includes(toolName.toLowerCase()) || this.config.session?.sessionKind !== 'resident_assistant')) {
+      this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: 'Conversations are read-only workspace Assistant sources.' });
+      return;
+    }
+    if (!virtual && ['read', 'grep', 'find', 'ls', 'write', 'edit'].includes(toolName.toLowerCase())) {
       const path = resolveFileToolPath(this.subprocessCwd ?? this.resolvedCwd(), typeof input.path === 'string' ? input.path : '.');
       const principal = this.config.session?.sessionKind === 'resident_assistant' ? { kind: 'resident_assistant' as const, sessionId: this.config.session.id } : undefined;
       try {
@@ -1969,8 +1974,6 @@ export class PiAgent extends BaseAgent {
         ok: true,
         committedSeq: committed.committedSeq,
         deferred: committed.deferred,
-        ...(request.toolName.replace(/^mcp__session__/, '') === 'assistant_context' && !committed.deferred
-          ? { canonicalContext: await this.config.getCanonicalModelContext?.(request.runOperationId) } : {}),
       });
     } catch (error) {
       this.send({
@@ -2038,6 +2041,11 @@ export class PiAgent extends BaseAgent {
     }
     if (!this.residentToolAllowed(toolName, args)) {
       return { content: 'The resident assistant role does not permit this tool.', isError: true };
+    }
+    if (['read','ls','grep','find'].includes(toolName.toLowerCase()) && typeof args.path === 'string' && /^conversations:/i.test(args.path)) {
+      const read = getSessionScopedToolCallbacks(this._sessionId)?.conversationFile;
+      if (!read || this.config.session?.sessionKind !== 'resident_assistant') throw new Error('Conversation access is unavailable.');
+      return { content: await read(toolName.toLowerCase(), args, signal), isError: false };
     }
     // Session-scoped tools — strip mcp__session__ prefix added by the Pi SDK
     // registration (tools are registered as mcp__session__SubmitPlan, etc.)

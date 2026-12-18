@@ -11,7 +11,7 @@ await verificationWorkflow('assistant-lifecycle-control', async run => {
   const commands: Array<{ name: string; args: unknown }> = []
   const fixture = await createResidentTaskHost(run.directory, async body => {
     const context = JSON.stringify(body.messages)
-    if (context.includes('resident_assistant_role')) return taskModelResponse(body, 'ack', body.messages.some(m=>typeof m.content==='string' && /"currentInputId":"msg-/.test(m.content)) ? nextFixtureTool(body,commands) : undefined)
+    if (context.includes('resident_assistant_role')) return taskModelResponse(body, 'ack', body.tools?.some(tool => tool.function.name === 'tool_search') ? nextFixtureTool(body,commands) : undefined)
     if (context.includes('LEGACY_WORK_SENTINEL')) oldStarts++
     if (context.includes('ACTIVE_FOLLOWUP_MARKER')) await releaseFollowUp.promise
     if (context.includes('EMPTY_RESULT_MARKER')) return taskModelResponse(body, '')
@@ -25,10 +25,10 @@ await verificationWorkflow('assistant-lifecycle-control', async run => {
     const old = await fixture.dispatch('legacy-run', { ...shared, startPaused: true, instructions: 'LEGACY_WORK_SENTINEL' })
     const command = { requestId: 'cancel-current-batch', scope: 'assistant', action: 'terminate' } as const
     await fixture.restart(() => {
-      const db = new Database(join(fixture.root, 'assistant', 'delegations.db'))
+      const db = new Database(join(fixture.root, 'assistant', 'foreground', 'delegations.db'))
       db.query("UPDATE work SET body=json_set(json_remove(body,'$.taskBinding'),'$.state','accepted') WHERE id=?").run(old.id)
       db.close()
-      const file = join(fixture.root, 'assistant', 'tasks.db')
+      const file = join(fixture.root, 'assistant', 'foreground', 'tasks.db')
       renameSync(file, file + '.before-fixture-downgrade')
       const definitions = new AssistantTaskStore(fixture.workspace)
       try {
@@ -44,7 +44,7 @@ await verificationWorkflow('assistant-lifecycle-control', async run => {
     // Simulate an interrupted cross-store delivery. The Task journal already
     // closed admission, while the Worker journal still says it can start.
     await fixture.restart(() => {
-      const db = new Database(join(fixture.root, 'assistant', 'delegations.db'))
+      const db = new Database(join(fixture.root, 'assistant', 'foreground', 'delegations.db'))
       db.query("UPDATE work SET body=json_set(body,'$.state','accepted') WHERE id=?").run(old.id)
       db.close()
     })

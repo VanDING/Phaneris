@@ -351,7 +351,6 @@ export interface Message {
     | { kind: 'session_message' } | { kind: 'delegation'; delegationId: string; assistantSessionId: string; originMessageId: string }
     | { kind: 'imported_history'; importId: string; importedAt: number }
     | { kind: 'resident_event'; eventIds: string[]; taskResultsOnly?: boolean }
-    | { kind: 'memory_maintenance'; jobId: string; sourceSessionId: string }
     | { kind: 'runtime_continuation'; reason: 'source_activation' | 'commission_check' | 'commission_review' | 'memory_refresh' | 'worker_control' | 'context_handoff' | 'background_task' | 'plan' | 'decision'; inputMessageIds: string[] };
   delegationInput?: import('./session-execution').SessionDelegationInput;
   /** Confirmed dispatches displayed after this final assistant response. */

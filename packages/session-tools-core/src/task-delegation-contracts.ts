@@ -38,7 +38,7 @@ const commissionItem = z.discriminatedUnion('kind', [
     sources: z.array(id).max(32).optional().describe('Authorized workspace sources needed for this assignment.'),
     attachmentIds: z.array(id).max(16).optional().describe('In a multi-part commission select only the supplied files this Worker needs.'),
     answers: z.array(z.number().int().positive()).max(32).optional().describe('Numbers of user clarifications applicable to this part of a multi-part commission.'),
-    learnedMethods: z.array(z.object({ id, revision: z.number().int().positive(), reason: shortText })).max(8).optional() }).strict(),
+  }).strict(),
   z.object({ kind: z.literal('change'), taskId: id, instructions: statement.describe('Only the new requirements that the current user instruction assigns to this specific Task. Previously agreed work stays in force.'),
     changeQuote: shortText.optional().describe('Exact later instruction for this same file when the current message also expressly preserves its original definition. Changes to other files cannot override a keep instruction.'),
     supersedes: id.optional(), after: prerequisites.describe('Signed sources to add or retain on this Task. Existing dependencies continue across an amendment.'),
@@ -236,7 +236,6 @@ export interface TaskResultNotificationView {
 }
 
 export interface AssignmentView {
-  learnedMethods?: Array<{ id: string; revision: number; reason: string; name?: string }>
   id: string
   taskId: string
   /** Definition version this assignment was admitted under. */

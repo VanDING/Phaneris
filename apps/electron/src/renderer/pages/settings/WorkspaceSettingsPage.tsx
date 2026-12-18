@@ -7,7 +7,6 @@ import * as React from 'react'
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { WorkspaceMemorySettings } from '@/components/settings/WorkspaceMemorySettings'
-import { AssistantBranchSettings } from '@/components/settings/AssistantBranchSettings'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
@@ -363,7 +362,6 @@ function WorkspaceSettings() {
                     }}
                   />
                 )}
-                <AssistantBranchSettings key={activeWorkspaceId} workspaceId={activeWorkspaceId} />
               </WorkspaceMemorySettings>
 
               {/* Advanced */}

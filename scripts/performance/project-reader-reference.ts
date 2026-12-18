@@ -25,19 +25,16 @@ export function referenceReader(...[managed, memory]: Parameters<typeof projectM
   const projectMemoryContext = (): ProjectMemoryContext => {
     const input = managed.messages.find(message => managed.lastSentMessageIds?.includes(message.id))
     const original = managed.messages.find(message => attributedRuntimeInputIds(managed.messages, managed.lastSentMessageIds).includes(message.id) && message.delegationInput)
-    const maintenance = input?.inputSource?.kind === 'memory_maintenance' ? memory().maintenance.active(input.id) : undefined
-    if (input?.inputSource?.kind === 'memory_maintenance' && !maintenance) throw new Error('Project maintenance requires an active source grant')
     return { role: managed.sessionKind === 'resident_assistant' ? 'resident_assistant' : 'worker', sessionId: managed.id,
-      projectId: maintenance ? maintenance.projectId : input?.projectScope ? input.projectScope.projectId ?? undefined : managed.projectId,
+      projectId: input?.projectScope ? input.projectScope.projectId ?? undefined : managed.projectId,
       sessionLabel: managed.name || managed.id, delegatedSource: original?.delegationInput?.originGrant,
       currentUserSource: input?.role === 'user' && !input.hidden && hasDirectUserAuthority(input.inputSource) ? { sessionId: managed.id, messageId: input.id } : undefined,
-      allowedSources: maintenance?.sources }
+    }
   }
   return async (command: ProjectMemoryRead): Promise<ProjectMemoryReadResult> => {
     const context = projectMemoryContext(), result = memory().projects.read(command, context)
-    return { ...result, eligibleSourcesTruncated: !!context.allowedSources && context.allowedSources.length > 16,
-      eligibleSources: context.allowedSources?.slice(0, 16).map(source => ({ sessionId: source.sessionId, messageId: source.messageId, role: 'source' as const }))
-      ?? [...(context.currentUserSource ? [{ ...context.currentUserSource, role: 'user' as const }] : []), ...(context.delegatedSource ? [{ ...context.delegatedSource, role: 'user' as const }] : []),
+    return { ...result, eligibleSourcesTruncated: false, eligibleSources:
+      [...(context.currentUserSource ? [{ ...context.currentUserSource, role: 'user' as const }] : []), ...(context.delegatedSource ? [{ ...context.delegatedSource, role: 'user' as const }] : []),
         ...managed.messages.filter(message => message.role === 'tool' && message.durableOperationId && message.toolStatus === 'completed').slice(-8).map(message => ({ sessionId: managed.id, messageId: message.id, role: 'observation' as const }))] }
   }
 }

@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { LearnedMethodSelectionSchema } from './method-contracts.ts'
 import type { RequiredSourceResource, SessionDelegationInput, SessionExecutionConfig, ResolvedSessionExecutionConfig } from '@phaneris/core/types'
 import { EXECUTION_PROMPT_PRESETS } from '@phaneris/core/types'
 import { ResidentSourceSchema } from './resident-context-contracts'
@@ -12,7 +11,6 @@ export const WorkerConfigSchema = z.object({
   systemPromptPreset: z.enum(EXECUTION_PROMPT_PRESETS).optional(),
   thinkingLevel: z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']).optional(),
   permissionMode: z.enum(['safe', 'ask', 'allow-all']).optional(),
-  learnedMethods: z.array(LearnedMethodSelectionSchema).max(8).optional(),
   enabledSourceSlugs: slugs.optional(), skillSlugs: slugs.optional(), activePlugin: id.nullable().optional(),
   projectId: id.optional(), workingDirectory: z.string().min(1).max(4096).optional(),
   contextPolicy: z.enum(['compact', 'handoff', 'manual']).optional(), labels: slugs.optional(),
@@ -38,9 +36,8 @@ export const AssistantDispatchSchema = z.object({
     read: z.array(z.string().min(1).max(4096).refine(path => !/[\x00*?{}\[\]]/.test(path), 'Use literal paths, not globs')).max(64),
     write: z.array(z.string().min(1).max(4096).refine(path => !/[\x00*?{}\[\]]/.test(path), 'Use literal paths, not globs')).max(64),
   }).strict().optional().describe('Declare literal file/directory read and write scopes relative to workingDirectory for parallel scheduling. Omitted writable work conservatively shares its entire directory. This is a scheduling contract, not a sandbox.'),
-  context: z.object({ branchIds: z.array(z.string().min(1).max(200)).max(8), sources: z.array(ResidentSourceSchema).max(32).optional(),
-    memories: z.array(z.object({ id: z.string().min(1).max(200), revision: z.number().int().positive(), offset: z.number().int().nonnegative().optional(), maxChars: z.number().int().min(1).max(4000).optional() }).strict()).max(16).optional() }).strict().optional()
-    .describe('Task-specific material selection. Select only the branches required by this assignment, plus exact optional source ranges. Omitted uses the single selected branch, never the whole assistant view; ambiguous multi-branch delegation requires an explicit selection.'),
+  context: z.object({ sources: z.array(ResidentSourceSchema).max(32).optional() }).strict().optional()
+    .describe('Include only the exact sources and ranges this assignment requires.'),
   requiredResources: z.array(z.object({ sourceSlug: z.string().regex(/^[a-z0-9-]+$/).max(200), uri: z.string().trim().min(1).max(2048) }).strict()).min(1).max(16).optional()
     .describe('Only exact MCP resources explicitly required for this assignment. Use an enabled Worker source and a known URI from source_list_resources or an expanded resource template. The Worker reads each URI in its own execution. Omit when no exact resource is required.'),
   requestId: id.describe('Stable identity for this work intent. Reuse on retry; changed content requires a new identity.'),
@@ -57,9 +54,6 @@ export const AssistantDispatchSchema = z.object({
   .refine(input => !input.artifacts || new Set(input.artifacts.map(item => item.artifactId)).size === input.artifacts.length, 'Duplicate Artifact baselines')
   .refine(input => !input.attachmentIds || new Set(input.attachmentIds).size === input.attachmentIds.length, 'Duplicate input attachments')
   .refine(input => !input.requiredResources || new Set(input.requiredResources.map(item => JSON.stringify([item.sourceSlug, item.uri]))).size === input.requiredResources.length, 'Duplicate required resources')
-export const AssistantModelDispatchSchema = AssistantDispatchSchema.safeExtend({
-  taskId: id.optional().describe('Task ID from assistant_coordinate or task_query. A Worker receipt or Session ID addresses other tools.'),
-})
 export const AssistantWorkQuerySchema = z.object({
   id: id.optional(), after: z.number().int().nonnegative().optional(), limit: z.number().int().min(1).max(20).optional(),
   attemptsBefore: z.number().int().nonnegative().optional(), attemptLimit: z.number().int().min(1).max(20).optional(),
@@ -80,14 +74,13 @@ export type WorkerOptionsQuery = z.infer<typeof WorkerOptionsQuerySchema>
 export interface WorkerOptionsPage { items: Array<Record<string, unknown>>; nextOffset: number | null; catalogRevision: string; permissionCeiling: NonNullable<WorkerConfig['permissionMode']> }
 export type WorkerConfig = SessionExecutionConfig
 /** Host-only correlation, deliberately absent from the model input schema. */
-export type AssistantDispatch = z.infer<typeof AssistantModelDispatchSchema> & { workAdmissionId?: string; directUserPreparationId?: string; commissionInputId?: string; taskBinding?: AssistantTaskBinding }
+export type AssistantDispatch = z.infer<typeof AssistantDispatchSchema> & { taskId?: string; directUserInputId?: string; commissionInputId?: string; taskBinding?: AssistantTaskBinding }
 export interface AssistantTaskBinding { taskId: string; assignmentId: string; definitionVersion: number }
 export type AssistantWorkQuery = z.infer<typeof AssistantWorkQuerySchema>
 export type EffectiveWorkerConfig = ResolvedSessionExecutionConfig
 /** Delivery facts only. The referenced Session owns instructions, settings and result text. */
 export interface AssistantDelegationReceipt {
   taskBinding?: AssistantTaskBinding
-  branchIds?: string[]
   projectId?: string
   formatVersion: 2
   id: string; workspaceId: string; assistantSessionId: string; originMessageId: string
@@ -158,6 +151,6 @@ export interface AssistantWorkPage {
 export interface AssistantTaskOverview {
   observedAt: number
   scheduling: NonNullable<AssistantWorkPage['scheduling']>
-  items: Array<Pick<AssistantWork, 'id' | 'seq' | 'taskBinding' | 'sessionId' | 'inputMessageId' | 'originMessageId' | 'branchIds' | 'title' | 'state' | 'waitingFor' | 'result' | 'error' | 'sessionStatus' | 'runtime'> & { goal?: string; ageMs: number; waitingMs?: number }>
+  items: Array<Pick<AssistantWork, 'id' | 'seq' | 'taskBinding' | 'sessionId' | 'inputMessageId' | 'originMessageId' | 'title' | 'state' | 'waitingFor' | 'result' | 'error' | 'sessionStatus' | 'runtime'> & { goal?: string; ageMs: number; waitingMs?: number }>
   total: number; omitted: number; lastSeq: number
 }

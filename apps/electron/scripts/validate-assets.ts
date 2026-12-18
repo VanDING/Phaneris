@@ -18,7 +18,6 @@ const required = [
     'computer-use/node_modules/@trycua/cua-driver-win32-x64-msvc/cua_driver_node_runtime.node',
   ] : []),
   'main.cjs',
-  'assistant-history-worker.cjs',
   'workspace-resources-worker.cjs',
   'office-text-worker.cjs',
   'messaging-lark.mjs',

@@ -14,10 +14,9 @@ if (!config || !root) throw new Error('An isolated config and evidence root are 
 const workspaces = ['alpha', 'beta'].map(id => ({ id, name: id, rootPath: join(config, id), createdAt: 1 }))
 for (const workspace of workspaces) {
   mkdirSync(workspace.rootPath, { recursive: true })
-  writeFileSync(join(workspace.rootPath, 'config.json'), JSON.stringify({ ...workspace, assistantMemory: { version: 1, learning: 'explicit', use: true } }))
+  writeFileSync(join(workspace.rootPath, 'config.json'), JSON.stringify({ ...workspace, assistantMemory: { version: 1, use: true } }))
 }
 writeFileSync(join(config, 'config.json'), JSON.stringify({ workspaces, activeWorkspaceId: 'alpha', setupDeferred: true, llmConnections: [] }))
-let callbackMemory: import('../../../packages/server-core/src/resident-assistant/memory-store').AssistantMemoryStore | undefined
 const scenes: string[] = []
 const boot = () => bootstrapServer({
   serverToken: process.env.PHANERIS_SERVER_TOKEN!, rpcHost: '127.0.0.1', rpcPort: 0,
@@ -79,7 +78,6 @@ try {
   const { PiAgent } = await import('../../../packages/shared/src/agent/pi-agent')
   const { compileSystemPrompt } = await import('../../../packages/shared/src/prompts/system')
   const { getSessionToolProxyDefs } = await import('../../../packages/shared/src/agent/backend/pi/session-tool-defs')
-  const { buildResidentMemoryCallbacks } = await import('../../../packages/server-core/src/resident-assistant/memory-callbacks')
   const { mergeSessionScopedToolCallbacks } = await import('../../../packages/shared/src/agent/session-scoped-tool-callback-registry')
   const { attachSessionSelfManagementBindings } = await import('../../../packages/shared/src/agent/session-self-management-bindings')
   const { SESSION_TOOL_REGISTRY } = await import('@phaneris/session-tools-core')
@@ -106,7 +104,7 @@ try {
   assert(isResidentAssistantToolAllowed(undefined, 'bash'))
   const tools = getSessionToolProxyDefs(workspaces[0]!.rootPath, 'resident_assistant')
   assert(tools.every(tool => isResidentAssistantToolAllowed('resident_assistant', tool.name)))
-  assert(tools.some(tool => tool.name.endsWith('assistant_memory_search')))
+  assert(!tools.some(tool => tool.name.includes('assistant_memory_')))
   assert(!getSessionToolProxyDefs(workspaces[0]!.rootPath).some(tool => tool.name.includes('assistant_memory_')))
   const prompt = compileSystemPrompt({ preset: 'resident_assistant', workspaceRootPath: workspaces[0]!.rootPath, pinnedPreferencesPrompt: '\nUSER-COLLABORATION-RULE\n' })
   assert(prompt.sections.some(section => section.id === 'resident-role'))
@@ -115,25 +113,7 @@ try {
   assert(!compileSystemPrompt({ pinnedPreferencesPrompt: '' }).sections.some(section => section.id === 'resident-role'))
   scenes.push('RA05-role-over-permission', 'RA06-host-double-boundary', 'RA07-catalog-filtering', 'RA08-role-prompt', 'RA10-ordinary-catalog')
 
-  const sourceId = '261103-role-proof'
-  await saveSession({ id: sourceId, workspaceRootPath: workspaces[0]!.rootPath, createdAt: 1, lastUsedAt: 1,
-    tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0 },
-    messages: [{ id: 'source-user', type: 'user', content: '本项目采用季度口径。', timestamp: 1 }] })
-  const memory = await alpha.invoke(RPC_CHANNELS.assistantMemory.MUTATE, 'alpha', { action: 'remember', requestId: 'role-remember',
-    key: 'quarterly', content: '本项目采用季度口径', kind: 'decision', basis: 'user_stated', sources: [{ sessionId: sourceId, messageId: 'source-user' }] })
-  mergeSessionScopedToolCallbacks(assistant.id, buildResidentMemoryCallbacks({ workspace: workspaces[0]!, memory: callbackMemory = new (await import('../../../packages/server-core/src/resident-assistant/memory-store')).AssistantMemoryStore(workspaces[0]!), assertResidentRole: () => {} }))
-  const context = { sessionId: assistant.id } as import('@phaneris/session-tools-core').SessionToolContext
-  attachSessionSelfManagementBindings(context, assistant.id)
-  const search = SESSION_TOOL_REGISTRY.get('assistant_memory_search')
-  const read = SESSION_TOOL_REGISTRY.get('assistant_memory_read')
-  assert(search?.executionMode === 'registry' && read?.executionMode === 'registry')
-  assert(search.handler && read.handler)
-  const recalled = await search.handler(context, search.inputSchema.parse({ query: '季度' }))
-  assert(JSON.stringify(recalled).includes('季度口径'))
-  await alpha.invoke(RPC_CHANNELS.assistantMemory.MUTATE, 'alpha', { action: 'transition', requestId: 'role-forget', id: memory.record.id, expectedRevision: 1, state: 'forgotten' })
-  assert(!JSON.stringify(await search.handler(context, search.inputSchema.parse({ query: '季度' }))).includes('季度口径'))
-  assert.equal((await read.handler(context, read.inputSchema.parse({ sessionId: sourceId, messageId: 'source-user' }))).isError, true)
-  scenes.push('RA09-live-memory-tool-bindings')
+  assert(prompt.text.includes('conversations://'))
   writeFileSync(join(root, 'resident-prompt.txt'), prompt.text)
   writeFileSync(join(root, 'identity-result.json'), JSON.stringify({ scenes, assistantId: assistant.id, otherAssistantId: second.id, tools: tools.map(tool => tool.name), effects }))
-} finally { callbackMemory?.close(); alpha.destroy(); beta.destroy(); await instance.stop() }
+} finally { alpha.destroy(); beta.destroy(); await instance.stop() }

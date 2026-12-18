@@ -69,7 +69,7 @@ through it.
 
 ## Shared memory
 
-A project can retain decisions and reusable lessons in `MEMORY.md`. The prompt can include a bounded excerpt. For an exact detail, ask the agent to check the current entry. Corrections should preserve the source and date. Project notes grant no permission to act. See [Memory and Learning](phaneris://docs/core-concepts/memory) for the workspace controls.
+A project can retain decisions and reusable lessons in `MEMORY.md`. The prompt can include a bounded excerpt. For an exact detail, ask the agent to check the current entry. Corrections should preserve the source and date. Project notes grant no permission to act. See [Conversation records and project notes](phaneris://docs/core-concepts/memory) for the workspace controls.
 
 ## Archiving
 

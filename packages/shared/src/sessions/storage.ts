@@ -44,7 +44,7 @@ import { debug } from '../utils/debug.ts';
 import { getStatusCategory } from '../statuses/storage.ts';
 import { readSessionHeader, readSessionJsonl } from './jsonl.ts';
 import { sessionPersistenceQueue } from './persistence-queue.ts';
-import { sessionDirectoryEntries, type OrdinarySessionHeaderScan } from './assistant-location';
+import { readAssistantSessionId, sessionDirectoryEntries, type OrdinarySessionHeaderScan } from './assistant-location';
 
 // Re-export types for convenience
 export type { SessionConfig } from './types.ts';
@@ -310,6 +310,7 @@ export function listSessions(workspaceRootPath: string, scan?: OrdinarySessionHe
   include?: (id: string, path: string) => boolean): SessionMetadata[] {
   const span = perf.span('session.listSessions');
   const entries = sessionDirectoryEntries(workspaceRootPath);
+  const assistantId = readAssistantSessionId(workspaceRootPath);
   const index = scan?.workspaceRootPath === workspaceRootPath ? scan.index : undefined;
   const files = index && new Set<string>();
   const validateStatus = createSessionStatusValidator(workspaceRootPath);
@@ -321,6 +322,7 @@ export function listSessions(workspaceRootPath: string, scan?: OrdinarySessionHe
     files?.add(jsonlFile);
     const header = index ? index.read(jsonlFile) : existsSync(jsonlFile) ? readSessionHeader(jsonlFile) : null;
     if (!header) continue;
+    if (header.sessionKind === 'resident_assistant' && (entry.id !== assistantId || header.id !== assistantId)) continue;
     // A legacy header may name a session in a different directory.
     if (include && header.id === entry.id && !include(header.id, entry.path)) continue;
     const metadata = headerToMetadata(header, entry, workspaceRootPath, validateStatus);

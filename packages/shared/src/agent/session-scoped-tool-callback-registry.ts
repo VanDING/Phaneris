@@ -20,19 +20,8 @@ import { debug } from '../utils/debug.ts';
  * Callbacks that can be registered per-session
  */
 export interface SessionScopedToolCallbacks {
-  assistantMemorySearchFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantMemorySearch'];
-  assistantHistorySearchFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantHistorySearch'];
-  assistantMemoryUpdateFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantMemoryUpdate'];
-  assistantMemoryInspectFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantMemoryInspect'];
-  assistantMethodFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantMethod'];
-  assistantScenarioCaptureFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantScenarioCapture'];
-  assistantScenarioSearchFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantScenarioSearch'];
-  assistantMemoryMaintenanceFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantMemoryMaintenance'];
-  assistantContextHistoryFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantContextHistory'];
-  assistantContextFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantContext'];
   assistantDeliveryAckFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantDeliveryAck'];
   reportTaskResultFn?: import('@phaneris/session-tools-core').SessionToolContext['reportTaskResult'];
-  assistantDelegateFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantDelegate'];
   assistantWorkerOptionsFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantWorkerOptions'];
   assistantWorkFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantWork'];
   assistantCancelWorkFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantCancelWork'];
@@ -42,7 +31,6 @@ export interface SessionScopedToolCallbacks {
   delegationControlFn?: import('@phaneris/session-tools-core').SessionToolContext['delegationControl'];
   delegationVerifyFn?: import('@phaneris/session-tools-core').SessionToolContext['delegationVerify'];
   assistantWorkerControlFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantWorkerControl'];
-  assistantMemoryReadFn?: import('@phaneris/session-tools-core').SessionToolContext['assistantMemoryRead'];
   /**
    * Called when a plan is submitted via SubmitPlan tool.
    * Receives the path to the plan markdown file.
@@ -88,6 +76,7 @@ export interface SessionScopedToolCallbacks {
   archiveSessionFn?: (sessionId: string, archived: boolean) => void | Promise<void>;
   /** Get detailed info about a session (defaults to current). */
   getSessionInfoFn?: (sessionId?: string) => import('@phaneris/session-tools-core').SessionInfo | null;
+  conversationFile?: (name: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<string>;
   readSessionMessagesFn?: (sessionId: string | undefined, query: import('@phaneris/session-tools-core').SessionHistoryQuery) => Promise<unknown>;
   /** List sessions in the workspace with pagination. */
   listSessionsFn?: (options?: import('@phaneris/session-tools-core').ListSessionsOptions) => import('@phaneris/session-tools-core').ListSessionsResult;

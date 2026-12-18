@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { setSystemTime } from 'bun:test'
 import type { ToolDispatchIntent, ToolOutcome } from '@phaneris/shared/durable-runtime/types'
 import type { AssistantCoordinate } from '@phaneris/session-tools-core/task-delegation-contracts'
-import { createResidentTaskHost, taskModelResponse } from './fixtures/resident-task-host'
+import { createResidentTaskHost, taskModelResponse, nextFixtureTool, fixtureToolDiscovery } from './fixtures/resident-task-host'
 import { verificationWorkflow } from './verification-artifacts'
 
 // A controlled provider selects public tools. All admissions, permissions, effects
@@ -92,8 +92,8 @@ await verificationWorkflow('assistant-commission-recovery', async run => {
     }
     const users=body.messages.filter(m => m.role==='user').map(m => typeof m.content==='string' ? m.content
       : Array.isArray(m.content) ? m.content.map(p => p.text ?? '').join('\n') : '')
-    const direct=users.findLast(t => !t.startsWith('<resident_context_segment>') && !t.startsWith('Host-scoped memory maintenance.')) ?? ''
-    if (direct.endsWith(farewellRequest)) return taskModelResponse(body,farewellDraft,commands.shift())
+    const direct=users.at(-1) ?? ''
+    if (direct.endsWith(farewellRequest)) return taskModelResponse(body,farewellDraft,nextFixtureTool(body, commands))
     if (direct.endsWith(farewellCancel)) {
       farewellFollowup = body.messages
       return taskModelResponse(body,'好，告别词不发了。8:40 的双联知识推送已经停用。')
@@ -127,9 +127,8 @@ await verificationWorkflow('assistant-commission-recovery', async run => {
       return taskModelResponse(body,'内部验收完成。')
     }
     if (direct.endsWith(foregroundQuestion)) {
-      const packet = users.findLast(message => message.includes('<resident_context_segment>') && message.includes('<resident_capabilities>'))
-      assert(packet, 'The direct input carries its current Host context')
-      assert(!packet.includes('<prior_task_references>') && !packet.includes('<resident_tasks>') && !packet.includes('<recent_commissions>'))
+      assert.deepEqual((body.tools ?? []).map(tool => tool.function.name).sort(), ['find','grep','ls','mcp__session__ask_user','read','report_progress','tool_search'])
+      assert(!transcript.includes('<resident_capabilities>') && !transcript.includes('<resident_tasks>') && !transcript.includes('<recent_commissions>'))
       assert(!transcript.includes('Inventory receipt') && !transcript.includes('delivery-proof-file') && !transcript.includes('task_results_to_review'),
         'The foreground does not inherit the task plan, Worker material or private review input')
       assert(transcript.includes('Write a file listing our seven folders') && transcript.includes('Work admitted.')
@@ -144,6 +143,8 @@ await verificationWorkflow('assistant-commission-recovery', async run => {
       return taskModelResponse(body,'The review remains open.')
     }
     if (fileReview==='intake') {
+      const discover = fixtureToolDiscovery(body, 'mcp__session__assistant_coordinate')
+      if (discover) return taskModelResponse(body, '', discover)
       fileReview='acknowledge'
       return taskModelResponse(body,'',coordinate({action:'intake',goal:'Hand back the inventory',items:[
         {kind:'work',title:'Inventory receipt',instructions:'Write delivery-proof-file with seven folders.',acceptance:['Seven folders listed.']}]}))
@@ -165,6 +166,8 @@ await verificationWorkflow('assistant-commission-recovery', async run => {
     }
     if (fileReview==='finish') { fileReview='off'; return taskModelResponse(body,'Review finished.') }
     if (semanticReview==='intake') {
+      const discover = fixtureToolDiscovery(body, 'mcp__session__assistant_coordinate')
+      if (discover) return taskModelResponse(body, '', discover)
       semanticReview='answer'
       return taskModelResponse(body,'',coordinate({action:'intake',goal:missingCount ? 'Count correction' : 'Count acknowledgement',items:[
         {kind:'reply',purpose:'Give the confirmed number of parcels.',evidenceTerms:['eleven parcels']}]}))
@@ -189,15 +192,17 @@ await verificationWorkflow('assistant-commission-recovery', async run => {
       return taskModelResponse(body,"I'll prepare the file.")
     }
     if (transcript.includes('previous reply promised action') && !repaired) {
+      const discover = fixtureToolDiscovery(body, 'mcp__session__assistant_coordinate')
+      if (discover) return taskModelResponse(body, '', discover)
       repaired=true
       return taskModelResponse(body,'',coordinate({action:'intake',goal:'Requested note',items:[
         {kind:'work',title:'Requested note',instructions:'Prepare the requested note.',acceptance:['The note is supplied.']}] }))
     }
     if (!expectedDirect || !direct.endsWith(expectedDirect)) return taskModelResponse(body,'Acknowledged.')
-    return taskModelResponse(body, 'Acknowledged.', commands.shift())
+    return taskModelResponse(body, 'Acknowledged.', nextFixtureTool(body, commands))
   })
   const { openSqliteDatabase } = await import('../../packages/server-core/src/runtime/sqlite')
-  const path = join(host.root, 'assistant', 'tasks.db')
+  const path = join(host.root, 'assistant', 'foreground', 'tasks.db')
   const labels = join(host.root, 'labels')
   mkdirSync(labels, {recursive:true})
   writeFileSync(join(labels,'config.json'), JSON.stringify({version:1,labels:[{id:'chairs', name:'Chairs',color:'info',valueType:'number'}]}))
@@ -314,16 +319,7 @@ await verificationWorkflow('assistant-commission-recovery', async run => {
     assert.equal(JSON.parse(readFileSync(join(host.root,'automations.json'),'utf8')).automations.SchedulerTick[0].enabled,false)
     ids.push('verified-native-action-with-a-visible-reply-settles-without-a-second-message')
 
-    // Older builds omitted this exchange from the mainline pointer. A restart
-    // must recover it from the original transcript even without those references.
-    await host.restart(() => {
-      const db = openSqliteDatabase(join(host.root,'context.db'))
-      try { db.prepare("UPDATE pointers SET body=json_remove(body,'$.recentMainline') WHERE session_id=?").run(host.assistant.id) }
-      finally { db.close() }
-      const tasksDb = openSqliteDatabase(path)
-      try { tasksDb.exec('ALTER TABLE commission_assessments DROP COLUMN user_reply; PRAGMA user_version=9') }
-      finally { tasksDb.close() }
-    })
+    await host.restart()
     assert.equal((await page()).goals?.find(goal => goal.id===closedGoal.id)?.assessment,closedGoal.assessment)
     await sendMain(farewellCancel)
     assert(farewellFollowup.some(message => message.role==='user' && JSON.stringify(message.content).includes(farewellRequest)),
@@ -414,7 +410,7 @@ await verificationWorkflow('assistant-commission-recovery', async run => {
     assert(pinnedPath && readFileSync(pinnedPath,'utf8').includes('Seven folders.'))
     const originalEvent=inventory.assignments[0]!.delegationId+':result_ready:'+inventory.verification!.result!.source.messageId
     const retiredEvent=inventory.assignments[0]!.delegationId+':result_ready:earlier-file'
-    const inboxPath=join(host.root,'assistant','delegations.db')
+    const inboxPath=join(host.root,'assistant', 'foreground', 'delegations.db')
     await host.restart(() => {
       const db=openSqliteDatabase(path)
       try { db.prepare('UPDATE commission_followups SET pending=1 WHERE id=?').run(delivery.id) } finally { db.close() }

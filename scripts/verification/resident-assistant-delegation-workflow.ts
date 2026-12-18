@@ -15,7 +15,7 @@ await verificationWorkflow('resident-assistant-delegation', async run => {
   writeFileSync(join(run.directory, 'host.log'), stdout + stderr)
   assert.equal(code, 0, (stdout + stderr).slice(-7000))
   // The child has stopped its Host: the closed SQLite database is a consistent artifact.
-  copyFileSync(join(config, 'alpha', 'assistant', 'delegations.db'), join(run.directory, 'delegations.db'))
+  copyFileSync(join(config, 'alpha', 'assistant', 'foreground', 'delegations.db'), join(run.directory, 'delegations.db'))
   const { openSqliteDatabase } = await import('../../packages/server-core/src/runtime/sqlite')
   const db = openSqliteDatabase(join(run.directory, 'delegations.db'))
   try {
@@ -25,7 +25,6 @@ await verificationWorkflow('resident-assistant-delegation', async run => {
       for (const field of ['request', 'instructions', 'acceptanceCriteria', 'effectiveConfig', 'adjustments']) assert.equal(field in receipt, false)
       if (receipt.result) assert.deepEqual(Object.keys(receipt.result).sort(), ['messageId', 'sessionId'])
     }
-    assert.equal((db.prepare('SELECT count(*) AS count FROM legacy_work_archive').get() as { count: number }).count, 2)
   } finally { db.close() }
   const evidence = JSON.parse(readFileSync(join(run.directory, 'delegation-result.json'), 'utf8')) as { scenes: string[] }
   run.json('delegation-evidence.json', evidence)

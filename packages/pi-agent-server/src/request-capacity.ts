@@ -3,7 +3,7 @@ import { getCurrentSystemPrompt, getCurrentTools } from '@earendil-works/pi-ai';
 import type { Model, TranscriptContext } from '@earendil-works/pi-ai';
 
 /** One SDK-based occupancy estimate, shared by diagnostics, policies and results. */
-export function requestCapacity(model: Model<any>, context: TranscriptContext, reserveTokens?: number, nativeTokens?: number | null) {
+export function requestCapacity(model: Model<any>, context: Pick<TranscriptContext, "messages">, reserveTokens?: number, nativeTokens?: number | null) {
   let lastUsage = -1, used = 0;
   for (let index = context.messages.length - 1; index >= 0; index--) {
     const message = context.messages[index]!;

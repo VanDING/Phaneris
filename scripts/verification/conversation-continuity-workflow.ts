@@ -149,7 +149,7 @@ await verificationWorkflow('conversation-continuity', async run => {
     findings.messagingPermission={event:'name_changed',remaining:gw.permissionMessages.size,cleared}
     const ws={id:'resident',rootPath:join(evidence,'resident')}
     mkdirSync(join(ws.rootPath,'assistant'),{recursive:true})
-    const db=openSqliteDatabase(join(ws.rootPath,'assistant','tasks.db'))
+    const db=openSqliteDatabase(join(ws.rootPath,'assistant', 'foreground', 'tasks.db'))
     db.exec('PRAGMA user_version=4');db.close()
     const s=new ResidentAssistantService(ws)
     try{
