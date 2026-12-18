@@ -20,5 +20,5 @@ export interface AssistantCapabilityView {
   tools: string[]
   history: { scope: 'workspace'; originals: true; toolsAndErrors: true; unmemorized: true; permissionSource: 'host' }
   businessExecution: 'worker'
-  workerPermissionCeiling: 'safe' | 'ask' | 'guarded' | 'allow-all'
+  workerPermissionCeiling: 'safe' | 'ask' | 'allow-all'
 }

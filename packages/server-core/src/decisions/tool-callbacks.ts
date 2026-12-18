@@ -1,45 +1,19 @@
-/**
- * Decision Tool Callbacks
- *
- * Backend implementation of the agent-facing `decide` session tool. One
- * instance per session, wired by SessionManager into the session-scoped tool
- * callback registry (next to `pages`). Every call:
- *
- *   1. resolves a client from settings + credentials (flag → enabled → feature
- *      toggle → key), failing closed with a message the agent can relay. The
- *      resolution is reused for a short window so a 200-item batch does not
- *      re-read config.json and the credential vault 200 times;
- *   2. runs the decision under the caller's deadline;
- *   3. writes a decision record (feature `decide_tool`) — digest only, never
- *      the state (see `@phaneris/shared/decisions` → records.ts).
- *
- * Nothing here grants authority: the result is advice for the agent.
- */
+/** Explicit decide tool, with short-lived credential resolution for batches. */
 
 import type { DecisionToolCallbacks, DecisionToolRequest, DecisionToolResult } from '@phaneris/session-tools-core'
 import {
-  createDecisionPointTrace,
-  decisionObservation,
-  buildDecisionRecord,
-  type DecisionSource,
-  getDecisionRecorder,
   resolveDecisionClient,
   toDecisionFailure,
   type DecisionClientResolution,
-  type DecisionRecorder,
   type DecisionRequest,
   type ResolveDecisionClientOptions,
 } from '@phaneris/shared/decisions'
-import { randomUUID } from 'node:crypto'
 
 export interface DecisionToolCallbacksDeps {
   sessionId: string
-  source?: () => DecisionSource
   log?: (message: string) => void
   /** Injectable for tests; defaults to the shared resolver. */
   resolveClient?: (options: ResolveDecisionClientOptions) => Promise<DecisionClientResolution>
-  /** Injectable for tests; defaults to the process-wide recorder. */
-  recorder?: DecisionRecorder
   /** How long one resolution (settings + key) is reused across calls. */
   resolutionTtlMs?: number
   readImage?: (id: string, revision?: string) => Promise<NonNullable<DecisionRequest['images']>[number]>
@@ -52,14 +26,13 @@ export const DECISION_RESOLUTION_TTL_MS = 1_000
 
 export function buildDecisionToolCallbacks(deps: DecisionToolCallbacksDeps): DecisionToolCallbacks {
   const resolveClient = deps.resolveClient ?? resolveDecisionClient
-  const recorder = deps.recorder ?? getDecisionRecorder()
   const ttlMs = deps.resolutionTtlMs ?? DECISION_RESOLUTION_TTL_MS
   const now = deps.now ?? (() => Date.now())
 
   let cached: { at: number; promise: Promise<DecisionClientResolution> } | null = null
   const resolveCached = (): Promise<DecisionClientResolution> => {
     if (cached && now() - cached.at < ttlMs) return cached.promise
-    const promise = resolveClient({ feature: 'decideTool', sessionId: deps.sessionId })
+    const promise = resolveClient({ sessionId: deps.sessionId })
     cached = { at: now(), promise }
     // Never cache a rejected resolution
     promise.catch(() => { if (cached?.promise === promise) cached = null })
@@ -68,62 +41,34 @@ export function buildDecisionToolCallbacks(deps: DecisionToolCallbacksDeps): Dec
 
   return {
     async decide(request: DecisionToolRequest): Promise<DecisionToolResult> {
-      const source = deps.source?.()
       let resolution: DecisionClientResolution
       try {
         resolution = await resolveCached()
       } catch (error) {
         // Fail closed even when settings/credential access itself blows up.
         const failure = toDecisionFailure(error)
-        const trace = createDecisionPointTrace({ sessionId: deps.sessionId, feature: 'decideTool' }, source)
-        decisionObservation(trace, { kind: 'unavailable', reason: failure.kind })
-        trace.apply({ action: 'tool_error', changed: false, status: 'fallback' })
         deps.log?.(`[decide] resolver failed: ${failure.message}`)
         return { ok: false, error: failure }
       }
       if (!resolution.ok) {
-        if (resolution.failure.kind !== 'disabled') {
-          const trace = createDecisionPointTrace({ sessionId: deps.sessionId, feature: 'decideTool' }, source)
-          decisionObservation(trace, { kind: 'unavailable', reason: resolution.failure.kind })
-          trace.apply({ action: 'tool_error', changed: false, status: 'fallback' })
-        }
         deps.log?.(`[decide] unavailable: ${resolution.failure.kind} — ${resolution.failure.message}`)
         return { ok: false, error: resolution.failure }
       }
 
-      const { client, provider, endpoint } = resolution.value
-      const trace = createDecisionPointTrace({ sessionId: deps.sessionId, feature: 'decideTool' }, source)
-      const attemptId = randomUUID()
-      const identity = { decisionPointId: trace.decisionPointId, sessionId: deps.sessionId, feature: trace.feature, attemptId }
-      decisionObservation(identity, { kind: 'attempt_started', provider, model: endpoint.model })
+      const { client } = resolution.value
       // The tool schema is a looser mirror of the shared types; the client
       // validates the request before anything leaves the process.
       const decisionRequest: DecisionRequest = {
         state: request.state,
         questions: request.questions as DecisionRequest['questions'],
         deadlineMs: request.deadlineMs,
-        observation: identity,
       }
-      const startedAt = performance.now()
       try {
         if (request.imageArtifactId) {
           if (!deps.readImage) throw new Error('Session image Artifacts are unavailable in this context')
           decisionRequest.images = [await deps.readImage(request.imageArtifactId, request.imageRevision)]
         }
-        const response = await client.decide(decisionRequest)
-        const result = { ...response, decisionPointId: trace.decisionPointId, attemptId }
-        const record = buildDecisionRecord({
-          feature: 'decide_tool',
-          provider,
-          model: endpoint.model,
-          questions: decisionRequest.questions,
-          result,
-          sessionId: deps.sessionId,
-          meta: request.meta,
-        })
-        void recorder.append(record)
-        decisionObservation(identity, { kind: 'answered', record })
-        trace.apply({ action: 'advice_delivered', changed: false, status: 'unknown', reason: 'agent_adoption_not_observed' })
+        const result = await client.decide(decisionRequest)
         return {
           ok: true,
           model: result.model,
@@ -134,21 +79,6 @@ export function buildDecisionToolCallbacks(deps: DecisionToolCallbacksDeps): Dec
         }
       } catch (error) {
         const failure = toDecisionFailure(error)
-        const record = buildDecisionRecord({
-          feature: 'decide_tool',
-          provider,
-          model: endpoint.model,
-          questions: decisionRequest.questions,
-          error,
-          latencyMs: Math.round(performance.now() - startedAt),
-          sessionId: deps.sessionId,
-          meta: request.meta,
-        })
-        record.decisionPointId = trace.decisionPointId
-        record.attemptId = attemptId
-        void recorder.append(record)
-        decisionObservation(identity, { kind: 'answered', record })
-        trace.apply({ action: 'tool_error', changed: false, status: failure.kind === 'cancelled' ? 'discarded' : 'fallback' })
         deps.log?.(`[decide] failed: ${failure.kind} — ${failure.message}`)
         return { ok: false, error: failure }
       }

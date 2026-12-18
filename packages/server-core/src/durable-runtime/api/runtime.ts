@@ -108,18 +108,16 @@ export function createDurableRuntime(options: { shutdownDeadlineMs?: number } = 
     usage: guarded((workspace: string, options: { sessionId?: string; operationId?: string } = {}) => kernel.storeFor(workspace).listUsage(options)),
     unsettledTools: guarded((workspace: string, runOperationId?: string, sessionId?: string) => kernel.storeFor(workspace).listUnsettledToolOperations(runOperationId, sessionId)),
     unsettledSessionIds: guarded((workspace: string) => kernel.storeFor(workspace).unsettledSessionIds()),
-    decisionEvents: guarded((workspace: string, sessionId: string) => kernel.storeFor(workspace).listDecisionEvents(sessionId)),
   })
   const evidence = Object.freeze({
     completedToolObservation: guarded((workspace: string, operationId: string) => kernel.storeFor(workspace).getCompletedToolObservation(operationId)),
     getRecoveryEvidence: bind('getRecoveryEvidence'), reconcileTool: bind('reconcileTool'), reconcileModel: bind('reconcileModel'),
     queryAndReconcileTool: bind('queryAndReconcileTool'), registerReconciliationAdapter: bind('registerReconciliationAdapter'),
-    decisionRecordingSince: guarded((workspace: string, since: number) => kernel.storeFor(workspace).decisionRecordingSince(since)),
-    deleteDecisionEvidence: guarded((workspace: string, sessionId: string) => kernel.storeFor(workspace).deleteDecisionEvidence(sessionId)),
+    deleteLegacyDecisionEvidence: guarded((workspace: string, sessionId: string) => kernel.storeFor(workspace).deleteLegacyDecisionEvidence(sessionId)),
     // Extension facts cannot synthesize dispatch, outcome, usage or terminal evidence.
     appendExternalFacts: guarded((workspace: string, events: RuntimeEvent[]) => {
       for (const event of events) {
-        if (!['task_fact_committed', 'decision_observed', 'legacy_context_imported'].includes(event.type) || event.partial
+        if (!['task_fact_committed', 'legacy_context_imported'].includes(event.type) || event.partial
           || (event.type !== 'legacy_context_imported' && event.modelVisible)) throw new Error('Invalid external Runtime fact')
         if (event.type === 'legacy_context_imported') {
           const payload = event.payload as { provenance?: string; dispatchEvidence?: boolean }

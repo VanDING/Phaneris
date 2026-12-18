@@ -1,6 +1,6 @@
 import type { DecisionRequest, DecisionResult } from './types.ts';
 
-export interface DecisionAccountingScope { sessionId?: string; feature?: string; provider: string; model: string }
+export interface DecisionAccountingScope { sessionId?: string; provider: string; model: string }
 export type DecisionAccounting = (request: DecisionRequest, invoke: () => Promise<DecisionResult>) => Promise<DecisionResult>;
 type Resolver = (scope: DecisionAccountingScope) => DecisionAccounting | undefined;
 const hosts = new Set<Resolver>();

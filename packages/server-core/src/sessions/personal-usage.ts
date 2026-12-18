@@ -6,15 +6,12 @@ import { join, normalize } from 'node:path'
 import { z } from 'zod'
 import type { AssistantMetrics, PiUsage, StoredMessage, Workspace } from '@phaneris/core/types'
 import { readAssistantTiming } from '@phaneris/core/utils'
-import { decisionOutcome } from '@phaneris/shared/decisions/session'
-import type { RuntimeEvent } from '@phaneris/shared/durable-runtime'
 import {
   personalUsageSnapshotSchema, type PersonalUsagePeriod, type PersonalUsageReport,
   type PersonalUsageSnapshot, type PersonalUsageTotals,
 } from '@phaneris/shared/protocol'
 import { sessionDirectoryEntries, type SessionHeader } from '@phaneris/shared/sessions'
 import { atomicWriteFileSync } from '@phaneris/shared/utils/files'
-import { indexSessionDecisionPoints } from '../decisions/session-report'
 import type { RuntimeUsageRow } from '../durable-runtime/index'
 
 type UsageTrace = {
@@ -28,7 +25,6 @@ type UsageTrace = {
   window?: number
 }
 type ToolTrace = { time: number; name: string; failed: boolean }
-type DecisionTrace = { time: number; outcome: ReturnType<typeof decisionOutcome> }
 type Totals = PersonalUsageTotals
 const emptyTotals = (): Totals => ({ attempts: 0, requests: 0, metered: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, priced: 0 })
 const valid = (n: number | undefined): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0
@@ -60,13 +56,12 @@ function newPeriod() {
   const workspaces = new Map<string, { name: string; sessions: number }>()
   const hours = Array<number>(84).fill(0)
   const context = [0, 0, 0, 0]
-  const decisions = { changed: 0, unchanged: 0, fallback: 0, discarded: 0, unconfirmed: 0 }
   const times: number[] = [], sessionSamples: number[] = []
   let rated = 0, generation = 0, generated = 0, sessions = 0
   let firstTime = Infinity
   return {
-    add(workspace: Workspace, requests: UsageTrace[], calls: ToolTrace[], outcomes: DecisionTrace[]) {
-      if (!requests.length && !calls.length && !outcomes.length) return
+    add(workspace: Workspace, requests: UsageTrace[], calls: ToolTrace[]) {
+      if (!requests.length && !calls.length) return
       sessions++
       const group = workspaces.get(workspace.id) ?? { name: workspace.name, sessions: 0 }
       group.sessions++
@@ -110,10 +105,6 @@ function newPeriod() {
         if (call.failed) total.failures++
         tools.set(call.name, total)
       }
-      for (const item of outcomes) {
-        firstTime = Math.min(firstTime, item.time)
-        decisions[item.outcome]++
-      }
     },
     result(): PersonalUsagePeriod {
       sessionSamples.sort((a, b) => a - b)
@@ -130,7 +121,7 @@ function newPeriod() {
         days: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([date, row]) => ({
           date, tokens: tokenCount(row), requests: row.requests, cost: row.cost, priced: row.priced, metered: row.metered,
         })),
-        totals, sessions, hours, context, decisions,
+        totals, sessions, hours, context,
         models: [...models.values()].sort((a, b) => tokenCount(b) - tokenCount(a) || b.cost - a.cost),
         workspaces: [...workspaces.values()].sort((a, b) => b.sessions - a.sessions),
         tools: [...tools.values()].sort((a, b) => b.calls - a.calls || a.name.localeCompare(b.name)),
@@ -255,7 +246,6 @@ const fileRevision = (info: BigIntStats) => [info.dev, info.ino, info.size, info
 export async function readPersonalUsage(
   workspaces: Workspace[],
   ledgerFor: (root: string) => RuntimeUsageRow[],
-  decisionsFor: (root: string, sessionId: string) => RuntimeEvent[],
   cache?: PersonalUsageCache,
 ): Promise<PersonalUsageReport> {
   const all = newPeriod(), recent = newPeriod()
@@ -302,8 +292,6 @@ export async function readPersonalUsage(
       const hit = cached?.revision === revision
       const session = hit ? cached.contribution : await readSession(file, ledger).catch(() => undefined)
       if (!session) { incomplete = true; continue }
-      // Cache derived traces only. Decide time windows and read decision facts
-      // afresh on every request. A changing or partially read file is retried.
       if (cache && !session.partial && retained.size < 1024 && cacheInputBytes + inputBytes <= 64 * 1024 * 1024) {
         const current = hit ? info : await stat(file, { bigint: true }).catch(() => undefined)
         if (current && fileRevision(current) === generation) {
@@ -312,14 +300,9 @@ export async function readPersonalUsage(
           cacheInputBytes += inputBytes
         }
       }
-      const decisions: DecisionTrace[] = []
-      try {
-        const { points } = indexSessionDecisionPoints(entry.id, decisionsFor(root, entry.id))
-        for (const item of points.values()) decisions.push({ time: item.startedAt, outcome: decisionOutcome(item) })
-      } catch { incomplete = true }
       incomplete ||= session.partial
-      all.add(workspace, session.requests, session.tools, decisions)
-      recent.add(workspace, session.requests.filter(inRange), session.tools.filter(inRange), decisions.filter(inRange))
+      all.add(workspace, session.requests, session.tools)
+      recent.add(workspace, session.requests.filter(inRange), session.tools.filter(inRange))
     }
   }
   if (cache) for (const file of cache.keys()) if (!retained.has(file)) cache.delete(file)
@@ -343,7 +326,6 @@ export function createPersonalUsageReader(cacheFile: string) {
   return async (
     workspaces: Workspace[],
     ledgerFor: Parameters<typeof readPersonalUsage>[1],
-    decisionsFor: Parameters<typeof readPersonalUsage>[2],
     refresh = false,
   ): Promise<PersonalUsageSnapshot> => {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -363,7 +345,7 @@ export function createPersonalUsageReader(cacheFile: string) {
     if (existing) return existing
 
     const computedAt = Date.now()
-    const result = readPersonalUsage(workspaces, ledgerFor, decisionsFor, contributions).then(report => {
+    const result = readPersonalUsage(workspaces, ledgerFor, contributions).then(report => {
       const snapshot = { computedAt, report }
       if (currentScope === scope) {
         const entry = { version: 1, scope, snapshot } satisfies SavedReport

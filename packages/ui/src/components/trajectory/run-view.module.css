@@ -1,5 +1,5 @@
 /*
- * Run view — one visual language for Overview, Context and Decision.
+ * Run view — shared presentation for Overview and Context.
  *
  * Ported from docs/prototypes/run-redesign-2026-10-23/styles.css and mapped onto
  * the product tokens: surfaces, ink, borders, radii and type tiers come from the
@@ -815,7 +815,7 @@
 
 .overviewBottom {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   margin-top: 16px;
 }
@@ -873,79 +873,6 @@
   fill: var(--run-muted);
   font-family: inherit;
   font-size: var(--run-font-micro);
-}
-
-.decisionOverview { padding: 2px 16px 14px; }
-
-.decisionNumbers {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px;
-  margin: 4px 0 12px;
-  font-size: var(--run-font-label);
-}
-
-.decisionNumbers strong {
-  font-size: var(--run-font-display);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.decisionImpact {
-  display: flex;
-  gap: 2px;
-  height: 8px;
-  margin-bottom: 10px;
-  overflow: hidden;
-  border-radius: var(--shape-xs);
-}
-
-.decisionImpact i { display: block; min-width: 2px; background: var(--cat); }
-
-.decisionSummaryRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 15px;
-  margin-bottom: 13px;
-  font-size: var(--run-font-meta);
-}
-
-.decisionSummaryRow > span {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.decisionHighlight {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 11px 0 0;
-  border-top: 1px solid var(--run-line);
-  font-size: var(--run-font-label);
-}
-
-.decisionHighlight svg {
-  flex: none;
-  width: 15px;
-  height: 15px;
-  margin-top: 2px;
-  color: var(--run-warning);
-}
-
-.decisionHighlight p {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  line-height: 1.6;
-}
-
-.decisionHighlight p small {
-  display: block;
-  margin-top: 3px;
-  color: var(--run-muted);
-  font-size: var(--run-font-meta);
 }
 
 .infoCardBody { padding: 0 16px 16px; }
@@ -1425,418 +1352,6 @@
 .eventLink:focus-visible { outline: 2px solid var(--run-accent); outline-offset: 1px; }
 .eventLink svg { width: 12px; height: 12px; }
 
-/* ── decision view ──────────────────────────────────────────────────────── */
-
-.decisionOverviewGrid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-
-.decisionResultsBody { padding: 2px 16px 14px; }
-
-.decisionResultsBody .decisionNumbers { margin: 1px 0 15px; }
-
-.decisionResultsBody .decisionNumbers > strong { font-size: calc(var(--run-font-display) * 1.2); }
-
-.decisionResultLegend {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px 16px;
-  margin-top: 14px;
-}
-
-.resultLegendEntry {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 2px 0;
-  color: var(--run-muted);
-  font-size: var(--run-font-meta);
-}
-
-.resultLegendEntry > strong {
-  margin-left: auto;
-  color: var(--run-ink);
-  font-size: var(--run-font-meta);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.decisionAccounting {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: baseline;
-  gap: 4px 10px;
-  margin: 12px 0 0;
-  padding-top: 11px;
-  border-top: 1px solid var(--run-line);
-  color: var(--run-muted);
-  font-size: var(--run-font-meta);
-}
-
-.decisionAccounting dd {
-  margin: 0;
-  text-align: end;
-  color: var(--run-ink);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.decisionFeatureTable { padding: 0 16px 10px; }
-
-.decisionFeatureColumns,
-.decisionFeatureRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px 44px 90px;
-  gap: 8px;
-  align-items: center;
-  width: 100%;
-  text-align: right;
-}
-
-.decisionFeatureColumns > span:first-child,
-.decisionFeatureRow > span:first-child { text-align: left; }
-
-.decisionFeatureColumns {
-  height: 29px;
-  border-bottom: 1px solid var(--run-line);
-  color: var(--run-muted);
-  font-size: var(--run-font-micro);
-}
-
-.decisionFeatureRow {
-  min-height: 32px;
-  font-size: var(--run-font-meta);
-}
-
-.decisionFeatureRow + .decisionFeatureRow { border-top: 1px solid var(--run-line); }
-
-.decisionFeatureRow > span:not(:first-child) { font-variant-numeric: tabular-nums; }
-
-.decisionLedger .paperHead {
-  flex-wrap: wrap;
-  padding-top: 14px;
-  padding-bottom: 11px;
-}
-
-.decisionLedger .paperHead > h3 { margin-right: auto; }
-
-.decisionLedgerActions {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.decisionLedgerActions > select {
-  height: 26px;
-  max-width: 190px;
-  padding: 0 7px;
-  border: 1px solid var(--run-strong-line);
-  border-radius: var(--shape-sm);
-  background: var(--run-surface);
-  color: var(--run-ink);
-  font-size: var(--run-font-meta);
-}
-
-.decisionLedgerActions > select:focus-visible {
-  outline: 2px solid var(--run-accent);
-  outline-offset: 2px;
-}
-
-.decisionLedgerColumns,
-.decisionLedgerRow {
-  display: grid;
-  grid-template-columns: minmax(190px, 1fr) 90px 88px 42px 104px 66px 13px;
-  gap: 14px;
-  align-items: center;
-}
-
-.decisionLedgerColumns {
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--run-line);
-  background: var(--run-canvas);
-  color: var(--run-muted);
-  font-size: var(--run-font-micro);
-}
-
-.decisionLedgerColumns > span:nth-child(n + 4) { text-align: right; }
-
-.decisionLedgerRow {
-  width: 100%;
-  min-height: 66px;
-  padding: 13px 16px;
-  border: 0;
-  background: none;
-  color: var(--run-ink);
-  text-align: left;
-  cursor: pointer;
-}
-
-.decisionLedgerRow:hover { background: var(--run-subtle); }
-.decisionLedgerRow:focus-visible { outline: 2px solid var(--run-accent); outline-offset: -2px; }
-
-.decisionLedgerItem + .decisionLedgerItem { border-top: 1px solid var(--run-line); }
-.decisionLedgerItem[data-open='true'] > .decisionLedgerRow { background: var(--run-canvas); }
-
-.ledgerSubject {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.ledgerSubject > strong {
-  font-size: var(--run-font-label);
-  font-weight: 500;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-.ledgerSubject > span {
-  overflow: hidden;
-  color: var(--run-muted);
-  font-size: var(--run-font-micro);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ledgerFeature { color: var(--run-muted); font-size: var(--run-font-meta); }
-.ledgerOutcome { display: flex; }
-
-.decisionTag {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: var(--shape-sm);
-  font-size: var(--run-font-micro);
-  font-weight: 600;
-  letter-spacing: 0.035em;
-  white-space: nowrap;
-}
-
-.decisionTagDot {
-  width: 5px;
-  height: 5px;
-  flex: none;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.tagAccent { color: var(--run-accent-text); background: color-mix(in srgb, var(--accent) 14%, var(--background)); }
-.tagNeutral { color: var(--run-muted); background: color-mix(in srgb, var(--foreground) 5%, var(--background)); }
-.tagWarning { color: var(--info-text); background: color-mix(in srgb, var(--info) 16%, var(--background)); }
-.tagDanger { color: var(--destructive-text); background: color-mix(in srgb, var(--destructive) 12%, var(--background)); }
-
-.ledgerAttempts,
-.ledgerCost,
-.ledgerTime {
-  color: var(--run-muted);
-  font-size: var(--run-font-meta);
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.decisionLedgerRow > svg {
-  width: 12px;
-  height: 12px;
-  color: var(--run-muted);
-  transition: transform 0.15s ease;
-}
-
-.decisionLedgerItem[data-open='true'] > .decisionLedgerRow > svg { transform: rotate(90deg); }
-
-.decisionDetail {
-  padding: 0 16px 14px;
-  border-top: 1px solid var(--run-line);
-  background: var(--run-canvas);
-}
-
-.decisionDetailHead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 13px 0 9px;
-}
-
-.decisionDetailHead h4 {
-  margin: 0;
-  font-size: var(--run-font-label);
-  font-weight: 600;
-}
-
-.detailBody {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  padding: 3px 0 0;
-}
-
-.evidenceStep {
-  min-width: 0;
-  padding: 0 16px 0 0;
-  border-right: 1px solid var(--run-line);
-}
-
-.evidenceStep:nth-child(3) { padding-right: 0; border-right: 0; }
-
-.evidenceLabel {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-bottom: 7px;
-  color: var(--run-muted);
-  font-size: var(--run-font-meta);
-}
-
-.evidenceLabel svg { width: 13px; height: 13px; }
-
-.evidenceStep p {
-  margin: 0;
-  font-size: var(--run-font-label);
-  line-height: 1.8;
-  overflow-wrap: anywhere;
-}
-
-.evidenceStep p.handling { font-weight: 500; }
-
-.evidenceStep .detailNote {
-  margin-top: 6px;
-  color: var(--run-muted);
-  font-size: var(--run-font-meta);
-}
-
-.evidenceStep code {
-  padding: 1px 4px;
-  border-radius: var(--shape-xs);
-  background: var(--run-subtle);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: var(--run-font-micro);
-}
-
-.requestDetails {
-  grid-column: 1 / -1;
-  padding-top: 12px;
-  border-top: 1px solid var(--run-line);
-  font-size: var(--run-font-meta);
-}
-
-.followupEvidence { grid-column: 1 / -1; font-size: var(--run-font-meta); }
-.followupEvidence h5 { margin: 0 0 8px; font-size: inherit; font-weight: 600; }
-.followupEvidence p { margin: 0; }
-.followupEvidence > div + div { margin-top: 8px; }
-.evidenceValues { margin: 10px 0; font-size: var(--run-font-meta); }
-.evidenceValues > div { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 5px; }
-.evidenceValues dt { color: var(--run-muted); }
-.evidenceValues dd { margin: 0; overflow-wrap: anywhere; }
-
-.requestDetails > summary {
-  color: var(--run-muted);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.requestDetails > summary:focus-visible {
-  outline: 2px solid var(--run-accent);
-  outline-offset: 2px;
-}
-
-.requestDiagnostic {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 7px 20px;
-  max-width: 560px;
-  margin: 12px 0 5px;
-  font-size: var(--run-font-meta);
-}
-
-.requestDiagnostic dt { color: var(--run-muted); }
-
-.requestDiagnostic dd {
-  margin: 0;
-  text-align: right;
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-}
-
-.rawRecord {
-  margin-top: 10px;
-  padding: 8px 10px;
-  border: 1px solid var(--run-line);
-  border-radius: var(--shape-sm);
-  background: var(--run-surface);
-}
-
-.rawRecord > summary {
-  color: var(--run-muted);
-  cursor: pointer;
-}
-
-.rawRecord pre {
-  margin: 10px 0 0;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: var(--run-font-micro);
-  line-height: 1.8;
-  white-space: pre-wrap;
-}
-
-.detailBottom {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.coverageNote {
-  margin-top: 14px;
-  color: var(--run-muted);
-  font-size: var(--run-font-micro);
-  line-height: 1.7;
-}
-
-.ledgerEmpty {
-  padding: 48px 16px;
-  color: var(--run-muted);
-  font-size: var(--run-font-label);
-  text-align: center;
-}
-
-.loadMoreRow {
-  display: flex;
-  justify-content: center;
-  padding: 12px 0 4px;
-}
-
-.ledgerSkeletonRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 20px 16px;
-  border-bottom: 1px solid var(--run-line);
-}
-
-.ledgerSkeletonBar {
-  display: block;
-  height: 10px;
-  border-radius: var(--shape-sm);
-  background: color-mix(in srgb, var(--foreground) 8%, var(--background));
-}
-
-.noticeInline {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin: 0 0 12px;
-  color: var(--run-muted);
-  font-size: var(--run-font-meta);
-  line-height: 1.7;
-}
-
 /* ── responsive: one reading path, narrower grids ───────────────────────── */
 
 @container run (max-width: 1100px) {
@@ -1847,7 +1362,6 @@
 
 @container run (max-width: 870px) {
   .overviewGrid { grid-template-columns: 1fr; }
-  .overviewBottom { grid-template-columns: 1fr 1fr; }
   .overviewInfoGrid { grid-template-columns: 1fr; }
   .summaryMetrics { gap: 12px; }
   .metric + .metric { padding-left: 12px; }
@@ -1863,15 +1377,6 @@
   .capacityAxis { grid-column: 1; }
   .compositionLegend { grid-column: 2; grid-row: 1 / 5; padding-top: 4px; }
   .compositionBody .miniNote { grid-column: 1; }
-  .decisionOverviewGrid { grid-template-columns: 1fr 1fr; gap: 12px; }
-  .decisionResultLegend { grid-template-columns: 1fr 1fr; gap: 7px 14px; }
-  .decisionLedgerColumns,
-  .decisionLedgerRow { grid-template-columns: minmax(150px, 1fr) 88px 36px 104px 66px 13px; }
-  .decisionLedgerColumns > span:nth-child(2),
-  .ledgerFeature { display: none; }
-  .detailBody { grid-template-columns: 1fr; }
-  .evidenceStep { padding: 0 0 12px; border-right: 0; border-bottom: 1px solid var(--run-line); }
-  .evidenceStep:nth-child(3) { padding-bottom: 0; border-bottom: 0; }
   .infoCardBody .environmentGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .runTabs { gap: 15px; }
 }
@@ -1934,29 +1439,6 @@
   .entrySource { display: none; }
   .entryLabel { font-size: var(--run-font-meta); }
   .foldEntryToolbar { gap: 6px; }
-  .decisionOverviewGrid { grid-template-columns: 1fr; gap: 12px; margin-bottom: 12px; }
-  .decisionResultsBody { padding: 0 12px 13px; }
-  .decisionResultLegend { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .resultLegendEntry { gap: 6px; font-size: var(--run-font-micro); }
-  .resultLegendEntry > strong { font-size: var(--run-font-micro); }
-  .decisionFeatureTable { padding: 0 12px 10px; }
-  .decisionFeatureColumns,
-  .decisionFeatureRow { grid-template-columns: minmax(0, 1fr) 44px 44px 84px; gap: 8px; }
-  .decisionLedgerColumns { display: none; }
-  .decisionLedgerRow {
-    position: relative;
-    grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1.25fr);
-    gap: 8px 10px;
-    padding: 13px 12px;
-  }
-  .ledgerSubject { grid-column: 1 / -1; padding-right: 18px; }
-  .ledgerOutcome { grid-row: 2; grid-column: 1; }
-  .ledgerAttempts { grid-row: 2; grid-column: 2; text-align: left; font-size: var(--run-font-micro); }
-  .ledgerCost { grid-row: 2; grid-column: 3; text-align: right; }
-  .ledgerTime { display: none; }
-  .decisionLedgerRow > svg { position: absolute; top: 14px; right: 12px; }
-  .decisionLedgerActions { gap: 6px; }
-  .decisionLedgerActions > select { max-width: 150px; }
 }
 
 @container run (max-width: 400px) {
@@ -1996,16 +1478,9 @@
   .foldCardActions { gap: 4px; }
   .foldCardActions > button { font-size: var(--run-font-micro); }
   .contextFold > summary { gap: 5px; padding: 9px 7px; }
-  .decisionResultLegend { gap: 8px 10px; }
-  .resultLegendEntry { gap: 5px; }
-  .decisionFeatureColumns,
-  .decisionFeatureRow { grid-template-columns: minmax(0, 1fr) 30px 30px 76px; gap: 7px; }
-  .decisionLedgerActions { width: 100%; }
-  .decisionLedgerActions > select { flex: 1; max-width: none; }
   .runningStrip { padding: 10px 12px; font-size: var(--run-font-micro); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .foldRowLabel > svg,
-  .decisionLedgerRow > svg { transition: none; }
+  .foldRowLabel > svg { transition: none; }
 }

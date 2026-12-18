@@ -258,10 +258,6 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.assistantMemory.READ_SOURCE,
   RPC_CHANNELS.assistantMemory.CHANGED,
   // Decision settings and credentials belong to the authenticated workspace server.
-  RPC_CHANNELS.decisions.GET_SETTINGS,
-  RPC_CHANNELS.decisions.GET_SESSION,
-  RPC_CHANNELS.decisions.SESSION_CHANGED,
-  RPC_CHANNELS.decisions.GET_USAGE,
   RPC_CHANNELS.decisions.SET_SETTINGS,
   RPC_CHANNELS.decisions.GET_STATUS,
   RPC_CHANNELS.decisions.SET_API_KEY,
@@ -291,6 +287,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.sessions.READ_HISTORY,
   RPC_CHANNELS.sessions.CLOSE_MESSAGES_READ,
   RPC_CHANNELS.sessions.GET_RECOVERY_EVIDENCE,
+  RPC_CHANNELS.sessions.GET_RELIABILITY,
   RPC_CHANNELS.sessions.GET_FILE_NET_CHANGES,
   RPC_CHANNELS.sessions.RECONCILE_TOOL,
   RPC_CHANNELS.sessions.QUERY_RECONCILE_TOOL,

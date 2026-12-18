@@ -40,11 +40,8 @@ import { estimateTranscriptBytes } from '@phaneris/core/utils'
 import type { EventSink, RpcServer } from '@phaneris/server-core/transport'
 import { CLIENT_BROWSER_INVOKE } from '@phaneris/server-core/transport'
 import type { ISessionManager, IBrowserPaneManager, ExecutePromptAutomationInput } from '@phaneris/server-core/handlers'
-import { registerDecisionAccountingHost, registerDecisionObservationHost, readDecisionLayerSettings,
-  readDecisionLog, defaultDecisionsLogPath, previousDecisionsLogPath, type DecisionRecord, type DecisionPointTrace } from '@phaneris/shared/decisions'
+import { registerDecisionAccountingHost } from '@phaneris/shared/decisions'
 import { createDecisionAccounting } from '../decisions/accounting'
-import { buildSessionDecisionReport } from '../decisions/session-report'
-import { DecisionCapture } from '../decisions/decision-point'
 import { RemoteBrowserPaneManager } from './RemoteBrowserPaneManager'
 import { validateFilePath, getWorkspaceAllowedDirs } from '@phaneris/server-core/handlers'
 import { createScopedLogger, CONSOLE_LOGGER, type PlatformServices, type Logger } from '@phaneris/server-core/runtime'
@@ -192,17 +189,6 @@ import { getDefaultSummarizationModel } from '@phaneris/shared/config/models'
 import { type ThinkingLevel, THINKING_LEVEL_IDS, DEFAULT_THINKING_LEVEL, normalizeThinkingLevel } from '@phaneris/shared/agent/thinking-levels'
 import { evaluateAutoLabels, autoLabelMatchToEntry, newAutoLabelEntries, type AutoLabelMatch } from '@phaneris/shared/labels/auto'
 import { canonicalizeSessionLabels, LabelEntrySet, foldsValueCase, type LabelConfig } from '@phaneris/shared/labels'
-import { isDecisionFeatureActive, type DecisionLayerFeature, type DecisionResult } from '@phaneris/shared/decisions'
-import { evaluateSemanticLabelsForMessage } from '../decisions/semantic-labels'
-import { classifyTurnOutcome, TURN_OUTCOME_ATTENTION_STATUS } from '../decisions/turn-outcome'
-import { checkAutomationCondition } from '../decisions/automation-condition'
-import { isSmallTalk, titleNoLongerFits, TITLE_DRIFT_RECENT_MESSAGES } from '../decisions/smart-titles'
-import { buildGuardedModeCheck } from '../decisions/guarded-mode'
-import { buildLargeResultFilter, noteLargeResultFileUse, finishLargeResultExcerpts } from '../decisions/large-result-filter'
-import { assessPermissionRisks } from '../decisions/permission-risks'
-import { wantsSuggestion, collectSuggestionCandidates, pickSuggestion, formatSuggestionAdvice, candidatesUsedBy, suggestionFollowUp, type SuggestionTrace } from '../decisions/suggestions'
-import { setLargeResultFilter } from '@phaneris/shared/utils'
-import { setGuardedModeActiveResolver } from '@phaneris/shared/agent'
 import { listLabels, loadLabelConfig } from '@phaneris/shared/labels/storage'
 import { extractLabelId, resolveSessionLabels, findTaskItemLabelId } from '@phaneris/shared/labels'
 import { ensureLabelsExist, ensureTaskItemLabel } from '@phaneris/shared/labels/crud'
@@ -729,7 +715,7 @@ interface ManagedSession extends SessionPlanningFields {
   isArchived?: boolean
   /** Timestamp when session was archived (for retention policy) */
   archivedAt?: number
-  /** Permission mode for this session ('safe', 'ask', 'guarded', 'allow-all') */
+  /** Permission mode for this session ('safe', 'ask', 'allow-all') */
   permissionMode?: PermissionMode
   workerPermissionMode?: PermissionMode
   /** Previous permission mode (preserved across restarts for session_state modeTransition context) */
@@ -819,15 +805,8 @@ interface ManagedSession extends SessionPlanningFields {
   connectionLocked?: boolean
   // Thinking level for this session ('off', 'think', 'max')
   thinkingLevel?: ThinkingLevel
-  // Per-turn decisions are runtime hints; they never change canonical input or saved preferences.
+  // Preserve an explicit per-message thinking choice across activation and auth retries.
   turnThinkingOverride?: ThinkingLevel | null
-  turnSuggestionHint?: string | null
-  preTurnDecisionAbort?: AbortController
-  thinkingTrace?: { result: DecisionResult; userMessageId: string }
-  suggestionTrace?: { trace: SuggestionTrace; used: Set<string> }
-  autoTitle?: string
-  titleDeferred?: boolean
-  titleCheckedAtUserCount?: number
   manualLabelsRevision?: number
   // System prompt preset for mini agents ('default' | 'mini')
   systemPromptPreset?: 'default' | 'mini' | string
@@ -1237,21 +1216,6 @@ export class SessionManager implements ISessionManager {
   private readonly imageRequests = new Map<string, Set<AbortController>>()
   private readonly taskRuntimeFacts: TaskRuntimeFacts
   private readonly execution: DurableRuntime['execution']
-  private readonly decisionRecordingSince = Date.now()
-  private decisionLegacy?: Promise<DecisionRecord[]>
-  private readonly unregisterDecisionObservation = registerDecisionObservationHost(event => {
-    const managed = event.sessionId ? this.sessions.get(event.sessionId) : undefined
-    if (!managed || this.shuttingDown) return false
-    const workspaceRoot = managed.workspace.rootPath
-    this.durableRuntime.evidence.decisionRecordingSince(workspaceRoot, this.decisionRecordingSince)
-    try {
-      const revision = this.durableRuntime.evidence.appendExternalFacts(workspaceRoot, [{ eventId: event.eventId, sessionId: managed.id, turnId: event.source?.turnId,
-        operationId: event.decisionPointId, type: 'decision_observed', schemaVersion: 1, modelVisible: false,
-        partial: false, payload: event, createdAt: event.t }])[0]!
-      this.eventSink?.(RPC_CHANNELS.decisions.SESSION_CHANGED, { to: 'workspace', workspaceId: managed.workspace.id }, managed.id, revision)
-    } catch (error) { sessionLog.warn('Could not persist decision evidence:', error) }
-    return true
-  })
   private readonly unregisterDecisionAccounting = registerDecisionAccountingHost(scope => {
     const managed = scope.sessionId ? this.sessions.get(scope.sessionId) : undefined
     if (!managed || this.shuttingDown) return undefined
@@ -1320,7 +1284,6 @@ export class SessionManager implements ISessionManager {
         sessionLog.warn('[Automations] Failed to write history:', error)
       }
     }
-    const conditions = new Map<string, Promise<{ run: boolean; reason?: string }>>()
     return Promise.all(prompts.map(async (pending) => {
       try {
         const guard = this.automationLoopGuard(pending)
@@ -1328,16 +1291,6 @@ export class SessionManager implements ISessionManager {
           sessionLog.info(`[Automations] ${pending.automationName ?? 'Automation'} skipped: ${guard.reason}`)
           if (pending.matcherId) await writeHistory({ matcherId: pending.matcherId, ok: true, prompt: pending.prompt, skipped: guard.reason })
           return { type: 'prompt' as const, skipped: guard.reason }
-        }
-        if (pending.semanticCondition && this.decisionFeatureActive('automationConditions')) {
-          const key = pending.matcherId ?? pending.semanticCondition.question
-          const condition = conditions.get(key) ?? this.shouldRunPromptAutomation(pending)
-          conditions.set(key, condition)
-          const result = await condition
-          if (!result.run) {
-            if (pending.matcherId) await writeHistory({ matcherId: pending.matcherId, ok: true, prompt: pending.prompt, skipped: result.reason })
-            return { type: 'prompt' as const, skipped: result.reason }
-          }
         }
         const { sessionId } = await this.executePromptAutomation({
           workspaceId, workspaceRootPath, prompt: pending.prompt, labels: pending.labels,
@@ -2292,8 +2245,6 @@ export class SessionManager implements ISessionManager {
   }
 
   async initialize(mark?: (stage: 'authReady' | 'headersReady' | 'runtimeReady' | 'catalogReady') => void): Promise<void> {
-    setGuardedModeActiveResolver(() => isDecisionFeatureActive('guardedMode'))
-    setLargeResultFilter(buildLargeResultFilter({ log: line => sessionLog.info(line) }))
     try {
       initializeThemeStorage()
       this.userThemeWatcher ??= new UserThemeWatcher({
@@ -2859,7 +2810,6 @@ export class SessionManager implements ISessionManager {
     return this.readPersonalUsage(
       getWorkspaces(),
       root => this.durableRuntime.queries.usage(root),
-      (root, sessionId) => this.durableRuntime.queries.decisionEvents(root, sessionId),
       refresh,
     )
   }
@@ -3246,21 +3196,10 @@ export class SessionManager implements ISessionManager {
     managed.lastFullUsage = usage.lastFullUsage as PiUsage | undefined
   }
 
-  /** Read canonical recovery evidence, scoped to the owning session. */
-  async getSessionDecisions(sessionId: string, query?: import('@phaneris/shared/decisions/session').SessionDecisionQuery): Promise<import('@phaneris/shared/decisions/session').SessionDecisionReport> {
+  async getSessionReliability(sessionId: string) {
     const managed = this.sessions.get(sessionId)
     if (!managed) throw new Error('Session not found')
-    const workspaceRoot = managed.workspace.rootPath
-    this.decisionLegacy ??= Promise.all([readDecisionLog(previousDecisionsLogPath(defaultDecisionsLogPath())), readDecisionLog(defaultDecisionsLogPath())])
-      .then(files => files.flat().filter((line): line is DecisionRecord => !('kind' in line)))
-      .catch(error => { sessionLog.warn('Legacy decision evidence unavailable', error); this.decisionLegacy = undefined; return [] })
-    const legacy = await this.decisionLegacy
-    if (this.sessions.get(sessionId) !== managed) throw new Error('Session no longer exists')
-    const report = buildSessionDecisionReport({ sessionId, workspaceId: managed.workspace.id,
-      enabled: readDecisionLayerSettings().enabled, completeSince: this.durableRuntime.evidence.decisionRecordingSince(workspaceRoot, this.decisionRecordingSince), activeSince: this.decisionRecordingSince, sessionCreatedAt: managed.createdAt ?? 0,
-      events: this.durableRuntime.queries.decisionEvents(workspaceRoot, sessionId), usage: this.durableRuntime.queries.usage(workspaceRoot, { sessionId }), legacy, query })
-    report.reliability = safelyBuildReliabilityReport(() => readSessionReliabilityReport(this.durableRuntime, workspaceRoot, sessionId))
-    return report
+    return safelyBuildReliabilityReport(() => readSessionReliabilityReport(this.durableRuntime, managed.workspace.rootPath, sessionId))
   }
 
   async getFileNetChanges(sessionId: string) {
@@ -6908,13 +6847,6 @@ initialSources: {
       // Signal that the agent instance is ready (unblocks title generation)
       managed.agentReadyResolve?.()
 
-      backend.guardedModeCheck = buildGuardedModeCheck({
-        sessionId: managed.id,
-        sourceForCall: () => ({ runOperationId: managed.runtime.activeDurableRunOperationId }),
-        isInteractive: () => this.sessions.get(managed.id) === managed && isAttendedSession(managed),
-        log: line => sessionLog.info(line),
-      })
-
       // Set up permission handler to forward requests to renderer
       backend.onPermissionRequest = (request: {
         requestId: string;
@@ -6931,7 +6863,6 @@ initialSources: {
         commandHash?: string;
         approvalTtlSeconds?: number;
         canRemember?: boolean;
-        risks?: import('@phaneris/core/types').PermissionRisk[];
       }) => {
         sessionLog.info(`Permission request for session ${managed.id}:`, request.command)
         let brokerMetadata: {
@@ -6986,20 +6917,6 @@ initialSources: {
           }
         }, managed.workspace.id)
         this.residentServices.get(managed.workspace.id)?.delegation?.decision(managed.id, request.requestId, 'permission')
-        // Informational enrichment never delays or resolves the approval.
-        if (!request.risks && this.decisionFeatureActive('riskBadges')) {
-          const generation = managed.runtime.processingGeneration
-          const capture = new DecisionCapture()
-          void assessPermissionRisks(request, { ...capture.deps, sessionId: managed.id, log: line => sessionLog.info(line) }).then(risks => {
-            if (!risks?.length) { capture.resolve('none'); return }
-            if (this.sessions.get(managed.id) !== managed
-              || managed.runtime.processingGeneration !== generation
-              || this.pendingPermissionRequests.get(request.requestId)?.sessionId !== managed.id) { capture.discard('permission_resolved_or_obsolete'); return }
-            this.sendEvent({ type: 'permission_request', sessionId: managed.id,
-              request: { ...request, ...brokerMetadata, sessionId: managed.id, risks } }, managed.workspace.id)
-            capture.resolve('badges', true, { risks })
-          }).catch(error => sessionLog.warn('Permission risk enrichment failed:', error))
-        }
       }
 
       // Note: Credential requests now flow through onAuthRequest (unified auth flow)
@@ -7579,14 +7496,10 @@ initialSources: {
           log: (message: string) => sessionLog.info(message),
           pages: this.getWorkspacePages(managed.workspace.id),
         }),
-        // Decision model (`decide`) — always wired; the callback re-checks the
-        // Settings switch, the feature toggle and the key on every call, so an
-        // agent that still advertises the tool after the user disabled it gets
-        // a clear "not enabled" answer instead of a stale client.
+        // The explicit decide tool validates the configured model before use.
         decide: buildDecisionToolCallbacks({
           sessionId: managed.id,
           readImage: async (artifactId, revision) => ({ artifactId, ...await readArtifactImage(sessionArtifactScope(), managed.id, artifactId, revision) }),
-          source: () => ({ runOperationId: managed.runtime.activeDurableRunOperationId }),
           log: (message: string) => sessionLog.info(message),
         }),
         ...(assistantPort ? (() => {
@@ -8087,7 +8000,7 @@ initialSources: {
   /**
    * Dispatch a plan approval for a session, equivalent to the desktop
    * "Accept plan" button. Switches the session out of Explore mode (safe)
-   * into Execute or the previous Guarded mode, then sends the approval
+   * into Execute, then sends the approval
    * message through the normal sendMessage
    * path.
    */
@@ -8462,8 +8375,6 @@ initialSources: {
     const managed = this.sessions.get(sessionId)
     if (managed) {
       managed.name = name
-      managed.autoTitle = undefined
-      managed.titleDeferred = false
       this.persistSession(managed)
       await this.productRepository.flush(sessionId)
       this.broadcastPlanningChanged(managed.workspace.id)
@@ -8588,8 +8499,6 @@ initialSources: {
       if (title && this.sessions.get(sessionId) === managed && managed.name === nameAtDispatch
         && (!guard || !managed.runtime.isProcessing)) {
         managed.name = title
-        managed.autoTitle = title
-        managed.titleDeferred = false
         this.broadcastPlanningChanged(managed.workspace.id)
         this.persistSession(managed)
         // title_generated will also clear isRegeneratingTitle via the event handler
@@ -8802,7 +8711,6 @@ initialSources: {
     const workspaceRootPath = managed.workspace.rootPath
 
     for (const request of this.imageRequests.get(sessionId) ?? []) request.abort()
-    managed.preTurnDecisionAbort?.abort()
     this.execution.clearQueue(sessionId)
     try { await this.execution.releaseSession(sessionId) }
     finally { await this.disposeManagedAgentResources(managed, 'session deletion') }
@@ -8852,7 +8760,7 @@ initialSources: {
       automationSystem.removeSessionMetadata(sessionId)
     }
 
-    this.durableRuntime.evidence.deleteDecisionEvidence(workspaceRootPath, sessionId)
+    this.durableRuntime.evidence.deleteLegacyDecisionEvidence(workspaceRootPath, sessionId)
     this.broadcastPlanningChanged(managed.workspace.id)
 
     // Revoke the remote copy only after local deletion has succeeded.
@@ -9310,7 +9218,6 @@ initialSources: {
           if (owner?.inputSource?.kind==='resident_event' && inbox?.yieldResultNotice(owner.inputSource.eventIds,owner.id,
             this.execution.view(managed.id).activeRunOperationId,userMessage.id)) {
             this.execution.requestStop(managed.id,AbortReason.Redirect)
-            managed.preTurnDecisionAbort?.abort()
           }
         }
         // Only claim interruption when a steer attempt actually aborted the
@@ -9426,7 +9333,6 @@ initialSources: {
         const sanitized = sanitizeForTitle(titleSource)
         const initialTitle = sanitized.slice(0, 50) + (sanitized.length > 50 ? '…' : '')
         managed.name = initialTitle
-        managed.autoTitle = initialTitle
         this.broadcastPlanningChanged(managed.workspace.id)
         this.persistSession(managed)
         void this.flushSession(managed.id).catch(error => sessionLog.warn('Could not flush the generated title:', error))
@@ -9438,13 +9344,9 @@ initialSources: {
 
         // Generate AI title asynchronously using agent's SDK
         // (waits briefly for agent creation if needed)
-        if (this.decisionFeatureActive('smartTitles')) void this.generateTitleUnlessSmallTalk(managed, titleSource)
-        else void this.generateTitle(managed, titleSource)
+        void this.generateTitle(managed, titleSource)
       }
     }
-
-    if (!options?.hidden && !managed.triggeredBy && managed.titleDeferred && managed.name === managed.autoTitle
-      && this.decisionFeatureActive('smartTitles')) void this.generateTitleUnlessSmallTalk(managed, message)
 
     // Register only after the chat has content; empty placeholders never reach Kanban.
     this.broadcastPlanningChanged(managed.workspace.id)
@@ -9457,9 +9359,6 @@ initialSources: {
       const autoMatches = evaluateAutoLabels(message, labelTree, managed.labels ?? [])
 
       this.applyAutoLabelMatches(managed, autoMatches, labelTree)
-      if (!options?.hidden && !activationRetry && this.decisionFeatureActive('semanticLabels')) {
-        void this.applySemanticAutoLabels(managed, message, labelTree, userMessage.id)
-      }
     } catch (e) {
       sessionLog.warn(`Auto-label evaluation failed for session ${sessionId}:`, e)
     }
@@ -9523,7 +9422,7 @@ initialSources: {
         }
       }
       managed.projectMaterialsStale = false
-      const preTurnDecisions = this.startPreTurnDecisions(managed, message, options, { activationResend: !!activationRetry, authRetry: !!_isAuthRetry, attachments: storedAttachments ?? attachments })
+      if (!activationRetry && !_isAuthRetry) managed.turnThinkingOverride = options?.thinkingLevel ?? null
 
       // Pre-enable sources required by invoked skills (Issue #249)
       // This eliminates the two-turn penalty where the agent discovers missing sources at runtime.
@@ -9646,8 +9545,7 @@ initialSources: {
           messageId: original.id, content: modelHistoryText(original), createdAt: original.timestamp,
         })
       }
-      const turnDecision = preTurnDecisions ? await preTurnDecisions : null
-      if (this.sessions.get(sessionId) !== managed || managed.runtime.processingGeneration !== myGeneration || !managed.runtime.isProcessing || managed.runtime.stopRequested) { turnDecision?.discard?.(); return }
+      if (this.sessions.get(sessionId) !== managed || managed.runtime.processingGeneration !== myGeneration || !managed.runtime.isProcessing || managed.runtime.stopRequested) return
       let sawFirstEvent = false, sawFirstResponse = false, sawFirstTool = false
       const unsubscribe = this.execution.subscribe(sessionId, { event: async runtimeEvent => {
         const event = runtimeEvent as AgentEvent
@@ -9808,12 +9706,11 @@ initialSources: {
       try {
         const result = await this.execution.drive(handle, this.execution.view(sessionId).driver!, {
           message: effectiveMessage, attachments: modelInputAttachments.attachments,
-          options: { inputId: userMessage.id, thinkingOverride: userMessage.inputSource?.kind === 'memory_maintenance' ? 'off' : turnDecision?.thinkingOverride ?? undefined,
+          options: { inputId: userMessage.id, thinkingOverride: userMessage.inputSource?.kind === 'memory_maintenance' ? 'off' : managed.turnThinkingOverride ?? undefined,
             selectedSkillSlugs: options?.skillSlugs,
             // Build only at delivery, after durable admission. BaseAgent appends turnContext
             // after resolving mentions so an excerpt cannot select skills, files or sources.
-            turnContext: [referenceContext(turnReferences(replayedMessages ?? [userMessage])), turnDecision?.suggestionHint]
-              .filter(Boolean).join('\n\n') || undefined }, beforeRun: () => turnDecision?.apply?.(),
+            turnContext: referenceContext(turnReferences(replayedMessages ?? [userMessage])) || undefined },
         })
         deferred = result.kind === 'deferred'
       } finally { unsubscribe() }
@@ -9926,8 +9823,6 @@ initialSources: {
       input.role === 'user' && !input.hidden && isDirectUserSource(input.inputSource) && managed.lastSentMessageIds?.includes(input.id))
     // Let the event loop drain remaining events after requesting the stop.
     this.execution.requestStop(managed.id, AbortReason.UserStop)
-    managed.preTurnDecisionAbort?.abort()
-    managed.thinkingTrace = undefined
 
     // Track interruption so the next user message gets a context note
     // telling the LLM the previous response was cut short
@@ -10318,7 +10213,7 @@ initialSources: {
       // No queue - emit complete to UI (include tokenUsage and hasUnread for state updates)
       if (!this.execution.isCurrent(event.handle) || this.sessions.get(sessionId) !== managed) return
       if (reason === 'complete' && currentFinalMessageId) {
-        await this.updateStatusAfterReply(managed, currentFinalMessageId)
+        await this.updateStatusAfterReply(managed)
         if (!this.execution.isCurrent(event.handle) || this.sessions.get(sessionId) !== managed) return
       }
       this.sendEvent({
@@ -10333,16 +10228,6 @@ initialSources: {
         backgroundTasksAlive: this.keepBackgroundTasksAlive,
         fullUsage: managed.lastFullUsage,
       }, managed.workspace.id)
-
-      if (reason === 'complete' && currentFinalMessageId && !managed.hidden && managed.systemPromptPreset !== 'mini'
-        && !managed.triggeredBy && this.decisionFeatureActive('smartTitles')) {
-        void this.refreshTitleIfDrifted(managed)
-      }
-      if (!managed.autoRetryPending || managed.autoRetryPending.committed) {
-        this.finishSuggestionTrace(managed)
-        finishLargeResultExcerpts(managed.id)
-      }
-
     }
 
     // 6. Always persist
@@ -10360,8 +10245,6 @@ initialSources: {
     if (!managed) return
     const { first, entries, next } = batch
     const merged = entries.slice(1)
-    for (const entry of merged) entry.mergeDecision?.apply({ action: 'merge', changed: true, status: 'applied' })
-    first.mergeDecision?.apply({ action: 'separate', changed: false, status: 'discarded', reason: 'previous_message_no_longer_queued' })
     if (merged.length && first.messageId) {
       const originals = entries.map(item => managed.messages.find(m => m.id === item.messageId)).filter((m): m is Message => !!m)
       ;(managed.replayMergedMessages ??= new Map()).set(first.messageId, originals)
@@ -10780,7 +10663,7 @@ initialSources: {
   }
 
   /**
-   * Set the permission mode for a session ('safe', 'ask', 'guarded', 'allow-all')
+   * Set the permission mode for a session ('safe', 'ask', 'allow-all')
    */
   setSessionPermissionMode(sessionId: string, mode: PermissionMode, options?: { source: 'delegation' }): void {
     const managed = this.sessions.get(sessionId)
@@ -11123,7 +11006,7 @@ initialSources: {
     })
     // Complete preflight before any observable metadata mutation.
     if (patch.statusId !== undefined) await this.ensureMessagesLoaded(managed)
-    if (patch.title !== undefined) { managed.name = patch.title.trim(); managed.autoTitle = undefined; managed.titleDeferred = false }
+    if (patch.title !== undefined) { managed.name = patch.title.trim() }
     if ('projectId' in patch) managed.projectId = patch.projectId ?? undefined
     if ('columnId' in patch) managed.kanbanColumn = patch.columnId ?? undefined
     if (patch.statusId !== undefined) {
@@ -11778,8 +11661,6 @@ initialSources: {
       const title = await agent.generateTitle(userMessage, { language: titleLanguage })
       if (title && this.sessions.get(managed.id) === managed && managed.name === nameAtDispatch) {
         managed.name = title
-        managed.autoTitle = title
-        managed.titleDeferred = false
         this.broadcastPlanningChanged(managed.workspace.id)
         this.persistSession(managed)
         // Flush immediately to ensure disk is up-to-date before notifying renderer.
@@ -11829,7 +11710,7 @@ initialSources: {
     this.notifySessionActivity(sessionId)
 
     // Background model commentary never starts a visible turn. Structured
-    // delivery and decision events still go through their normal publishers.
+    // delivery events still go through their normal publishers.
     if (internalTurn && ['thinking_delta', 'text_delta', 'retry', 'status', 'info', 'compaction_start', 'compaction_end'].includes(event.type)) return
 
     switch (event.type) {
@@ -11991,8 +11872,6 @@ initialSources: {
       }
 
       case 'tool_start': {
-        this.noteSuggestionUse(managed, { toolName: event.toolName, input: event.input ?? {} })
-        noteLargeResultFileUse(managed.id, event.input)
         // Format tool input paths to relative for better readability.
         // Relativize against the session's working directory only: a session
         // without one must keep absolute paths rather than gain a `./` prefix
@@ -12624,7 +12503,6 @@ initialSources: {
         break
 
       case 'source_activated': {
-        this.noteSuggestionUse(managed, { activatedSource: event.sourceSlug })
         // A source was auto-activated mid-turn. The server schedules a re-send of the
         // original message with a "[<slug> activated]" suffix so headless deployments
         // (WebUI, docker server) chain activations the same way the renderer used to.
@@ -13362,11 +13240,6 @@ resources: {
     this.planningChangedTimer = undefined
     this.pendingPlanningChanged = null
     this.unregisterDecisionAccounting()
-    this.unregisterDecisionObservation()
-    for (const managed of this.sessions.values()) {
-      managed.preTurnDecisionAbort?.abort()
-      finishLargeResultExcerpts(managed.id)
-    }
     for (const requests of this.imageRequests.values()) for (const request of requests) request.abort()
     this.imageRequests.clear()
     sessionLog.info('Cleaning up resources...')
@@ -13422,222 +13295,22 @@ resources: {
     sessionLog.info('Cleanup complete')
   }
 
-  private startPreTurnDecisions(
-    managed: ManagedSession,
-    message: string,
-    options?: SendMessageOptions,
-    turn: { activationResend?: boolean; authRetry?: boolean; attachments?: Array<{ name: string; type: string; size: number }> } = {},
-  ): Promise<{ thinkingOverride: ThinkingLevel | null; suggestionHint: string | null; apply?: () => void; discard?: () => void }> | null {
-    if (turn.activationResend || turn.authRetry) {
-      return managed.turnThinkingOverride ? Promise.resolve({ thinkingOverride: managed.turnThinkingOverride, suggestionHint: null }) : null
-    }
-    managed.preTurnDecisionAbort?.abort()
-    managed.preTurnDecisionAbort = undefined
-    managed.turnThinkingOverride = options?.thinkingLevel ?? null
-    managed.turnSuggestionHint = null
-    managed.thinkingTrace = undefined
-    this.finishSuggestionTrace(managed)
-    const suggest = isAttendedSession(managed) && !options?.hidden && !managed.taskRunId && !managed.taskSlug
-      && this.decisionFeatureActive('suggestions') && wantsSuggestion(message, options)
-    const result = { thinkingOverride: managed.turnThinkingOverride, suggestionHint: null }
-    if (!suggest) return managed.turnThinkingOverride ? Promise.resolve(result) : null
-    const abort = new AbortController()
-    managed.preTurnDecisionAbort = abort
-    const generation = managed.runtime.processingGeneration
-    const inputRevision = managed.messages.findLast(m => m.role === 'user' && !m.hidden && !m.isQueued)?.id
-    const current = () => this.sessions.get(managed.id) === managed && managed.runtime.processingGeneration === generation
-      && managed.runtime.isProcessing && !managed.runtime.stopRequested
-      && managed.messages.findLast(m => m.role === 'user' && !m.hidden && !m.isQueued)?.id === inputRevision
-    const capture = new DecisionCapture({ messageId: inputRevision, turnId: inputRevision })
-    void (async () => {
-      const candidates = collectSuggestionCandidates({ skills: loadAllSkills(managed.workspace.rootPath, managed.workingDirectory),
-        sources: loadAllSources(managed.workspace.rootPath), activeSourceSlugs: managed.enabledSourceSlugs ?? [] })
-      const { hint, trace } = await pickSuggestion(message, candidates, { ...capture.deps, sessionId: managed.id,
-        log: line => sessionLog.info(line), signal: abort.signal, isCurrent: current })
-      const advice = hint ? await formatSuggestionAdvice(hint, getPersistedUiLanguage()) : null
-      if (!current()) { capture.discard('obsolete_turn'); return }
-      if (trace) managed.suggestionTrace = { trace, used: new Set() }
-      if (advice) this.sendEvent({ type: 'info', sessionId: managed.id, message: advice, level: 'info' }, managed.workspace.id)
-      capture.resolve(hint ? 'ui_suggestion' : 'none', !!hint)
-    })().catch(error => { capture.discard('suggestion_failed'); sessionLog.warn('[suggestions] Advice failed:', error) })
-      .finally(() => { if (managed.preTurnDecisionAbort === abort) managed.preTurnDecisionAbort = undefined })
-    // No auxiliary inference on the request's critical path; explicit thinking passes through.
-    return Promise.resolve(result)
-  }
-
-  private decisionFeatureActive(feature: DecisionLayerFeature): boolean {
-    return isDecisionFeatureActive(feature)
-  }
-
-  private finishSuggestionTrace(managed: ManagedSession): void {
-    const tracked = managed.suggestionTrace
-    if (!tracked) return
-    managed.suggestionTrace = undefined
-    suggestionFollowUp(tracked.trace, tracked.used)
-  }
-
-  private noteSuggestionUse(managed: ManagedSession, call: Parameters<typeof candidatesUsedBy>[1]): void {
-    const tracked = managed.suggestionTrace
-    if (!tracked) return
-    for (const key of candidatesUsedBy(tracked.trace.candidates, call)) tracked.used.add(key)
-  }
-
-  private async refreshTitleIfDrifted(managed: ManagedSession): Promise<void> {
-    const capture = new DecisionCapture()
-    try {
-      if (!managed.name || managed.name !== managed.autoTitle || managed.titleDeferred) return
-      // Auto-retries and nudges are hidden: they are not new user messages.
-      const userMessages = managed.messages.filter(m => m.role === 'user' && !m.hidden).map(m => m.content)
-      const checkedAt = managed.titleCheckedAtUserCount ?? 1
-      if (userMessages.length < TITLE_DRIFT_RECENT_MESSAGES || userMessages.length - checkedAt < TITLE_DRIFT_RECENT_MESSAGES) return
-      managed.titleCheckedAtUserCount = userMessages.length
-      const drifted = await titleNoLongerFits(managed.name, userMessages, { ...capture.deps, sessionId: managed.id, log: (line) => sessionLog.info(line) })
-      if (!drifted) { capture.resolve('keep_title'); return }
-      if (managed.name !== managed.autoTitle || managed.runtime.isProcessing || this.sessions.get(managed.id) !== managed) { capture.discard('title_changed_or_obsolete'); return }
-      sessionLog.info(`[smart-titles] Title of session ${managed.id} no longer fits, refreshing`)
-      const nameBefore = managed.name
-      await this.refreshTitle(managed.id, { onlyIfName: managed.name })
-      capture.trace?.apply({ action: 'refresh_title', status: managed.name !== nameBefore ? 'applied' : 'unknown', changed: managed.name !== nameBefore })
-    } catch (e) {
-      sessionLog.warn(`[smart-titles] Title drift check failed for session ${managed.id}:`, e)
-    }
-  }
-
-  private async generateTitleUnlessSmallTalk(managed: ManagedSession, message: string): Promise<void> {
-    const nameAtDispatch = managed.name
-    const capture = new DecisionCapture()
-    try {
-      if (await isSmallTalk(message, { ...capture.deps, sessionId: managed.id, log: (line) => sessionLog.info(line) })) {
-        if (this.sessions.get(managed.id) !== managed || managed.name !== nameAtDispatch) { capture.discard('title_changed_or_obsolete'); return }
-        managed.titleDeferred = true
-        capture.resolve('defer_title', true)
-        sessionLog.info(`[smart-titles] Small talk in session ${managed.id}: waiting for a request to title`)
-        return
-      }
-    } catch (e) {
-      sessionLog.warn(`[smart-titles] Small-talk check failed for session ${managed.id}:`, e)
-    }
-    if (this.sessions.get(managed.id) === managed && managed.name === nameAtDispatch) {
-      await this.generateTitle(managed, message)
-      capture.resolve('title_now')
-    } else capture.discard('title_changed_or_obsolete')
-  }
-
-  private async shouldRunPromptAutomation(pending: PendingPrompt): Promise<{ run: boolean; reason?: string }> {
-    if (!pending.semanticCondition) return { run: true }
-    const capture = new DecisionCapture({ automationId: pending.matcherId })
-    try {
-      const payload = pending.eventPayload ?? {}
-      const sessionId = typeof payload.sessionId === 'string' ? payload.sessionId : undefined
-      const managed = sessionId ? this.sessions.get(sessionId) : undefined
-      // Sessions changed from outside the app since launch have only their metadata in memory.
-      if (managed) await this.ensureMessagesLoaded(managed)
-      const lastContent = (role: 'user' | 'assistant') =>
-        managed?.messages.findLast(message => message.role === role && !message.isIntermediate)?.content
-      const verdict = await checkAutomationCondition(pending.semanticCondition, {
-        event: pending.event ?? 'unknown',
-        automationName: pending.automationName,
-        payload,
-        session: managed
-          ? {
-              name: managed.name,
-              labels: managed.labels,
-              status: managed.sessionStatus,
-              lastUserMessage: lastContent('user'),
-              lastAssistantMessage: lastContent('assistant'),
-            }
-          : undefined,
-      }, { ...capture.deps, sessionId, matcherId: pending.matcherId, log: (line) => sessionLog.info(line) })
-      if (!verdict || verdict.run) { capture.resolve('run'); return { run: true } }
-      capture.resolve('skip', true)
-      return { run: false, reason: `condition not met ("yes" probability ${verdict.probability.toFixed(2)})` }
-    } catch (e) {
-      sessionLog.warn('[Automations] Semantic condition check failed, running the automation:', e)
-      return { run: true }
-    }
-  }
-
-  private async updateStatusAfterReply(managed: ManagedSession, finalMessageId: string): Promise<void> {
+  private async updateStatusAfterReply(managed: ManagedSession): Promise<void> {
     const status = managed.sessionStatus || 'todo'
     // Mini agents, task runs and delegated inputs have their own status lifecycle.
-    if (status === TURN_OUTCOME_ATTENTION_STATUS || managed.hidden || managed.isArchived
+    if (status === 'needs-review' || managed.hidden || managed.isArchived
       || managed.sessionKind === 'resident_assistant' || managed.systemPromptPreset === 'mini'
       || managed.taskRunId || managed.taskSlug || (managed.autoRetryPending && !managed.autoRetryPending.committed)
       || this.activeDelegationInput(managed)) return
 
     if (status === 'todo') {
       try {
-        if (getStatusCategory(managed.workspace.rootPath, TURN_OUTCOME_ATTENTION_STATUS) === 'open') {
-          await this.setSessionStatus(managed.id, TURN_OUTCOME_ATTENTION_STATUS, { automatic: true })
+        if (getStatusCategory(managed.workspace.rootPath, 'needs-review') === 'open') {
+          await this.setSessionStatus(managed.id, 'needs-review', { automatic: true })
         }
       } catch (error) {
         sessionLog.warn(`Could not move completed session ${managed.id} to review:`, error)
       }
-    } else if (this.decisionFeatureActive('turnOutcome')) {
-      void this.applyTurnOutcome(managed, finalMessageId)
-    }
-  }
-
-  private async applyTurnOutcome(managed: ManagedSession, finalMessageId: string): Promise<void> {
-    const capture = new DecisionCapture({ messageId: finalMessageId,
-      turnId: managed.messages.find(message => message.id === finalMessageId)?.turnId })
-    const generation = managed.runtime.processingGeneration
-    const statusAtDispatch = managed.sessionStatus
-    try {
-      await Promise.resolve()
-      const index = managed.messages.findIndex(m => m.id === finalMessageId)
-      const reply = index === -1 ? undefined : managed.messages[index]?.content
-      if (!reply) return
-      let request: string | undefined
-      for (let i = index - 1; i >= 0 && request === undefined; i--) {
-        if (managed.messages[i]?.role === 'user') request = managed.messages[i]?.content
-      }
-
-      const result = await classifyTurnOutcome({ request, reply }, {
-        ...capture.deps,
-        sessionId: managed.id,
-        log: (line) => sessionLog.info(line),
-      })
-      // Dropped when a newer turn started or already finished meanwhile: it answers for that turn.
-      if (this.sessions.get(managed.id) !== managed || managed.runtime.isProcessing || managed.runtime.processingGeneration !== generation
-        || managed.sessionStatus !== statusAtDispatch) { capture.discard('obsolete_turn_or_manual_status'); return }
-      if (this.getLastFinalAssistantMessageId(managed.messages) !== finalMessageId) { capture.discard('obsolete_reply'); return }
-      if (!result || result.outcome === 'finished') { capture.resolve('keep_status'); return }
-
-      const statuses = loadStatusConfig(managed.workspace.rootPath).statuses
-      const target = statuses.find(status => status.id === TURN_OUTCOME_ATTENTION_STATUS && status.category === 'open')
-      const current = statuses.find(status => status.id === managed.sessionStatus)
-      if (!target || managed.sessionStatus === target.id || current?.category === 'closed') { capture.resolve('keep_status'); return }
-      sessionLog.info(`Turn outcome ${result.outcome} (confidence ${result.confidence.toFixed(2)}): session ${managed.id} → ${target.id}`)
-      await this.setSessionStatus(managed.id, target.id, { automatic: true })
-      capture.resolve(`status:${target.id}`, managed.sessionStatus === target.id, { previousStatus: statusAtDispatch })
-    } catch (e) {
-      sessionLog.warn(`Turn outcome check failed for session ${managed.id}:`, e)
-    }
-  }
-
-  private async applySemanticAutoLabels(managed: ManagedSession, message: string, labelTree: LabelConfig[], messageId?: string): Promise<void> {
-    const capture = new DecisionCapture({ messageId, turnId: messageId })
-    const revision = managed.manualLabelsRevision ?? 0
-    const labelsAtDispatch = new LabelEntrySet(managed.labels ?? [], foldsValueCase(labelTree))
-    try {
-      await Promise.resolve()
-      const matches = await evaluateSemanticLabelsForMessage(message, labelTree, {
-        ...capture.deps,
-        sessionId: managed.id,
-        existingEntries: [...(managed.labels ?? [])],
-        log: (line) => sessionLog.info(line),
-      })
-      if (this.sessions.get(managed.id) !== managed || (managed.manualLabelsRevision ?? 0) !== revision) { capture.discard('manual_labels_or_obsolete'); return }
-      if (matches.length === 0) { capture.resolve('none'); return }
-      // Present at dispatch → either still present (dedupe) or removed by the user since (respect it).
-      const fresh = matches.filter(m => !labelsAtDispatch.has(autoLabelMatchToEntry(m)))
-      const before = new Set(managed.labels ?? [])
-      this.applyAutoLabelMatches(managed, fresh, labelTree)
-      const added = (managed.labels ?? []).filter(label => !before.has(label)).length
-      capture.resolve(added ? 'labels' : 'none', added > 0, { added })
-    } catch (e) {
-      sessionLog.warn(`Semantic auto-label evaluation failed for session ${managed.id}:`, e)
     }
   }
 

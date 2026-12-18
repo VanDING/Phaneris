@@ -66,6 +66,8 @@ export interface RetryQueueEntry {
 export interface RetrySchedulerOptions {
   workspaceRootPath: string;
   permitsScheduledRetry?: (id:string) => boolean;
+  /** Queued actions predate config reloads and do not pass through event matching again. */
+  permitsMatcherRetry?: (matcherId: string) => boolean;
 }
 
 export class RetryScheduler {
@@ -159,10 +161,13 @@ export class RetryScheduler {
         if (!this.timer) break;
         if (settled.has(entry.id)) { changes.set(entry.id, null); continue; }
         // A pre-upgrade queue may contain a write whose receiver already acted.
-        const retryable = permitsWebhookRetry(entry.action) && (!entry.scheduled || this.options.permitsScheduledRetry?.(entry.id) === true);
+        const supported = this.options.permitsMatcherRetry?.(entry.matcherId) !== false;
+        const retryable = supported && permitsWebhookRetry(entry.action)
+          && (!entry.scheduled || this.options.permitsScheduledRetry?.(entry.id) === true);
         const result: WebhookActionResult = retryable
           ? await executeWebhookRequest(entry.action, { deliveryId: entry.id })
-          : { type: 'webhook', url: entry.expandedUrl, success: false, statusCode: 0 };
+          : { type: 'webhook', url: entry.expandedUrl, success: false, statusCode: 0,
+              error: supported ? undefined : 'Retry blocked because this automation has a retired condition.' };
         const deferredAttempt = entry.deferredAttempt + 1;
         if (retryable && isTransientFailure(result) && deferredAttempt < MAX_DEFERRED_ATTEMPTS) {
           changes.set(entry.id, { ...entry, deferredAttempt, nextRetryAt: Date.now() + DEFERRED_DELAYS_MS[deferredAttempt]!, lastError: result.error });

@@ -2,8 +2,7 @@
  * Run panel — the session's run view bound to the active session.
  *
  * Builds the evidence the Run views read: the trajectory snapshot from the
- * session's enriched messages, the unfiltered decision report (whose totals own
- * the Decision statistics), and the flattened facts the Overview cards name.
+ * session's enriched messages and the runtime diagnostics for the Overview.
  * Loading and failure are passed down as state, not as pre-rendered text, so the
  * view can keep its own reading path while the evidence is absent.
  */
@@ -13,13 +12,10 @@ import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { Activity } from '@phaneris/ui/icons'
 import {
-  TrajectoryView, buildTrajectorySnapshot, EMPTY_TRAJECTORY_SNAPSHOT, type RunDecisionSummary,
+  TrajectoryView, buildTrajectorySnapshot, EMPTY_TRAJECTORY_SNAPSHOT,
   type RunReliabilityFacts, type TrajectorySessionMap,
 } from '@phaneris/ui'
-import { useSessionDecisions } from '@/hooks/useSessionDecisions'
 import { useSessionCacheReader } from '@/hooks/useSessionCacheReader'
-import { SessionDecisions } from './SessionDecisions'
-import { openDecisionModelSettings } from '@/lib/ai-settings-navigation'
 import { PanelEmptyState } from './PanelEmptyState'
 import { activeSessionIdAtom } from '@/atoms/active-session'
 import { sessionAtomFamily, sessionMetaMapAtom, ensureSessionMessagesLoadedAtom } from '@/atoms/sessions'
@@ -83,9 +79,25 @@ export function TrajectoryPanel({ sessionId }: { sessionId?: string }) {
     : EMPTY_TRAJECTORY_SNAPSHOT, [messages, isProcessing, tokenUsage, lastFullUsage])
   const meta = activeSessionId ? sessionMetaMap.get(activeSessionId) : undefined
   const workspace = workspaces.find(candidate => candidate.id === activeWorkspaceId)
-  const decisionWorkspaceId = session?.workspaceId ?? meta?.workspaceId ?? workspace?.remoteServer?.remoteWorkspaceId ?? activeWorkspaceId ?? undefined
-  const decisionServerScope = JSON.stringify([activeWorkspaceId, workspace?.remoteServer])
-  const decisions = useSessionDecisions(activeSessionId ?? undefined, decisionWorkspaceId, {}, true, decisionServerScope)
+  const workspaceId = session?.workspaceId ?? meta?.workspaceId ?? workspace?.remoteServer?.remoteWorkspaceId ?? activeWorkspaceId ?? undefined
+  const serverScope = JSON.stringify([activeWorkspaceId, workspace?.remoteServer])
+  const scope = JSON.stringify([serverScope, workspaceId, activeSessionId])
+  type Reliability = Awaited<ReturnType<typeof window.electronAPI.getSessionReliability>>
+  const [report, setReport] = useState<{ scope: string; value: Reliability }>()
+  useEffect(() => {
+    if (!activeSessionId) return
+    let cancelled = false
+    const refresh = async () => {
+      try {
+        const value = await window.electronAPI.getSessionReliability(activeSessionId)
+        if (!cancelled) setReport({ scope, value })
+      } catch {
+        if (!cancelled) setReport({ scope, value: { state: 'unavailable' } })
+      }
+    }
+    void refresh()
+    return () => { cancelled = true }
+  }, [activeSessionId, scope, isProcessing, loadNonce])
   const labelNames = useMemo(() => (
     meta?.labels?.map((id) => findLabelById(labelConfigs, id)?.name ?? id) ?? []
   ), [labelConfigs, meta?.labels])
@@ -122,30 +134,8 @@ export function TrajectoryPanel({ sessionId }: { sessionId?: string }) {
     return { currentSessionId: activeSessionId, sessions: summaries }
   }, [activeSessionId, session, sessionMetaMap, t])
 
-  const decisionSummary = useMemo<RunDecisionSummary>(() => {
-    const report = decisions.report
-    const totals = report?.totals
-    return {
-      state: decisions.state,
-      enabled: report?.enabled ?? false,
-      points: totals?.points ?? 0,
-      requests: totals?.requests ?? 0,
-      changed: totals?.changed ?? 0,
-      unchanged: totals?.unchanged ?? 0,
-      fallback: totals?.fallback ?? 0,
-      discarded: totals?.discarded ?? 0,
-      unconfirmed: totals?.unconfirmed ?? 0,
-      unconfirmedAdvice: totals?.unconfirmedAdvice,
-      failures: totals?.failures ?? 0,
-      knownCostUsd: totals?.knownCostUsd ?? 0,
-      knownCostRequests: totals?.knownCostRequests ?? 0,
-      unknownCostRequests: totals?.unknownCostRequests ?? 0,
-      legacyCalls: totals?.legacyCalls ?? 0,
-    }
-  }, [decisions.report, decisions.state])
-
   const reliability = useMemo<RunReliabilityFacts>(() => {
-    const value = decisions.report?.reliability
+    const value = report?.scope === scope ? report.value : undefined
     if (!value) return { state: 'loading' }
     if (value.state === 'unavailable') return { state: 'unavailable' }
     return {
@@ -157,7 +147,7 @@ export function TrajectoryPanel({ sessionId }: { sessionId?: string }) {
       signals: value.signals.map(signal => ({ kind: signal.kind, toolName: signal.toolName, count: signal.count })),
       sdkRetries: value.observations.sdkRetries,
     }
-  }, [decisions.report])
+  }, [report, scope])
 
   if (!activeSessionId) {
     return (
@@ -178,27 +168,10 @@ export function TrajectoryPanel({ sessionId }: { sessionId?: string }) {
       <div className="min-h-0 flex-1 bg-background">
         <div className="h-full min-h-0 overflow-hidden bg-background">
           <TrajectoryView
-            key={`${decisionServerScope}:${decisionWorkspaceId}:${activeSessionId}`}
+            key={`${serverScope}:${workspaceId}:${activeSessionId}`}
             viewState={{ loading: messagesLoading, error: loadError, onRetry: retry }}
             snapshot={snapshot}
-            decisionSummary={decisionSummary}
             reliability={reliability}
-            decisions={slot => (
-              <SessionDecisions
-                sessionId={activeSessionId}
-                workspaceId={decisionWorkspaceId}
-                serverScope={decisionServerScope}
-                data={decisions}
-                intent={slot.intent}
-                onOpenContext={slot.onOpenContext}
-                onConfigure={openDecisionModelSettings}
-                onOpenChat={messageId => {
-                  navigateToSession(activeSessionId)
-                  setChatFocusRequest({ sessionId: activeSessionId, messageId, nonce: Date.now() })
-                  collapseWorkbench()
-                }}
-              />
-            )}
             sessionTotal={snapshot.totalUsage}
             isProcessing={session?.isProcessing}
             contextSummary={{

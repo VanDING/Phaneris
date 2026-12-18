@@ -53,7 +53,7 @@ await verificationWorkflow('assistant-task-panel', async run => {
   writeFileSync(join(config, 'config.json'), JSON.stringify({ workspaces: [workspace], activeWorkspaceId: 'alpha', setupDeferred: true, notificationsEnabled: false,
     defaultLlmConnection: 'fixture', llmConnections: [connection], appearance: { mode: 'light', colorTheme: 'default', font: 'inter' } }))
   writeFileSync(join(root, 'config.json'), JSON.stringify({ ...workspace,
-    defaults: { permissionMode: 'guarded', defaultLlmConnection: 'fixture', model: 'fixture', workingDirectory: 'none' } }))
+    defaults: { permissionMode: 'ask', defaultLlmConnection: 'fixture', model: 'fixture', workingDirectory: 'none' } }))
   const { getCredentialManager } = await import('@phaneris/shared/credentials')
   await getCredentialManager().setLlmApiKey('fixture', 'loopback-only')
 
@@ -63,7 +63,7 @@ await verificationWorkflow('assistant-task-panel', async run => {
   const assistantId = 'panel-assistant', originId = 'msg-panel-expenses', interviewId = 'panel-worker-interviews'
   const now = Date.now(), tokenUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0 }
   await saveSession({ id: assistantId, name: 'Assistant', workspaceRootPath: root, sessionKind: 'resident_assistant',
-    hidden: true, permissionMode: 'guarded', createdAt: now - 5000, lastUsedAt: now - 2000, workingDirectory: 'none', tokenUsage,
+    hidden: true, permissionMode: 'ask', createdAt: now - 5000, lastUsedAt: now - 2000, workingDirectory: 'none', tokenUsage,
     messages: [
       { id: originId, type: 'user', content: '核对 11 月差旅报销明细。核对报销金额与发票，汇总待确认项目。', timestamp: now - 5000, inputSource: { kind: 'direct_user', channel: 'rpc' } },
       { id: 'panel-seed-reply', type: 'assistant', turnId: 'panel-direct-turn', content: '已记录任务，请查阅对话简报。', timestamp: now - 4000 },

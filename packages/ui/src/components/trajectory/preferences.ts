@@ -1,6 +1,6 @@
 const DURATION_PREFERENCE_KEY = 'craft.trajectory.duration'
 const VIEW_PREFERENCE_KEY = 'craft.trajectory.view'
-export const RUN_VIEWS = ['overview', 'trajectory', 'decisions', 'context', 'map'] as const
+export const RUN_VIEWS = ['overview', 'trajectory', 'context', 'map'] as const
 
 export type TrajectoryRunView = typeof RUN_VIEWS[number]
 
@@ -17,7 +17,7 @@ export function readViewPreference(): TrajectoryRunView {
     const value = localStorage.getItem(VIEW_PREFERENCE_KEY)
     if (value === 'prompt') return 'context'
     if (value === 'timeline' || value === 'events') return 'trajectory'
-    if (value === 'overview' || value === 'trajectory' || value === 'decisions' || value === 'context' || value === 'map') return value
+    if (value === 'overview' || value === 'trajectory' || value === 'context' || value === 'map') return value
   } catch {
     // Best-effort preference only.
   }

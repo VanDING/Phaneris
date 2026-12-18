@@ -66,3 +66,24 @@ test('replace a single existing send by target-bound actions with an original-re
     expect(validateAutomationsConfig({automations:{SessionStatusChange:[{actions:[action]}]}}).valid).toBe(false)
   } finally {rmSync(root,{recursive:true,force:true})}
 })
+
+test('a retired condition cannot be bypassed with a manual run or schedule update', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'retired-schedule-'))
+  try {
+    mkdirSync(join(root, 'assistant'))
+    const rule = { id: 'legacy', cron: '0 8 * * *', timezone: 'UTC', semanticCondition: { question: 'Ready?' },
+      actions: [{ type: 'prompt', prompt: 'Should not run' }] }
+    const file = join(root, 'automations.json')
+    const raw = JSON.stringify({ automations: { SchedulerTick: [rule] } })
+    writeFileSync(file, raw)
+    expect(inspectSchedules(root)[0]?.enabled).toBe(false)
+    let dispatched = false
+    await expect(runSavedAutomation(root, 's', 'input', rule.id, async () => {
+      dispatched = true
+      return []
+    })).rejects.toThrow('retired semantic condition')
+    expect(dispatched).toBe(false)
+    await expect(changeSchedule(root, { id: rule.id, enabled: true })).rejects.toThrow('retired semantic condition')
+    expect(readFileSync(file, 'utf8')).toBe(raw)
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})

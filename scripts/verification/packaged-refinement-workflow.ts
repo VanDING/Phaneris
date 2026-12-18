@@ -134,18 +134,15 @@ try {
     await navigate('ai')
     await page.waitForFunction(() => document.querySelector('#image-model')?.textContent?.includes('GPT Image 2.6 Flare'))
   })
-  await check('Packaged decision model page exposes Guarded setup with actual backend readiness', async () => {
-    const status: any = await page.evaluate(() => (window as any).electronAPI.getDecisionLayerStatus())
-    assert.equal(status.guardedMode.available, false); assert.equal(status.guardedMode.reason, 'disabled')
-    await navigate('decisions')
-    const decisions = page.locator('[data-decision-settings]')
-    const master = decisions.getByRole('switch').first()
-    await master.waitFor()
-    assert.equal(await master.getAttribute('aria-checked'), 'false')
-    assert.equal(await decisions.locator('details, nav, [role="tablist"]').count(), 0)
-    const guarded = decisions.getByRole('switch', { name: /Guarded|受保护/ })
-    await guarded.scrollIntoViewIfNeeded()
-    await page.screenshot({ path: join(output, 'packaged-guarded-setup.png') })
+  await check('The packaged Models page offers one opt-in decide tool', async () => {
+    const status: any = await page.evaluate(() => (window as any).electronAPI.getDecideModelStatus())
+    assert.equal(status.settings.enabled, false)
+    await navigate('ai')
+    await page.locator('[aria-controls="decide-model-options"]').click()
+    const control = page.locator('#decide-model-options').getByRole('switch')
+    assert.equal(await control.count(), 1)
+    assert.equal(await control.getAttribute('aria-checked'), 'false')
+    await page.screenshot({ path: join(output, 'packaged-decide-option.png') })
   })
 } catch (error) { records.push({ id: 'Packaged application startup', pass: false, error: String(error) }) }
 finally {

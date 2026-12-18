@@ -100,12 +100,12 @@ await verificationWorkflow('resident-metadata', async run => {
       const old = await api.getResidentAssistantMetadata(ws.id), hash = bodyHash()
       const restore = obstructDirectory(join(dirname(file), 'tmp'))
       try {
-        await assert.rejects(api.changeResidentExecutionMode(ws.id, 'guarded'))
+        await assert.rejects(api.changeResidentExecutionMode(ws.id, 'ask'))
         assert.equal((await api.getResidentAssistantMetadata(ws.id)).workerPermissionMode, old.workerPermissionMode)
         assert.equal(bodyHash(), hash)
       } finally { restore() }
-      await api.changeResidentExecutionMode(ws.id, 'guarded')
-      assert.equal((await api.getResidentAssistantMetadata(ws.id)).workerPermissionMode, 'guarded')
+      await api.changeResidentExecutionMode(ws.id, 'ask')
+      assert.equal((await api.getResidentAssistantMetadata(ws.id)).workerPermissionMode, 'ask')
     })
     await scene('concurrent-first-identity-is-unique', async () => {
       const identities = await Promise.all(Array.from({ length: 3 }, () => manager.getResidentAssistantMetadata('beta')))

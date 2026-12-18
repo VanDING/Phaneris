@@ -282,43 +282,13 @@ export const WorkspaceStatusConfigSchema = z.object({
   defaultStatusId: z.string().min(1),
 });
 
-/**
- * Zod schema for individual label configuration.
- * Recursive: each label can have optional children forming a tree.
- * IDs are simple slugs (lowercase alphanumeric + hyphens).
- */
-/**
- * Zod schema for auto-label rules. Two kinds share one object schema (a union
- * would collapse every field error into "Invalid input"):
- * - regex rules (`pattern`): non-empty pattern here, regex validity semantically below
- * - semantic rules (`semantic`): a yes/no question for the decision model, threshold in (0, 1]
- * A rule must carry exactly one of `pattern` / `semantic`.
- */
+/** Pattern syntax is checked by the auto-label validator. */
 export const AutoLabelRuleSchema = z.object({
-  pattern: z.string().min(1, 'Auto-label rule pattern must not be empty').optional(),
+  pattern: z.string().min(1, 'Auto-label rule pattern must not be empty'),
   flags: z.string().optional(),
   valueTemplate: z.string().optional(),
-  semantic: z.string().min(1, 'Semantic auto-label rule question must not be empty').optional(),
-  threshold: z.number().gt(0, 'threshold must be greater than 0').max(1, 'threshold must be at most 1').optional(),
-  value: z.string().optional(),
   description: z.string().optional(),
-}).superRefine((rule, ctx) => {
-  const hasPattern = rule.pattern !== undefined;
-  const hasSemantic = rule.semantic !== undefined;
-  if (!hasPattern && !hasSemantic) {
-    ctx.addIssue({ code: 'custom', path: ['pattern'], message: 'Auto-label rule needs a "pattern" (regex) or a "semantic" (yes/no question for the decision model)' });
-  } else if (hasPattern && hasSemantic) {
-    ctx.addIssue({ code: 'custom', path: ['semantic'], message: 'Auto-label rule must be either a regex rule ("pattern") or a semantic rule ("semantic"), not both' });
-  }
-  if (hasSemantic && !hasPattern) {
-    if (rule.flags !== undefined) ctx.addIssue({ code: 'custom', path: ['flags'], message: 'Semantic rules have no regex flags' });
-    if (rule.valueTemplate !== undefined) ctx.addIssue({ code: 'custom', path: ['valueTemplate'], message: 'Semantic rules use "value", not "valueTemplate"' });
-  }
-  if (hasPattern && !hasSemantic) {
-    if (rule.threshold !== undefined) ctx.addIssue({ code: 'custom', path: ['threshold'], message: 'Regex rules have no threshold' });
-    if (rule.value !== undefined) ctx.addIssue({ code: 'custom', path: ['value'], message: 'Regex rules use "valueTemplate", not "value"' });
-  }
-});
+}).strict();
 
 export const BaseLabelConfigSchema = z.object({
   id: z.string().regex(
@@ -342,10 +312,7 @@ export type LabelConfigSchemaType = z.ZodType<{
   color?: unknown;
   icon?: string;
   valueType?: 'string' | 'number' | 'date' | 'link';
-  autoRules?: Array<
-    | { pattern: string; flags?: string; valueTemplate?: string; description?: string }
-    | { semantic: string; threshold?: number; value?: string; description?: string }
-  >;
+  autoRules?: Array<z.infer<typeof AutoLabelRuleSchema>>;
   children?: LabelConfigSchemaType[];
 }>;
 

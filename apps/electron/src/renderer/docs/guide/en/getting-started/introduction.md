@@ -73,7 +73,6 @@ policy. Persisted transcripts and Run facts provide a record you can inspect.
 
 - In **Explore**, tool policy blocks recognized write operations.
 - In **Ask to Edit**, actions that require approval wait for confirmation.
-- In **Guarded**, risky or unavailable assessments require confirmation.
 - In **Execute**, more actions can proceed automatically. Explicit blocks still apply.
 
 These modes govern supported tool execution; they are not an operating-system

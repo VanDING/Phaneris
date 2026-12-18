@@ -72,8 +72,6 @@ await verificationWorkflow('assistant-product-capabilities', async run => {
     assert.equal(workflow.taskEdits[0].file, EDIT_CONFIGS['edit-auto-rules'](fixture.root).context.filePath)
     const sourceWorkflow = await invoke('看看共享数据源的配置入口。', 'assistant_capabilities', { query: 'edit.source-config', target: 'shared' })
     assert(sourceWorkflow.taskEdits[0].file.endsWith('shared/config.json'))
-    await invoke('开启辅助决策的智能标题。', 'assistant_configure', { id: 'decisions.smartTitles', value: true })
-    assert.equal((await fixture.client.invoke(c.decisions.GET_SETTINGS)).features.smartTitles, true)
     await invoke('只把本工作区新会话的思考强度改为高。', 'assistant_configure', { id: 'workspace.thinkingLevel', value: 'high' })
     assert.equal((await fixture.client.invoke(c.workspace.SETTINGS_GET, 'alpha'))?.thinkingLevel, 'high')
     await invoke('检查当前设置。', 'assistant_inspect', { id: 'workspace.thinkingLevel' })
@@ -146,7 +144,7 @@ await verificationWorkflow('assistant-product-capabilities', async run => {
     const rejected = (await fixture.manager.getSession(session.id))!.messages.findLast(message => message.role === 'tool' && message.toolName === firstTool)
     assert(rejected?.isError, 'Attempting the previously discovered name must be rejected after the switch')
     run.json('source-switch.json', { firstTool, secondTool, initialCatalogs, switchedCatalogs, mcpCalls, staleCallRejected: rejected.isError })
-    run.complete(['host-capability-directory', 'desktop-settings-navigation-parity', 'desktop-edit-registry-parity', 'installed-edit-target', 'decision-feature-roundtrip', 'workspace-default-roundtrip', 'typed-input-setting', 'idempotent-schedule-create', 'invalid-schedule-preserves-state', 'schedule-amend-pause-restart', 'schedule-history-separate-from-save', 'source-create-replay-activate-read', 'mixed-request-continues-after-activation', 'no-worker-for-direct-management', 'switched-source-retires-discovered-tools'],
+    run.complete(['host-capability-directory', 'desktop-settings-navigation-parity', 'desktop-edit-registry-parity', 'installed-edit-target', 'workspace-default-roundtrip', 'typed-input-setting', 'idempotent-schedule-create', 'invalid-schedule-preserves-state', 'schedule-amend-pause-restart', 'schedule-history-separate-from-save', 'source-create-replay-activate-read', 'mixed-request-continues-after-activation', 'no-worker-for-direct-management', 'switched-source-retires-discovered-tools'],
       ['Real-model interpretation', 'Third-party OAuth consent', 'Waiting until a schedule fires'])
   } finally { run.json('receipts.json', evidence); mcp.stop(true); await fixture.close() }
 })

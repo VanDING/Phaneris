@@ -26,7 +26,7 @@ import { lookupWebhookDelivery } from './history-store.ts';
 import { type AutomationsConfig, type AutomationEvent, type AutomationMatcher, type PendingPrompt, type WebhookActionResult, type ScriptActionResult, type AppEvent, type AgentEvent, type AgentAutomationInput } from './types.ts';
 import { buildPageRefreshMatchers } from '../pages/refresh.ts';
 import { loadAutomationsConfigLenient } from './validation.ts';
-import { readAutomationConfig } from './config-store.ts';
+import { assertSupportedAutomationRule, readAutomationConfig } from './config-store.ts';
 import { evaluateConditions } from './conditions.ts';
 import { matcherMatchesAgentInput } from './utils.ts';
 import { SchedulerService } from '../scheduler/scheduler-service.ts';
@@ -267,6 +267,7 @@ export class AutomationSystem implements AutomationsConfigProvider {
     const now = new Date();
     const payload = { workspaceId: this.options.workspaceId, timestamp: now.getTime(), trigger: 'manual',
       ...(event === 'SchedulerTick' ? { localTime: now.toTimeString().slice(0, 5), utcTime: now.toISOString() } : {}) };
+    assertSupportedAutomationRule(matcher);
     if (matcher.enabled === false) throw new Error('Automation is disabled');
     if (matcher.actions.some(action => action.type === 'message')) throw new Error('Managed messages require a scheduled occurrence');
     if (matcher.conditions?.length && !evaluateConditions(matcher.conditions, { payload, matcherTimezone: matcher.timezone })) throw new Error('Automation conditions are not satisfied');
@@ -300,7 +301,7 @@ export class AutomationSystem implements AutomationsConfigProvider {
       return { type: action.type, outcome: 'unknown', error: 'No verified receipt for this scheduled action.' };
     }
     if (this.disposed) return { type:action.type, outcome:'not_dispatched', error:'Automation host is stopping' };
-    if (rule.enabled === false) return { type:action.type, skipped:'Schedule is inactive' };
+    if (rule.enabled === false || rule.semanticCondition !== undefined) return { type:action.type, skipped:'Schedule is inactive' };
     if (rule.conditions?.length && !evaluateConditions(rule.conditions,{payload,matcherTimezone:rule.timezone,now:at})) return {type:action.type,skipped:'Conditions not satisfied'};
     const selected = [{...rule,actions:[action]}];
     switch (action.type) {

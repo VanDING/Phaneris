@@ -14,7 +14,7 @@ import { DOC_REFS } from '../../../docs/index.ts';
 import { FEATURE_FLAGS } from '../../../feature-flags.ts';
 import { ACT, OBSERVE, type ComputerGrant } from '../../computer-use.ts';
 import type { PiProxyToolDefinition } from './protocol.ts';
-import { isDecisionFeatureActive } from '../../../decisions/resolve.ts';
+import { isDecideToolEnabled } from '../../../decisions/resolve.ts';
 import { getCapabilityPromptSections } from '../../../prompts/system.ts';
 import { isResidentAssistantToolAllowed, isDeferredResidentTaskTool } from '../../resident-role.ts';
 
@@ -68,8 +68,8 @@ export function getSessionToolProxyDefs(workspaceRootPath?: string, role?: strin
     prefix: 'mcp__session__',
     includeDeveloperFeedback: FEATURE_FLAGS.developerFeedback,
     // Keep the proxy and session-scoped tool declarations aligned. Advertise `decide`
-    // only while the decision layer is on.
-    includeDecide: isDecisionFeatureActive('decideTool'),
+    // only while the decision model is on.
+    includeDecide: isDecideToolEnabled(),
   }).filter(def => !def.name.startsWith('mcp__session__computer_')).filter(def => role === 'resident_assistant'
     ? isResidentAssistantToolAllowed(role, def.name)
     : !def.name.startsWith('mcp__session__assistant_')).map(def => {

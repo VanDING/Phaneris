@@ -10,7 +10,7 @@ export interface SessionExecutionConfig {
   /** Session override, ahead of workspace/global defaults. Normal SDKs may ignore
    * unsupported reasoning; attributed delegation validates model support first. */
   thinkingLevel?: 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
-  permissionMode?: 'safe' | 'ask' | 'guarded' | 'allow-all'
+  permissionMode?: 'safe' | 'ask' | 'allow-all'
   enabledSourceSlugs?: string[]; skillSlugs?: string[]; activePlugin?: string | null
   /** Workspace-scoped project; new Sessions can inherit its working directory. */
   projectId?: string

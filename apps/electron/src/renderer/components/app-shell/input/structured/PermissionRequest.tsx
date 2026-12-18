@@ -4,7 +4,6 @@ import type { ImageGenerationStatus } from '../../../../../shared/types'
 import { ShieldAlert, Check, X, RefreshCw } from '@phaneris/ui/icons'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import type { PermissionRisk } from '@phaneris/core/types'
 import type { PermissionRequest as PermissionRequestType } from '../../../../../shared/types'
 import type { PermissionResponse } from './types'
 
@@ -53,12 +52,6 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
   const { t } = useTranslation()
   const canRemember = request.canRemember !== false
   const computer = request.toolName === 'mcp__session__computer_act'
-  const riskLabels: Record<PermissionRisk, string> = {
-    deletes: t('chat.permissionRisk.deletes'), sends: t('chat.permissionRisk.sends'),
-    publishes: t('chat.permissionRisk.publishes'), credentials: t('chat.permissionRisk.credentials'),
-    system: t('chat.permissionRisk.system'), spends: t('chat.permissionRisk.spends'),
-  }
-  const risks = (request.risks ?? []).filter(risk => risk in riskLabels)
 
   const handleAllow = () => {
     onResponse({ type: 'permission', allowed: true, alwaysAllow: false })
@@ -95,15 +88,6 @@ export function PermissionRequest({ request, onResponse, unstyled = false }: Per
             <br />
             {request.description}
           </div>}
-          {risks.length > 0 && (
-            <div className="flex flex-wrap gap-1" title={t('chat.permissionRiskHint')}>
-              {risks.map((risk) => (
-                <span key={risk} className="rounded-shape-sm bg-destructive/10 px-1.5 py-0.5 text-micro font-medium text-destructive-text">
-                  {riskLabels[risk]}
-                </span>
-              ))}
-            </div>
-          )}
         </div>
 
         {/* Command preview */}

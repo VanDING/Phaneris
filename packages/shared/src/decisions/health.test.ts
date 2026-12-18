@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'bun:test';
 import { probeDecisionServer, probeConfiguredDecisionServer, DECISION_PROBE_TIMEOUT_MS } from './health.ts';
-import { normalizeDecisionLayerSettings } from './settings.ts';
+import { normalizeDecideModelSettings } from './settings.ts';
 
 function stub(handler: (url: string) => Response | Promise<Response>): { fetch: typeof fetch; urls: string[] } {
   const urls: string[] = [];
@@ -62,15 +62,15 @@ describe('probeDecisionServer', () => {
 describe('probeConfiguredDecisionServer', () => {
   it('uses the preset base URL for laya, the settings base URL otherwise, and an explicit override first', async () => {
     const { fetch, urls } = stub(() => new Response('{}', { status: 200 }));
-    await probeConfiguredDecisionServer(normalizeDecisionLayerSettings({ provider: 'laya' }), { fetch });
-    await probeConfiguredDecisionServer(normalizeDecisionLayerSettings({ provider: 'custom', baseUrl: 'http://box:8080' }), { fetch });
-    await probeConfiguredDecisionServer(normalizeDecisionLayerSettings({ provider: 'laya' }), { fetch, baseUrlOverride: 'http://127.0.0.1:9001' });
+    await probeConfiguredDecisionServer(normalizeDecideModelSettings({ provider: 'laya' }), { fetch });
+    await probeConfiguredDecisionServer(normalizeDecideModelSettings({ provider: 'custom', baseUrl: 'http://box:8080' }), { fetch });
+    await probeConfiguredDecisionServer(normalizeDecideModelSettings({ provider: 'laya' }), { fetch, baseUrlOverride: 'http://127.0.0.1:9001' });
     expect(urls).toEqual(['http://127.0.0.1:8000/health', 'http://box:8080/health', 'http://127.0.0.1:9001/health']);
   });
 
   it('reports a missing base URL for custom without probing', async () => {
     const { fetch, urls } = stub(() => new Response('{}'));
-    const probe = await probeConfiguredDecisionServer(normalizeDecisionLayerSettings({ provider: 'custom' }), { fetch });
+    const probe = await probeConfiguredDecisionServer(normalizeDecideModelSettings({ provider: 'custom' }), { fetch });
     expect(probe.reachable).toBe(false);
     expect(probe.message).toContain('No base URL');
     expect(urls).toEqual([]);

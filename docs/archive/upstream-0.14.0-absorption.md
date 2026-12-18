@@ -54,7 +54,7 @@
 | Windows 打包 | NSIS 插件构建移入 beforePack | 干净工作树确认原 beforeBuild 被 npmRebuild=false 跳过；保留预编译原生模块，打包流程自动生成 DLL |
 | C01 清理 | 删除废弃 bridge bundle、Electron/server 打包引用、allowlist 项和无消费方 no-op 契约 | 已展示[8 文件清理摘要](./upstream-0.14.0-bridge-cleanup.md)，用户回复“继续”后按原范围应用；保留 source runtime、权限 broker 与 Pi subprocess |
 
-移植依据为[上游 v0.14.0](https://github.com/craft-ai-agents/craft-agents-oss/tree/v0.14.0)，核心入口包括 [Bash 检查](../../packages/shared/src/agent/bash-validator.ts)、[Pi 权限往返](../../packages/shared/src/agent/pi-agent.ts)、[主机会话管理](../../packages/server-core/src/sessions/SessionManager.ts)、[公共 decision point](../../packages/server-core/src/decisions/decision-point.ts)。RTK 平台安装指令核对[官方安装说明](https://github.com/rtk-ai/rtk#installation)；网络记忆键按 [curl 官方手册](https://curl.se/docs/manpage.html)区分选项值和 URL 操作数。
+移植依据为[上游 v0.14.0](https://github.com/craft-ai-agents/craft-agents-oss/tree/v0.14.0)，核心入口包括 [Bash 检查](../../packages/shared/src/agent/bash-validator.ts)、[Pi 权限往返](../../packages/shared/src/agent/pi-agent.ts)、[主机会话管理](../../packages/server-core/src/sessions/SessionManager.ts)、`packages/server-core/src/decisions/decision-point.ts`（旧版）。RTK 平台安装指令核对[官方安装说明](https://github.com/rtk-ai/rtk#installation)；网络记忆键按 [curl 官方手册](https://curl.se/docs/manpage.html)区分选项值和 URL 操作数。
 
 最终命令结果以[验证汇总](../verification/results/upstream-0.14.0-validation.json)和各项 JSON/截图为准。原始终端日志留在工作树 `.cache/verification/`，不提交构建缓存和安装包。
 

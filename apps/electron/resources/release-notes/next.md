@@ -8,6 +8,8 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 ## Improvements
 
+- Configure the optional `decide` tool in Settings > Models. Automatic decision checks and the separate decision views have been removed. Existing Guarded configurations fall back to Ask to Edit, and automations with retired semantic conditions stay paused for review.
+
 - Computer Use can compare text across selected windows, return changes since the previous observation and yield to keyboard and mouse activity before foreground input.
 
 ## Bug Fixes

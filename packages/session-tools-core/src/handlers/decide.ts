@@ -4,8 +4,8 @@
  *
  * Single mode: one `state`, up to 20 questions. Batch mode: `items[]`, every
  * item judged as its own state with the same questions, under bounded
- * concurrency, results in input order. Network, validation, gating and
- * decision records all live behind ctx.decide (server-core) — this package
+ * concurrency, results in input order. Network, validation and usage
+ * accounting all live behind ctx.decide (server-core) — this package
  * never talks to a provider.
  *
  * The output is advice for the agent. Nothing here grants authority, changes
@@ -25,11 +25,11 @@ import type { ToolResult } from '../types.ts';
 import { successResponse, errorResponse } from '../response.ts';
 
 export const DECIDE_UNAVAILABLE =
-  'Decision model is not enabled. The user can enable it in Settings > Decision model (Jev).';
+  'Decision model is not enabled. The user can enable it in Settings > Models > Decision model.';
 export const DECIDE_MAX_QUESTIONS = 20;
 export const DECIDE_MAX_ITEMS = 200;
 export const DECIDE_BATCH_CONCURRENCY = 8;
-/** The agent waits on this call, so the budget is generous compared to background features. */
+/** Default deadline for one classifier request. */
 export const DECIDE_DEFAULT_DEADLINE_MS = 10_000;
 /**
  * Wall-clock cap for one batch. Items not started by then are reported as
@@ -92,7 +92,7 @@ export function formatDecisionError(error: DecisionToolError): string {
   switch (error.kind) {
     case 'disabled':
     case 'unconfigured':
-      return `${base}. The user can fix this in Settings > Decision model (Jev).`;
+      return `${base}. The user can fix this in Settings > Models > Decision model.`;
     case 'rate_limited':
       return `${base}. Wait a moment and retry with a smaller batch.`;
     case 'timeout':
@@ -186,9 +186,9 @@ export async function handleDecide(ctx: SessionToolContext, args: DecideArgs): P
       results = await mapWithConcurrency<DecideItem, DecisionToolResult>(
         items,
         DECIDE_BATCH_CONCURRENCY,
-        async (item, index) => {
+        async (item) => {
           try {
-            return await decide.decide({ state: item, questions: args.questions, deadlineMs, meta: { batch: true, index, total: items.length } });
+            return await decide.decide({ state: item, questions: args.questions, deadlineMs });
           } catch (error) {
             return toolError(error);
           }

@@ -491,43 +491,6 @@ await check('B3 caller cancellation differs from a deadline', async () => {
   try { await decisionClient.decide({ ...decisionRequest, state: 'slow', deadlineMs: 250 }) } catch (error) { timedOut = error }
   assert((timedOut as { kind?: string })?.kind === 'timeout', 'deadline was not classified as timeout')
 })
-await check('B3 decision logs, linked outcomes and report remain private', async () => {
-  const point = await import('../../packages/server-core/src/decisions/decision-point.ts')
-  const usage = await import('../../packages/shared/src/decisions/usage.ts')
-  const logPath = join(fixtures, 'decisions.jsonl')
-  const recorder = new decisions.DecisionRecorder({ path: logPath })
-  const ask = await point.openDecisionPoint({
-    feature: 'taskVerdicts', record: 'integration', sessionId: 'decision-fixture', recorder,
-    resolveClient: async () => ({ ok: true, value: {
-      client: decisionClient, provider: 'custom', keySource: 'none',
-      settings: decisions.normalizeDecisionLayerSettings({ enabled: true }),
-      endpoint: { baseUrl: decisionApi.url.href, model: 'fixture', requiresKey: false },
-    } } as any),
-  })
-  assert(ask, 'configured decision point unavailable')
-  const result = await ask!(decisionRequest, { apiKey: 'fixture-secret' })
-  assert(result, 'decision point lost successful answer')
-  point.recordDecisionOutcome(result, { action: 'kept', changed: false, detail: { token: 'fixture-secret' } })
-  point.recordDecisionOutcome(result, { action: 'duplicate', changed: true })
-  point.recordDecisionFollowUp(result, { result: 'verified' })
-  await (recorder as any).flush()
-  const body = readFileSync(logPath, 'utf8')
-  assert(!body.includes('fixture-private-state') && !body.includes('fixture-secret'), 'decision log exposed state or secrets')
-  const lines = usage.parseDecisionLog(body + '\nnull\n[]\n{}\nbroken\n')
-  const summary = usage.summarizeDecisionUsage(lines)
-  assert(summary.total === 1 && summary.features[0]?.withOutcome === 1 && summary.features[0]?.changed === 0, 'outcome not joined once')
-  assert(summary.features[0]?.followUps.verified === 1, 'follow-up not joined')
-  assert(summary.features[0]?.inputTokens === 9, 'usage missing')
-  const disabled = await point.openDecisionPoint({ feature: 'taskVerdicts', record: 'disabled', resolveClient: async () => ({ ok: false, failure: { kind: 'disabled', message: 'off' } }) })
-  assert(disabled === null, 'disabled point did not preserve fallback')
-  return { logPath, summary }
-})
-await check('B3 default test recorder stays outside user configuration', () => {
-  const path = decisions.getDecisionRecorder().path
-  assert(path.startsWith(tmpdir()) && !path.startsWith(configRoot), 'test recorder writes configuration logs')
-  assert(path.includes('phaneris-decisions-test-'), 'test recorder uses another product identity')
-  return path
-})
 decisionApi.stop(true)
 
 const baseline = process.argv.includes('--baseline')

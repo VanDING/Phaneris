@@ -182,7 +182,7 @@ export interface MatcherContext {
  * so condition gating is never bypassed.
  */
 function matchesBasePredicate(matcher: AutomationMatcher, event: AutomationEvent, matchValue: string): boolean {
-  if (matcher.enabled === false) return false;
+  if (matcher.enabled === false || matcher.semanticCondition !== undefined) return false;
   if (event === 'SchedulerTick') {
     return !!matcher.cron && matchesCron(matcher.cron, matcher.timezone);
   }

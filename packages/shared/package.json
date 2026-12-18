@@ -64,7 +64,6 @@
     "./credentials": "./src/credentials/index.ts",
     "./credentials/types": "./src/credentials/types.ts",
     "./decisions": "./src/decisions/index.ts",
-    "./decisions/session": "./src/decisions/session.ts",
     "./decisions/settings": "./src/decisions/settings.ts",
     "./decisions/types": "./src/decisions/types.ts",
     "./docs": "./src/docs/index.ts",

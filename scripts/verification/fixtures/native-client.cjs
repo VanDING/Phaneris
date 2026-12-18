@@ -161,7 +161,7 @@ async function waitForCondition(page, predicate, argument) {
     await page.getByRole('tab', { name: 'Overview', exact: true }).click()
     await page.locator('[data-run-diagnostics]').waitFor()
     await page.waitForFunction(() => document.querySelector('[data-run-diagnostics]')?.textContent.includes('/ 1'))
-    const reliability = (await page.evaluate(id => window.electronAPI.getSessionDecisions(id), fixture.session)).reliability
+    const reliability = await page.evaluate(id => window.electronAPI.getSessionReliability(id), fixture.session)
     assert.equal(reliability.state, 'available')
     assert.equal(reliability.unsettled.count, 1)
     assert.equal(reliability.unsettled.toolCount, 1)

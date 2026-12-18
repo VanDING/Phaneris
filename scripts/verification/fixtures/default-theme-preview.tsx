@@ -34,8 +34,8 @@ const connections = [
 ]
 const workspaces = [{ id: 'my-workspace', name: 'My Workspace', rootPath: '/fixture/my-workspace' }]
 const state = { ready: false, calls: [] as { method: string; args: unknown[] }[], contextPolicy: 'compact' }
-const decision = { settings: { enabled: false, provider: 'typesafe', model: 'jev', features: { guardedMode: true } },
-  providersWithKey: [], reusableConnections: [], guardedMode: { available: false, reason: 'disabled' },
+const decision = { settings: { enabled: false, provider: 'typesafe', model: 'jev' },
+  providersWithKey: [], reusableConnections: [],
   presets: [{ id: 'typesafe', label: 'TypeSafe', requiresKey: true, baseUrl: 'https://api.typesafe.ai', defaultModel: 'jev', keyPlaceholder: 'API key' }] }
 const handlers: Record<string, (...args: any[]) => any> = {
   checkGitBash: () => ({ platform: 'darwin', found: true }), getWorkspaces: () => workspaces,
@@ -44,7 +44,7 @@ const handlers: Record<string, (...args: any[]) => any> = {
   getCompactionThreshold: () => null, setCompactionThreshold: () => {},
   getContextPolicy: () => state.contextPolicy, setContextPolicy: value => { state.contextPolicy = value },
   getRtkEnabled: () => false, getRtkStatus: () => ({ available: false }), getCredentialHealth: () => ({ issues: [], healthy: true }),
-  getDecisionLayerStatus: () => decision,
+  getDecideModelStatus: () => decision,
   getImageGenerationSettings: () => ({ settings: {}, connections: [],
     error: 'No image-capable API-key connection is configured. Add an OpenAI or OpenRouter API connection in AI Settings.' }),
   getThemePreferences: () => ({ mode, colorTheme: themeId, font: 'theme' }), getWorkspaceColorTheme: () => null,

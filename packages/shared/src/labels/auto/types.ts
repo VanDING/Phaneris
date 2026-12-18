@@ -14,10 +14,6 @@ export interface AutoLabelMatch {
   labelId: string
   /** Normalized value ready for storage (already formatted per valueType); empty for plain labels */
   value: string
-  /** The original text in the message that triggered this match (regex), or the question asked (semantic) */
+  /** The original text matched by the rule. */
   matchedText: string
-  /** Which rule kind produced the match */
-  via?: 'regex' | 'semantic'
-  /** Semantic rules only: the "yes" probability the decision model returned */
-  probability?: number
 }

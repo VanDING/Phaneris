@@ -1384,11 +1384,6 @@ function ResultsPanel({
                 </span>
               )}
             </div>
-            {verdict.via === 'decision' && (
-              <p className="mt-0.5 text-meta text-text-secondary">
-                {t('tasks.verdictInferred', { confidence: Math.round((verdict.confidence ?? 0) * 100) })}
-              </p>
-            )}
             {verdict.reason && <p className="mt-0.5 text-label leading-relaxed text-text-secondary">{verdict.reason}</p>}
             {verdict.nodes && verdict.nodes.length > 0 && (
               <p className="mt-1 text-meta text-text-secondary">{t('tasks.repairNodes', { nodes: verdict.nodes.join(', ') })}</p>

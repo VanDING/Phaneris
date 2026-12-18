@@ -18,7 +18,6 @@ const period = z.object({
   sessionTokens: z.object({ min: number, p25: number, p50: number, p75: number, max: number, mean: number, samples: number }).nullable(),
   context: z.array(number).length(4),
   timing: z.object({ p50: number.nullable(), p95: number.nullable(), bins: z.array(number).length(6), rated: number, rate: number.nullable() }),
-  decisions: z.object({ changed: number, unchanged: number, fallback: number, discarded: number, unconfirmed: number }),
 })
 
 // The profile only needs session counts by local day and time of day.

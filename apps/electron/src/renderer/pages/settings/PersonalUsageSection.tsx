@@ -149,8 +149,6 @@ function Trend({
   )
 }
 
-const outcomes = ['changed', 'unchanged', 'fallback', 'discarded', 'unconfirmed'] as const
-const decisionFills = ['bg-accent', 'bg-success', 'bg-info', 'bg-destructive', 'bg-text-secondary'] as const
 const tokenFills = ['bg-foreground/35', 'bg-accent', 'bg-accent/45', 'bg-foreground/65'] as const
 
 function Composition({ labels, values, fills }: { labels: string[]; values: number[]; fills: readonly string[] }) {
@@ -248,7 +246,6 @@ function UsageDetails({ data, locale }: { data: PersonalUsagePeriod; locale: str
   const failures = sum(data.tools.map((tool) => tool.failures))
   const contextSamples = sum(data.context)
   const timingSamples = sum(data.timing.bins)
-  const decisionCount = sum(Object.values(data.decisions))
   const dayName = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' })
   const days = Array.from({ length: 7 }, (_, i) => dayName.format(Date.UTC(2024, 0, i + 1)))
   const heatMax = Math.max(...data.hours)
@@ -512,18 +509,6 @@ function UsageDetails({ data, locale }: { data: PersonalUsagePeriod; locale: str
                 count: number.format(contextSamples),
                 total: number.format(totals.requests),
               })
-            )}
-          </div>
-          <div>
-            {title(t('settings.usage.decisions'))}
-            {decisionCount ? (
-              <Composition
-                labels={outcomes.map((key) => t(`run.decision.outcome.${key}`))}
-                values={outcomes.map((key) => data.decisions[key])}
-                fills={decisionFills}
-              />
-            ) : (
-              note(t('run.overview.notRecorded'))
             )}
           </div>
         </div>

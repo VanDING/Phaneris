@@ -389,7 +389,6 @@ const SETTINGS_ICONS: Record<SettingsSubpage, string> = {
   tools: 'Terminal',
   app: 'ToggleRight',
   ai: 'Sparkles',
-  decisions: 'Workflow',
   appearance: 'Palette',
   input: 'Keyboard',
   workspace: 'Building2',

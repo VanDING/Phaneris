@@ -39,7 +39,7 @@ export type CredentialType =
   | 'page_publish_token' // Secret capability that authorizes publication update/unpublish
   // Remote server bearer token (keyed by workspaceId); never stored in config.json
   | 'remote_server_token'
-  // Decision layer (Jev / System One) API key, keyed by decision provider id via `name`
+  // Decision model (Jev / System One) API key, keyed by decision provider id via `name`
   | 'decision_api_key';
 
 /** Valid credential types for validation */
@@ -164,7 +164,7 @@ function isPageCredential(type: CredentialType): boolean {
   return type === 'page_publish_token';
 }
 
-/** Check if type is a decision-layer credential (decision provider id via `name`) */
+/** Check if type is a decision model credential (decision provider id via `name`) */
 function isDecisionCredential(type: CredentialType): boolean {
   return type === 'decision_api_key';
 }

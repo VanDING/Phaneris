@@ -23,7 +23,7 @@ Hiding the preview leaves the task running. Pause to stop further input. When yo
 
 ## Control and recovery
 
-[Session permissions](phaneris://docs/core-concepts/permissions) still apply. Explore permits observation only. In Guarded, a failed risk check requires confirmation. Choosing a window sets a target and does not grant consent for every action.
+[Session permissions](phaneris://docs/core-concepts/permissions) still apply. Explore permits observation only. Choosing a window sets a target and does not grant consent for every action.
 
 Pause, take over, stop or press `Ctrl+Alt+Esc`. Changing mode or model connection ends desktop control for the turn. A target expires after two idle minutes or ten minutes in total. If an action has an uncertain outcome, check the app before acknowledging it. Repeating it could send or move something twice.
 

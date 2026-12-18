@@ -12,7 +12,7 @@ import { CONFIG_DIR } from './paths.ts';
 
 import { PresetThemeSchema, ThemeOverrideSchema } from './schemas.ts';
 
-import { mergeDecisionLayerSettings, normalizeDecisionLayerSettings, type DecisionLayerSettings, type DecisionLayerStoredSettings } from '../decisions/settings.ts';
+import { mergeDecideModelSettings, normalizeDecideModelSettings, type DecideModelSettings, type DecideModelStoredSettings } from '../decisions/settings.ts';
 
 import { normalizeImageGenerationSettings, type ImageGenerationSettings } from './image-generation.ts';
 import { validateCallLlmSettings, type CallLlmSettings } from './llm-connections.ts';
@@ -300,29 +300,18 @@ export function setRtkEnabled(enabled: boolean): void {
   saveConfig(config);
 }
 
-/**
- * Merge a decision-layer settings patch (features merge key-wise; `null` clears
- * an optional string) and persist it. Returns the normalized result so the
- * Settings card can render what was actually stored.
- *
- * This is the only writer of `StoredConfig.decisionLayer`. The matching read
- * path is `@phaneris/shared/decisions` → `readDecisionLayerSettings()` (same
- * `loadStoredConfig()` + same normalizer), which is what `decisions:GET_SETTINGS`
- * and `resolveDecisionClient()` both use.
- *
- * Unlike the void rtk setter, callers display the returned value — do not
- * pretend a write happened when config.json has not been initialized.
- */
-export function setDecisionLayerSettings(
-  patch: Partial<Record<keyof DecisionLayerStoredSettings, unknown>>,
-): DecisionLayerSettings {
+/** Save the explicit decide model and migrate an older opt-in on first edit. */
+export function setDecideModelSettings(
+  patch: Partial<Record<keyof DecideModelStoredSettings, unknown>>,
+): DecideModelSettings {
   const config = loadStoredConfig();
   if (!config) {
     throw new Error('Cannot save decision model settings: config.json is not initialized');
   }
-  config.decisionLayer = mergeDecisionLayerSettings(config.decisionLayer, patch);
+  config.decideModel = mergeDecideModelSettings(config.decideModel ?? config.decisionLayer, patch);
+  delete config.decisionLayer;
   saveConfig(config);
-  return normalizeDecisionLayerSettings(config.decisionLayer);
+  return normalizeDecideModelSettings(config.decideModel);
 }
 
 export function getCallLlmSettings(): CallLlmSettings {

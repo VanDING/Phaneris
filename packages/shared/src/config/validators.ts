@@ -4,7 +4,7 @@ export { validatePermissionsContent } from '../agent/permissions-validation.ts';
 export { isValidPermissionsFile } from './permissions-file-validation.ts';
 import { zodErrorToIssues, validateSourceConfigContent } from './source-validation.ts';
 export { validateSourceConfig, validateSourceConfigContent } from './source-validation.ts';
-import { type ValidationIssue, type ValidationResult, StoredConfigSchema, UserPreferencesSchema, FolderSourceConfigSchema, SkillMetadataSchema, WorkspaceStatusConfigSchema, WorkspaceLabelConfigSchema, ThemeOverrideSchema, PresetThemeSchema, ToolIconsConfigSchema } from './schemas.ts';
+import { type ValidationIssue, type ValidationResult, StoredConfigSchema, UserPreferencesSchema, FolderSourceConfigSchema, SkillMetadataSchema, WorkspaceStatusConfigSchema, BaseLabelConfigSchema, AutoLabelRuleSchema, WorkspaceLabelConfigSchema, ThemeOverrideSchema, PresetThemeSchema, ToolIconsConfigSchema } from './schemas.ts';
 export { type ValidationIssue, type ValidationResult, StoredConfigSchema, UserPreferencesSchema, FolderSourceConfigSchema, SkillMetadataSchema, ThemeOverrideSchema, PresetThemeSchema } from './schemas.ts';
 import { z } from 'zod';
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
@@ -16,7 +16,7 @@ import { ToolCallRulesSchema } from '../agent/core/tool-call-rules.ts';
 import { getWorkspaceSourcesPath, getWorkspaceSkillsPath, getWorkspacePluginsPath } from '../workspaces/storage.ts';
 import { parseFrontMatter } from '../utils/front-matter';
 import { loadAllPlugins } from '../plugins/storage.ts';
-import { validateAutoLabelRule, validateSemanticAutoLabelRule } from '../labels/auto/validation.ts';
+import { validateAutoLabelRule } from '../labels/auto/validation.ts';
 import { getWorkspacePermissionsPath, getSourcePermissionsPath, getAppPermissionsDir } from '../agent/permissions-config.ts';
 import { validateAutomationsContent, validateAutomations, AUTOMATIONS_CONFIG_FILE } from '../automations/index.ts';
 import { getToolIconsDir } from './bundled-assets.ts';
@@ -895,15 +895,26 @@ export function validateLabels(workspaceRoot: string): ValidationResult {
     };
   }
 
-  return validateLabelsContent(raw);
+  return validateLabelsContent(raw, { existingFile: true });
 }
+
+// Only on disk reads, recognize retired questions without removing array entries.
+// Diagnostics for later regex rules must still point to their original indices.
+const ExistingLabel: z.ZodType<any> = BaseLabelConfigSchema.extend({
+  autoRules: z.array(z.union([
+    AutoLabelRuleSchema,
+    z.object({ semantic: z.string(), pattern: z.never().optional() }),
+  ])).optional(),
+  children: z.lazy(() => z.array(ExistingLabel)).optional(),
+});
+const ExistingWorkspaceLabels = WorkspaceLabelConfigSchema.extend({ labels: z.array(ExistingLabel) });
 
 /**
  * Validate labels config from a JSON string (no disk reads).
  * Used by PreToolUse hook to validate before writing to disk.
- * Checks schema validation and semantic rules (unique IDs, max depth).
+ * Checks schema validation, unique IDs and maximum depth.
  */
-export function validateLabelsContent(jsonString: string): ValidationResult {
+export function validateLabelsContent(jsonString: string, options?: { existingFile: boolean }): ValidationResult {
   const file = 'labels/config.json';
   const errors: ValidationIssue[] = [];
   const warnings: ValidationIssue[] = [];
@@ -925,8 +936,8 @@ export function validateLabelsContent(jsonString: string): ValidationResult {
     };
   }
 
-  // Validate schema (recursive, includes EntityColor validation via Zod)
-  const result = WorkspaceLabelConfigSchema.safeParse(content);
+  const schema = options?.existingFile ? ExistingWorkspaceLabels : WorkspaceLabelConfigSchema;
+  const result = schema.safeParse(content);
   if (!result.success) {
     errors.push(...zodErrorToIssues(result.error, file));
     return { valid: false, errors, warnings };
@@ -977,32 +988,20 @@ export function validateLabelsContent(jsonString: string): ValidationResult {
   }
   checkDepth(config.labels, 1, 'labels');
 
-  // 3. Validate auto-label rules (regex patterns + semantic questions on regular labels)
+  // 3. Validate auto-label rules (regex patterns on regular labels)
   function checkAutoRules(labels: any[], path: string): void {
     for (let i = 0; i < labels.length; i++) {
       const label = labels[i];
       if (label.autoRules && Array.isArray(label.autoRules)) {
         for (let j = 0; j < label.autoRules.length; j++) {
           const rule = label.autoRules[j];
-          if (rule && typeof rule.semantic === 'string' && rule.pattern === undefined) {
-            const ruleResult = validateSemanticAutoLabelRule(rule, { valueType: label.valueType });
-            for (const err of ruleResult.errors) {
-              errors.push({
-                file,
-                path: `${path}[${i}].autoRules[${j}].semantic`,
-                message: err,
-                severity: 'error',
-                suggestion: 'Fix the semantic rule or remove it',
-              });
-            }
-            for (const warn of ruleResult.warnings) {
-              warnings.push({
-                file,
-                path: `${path}[${i}].autoRules[${j}].semantic`,
-                message: warn,
-                severity: 'warning',
-              });
-            }
+          if (rule && 'semantic' in rule) {
+            warnings.push({
+              file,
+              path: `${path}[${i}].autoRules[${j}]`,
+              severity: 'warning',
+              message: 'This retired auto-label rule is ignored. Use a regular expression to replace it.',
+            });
           } else if (rule && rule.pattern) {
             const ruleResult = validateAutoLabelRule(rule.pattern, rule.flags, { valueType: label.valueType, valueTemplate: rule.valueTemplate });
             for (const err of ruleResult.errors) {
@@ -1026,9 +1025,9 @@ export function validateLabelsContent(jsonString: string): ValidationResult {
             errors.push({
               file,
               path: `${path}[${i}].autoRules[${j}]`,
-              message: 'Auto-label rule must have a "pattern" (regex) or a "semantic" (yes/no question) field',
+              message: 'Auto-label rules require a regular expression pattern.',
               severity: 'error',
-              suggestion: 'Add a regex pattern string, or a semantic question for the decision model, to the rule',
+              suggestion: 'Add a regex pattern or remove this obsolete rule.',
             });
           }
         }

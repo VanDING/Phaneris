@@ -1,6 +1,6 @@
 import { readFile } from 'fs/promises'
 import { z } from 'zod'
-import { changeAutomationRules, describeAutomationRules, readAutomationConfig } from '@phaneris/shared/automations/config-store'
+import { assertSupportedAutomationRule, changeAutomationRules, describeAutomationRules, findAutomationRule, readAutomationConfig } from '@phaneris/shared/automations/config-store'
 import { join } from 'path'
 import { RPC_CHANNELS } from '@phaneris/shared/protocol'
 import { getWorkspaceByNameOrId } from '@phaneris/shared/config/workspace-selection';
@@ -52,6 +52,11 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
   server.handle(RPC_CHANNELS.automations.TEST, async (_ctx, payload: import('@phaneris/shared/protocol').TestAutomationPayload) => {
     const workspace = getWorkspaceByNameOrId(payload.workspaceId)
     if (!workspace) throw new Error('Workspace not found')
+
+    if (payload.automationId) {
+      const { matcher } = findAutomationRule(readAutomationConfig(workspace.rootPath), payload.automationId)
+      assertSupportedAutomationRule(matcher)
+    }
 
     const results: import('@phaneris/shared/protocol').TestAutomationActionResult[] = []
     const { parsePromptReferences } = await import('@phaneris/shared/automations')
@@ -248,6 +253,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
 
     const matcher = describeAutomationRules(readAutomationConfig(workspace.rootPath)).rules.find(rule => rule.id === automationId)
     if (!matcher) throw new Error('Automation not found')
+    assertSupportedAutomationRule(matcher)
 
     const webhookActions = (matcher.actions ?? []).filter(a => a.type === 'webhook')
     if (webhookActions.length === 0) {
@@ -297,7 +303,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
       for (const line of content.trim().split('\n')) {
         try {
           const entry = JSON.parse(line)
-          // A run skipped by its semantic condition is not an execution.
+          // Skipped runs do not advance the last execution time.
           if (entry.id && entry.ts && !entry.skipped) result[entry.id] = entry.ts
         } catch { /* skip malformed lines */ }
       }

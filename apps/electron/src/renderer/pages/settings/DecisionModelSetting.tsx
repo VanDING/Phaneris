@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next'
 import { SettingsInputRow, SettingsMenuSelectRow } from '@/components/settings'
-import type { DecisionLayerStatus } from '../../../shared/types'
+import type { DecideModelStatus } from '../../../shared/types'
 
 interface DecisionModelSettingProps {
-  preset?: DecisionLayerStatus['presets'][number]
+  preset?: DecideModelStatus['presets'][number]
   savedModel?: string
   draft: string
   disabled: boolean

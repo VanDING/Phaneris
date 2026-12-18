@@ -12,7 +12,6 @@ import { EscapeInterruptProvider } from '../../../apps/electron/src/renderer/con
 import { ModalProvider } from '../../../apps/electron/src/renderer/context/ModalContext'
 import { ThemeProvider } from '../../../apps/electron/src/renderer/context/ThemeContext'
 import { AppShellProvider, type AppShellContextType } from '../../../apps/electron/src/renderer/context/AppShellContext'
-import DecisionSettingsPage from '../../../apps/electron/src/renderer/pages/settings/DecisionSettingsPage'
 import AiSettingsPage from '../../../apps/electron/src/renderer/pages/settings/AiSettingsPage'
 import MessagingSettingsPage from '../../../apps/electron/src/renderer/pages/settings/MessagingSettingsPage'
 import { NavigationContext } from '../../../apps/electron/src/renderer/context/NavigationContext'
@@ -47,7 +46,7 @@ const state = {
   image: (scenario === 'broken' ? { connectionSlug: 'openai', model: 'gpt-image-2' } : scenario === 'deleted' ? { connectionSlug: 'deleted-account', model: 'gpt-image-2' } : {}) as { connectionSlug?: string; model?: string },
   workspaceById: Object.fromEntries(workspaces.map(w => [w.id, { name: w.name, permissionMode: 'ask', ...(w.id === 'workspace-0' ? { defaultLlmConnection: 'router', model: 'anthropic/claude-sonnet-4.6' } : {}) }])) as Record<string, any>,
   calls: [] as Array<{ method: string; args: any[] }>,
-  decision: { settings: { enabled: false, provider: 'typesafe', model: 'jev', features: { guardedMode: true, suggestions: true, smartTitles: true, adaptiveThinking: true, midTurnMessages: true, largeResults: true } }, providersWithKey: [], reusableConnections: [], guardedMode: { available: false, reason: 'disabled' }, presets: [{ id: 'typesafe', label: 'TypeSafe', requiresKey: true, baseUrl: 'https://api.typesafe.ai', defaultModel: 'jev', keyPlaceholder: 'API key' }] } as any,
+  decision: { settings: { enabled: false, provider: 'typesafe', model: 'jev' }, providersWithKey: [], reusableConnections: [], presets: [{ id: 'typesafe', label: 'TypeSafe', requiresKey: true, baseUrl: 'https://api.typesafe.ai', defaultModel: 'jev', keyPlaceholder: 'API key' }] } as any,
 }
 if (scenario === 'broken') state.connections[0] = { ...state.connections[0], isAuthenticated: false }
 if (scenario === 'gateway-only') state.connections = [{ ...catalog[2], isDefault: true }]
@@ -97,8 +96,8 @@ const handlers: Record<string, (...args: any[]) => any> = {
   getContextPolicy: () => state.contextPolicy, setContextPolicy: policy => { if (state.failContext) throw Error('Fixture save failed'); state.contextPolicy = policy },
   getRtkEnabled: () => state.rtk, setRtkEnabled: value => { if (state.failRtk) throw Error('Fixture RTK save failed'); state.rtk = value },
   getRtkStatus: () => ({ installed: true, path: '/fixture/rtk', version: '0.31.0', outdated: false }), getRtkGain: () => null, getCredentialHealth: () => ({ issues: [], healthy: true }),
-  getDecisionLayerStatus: () => { if (state.failDecisions) throw Error('Fixture decision unavailable'); return clone(state.decision) },
-  setDecisionLayerSettings: patch => { Object.assign(state.decision.settings, { ...patch, features: { ...state.decision.settings.features, ...patch.features } }); return clone(state.decision.settings) },
+  getDecideModelStatus: () => { if (state.failDecisions) throw Error('Fixture decision unavailable'); return clone(state.decision) },
+  setDecideModelSettings: patch => { Object.assign(state.decision.settings, patch); return clone(state.decision.settings) },
   getCallLlmSettings: () => state.callLlm,
   setCallLlmSettings: settings => { state.callLlm = settings; return settings },
   getImageGenerationSettings: () => { if (state.failImageLoad) throw Error('Fixture image status unavailable'); return imageStatus() },
@@ -149,7 +148,7 @@ const handlers: Record<string, (...args: any[]) => any> = {
   },
   getLlmConnectionApiKey: slug => slug === 'compatible' ? 'synthetic-stored-key' : '', deleteLlmConnection: slug => { state.connections = state.connections.filter(c => c.slug !== slug); refresh(); return { success: true } },
 }
-const pages = { ai: AiSettingsPage, decisions: DecisionSettingsPage, workspace: WorkspaceSettingsPage, defaults: DefaultsSettingsPage, permissions: PermissionsSettingsPage, tools: ToolsSettingsPage }
+const pages = { ai: AiSettingsPage, workspace: WorkspaceSettingsPage, defaults: DefaultsSettingsPage, permissions: PermissionsSettingsPage, tools: ToolsSettingsPage }
 type Page = keyof typeof pages
 Object.assign(window, {
   electronAPI: new Proxy({}, { get: (_target, key: string) => key.startsWith('on') ? () => () => {} : async (...args: any[]) => { state.calls.push({ method: key, args }); return handlers[key]?.(...args) } }),

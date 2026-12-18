@@ -25,7 +25,7 @@ describe('system prompt guidance', () => {
 
   it('keeps execution authorization boundaries', () => {
     const prompt = getSystemPrompt('', undefined, '/tmp/workspace', undefined, undefined, 'Phaneris Backend')
-    expect(prompt).toContain('In Ask/Guarded/Execute, do not require an additional `SubmitPlan` for work already authorized')
+    expect(prompt).toContain('In Ask/Execute, do not require an additional `SubmitPlan` for work already authorized')
     expect(prompt).toContain('An analysis-only request needs no plan submission.')
     expect(prompt).not.toContain('Never try to execute a plan without submitting it first')
     expect(prompt).not.toContain('guaranteed JSON output')

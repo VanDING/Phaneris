@@ -99,15 +99,13 @@ import type { CallLlmSettings } from '@phaneris/shared/config/llm-connections';
 export type { ImageGenerationSettings, ImageGenerationStatus };
 export type { LlmConnection, LlmConnectionWithStatus, LlmAuthType, LlmProviderType, NetworkProxySettings };
 
-// Decision layer types (Jev / TypeSafe System One)
+// Optional decide tool configuration
 // `import type` is load-bearing here: the `@phaneris/shared/decisions` barrel pulls node:crypto/node:fs,
 // so only type positions may reference it (the browser-safe subpaths cover settings + provider ids).
 import type { DecisionProviderId } from '@phaneris/shared/decisions/types';
-import type { DecisionLayerSettings, DecisionLayerSettingsPatch } from '@phaneris/shared/decisions/settings';
-import type { DecisionLayerStatus, DecisionServerProbe, DecisionTestResult } from '@phaneris/shared/decisions';
-import type { DecisionUsageReport } from '@phaneris/shared/decisions';
-export type { DecisionUsageReport };
-export type { DecisionLayerSettings, DecisionLayerSettingsPatch, DecisionLayerStatus, DecisionProviderId, DecisionServerProbe, DecisionTestResult };
+import type { DecideModelSettings, DecideModelSettingsPatch } from '@phaneris/shared/decisions/settings';
+import type { DecideModelStatus, DecisionServerProbe, DecisionTestResult } from '@phaneris/shared/decisions';
+export type { DecideModelSettings, DecideModelSettingsPatch, DecideModelStatus, DecisionProviderId, DecisionServerProbe, DecisionTestResult };
 
 // =============================================================================
 // GUI-only types (not used by server/handler code)
@@ -332,6 +330,7 @@ export interface ElectronAPI {
   getSessionHistoryPage?(sessionId: string, before?: import('@phaneris/shared/protocol').SessionHistoryCursor):
     Promise<import('@phaneris/shared/protocol').SessionHistoryPage | null>
   cancelSessionHistoryPage?(sessionId: string): void
+  getSessionReliability(sessionId: string): Promise<import('@phaneris/shared/durable-runtime').ReliabilityObservation>
   getFileNetChanges(sessionId: string): Promise<import('@phaneris/shared/durable-runtime/file-change-evidence').SessionFileNetChanges>
   getRecoveryEvidence(sessionId: string, toolOperationId: string): Promise<import('@phaneris/shared/durable-runtime').DurableRecoveryEvidenceSnapshot | null>
   reconcileTool(
@@ -837,16 +836,12 @@ export interface ElectronAPI {
   getRtkStatus(opts?: { forceRecheck?: boolean }): Promise<RtkStatus>
   getRtkGain(): Promise<{ totalCommands: number; totalInput: number; totalOutput: number; totalSaved: number; avgSavingsPct: number; totalTimeMs: number; avgTimeMs: number } | null>
 
-  // Decision model (Jev / TypeSafe System One) — opt-in decision layer
-  getDecisionLayerSettings(): Promise<DecisionLayerSettings>
-  getDecisionUsage(): Promise<DecisionUsageReport>
-  getSessionDecisions(sessionId: string, query?: import('@phaneris/shared/decisions/session').SessionDecisionQuery): Promise<import('@phaneris/shared/decisions/session').SessionDecisionReport>
-  onSessionDecisionsChanged(callback: (sessionId: string, revision: number) => void): () => void
-  setDecisionLayerSettings(patch: DecisionLayerSettingsPatch): Promise<DecisionLayerSettings>
-  getDecisionLayerStatus(): Promise<DecisionLayerStatus>
+  // Model and credentials for the optional decide tool
+  setDecideModelSettings(patch: DecideModelSettingsPatch): Promise<DecideModelSettings>
+  getDecideModelStatus(): Promise<DecideModelStatus>
   setDecisionApiKey(provider: DecisionProviderId, apiKey: string): Promise<void>
   deleteDecisionApiKey(provider: DecisionProviderId): Promise<boolean>
-  testDecisionConnection(options?: { settings?: DecisionLayerSettingsPatch; apiKey?: string }): Promise<DecisionTestResult>
+  testDecisionConnection(options?: { settings?: DecideModelSettingsPatch; apiKey?: string }): Promise<DecisionTestResult>
   /** GET {baseUrl}/health of the configured local decision server (Laya / custom). Never rejects for network errors. */
   probeDecisionServer(options?: { baseUrl?: string }): Promise<DecisionServerProbe>
 

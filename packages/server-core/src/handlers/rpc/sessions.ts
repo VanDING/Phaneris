@@ -88,6 +88,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.sessions.READ_HISTORY,
   RPC_CHANNELS.sessions.CLOSE_MESSAGES_READ,
   RPC_CHANNELS.sessions.GET_RECOVERY_EVIDENCE,
+  RPC_CHANNELS.sessions.GET_RELIABILITY,
   RPC_CHANNELS.sessions.GET_FILE_NET_CHANGES,
   RPC_CHANNELS.sessions.RECONCILE_TOOL,
   RPC_CHANNELS.sessions.QUERY_RECONCILE_TOOL,
@@ -228,6 +229,11 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
   ) => {
     assertSessionWorkspaceOwnership(sessionManager, ctx, sessionId)
     return sessionManager.getRecoveryEvidence(sessionId, toolOperationId)
+  })
+
+  server.handle(RPC_CHANNELS.sessions.GET_RELIABILITY, async (ctx, sessionId: string) => {
+    assertSessionWorkspaceOwnership(sessionManager, ctx, sessionId)
+    return sessionManager.getSessionReliability(sessionId)
   })
 
   server.handle(RPC_CHANNELS.sessions.GET_FILE_NET_CHANGES, async (ctx, sessionId: string) => {

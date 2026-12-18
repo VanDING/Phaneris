@@ -93,6 +93,9 @@ export function loadAutomationsConfigLenient(content: unknown): { config: Automa
           .replace(`automations.${event}.0`, `automations.${rawEvent}[${index}]`)));
         continue;
       }
+      if (automationObject(matcher)?.semanticCondition !== undefined) {
+        warnings.push(`automations.${rawEvent}[${index}]: Disabled. Replace the retired semantic condition before enabling this rule.`);
+      }
       (config.automations[event] ??= []).push(...validation.config.automations[event]!);
     }
   }

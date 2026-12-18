@@ -53,8 +53,7 @@ const api = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
 } })
 const workspace = { id: 'fixture', name: 'Acceptance', rootPath: workspaceRoot, createdAt: Date.now() }
 writeFileSync(join(configRoot, 'config.json'), JSON.stringify({ workspaces: [workspace], activeWorkspaceId: 'fixture',
-  decisionLayer: { enabled: true, provider: 'openrouter', baseUrl: api.url.href, model: 'inception/mercury-decide:free', deadlineMs: 500,
-    features: { suggestions: true, smartTitles: true } } }))
+  decideModel: { enabled: true, provider: 'openrouter', baseUrl: api.url.href, model: 'inception/mercury-decide:free' } }))
 const sdk = await import('@earendil-works/pi-ai')
 const { streamSimple } = await import('@earendil-works/pi-ai/compat')
 const { wrapDurableModelStream } = await import('../../packages/pi-agent-server/src/durable-model-stream.ts')
@@ -65,11 +64,9 @@ const { createDurableRuntime } = await import('../../packages/server-core/src/du
 const { SessionManager, createManagedSession } = await import('../../packages/server-core/src/sessions/SessionManager.ts')
 const storage = await import('../../packages/shared/src/sessions/storage.ts')
 const decisions = await import('../../packages/shared/src/decisions/index.ts')
-const points = await import('../../packages/server-core/src/decisions/decision-point.ts')
 const { WsRpcServer } = await import('../../packages/server-core/src/transport/server.ts')
 const { WsRpcClient } = await import('../../packages/server-core/src/transport/client.ts')
 const { registerSessionsHandlers } = await import('../../packages/server-core/src/handlers/rpc/sessions.ts')
-const { registerDecisionsHandlers } = await import('../../packages/server-core/src/handlers/rpc/decisions.ts')
 const { RPC_CHANNELS } = await import('../../packages/shared/src/protocol/channels.ts')
 const { readAssistantTiming } = await import('../../packages/core/src/utils/assistant-timing.ts')
 const { buildTrajectorySnapshot } = await import('../../packages/ui/src/components/trajectory/trajectory-snapshot.ts')
@@ -221,9 +218,9 @@ try {
     return { requests: ordinal, durableRows: rows.length }
   })
   const decisionRequest = { state: 'Controlled decision evidence.', questions: { yes: { type: 'noul' as const, instructions: 'Yes or no' } } }
-  const point = (await points.openDecisionPoint({ sessionId: main.id, feature: 'suggestions', record: 'suggestions', source: { turnId: 'source-turn' },
-    resolveClient: options => decisions.resolveDecisionClient({ ...options, apiKeyOverride: 'fixture-only' }) }))!
-  assert(point)
+  const resolution = await decisions.resolveDecisionClient({ sessionId: main.id, apiKeyOverride: 'fixture-only' })
+  assert(resolution.ok)
+  const point = resolution.value.client.decide.bind(resolution.value.client)
   await check('R10/R14 explicit OpenRouter zero survives accounting and records', async () => {
     fee = 0; const result = await point(decisionRequest)
     assert(result); assert.equal(result.usage.costUsd, 0); assert.equal(result.usage.costField, 'usage.cost')
@@ -246,35 +243,19 @@ try {
     return { measured: result.latencyMs }
   })
   await check('R12/R13 body deadline causes timeout without a fabricated free charge', async () => {
-    fee = 0; bodyDelay = 450; const result = await point({ ...decisionRequest, deadlineMs: 250 }); bodyDelay = 0
-    assert.equal(result, null)
+    fee = 0; bodyDelay = 450; await assert.rejects(point({ ...decisionRequest, deadlineMs: 250 }))
   })
-  failedDecision = true; await point(decisionRequest); failedDecision = false
-  await decisions.getDecisionRecorder().append({ t: new Date().toISOString(), feature: 'smart_titles', provider: 'openrouter', model: 'inception/mercury-decide:free',
-    ok: false, questions: {}, state: null, error: { kind: 'timeout', message: 'Historical timeout' }, sessionId: legacy.id })
-  await decisions.getDecisionRecorder().flush()
+  failedDecision = true; await assert.rejects(point(decisionRequest)); failedDecision = false
   registerSessionsHandlers(rpc, { sessionManager: manager, platform: { logger: { log: () => {}, info: () => {}, error: () => {}, warn: () => {} } } } as never)
-  registerDecisionsHandlers(rpc, { sessionManager: manager } as never)
   manager.eventSink = (channel: string, target: any, ...args: any[]) => rpc.push(channel, target, ...args)
   await rpc.listen()
   client = new WsRpcClient(`ws://127.0.0.1:${rpc.port}`, { mode: 'remote', workspaceId: 'fixture', token: 'fixture-token', autoReconnect: false })
   client.connect()
-  await check('R14 authenticated RPC retains zero, provenance and failed-call diagnostics', async () => {
-    const report = await client!.invoke(RPC_CHANNELS.decisions.GET_SESSION, main.id)
-    assert.equal(report.totals.knownCostRequests, 2)
-    const attempts = report.items.flatMap(item => item.attempts)
-    const zero = attempts.find(attempt => attempt.costUsd === 0)!
-    assert(zero); assert.equal(zero.costSource, 'provider_reported'); assert.equal(zero.responseId, 'gen-observability')
-    const timeout = attempts.find(attempt => attempt.status === 'timeout')!
-    assert(timeout); assert.equal(timeout.costUsd, undefined); assert.equal(timeout.costUnavailableReason, 'request_failed')
-    assert.equal(timeout.deadlineMs, 250); assert(timeout.latencyMs! >= 200); assert.equal(timeout.latencyScope, 'request_failure')
-    writeFileSync(join(output, 'decision-rpc.json'), JSON.stringify(report, null, 2)); return report.totals
-  })
-  await check('R15 historical call evidence remains distinct from behavior grouping through RPC', async () => {
-    const report = await client!.invoke(RPC_CHANNELS.decisions.GET_SESSION, legacy.id)
-    writeFileSync(join(output, 'historical-decision-rpc.json'), JSON.stringify(report, null, 2))
-    assert.equal(report.totals.legacyCalls, 1); assert.equal(report.totals.points, 0)
-    return report.totals
+  await check('R14 authenticated RPC returns runtime reliability independently of classifiers', async () => {
+    await assert.rejects(client!.invoke(RPC_CHANNELS.sessions.GET_RELIABILITY, ''))
+    const report = await client!.invoke(RPC_CHANNELS.sessions.GET_RELIABILITY, main.id)
+    assert(report.state !== 'unavailable')
+    return report
   })
   await check('R09 mixed legacy samples are excluded and the weighted rate is reproducible', async () => {
     const snapshot = buildTrajectorySnapshot({ messages: main.messages })
@@ -288,7 +269,7 @@ try {
     assert.equal(summary.averageRate, expected)
     writeFileSync(join(output, 'request-statistics.json'), JSON.stringify(summary, null, 2)); return { p50: summary.p50, p95: summary.p95, rate: summary.averageRate }
   })
-  // The Run panel UI (Overview / Context / Decision) is redesigned and now
+  // The Run panel UI (Overview / Context) is redesigned and now
   // verified end to end by scripts/verification/run-redesign-workflow.ts. This
   // workflow keeps the data-layer facts: renderer UI selectors from the earlier
   // panel are intentionally not asserted here anymore.

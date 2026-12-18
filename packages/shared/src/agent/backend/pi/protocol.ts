@@ -61,35 +61,3 @@ export interface PiCompactResult extends PiContextUsagePayload {
   /** Fresh local estimate supplied by the SDK, not pre-compaction API usage. */
   estimatedTokensAfter?: number;
 }
-
-/**
- * Legacy compatibility transport for explicit large-result helpers.
- * Main tool results no longer use this automatic semantic gate.
- */
-export interface PiLargeResultGateRequest {
-  type: 'large_result_gate_request';
-  requestId: string;
-  toolName: string;
-  intent?: string;
-  /** The start of the result; the gate reads less than this. */
-  text: string;
-  estimatedTokens: number;
-}
-
-/** Main → subprocess: `false` = the preview and saved file are enough; `true`/`null` = summarize. */
-export interface PiLargeResultGateResponse {
-  type: 'large_result_gate_response';
-  requestId: string;
-  summarize: boolean | null;
-}
-
-/** Bounded whole-result filter; the raw file was already saved by the caller. */
-export interface PiLargeResultFilterRequest {
-  type: 'large_result_filter_request'; requestId: string; toolName: string; intent?: string;
-  text: string; budgetChars: number; filePath: string;
-}
-export interface PiLargeResultFilterResponse {
-  type: 'large_result_filter_response'; requestId: string;
-  excerpt: { text: string; kept: number; total: number } | null;
-}
-export interface PiLargeResultFilterCancel { type: 'large_result_filter_cancel'; requestId: string }

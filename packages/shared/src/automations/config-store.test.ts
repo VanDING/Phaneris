@@ -44,3 +44,20 @@ test('shows canonical labels and diagnostics without activating invalid entries'
   expect(snapshot.diagnostics.join('\n')).toContain('UnrecognizedEvent')
   expect(snapshot.diagnostics.join('\n')).toContain('Duplicate rule ID same')
 })
+
+test('retains unsupported conditions for review without enabling the rule or changing siblings', () => {
+  const actions = [{ type: 'prompt', prompt: 'Fixture' }]
+  const semanticCondition = { question: 'Review?' }
+  const { root, view, path } = fixture({
+    LabelAdd: [
+      { id: 'legacy', permissionMode: 'guarded', semanticCondition, actions },
+      { id: 'normal', actions },
+    ],
+  })
+  const snapshot = view()
+  expect(snapshot.rules.map(rule => rule.enabled)).toEqual([false, true])
+  expect(snapshot.rules[0]?.permissionMode).toBe('ask')
+  expect(snapshot.diagnostics.join(' ')).toContain('retired semantic condition')
+  expect(() => changeAutomationRules(root, { type: 'setEnabled', ids: ['legacy'], enabled: true })).toThrow('retired semantic condition')
+  expect(JSON.parse(readFileSync(path, 'utf8')).automations.LabelAdd[0].semanticCondition).toEqual(semanticCondition)
+})

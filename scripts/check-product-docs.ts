@@ -48,7 +48,7 @@ export function checkProductDocs(root: string, read = (file: string) =>
         if (pin !== bun) failures.push(`${file}: installation requires the pinned Bun ${bun}`)
       }
       if (page.slug === 'core-concepts/permissions') {
-        for (const value of ['guarded', 'tool-call-rules.json', 'defaults.permissionMode']) requireText(file, doc, value)
+        for (const value of ['ask', 'tool-call-rules.json', 'defaults.permissionMode']) requireText(file, doc, value)
         if (/returns no answer, the call follows Execute|判断没有返回答案时仍按执行路径继续|Full autonomy\. No prompts/i.test(doc))
           failures.push(file + ': obsolete approval policy')
       }
@@ -74,7 +74,7 @@ export function checkProductDocs(root: string, read = (file: string) =>
 
 const surfaces = [
   { code: /\/(?:computer-use|computer-turn|session-tool-defs)[/.]/, guide: 'core-concepts/computer-use', manual: 'computer-use' },
-  { code: /\/(?:mode-manager|mode-types|guarded-mode|browser-tool-effects)[/.]/, guide: 'core-concepts/permissions', manual: 'permissions' },
+  { code: /\/(?:mode-manager|mode-types|browser-tool-effects)[/.]/, guide: 'core-concepts/permissions', manual: 'permissions' },
   { code: /\/(?:resident-assistant|resident-role)[/.]/, guide: 'core-concepts/assistant', manual: 'tasks' },
   { code: /\/(?:project-memory|memory-policy)[/.]/, guide: 'core-concepts/memory', manual: 'project-memory' },
   { code: /\/(?:tool-defs|tool-discovery|phaneris-resource-loader)[/.]/, guide: 'sources/discovery' },

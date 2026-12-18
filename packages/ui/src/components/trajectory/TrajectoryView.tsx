@@ -2,20 +2,17 @@ import { Tabs } from '@base-ui/react/tabs'
 /**
  * Run — the session's run view.
  *
- * One frame, five reading paths: Overview answers "how did the run go", the
- * Trajectory ledger shows every record, Decision shows what the auxiliary layer
- * changed, Context shows what the model could see per request, and Map keeps the
+ * Overview summarizes the run, Trajectory shows the records, Context shows
+ * the model inputs, and Map shows the
  * execution graph. One strip carries the tabs, run state and scope. The
  * workbench already names the session, so the panel needs no second header.
  */
 
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { motion, useReducedMotionConfig } from 'motion/react'
 import { motionTween } from '../../lib/motion'
 import { useTranslation } from 'react-i18next'
 import { Activity, AlertTriangle, RefreshCw } from '@phaneris/ui/icons'
-import type { SessionDecisionStatus } from '@phaneris/shared/decisions/session'
-import type { DecisionLayerFeature } from '@phaneris/shared/decisions/settings'
 import type { PiUsage } from '@phaneris/core/types'
 import type { TrajectorySnapshot, WorkbenchFocus } from './trajectory-contract'
 import { deriveTrajectoryLayout, flattenTurnRecords, type TrajectoryCellProps, type TrajectoryTurnModel } from './trajectory-layout'
@@ -28,7 +25,7 @@ import { RecordInspector } from './RecordInspector'
 import { TrajectoryMapView } from './TrajectoryMapView'
 import { RunOverview } from './RunOverview'
 import { RunContextView } from './RunContextView'
-import type { RunDecisionSummary, RunReliabilityFacts } from './run-model'
+import type { RunReliabilityFacts } from './run-model'
 import type { TrajectorySessionMap } from './trajectory-session-map'
 import css from './run-view.module.css'
 import './trajectory-theme.css'
@@ -36,18 +33,6 @@ import './run-palette.css'
 
 import { readDurationPreference, readViewPreference, saveDurationPreference, saveViewPreference, RUN_VIEWS, type TrajectoryRunView } from './preferences'
 export type { TrajectoryRunView } from './preferences'
-
-/** A one-shot request from another Run view to focus a decision record. */
-export interface RunDecisionIntent {
-  nonce: number
-  status?: SessionDecisionStatus
-  feature?: DecisionLayerFeature
-}
-
-export interface RunDecisionSlot {
-  onOpenContext: (messageId: string) => void
-  intent?: RunDecisionIntent
-}
 
 /** Loading / error state of the session evidence the whole view depends on. */
 export interface RunViewState {
@@ -57,8 +42,6 @@ export interface RunViewState {
 }
 
 export interface TrajectoryViewProps {
-  /** Decisions view content; the slot receives the Context hand-off callback. */
-  decisions?: (slot: RunDecisionSlot) => ReactNode
   snapshot: TrajectorySnapshot
   /** Session cumulative usage for the inspector's usage tab. */
   sessionTotal?: PiUsage
@@ -66,8 +49,6 @@ export interface TrajectoryViewProps {
   isProcessing?: boolean
   /** Session/environment facts formerly shown in the standalone Context panel. */
   contextSummary?: TrajectoryContextSummary
-  /** Decision facts for the Overview impact card. */
-  decisionSummary?: RunDecisionSummary
   /** Retained-runtime reliability facts for the diagnostics card. */
   reliability?: RunReliabilityFacts
   /** Current session and its connected branch/subtask family. */
@@ -113,20 +94,9 @@ function assistantRecordId(cell: TrajectoryCellProps): string {
   return cell.sourceSeq ?? cell.callId ?? `index-${cell.index}`
 }
 
-/** The request that first carried a message, for cross-view hand-offs. */
-function requestSeqForMessage(snapshot: TrajectorySnapshot, messageId: string): number | undefined {
-  let ordinal = 0
-  for (const message of snapshot.messages) {
-    if (message.role === 'assistant' && message.requestSeq !== undefined) ordinal += 1
-    if (message.id !== messageId) continue
-    return message.role === 'assistant' && message.requestSeq !== undefined ? ordinal : Math.max(1, ordinal + 1)
-  }
-  return undefined
-}
-
 export function TrajectoryView({
-  snapshot, sessionTotal, isProcessing, contextSummary, decisionSummary, reliability, sessionMap, viewState,
-  decisions, onOpenChat, onOpenReview, onOpenFile, onOpenSession, focus, onFocusChange,
+  snapshot, sessionTotal, isProcessing, contextSummary, reliability, sessionMap, viewState,
+  onOpenChat, onOpenReview, onOpenFile, onOpenSession, focus, onFocusChange,
 }: TrajectoryViewProps) {
   const { t } = useTranslation()
   const [runView, setRunView] = useState<TrajectoryRunView>(readViewPreference)
@@ -150,7 +120,6 @@ export function TrajectoryView({
   const [actualTime, setActualTime] = useState(false)
   const [contextFocus, setContextFocus] = useState<number | undefined>(focus?.requestSeq)
   const [contextCategory, setContextCategory] = useState<string | undefined>()
-  const [decisionIntent, setDecisionIntent] = useState<RunDecisionIntent | undefined>()
   const seenAssistantIdsRef = useRef(new Set<string>())
 
   const turns = useMemo<readonly TrajectoryTurnModel[]>(() => {
@@ -295,15 +264,6 @@ export function TrajectoryView({
     if (category) setContextCategory(category)
     onFocusChange?.({ source: 'run', requestSeq })
     selectRunView('context')
-  }
-
-  const openDecisionContext = (messageId: string) => {
-    focusContext(requestSeqForMessage(snapshot, messageId))
-  }
-
-  const openDecisionIssues = (status: 'failed' | 'fallback' | 'unconfirmed') => {
-    setDecisionIntent({ nonce: Date.now(), status })
-    selectRunView('decisions')
   }
 
   const openTrajectory = (index?: number) => {
@@ -477,12 +437,9 @@ export function TrajectoryView({
                     records={flatRecords}
                     isProcessing={isProcessing}
                     contextSummary={contextSummary}
-                    decisionSummary={decisionSummary}
                     reliability={reliability}
                     onOpenTrajectory={openTrajectory}
                     onOpenContext={focusContext}
-                    onOpenDecisions={() => selectRunView('decisions')}
-                    onOpenDecisionIssues={openDecisionIssues}
                   />
                 </Tabs.Panel>
               )}
@@ -503,13 +460,6 @@ export function TrajectoryView({
                     />
                     {ledger}
                   </div>
-                </Tabs.Panel>
-              )}
-              {visitedViews.has('decisions') && (
-                <Tabs.Panel keepMounted value="decisions" id={`${viewId}-panel-decisions`} className={`${css.pane} motion-view-enter`}>
-                  {decisions
-                    ? decisions({ onOpenContext: openDecisionContext, intent: decisionIntent })
-                    : <div className={css.emptyState}><p>{t('run.decision.unavailable')}</p></div>}
                 </Tabs.Panel>
               )}
               {visitedViews.has('context') && (

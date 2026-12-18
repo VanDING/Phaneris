@@ -15,7 +15,8 @@ const page = await browser.newPage({ viewport: { width: 1040, height: 1000 } })
 page.setDefaultTimeout(5000)
 const records: Array<{ id: string; pass: boolean; error?: string }> = [], errors: string[] = []
 const options = page.getByRole('option')
-const decisions = page.locator('[data-decision-settings]')
+const decideToggle = page.locator('[aria-controls="decide-model-options"]')
+const decide = page.locator('#decide-model-options')
 const cacheSection = page.locator('[data-ai-settings-section="cache"]')
 page.on('pageerror', error => errors.push(error.message))
 async function check(id: string, action: () => Promise<void>) {
@@ -28,8 +29,6 @@ async function load(query = '') {
   const params = new URLSearchParams(query)
   if (params.get('scenario') === 'workspace-error') {
     await page.getByRole('button', { name: 'Retry', exact: true }).waitFor()
-  } else if (params.get('page') === 'decisions') {
-    await decisions.waitFor()
   } else if (params.get('page') === 'defaults') {
     await workspaceConnection.waitFor()
   } else {
@@ -52,7 +51,7 @@ try {
     assert.equal(await page.getByRole('tablist').count(), 0)
     assert.equal(await page.locator('.settings-page-body details, .settings-page-body nav').count(), 0)
     assert.equal(await cacheSection.getByRole('switch').count(), 2)
-    assert.equal(await decisions.count(), 0)
+    assert.equal(await decideToggle.getAttribute('aria-expanded'), 'false')
     assert.equal(await page.locator('[data-workspace-conversation-status] button').count(), 0)
     await page.locator('#image-connection').focus(); await page.keyboard.press('Enter')
     await options.first().waitFor()
@@ -278,6 +277,8 @@ try {
       await page.keyboard.press('Tab')
       assert(await providers.evaluate(node => node.contains(document.activeElement)), 'Tab enters the provider list')
       await page.keyboard.press('Shift+Tab')
+      // Focus management can complete asynchronously after the key event.
+      await page.waitForFunction(node => node === document.activeElement, await close.elementHandle(), { timeout: 3000 })
       assert(await close.evaluate(node => node === document.activeElement), 'Focus wraps inside setup')
       await page.keyboard.press('Escape')
       await setup.waitFor({ state: 'hidden' })
@@ -404,30 +405,18 @@ try {
     await image.getByRole('button', { name: 'Retry' }).click()
     await image.getByLabel('Connection', { exact: true }).waitFor()
   })
-  await check('Decisions remain visible and configurable while paused', async () => {
-    await load('page=decisions')
-    assert.equal(await decisions.getByLabel('Provider / key source', { exact: true }).count(), 1)
-    assert.equal(await decisions.getByRole('switch').count(), 4)
-    for (const label of ['Adaptive thinking', 'Large tool results', 'Mid-turn messages']) {
-      assert.equal(await decisions.getByText(label, { exact: true }).count(), 0)
-    }
-    assert((await decisions.innerText()).includes('Guarded'))
-    assert.equal(await decisions.locator('details, nav, [role="tablist"]').count(), 0)
-    const switches = decisions.getByRole('switch')
-    assert.equal(await decisions.locator('[data-layout="settings-row"]:has([role="switch"]) button:not([role="switch"])').count(), 0)
-    for (const toggle of (await switches.all()).slice(1)) {
-      const description = await toggle.getAttribute('aria-describedby')
-      assert(description && await page.locator('#' + description.split(' ')[0]).isVisible())
-    }
-    const height = await decisions.evaluate(node => node.scrollHeight)
-    await switches.nth(1).click()
-    await switches.first().click()
-    await switches.first().click()
-    assert.equal(await switches.nth(1).getAttribute('aria-checked'), 'false')
-    assert.equal(await switches.count(), 4)
-    assert.equal(await decisions.evaluate(node => node.scrollHeight), height)
-    assert.equal(await page.locator('[data-decision-usage]').count(), 0)
-    assert.equal(await page.evaluate(() => (window as any).aiStructureState().calls.filter((call: any) => call.method === 'getDecisionUsage').length), 0)
+  await check('The Models page configures decide inline and preserves the selected model', async () => {
+    await load()
+    await decideToggle.click()
+    await decide.getByLabel('Provider / key source', { exact: true }).waitFor()
+    const enabled = decide.getByRole('switch')
+    assert.equal(await enabled.count(), 1)
+    assert.equal(await enabled.getAttribute('aria-checked'), 'false')
+    await enabled.click()
+    await page.waitForFunction(() => (window as any).aiStructureState().decision.settings.enabled)
+    await decideToggle.click()
+    assert.equal(await decide.isVisible(), false)
+    assert.match(await decideToggle.innerText(), /jev/i)
   })
   await check('Permissions has no redundant Guarded configuration redirect', async () => {
     await load(); await page.evaluate(() => (window as any).aiStructureNavigate('permissions'))
@@ -435,12 +424,13 @@ try {
     assert.equal(await page.getByRole('button', { name: 'Configure decision model' }).count(), 0)
     assert.equal(await page.getByText('Guarded', { exact: true }).count(), 0)
   })
-  await check('Decision load failure leaves a visible section with retry', async () => {
-    await load('page=decisions&scenario=decision-error')
-    assert((await decisions.innerText()).includes('Fixture decision unavailable'))
+  await check('A decide load failure can be retried without leaving Models', async () => {
+    await load('scenario=decision-error')
+    const alert = page.getByRole('alert').filter({ hasText: 'Fixture decision unavailable' })
+    await alert.waitFor()
     await page.evaluate(() => { (window as any).aiStructureState().failDecisions = false })
-    await decisions.getByRole('button', { name: 'Retry' }).click()
-    await decisions.getByLabel('Provider / key source', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Retry', exact: true }).click()
+    await decideToggle.waitFor()
   })
   await check('Connection identity, capability scope, default purpose and persistent validation', async () => {
     await load(); const connections = page.locator('[data-ai-settings-section="connections"]')
@@ -461,8 +451,7 @@ try {
     const warming = cacheSection.getByRole('switch', { name: /^Keep cache warm/ })
     await cache.click()
     await warming.click()
-    await page.evaluate(() => (window as any).aiStructureNavigate('decisions'))
-    await decisions.waitFor()
+    await openWorkspaceDefaults()
     await page.evaluate(() => (window as any).aiStructureNavigate('ai'))
     await cacheSection.waitFor()
     for (const control of [cache, warming]) assert.equal(await control.getAttribute('aria-checked'), 'true')
@@ -518,7 +507,7 @@ try {
       const path = resolve(output, `${variant.mode}-${variant.lang}-${variant.width}-${section}.png`)
       await page.screenshot({ path, animations: 'disabled' })
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Horizontal overflow in ${section}`)
-      assert(!/settings\.(ai|workspace)\.|permissions\.guarded/.test(await page.locator('body').innerText()), `Untranslated keys in ${section}`)
+      assert(!/settings\.(ai|workspace)\./.test(await page.locator('body').innerText()), `Untranslated keys in ${section}`)
     }
     await capture('top')
     await image.scrollIntoViewIfNeeded()
@@ -528,9 +517,9 @@ try {
     }
     await cacheSection.scrollIntoViewIfNeeded()
     await capture('performance')
-    await page.evaluate(() => (window as any).aiStructureNavigate('decisions'))
-    await decisions.getByRole('switch').first().waitFor()
-    await capture('decisions')
+    await decideToggle.click()
+    await decide.scrollIntoViewIfNeeded()
+    await capture('decide-option')
     await openWorkspaceDefaults()
     await workspace.scrollIntoViewIfNeeded()
     await capture('workspace')

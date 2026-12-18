@@ -735,7 +735,6 @@ export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult
   // Canonical mode source of truth for this session.
   // Keep incoming permissionMode only for mismatch diagnostics.
   const diagnostics = getPermissionModeDiagnostics(sessionId);
-  // Guarded without an active risk check behaves as Ask (see resolveEffectivePermissionMode).
   const effectivePermissionMode = resolveEffectivePermissionMode(diagnostics.permissionMode);
 
   if (permissionMode !== effectivePermissionMode) {

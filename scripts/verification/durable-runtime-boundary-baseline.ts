@@ -28,7 +28,7 @@ process.env.NODE_ENV = 'test'
 mkdirSync(process.env.PHANERIS_CONFIG_DIR, { recursive: true })
 const workspace = { id: 'baseline', name: 'Baseline', rootPath: join(fixture, 'workspace'), createdAt: Date.now() }
 mkdirSync(workspace.rootPath, { recursive: true })
-writeFileSync(join(process.env.PHANERIS_CONFIG_DIR, 'config.json'), JSON.stringify({ workspaces: [workspace], llmConnections: [], decisionLayer: { enabled: false } }))
+writeFileSync(join(process.env.PHANERIS_CONFIG_DIR, 'config.json'), JSON.stringify({ workspaces: [workspace], llmConnections: [] }))
 const { SessionManager, createManagedSession } = await import(pathToFileURL(join(sourceRoot, 'packages/server-core/src/sessions/SessionManager.ts')).href)
 const { createSession, saveSession } = await import(pathToFileURL(join(sourceRoot, 'packages/shared/src/sessions/storage.ts')).href)
 const { createTaskNodeReconciliationAdapter } = await import(pathToFileURL(join(sourceRoot, 'packages/server-core/src/durable-runtime/task-node-reconciliation.ts')).href)

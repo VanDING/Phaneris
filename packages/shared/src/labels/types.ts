@@ -39,41 +39,11 @@ export interface RegexAutoLabelRule {
   description?: string
 }
 
-/**
- * Semantic auto-label rule: a yes/no question the decision model (Jev) answers
- * about the user message; the label is applied when the "yes" probability
- * reaches `threshold`. Only evaluated when the user enabled the decision model
- * (Settings > Decision model) — otherwise the rule is inert. Because label changes can fire
- * automations, the default threshold is deliberately high.
- */
-export interface SemanticAutoLabelRule {
-  /** The yes/no question, e.g. "Is the user asking about billing or invoices?" (English works best) */
-  semantic: string
-  /** Probability of "yes" required to apply the label; 0 < threshold <= 1 (default 0.9) */
-  threshold?: number
-  /** Fixed value for valued labels (e.g. "billing"); omitted → the plain label id is applied */
-  value?: string
-  /** Human-readable description of what this rule catches */
-  description?: string
-}
+export type AutoLabelRule = RegexAutoLabelRule
 
-export type AutoLabelRule = RegexAutoLabelRule | SemanticAutoLabelRule
-
-/**
- * Mutually exclusive guards. Config validation rejects rules carrying both
- * fields; if one slips through anyway, the regex half wins everywhere (it did
- * before semantic rules existed), so a hybrid rule never fires twice.
- */
 export function isRegexAutoLabelRule(rule: AutoLabelRule): rule is RegexAutoLabelRule {
-  return typeof (rule as RegexAutoLabelRule).pattern === 'string'
+  return typeof rule?.pattern === 'string' && rule.pattern.length > 0
 }
-
-export function isSemanticAutoLabelRule(rule: AutoLabelRule): rule is SemanticAutoLabelRule {
-  return !isRegexAutoLabelRule(rule) && typeof (rule as SemanticAutoLabelRule).semantic === 'string'
-}
-
-/** Default "yes" probability for semantic rules — high because LabelAdd automations may fire. */
-export const DEFAULT_SEMANTIC_RULE_THRESHOLD = 0.9
 
 /**
  * Label configuration (stored in labels/config.json).
@@ -103,7 +73,7 @@ export interface LabelConfig {
   valueType?: 'string' | 'number' | 'date' | 'link';
 
   /**
-   * Auto-label rules: regex patterns or semantic questions that scan user messages
+   * Auto-label rules: regex patterns that scan user messages
    * and automatically apply this label (with extracted values when it is valued).
    * Multiple rules = multiple ways to trigger (evaluated in order, all matches collected).
    */

@@ -109,7 +109,7 @@ const PERMISSION_MODE_COMMANDS = new Map<PermissionMode, SlashCommand>(PERMISSIO
   }]
 }))
 
-/** Commands for the modes a picker offers (see `useAvailablePermissionModes`), in the given order. */
+/** Commands for the modes a picker offers, in the given order. */
 export function permissionModeCommandsFor(modes: readonly PermissionMode[]): SlashCommand[] {
   return modes.flatMap(mode => PERMISSION_MODE_COMMANDS.get(mode) ?? [])
 }

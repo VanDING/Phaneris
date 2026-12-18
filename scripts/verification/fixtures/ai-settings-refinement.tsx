@@ -22,8 +22,8 @@ const connections = [
 ]
 const workspaces = ['Research', 'Writing', 'Design'].map((name, index) => ({ id: `workspace-${index}`, name, rootPath: `/fixture/${name}` }))
 const state = { contextPolicy: 'compact', failContext: false, image: {} as { connectionSlug?: string; model?: string }, workspace: { defaultLlmConnection: 'router', model: 'anthropic/claude-sonnet-4.6' }, calls: [] as unknown[] }
-const decision = { settings: { enabled: false, provider: 'typesafe', model: 'jev', features: { guardedMode: true } }, providersWithKey: [], reusableConnections: [],
-  guardedMode: { available: false, reason: 'disabled' }, presets: [{ id: 'typesafe', label: 'TypeSafe', requiresKey: true, baseUrl: 'https://api.typesafe.ai', defaultModel: 'jev', keyPlaceholder: 'API key' }] }
+const decision = { settings: { enabled: false, provider: 'typesafe', model: 'jev' }, providersWithKey: [], reusableConnections: [],
+   presets: [{ id: 'typesafe', label: 'TypeSafe', requiresKey: true, baseUrl: 'https://api.typesafe.ai', defaultModel: 'jev', keyPlaceholder: 'API key' }] }
 const imageStatus = () => ({ settings: state.image, effective: { connectionSlug: state.image.connectionSlug ?? 'openai', connectionName: state.image.connectionSlug === 'router' ? 'OpenRouter' : 'OpenAI', model: state.image.model ?? (state.image.connectionSlug === 'router' ? 'google/gemini-2.5-flash-image' : 'gpt-image-2') },
   connections: connections.map(c => ({ slug: c.slug, name: c.name, available: true, provider: c.piAuthProvider,
     models: [{ id: c.slug === 'openai' ? 'gpt-image-2' : 'google/gemini-2.5-flash-image', name: c.slug === 'openai' ? 'GPT Image 2' : 'Gemini Flash Image' }] })) })
@@ -38,7 +38,7 @@ const handlers: Record<string, (...args: any[]) => any> = {
   getContextPolicy: () => state.contextPolicy, setContextPolicy: policy => { if (state.failContext) throw Error('Fixture save failed'); state.contextPolicy = policy },
   getRtkEnabled: () => false, getRtkStatus: () => ({ available: false }),
   getCredentialHealth: () => ({ issues: [], healthy: true }),
-  getDecisionLayerStatus: () => decision,
+  getDecideModelStatus: () => decision,
   getImageGenerationSettings: () => imageStatus(), setImageGenerationSettings: settings => { state.image = settings; return imageStatus() },
   getThemePreferences: () => ({ mode, colorTheme: 'default', font: 'theme' }),
   getWorkspaceColorTheme: () => null, loadPresetTheme: () => DEFAULT_THEME_FILE, getSystemTheme: () => mode === 'dark',

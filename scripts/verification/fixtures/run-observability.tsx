@@ -24,8 +24,7 @@ client.connect()
 const ids = [params.get('main')!, params.get('legacy')!, params.get('empty')!, params.get('large')!]
 Object.assign(window, { electronAPI: {
   getSessionMessages: (id: string) => client.invoke(RPC_CHANNELS.sessions.GET_MESSAGES, id),
-  getSessionDecisions: (id: string, query: unknown) => client.invoke(RPC_CHANNELS.decisions.GET_SESSION, id, query),
-  onSessionDecisionsChanged: (callback: (...args: unknown[]) => void) => client.on(RPC_CHANNELS.decisions.SESSION_CHANGED, callback),
+  getSessionReliability: (id: string) => client.invoke(RPC_CHANNELS.sessions.GET_RELIABILITY, id),
   onTransportConnectionStateChanged: (callback: Parameters<typeof client.onConnectionStateChanged>[0]) => client.onConnectionStateChanged(callback),
   listLabels: async () => [], onLabelsChanged: () => () => {},
   getThemePreferences: async () => ({ mode, colorTheme: 'default', font: 'theme' }), getWorkspaceColorTheme: async () => null,

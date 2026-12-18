@@ -1,19 +1,11 @@
 /**
- * Decision layer — types.
+ * Decision model — types.
  *
  * A decision asks a classifier typed questions about a state and returns probabilities.
  * Pi supplies the native provider transports. Compatible System One endpoints can also
  * serve richer Jev question shapes such as scoring and batch classification.
  *
- * Invariants (also summarised in packages/shared/CLAUDE.md → "Decision layer"):
- * 1. A decision never grants authority. No code path may turn a permission
- *    prompt into an allow because of a decision answer.
- * 2. Fail closed: any failure, timeout or low confidence yields the behaviour
- *    the app had before the decision layer existed.
- * 3. State is never logged. Records carry a sha256 digest and a byte count.
- * 4. The model id is pinned per provider; the model the server reports is
- *    recorded on every call.
- * 5. Every call writes a decision record (see records.ts).
+ * Answers are advisory. They never authorize an action.
  *
  * Compatible System One wire format (verified against docs.typesafe.ai on 2026-09-25):
  *   POST {baseUrl}/v1/systemone
@@ -90,8 +82,6 @@ export type DecisionState = string | Record<string, unknown> | unknown[];
 export interface DecisionRequest {
   /** Session-resolved immutable inputs. Only identities are included in the durable request fingerprint. */
   images?: Array<{ artifactId: string; revision: string; content: import('@earendil-works/pi-ai').ImageContent }>;
-  /** Internal observation identity; never sent in the provider body. */
-  observation?: import('./session.ts').DecisionObservationIdentity;
   state: DecisionState;
   /** Non-empty map of question key → question. */
   questions: Record<string, DecisionQuestion>;
@@ -156,8 +146,6 @@ export interface DecisionStateDigest {
 }
 
 export interface DecisionResult {
-  decisionPointId?: string;
-  attemptId?: string;
   accountingOperationId?: string;
   /** Model id reported by the server, or the requested id when the server omitted it (see `modelReported`). */
   model: string;
@@ -179,7 +167,7 @@ export interface DecisionResult {
 // ============================================================
 
 export type DecisionFailureKind =
-  | 'disabled'        // master switch or feature toggle off
+  | 'disabled'        // decide is turned off
   | 'unconfigured'    // no key / no base URL / unknown connection
   | 'timeout'         // deadline exceeded
   | 'cancelled'       // the caller aborted (Stop, a superseded turn)
@@ -201,7 +189,7 @@ export class DecisionError extends Error {
   /**
    * Untrusted text that came back from the provider (error-body excerpt, an
    * unexpected value). Shown to the agent / the Settings card, but kept OUT
-   * of decision records because a validating gateway may echo the state.
+   * of usage records because a validating gateway may echo the state.
    */
   readonly detail?: string;
   /** Digest of the state that was (about to be) sent, when known. */

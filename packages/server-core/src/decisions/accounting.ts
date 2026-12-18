@@ -6,11 +6,11 @@ import type { DurableRuntime } from '../durable-runtime/index.js'
 export function createDecisionAccounting(runtime: DurableRuntime, workspaceRoot: string, sessionId: string,
   scope: DecisionAccountingScope, settled: () => void): DecisionAccounting {
   return (request, invoke) => runtime.effects.trackAuxiliary(async () => {
-    const requestId = `decision:${request.observation?.attemptId ?? randomUUID()}`, operationId = `utility:${sessionId}:${requestId}`
+    const requestId = `decision:${randomUUID()}`, operationId = `utility:${sessionId}:${requestId}`
     const digest = prepareDecisionState(request.state).digest
     const canonicalRequestHash = createHash('sha256').update(JSON.stringify({ digest, images: request.images?.map(({ artifactId, revision }) => ({ artifactId, revision })), questions: request.questions, model: request.model ?? scope.model })).digest('hex')
     runtime.commands.acceptRun({ workspaceRootPath: workspaceRoot, sessionId, turnId: operationId, operationId,
-      userMessageId: `${operationId}:input`, userMessage: `Decision request: ${scope.feature ?? 'utility'}`, kind: 'system', modelVisible: false })
+      userMessageId: `${operationId}:input`, userMessage: 'decide tool request', kind: 'system', modelVisible: false })
     const identity = { purpose: 'decision' as const, sessionId, turnId: operationId, runOperationId: operationId,
       providerRequestId: requestId, provider: scope.provider, model: request.model ?? scope.model, canonicalRequestHash }
     const prepared = await runtime.effects.prepareModel(workspaceRoot, identity)
@@ -27,8 +27,7 @@ export function createDecisionAccounting(runtime: DurableRuntime, workspaceRoot:
         responseId: diagnostics?.responseId,
         content: result ? { answers: result.answers, state: digest } : { error: safeFailure?.kind ?? 'unknown', state: digest },
         usage: { inputTokens: result?.usage.inputTokens, outputTokens: result?.usage.outputTokens, costUsd: result?.usage.costUsd,
-          payload: { kind: 'decision', feature: scope.feature, decisionPointId: request.observation?.decisionPointId,
-            attemptId: request.observation?.attemptId, accountingOperationId: prepared.operationId,
+          payload: { kind: 'decision', feature: 'decideTool', accountingOperationId: prepared.operationId,
             costSource: result?.usage.costSource ?? (result?.usage.costUsd === undefined ? 'unknown' : 'provider_reported'),
             costField: result?.usage.costField,
             costUnavailableReason: result?.usage.costUnavailableReason ?? (safeFailure ? 'request_failed' : undefined),

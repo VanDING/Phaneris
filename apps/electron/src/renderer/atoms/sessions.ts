@@ -47,7 +47,7 @@ export interface SessionMeta {
   hasUnread?: boolean
   /** Labels for filtering (additive tags, many-per-session) */
   labels?: string[]
-  /** Permission mode ('safe', 'ask', 'guarded', 'allow-all') — used by view expressions */
+  /** Permission mode ('safe', 'ask', 'allow-all') — used by view expressions */
   permissionMode?: string
   workerPermissionMode?: Session['workerPermissionMode']
   /** Session status for filtering */

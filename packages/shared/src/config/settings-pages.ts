@@ -42,7 +42,6 @@ export const SETTINGS_PAGES = [
   { id: 'display' as const, labelKey: 'settings.pages.display', group: 'application' as const },
   { id: 'input' as const, labelKey: 'settings.input.title', group: 'application' as const },
   { id: 'ai' as const, labelKey: 'settings.nav.ai', alias: 'settings.ai.title', group: 'application' as const },
-  { id: 'decisions' as const, labelKey: 'settings.nav.decisions', alias: 'settings.ai.decisions.title', group: 'application' as const },
   { id: 'tools' as const, labelKey: 'settings.nav.tools', alias: 'settings.pages.tools', group: 'application' as const },
   { id: 'shortcuts' as const, labelKey: 'settings.shortcuts.title', group: 'application' as const },
   { id: 'server' as const, labelKey: 'settings.server.title', group: 'application' as const },

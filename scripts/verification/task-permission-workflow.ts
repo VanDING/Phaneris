@@ -48,7 +48,7 @@ await verificationWorkflow('task-permission', async run => {
     try { assert.throws(() => f.runner.run('task', { runId: 'run' }), /b.*permissionMode|permissionMode.*b/); await tick(); assert.equal(f.created.length, 0) }
     finally { await f.runner.stop('task', 'run') }
   })
-  for (const mode of ['safe', 'ask', 'guarded', 'allow-all'] as const) await scenes(`R01-explicit-${mode}`, async () => {
+  for (const mode of ['safe', 'ask', 'allow-all'] as const) await scenes(`R01-explicit-${mode}`, async () => {
     const f = fixture(mode)
     saveTaskSpec(f.workspace, parse({ id: 'task', title: 'Task', goal: 'g', defaults: { permissionMode: mode }, nodes: [{ id: 'a', prompt: 'a' }] }))
     try {

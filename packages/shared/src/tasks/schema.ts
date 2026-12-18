@@ -27,7 +27,7 @@ import { MAX_REPAIR_ATTEMPTS_CAP } from './repair-limits.ts';
 // ---------------------------------------------------------------------------
 
 /** Permission modes a node session can run under (fixed set, mirrors agent/mode-types). */
-export const PERMISSION_MODES = ['safe', 'ask', 'guarded', 'allow-all'] as const satisfies readonly PermissionMode[];
+export const PERMISSION_MODES = ['safe', 'ask', 'allow-all'] as const satisfies readonly PermissionMode[];
 
 /**
  * Node roles retained for reading existing YAML. Only `session` is executable;
@@ -113,7 +113,7 @@ export const TaskParamSchema = z.object({
 export const TaskDefaultsSchema = z.object({
   model: z.string().min(1).optional(),
   llmConnection: z.string().min(1).optional(),
-  permissionMode: z.enum(PERMISSION_MODES).optional(),
+  permissionMode: z.preprocess(value => value === 'guarded' ? 'ask' : value, z.enum(PERMISSION_MODES)).optional(),
 });
 
 // ---------------------------------------------------------------------------
@@ -132,7 +132,7 @@ const TaskNodeObject = z.object({
   model: z.string().min(1).optional(),
   /** LLM connection slug that serves `model` — required for non-default (e.g. pi/*) models to resolve a backend. */
   llmConnection: z.string().min(1).optional(),
-  permissionMode: z.enum(PERMISSION_MODES).optional(),
+  permissionMode: z.preprocess(value => value === 'guarded' ? 'ask' : value, z.enum(PERMISSION_MODES)).optional(),
   labels: z.array(z.string()).optional(),
   /** Literal paths relative to the inherited task cwd. This is a scheduling contract, not a sandbox. */
   file_scope: z.object({

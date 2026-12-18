@@ -75,9 +75,6 @@ export function SettingsHeading({
           Array.from(nodes).find(
             (node) => node.textContent?.trim() === label || node.getAttribute('aria-label') === label
           )) ??
-        (target && (key.startsWith('settings.ai.decisions.') || key === 'settings.extra.deadline')
-          ? body.querySelector<HTMLElement>('.settings-section-heading h2')
-          : null) ??
         (key === 'settings.extra.fullOutput' && body.querySelector<HTMLElement>('[data-rtk-unavailable]') || undefined) ??
         (section && body.querySelector<HTMLElement>(`[data-section="${section}"]`))
       if (!match) return

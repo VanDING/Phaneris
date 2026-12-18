@@ -35,7 +35,7 @@ Phaneris 是一个面向严肃 Agent 工作的开源桌面与服务端工作空�
 | **持久多会话工作空间** | 会话、项目、标签、状态、日历、看板和后台工作跨重启保留。 |
 | **Content Workbench** | 对话、Review、文件、预览、Artifact、上下文、Run 和浏览器可以并排打开。 |
 | **Sources 与 Skills** | 连接 MCP、REST API、本地目录和可复用的 `SKILL.md`，无需把每个服务硬编码进内核。 |
-| **权限与恢复** | Explore、Ask to Edit、Execute 和可选的 Guarded 模式，与持久执行证据和显式恢复决策共同控制副作用。 |
+| **权限与恢复** | Explore、Ask to Edit 和 Execute 三种模式与持久执行证据和显式恢复决策共同控制副作用。 |
 | **自动化与消息入口** | 定时执行、事件触发，并通过支持的消息网关触达 Agent。 |
 | **Headless 与 CLI** | 长任务可以运行在远程服务端，桌面端、Web UI 和 `phaneris` 都可以作为客户端。 |
 
@@ -84,7 +84,7 @@ Markdown 草稿在能够无损往返时提供可视化编辑，复杂语法保�
 
 MCP 工具保留输出 Schema 和结构化结果；`tool_search` 按需发现工具，沙箱 `codemode` 的每次嵌套调用都经过宿主权限与持久执行边界，模型访问关闭。配置、记账及条件式迁移结论见[能力采用指南](docs/architecture/capability-adoption-2026-10.md)，实测收益与验收范围见[闭合记录](docs/archive/capability-completion-2026-10-04.md)。
 
-Pi SDK 1.10.0 提供原生 Source 工具、更多决策分类器，以及 OpenRouter 生图和参考图编辑。[Pi 内核维护基线](docs/guides/pi-kernel.md)
+Pi SDK 1.10.0 提供原生 Source 工具、可选工具 `decide` 支持的更多分类器，以及 OpenRouter 生图和参考图编辑。[Pi 内核维护基线](docs/guides/pi-kernel.md)
 
 ## 真正属于个人的工作空间
 
@@ -136,7 +136,7 @@ bun install --frozen-lockfile
 bun run electron:start
 ```
 
-首次启动后，添加 AI 连接、创建工作空间，并按需连接 Source 或本地目录。在会话中按 **Shift+Tab** 可以循环切换工作空间配置的权限模式。随包默认循环为 Explore 与 Execute。还可以选择 Ask to Edit，启用决策层的 Guarded 功能后也可以选择 Guarded。
+首次启动后，添加 AI 连接、创建工作空间，并按需连接 Source 或本地目录。在会话中按 **Shift+Tab** 可以循环切换工作空间配置的权限模式。随包默认循环为 Explore 与 Execute。还可以选择 Ask to Edit。
 
 ### Headless Server 与 CLI
 

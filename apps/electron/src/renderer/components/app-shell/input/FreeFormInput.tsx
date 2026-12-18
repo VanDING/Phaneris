@@ -1,5 +1,4 @@
 import { useInputDraft } from './use-input-draft'
-import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
 import { useHomeDirectory, useInputPreferences } from '@/hooks/useInputPreferences'
 import * as React from 'react'
 import { toast } from '@phaneris/ui/ui/toast'
@@ -70,7 +69,7 @@ import { ComposerTools } from './ComposerTools'
 import { useWindowControl } from './use-window-control'
 import { derivePickerMode } from './picker-mode'
 import type { FileAttachment, LoadedSource, LoadedSkill, PluginSummary } from '../../../../shared/types'
-import { planExecutionMode, type PermissionMode } from '@phaneris/shared/agent/modes'
+import { PERMISSION_MODE_ORDER, planExecutionMode, type PermissionMode } from '@phaneris/shared/agent/modes'
 import type { ThinkingLevel } from '@phaneris/shared/agent/thinking-levels'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
 import { hasOpenOverlay } from '@/lib/overlay-detection'
@@ -542,7 +541,6 @@ export function FreeFormInput({
         draftInput,
       })
 
-      // Return an approved plan to Guarded when Explore was entered from it.
       // Only switch if currently in safe mode - if user is in 'ask' mode, respect their choice
       if (permissionMode === 'safe') {
         onPermissionModeChange?.(planExecutionMode(previousPermissionMode))
@@ -569,7 +567,6 @@ export function FreeFormInput({
       const shouldIncludeDraft = e.detail?.includeDraftInput !== false
       const draftInputSnapshot = shouldIncludeDraft ? consumeInputDraftSnapshot() : ''
 
-      // Preserve Guarded's risk checks after the approved compaction and plan.
       if (permissionMode === 'safe') {
         onPermissionModeChange?.(planExecutionMode(previousPermissionMode))
       }
@@ -723,7 +720,6 @@ export function FreeFormInput({
     // Add the currently active permission mode
     if (permissionMode === 'safe') active.push('safe')
     else if (permissionMode === 'ask') active.push('ask')
-    else if (permissionMode === 'guarded') active.push('guarded')
     else if (permissionMode === 'allow-all') active.push('allow-all')
     return active
   }, [permissionMode])
@@ -732,7 +728,6 @@ export function FreeFormInput({
   const handleSlashCommand = React.useCallback((commandId: SlashCommandId) => {
     if (commandId === 'safe') onPermissionModeChange?.('safe')
     else if (commandId === 'ask') onPermissionModeChange?.('ask')
-    else if (commandId === 'guarded') onPermissionModeChange?.('guarded')
     else if (commandId === 'allow-all') onPermissionModeChange?.('allow-all')
     else if (commandId === 'compact' && !isProcessing) onSubmit('/compact', undefined)
   }, [onPermissionModeChange, isProcessing, onSubmit])
@@ -775,9 +770,8 @@ export function FreeFormInput({
       pluginName: plugin.name,
     })), [plugins, t])
 
-  const availableModes = useAvailablePermissionModes(permissionMode)
   const inlineSlash = useInlineSlashCommand({
-    modes: availableModes,
+    modes: PERMISSION_MODE_ORDER,
     inputRef: richInputRef,
     onSelectCommand: handleSlashCommand,
     onSelectFolder: handleSlashFolderSelect,

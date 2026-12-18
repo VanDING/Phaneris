@@ -9,7 +9,7 @@ import type { ReadyView, TaskProjectionView } from '@phaneris/session-tools-core
  */
 export interface ReadyFacts {
   /** Effective permission mode for execution in this workspace. */
-  permissionMode: 'safe' | 'ask' | 'guarded' | 'allow-all'
+  permissionMode: 'safe' | 'ask' | 'allow-all'
   /** Working directory the task would execute in, absent when unresolvable. */
   workingDirectory?: string
   /** Dependency task ids that are not accepted yet. */

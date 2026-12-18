@@ -8,30 +8,8 @@
  * is counted.
  */
 
-import type { SessionDecisionOutcome, SessionDecisionTotals } from '@phaneris/shared/decisions/session'
 import type { TrajectoryRequestContext } from './trajectory-context'
 import { contextTotal, contextGroupTokens, requestContextDelta, CONTEXT_CATEGORY_ORDER } from './trajectory-context'
-
-export type { SessionDecisionOutcome }
-
-/** Decision facts the Overview's impact card needs, independent of the report transport. */
-export interface RunDecisionSummary {
-  state: 'loading' | 'ready' | 'error' | 'unsupported'
-  enabled: boolean
-  points: number
-  requests: number
-  changed: number
-  unchanged: number
-  fallback: number
-  discarded: number
-  unconfirmed: number
-  unconfirmedAdvice?: number
-  failures: number
-  knownCostUsd: number
-  knownCostRequests: number
-  unknownCostRequests: number
-  legacyCalls: number
-}
 
 /** Reliability facts flattened from the retained runtime ledger; numbers stay unknown when absent. */
 export interface RunReliabilityFacts {
@@ -205,31 +183,4 @@ export function categoryRows(context: TrajectoryRequestContext | undefined): rea
       count: group.items.length,
     }]
   })
-}
-
-export function decisionOutcomeColor(outcome: SessionDecisionOutcome): string {
-  return {
-    changed: 'var(--run-accent)',
-    unchanged: 'var(--run-strong-line)',
-    fallback: 'var(--run-cat-schemas)',
-    discarded: 'var(--run-line)',
-    unconfirmed: 'var(--run-muted)',
-  }[outcome]
-}
-
-export function decisionOutcomeLabelKey(outcome: SessionDecisionOutcome | 'failed' | 'cancelled'): string {
-  return `run.decision.outcome.${outcome}`
-}
-
-export const DECISION_OUTCOMES: readonly SessionDecisionOutcome[] = ['changed', 'unchanged', 'fallback', 'discarded', 'unconfirmed']
-
-/** Totals for one feature row; `changed` and cost are the columns the design shows. */
-export function featureTotalsOf(totals: SessionDecisionTotals): Pick<SessionDecisionTotals, 'points' | 'changed' | 'knownCostUsd' | 'knownCostRequests' | 'unknownCostRequests'> {
-  return {
-    points: totals.points,
-    changed: totals.changed,
-    knownCostUsd: totals.knownCostUsd,
-    knownCostRequests: totals.knownCostRequests,
-    unknownCostRequests: totals.unknownCostRequests,
-  }
 }

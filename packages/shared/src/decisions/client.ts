@@ -1,5 +1,5 @@
 /**
- * Decision layer — native Pi classifier and System One HTTP client.
+ * Decision model — native Pi classifier and System One HTTP client.
  *
  * One method: `decide(request)` → typed answers or a thrown `DecisionError`.
  * The client validates the request before sending, bounds the state size,
@@ -21,7 +21,6 @@ import { createHash } from 'node:crypto';
 import { PRODUCT_FULL_NAME } from '../identity.generated.ts';
 import { classifierEndpoint, isPiDecisionProvider } from './providers.ts';
 import type { DecisionAccounting } from './accounting.ts';
-import { decisionObservation } from './observation.ts';
 import {
   DecisionError,
   DECISION_CHOICE_MAX_OPTIONS,
@@ -392,7 +391,6 @@ export class SystemOneClient {
         : undefined;
       const send = async (url: string | URL | Request, init?: RequestInit) => {
         combinedSignal.throwIfAborted();
-        if (request.observation) decisionObservation(request.observation, { kind: 'sent' });
         const response = await this.fetchImpl(url, init);
         responseId = responseIdentifier(response.headers.get('x-request-id'));
         combinedSignal.throwIfAborted();

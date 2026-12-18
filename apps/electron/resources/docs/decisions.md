@@ -1,46 +1,10 @@
-# Decision Model (`decide`)
+# The `decide` tool
 
-`decide` asks the configured decision provider typed questions about text or JSON and returns probabilities rather than prose. Configure Jev, a local Laya server, or a compatible custom endpoint in **Settings > Decision model**. The tool requires both the master switch and its feature switch; tool availability is applied when a session agent is created.
+Enable **Settings > Models > Decision model (decide)** to let an agent ask a classifier typed questions. Select a provider, reuse a compatible connection or supply a key, then choose a model. New session agents pick up the tool when they are created.
 
-OpenCode Go, OpenCode Zen, and Baseten use the Pi classifier catalog. Baseten exposes five floating classifier aliases. Select one in the model menu to enable Baseten calls.
+Only a `decide` call or an explicit connection test sends a classification request. The tool can be called in Explore mode. The result is advice and grants no permission to act.
 
-## Automatic features and permissions
-
-The configuration retains 13 feature fields for compatibility. Settings shows only features supported by the connected server and hides the retired result filtering, message reclassification and adaptive thinking controls. The master switch is off by default. Existing defaults for `decideTool`, `taskVerdicts`, and `semanticLabels` remain enabled behind it; other features default to off. Active features also need a usable provider configuration and any required credential. Remote workspace settings and credentials belong to the target server.
-
-| Switch | Effect |
-|---|---|
-| `decideTool` | Expose typed decisions to the agent. |
-| `suggestions` | Display optional UI advice for a relevant skill or source without delaying the main request, injecting a main-prompt hint or enabling a capability. Stale advice is discarded. |
-| `adaptiveThinking` | Lower thinking for a simple interactive turn; never exceed the user's level or overwrite their saved preference. |
-| `largeResults` | Legacy setting; no automatic effect. Tool results use exact ranges or recoverable deterministic previews, with typed coverage and original program values. |
-| `midTurnMessages` | Legacy setting; no automatic effect. The connection's steer/queue preference controls delivery; original message identities are preserved. |
-| `turnOutcome` | Detect completed, needs-input, and blocked replies. Interactive sessions needing help move to Needs Review; unattended task steps asking for input or reporting a blocker fail rather than count as done. |
-| `smartTitles` | Defer titles for small talk and refresh automatic titles after topic drift. Manual titles and newer turns remain protected. |
-| `guardedMode` | Make Guarded available for interactive permission checks as described below. |
-| `riskBadges` | Enrich approval prompts with informational badges for deletes, sends, publishes, credentials, system changes, or spending. Badges grant no permission. |
-| `semanticLabels` | Evaluate configured yes/no label rules alongside existing regex rules, respecting thresholds, valid values, and manual label edits. |
-| `automationConditions` | Evaluate a configured `semanticCondition` after loop prevention. Only a confident false answer skips the run and records it in automation history; a failed decision retains ordinary execution. |
-| `taskVerdicts` | Infer a confident pass/fail when a verifier omits its explicit VERDICT. Explicit verdicts take priority; uncertainty follows the existing re-ask path. |
-| `taskRepairs` | Scope the first repair to implicated nodes and their dependents. Explicit node scopes take priority; later failures can repair the whole DAG within the unchanged iteration budget. |
-
-Guarded runs authorized work with Execute's base permission rules, then adds one-time approval for risky commands and non-read-only calls. Direct file writes outside the working directory always ask, including paths that escape through symbolic links or directory junctions. Decision checks cannot override Explore restrictions or administrator approval.
-
-When Guarded's feature or master switch is off, its effective mode is Ask to Edit. With the feature active, a failed, missing, or timed-out risk decision requires confirmation. Stop and mode changes still invalidate pending checks. Risk checks exclude hidden, mini, automation, and unattended task sessions; their existing permission handlers and denial rules remain authoritative. Child sessions cannot exceed their parent's permission ceiling.
-
-Enabled features send selected messages, tool arguments, result previews, or skill/source descriptions to the configured provider. The local decision log at `~/.phaneris/logs/decisions.jsonl` records usage, hashed request identity, outcomes, and linked follow-ups without input text. Runtime Host and Durable Runtime retain authority over user inputs, tool effects, task facts, and usage.
-
-## Session decisions in Run
-
-Settings contains configuration and connection tests. Open **Run > Decisions** to inspect the bound session's available history, including sessions with no chat messages. Pin Run to keep that session selected, or leave it following the active chat. Branches and task sessions have separate totals.
-
-Filter by feature, execution status, or a recorded turn. Totals and the record list use the same filter. Expand a record to distinguish the model recommendation, the host's actual handling, and later observations; use the source-message link when one is recorded. Viewing records never calls the decision model.
-
-An actual change requires host confirmation. Returning advice through `decide` does not prove the agent adopted it; stale or cancelled results do not count as applied changes. Multiple requests for one batched judgment remain one decision point.
-
-Decision usage is already included in session consumption. Costs come from the existing ledger; a missing price remains unknown, while an explicitly reported zero remains known. Auxiliary tokens do not occupy the main model's context. Old records without stable identities have incomplete coverage and are not reconstructed by matching timestamps.
-
-Queries follow the bound session's server and workspace. A server without this capability shows an unsupported state rather than global statistics. Automation conditions without an event session stay in automation history and diagnostics.
+System One endpoints such as Jev and Laya support the question types below. Native Pi classifiers accept `choice` and `noul` questions. Use the model menu to select a supported classifier for providers that require one.
 
 ## When to use
 
@@ -136,10 +100,10 @@ Items that fail carry an `error` string instead of `answers`; the rest are still
 
 ## Limits and cost
 
-- State: text or JSON only, cut at ~96 KB (about 32k tokens); images are not supported.
-- Speed: roughly 0.1–0.5 s per call; batches run 8 items at a time.
-- Cost: billed by the user's provider per input token (about $0.04 per million tokens on TypeSafe/OpenRouter); output is free.
+- Use a short text or JSON state. The tool marks truncated input in the result.
+- For a supported image classifier, supply `imageArtifactId` and optionally `imageRevision` with a single object state.
+- The provider determines billing. Session usage includes metered calls to `decide`. A missing price is unknown.
 
 ## Privacy
 
-The `state`/`items` you pass are sent to the provider the user configured (TypeSafe AI, OpenRouter, Vercel AI Gateway, OpenCode Go, OpenCode Zen, Baseten, a local Laya server, or their own Jev-compatible server). With Laya the model runs on the user's machine and nothing leaves it; the English checkpoint reads about 512 tokens of state, so keep local states short. Do not include secrets, credentials, or file contents that were not meant to leave the machine. Every call is recorded in `~/.phaneris/logs/decisions.jsonl` with the questions, probabilities and a hash of the state — never the state text itself.
+The selected provider receives your questions, the supplied state or batch items, and any attached image. Omit secrets, credentials, and content that the provider should not receive.

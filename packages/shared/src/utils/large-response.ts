@@ -9,7 +9,7 @@
 
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { createHash } from 'crypto';
-import { basename, join, relative } from 'path';
+import { join, relative } from 'path';
 import { debug } from './debug.ts';
 import {
   looksLikeBinary,
@@ -504,60 +504,6 @@ export function formatLargeResponseMessage(opts: FormatOptions): string {
 // High-level Pipeline (orchestrates save + summarize + format)
 // ============================================================
 
-/** Complete input only: larger results fall back, never silently filter a prefix. */
-export const LARGE_RESULT_MAX_TEXT_CHARS = 400_000;
-export const LARGE_RESULT_FILTER_DEADLINE_MS = 6_000;
-export interface LargeResultExcerpt { text: string; kept: number; total: number; onApplied?: (applied: boolean) => void }
-export type LargeResultFilter = (input: {
-  text: string; context: SummarizationContext; budgetChars: number; filePath: string;
-  sessionId?: string; signal?: AbortSignal;
-}) => Promise<LargeResultExcerpt | null>;
-let largeResultFilter: LargeResultFilter | null = null;
-export function setLargeResultFilter(filter: LargeResultFilter | null): void { largeResultFilter = filter; }
-export async function askLargeResultFilter(input: Parameters<LargeResultFilter>[0]): Promise<LargeResultExcerpt | null> {
-  if (!largeResultFilter || input.signal?.aborted || input.text.length > LARGE_RESULT_MAX_TEXT_CHARS) return null;
-  try { return await largeResultFilter(input); }
-  catch { return null; }
-}
-
-/**
- * Optional host hook deciding whether a large result needs a summary at all
- * (decision model, toggle `largeResults`). `false` skips the summarization call
- * and keeps the saved file + preview; `true` or `null` summarizes as usual.
- * Registered once per process by the host (the Pi subprocess registers one
- * that asks the main process); unset means "always summarize".
- */
-export type LargeResultSummaryGate = (input: {
-  text: string;
-  context: SummarizationContext;
-  estimatedTokens: number;
-  /** Session the result belongs to (for the decision record). */
-  sessionId?: string;
-  /** Internal: defer confirmation until the caller accepts the branch or IPC response. */
-  onApplication?: (confirm: (applied: boolean) => void) => void;
-}) => Promise<boolean | null>;
-
-let largeResultSummaryGate: LargeResultSummaryGate | null = null;
-
-/** Install (or clear with `null`) the process-wide summary gate. */
-export function setLargeResultSummaryGate(gate: LargeResultSummaryGate | null): void {
-  largeResultSummaryGate = gate;
-}
-
-/** Ask the installed gate; `null` without one or when it fails. Also answers for the Pi subprocess. */
-export async function askLargeResultSummaryGate(input: Parameters<LargeResultSummaryGate>[0]): Promise<boolean | null> {
-  if (!largeResultSummaryGate) return null;
-  let confirm: ((applied: boolean) => void) | undefined;
-  try {
-    const result = await largeResultSummaryGate({ ...input, onApplication: input.onApplication ?? (callback => { confirm = callback; }) });
-    confirm?.(true);
-    return result;
-  } catch (error) {
-    debug('large-response', `Summary gate failed, summarizing: ${error instanceof Error ? error.message : String(error)}`);
-    return null;
-  }
-}
-
 export interface HandleLargeResponseOptions {
   signal?: AbortSignal;
   /** Full response text */
@@ -711,25 +657,10 @@ export async function handleLargeResponse(
 
   const { absolutePath, relativePath } = saveResult;
 
-  const excerpt = await askLargeResultFilter({ text, context, filePath: absolutePath,
-    budgetChars: Math.min(12_000, tokenLimitFor(contextWindow) * 4), sessionId: basename(sessionPath), signal: opts.signal });
-  excerpt?.onApplied?.(!opts.signal?.aborted);
-  opts.signal?.throwIfAborted();
-  if (excerpt) return { message: excerpt.text, filePath: absolutePath, wasSummarized: false };
-
-  // 2. Try summarization if within limits and callback provided (and the host's gate does not
-  //    judge the preview + saved file to be enough)
+  // Project a summary only when the caller explicitly requests it.
   let summary: string | undefined;
-  let shouldSummarize = !!summarize && estimatedTokens <= MAX_SUMMARIZATION_INPUT;
-  if (shouldSummarize) {
-    let confirm: ((applied: boolean) => void) | undefined;
-    const selection = await askLargeResultSummaryGate({ text, context, estimatedTokens, sessionId: basename(sessionPath), onApplication: callback => { confirm = callback; } });
-    confirm?.(!opts.signal?.aborted);
-    opts.signal?.throwIfAborted();
-    shouldSummarize = selection !== false;
-  }
-  if (summarize && shouldSummarize) {
-    opts.signal?.throwIfAborted();
+  opts.signal?.throwIfAborted();
+  if (summarize && estimatedTokens <= MAX_SUMMARIZATION_INPUT) {
     try {
       const prompt = buildSummarizationPrompt(text, context);
       const result = await summarize(prompt);

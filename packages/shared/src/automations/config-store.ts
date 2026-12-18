@@ -90,6 +90,14 @@ export function describeAutomationRules(document: AutomationConfigDocument): Aut
   }
 }
 
+// Stored rules with an unsupported condition must not be run from manual entry points
+// that bypass event matching, even if a client submits only their saved actions.
+export function assertSupportedAutomationRule(rule: unknown): void {
+  if (automationObject(rule)?.semanticCondition !== undefined) {
+    throw new Error('Replace the retired semantic condition before enabling or running this automation.')
+  }
+}
+
 export function changeAutomationRules(root: string, command: AutomationRuleChange): number {
   const document = readAutomationConfig(root)
   if (command.type === 'duplicate') {
@@ -108,6 +116,7 @@ export function changeAutomationRules(root: string, command: AutomationRuleChang
       matchers.splice(matchers.indexOf(matcher), 1)
       if (!matchers.length) delete document.events[event]
     } else if (command.enabled) {
+      assertSupportedAutomationRule(matcher)
       delete matcher.enabled
     } else {
       matcher.enabled = false

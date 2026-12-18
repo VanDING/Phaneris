@@ -1,5 +1,7 @@
 # Decision assistance 与 Run 决策观测专项
 
+> 历史记录。自动决策和独立决策视图已下线。当前版本仅保留[可选的 decide 工具](../../apps/electron/resources/docs/decisions.md)。
+
 日期：2026-10-09。状态：用户确认后已实施；交付与可重复验证见 [专项验收](../verification/session-decisions.md)。
 
 以下保留设计阶段的依据、职责和验收要求。实施后的行为与证据以专项验收文档及源码为准。
@@ -360,13 +362,13 @@ flowchart LR
 | Permissions 重复入口 | [PermissionsSettingsPage.tsx](../../apps/electron/src/renderer/pages/settings/PermissionsSettingsPage.tsx)，Guarded 区块 |
 | AI 统计、功能分组与摘要 | [AiSettingsPage.tsx](../../apps/electron/src/renderer/pages/settings/AiSettingsPage.tsx)，`getDecisionUsage`、`decisionUsageNote`、`decisionFeatureGroups` |
 | 全局 7 天 RPC | [decisions RPC](../../packages/server-core/src/handlers/rpc/decisions.ts)，`GET_USAGE` |
-| 日志结构、轮转与汇总 | [records.ts](../../packages/shared/src/decisions/records.ts)、[usage.ts](../../packages/shared/src/decisions/usage.ts) |
+| 日志结构、轮转与汇总 | `packages/shared/src/decisions/records.ts`（旧版）、`packages/shared/src/decisions/usage.ts`（旧版） |
 | 现有辅助调用计费 | [accounting.ts](../../packages/server-core/src/decisions/accounting.ts)、[SessionManager.ts](../../packages/server-core/src/sessions/SessionManager.ts)，`registerDecisionAccountingHost` 与 `applyDurableUsageProjection` |
 | 总量与上下文边界 | [projection.ts](../../packages/server-core/src/durable-runtime/projection.ts)，`projectDurableUsage` |
-| 调用与结果缺口 | [decision-point.ts](../../packages/server-core/src/decisions/decision-point.ts)、[tool-callbacks.ts](../../packages/server-core/src/decisions/tool-callbacks.ts) |
-| 建议与实际应用分离 | [turn-outcome.ts](../../packages/server-core/src/decisions/turn-outcome.ts)、SessionManager 的 `applyTurnOutcome` / `applySemanticAutoLabels` |
-| 批量语义 | [semantic-labels.ts](../../packages/server-core/src/decisions/semantic-labels.ts)、[large-result-filter.ts](../../packages/server-core/src/decisions/large-result-filter.ts) |
-| Guarded 保护行为 | [core/guarded-mode.ts](../../packages/shared/src/agent/core/guarded-mode.ts)、[decisions/guarded-mode.ts](../../packages/server-core/src/decisions/guarded-mode.ts) |
+| 调用与结果缺口 | `packages/server-core/src/decisions/decision-point.ts`（旧版）、[tool-callbacks.ts](../../packages/server-core/src/decisions/tool-callbacks.ts) |
+| 建议与实际应用分离 | `packages/server-core/src/decisions/turn-outcome.ts`（旧版）、SessionManager 的 `applyTurnOutcome` / `applySemanticAutoLabels` |
+| 批量语义 | `packages/server-core/src/decisions/semantic-labels.ts`（旧版）、`packages/server-core/src/decisions/large-result-filter.ts`（旧版） |
+| Guarded 保护行为 | `packages/shared/src/agent/core/guarded-mode.ts`（旧版）、`packages/server-core/src/decisions/guarded-mode.ts`（旧版） |
 | Run 标签与空态 | [TrajectoryView.tsx](../../packages/ui/src/components/trajectory/TrajectoryView.tsx)、[TrajectoryPanel.tsx](../../apps/electron/src/renderer/components/content-panels/TrajectoryPanel.tsx) |
 | 固定／跟随会话 | [ContextWorkbenchTabs.tsx](../../apps/electron/src/renderer/components/app-shell/ContextWorkbenchTabs.tsx) |
 | 查询归属校验先例 | [sessions RPC](../../packages/server-core/src/handlers/rpc/sessions.ts)，`assertSessionWorkspaceOwnership` 与 recovery evidence 查询 |

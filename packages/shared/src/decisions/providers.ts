@@ -1,5 +1,5 @@
 /**
- * Decision layer — provider presets.
+ * Decision model — provider presets.
  *
  * Defines the native Pi classifier providers and compatible System One endpoints.
  */

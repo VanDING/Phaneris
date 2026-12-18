@@ -1,13 +1,12 @@
 import type { StoredAttachment } from '@phaneris/core/types'
 import type { FileAttachment } from '@phaneris/shared/utils'
 import type { SendMessageOptions } from '@phaneris/shared/protocol'
-import type { DecisionPointTrace } from '@phaneris/shared/decisions'
 import type { DurableRuntime } from '../durable-runtime/index.js'
 import { PiRuntimeDriver, type PiAgentControls } from './pi-driver.js'
 
 export interface QueuedSessionInput {
   message: string; attachments?: FileAttachment[]; storedAttachments?: StoredAttachment[]; options?: SendMessageOptions
-  messageId?: string; optimisticMessageId?: string; mergeWith?: object; mergeDecision?: DecisionPointTrace; continuationCheck?: Promise<void>
+  messageId?: string; optimisticMessageId?: string; mergeWith?: object; continuationCheck?: Promise<void>
 }
 export interface SessionRuntimeView {
   readonly agent: PiAgentControls | null

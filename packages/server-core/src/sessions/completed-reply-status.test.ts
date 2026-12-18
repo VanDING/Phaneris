@@ -16,7 +16,6 @@ describe('session status after a reply', () => {
   beforeEach(() => {
     rootPath = mkdtempSync(join(tmpdir(), 'phaneris-reply-status-'))
     manager = new SessionManager()
-    manager['decisionFeatureActive'] = () => false
   })
 
   afterEach(async () => {

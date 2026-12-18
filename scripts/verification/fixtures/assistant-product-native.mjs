@@ -354,16 +354,6 @@ try {
     return { browser: true, richToolDescriptions: false }
   })
 
-  await scene('decision-features', async () => {
-    const turn = await send('给辅助决策打开「更智能的标题」开关。总开关别动。改完分别确认子开关和总开关的现状。')
-    changed(turn, 'decisions.smartTitles')
-    const { enabled, features } = await call('getDecisionLayerSettings')
-    assert.equal(features.smartTitles, true)
-    assert.equal(enabled, false)
-    assert.match(turn.answer, /关闭|停用|未启用/)
-    return { enabled, smartTitles: features.smartTitles }
-  })
-
   await scene('messaging', async () => {
     const turn = await send('只把本工作区的消息网关总开关打开。不要连接或配对任何渠道，也不要发送消息。确认开关打开且有没有已配置的平台。')
     changed(turn, 'messaging.enabled')

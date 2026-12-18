@@ -10,7 +10,7 @@ import { warmThemePage } from './fixtures/warm-theme-page'
 await verificationWorkflow('theme-domains', async run => {
   const root = resolve(import.meta.dir, '../..')
   const sources = ['packages/ui/src/components/terminal/TerminalOutput.tsx', 'packages/ui/src/components/trajectory/trajectory-theme.css',
-    'apps/electron/src/renderer/components/content-panels/session-decisions/DecisionBoard.tsx', 'apps/electron/src/renderer/components/pages/PageFrame.tsx',
+    'apps/electron/src/renderer/components/pages/PageFrame.tsx',
     'apps/electron/src/renderer/components/content-panels/PdfFilePreview.tsx', 'scripts/verification/fixtures/theme-domains-content.tsx']
   run.json('source-hashes.json', Object.fromEntries(sources.map(path => [path, createHash('sha256').update(readFileSync(join(root, path))).digest('hex')])))
   const launched = await launchWorkflowBrowser(), server = await buildFixturePage({ runDirectory: run.directory, entry: 'scripts/verification/fixtures/theme-roles.tsx' })
@@ -43,13 +43,9 @@ await verificationWorkflow('theme-domains', async run => {
         await page.evaluate(state => window.themeDomains.setState(state), state)
         await page.waitForFunction(state => document.querySelector('[data-domains-ready]')?.getAttribute('data-domain-state') === state, state)
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0)
-        if (state === 'error') assert(await page.getByTestId('domain-decision').locator('button').count() > 0, 'Error state offers retry')
-        const sample = await page.getByTestId('domain-decision').evaluate(element => ({ color: getComputedStyle(element).color, text: element.textContent?.slice(0, 300) }))
-        samples.push({ id, mode, state, decision: sample })
-        if (state === 'loading') {
-          const status = page.getByTestId('domain-decision').getByRole('status')
-          assert(await status.isVisible()); assert((await status.getAttribute('aria-label'))?.length)
-        } else assert(sample.text?.length)
+        const sample = await page.getByTestId('domain-trajectory').evaluate(element => ({ color: getComputedStyle(element).color, text: element.textContent?.slice(0, 300) }))
+        samples.push({ id, mode, state, trajectory: sample })
+        assert(sample.text?.length)
         assert.deepEqual(await page.evaluate(() => window.themeDomains.pdfErrors), [])
       })
       await check(`TC14-terminal-${id}-${mode}`, async () => {
@@ -78,14 +74,14 @@ await verificationWorkflow('theme-domains', async run => {
       }
     })
     for (const width of [320, 390, 768, 769, 1280]) await check(`TC12-domain-reflow-${width}`, async () => {
-      await page.setViewportSize({ width, height: 900 }); await page.getByTestId('domain-decision').scrollIntoViewIfNeeded()
+      await page.setViewportSize({ width, height: 900 }); await page.getByTestId('domain-trajectory').scrollIntoViewIfNeeded()
       await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0)
       await page.screenshot({ path: join(run.directory, `domains-${width}.png`) })
     })
     await check('TC18-domain-errors', async () => assert.deepEqual(errors, []))
   } finally {
-    run.json('theme-domains.json', { checks, samples, errors, browser: launched.browser.version(), trace: { screenshots: true, snapshots: false, reason: 'DOM snapshot injection is denied by the static PageFrame sandbox; all application console errors remain fatal.' }, scope: 'Real row, settings, kanban, decisions, trajectory, terminal, Mermaid, PDF and PageFrame; synthetic data; PDF/Pages content ownership is asserted.' })
+    run.json('theme-domains.json', { checks, samples, errors, browser: launched.browser.version(), trace: { screenshots: true, snapshots: false, reason: 'DOM snapshot injection is denied by the static PageFrame sandbox; all application console errors remain fatal.' }, scope: 'Real row, settings, kanban, trajectory, terminal, Mermaid, PDF and PageFrame; synthetic data; PDF/Pages content ownership is asserted.' })
     await context.tracing.stop({ path: join(run.directory, 'trace.zip') }); await context.close(); await server.close(); await launched.close()
   }
   run.complete(checks.filter(value => value.passed).map(value => value.id), ['Live external provider and native materials', 'Physical mobile soft keyboard'])

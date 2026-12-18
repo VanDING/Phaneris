@@ -90,7 +90,7 @@ export const DOCS: Record<DocFeature, DocInfo> = {
     slug: 'core-concepts/permissions',
     title: 'Permissions',
     summary:
-      'Choose Explore, Ask to Edit, Guarded when available, or Execute. The mode controls how actions are checked. Tool restrictions and user-only decisions still apply.',
+      'Choose Explore, Ask to Edit, or Execute. The mode controls how actions are checked. Tool restrictions and user-only decisions still apply.',
   },
   labels: {
     slug: 'labels/overview',

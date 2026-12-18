@@ -193,7 +193,7 @@ export class CredentialManager {
   }
 
   // ============================================================
-  // Decision Layer Credentials (Jev / System One providers)
+  // Decision model credentials (Jev / System One providers)
   // ============================================================
 
   /**

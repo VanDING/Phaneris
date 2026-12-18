@@ -161,7 +161,6 @@ try {
     scenes.push('live-source-tools', 'structured-utility')
   } finally { session.dispose() }
   const { loadAllSkills, loadSkillBySlug } = await import('../../packages/shared/src/skills')
-  const { collectSuggestionCandidates } = await import('../../packages/server-core/src/decisions/suggestions')
   const workspace = join(run.directory, 'workspace')
   for (const slug of ['explicit', 'automatic']) {
     const dir = join(workspace, 'skills', slug)
@@ -170,7 +169,7 @@ try {
   }
   const skills = loadAllSkills(workspace).filter(skill => ['explicit', 'automatic'].includes(skill.slug))
   assert.equal(loadSkillBySlug(workspace, 'explicit')?.metadata.disableModelInvocation, true)
-  assert.deepEqual(collectSuggestionCandidates({ skills, sources: [], activeSourceSlugs: [] }).map(item => item.slug), ['automatic'])
+  assert.deepEqual(skills.filter(skill => !skill.metadata.disableModelInvocation).map(skill => skill.slug), ['automatic'])
   scenes.push('explicit-only-skill')
   const { McpClientPool } = await import('../../packages/shared/src/mcp/mcp-pool')
   const { buildServersFromSources } = await import('../../packages/server-core/src/sources/build-servers')

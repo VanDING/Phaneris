@@ -18,7 +18,7 @@ import { DEFAULT_THINKING_LEVEL } from '@phaneris/shared/agent/thinking-levels'
  * All session-scoped options in one place.
  */
 export interface SessionOptions {
-  /** Permission mode ('safe', 'ask', 'guarded', 'allow-all') */
+  /** Permission mode ('safe', 'ask', 'allow-all') */
   permissionMode: PermissionMode
   /** Mode before the latest transition, used when accepting a plan in Explore. */
   previousPermissionMode?: PermissionMode

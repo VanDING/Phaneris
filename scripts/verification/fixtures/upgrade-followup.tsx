@@ -39,7 +39,7 @@ function App() {
     <section data-testid="threshold-setting"><CompactionThresholdSetting key={revision} /></section>
     <button type="button" data-testid="blur-target">Move focus</button>
     {Object.entries(projections).map(([key, contextSummary]) => <section key={key} data-testid={`metering-${key}`}>
-      <RunOverview onOpenTrajectory={() => {}} onOpenContext={() => {}} onOpenDecisions={() => {}} onOpenDecisionIssues={() => {}} snapshot={EMPTY_TRAJECTORY_SNAPSHOT} turns={[]} records={[]} contextSummary={contextSummary} />
+      <RunOverview onOpenTrajectory={() => {}} onOpenContext={() => {}} snapshot={EMPTY_TRAJECTORY_SNAPSHOT} turns={[]} records={[]} contextSummary={contextSummary} />
     </section>)}
   </main>
 }

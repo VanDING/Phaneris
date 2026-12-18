@@ -40,7 +40,6 @@ export {
   subscribeModeChanges,
   PERMISSION_MODE_ORDER,
   DEFAULT_PERMISSION_MODES,
-  availablePermissionModes,
   isAutonomousPermissionMode,
   isPermissionMode,
   planExecutionMode,
@@ -52,7 +51,6 @@ export {
   getPermissionModeDiagnostics,
   isReadOnlyBashCommand,
   resolveEffectivePermissionMode,
-  setGuardedModeActiveResolver,
   initializeModeState,
   cleanupModeState,
   // Tool blocking (centralized)
@@ -167,5 +165,3 @@ export {
 export { setPowerShellValidatorRoot } from './powershell-validator.ts';
 
 export { resolveKeepBackgroundTasksAlive } from './core/keep-alive.ts';
-
-export type { GuardedModeCheck, GuardedModeCall, GuardedModeRisk, GuardedModeVerdict } from './core/guarded-mode.ts';

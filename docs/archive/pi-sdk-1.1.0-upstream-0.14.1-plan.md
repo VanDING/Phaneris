@@ -131,7 +131,7 @@ codemode 的图片路径目前指向 OS 临时目录，不能自动等同 Phaner
 | 统计/UI/远程 | 轮转遗漏、重复 outcome、无数据变成零、费用缺失当免费、远端读了本机日志、长标题不可读 | 带认证 RPC、实际设置组件/客户端、中文截图、统计与账本对照 |
 | 历史/性能 | SDK/连接回退读不回历史、首屏变慢、资源膨胀、已知失败被记成新增或藏掉 | 同口径升级前后性能报告、历史加载/fork/compaction、最终包启动与结构报告 |
 
-优先复用[既有整合工作流](../../scripts/verification/capability-integration-workflows.ts)、[原生 MCP 对照](../../scripts/verification/native-mcp-source-workflow.ts)、[决策工作流](../../scripts/verification/decision-feature-workflow.ts)、[决策治理](../../scripts/verification/decision-governance-workflows.ts)、[图像工作流](../../scripts/verification/image-capability-workflows.ts)、[Pi 1.0.2 验证结构](../../scripts/verification/pi-1.0.2-upgrade-workflow.ts)。新的 1.1.0/0.14.1 产物使用独立文件名，历史报告不改成新版本结果。
+优先复用[既有整合工作流](../../scripts/verification/capability-integration-workflows.ts)、[原生 MCP 对照](../../scripts/verification/native-mcp-source-workflow.ts)、`scripts/verification/decision-feature-workflow.ts`（旧版）、[决策治理](../../scripts/verification/decision-governance-workflows.ts)、[图像工作流](../../scripts/verification/image-capability-workflows.ts)、[Pi 1.0.2 验证结构](../../scripts/verification/pi-1.0.2-upgrade-workflow.ts)。新的 1.1.0/0.14.1 产物使用独立文件名，历史报告不改成新版本结果。
 
 最终检查包括 `bun install --frozen-lockfile`、`bun run validate:ci`、相关现有回归、Pi/Electron/WebUI/Viewer 构建、Windows 包结构与启动、随包 Bun 在仓库外执行；若推送，必须通过原 pre-push，不绕过。验收报告保存命令、退出码、源码 SHA、夹具版本、实际 SDK 版本、产物哈希和已知限制。
 

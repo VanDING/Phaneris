@@ -1,9 +1,7 @@
 import { firstBusinessWindow } from './fixtures/electron-windows.cjs'
 /**
- * B5 packaged E2E. Failure conditions were written in the Pi 1.1.0 failure matrix
- * before implementation: missing RPC, stale renderer, misleading cost/disabled
- * states, inaccessible labels, overflow, lost settings and runtime startup failure.
- * Uses the shipped app, a disposable profile, synthetic logs and a loopback provider.
+ * Packaged smoke test for the optional decide tool and sidebar labels.
+ * Uses a disposable profile and a loopback provider.
  */
 import { strict as assert } from 'node:assert'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -34,21 +32,7 @@ writeFileSync(join(fixture, 'config.json'), JSON.stringify({ setupDeferred: true
   activeWorkspaceId: 'pi-110-ui', colorTheme: 'default', themeMode: 'light', defaultLlmConnection: 'openai',
   llmConnections: [{ slug: 'openai', name: 'OpenAI fixture', providerType: 'pi', piAuthProvider: 'openai', authType: 'api_key',
     baseUrl: provider.url.href + 'v1', defaultModel: 'gpt-5.4', models: ['gpt-5.4'], modelFetchInterval: 1440 }],
-  decisionLayer: { enabled: true, provider: 'custom', baseUrl: provider.url.href, model: 'fixture',
-    features: { adaptiveThinking: true, largeResults: true, turnOutcome: true, suggestions: false, guardedMode: false } } }))
-const t = new Date().toISOString(), logs: unknown[] = []
-for (let i = 0; i < 30; i++) {
-  logs.push({ id: `thinking-${i}`, t, feature: 'adaptive_thinking', provider: 'custom', model: 'fixture', ok: true,
-    latencyMs: 10, questions: {}, state: null, usage: { inputTokens: 5, outputTokens: 1, costUsd: 0 } })
-  logs.push({ kind: 'outcome', decisionId: `thinking-${i}`, t, feature: 'adaptive_thinking', action: 'thinking:medium', changed: false })
-}
-logs.push({ id: 'large-1', t, feature: 'large_results', provider: 'custom', model: 'fixture', ok: true, coldStart: true,
-  latencyMs: 20, questions: {}, state: null, usage: { inputTokens: 10, outputTokens: 2, costUsd: .001 } },
-  { kind: 'outcome', decisionId: 'large-1', t, feature: 'large_results', action: 'filter', changed: true },
-  { kind: 'followup', decisionId: 'large-1', t, feature: 'large_results', result: 'file_access_attempted' },
-  { id: 'large-2', t, feature: 'large_results', provider: 'custom', model: 'fixture', ok: false, coldStart: true,
-    questions: {}, state: null, error: { kind: 'cancelled', message: 'Fixture cancellation' } })
-writeFileSync(join(fixture, 'logs/decisions.jsonl'), logs.map(line => JSON.stringify(line)).join('\n') + '\n')
+  decideModel: { enabled: true, provider: 'custom', baseUrl: provider.url.href, model: 'fixture' } }))
 const { getCredentialManager } = await import('../../packages/shared/src/credentials')
 await getCredentialManager().setLlmApiKey('openai', 'pi-110-packaged-fixture-key')
 const executable = process.platform === 'win32' ? join(app, 'Phaneris.exe') : join(app, 'Contents/MacOS/Phaneris')
@@ -67,7 +51,7 @@ try {
   const page = await firstBusinessWindow(application)
   page.on('pageerror', error => errors.push(error.message))
   await page.waitForLoadState('domcontentloaded')
-  await page.waitForFunction(() => typeof (window as any).electronAPI?.getDecisionUsage === 'function')
+  await page.waitForFunction(() => typeof (window as any).electronAPI?.getDecideModelStatus === 'function')
   await page.locator('.sidebar-new-session').waitFor()
   await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
   measurements.launchToReadyMs = performance.now() - started
@@ -76,44 +60,21 @@ try {
   await page.reload(); await page.locator('.sidebar-new-session').waitFor()
   const navigate = (subpage: string) => page.evaluate(subpage => window.dispatchEvent(new CustomEvent('phaneris-navigate',
     { detail: { route: `settings/${subpage}` }, bubbles: true })), subpage)
-  await check('The actual packaged window, preload and authenticated usage RPC are available', async () => {
-    const usage: any = await page.evaluate(() => (window as any).electronAPI.getDecisionUsage())
-    assert.equal(usage.features.adaptiveThinking.calls, 30); assert.equal(usage.features.adaptiveThinking.changed, 0)
-    assert.equal(usage.features.largeResults.calls, 2); assert.equal(usage.features.largeResults.failures, 1)
-    assert.equal(usage.features.largeResults.knownCostUsd, .001); assert.equal(usage.features.largeResults.unknownCostCalls, 1)
-    assert.equal(usage.features.largeResults.followUps.file_access_attempted, 1)
-    assert(!JSON.stringify(usage).includes('pi-110-packaged-fixture-key'))
-    return usage
-  })
-  await check('AI settings keep the existing single-page structure and collapsed disclosure', async () => {
-    const started = performance.now(); await navigate('ai'); await page.locator('#context-policy-select').waitFor()
-    measurements.aiSettingsNavigationMs = performance.now() - started
-    assert.equal(await page.getByRole('tablist').count(), 0)
-    assert.equal(await page.locator('[data-decision-settings] [data-ai-advanced-toggle]').getAttribute('aria-expanded'), 'false')
-    assert.equal(await page.locator('[data-decision-usage]').count(), 0)
-    await page.locator('[data-decision-settings] [data-ai-advanced-toggle]').click()
-    await page.locator('[data-decision-usage="adaptiveThinking"]').waitFor()
-  })
-  await check('Feature rows expose real counts, known and unknown cost, with accessible descriptions', async () => {
-    const thinking = page.locator('[data-decision-usage="adaptiveThinking"]')
-    assert((await thinking.innerText()).includes('30')); assert.equal(await thinking.locator('p').count(), 3)
-    const row = page.locator('[data-layout="settings-row"]').filter({ has: thinking })
-    const described = await row.getByRole('switch').getAttribute('aria-describedby')
-    assert(described?.includes('-description') && described.includes('-note'))
-    assert((await page.locator('[data-decision-settings]').innerText()).includes('attachment metadata'))
-    assert((await page.locator('[data-decision-usage="largeResults"]').innerText()).includes('1'))
-    return { thinking: await thinking.innerText(), largeResults: await page.locator('[data-decision-usage="largeResults"]').innerText() }
-  })
-  await check('A no-change observation never disables a feature, and toggles persist through real RPC', async () => {
-    const before: any = await page.evaluate(() => (window as any).electronAPI.getDecisionLayerSettings())
-    assert.equal(before.features.adaptiveThinking, true)
-    await page.evaluate(() => (window as any).electronAPI.setDecisionLayerSettings({ features: { largeResults: false } }))
-    const after: any = await page.evaluate(() => (window as any).electronAPI.getDecisionLayerSettings())
-    assert.equal(after.features.largeResults, false); assert.equal(after.features.adaptiveThinking, true)
-    await navigate('appearance'); await page.locator('#context-policy-select').waitFor({ state: 'detached' }); await navigate('ai')
-    await page.locator('[data-decision-settings] [data-ai-advanced-toggle]').click()
-    await page.locator('[data-decision-usage="largeResults"]').waitFor()
-    assert.equal(await page.locator('[data-layout="settings-row"]').filter({ has: page.locator('[data-decision-usage="largeResults"]') }).getByRole('switch').getAttribute('aria-checked'), 'false')
+  const decide = page.locator('#decide-model-options')
+  const toggle = page.locator('[aria-controls="decide-model-options"]')
+  await check('The packaged Models page and authenticated RPC agree on decide settings', async () => {
+    const status = await page.evaluate(() => (window as any).electronAPI.getDecideModelStatus())
+    assert.equal(status.settings.model, 'fixture')
+    await navigate('ai')
+    await toggle.click()
+    assert.equal(await decide.getByRole('switch').getAttribute('aria-checked'), 'true')
+    await decide.getByRole('switch').click()
+    await page.waitForFunction(async () => !(await (window as any).electronAPI.getDecideModelStatus()).settings.enabled)
+    await navigate('appearance')
+    await toggle.waitFor({ state: 'detached' })
+    await navigate('ai')
+    await toggle.click()
+    assert.equal(await decide.getByRole('switch').getAttribute('aria-checked'), 'false')
   })
   await check('Expanded sidebar labels retain their complete title while long names truncate', async () => {
     const labelsGroup = page.locator('.sidebar-label[title="Labels"]').locator('xpath=..')
@@ -129,9 +90,9 @@ try {
     return dimensions
   })
   // One batched visual pass: wide/light English and narrow/dark Chinese.
-  await check('Wide light and narrow dark settings retain readable statistics without horizontal overflow', async () => {
+  await check('Wide light and narrow dark settings retain readable controls without horizontal overflow', async () => {
     const photograph = async (name: string) => {
-      await page.locator('[data-decision-usage="adaptiveThinking"]').scrollIntoViewIfNeeded()
+      await decide.scrollIntoViewIfNeeded()
       if (arg('screenshots') !== 'false') {
         const path = join(output, name); await page.screenshot({ path }); screenshots.push(path)
       }
@@ -139,24 +100,21 @@ try {
       assert(overflow <= 1, `Horizontal overflow: ${overflow}px`)
     }
     await application!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1440, 1000))
-    await photograph('decisions-en-light-wide.png')
+    await photograph('decide-en-light-wide.png')
     await navigate('appearance')
     await page.getByRole('radio', { name: 'Dark', exact: true }).click()
     await page.waitForFunction(() => document.documentElement.classList.contains('dark'))
     await page.evaluate(() => localStorage.setItem('i18nextLng', 'zh-Hans'))
     await page.reload(); await page.locator('.sidebar-new-session').waitFor()
     await navigate('ai'); await page.locator('#context-policy-select').waitFor()
-    await page.locator('[data-decision-settings] [data-ai-advanced-toggle]').click()
-    await page.locator('[data-decision-usage="adaptiveThinking"]').waitFor()
+    await toggle.click()
     await application!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1024, 768))
-    await photograph('decisions-zh-dark-narrow.png')
-    assert((await page.locator('[data-decision-settings]').innerText()).includes('附件元信息'))
+    await photograph('decide-zh-dark-narrow.png')
     return { screenshots, dark: true, language: 'zh-Hans' }
   })
-  await check('Disabled and no-data states remain distinguishable, and the window has no renderer exception', async () => {
-    const text = await page.locator('[data-decision-settings]').innerText()
+  await check('The decide setting is localized and the renderer has no errors', async () => {
     const locale = JSON.parse(readFileSync(join(root, 'packages/shared/src/i18n/locales/zh-Hans.json'), 'utf8'))
-    assert(text.includes(locale['settings.ai.decisions.usageDisabled'])); assert(text.includes(locale['settings.ai.decisions.usageNone']))
+    assert((await decide.innerText()).includes(locale['settings.ai.decisions.enable']))
     assert.equal(errors.length, 0)
     return { errors }
   })

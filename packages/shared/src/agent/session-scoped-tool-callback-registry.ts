@@ -148,9 +148,8 @@ export interface SessionScopedToolCallbacks {
   configureProduct?: NonNullable<import('@phaneris/session-tools-core').SessionToolContext['configureProduct']>;
   searchProjectMemoryFn?: NonNullable<import('@phaneris/session-tools-core').SessionToolContext['searchProjectMemory']>;
   /**
-   * Decision-layer callback for the `decide` tool (Jev / System One). Wired by
-   * SessionManager from `@phaneris/shared/decisions`; gating (Settings switch,
-   * feature toggle, key) happens inside the callback at call time.
+   * SessionManager supplies this callback for the optional `decide` tool.
+   * It resolves the configured model and credentials when the agent calls it.
    */
   decide?: import('@phaneris/session-tools-core').DecisionToolCallbacks;
 }

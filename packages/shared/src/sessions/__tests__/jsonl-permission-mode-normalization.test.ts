@@ -17,6 +17,27 @@ afterEach(() => {
 });
 
 describe('session jsonl: permission mode normalization', () => {
+  it('restores retired permission modes as Ask for the session and its workers', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'session-mode-retired-'));
+    tempDirs.push(dir);
+    const file = join(dir, 'session.jsonl');
+    writeFileSync(file, JSON.stringify({
+      id: 'retired',
+      workspaceRootPath: dir,
+      createdAt: 1,
+      lastUsedAt: 1,
+      messageCount: 0,
+      permissionMode: 'guarded',
+      previousPermissionMode: 'guarded',
+      workerPermissionMode: 'guarded',
+    }) + '\n');
+    for (const session of [readSessionHeader(file), readSessionJsonl(file)]) {
+      expect(session?.permissionMode).toBe('ask');
+      expect(session?.previousPermissionMode).toBe('ask');
+      expect(session?.workerPermissionMode).toBe('ask');
+    }
+  });
+
   it('normalizes canonical permissionMode and previousPermissionMode in header reads', () => {
     const sessionDir = mkdtempSync(join(tmpdir(), 'session-mode-header-'));
     tempDirs.push(sessionDir);

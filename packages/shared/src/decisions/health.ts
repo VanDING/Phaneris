@@ -1,5 +1,5 @@
 /**
- * Decision layer — local server probe.
+ * Decision model — local server probe.
  *
  * `laya-serve` (and many Jev-compatible clones) expose `GET /health`. The
  * Settings card uses this to tell the user whether their local server is up
@@ -7,9 +7,9 @@
  * timeout, no auth (health endpoints are unauthenticated on laya-serve).
  */
 
-import { readDecisionLayerSettings } from './resolve.ts';
+import { readDecideModelSettings } from './resolve.ts';
 import { DECISION_PROVIDER_PRESETS } from './providers.ts';
-import type { DecisionLayerSettings } from './settings.ts';
+import type { DecideModelSettings } from './settings.ts';
 import type { DecisionProviderId } from './types.ts';
 
 export const DECISION_PROBE_TIMEOUT_MS = 2_000;
@@ -45,7 +45,6 @@ export async function probeDecisionServer(
   let url: string;
   try {
     url = joinUrl(baseUrl, healthPath);
-    // eslint-disable-next-line no-new
     new URL(url);
   } catch {
     return { provider, baseUrl, url: baseUrl, reachable: false, message: 'Base URL is not a valid URL', latencyMs: 0 };
@@ -86,7 +85,7 @@ export async function probeDecisionServer(
 
 /** Probe the server the current settings point at (a local preset or a custom base URL). */
 export async function probeConfiguredDecisionServer(
-  settings: DecisionLayerSettings = readDecisionLayerSettings(),
+  settings: DecideModelSettings = readDecideModelSettings(),
   options: { fetch?: typeof globalThis.fetch; timeoutMs?: number; baseUrlOverride?: string } = {},
 ): Promise<DecisionServerProbe> {
   const preset = DECISION_PROVIDER_PRESETS[settings.provider];

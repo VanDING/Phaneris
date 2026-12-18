@@ -6,7 +6,6 @@ Select a mode in the input toolbar. A change affects subsequent actions. It cann
 | --- | --- |
 | Explore (`safe`) | Investigate and plan. Disallowed writes fail. Session plans and data, configured write paths and specific product operations can have exceptions. |
 | Ask to Edit (`ask`) | Prompts for actions requiring approval. Explicitly allowed paths and previously approved folders can skip the file prompt. |
-| Guarded (`guarded`) | Uses risk assessment for eligible operations. Ordinary in-project edits can proceed. Writes outside the working directory and session plans/data require confirmation, as do risky results, timeouts and unavailable verdicts. If the feature is disabled the mode falls back to Ask to Edit. |
 | Execute (`allow-all`) | Allows more actions without prompting within the permitted scope. Explicit tool blocks and user-only decisions still apply. |
 
 ## What approval covers
@@ -21,7 +20,7 @@ Application defaults and workspace or source permission files extend the allowed
 
 ## Unattended Tasks
 
-A [Task](phaneris://docs/go-further/tasks) requires an explicit `defaults.permissionMode` or a mode on every node, including on resume. Missing declarations prevent dispatch. Unattended work cannot answer a permission request. Guarded mutations that need an attended decision are blocked. Review the definition and file scope before starting.
+A [Task](phaneris://docs/go-further/tasks) requires an explicit `defaults.permissionMode` or a mode on every node, including on resume. Missing declarations prevent dispatch. Unattended work cannot answer a permission request. Review the definition and file scope before starting.
 
 ## Next steps
 

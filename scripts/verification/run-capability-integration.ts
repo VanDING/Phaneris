@@ -10,7 +10,6 @@ const stages = [
   ['input-reception-ui', ['scripts/verification/input-reception-workflow.ts']],
   ['native-mcp-source', ['scripts/verification/native-mcp-source-workflow.ts']],
   ['decisions-governance', ['scripts/verification/decision-governance-workflows.ts']],
-  ['decision-features', ['scripts/verification/decision-feature-workflow.ts']],
   ['classifier-comparison', ['scripts/verification/classifier-comparison-workflow.ts']],
   ['task-governance', ['scripts/verification/task-governance-workflow.ts']],
   ['images', ['scripts/verification/image-capability-workflows.ts']],

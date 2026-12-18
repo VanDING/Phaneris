@@ -12,9 +12,6 @@ import type { AuthState, SetupNeeds } from '../auth/types'
 import type { Workspace, WorkspaceInfo, StoredAttachment } from '@phaneris/core/types'
 import type { CallLlmSettings, LlmConnection, LlmConnectionWithStatus } from '../config/llm-connections'
 import type { CredentialHealthStatus } from '../credentials/types'
-import type { SessionDecisionReport } from '../decisions/session'
-import type { DecisionUsageReport } from '../decisions/usage'
-import type { DecisionLayerSettings } from '../decisions/settings'
 import type { LoadedSource, FolderSourceConfig } from '../sources/types'
 import type { LabelConfig } from '../labels/types'
 import type { LoadedSkill } from '../skills/types'
@@ -30,6 +27,7 @@ export interface RpcMethodArguments {
   [c.sessions.READ_MESSAGES]: [sessionId: string, cursor?: import('./session-read').SessionReadCursor]
   [c.sessions.READ_HISTORY]: [sessionId: string, cursor?: import('./session-read').SessionHistoryCursor]
   [c.sessions.GET_RECOVERY_EVIDENCE]: [sessionId: string, toolOperationId: string]
+  [c.sessions.GET_RELIABILITY]: [sessionId: string]
   [c.sessions.GET_FILE_NET_CHANGES]: [sessionId: string]
   [c.sessions.RECONCILE_TOOL]: [sessionId: string, request: Omit<import('../durable-runtime').ToolReconciliationRequest, 'sessionId' | 'actor'>]
   [c.sessions.RECONCILE_MODEL]: [sessionId: string, request: Omit<import('../durable-runtime').ModelReconciliationRequest, 'sessionId' | 'actor'>]
@@ -133,9 +131,6 @@ export interface RpcMethodResults {
   [c.labels.CREATE]: LabelConfig
   [c.skills.GET]: LoadedSkill[]
   [c.system.VERSIONS]: { node: string; chrome?: string; electron?: string }
-  [c.decisions.GET_SESSION]: SessionDecisionReport
-  [c.decisions.GET_USAGE]: DecisionUsageReport
-  [c.decisions.GET_SETTINGS]: DecisionLayerSettings
   [c.oauth.START]:
     | { joined: true; flowId: string; expiresInMs?: number }
     | { joined?: undefined; flowId: string; state: string; authUrl: string; expiresInMs?: number }
@@ -146,6 +141,7 @@ export interface RpcMethodResults {
   [c.onboarding.START_CLAUDE_OAUTH]: { success: boolean; authUrl?: string; error?: string }
   [c.sessions.GET]: Session[]
   [c.sessions.GET_MESSAGES]: Session | null
+  [c.sessions.GET_RELIABILITY]: import('../durable-runtime').ReliabilityObservation
   [c.sessions.GET_FILE_NET_CHANGES]: import('../durable-runtime/file-change-evidence').SessionFileNetChanges
   [c.sessions.READ_MESSAGES]: SessionReadChunk | null
   [c.sessions.READ_HISTORY]: SessionReadChunk | null

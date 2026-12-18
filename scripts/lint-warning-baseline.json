@@ -20,14 +20,6 @@
       "owner": "apps/electron"
     },
     {
-      "file": "apps/electron/src/renderer/hooks/useSessionDecisions.ts",
-      "rule": "react-hooks/exhaustive-deps",
-      "message": "The ref value 'generation.current' will likely have changed by the time this effect cleanup function runs. If this ref points to a node rendered by React, copy 'generation.current' to a variable inside the effect, and use that variable in the cleanup function.",
-      "count": 1,
-      "reason": "Existing hook lifecycle debt; verify subscription/cancellation E2E before changing dependencies (G7).",
-      "owner": "apps/electron"
-    },
-    {
       "file": "apps/electron/src/renderer/lib/local-storage.ts",
       "rule": "phaneris/no-localstorage",
       "message": "Avoid localStorage in Phaneris. Store settings in ~/.phaneris/preferences.json using window.electronAPI.readPreferences/writePreferences. See packages/shared/src/config/preferences.ts for the preferences API.",
@@ -74,22 +66,6 @@
       "count": 2,
       "reason": "Accepted development-only playground display state; excluded from production execution and credentials.",
       "owner": "apps/electron"
-    },
-    {
-      "file": "packages/shared/src/decisions/health.ts",
-      "rule": "unused-eslint-disable",
-      "message": "Unused eslint-disable directive (no problems were reported from 'no-new').",
-      "count": 1,
-      "reason": "Existing unused suppression; remove when maintaining this file (G1).",
-      "owner": "packages/shared"
-    },
-    {
-      "file": "packages/shared/src/decisions/settings.ts",
-      "rule": "unused-eslint-disable",
-      "message": "Unused eslint-disable directive (no problems were reported from 'no-new').",
-      "count": 1,
-      "reason": "Existing unused suppression; remove when maintaining this file (G1).",
-      "owner": "packages/shared"
     },
     {
       "file": "packages/shared/src/projects/storage.ts",

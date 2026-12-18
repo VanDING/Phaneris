@@ -32,6 +32,7 @@ export const CHANNEL_MAP = {
   getSessionMessages: invoke(RPC_CHANNELS.sessions.GET_MESSAGES),
   getSessionHistoryPage: invoke(RPC_CHANNELS.sessions.READ_HISTORY),
   getRecoveryEvidence: invoke(RPC_CHANNELS.sessions.GET_RECOVERY_EVIDENCE),
+  getSessionReliability: invoke(RPC_CHANNELS.sessions.GET_RELIABILITY),
   getFileNetChanges: invoke(RPC_CHANNELS.sessions.GET_FILE_NET_CHANGES),
   reconcileTool: invoke(RPC_CHANNELS.sessions.RECONCILE_TOOL),
   queryReconcileTool: invoke(RPC_CHANNELS.sessions.QUERY_RECONCILE_TOOL),
@@ -431,12 +432,8 @@ export const CHANNEL_MAP = {
   getRtkGain: invoke(RPC_CHANNELS.rtk.GET_GAIN),
 
   // Decision model (Jev)
-  getDecisionLayerSettings: invoke(RPC_CHANNELS.decisions.GET_SETTINGS),
-  getDecisionUsage: invoke(RPC_CHANNELS.decisions.GET_USAGE),
-  getSessionDecisions: invoke(RPC_CHANNELS.decisions.GET_SESSION),
-  onSessionDecisionsChanged: listener(RPC_CHANNELS.decisions.SESSION_CHANGED),
-  setDecisionLayerSettings: invoke(RPC_CHANNELS.decisions.SET_SETTINGS),
-  getDecisionLayerStatus: invoke(RPC_CHANNELS.decisions.GET_STATUS),
+  setDecideModelSettings: invoke(RPC_CHANNELS.decisions.SET_SETTINGS),
+  getDecideModelStatus: invoke(RPC_CHANNELS.decisions.GET_STATUS),
   setDecisionApiKey: invoke(RPC_CHANNELS.decisions.SET_API_KEY),
   deleteDecisionApiKey: invoke(RPC_CHANNELS.decisions.DELETE_API_KEY),
   testDecisionConnection: invoke(RPC_CHANNELS.decisions.TEST),

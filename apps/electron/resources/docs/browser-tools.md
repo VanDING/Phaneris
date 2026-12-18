@@ -216,7 +216,7 @@ Output is deterministic JSON (`href`, `protocol`, `host`, `hostname`, `pathname`
 
 ## Authorization and permission modes
 
-The runtime blocks file uploads, clipboard writes/paste, and arbitrary JavaScript in Explore. Ask and Guarded require confirmation for these effects. A small set of explicit read expressions (such as `document.title` and `document.body.innerText`) remains available. String batches and argument-array commands use the same classification.
+The runtime blocks file uploads, clipboard writes/paste, and arbitrary JavaScript in Explore. Ask requires confirmation for these effects. A small set of explicit read expressions (such as `document.title` and `document.body.innerText`) remains available. String batches and argument-array commands use the same classification.
 
 Clicks, navigation and ordinary input remain available within the task scope: the command name alone cannot distinguish expanding a section from sending a message. Availability is not authorization to change a website. In Explore or an analysis-only task, do not use these interactions to edit records, send messages or submit forms that create a commitment. Execute retains the user's authorized scope without ordinary per-tool prompts.
 

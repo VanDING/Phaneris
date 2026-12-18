@@ -6,7 +6,7 @@ import { join, relative, resolve } from 'path';
 import { DOC_REFS, APP_ROOT } from '../docs/index.ts';
 import { PERMISSION_MODE_CONFIG } from '../agent/mode-types.ts';
 import { FEATURE_FLAGS } from '../feature-flags.ts';
-import { isDecisionFeatureActive } from '../decisions/resolve.ts';
+import { isDecideToolEnabled } from '../decisions/resolve.ts';
 import { APP_VERSION } from '../version/index.ts';
 import { formatBytes } from '../utils/binary-detection.ts';
 import os from 'os';
@@ -25,7 +25,7 @@ import { buildOperationalCapabilityGuidance } from './capability-guidance.ts';
 function assistantFacts(workspaceRootPath?: string, backendName?: string) {
   return { workspacePath: workspaceRootPath || `${APP_ROOT}/workspaces/{id}`, backendName: backendName ?? 'Phaneris Backend',
     platform: process.platform, browserTools: getBrowserToolEnabled(), managedConfiguration: FEATURE_FLAGS.phanerisCli,
-    developerFeedback: FEATURE_FLAGS.developerFeedback, decideTool: isDecisionFeatureActive('decideTool'), docs: DOC_REFS, permissionModes: PERMISSION_MODE_CONFIG };
+    developerFeedback: FEATURE_FLAGS.developerFeedback, decideTool: isDecideToolEnabled(), docs: DOC_REFS, permissionModes: PERMISSION_MODE_CONFIG };
 }
 
 /** Same workflow corpus as the diagnostic export. No preferences or skill enumeration. */

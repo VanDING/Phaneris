@@ -217,7 +217,7 @@ try {
     await page.setViewportSize({ width: 480, height: 1060 }); await load('light', 'zh-Hans')
     await capture('ai-light-zh-480.png')
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-    assert(!/settings\.ai\.|permissions\.guarded/.test(await page.locator('#root').innerText()))
+    assert(!/settings\.ai\./.test(await page.locator('#root').innerText()))
   })
 } finally {
   await browser.close(); await server.close()

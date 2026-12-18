@@ -31,7 +31,6 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.drafts.READER_FOLLOW_UPS_CHANGED]: [sessionId: string, version: number]
   [RPC_CHANNELS.input.PREFERENCES_CHANGED]: [preferences: InputPreferences]
   [RPC_CHANNELS.assistantMemory.CHANGED]: [event: import('./assistant-memory').MemoryChanged]
-  [RPC_CHANNELS.decisions.SESSION_CHANGED]: [sessionId: string, revision: number]
   [RPC_CHANNELS.terminal.DATA]: [event: TerminalDataEvent]
   [RPC_CHANNELS.terminal.EXIT]: [event: TerminalExitEvent]
   // Session events (workspace-scoped via broadcastToWorkspace)

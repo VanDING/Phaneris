@@ -24,14 +24,12 @@ await check('Repeated failed verification with identical outputs stops the confi
   const log = readRunLog(fixture, 'stalled', 'r1'); assert(log.some(e => e.kind === 'budget-breach' && e.metric === 'no_progress'))
   return { status: snapshot.status, log }
 })
-await check('Auxiliary decision tokens are added once to the owning task session budget', async () => {
+await check('Task session usage is charged once before starting a dependent node', async () => {
   sent.length = 0
   const parsed = parseTaskSpec({ id: 'budgeted', title: 'Budget', goal: 'fixture', defaults: { permissionMode: 'safe' }, token_budget: 15, nodes: [{ id: 'b', prompt: 'fixture' }, { id: 'c', prompt: 'fixture', depends_on: ['b'] }] }); assert(parsed.success)
   saveTaskSpec(fixture, parsed.data)
-  const runner = new TaskRunner({ host, workspaceId: 'fixture', workspaceRoot: fixture, classifyNodeOutcome: async (_text, context) => {
-    assert.equal(context.sessionId, 'session-b'); usage.set(context.sessionId!, { totalTokens: 20 }); return 'finished'
-  } })
-  usage.set('session-b', { totalTokens: 10 }); runner.run('budgeted', { runId: 'r2', verifyOnComplete: false })
+  const runner = new TaskRunner({ host, workspaceId: 'fixture', workspaceRoot: fixture })
+  usage.set('session-b', { totalTokens: 20 }); runner.run('budgeted', { runId: 'r2', verifyOnComplete: false })
   await tick(); await complete('session-b', 'done')
   const snapshot = runner.getRunState('budgeted', 'r2')!; assert.equal(snapshot.status, 'paused')
   assert(!sent.some(entry => entry.sessionId === 'session-c'))

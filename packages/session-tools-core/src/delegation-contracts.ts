@@ -11,7 +11,7 @@ export const WorkerConfigSchema = z.object({
   llmConnection: id.optional(), model: id.optional(),
   systemPromptPreset: z.enum(EXECUTION_PROMPT_PRESETS).optional(),
   thinkingLevel: z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']).optional(),
-  permissionMode: z.enum(['safe', 'ask', 'guarded', 'allow-all']).optional(),
+  permissionMode: z.enum(['safe', 'ask', 'allow-all']).optional(),
   learnedMethods: z.array(LearnedMethodSelectionSchema).max(8).optional(),
   enabledSourceSlugs: slugs.optional(), skillSlugs: slugs.optional(), activePlugin: id.nullable().optional(),
   projectId: id.optional(), workingDirectory: z.string().min(1).max(4096).optional(),

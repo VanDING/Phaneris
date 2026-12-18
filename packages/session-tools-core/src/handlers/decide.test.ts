@@ -39,7 +39,7 @@ describe('decide handler', () => {
     const result = await handleDecide({} as unknown as SessionToolContext, { state: 'x', questions: QUESTIONS });
     expect(result.isError).toBe(true);
     expect(result.content[0]!.text).toContain('not enabled');
-    expect(result.content[0]!.text).toContain('Settings > Decision model');
+    expect(result.content[0]!.text).toContain('Settings > Models > Decision model');
   });
 
   it('validates arguments before calling the model', async () => {
@@ -90,7 +90,7 @@ describe('decide handler', () => {
     const result = await handleDecide(ctx, { state: 'x', questions: QUESTIONS });
     expect(result.isError).toBe(true);
     expect(result.content[0]!.text).toContain('unconfigured');
-    expect(result.content[0]!.text).toContain('Settings > Decision model');
+    expect(result.content[0]!.text).toContain('Settings > Models > Decision model');
 
     const thrown = createCtx(async () => { throw new Error('socket hang up'); });
     const thrownResult = await handleDecide(thrown.ctx, { state: 'x', questions: QUESTIONS });
@@ -118,7 +118,7 @@ describe('decide handler', () => {
     expect(requests).toHaveLength(23);
     expect(maxInFlight).toBeLessThanOrEqual(DECIDE_BATCH_CONCURRENCY);
     expect(maxInFlight).toBeGreaterThan(1);
-    expect(requests.every(r => r.meta?.batch === true && r.meta?.total === 23)).toBe(true);
+    expect(requests.map(request => request.state)).toEqual(items);
 
     const parsed = JSON.parse(result.content[0]!.text);
     expect(parsed.total).toBe(23);

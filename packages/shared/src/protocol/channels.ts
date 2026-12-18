@@ -40,6 +40,7 @@ export const RPC_CHANNELS = {
     READ_HISTORY: 'sessions:readHistory',
     CLOSE_MESSAGES_READ: 'sessions:closeMessagesRead',
     GET_RECOVERY_EVIDENCE: 'sessions:getRecoveryEvidence',
+    GET_RELIABILITY: 'sessions:getReliability',
     GET_FILE_NET_CHANGES: 'sessions:getFileNetChanges',
     RECONCILE_TOOL: 'sessions:reconcileTool',
     QUERY_RECONCILE_TOOL: 'sessions:queryReconcileTool',
@@ -435,10 +436,6 @@ export const RPC_CHANNELS = {
     GET_GAIN: 'rtk:getGain',
   },
   decisions: {
-    GET_SESSION: 'decisions:getSession',
-    SESSION_CHANGED: 'decisions:sessionChanged',
-    GET_USAGE: 'decisions:getUsage',
-    GET_SETTINGS: 'decisions:getSettings',
     SET_SETTINGS: 'decisions:setSettings',
     GET_STATUS: 'decisions:getStatus',
     SET_API_KEY: 'decisions:setApiKey',

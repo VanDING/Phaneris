@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { getBuiltinClassifierModels } from '@earendil-works/pi-ai/providers/all'
-import { normalizeDecisionLayerSettings } from '../../packages/shared/src/decisions/settings'
+import { normalizeDecideModelSettings } from '../../packages/shared/src/decisions/settings'
 import { resolveDecisionClient } from '../../packages/shared/src/decisions/resolve'
 import { DECISION_PROVIDER_PRESETS } from '../../packages/shared/src/decisions/providers'
 import { getPiClassifierModels } from '../../packages/shared/src/decisions/pi-classifier'
@@ -39,7 +39,7 @@ try {
   for (const provider of ['opencode-go', 'opencode', 'baseten'] as const) {
     const catalogue = getBuiltinClassifierModels(provider)
     assert.deepEqual(getPiClassifierModels(provider).map(model => model.id).sort(), catalogue.map(model => model.id).sort())
-    const settings = normalizeDecisionLayerSettings({ provider, enabled: true, deadlineMs: 10_000 })
+    const settings = normalizeDecideModelSettings({ provider, enabled: true })
     if (provider === 'baseten') {
       const before = calls
       const unselected = await resolveDecisionClient({ settings, apiKeyOverride: 'fixture' })

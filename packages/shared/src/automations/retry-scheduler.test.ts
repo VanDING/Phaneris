@@ -3,7 +3,8 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RetryScheduler, type RetryQueueEntry } from './retry-scheduler.ts';
-import { AUTOMATIONS_RETRY_QUEUE_FILE } from './constants.ts';
+import { AUTOMATIONS_HISTORY_FILE, AUTOMATIONS_RETRY_QUEUE_FILE } from './constants.ts';
+import { WebhookHandler } from './handlers/webhook-handler.ts';
 
 it('preserves a webhook enqueued while a retry is waiting for its response', async () => {
   const root = mkdtempSync(join(tmpdir(), 'craft-retry-'));
@@ -85,6 +86,41 @@ it('preserves the last queue snapshot when writing its replacement fails', async
     expect(readFileSync(queuePath, 'utf8')).toContain('"matcherId":"new"');
   } finally {
     scheduler.dispose();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('blocks pre-upgrade retries of retired rules while still delivering ordinary queued requests', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'retired-retry-'));
+  const sent: string[] = [];
+  const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(request) {
+    sent.push(new URL(request.url).pathname);
+    return new Response('ok');
+  } });
+  const entries = ['legacy', 'current'].map(id => {
+    const url = new URL(id, server.url).href;
+    return { id, matcherId: id, action: { type: 'webhook' as const, method: 'GET' as const, url },
+      expandedUrl: url, deferredAttempt: 0, nextRetryAt: 0, createdAt: 0 } satisfies RetryQueueEntry;
+  });
+  const handler = new WebhookHandler({ workspaceRootPath: root, workspaceId: 'test' }, {
+    getConfig: () => ({ automations: { LabelAdd: entries.map(entry => ({
+      id: entry.matcherId, actions: [entry.action],
+      ...(entry.id === 'legacy' ? { semanticCondition: { question: 'Should this run?' } } : {}),
+    })) } }),
+    getMatchersForEvent: () => [],
+  });
+  const scheduler = (handler as any).retryScheduler;
+  try {
+    writeFileSync(join(root, AUTOMATIONS_RETRY_QUEUE_FILE), entries.map(value => JSON.stringify(value)).join('\n') + '\n');
+    scheduler.start();
+    await scheduler.tick();
+    expect(sent).toEqual(['/current']);
+    const history = readFileSync(join(root, AUTOMATIONS_HISTORY_FILE), 'utf8');
+    expect(history).toContain('Retry blocked');
+    expect(history).toContain('current');
+  } finally {
+    handler.dispose();
+    server.stop(true);
     rmSync(root, { recursive: true, force: true });
   }
 });

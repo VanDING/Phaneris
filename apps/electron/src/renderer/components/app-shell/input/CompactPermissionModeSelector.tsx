@@ -12,9 +12,9 @@ import {
 import { cn } from '@/lib/utils'
 import {
   PERMISSION_MODE_CONFIG,
+  PERMISSION_MODE_ORDER,
   type PermissionMode,
 } from '@phaneris/shared/agent/modes'
-import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
 import type { ComposerPickerControl } from './FreeFormInputContextBadge'
 
 // ============================================================================
@@ -51,7 +51,6 @@ const MODE_STYLES: Record<PermissionMode, { className: string; shadowVar: string
     className: 'bg-info/10 text-info-text',
     shadowVar: 'var(--info)',
   },
-  guarded: { className: 'bg-success/10 text-success-text', shadowVar: 'var(--success)' },
   'allow-all': {
     className: 'bg-accent/5 text-accent-text',
     shadowVar: 'var(--accent)',
@@ -63,7 +62,6 @@ const MODE_STYLES: Record<PermissionMode, { className: string; shadowVar: string
 const MODE_LABEL_KEYS: Record<PermissionMode, { name: string; short: string }> = {
   'safe': { name: 'mode.explore', short: 'mode.exploreShort' },
   'ask': { name: 'mode.askToEdit', short: 'mode.askToEditShort' },
-  'guarded': { name: 'mode.guarded', short: 'mode.guardedShort' },
   'allow-all': { name: 'mode.execute', short: 'mode.executeShort' },
 }
 
@@ -113,8 +111,6 @@ export function CompactPermissionModeSelector({
   // A mode this build does not know (newer server) renders as Ask instead of crashing the input
   const shownMode: PermissionMode = optimisticMode in MODE_STYLES ? optimisticMode : 'ask'
   const style = MODE_STYLES[shownMode]
-  // Guarded is listed only while its decision-model feature is on (or it is the current mode)
-  const modes = useAvailablePermissionModes(optimisticMode)
 
   return (
     <Drawer open={open} onOpenChange={setOpen}>
@@ -139,7 +135,7 @@ export function CompactPermissionModeSelector({
         </DrawerHeader>
 
         <div className="px-4 pb-6 flex flex-col gap-1">
-          {modes.map((mode) => {
+          {PERMISSION_MODE_ORDER.map((mode) => {
             const isSelected = mode === optimisticMode
             return (
               <DrawerClose asChild key={mode}>

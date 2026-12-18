@@ -35,7 +35,7 @@ The desktop app is organized around durable work rather than disposable conversa
 | **Persistent multi-session workspace** | Sessions, projects, labels, statuses, calendar, board, and background work remain available across restarts. |
 | **Content Workbench** | Open chat, review, files, previews, artifacts, context, Run views, and browser surfaces side by side. |
 | **Sources and skills** | Connect MCP servers, REST APIs, local folders, and reusable `SKILL.md` instructions without hard-coding services into the agent. |
-| **Permissions and recovery** | Explore, Ask to Edit, Execute, and optional Guarded mode combine with durable execution evidence and explicit recovery decisions. |
+| **Permissions and recovery** | Explore, Ask to Edit, and Execute combine with durable execution evidence and explicit recovery decisions. |
 | **Automations and messaging** | Schedule work, react to events, and reach agents through supported messaging gateways. |
 | **Headless and CLI operation** | Keep long-running sessions on a remote server while using the desktop app, Web UI, or `phaneris` as clients. |
 
@@ -84,7 +84,7 @@ Markdown drafts support visual editing when serialization preserves the source, 
 
 Connected MCP tools retain output schemas and structured results. `tool_search` discovers deferred tools, and sandboxed `codemode` calls each tool through the host permission and durable execution boundary. Its model access is disabled. See the [capability adoption guide](docs/architecture/capability-adoption-2026-10.md) for configuration, accounting, and migration decisions, and the [completion record](docs/archive/capability-completion-2026-10-04.md) for measured benefits and verification scope.
 
-Pi SDK 1.10.0 provides native Source tools, additional decision classifiers, and OpenRouter image generation and reference-image editing. [Pi kernel maintenance baseline](docs/guides/pi-kernel.md)
+Pi SDK 1.10.0 provides native Source tools, additional classifiers for the optional `decide` tool, and OpenRouter image generation and reference-image editing. [Pi kernel maintenance baseline](docs/guides/pi-kernel.md)
 
 ## Personal by design
 
@@ -136,7 +136,7 @@ bun install --frozen-lockfile
 bun run electron:start
 ```
 
-On first launch, add an AI connection, create a workspace, and optionally connect sources or local folders. Use **Shift+Tab** to cycle through the modes configured for the workspace. The bundled defaults cycle through Explore and Execute. You can also choose Ask to Edit, and Guarded is available when enabled in the decision layer.
+On first launch, add an AI connection, create a workspace, and optionally connect sources or local folders. Use **Shift+Tab** to cycle through the modes configured for the workspace. The bundled defaults cycle through Explore and Execute. You can also choose Ask to Edit.
 
 ### Headless server and CLI
 

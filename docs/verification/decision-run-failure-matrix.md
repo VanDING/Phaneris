@@ -1,5 +1,7 @@
 # 会话决策专项：实现前失败矩阵
 
+> 历史记录。自动决策和独立决策视图已下线。当前版本仅保留[可选的 decide 工具](../../apps/electron/resources/docs/decisions.md)。
+
 2026-10-09。对应 [设计方案](../design/decision-assistance-run-plan.md)。本矩阵先于产品实现；端到端验收需产出可重放脚本、JSON 结果、事件／用量关联与截图。
 
 | 场景 | 失败方式 | 必须验证 |

@@ -41,6 +41,18 @@ describe('workspace storage: config normalization', () => {
     expect(loaded?.defaults?.cyclablePermissionModes).toEqual(['safe', 'ask', 'allow-all']);
   });
 
+  it('maps retired Guarded defaults to Ask without introducing Execute into the cycle', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ws-mode-retired-'));
+    tempDirs.push(root);
+    writeFileSync(join(root, 'config.json'), JSON.stringify({
+      id: 'legacy', name: 'Legacy', slug: 'legacy',
+      defaults: { permissionMode: 'guarded', cyclablePermissionModes: ['ask', 'guarded'] },
+    }));
+    const defaults = loadWorkspaceConfig(root)?.defaults;
+    expect(defaults?.permissionMode).toBe('ask');
+    expect(defaults?.cyclablePermissionModes).toEqual(['safe', 'ask']);
+  });
+
   it('falls back to full cycle if persisted cyclablePermissionModes are invalid', () => {
     const workspaceRoot = mkdtempSync(join(tmpdir(), 'ws-mode-invalid-'));
     tempDirs.push(workspaceRoot);

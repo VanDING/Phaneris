@@ -5,8 +5,7 @@ import { createStore, Provider } from 'jotai'
 import { AppShellProvider } from '@/context/AppShellContext'
 import { EscapeInterruptProvider } from '@/context/EscapeInterruptContext'
 import { ThemeProvider } from '@/context/ThemeContext'
-import PreferencesPage from '@/pages/settings/PreferencesPage'
-import { sessionMetaMapAtom } from '@/atoms/sessions'
+import UsageSettingsPage from '@/pages/settings/UsageSettingsPage'
 import type { ElectronAPI } from '../../../apps/electron/src/shared/types'
 import type { PersonalUsageReport } from '@phaneris/shared/protocol'
 import zh from '../../../packages/shared/src/i18n/locales/zh-Hans.json'
@@ -16,13 +15,10 @@ await i18next.init({ lng: 'zh-Hans', keySeparator: false, resources: { 'zh-Hans'
 const mode = new URLSearchParams(location.search).get('mode') === 'dark' ? 'dark' : 'light'
 const scenario = new URLSearchParams(location.search).get('scenario')
 const input = (window as unknown as { personalUsageFixture: { initial: PersonalUsageReport; ranked: PersonalUsageReport } }).personalUsageFixture
-let preferences = JSON.stringify({ name: 'Captain', city: '成都', timezone: 'Asia/Shanghai' })
 const requests: boolean[] = []
 let finishRefresh: (() => void) | undefined
 Object.assign(window, { usageRequests: requests, finishUsageRefresh: () => finishRefresh?.() })
 window.electronAPI = {
-  readPreferences: async () => ({ content: preferences, exists: true, path: '/fixture/preferences.json' }),
-  writePreferences: async content => { preferences = content; return { success: true } },
   getThemePreferences: async () => ({ mode, font: 'inter', colorTheme: 'default' }),
   getPersonalUsage: scenario === 'unsupported' ? undefined : async (refresh = false) => {
     requests.push(refresh)
@@ -36,9 +32,6 @@ window.electronAPI = {
 } as ElectronAPI
 
 const store = createStore()
-store.set(sessionMetaMapAtom, new Map([
-  ['test', { id: 'test', workspaceId: 'local-a', createdAt: Date.now() - 3_600_000, tokenUsage: { totalTokens: 134 } }],
-]) as never)
 createRoot(document.getElementById('root')!).render(
   <Provider store={store}>
     <I18nextProvider i18n={i18next}>
@@ -47,7 +40,7 @@ createRoot(document.getElementById('root')!).render(
           isCompactMode: false, pendingPermissions: new Map(), pendingCredentials: new Map(), pendingQuestions: new Map(),
         } as never}>
           <EscapeInterruptProvider>
-            <main className="h-screen bg-background text-foreground"><PreferencesPage /></main>
+            <main className="h-screen bg-background text-foreground"><UsageSettingsPage /></main>
           </EscapeInterruptProvider>
         </AppShellProvider>
       </ThemeProvider>

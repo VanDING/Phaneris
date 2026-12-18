@@ -236,7 +236,6 @@ import {
 } from './length-continuation.ts';
 
 // Direct source imports from shared (bundled by bun build)
-import { setLargeResultFilter } from '@phaneris/shared/utils/large-response';
 import { getSessionPlansPath, getSessionPath } from '@phaneris/shared/sessions/paths';
 import type { LLMQueryRequest, LLMQueryResult } from '@phaneris/shared/agent/llm-tool';
 import { PI_TOOL_NAME_MAP, THINKING_TO_PI, isDesktopTool } from '@phaneris/shared/agent/backend/pi/constants';
@@ -253,8 +252,7 @@ import { createPhanerisResourceLoader, currentCapabilitySections, getPhanerisSys
 import { observeNativeSessionEvent } from './native-lifecycle-observation.ts';
 import { readContextUsage, deferContextUsage } from './context-usage.ts';
 import { waitForCompaction, MANUAL_COMPACT_WAIT_MS, PROMPT_COMPACT_WAIT_MS, type CompactionWaitResult } from './compaction-wait.ts';
-import { createLargeResultFilterClient } from './large-result-filter.ts';
-import type { PiCompactResult, PiContextUsagePayload, PiLargeResultFilterRequest, PiLargeResultFilterResponse, PiLargeResultFilterCancel, PiInputReception, PiProxyToolDefinition, PiProxyToolResult } from '@phaneris/shared/agent/backend/pi/protocol';
+import type { PiCompactResult, PiContextUsagePayload, PiInputReception, PiProxyToolDefinition, PiProxyToolResult } from '@phaneris/shared/agent/backend/pi/protocol';
 import { createMcpResultSchema, mcpNamespace } from '@earendil-works/pi-mcp';
 import { guardCallbackToken } from './callback-auth.ts';
 import { createStructuredQueryOutput } from './structured-query-output.ts';
@@ -497,11 +495,6 @@ const callbackToken = randomBytes(32).toString('hex');
 const transport = createJsonlTransport<OutboundMessage>();
 const send = transport.send;
 const debugLog = transport.debug;
-
-// Retain the legacy filter transport for explicit compatibility callers.
-// Main tool results use the deterministic evidence view, never this semantic gate.
-const largeResultFilter = createLargeResultFilterClient(send);
-setLargeResultFilter(largeResultFilter.filter);
 
 /** Find the most recent .jsonl session file in a directory. */
 function findMostRecentSessionFile(sessionDir: string): string | null {
@@ -2202,7 +2195,6 @@ function handleCancelEphemeralQuery(
 }
 
 async function handleAbort(): Promise<void> {
-  largeResultFilter.cancelAll();
   compactionEpoch++;
   // Release permission waits before awaiting the SDK, which drains active tools.
   pendingPreToolUse.cancelAll({ action: 'block', reason: 'Aborted' });
@@ -2562,10 +2554,6 @@ async function processMessage(msg: InboundMessage): Promise<void> {
 
     case 'durable_model_outcome_response':
       handleDurableModelOutcomeResponse(msg);
-      break;
-
-    case 'large_result_filter_response':
-      largeResultFilter.handleResponse(msg.requestId, msg.excerpt);
       break;
 
     case 'abort':

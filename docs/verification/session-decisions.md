@@ -1,5 +1,7 @@
 # 会话决策专项：实施与验收
 
+> 历史记录。自动决策和独立决策视图已下线。当前版本仅保留[可选的 decide 工具](../../apps/electron/resources/docs/decisions.md)。
+
 2026-10-09。已实施用户确认的 [设计方案](../design/decision-assistance-run-plan.md)，并完成隔离会话、真实页面和 Windows Electron 客户端验收。失败场景先于实现写入 [失败矩阵](decision-run-failure-matrix.md)。
 
 ## 交付行为

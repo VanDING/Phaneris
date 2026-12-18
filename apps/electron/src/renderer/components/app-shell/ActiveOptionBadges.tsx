@@ -1,14 +1,11 @@
-import { useAvailablePermissionModes } from '@/hooks/useAvailablePermissionModes'
 import { useAtomValue } from 'jotai'
-import { guardedModeAvailableAtom } from '@/atoms/permission-modes'
-import { openDecisionModelSettings } from '@/lib/ai-settings-navigation'
 import * as React from 'react'
 import { useTranslation } from "react-i18next"
 import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SlashCommandMenu, permissionModeCommandsFor, type SlashCommandId } from '@/components/ui/slash-command-menu'
 import { ChevronDown, Info, Shapes, X } from '@phaneris/ui/icons'
-import { PERMISSION_MODE_CONFIG, type PermissionMode } from '@phaneris/shared/agent/modes'
+import { PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER, type PermissionMode } from '@phaneris/shared/agent/modes'
 import { ActiveTasksBar, type BackgroundTask } from './ActiveTasksBar'
 import type { TerminalOverlayData } from './TaskActionMenu'
 import { LabelIcon, LabelValueTypeIcon } from '@/components/ui/label-icon'
@@ -520,13 +517,11 @@ function PermissionModeDropdown({ permissionMode, onPermissionModeChange, sessio
     return [optimisticMode as SlashCommandId]
   }, [optimisticMode])
 
-  const modes = useAvailablePermissionModes(optimisticMode)
-  const guardedAvailable = useAtomValue(guardedModeAvailableAtom)
-  const modeGroups = React.useMemo(() => [{ id: 'modes', commands: permissionModeCommandsFor(modes.filter(mode => mode !== 'guarded' || guardedAvailable)) }], [modes, guardedAvailable])
+  const modeGroups = React.useMemo(() => [{ id: 'modes', commands: permissionModeCommandsFor(PERMISSION_MODE_ORDER) }], [])
 
   // Handle command selection from dropdown
   const handleSelect = React.useCallback((commandId: SlashCommandId) => {
-    if (commandId === 'safe' || commandId === 'ask' || commandId === 'guarded' || commandId === 'allow-all') {
+    if (commandId === 'safe' || commandId === 'ask' || commandId === 'allow-all') {
       setOptimisticMode(commandId)
       onPermissionModeChange?.(commandId)
     }
@@ -554,7 +549,6 @@ function PermissionModeDropdown({ permissionMode, onPermissionModeChange, sessio
       className: 'bg-info/10 text-info-text',
       shadowVar: 'var(--info)',
     },
-    guarded: { className: 'bg-success/10 text-success-text', shadowVar: 'var(--success)' },
     'allow-all': {
       className: 'bg-accent/5 text-accent-text',
       shadowVar: 'var(--accent)',
@@ -601,11 +595,6 @@ function PermissionModeDropdown({ permissionMode, onPermissionModeChange, sessio
           onSelect={handleSelect}
           showFilter
         />
-        {!guardedAvailable && <button type="button" onClick={() => { setOpen(false); openDecisionModelSettings() }}
-          className="craft-control flex w-full items-center gap-3 border-t border-border/70 px-3 py-2 text-left hover:bg-foreground/3">
-          <PermissionModeIcon mode="guarded" className="size-4 text-muted-foreground" />
-          <span className="text-body">{t("settings.ai.guarded.configureHint")}</span>
-        </button>}
       </PopoverContent>
     </Popover>
   )

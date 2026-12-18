@@ -166,7 +166,7 @@ Example for a specific tool and target argument, using illustrative names. Check
 
 ### Approval policy
 
-Ask to Edit can skip prompts for explicitly allowed paths and approved folders. Guarded allows ordinary project edits but asks about writes outside the working directory and session plans/data. Guarded requires confirmation on a risky, missing or timed-out decision for assessed operations. If Guarded is disabled it falls back to Ask to Edit. Do not assume an unattended worker can approve its own actions. See [tasks.md](./tasks.md) and [computer-use.md](./computer-use.md).
+Ask to Edit can skip prompts for explicitly allowed paths and approved folders. Do not assume an unattended worker can approve its own actions. See [tasks.md](./tasks.md) and [computer-use.md](./computer-use.md).
 
 ### allowedWritePaths
 

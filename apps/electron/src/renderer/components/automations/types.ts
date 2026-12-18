@@ -118,7 +118,7 @@ export function getAutomationType(event: AutomationTrigger): AutomationFilter['a
 // Execution History
 // ============================================================================
 
-/** `skipped`: the matcher's semanticCondition was not met, so no action ran. */
+/** A skipped match did not dispatch its action. */
 export type ExecutionStatus = 'success' | 'error' | 'blocked' | 'skipped' | 'unsupported' | 'unknown' | 'retry_pending'
 
 export interface WebhookDetails {
@@ -205,7 +205,6 @@ export const PERMISSION_DISPLAY_NAMES: Record<PermissionMode, string> = {
   'safe':      'Explore',
   'ask':       'Ask',
   // Not selectable for automations (they run unattended); listed for completeness.
-  'guarded':   'Guarded',
   'allow-all': 'Execute',
 }
 

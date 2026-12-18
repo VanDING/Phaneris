@@ -4,7 +4,7 @@ import { type StoredMessage, type Workspace } from '@phaneris/core/types';
 
 import { type ThinkingLevel } from '../agent/thinking-levels.ts';
 
-import { type DecisionLayerStoredSettings } from '../decisions/settings.ts';
+import { type DecideModelStoredSettings } from '../decisions/settings.ts';
 
 import { type LlmConnection, type CallLlmSettings } from './llm-connections.ts';
 
@@ -55,8 +55,9 @@ export interface StoredConfig {
   // Token optimization
   rtkExcludeCommands?: string[];
   rtkEnabled?: boolean;  // Route Bash commands through rtk to compress tool output (default: false). https://github.com/rtk-ai/rtk
-  // Decision layer (Jev / TypeSafe System One) — opt-in, off by default. See src/decisions/.
-  decisionLayer?: DecisionLayerStoredSettings;
+  decideModel?: DecideModelStoredSettings;
+  /** Legacy settings, read only until the next explicit model change. */
+  decisionLayer?: DecideModelStoredSettings;
   // Network proxy
   networkProxy?: import('./types.ts').NetworkProxySettings;
   // Windows: path to Git Bash (bash.exe) for the SDK subprocess

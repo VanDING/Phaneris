@@ -51,7 +51,7 @@ Whether the agent may drive the browser at all is a setting
 script inside a page is separately gated, because that is the step that turns
 "read this page" into "execute code in a logged-in session".
 
-Explore blocks file upload, clipboard writes and paste, and unrestricted JavaScript evaluation. Ask to Edit and Guarded require confirmation for these operations. Limited read-only expressions can still run when supported.
+Explore blocks file upload, clipboard writes and paste, and unrestricted JavaScript evaluation. Ask to Edit requires confirmation for these operations. Limited read-only expressions can still run when supported.
 
 A click that opens a menu and one that submits an order can look identical to the tool. For a strict boundary, disable the browser or use a source with limited access. Specify when to stop and review actions involving payments, publication, deletion or sending.
 

@@ -73,7 +73,7 @@ export interface ISessionManager {
   verifyAssistantTask(workspaceId: string, command: import('@phaneris/session-tools-core/task-delegation-contracts').DelegationTaskVerify): Promise<import('@phaneris/session-tools-core/task-delegation-contracts').TaskProjectionView>
   retryAssistantTaskDelivery(workspaceId: string, command: import('@phaneris/session-tools-core/task-delegation-contracts').DelegationTaskRetryDelivery): Promise<import('@phaneris/session-tools-core/task-delegation-contracts').TaskResultNotificationView>
   dispatchAssistantTask(workspaceId: string, taskId: string, request: import('@phaneris/session-tools-core/task-delegation-contracts').DelegationTaskDispatch): Promise<{ assignment: import('@phaneris/session-tools-core/task-delegation-contracts').AssignmentView; receipt: import('@phaneris/session-tools-core/delegation-contracts').AssistantDelegationReceipt }>
-  getSessionDecisions(sessionId: string, query?: import('@phaneris/shared/decisions/session').SessionDecisionQuery): Promise<import('@phaneris/shared/decisions/session').SessionDecisionReport>
+  getSessionReliability(sessionId: string): Promise<import('@phaneris/shared/durable-runtime').ReliabilityObservation>
   getFileNetChanges(sessionId: string): Promise<import('@phaneris/shared/durable-runtime/file-change-evidence').SessionFileNetChanges>
   getRecoveryEvidence(
     sessionId: string,

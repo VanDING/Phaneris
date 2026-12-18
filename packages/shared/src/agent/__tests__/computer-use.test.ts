@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { PermissionManager } from '../core/permission-manager'
 import { runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use'
-import { applyGuardedModeCheck } from '../core/guarded-mode'
-import { cleanupModeState, setPermissionMode, setGuardedModeActiveResolver } from '../mode-manager'
+import { cleanupModeState, setPermissionMode } from '../mode-manager'
 import { randomUUID } from 'node:crypto'
 import { ACT, OBSERVE, computerInput, type ComputerTurn } from '../computer-use'
 import { ComputerRun } from '../computer-run'
@@ -153,7 +152,6 @@ describe('session-controlled computer use', () => {
     const check = () => runPreToolUseChecks(ctx)
     const mode = (m: PreToolUseInput['permissionMode']) => setPermissionMode(sessionId, m, { changedBy: 'user' })
     try {
-      setGuardedModeActiveResolver(() => true)
       mode('safe')
       expect(check().type).toBe('block')
       expect(
@@ -184,42 +182,13 @@ describe('session-controlled computer use', () => {
         const ref = await other.describe(ACT, 'another', args, version)
         expect(runPreToolUseChecks({ ...ctx, computer: ref!.policy }).type).toBe('prompt')
       }
-      mode('guarded')
-      const guard = { isActive: () => true, check: async () => ({ risks: [] }) }
-      const guarded = await applyGuardedModeCheck(check(), ctx, {
-        ...guard,
-        check: async (call) => {
-          expect(JSON.stringify(call)).not.toContain(args.value)
-          expect(call.arguments?.effect).toBe('fill')
-          return { risks: [] }
-        },
-      })
-      expect(guarded.type).toBe('allow')
-      for (const effect of [
-        'unknown',
-        'external',
-        'destructive',
-        'clipboard',
-        'drag',
-        'upload',
-        'copy',
-        'move',
-        'import',
-        'admin',
-        'elevate',
-      ] as const)
-        expect(
-          (await applyGuardedModeCheck(check(), { ...ctx, computer: { ...facts!.policy!, effect } }, guard)).type,
-        ).toBe('prompt')
-      expect((await applyGuardedModeCheck(check(), ctx, { ...guard, check: async () => null })).type).toBe('prompt')
-      setGuardedModeActiveResolver(() => false)
+      mode('ask')
       expect(runPreToolUseChecks({ ...ctx, computer: undefined }).type).toBe('prompt')
       mode('allow-all')
       expect(runPreToolUseChecks({ ...ctx, computer: undefined }).type).toBe('allow')
     } finally {
       turn.close()
       cleanupModeState(sessionId)
-      setGuardedModeActiveResolver(null)
     }
   })
   it('exposes only the permitted direct definitions', () => {

@@ -20,6 +20,35 @@ describe('AutomationSystem', () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
+  it('blocks manual and already scheduled work with a retired semantic condition', async () => {
+    let dispatched = false;
+    const legacy = {
+      id: 'legacy',
+      enabled: true,
+      cron: '* * * * *',
+      semanticCondition: { question: 'Ready?' },
+      actions: [{ type: 'prompt' as const, prompt: 'Do not dispatch' }],
+    };
+    const system = new AutomationSystem({
+      workspaceRootPath: tempDir, workspaceId: 'test-workspace',
+      occurrences: {
+        synchronize() {}, async tick() {}, async drain() {}, close() {},
+        permitsRetry: () => false, inspect: () => [], runAdditional: async () => [],
+        run: async (rule, due, execute) => [await execute(rule, due, 0, 'pending', false)],
+      },
+    });
+    try {
+      await expect(system.runManual('SchedulerTick', legacy, async () => {
+        dispatched = true;
+        return [];
+      })).rejects.toThrow('retired semantic condition');
+      expect(dispatched).toBe(false);
+      expect(await system.runOccurrence(legacy, Date.now())).toEqual([{ type: 'prompt', skipped: 'Schedule is inactive' }]);
+    } finally {
+      await system.dispose();
+    }
+  });
+
   describe('constructor', () => {
     it('should create an AutomationSystem without automations.json', async () => {
       const system = new AutomationSystem({

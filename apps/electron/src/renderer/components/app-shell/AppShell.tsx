@@ -1,6 +1,5 @@
 import { useSessionNavigation } from './use-session-navigation'
 import { DEFAULT_PERMISSION_MODES } from "@phaneris/shared/agent/modes"
-import { DECISION_SETTINGS_CHANGED_EVENT, guardedModeAvailableAtom } from "@/atoms/permission-modes"
 import * as React from "react"
 import { useTranslation, Trans } from "react-i18next"
 import { useRef, useState, useEffect, useCallback, useMemo } from "react"
@@ -648,36 +647,6 @@ function AppShellContent({
   }, []))
 
 
-  // Guarded permission mode is offered while the decision layer and its `guardedMode` feature
-  // are on, on the server this workspace talks to. Refreshed on workspace switch and when the AI
-  // settings page saves decision model settings, connections change or the window regains focus.
-  const guardedModeAvailable = useAtomValue(guardedModeAvailableAtom)
-  const setGuardedModeAvailable = useSetAtom(guardedModeAvailableAtom)
-  React.useEffect(() => {
-    if (!activeWorkspaceId || typeof window.electronAPI?.getDecisionLayerStatus !== 'function') return
-    let cancelled = false
-    let revision = 0
-    const refresh = () => {
-      const requestedRevision = ++revision
-      window.electronAPI.getDecisionLayerStatus().then((status) => {
-        // Offered only when the check can actually run: switched on and a key (or keyless provider) to call it with.
-        if (!cancelled && requestedRevision === revision) setGuardedModeAvailable(status.guardedMode?.available === true)
-      }).catch((err) => {
-        console.error('[AppShell] Failed to load decision model status:', err)
-        if (!cancelled && requestedRevision === revision) setGuardedModeAvailable(false)
-      })
-    }
-    refresh()
-    const unsubscribeConnections = window.electronAPI.onLlmConnectionsChanged?.(refresh)
-    window.addEventListener(DECISION_SETTINGS_CHANGED_EVENT, refresh)
-    window.addEventListener('focus', refresh)
-    return () => {
-      cancelled = true
-      unsubscribeConnections?.()
-      window.removeEventListener(DECISION_SETTINGS_CHANGED_EVENT, refresh)
-      window.removeEventListener('focus', refresh)
-    }
-  }, [activeWorkspaceId, setGuardedModeAvailable])
 
   // Reset UI state when workspace changes
   // This prevents stale search queries, focused items, and filter state from persisting
@@ -872,11 +841,8 @@ function AppShellContent({
     if (effectiveSessionId) {
       const currentOptions = contextValue.sessionOptions.get(effectiveSessionId)
       const currentMode = currentOptions?.permissionMode ?? 'ask'
-      // Cycle through enabled permission modes. An unavailable Guarded behaves as Ask, so it
-      // stands in as Ask (never re-adding Execute the user left out of the cycle).
       const base = enabledModes.length >= 2 ? enabledModes : DEFAULT_PERMISSION_MODES
       const listed = base
-        .map(mode => (mode === 'guarded' && !guardedModeAvailable ? 'ask' : mode))
         .filter((mode, index, all) => all.indexOf(mode) === index)
       const modes = listed.length >= 2 ? listed : (['safe', 'ask'] as PermissionMode[])
       const currentIndex = modes.indexOf(currentMode)

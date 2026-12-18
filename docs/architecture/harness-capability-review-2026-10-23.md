@@ -107,7 +107,7 @@ Status: proposed — analysis and local probes completed; behavioral improvement
 
 [phaneris-metadata-schema.ts](../../packages/pi-agent-server/src/phaneris-metadata-schema.ts) 第 11 行将 `_intent` 描述为 `for display only`；[index.ts](../../packages/pi-agent-server/src/index.ts) 第 1071 行取出它，第 1156 行开始把它传入大结果处理。
 
-[large-result-filter.ts](../../packages/server-core/src/decisions/large-result-filter.ts) 根据该 intent 对文本片段打分；摘要 prompt 也优先使用 intent，截取 500 字符，没有 intent 时才取 userRequest 的前 300 字符。这个输入没有主会话的完整目标、修正和证据关系。
+`packages/server-core/src/decisions/large-result-filter.ts`（旧版） 根据该 intent 对文本片段打分；摘要 prompt 也优先使用 intent，截取 500 字符，没有 intent 时才取 userRequest 的前 300 字符。这个输入没有主会话的完整目标、修正和证据关系。
 
 此外，本地比较 7 个本地工具与 49 个内部工具的 schema：加入 `_displayName` / `_intent` 共增加 12,600 个 JSON 字符，基础 schema 为 30,227 字符。它们是可选参数；此处不包含其他工具，也不是 token 统计。
 
@@ -141,7 +141,7 @@ Status: proposed — analysis and local probes completed; behavioral improvement
 | turnOutcome | 请求开头至多 800 字符、最终回复末尾至多 3,000 字符 | 影响产品注意状态和无人值守任务节点处理；它不等于对真实交付物验收 |
 | guardedMode | 当前工具和截取后的参数 | 仅在 Guarded 等适用条件下增加批准提示；不能据其开关解释 Execute 会话的一切等待 |
 
-源码入口分别在 [suggestions](../../packages/server-core/src/decisions/suggestions.ts)、[mid-turn-messages](../../packages/server-core/src/decisions/mid-turn-messages.ts)、[turn-outcome](../../packages/server-core/src/decisions/turn-outcome.ts)、[guarded-mode](../../packages/server-core/src/decisions/guarded-mode.ts)。[SessionManager](../../packages/server-core/src/sessions/SessionManager.ts) 第 10956 行附近组织 pre-turn decisions，第 11239 行附近处理决定后的消息投递。
+源码入口分别在 `packages/server-core/src/decisions/suggestions.ts`（旧版）、`packages/server-core/src/decisions/mid-turn-messages.ts`（旧版）、`packages/server-core/src/decisions/turn-outcome.ts`（旧版）、`packages/server-core/src/decisions/guarded-mode.ts`（旧版）。[SessionManager](../../packages/server-core/src/sessions/SessionManager.ts) 第 10956 行附近组织 pre-turn decisions，第 11239 行附近处理决定后的消息投递。
 
 **判断：**“不授予权限”是授权属性，不能证明“不会降低能力”。尤其是知道更少上下文的辅助模型，不能天然比主模型更适合判断证据相关性、消息关系和任务是否完成。当前的置信度阈值和使用率记录，不等于已经测过真实质量净收益。
 

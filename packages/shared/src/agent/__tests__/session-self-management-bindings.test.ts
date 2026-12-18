@@ -249,10 +249,10 @@ describe('attachSessionSelfManagementBindings', () => {
     expect(result.structuredContent).toEqual({ artifact: { id: 'image-1', status: 'ready' } });
   });
 
-  it('binds the decision-layer callback and reaches handleDecide through it', async () => {
+  it('binds the decision model callback and reaches handleDecide through it', async () => {
     const ctx = createBaseContext(sessionId);
     attachSessionSelfManagementBindings(ctx, sessionId);
-    // No decision layer wired (default state) — the tool must degrade, not throw.
+    // No decision model wired (default state) — the tool must degrade, not throw.
     expect(ctx.decide).toBeUndefined();
 
     mergeSessionScopedToolCallbacks(sessionId, {

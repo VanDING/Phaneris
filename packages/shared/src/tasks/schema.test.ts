@@ -44,6 +44,17 @@ function parsed(): TaskSpec {
 // ---------------------------------------------------------------------------
 
 describe('schema', () => {
+  it('reads retired permission modes as Ask for both defaults and individual nodes', () => {
+    const result = parseTaskSpec({
+      ...CHAIN,
+      defaults: { permissionMode: 'guarded' },
+      nodes: CHAIN.nodes.map(node => ({ ...node, permissionMode: 'guarded' })),
+    });
+    if (!result.success) throw new Error(result.error.message);
+    expect(result.data.defaults?.permissionMode).toBe('ask');
+    expect(result.data.nodes.map(node => node.permissionMode)).toEqual(['ask', 'ask', 'ask']);
+  });
+
   it('parses a valid chain and applies defaults', () => {
     const r = parseTaskSpec(CHAIN);
     expect(r.success).toBe(true);

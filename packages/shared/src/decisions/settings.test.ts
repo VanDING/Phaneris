@@ -1,96 +1,75 @@
 import { describe, it, expect } from 'bun:test';
 import {
-  DEFAULT_DECISION_LAYER_SETTINGS,
-  mergeDecisionLayerSettings,
-  normalizeDecisionLayerSettings,
+  DEFAULT_DECIDE_MODEL_SETTINGS,
+  mergeDecideModelSettings,
+  normalizeDecideModelSettings,
   resolveDecisionEndpoint,
 } from './settings.ts';
 import { buildSystemOneEndpoint, decisionProviderForConnection, DECISION_PROVIDER_PRESETS } from './providers.ts';
-import { DecisionError, DECISION_MAX_DEADLINE_MS, DECISION_MIN_DEADLINE_MS } from './types.ts';
+import { DecisionError } from './types.ts';
 import { PRODUCT_FULL_NAME } from '../identity.generated.ts';
 import { accountToCredentialId, credentialIdToAccount, type CredentialId } from '../credentials/types.ts';
 
-describe('normalizeDecisionLayerSettings', () => {
-  it('is off by default with every feature toggle on', () => {
-    expect(normalizeDecisionLayerSettings(undefined)).toEqual(DEFAULT_DECISION_LAYER_SETTINGS);
-    expect(normalizeDecisionLayerSettings(null)).toEqual(DEFAULT_DECISION_LAYER_SETTINGS);
-    expect(DEFAULT_DECISION_LAYER_SETTINGS.enabled).toBe(false);
-  });
-
-  it('drops garbage and clamps the deadline', () => {
-    const settings = normalizeDecisionLayerSettings({
-      enabled: 'yes' as unknown as boolean,
-      provider: 'nope' as never,
-      connectionSlug: '   ',
-      baseUrl: ' https://jev.local ',
-      model: '',
-      deadlineMs: 5,
-      features: { decideTool: false, taskVerdicts: 'x' as unknown as boolean },
+describe('decide model settings', () => {
+  it('stays off by default and honors either legacy opt-out', () => {
+    expect(normalizeDecideModelSettings()).toEqual(DEFAULT_DECIDE_MODEL_SETTINGS);
+    const disabled = { enabled: true, features: { decideTool: false, suggestions: true } };
+    expect(normalizeDecideModelSettings(disabled).enabled).toBe(false);
+    expect(mergeDecideModelSettings(disabled, { model: 'my-model' })).toEqual({
+      enabled: false, provider: 'typesafe', model: 'my-model',
     });
-    expect(settings.enabled).toBe(false);
-    expect(settings.provider).toBe('typesafe');
-    expect(settings.connectionSlug).toBeUndefined();
-    expect(settings.baseUrl).toBe('https://jev.local');
-    expect(settings.model).toBeUndefined();
-    expect(settings.deadlineMs).toBe(DECISION_MIN_DEADLINE_MS);
-    expect(settings.features).toEqual({ ...DEFAULT_DECISION_LAYER_SETTINGS.features, decideTool: false, taskVerdicts: true, semanticLabels: true });
-    expect(normalizeDecisionLayerSettings({ deadlineMs: 10 ** 9 }).deadlineMs).toBe(DECISION_MAX_DEADLINE_MS);
+    const off = { enabled: false, features: { decideTool: true } };
+    expect(normalizeDecideModelSettings(off).enabled).toBe(false);
   });
-});
 
-describe('mergeDecisionLayerSettings', () => {
-  it('can reset a hard deadline without changing feature settings', () => {
-    const explicit = mergeDecisionLayerSettings({ enabled: true }, { deadlineMs: 1500 })
-    expect(explicit.deadlineMs).toBe(1500)
-    expect(mergeDecisionLayerSettings(explicit, { deadlineMs: null })).toEqual({ enabled: true })
-  })
-
-
-  it('merges features key-wise and lets null clear optional strings', () => {
-    const current = { enabled: true, provider: 'openrouter' as const, connectionSlug: 'openrouter-main', features: { decideTool: false } };
-    const merged = mergeDecisionLayerSettings(current, { connectionSlug: null, model: ' typesafe/jev-1.13 ', features: { taskVerdicts: false } });
-    expect(merged).toEqual({ enabled: true, provider: 'openrouter', model: 'typesafe/jev-1.13', features: { decideTool: false, taskVerdicts: false } });
+  it('keeps old credentials and custom models without retaining automatic behavior', () => {
+    const old = { enabled: true, provider: 'custom' as const, model: ' jev-1.14.0 ', baseUrl: 'http://localhost:8000',
+      deadlineMs: 300, features: { smartTitles: true } };
+    expect(normalizeDecideModelSettings(old)).toEqual({
+      enabled: true, provider: 'custom', baseUrl: old.baseUrl, model: 'jev-1.14.0',
+    });
+    expect(mergeDecideModelSettings(old, { enabled: false })).not.toHaveProperty('features');
   });
 
   it('drops baseUrl/model overrides when the provider or connection changes, unless the patch sets them', () => {
     const custom = { enabled: true, provider: 'custom' as const, baseUrl: 'http://old-box:8080', model: 'my-local-jev' };
     // switching to a hosted provider must not keep pointing at the old box
-    expect(mergeDecisionLayerSettings(custom, { provider: 'typesafe' })).toEqual({ enabled: true, provider: 'typesafe' });
+    expect(mergeDecideModelSettings(custom, { provider: 'typesafe' })).toEqual({ enabled: true, provider: 'typesafe' });
     // same provider: overrides stay
-    expect(mergeDecisionLayerSettings(custom, { provider: 'custom', enabled: false })).toEqual({ ...custom, enabled: false });
+    expect(mergeDecideModelSettings(custom, { provider: 'custom', enabled: false })).toEqual({ ...custom, enabled: false });
     // patch may set new overrides together with the switch
-    expect(mergeDecisionLayerSettings(custom, { provider: 'openrouter', model: 'typesafe/jev-1.13' })).toEqual({ enabled: true, provider: 'openrouter', model: 'typesafe/jev-1.13' });
+    expect(mergeDecideModelSettings(custom, { provider: 'openrouter', model: 'typesafe/jev-1.13' })).toEqual({ enabled: true, provider: 'openrouter', model: 'typesafe/jev-1.13' });
     // choosing / clearing a connection also counts as a provider change
-    expect(mergeDecisionLayerSettings(custom, { connectionSlug: 'openrouter-main', provider: 'openrouter' })).toEqual({ enabled: true, provider: 'openrouter', connectionSlug: 'openrouter-main' });
+    expect(mergeDecideModelSettings(custom, { connectionSlug: 'openrouter-main', provider: 'openrouter' })).toEqual({ enabled: true, provider: 'openrouter', connectionSlug: 'openrouter-main' });
     const viaConnection = { provider: 'openrouter' as const, connectionSlug: 'openrouter-main', model: 'typesafe/jev-1.13' };
-    expect(mergeDecisionLayerSettings(viaConnection, { connectionSlug: null })).toEqual({ provider: 'openrouter' });
-    expect(mergeDecisionLayerSettings(viaConnection, { connectionSlug: 'openrouter-main', enabled: true })).toEqual({ ...viaConnection, enabled: true });
+    expect(mergeDecideModelSettings(viaConnection, { connectionSlug: null })).toEqual({ enabled: false, provider: 'openrouter' });
+    expect(mergeDecideModelSettings(viaConnection, { connectionSlug: 'openrouter-main', enabled: true })).toEqual({ ...viaConnection, enabled: true });
   });
 
   it('ignores invalid values in the patch', () => {
-    const merged = mergeDecisionLayerSettings(undefined, { enabled: 'true', provider: 'bogus', deadlineMs: '12', features: 'x' });
-    expect(merged).toEqual({});
+    const merged = mergeDecideModelSettings(undefined, { enabled: 'true', provider: 'bogus' });
+    expect(merged).toEqual(DEFAULT_DECIDE_MODEL_SETTINGS);
   });
 });
 
 describe('resolveDecisionEndpoint', () => {
   it('uses the preset base URL and pinned model for each hosted provider', () => {
-    const typesafe = resolveDecisionEndpoint(normalizeDecisionLayerSettings({ provider: 'typesafe' }));
+    const typesafe = resolveDecisionEndpoint(normalizeDecideModelSettings({ provider: 'typesafe' }));
     expect(typesafe.endpoint).toBe('https://api.typesafe.ai/v1/systemone');
     expect(typesafe.model).toBe('jev-1.13.0');
 
-    const openrouter = resolveDecisionEndpoint(normalizeDecisionLayerSettings({ provider: 'openrouter' }));
+    const openrouter = resolveDecisionEndpoint(normalizeDecideModelSettings({ provider: 'openrouter' }));
     expect(openrouter.endpoint).toBe('https://openrouter.ai/api/v1/systemone');
     expect(openrouter.model).toBe('typesafe/jev-1.13');
     expect(openrouter.extraHeaders['X-Title']).toBe(PRODUCT_FULL_NAME);
 
-    const vercel = resolveDecisionEndpoint(normalizeDecisionLayerSettings({ provider: 'vercel-ai-gateway' }));
+    const vercel = resolveDecisionEndpoint(normalizeDecideModelSettings({ provider: 'vercel-ai-gateway' }));
     expect(vercel.endpoint).toBe('https://ai-gateway.vercel.sh/typesafe/v1/systemone');
     expect(vercel.model).toBe('typesafe-ai/jev');
   });
 
   it('laya is a keyless local preset on loopback with a tighter state cap', () => {
-    const laya = resolveDecisionEndpoint(normalizeDecisionLayerSettings({ provider: 'laya' }));
+    const laya = resolveDecisionEndpoint(normalizeDecideModelSettings({ provider: 'laya' }));
     expect(laya.endpoint).toBe('http://127.0.0.1:8000/v1/systemone');
     expect(laya.model).toBe('auto');
     expect(laya.preset.requiresKey).toBe(false);
@@ -99,21 +78,21 @@ describe('resolveDecisionEndpoint', () => {
     expect(laya.preset.maxStateBytes).toBeLessThan(50_000);
     expect(laya.preset.installHint).toContain('laya-serve');
     // a different port is an ordinary base URL override
-    expect(resolveDecisionEndpoint(normalizeDecisionLayerSettings({ provider: 'laya', baseUrl: 'http://127.0.0.1:9000' })).endpoint).toBe('http://127.0.0.1:9000/v1/systemone');
+    expect(resolveDecisionEndpoint(normalizeDecideModelSettings({ provider: 'laya', baseUrl: 'http://127.0.0.1:9000' })).endpoint).toBe('http://127.0.0.1:9000/v1/systemone');
   });
 
   it('lets a connection override the configured provider and honours base URL / model overrides', () => {
-    const resolved = resolveDecisionEndpoint(normalizeDecisionLayerSettings({ provider: 'typesafe', model: 'jev-1.12.0' }), 'openrouter');
+    const resolved = resolveDecisionEndpoint(normalizeDecideModelSettings({ provider: 'typesafe', model: 'jev-1.12.0' }), 'openrouter');
     expect(resolved.provider).toBe('openrouter');
     expect(resolved.model).toBe('jev-1.12.0');
-    const custom = resolveDecisionEndpoint(normalizeDecisionLayerSettings({ provider: 'custom', baseUrl: 'http://localhost:8080/v1/systemone/' }));
+    const custom = resolveDecisionEndpoint(normalizeDecideModelSettings({ provider: 'custom', baseUrl: 'http://localhost:8080/v1/systemone/' }));
     expect(custom.endpoint).toBe('http://localhost:8080/v1/systemone');
   });
 
   it('fails closed for custom without a base URL or with an invalid one', () => {
-    expect(() => resolveDecisionEndpoint(normalizeDecisionLayerSettings({ provider: 'custom' }))).toThrow(DecisionError);
+    expect(() => resolveDecisionEndpoint(normalizeDecideModelSettings({ provider: 'custom' }))).toThrow(DecisionError);
     try {
-      resolveDecisionEndpoint(normalizeDecisionLayerSettings({ provider: 'custom', baseUrl: 'not a url' }));
+      resolveDecisionEndpoint(normalizeDecideModelSettings({ provider: 'custom', baseUrl: 'not a url' }));
     } catch (error) {
       expect((error as DecisionError).kind).toBe('unconfigured');
     }

@@ -1,4 +1,3 @@
-import { decisionGroups } from './decision-features'
 import { atom } from 'jotai'
 import {
   SETTINGS_PAGES,
@@ -87,21 +86,12 @@ const searchTerms: Partial<Record<SettingsSubpage, string[]>> = {
     'settings.ai.utility.title',
     'settings.ai.utility.model',
     'settings.ai.images.defaultModel',
+    'settings.ai.decisions.title',
     'settings.ai.performance',
     'settings.ai.cacheTitle',
     'settings.ai.images.title',
     'settings.ai.promptCacheWarming',
     'settings.ai.extendedPromptCache',
-  ],
-  decisions: [
-    'settings.ai.decisions.service',
-    'settings.ai.decisions.keySource',
-    'settings.ai.decisions.apiKey',
-    'settings.ai.decisions.baseUrl',
-    'settings.ai.decisions.model',
-    'settings.ai.decisions.test',
-    'settings.extra.deadline',
-    ...decisionGroups.flatMap((group) => [group.title, ...group.toggles.map((item) => item.label)]),
   ],
   tools: [
     'settings.tools.builtInBrowser',

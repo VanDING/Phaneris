@@ -35,6 +35,7 @@ import { useOnboarding } from '@/hooks/useOnboarding'
 import { usePerformanceSettings } from './usePerformanceSettings'
 import { useImageSettings } from './useImageSettings'
 import { useConnectionRename } from './useConnectionRename'
+import { DecideModelOption } from './DecideModelOption'
 import { UtilityModelSettings } from './UtilityModelSettings'
 import { ImageGenerationModelSetting } from './ImageGenerationModelSetting'
 import { OnboardingWizard, type ApiSetupMethod } from '@/components/onboarding'
@@ -732,7 +733,7 @@ export default function AiSettingsPage() {
                     onValueChange={value => void handleContextPolicyChange(value as ContextPolicy)}
                   />
                   <CompactionThresholdSetting disabled={contextPolicy !== 'compact'} />
-
+                  <DecideModelOption />
                 </SettingsCard>
                 {activeWorkspace && (
                   <p className="text-label text-text-secondary" data-workspace-conversation-status>

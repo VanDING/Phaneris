@@ -74,7 +74,7 @@ flowchart TB
 | --- | --- |
 | 会话工具 | 在 [tool-defs.ts](../../packages/session-tools-core/src/tool-defs.ts) 注册 `computer_observe`、`computer_act`，采用 `executionMode='backend'`。观察工具用 `safeMode='allow'`，动作工具用 `safeMode='block'`，两者都不声明可自动重放。同步 [PiAgent](../../packages/shared/src/agent/pi-agent.ts) 的 `PI_BACKEND_SESSION_TOOL_NAMES` 和执行分支，保留工具一致性检查 |
 | 能力和模型 | 在 [session-tool-defs.ts](../../packages/shared/src/agent/backend/pi/session-tool-defs.ts) 按本轮能力筛选，更新[条件提示](../../packages/shared/src/prompts/capability-guidance.ts)。仅在有效授权轮次声明工具。Pi 使用的 `mcp__session__` 前缀是内部会话命名 |
-| 权限和事件 | 以[预检](../../packages/shared/src/agent/core/pre-tool-use.ts)、[模式判断](../../packages/shared/src/agent/mode-manager.ts)和 [Guarded](../../packages/shared/src/agent/core/guarded-mode.ts) 为入口，增加桌面专用判定和脱敏审批。运行时再次验证真实能力 |
+| 权限和事件 | 以[预检](../../packages/shared/src/agent/core/pre-tool-use.ts)、[模式判断](../../packages/shared/src/agent/mode-manager.ts)和 `packages/shared/src/agent/core/guarded-mode.ts`（旧版） 为入口，增加桌面专用判定和脱敏审批。运行时再次验证真实能力 |
 | server-core | 参照 [SessionManager](../../packages/server-core/src/sessions/SessionManager.ts) 的本地能力注入，将窄接口合并进[会话回调](../../packages/shared/src/agent/session-scoped-tool-callback-registry.ts)。只传内部会话身份、已核验工具操作身份和取消信号。避免把 Electron 或 Cua 依赖带入 headless |
 | Electron | [main/index.ts](../../apps/electron/src/main/index.ts) 本地启动时注入控制器。新增 `apps/electron/src/main/computer-use/` 负责用户授权、窗口身份、独占与进程监管。适配器只在 [utilityProcess](https://www.electronjs.org/docs/latest/api/utility-process) 内加载 SDK |
 | 界面 | 复用会话输入附件、活动、权限卡、Run 轨迹与[内容面板](../../apps/electron/src/renderer/components/content-panels/)。首版只显示操作摘要和控制条。后续按需展示本地窗口预览 |

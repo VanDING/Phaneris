@@ -6,7 +6,7 @@ import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import type { CacheRetention, OAuthCredential } from '@earendil-works/pi-ai';
 import type { CustomEndpointModelConfig } from './custom-endpoint-models.ts';
 import type { LLMQueryRequest, LLMQueryResult } from '@phaneris/shared/agent/llm-tool';
-import type { PiCompactResult, PiContextUsagePayload, PiLargeResultFilterRequest, PiLargeResultFilterResponse, PiLargeResultFilterCancel, PiInputReception, PiProxyToolDefinition, PiProxyToolResult } from '@phaneris/shared/agent/backend/pi/protocol';
+import type { PiCompactResult, PiContextUsagePayload, PiInputReception, PiProxyToolDefinition, PiProxyToolResult } from '@phaneris/shared/agent/backend/pi/protocol';
 import type { DurableCanonicalModelContext, DurableToolExecutionIdentity, ToolRecoveryMode } from '@phaneris/shared/durable-runtime/types';
 export type PiCredential =
   | { type: 'api_key'; key: string }
@@ -74,7 +74,6 @@ export type InboundMessage =
   | { type: 'durable_tool_outcome_response'; requestId: string; ok: boolean; committedSeq?: number; deferred?: true; reason?: string; canonicalContext?: DurableCanonicalModelContext }
   | { type: 'durable_model_prepare_response'; requestId: string; ok: boolean; prepared?: { operationId: string; idempotencyKey: string; created: boolean; status: string; committedSeq: number }; reason?: string }
   | { type: 'durable_model_outcome_response'; requestId: string; ok: boolean; committedSeq?: number; deferred?: true; discard?: true; reason?: string }
-  | PiLargeResultFilterResponse
   | { type: 'abort'; id?: string }
   | { type: 'mini_completion'; id: string; prompt: string; durableRunOperationId?: string; durableTurnId?: string }
   | { type: 'llm_query'; id: string; request: LLMQueryRequest; durableRunOperationId?: string; durableTurnId?: string }
@@ -290,8 +289,6 @@ export type OutboundMessage =
   | OutboundSetModelResult
   | OutboundThinkingLevelState
   | OutboundSessionIdUpdate
-  | PiLargeResultFilterRequest
-  | PiLargeResultFilterCancel
   | OutboundToolExecCancel
   | OutboundError;
 

@@ -19,20 +19,6 @@
   margin-bottom: 24px;
   border-bottom: 1px solid var(--border);
 }
-.settings-page-body[data-decision-settings] .settings-page-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  row-gap: 6px;
-}
-.settings-page-body[data-decision-settings] .settings-page-heading > :first-child { display: contents; }
-.settings-page-body[data-decision-settings] .settings-page-heading > :last-child {
-  grid-area: 1 / 2;
-  align-self: center;
-}
-.settings-page-body[data-decision-settings] .settings-page-heading p {
-  grid-column: 1 / -1;
-  margin: 0;
-}
 .settings-page-heading h1 {
   font-size: calc(var(--type-settings-heading-size) * var(--ui-scale));
   line-height: 1.3;

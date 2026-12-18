@@ -178,20 +178,17 @@ export const AutomationMatcherSchema = z.object({
   cron: z.string().optional(),
   timezone: z.string().optional(),
   missedRuns: MissedScheduleSchema.optional(),
-  permissionMode: z.enum(['safe', 'ask', 'guarded', 'allow-all']).optional(),
+  permissionMode: z.preprocess(value => value === 'guarded' ? 'ask' : value, z.enum(['safe', 'ask', 'allow-all'])).optional(),
   labels: z.array(z.string()).optional(),
   enabled: z.boolean().optional(),
   conditions: z.array(AutomationConditionSchema).optional(),
-  // Decision-model yes/no condition; inert when the decision model is off.
-  semanticCondition: z.object({
-    question: z.string().trim().min(1, 'Question cannot be empty').max(500),
-    threshold: z.number().gt(0).lte(1).optional(),
-  }).strict().optional(),
+  // Keep legacy rules identifiable so a removed condition cannot broaden their scope.
+  semanticCondition: z.unknown().optional(),
   // Telegram forum-topic name (1–128 chars). Silently ignored at runtime when
   // no supergroup is paired or the Telegram adapter is not connected.
   telegramTopic: z.string().min(1).max(128).optional(),
   actions: z.array(ActionDefinitionSchema).min(1, 'At least one action required'),
-});
+}).transform(rule => rule.semanticCondition === undefined ? rule : { ...rule, enabled: false });
 
 /**
  * Deprecated event name aliases.

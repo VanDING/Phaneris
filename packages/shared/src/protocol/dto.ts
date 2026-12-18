@@ -69,7 +69,7 @@ export interface Session extends SessionPlanningFields {
   /** Live, user-visible Assistant turn. Null clears the renderer projection. */
   assistantTurn?: { inputId: string; startedAt: number } | null
   isFlagged?: boolean
-  /** Permission mode for this session ('safe', 'ask', 'guarded', 'allow-all') */
+  /** Permission mode for this session ('safe', 'ask', 'allow-all') */
   permissionMode?: PermissionMode
   sessionStatus?: SessionStatus
   /** Labels (additive tags, many-per-session — bare IDs or "id::value" entries) */
@@ -397,13 +397,6 @@ export interface TaskVerdictDto {
   result: 'pass' | 'fail' | 'unparsed'
   reason?: string
   nodes?: string[]
-  /**
-   * `decision` when the verdict was read out of a reply without a VERDICT line by the decision
-   * model (opt-in layer); absent for a parsed VERDICT line. The UI marks inferred verdicts.
-   */
-  via?: 'parsed' | 'decision'
-  /** Decision-model verdicts only: confidence of the winning option (0..1). */
-  confidence?: number
 }
 
 /**
@@ -615,7 +608,6 @@ export type { BasePermissionRequest }
  * Permission request with session context (for multi-session Electron app)
  */
 export interface PermissionRequest extends BasePermissionRequest {
-  risks?: import('@phaneris/core/types').PermissionRisk[]
   sessionId: string
 }
 

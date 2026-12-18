@@ -4,7 +4,7 @@
  * Mounts the real Run panel (`TrajectoryPanel` → `TrajectoryView` → the three
  * redesigned views) over deterministic session evidence, with no server, model
  * or credentials. The provider-shaped evidence (request ordinals, prompt
- * snapshots, request manifests, assistant timing, decision records) is written
+ * snapshots, request manifests, assistant timing) is written
  * by hand so every number on screen can be asserted from the fixture itself.
  */
 import React from 'react'
@@ -13,8 +13,6 @@ import { Provider, createStore } from 'jotai'
 import i18next from 'i18next'
 import { I18nextProvider } from 'react-i18next'
 import type { Message } from '@phaneris/core/types'
-import type { SessionDecisionItem, SessionDecisionReport, SessionDecisionTotals } from '@phaneris/shared/decisions/session'
-import { decisionOutcome } from '@phaneris/shared/decisions/session'
 import { AppShellProvider } from '@/context/AppShellContext'
 import { NavigationContext } from '@/context/NavigationContext'
 import { TrajectoryPanel } from '@/components/content-panels/TrajectoryPanel'
@@ -118,7 +116,7 @@ function manifest(requestOrdinal: number, _systemChars: number) {
   }
 }
 
-const PROMPT_V1 = 'You are Phaneris, a local-first agent workspace.\n\n# Execution contract\nFollow the current user request until the authorized work is complete.\nPreserve unrelated local changes.\nDistinguish observed evidence from inference.\n\n# Workspace\nWorking directory: E:\\Phaneris\nPermission mode: Guarded'
+const PROMPT_V1 = 'You are Phaneris, a local-first agent workspace.\n\n# Execution contract\nFollow the current user request until the authorized work is complete.\nPreserve unrelated local changes.\nDistinguish observed evidence from inference.\n\n# Workspace\nWorking directory: E:\\Phaneris\nPermission mode: Ask'
 const PROMPT_V2 = `${PROMPT_V1}\n\n# Session rules\nReport timing evidence before proposing a fix.`
 const PROMPT_V3 = `${PROMPT_V2}\n\n# Review note\nThe user reviews the run view before further edits.`
 
@@ -234,7 +232,7 @@ const session = {
   isProcessing: false,
   sessionStatus: 'completed',
   model: 'deepseek-flash',
-  permissionMode: 'guarded',
+  permissionMode: 'ask',
   workingDirectory: 'E:\\Phaneris',
   createdAt: at(0),
   lastMessageAt: at(218),
@@ -255,143 +253,21 @@ const emptySession = {
   tokenUsage: undefined,
 } as never
 
-/* ── decision evidence ───────────────────────────────────────────────────── */
-
-const decisionItems: SessionDecisionItem[] = [
-  {
-    id: 'dec_006', feature: 'guardedMode', startedAt: at(60), updatedAt: at(61),
-    source: { turnId: 'turn-2', messageId: 'a4' },
-    attempts: [{ id: 'attempt-1', provider: 'openrouter', model: 'inception/mercury-decide', sent: true, status: 'timeout', costUsd: undefined, costUnavailableReason: 'request_failed', deadlineMs: 2_000, latencyMs: 2_004, latencyScope: 'request_failure' }],
-    recommendation: { action: 'prompt', changed: false, detail: {} },
-    application: { action: 'allow', status: 'fallback', changed: false, reason: 'deadline' },
-    observations: [],
-  },
-  {
-    id: 'dec_005', feature: 'turnOutcome', startedAt: at(78), updatedAt: at(79),
-    source: { turnId: 'turn-2', messageId: 'a5' },
-    attempts: [{ id: 'attempt-2', provider: 'openrouter', model: 'inception/mercury-decide', sent: true, status: 'succeeded', costUsd: 0.0003, costSource: 'provider_reported', latencyMs: 286, deadlineMs: 2_000, inputTokens: 846, outputTokens: 82 }],
-    recommendation: { action: 'status:needs-review', changed: true, detail: { confidence: 0.82 } },
-    application: { action: 'status:needs-review', status: 'applied', changed: true, detail: { statusReason: 'confirmed' } },
-    observations: [{ result: 'none_used', detail: { messageCount: 2 } }],
-  },
-  {
-    id: 'dec_004', feature: 'largeResults', startedAt: at(96), updatedAt: at(97),
-    source: { turnId: 'turn-3', messageId: 'a6' },
-    attempts: [{ id: 'attempt-3', provider: 'openrouter', model: 'inception/mercury-decide', sent: true, status: 'succeeded', costUsd: 0.0002, costSource: 'provider_reported', latencyMs: 241, deadlineMs: 2_000, inputTokens: 720, outputTokens: 60 }],
-    recommendation: { action: 'keep', changed: false, detail: {} },
-    application: { action: 'keep', status: 'unchanged', changed: false },
-    observations: [],
-  },
-  {
-    id: 'dec_003', feature: 'semanticLabels', startedAt: at(130), updatedAt: at(131),
-    source: { turnId: 'turn-3', messageId: 'a8' },
-    attempts: [{ id: 'attempt-4', provider: 'openrouter', model: 'inception/mercury-decide', sent: true, status: 'succeeded', costUsd: undefined, costSource: 'unknown', latencyMs: 302, deadlineMs: 2_000, inputTokens: 690, outputTokens: 51 }],
-    recommendation: { action: 'labels', changed: true, detail: { labels: ['performance'] } },
-    application: { action: 'labels', status: 'applied', changed: true },
-    observations: [],
-  },
-  {
-    id: 'dec_002', feature: 'suggestions', startedAt: at(154), updatedAt: at(155),
-    source: { turnId: 'turn-4', messageId: 'a9' },
-    attempts: [{ id: 'attempt-5', provider: 'openrouter', model: 'inception/mercury-decide', sent: true, status: 'succeeded', costUsd: 0.0001, costSource: 'provider_reported', latencyMs: 198, deadlineMs: 2_000, inputTokens: 480, outputTokens: 33 }],
-    recommendation: { action: 'hint_injected', changed: false, detail: {} },
-    application: { action: 'skip', status: 'discarded', changed: false },
-    observations: [],
-  },
-  {
-    id: 'dec_001', feature: 'taskVerdicts', startedAt: at(194), updatedAt: at(195),
-    source: { turnId: 'turn-5', messageId: 'a11' },
-    attempts: [{ id: 'attempt-6', provider: 'openrouter', model: 'inception/mercury-decide', sent: true, status: 'succeeded', costUsd: 0.0004, costSource: 'provider_reported', latencyMs: 310, deadlineMs: 2_000, inputTokens: 610, outputTokens: 44 }],
-    recommendation: { action: 'verdict', changed: false, detail: { verdict: 'pass' } },
-    observations: [],
-  },
-  {
-    id: 'dec_000', feature: 'guardedMode', startedAt: at(202), updatedAt: at(203),
-    source: { turnId: 'turn-5', messageId: 'a12' },
-    attempts: [{ id: 'attempt-7', provider: 'openrouter', model: 'inception/mercury-decide', sent: true, status: 'failed', costUsd: undefined, costUnavailableReason: 'request_failed', latencyMs: 120, deadlineMs: 2_000 }],
-    observations: [],
-  },
-]
-
-function summarize(items: SessionDecisionItem[]): SessionDecisionTotals {
-  const totals: SessionDecisionTotals = {
-    legacyCalls: 0, points: 0, requests: 0, changed: 0, unchanged: 0, fallback: 0, discarded: 0,
-    unconfirmed: 0, failures: 0, cancelled: 0, knownCostUsd: 0, knownCostRequests: 0,
-    unknownCostRequests: 0, inputTokens: 0, outputTokens: 0,
-  }
-  for (const item of items) {
-    if (item.legacy) totals.legacyCalls += item.attempts.length
-    else {
-      totals.points += 1
-      totals[decisionOutcome(item)] += 1
-    }
-    totals.requests += item.attempts.filter(attempt => attempt.sent).length
-    totals.failures += item.attempts.filter(attempt => attempt.status === 'failed' || attempt.status === 'timeout').length
-    totals.cancelled += item.attempts.filter(attempt => attempt.status === 'cancelled').length
-    for (const attempt of item.attempts) {
-      if (attempt.costUsd === undefined) totals.unknownCostRequests += 1
-      else { totals.knownCostUsd += attempt.costUsd; totals.knownCostRequests += 1 }
-      totals.inputTokens += attempt.inputTokens ?? 0
-      totals.outputTokens += attempt.outputTokens ?? 0
-    }
-  }
-  return totals
-}
-
-const features = ['guardedMode', 'turnOutcome', 'largeResults', 'semanticLabels', 'suggestions', 'taskVerdicts'] as const
-const report: SessionDecisionReport = {
+const reliability = {
   schemaVersion: 1,
+  state: 'available',
   sessionId,
-  workspaceId: 'fixture',
-  revision: 3,
-  enabled: true,
-  coverage: 'recorded',
-  totals: summarize(decisionItems),
-  features: features.map(feature => ({ feature, totals: summarize(decisionItems.filter(item => item.feature === feature)) })),
-  items: decisionItems,
-  turnIds: [...new Set(decisionItems.flatMap(item => item.source?.turnId ? [item.source.turnId] : []))],
-  reliability: {
-    schemaVersion: 1,
-    state: 'available',
-    sessionId,
-    scope: 'retained-session-runtime-facts',
-    asOf: at(218),
-    lastSeq: 412,
-    terminal: { completed: 12, failed: 1 },
-    unsettled: { count: 0, toolCount: 0, modelCount: 0, oldestAgeMs: null, operationIds: [] },
-    knownCostUsd: 0.0011,
-    unknownCostRequests: 1,
-    userAcceptance: 'unknown',
-    taskBudgets: [{ taskSlug: 'run-view', runId: 'run-1', limit: 120_000, used: 80_090 }],
-    observations: { pollingCandidates: 0, sdkRetries: 0, compactions: 1, recoveries: 0 },
-    signals: [{ kind: 'repeated-action', toolName: 'read', count: 3, operationIds: ['call-t1', 'call-t3', 'call-t5'], firstSeq: 12, lastSeq: 202 }],
-  },
-}
-
-const adviceItem: SessionDecisionItem = {
-  id: 'batch-advice', feature: 'decideTool', startedAt: at(3), updatedAt: at(4),
-  application: { action: 'advice_delivered', changed: false, status: 'unknown', reason: 'agent_adoption_not_observed' },
-  attempts: [{ id: 'batch-attempt', provider: 'custom', model: 'fixture', sent: true, status: 'succeeded',
-    inputTokens: 217, outputTokens: 12, costUnavailableReason: 'not_reported', record: {
-      t: new Date(at(4)).toISOString(), feature: 'decide_tool', provider: 'custom', model: 'fixture', ok: true, state: null,
-      meta: { batch: true, index: 1, total: 3 }, questions: { action: 'choice', urgency: 'score' },
-      answers: { action: { type: 'choice', choice: 'review', confidence: 0.72 }, urgency: { type: 'score', score: 0 } },
-    } }],
-  observations: [],
-}
-const adviceTotals = { ...summarize([adviceItem]), unconfirmedAdvice: 1 }
-const adviceReport: SessionDecisionReport = { ...report, sessionId: 'run-review', items: [adviceItem], totals: adviceTotals,
-  features: [{ feature: 'decideTool', totals: adviceTotals }], turnIds: [] }
-
-function queryReport(query: { feature?: string; status?: string } | undefined, scope = report): SessionDecisionReport {
-  if (!query?.feature && !query?.status) return scope
-  const items = scope.items.filter(item => {
-    if (query.feature && item.feature !== query.feature) return false
-    if (query.status === 'failed') return item.attempts.some(attempt => attempt.status === 'failed' || attempt.status === 'timeout')
-    if (query.status) return !item.legacy && decisionOutcome(item) === query.status
-    return true
-  })
-  return { ...scope, items, totals: summarize(items) }
+  scope: 'retained-session-runtime-facts',
+  asOf: at(218),
+  lastSeq: 412,
+  terminal: { completed: 12, failed: 1 },
+  unsettled: { count: 0, toolCount: 0, modelCount: 0, oldestAgeMs: null, operationIds: [] },
+  knownCostUsd: 0.0011,
+  unknownCostRequests: 1,
+  userAcceptance: 'unknown',
+  taskBudgets: [{ taskSlug: 'run-view', runId: 'run-1', limit: 120_000, used: 80_090 }],
+  observations: { pollingCandidates: 0, sdkRetries: 0, compactions: 1, recoveries: 0 },
+  signals: [{ kind: 'repeated-action', toolName: 'read', count: 3, operationIds: ['call-t1', 'call-t3', 'call-t5'], firstSeq: 12, lastSeq: 202 }],
 }
 
 /* ── long history ────────────────────────────────────────────────────────── */
@@ -446,24 +322,13 @@ const scaleSession = {
   tokenUsage: { ...tokenUsage, contextTokens: 350_000, contextWindow: 1_000_000 },
 }
 const sessions: Record<string, unknown> = { [sessionId]: session, [emptySessionId]: emptySession, [longSessionId]: longSession, 'run-review': reviewSession, 'run-scale': scaleSession }
-let decisionResponse: 'normal' | 'hold' | 'error' = 'normal'
-const pendingDecisionRequests: Array<() => void> = []
 Object.assign(window, {
   electronAPI: {
     getSessionMessages: async (id: string) => {
       if (failSession && id === failingSessionId) throw new Error('fixture: run records unavailable')
       return sessions[id] ?? null
     },
-    getSessionDecisions: async (id: string, query: unknown) => {
-      if (id === sessionId && Object.values(query as Record<string, unknown>).some(Boolean) && (query as { feature?: string }).feature) {
-        if (decisionResponse === 'hold') await new Promise<void>(resolve => pendingDecisionRequests.push(resolve))
-        if (decisionResponse === 'error') throw new Error('fixture: filtered decisions unavailable')
-      }
-      if (id === sessionId) return queryReport(query as { feature?: string; status?: string })
-      if (id === adviceReport.sessionId) return queryReport(query as { feature?: string; status?: string }, adviceReport)
-      return { ...report, sessionId: id, items: [], features: [], turnIds: [], totals: summarize([]) }
-    },
-    onSessionDecisionsChanged: () => () => {},
+    getSessionReliability: async (id: string) => id === sessionId ? reliability : null,
     onTransportConnectionStateChanged: () => () => {},
     listLabels: async () => [],
     onLabelsChanged: () => () => {},
@@ -498,11 +363,6 @@ Object.assign(window, {
     occupancy: (contextUsage: unknown, contextWindow?: number) => store.set(replaceLoadedSessionAtom, {
       ...(session as Record<string, unknown>), tokenUsage: { ...tokenUsage, contextWindow, contextUsage },
     } as never),
-    pendingDecisions: () => pendingDecisionRequests.length,
-    decisionResponse: (value: typeof decisionResponse) => {
-      decisionResponse = value
-      if (value !== 'hold') pendingDecisionRequests.splice(0).forEach(resolve => resolve())
-    },
   },
 })
 

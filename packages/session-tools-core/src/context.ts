@@ -445,7 +445,7 @@ export interface SessionToolContext {
   // ============================================================
 
   /**
-   * Decision-layer callback for the `decide` tool (Jev / System One typed
+   * Decision model callback for the `decide` tool (Jev / System One typed
    * judgments over text or JSON). Injected by the backend (SessionManager)
    * from @phaneris/shared/decisions; undefined in backends that don't run
    * alongside it — the handler tells the agent how the user can enable it.
@@ -861,8 +861,6 @@ export interface DecisionToolRequest {
   questions: Record<string, DecisionToolQuestion>;
   /** Wall-clock budget for the call, in ms. */
   deadlineMs?: number;
-  /** Caller context written to the decision record (redacted by key name). Never the state. */
-  meta?: Record<string, unknown>;
 }
 
 export type DecisionToolAnswer =
@@ -887,8 +885,8 @@ export type DecisionToolResult =
   | { ok: false; error: DecisionToolError };
 
 /**
- * Decision-layer callback, injected by the backend (SessionManager). Network,
- * validation, gating and recording all live behind it.
+ * Decision model callback, injected by the backend (SessionManager). Network,
+ * validation, configuration and usage accounting all live behind it.
  */
 export interface DecisionToolCallbacks {
   decide(request: DecisionToolRequest): Promise<DecisionToolResult>;

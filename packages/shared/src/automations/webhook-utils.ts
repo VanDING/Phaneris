@@ -69,7 +69,7 @@ export function createPromptHistoryEntry(opts: {
   sessionId?: string;
   prompt?: string;
   error?: string;
-  /** Why the run was skipped (e.g. its semantic condition was not met); not an error. */
+  /** Reason the run was skipped without an error. */
   skipped?: string;
 }): Record<string, unknown> {
   return {

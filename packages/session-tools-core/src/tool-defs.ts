@@ -264,7 +264,7 @@ export const SpawnSessionSchema = z.object({
   llmConnection: z.string().optional().describe('Connection slug (e.g., "anthropic-api", "codex")'),
   model: z.string().optional().describe('Model ID override'),
   enabledSourceSlugs: z.array(z.string()).optional().describe('Source slugs to enable in the new session'),
-  permissionMode: z.enum(['safe', 'ask', 'guarded', 'allow-all']).optional().describe('Permission mode for the new session'),
+  permissionMode: z.enum(['safe', 'ask', 'allow-all']).optional().describe('Permission mode for the new session'),
   thinkingLevel: z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']).optional()
     .describe('Reasoning level for the new session. Silently ignored on non-reasoning models (e.g. gpt-4o, gemini-2.5-flash). Omit to inherit the workspace default.'),
   labels: z.array(z.string()).optional().describe('Labels for the new session'),
@@ -743,7 +743,7 @@ Question design: short option keys with a one-sentence description each (null wh
 
 Read answers honestly: confidence below 0.5 means the model is unsure — say so or ask the user instead of acting on it; choose noul thresholds for the stakes (0.8+ when a false yes is costly). Answers are hints, never permission: re-check before acting on them.
 
-Privacy: the state is sent to the user's configured decision provider. Do not include secrets or content that must not leave the machine. Only available when the user enabled the decision model in Settings > Decision model.`,
+Privacy: the state is sent to the user's configured decision provider. Do not include secrets or content that must not leave the machine. Only available when the user enabled the decision model in Settings > Models > Decision model.`,
 
   spawn_session: `Create a new session that runs independently with its own prompt, connection, model, and sources.
 
@@ -1091,7 +1091,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'render_template', family: 'deliverables', description: TOOL_DESCRIPTIONS.render_template, inputSchema: RenderTemplateSchema, executionMode: 'registry', safeMode: 'allow', handler: handleRenderTemplate },
   { name: 'send_developer_feedback', family: 'session-management', description: TOOL_DESCRIPTIONS.send_developer_feedback, inputSchema: SendDeveloperFeedbackSchema, executionMode: 'registry', safeMode: 'allow', handler: handleSendDeveloperFeedback },
   { name: 'call_llm', family: 'secondary-models', description: TOOL_DESCRIPTIONS.call_llm, inputSchema: CallLlmSchema, executionMode: 'backend', safeMode: 'allow', readOnly: true, handler: null },
-  // Decision model (registry — uses ctx.decide from SessionManager; hidden unless the user enabled the decision layer)
+  // Decision model (registry — uses ctx.decide from SessionManager; hidden unless the user enabled the decision model)
   { name: 'decide', family: 'secondary-models', description: TOOL_DESCRIPTIONS.decide, inputSchema: DecideSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDecide },
   { name: 'spawn_session', family: 'secondary-models', description: TOOL_DESCRIPTIONS.spawn_session, inputSchema: SpawnSessionSchema, executionMode: 'backend', safeMode: 'block', handler: null },
   // Browser tool (backend-specific — requires BrowserPaneManager in Electron)
@@ -1148,7 +1148,7 @@ export interface SessionToolFilterOptions {
   /** Include the experimental send_developer_feedback tool. */
   includeDeveloperFeedback?: boolean;
   /**
-   * Include the `decide` tool (decision layer). Defaults to FALSE: the tool is
+   * Include the `decide` tool. Defaults to FALSE: the tool is
    * only offered when the user enabled the decision model, so a caller that
    * forgets the option hides it instead of advertising a tool that cannot run.
    */
@@ -1295,7 +1295,7 @@ function capabilityMetadata({ name, family, exposure }: SessionToolDef): Pick<Js
  *
  * @param opts.prefix - Optional prefix for tool names (e.g., 'mcp__session__' for Pi)
  * @param opts.includeDeveloperFeedback - Include experimental feedback tool in output
- * @param opts.includeDecide - Include the decision-layer `decide` tool (default false)
+ * @param opts.includeDecide - Include the `decide` tool (default false)
  * @returns Array of tool definitions with JSON Schema inputSchema
  */
 export function getToolDefsAsJsonSchema(opts?: {

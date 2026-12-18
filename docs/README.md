@@ -85,7 +85,7 @@ Historical upstream integration (October 2026): [0.15.0 / 0.15.1 non-UI implemen
 | [窗口预览、输入让路与受限观察](design/computer-use-workbench-2026-12-17.md) | Windows x64 已接入 | 本机工作台、按应用只读、增量观察和多窗对比。附程序化操作边界与 macOS 适配评估。 |
 | [OpenUI reply presentation assessment and plan](design/openui-reply-presentation-plan-2026-10-13.md) | Proposed — documentation only; not approved for implementation | Optional generated reply blocks, custom Phaneris components, text fallback, compatibility and evidence gates. Proposal status is recorded in the [value register](process/implementation-value-register-2026-10-13.md); no prototype or dependency installation is authorized. |
 | [AI settings replan](design/ai-settings-replan.md) | Implemented | Connections → Conversation → Advanced structure, verified by 20 acceptance scenarios. |
-| [Decision assistance and Run](design/decision-assistance-run-plan.md) | Implemented | Configuration responsibilities, session decisions, application evidence and accounting; current results in verification. |
+| [Decision assistance and Run](design/decision-assistance-run-plan.md) | Retired | Configuration responsibilities, session decisions, application evidence and accounting; current results in verification. |
 | [Default redesign](design/default-redesign/README.md) | Implemented | The built-in Default theme (light/dark palettes, canonical JSON, static styles) with preview assets. |
 | [Plugin bundles design](design/plugin-bundles-design.md) | Implemented | Aggregating skills, sources, and a prompt fragment into an Agent Plugins 1.0.0 package. |
 | [Plugin bundles decision register](design/plugin-bundles-decisions.md) | 0 open / 0 REC | The decisions the plugin-bundle implementation rests on, with the alternative each rejected. |
@@ -127,8 +127,8 @@ Reproducible browser and packaged-client checks live in [`scripts/verification/`
 | [Motion validation matrix](verification/motion-validation.md) | Historical per-path coverage; selected gaps retained | Its P markers record unexecuted checks at that wave. Current key-path verification is R03; supported-platform and physical-device scope is conditional C01 in the value register. |
 | [Motion implementation status](verification/motion-implementation-status.md) | Implemented; coverage limits retained | M01–M16/V01–V08 history and known untested paths. Remaining entries are not an independent promise to exhaust the full matrix. |
 | [AI settings structure](verification/ai-settings-structure.md) | Implemented | Acceptance for the Connections → Conversation → Advanced structure. |
-| [Session decisions](verification/session-decisions.md) | Implemented | Session, browser and isolated Electron acceptance, scope and accounting evidence. |
-| [Decision Run failure matrix](verification/decision-run-failure-matrix.md) | Written before implementation | Failure cases for session ownership, real application, costs, persistence and UI. |
+| [Session decisions](verification/session-decisions.md) | Retired | Session, browser and isolated Electron acceptance, scope and accounting evidence. |
+| [Decision Run failure matrix](verification/decision-run-failure-matrix.md) | Retired | Failure cases for session ownership, real application, costs, persistence and UI. |
 | [AI settings structure failure matrix](verification/ai-settings-structure-failure-matrix.md) | Written before implementation | Failure scenarios recorded before product code changed. |
 | [AI settings runtime refinement](verification/ai-settings-runtime-refinement.md) | Implemented | Default theme and script-runtime verification. |
 | [AI settings runtime failure matrix](verification/ai-settings-runtime-failure-matrix.md) | Written before implementation | Acceptance conditions recorded before product code changed. |

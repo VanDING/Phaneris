@@ -3,7 +3,6 @@ import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { RPC_CHANNELS as c, validateRpcArguments } from '@phaneris/shared/protocol'
 import { THINKING_LEVEL_IDS } from '@phaneris/shared/agent/thinking-levels'
-import { DECISION_LAYER_FEATURES, RETIRED_DECISION_FEATURES, type DecisionLayerFeature } from '@phaneris/shared/decisions/settings'
 import { getDefaultLlmConnection, getLlmConnection, getModelsForProviderType, getStoredModelCatalog, validateLabels } from '@phaneris/shared/config'
 import { SETTINGS_PAGES, type SettingsSubpage } from '@phaneris/shared/config/settings-pages'
 import { loadWorkspaceSources, saveSourceConfig } from '@phaneris/shared/sources'
@@ -17,7 +16,7 @@ import type { RpcServer } from '../transport/types'
 
 const flag = z.boolean(), text = z.string().trim().min(1).max(512)
 const thinking = z.enum(THINKING_LEVEL_IDS)
-const mode = z.enum(['safe', 'ask', 'guarded', 'allow-all']).describe('Explore / 探索 = safe, Ask / 询问 = ask, Guarded / 受保护 = guarded, Execute / 执行 = allow-all')
+const mode = z.enum(['safe', 'ask', 'allow-all']).describe('Explore / 探索 = safe, Ask / 询问 = ask, Execute / 执行 = allow-all')
 const sourceChange = z.discriminatedUnion('action', [
   z.object({ action: z.literal('enable'), slug: text, enabled: flag }).strict(),
   z.object({ action: z.literal('connect_http_mcp'), name: text, provider: text, url: z.url({ protocol: /^https?$/ }).describe('Service endpoint without credentials; use the authentication flow for secrets.'), authType: z.enum(['oauth', 'bearer', 'none']) }).strict(),
@@ -40,12 +39,6 @@ const setting = (id: string, description: string, get: string, set: string, sche
 const workspace = (field: string, description: string, schema: z.ZodType): Setting => ({
   ...setting('workspace.' + field, description, c.workspace.SETTINGS_GET, c.workspace.SETTINGS_UPDATE, schema), field,
 })
-const decisionNames: Partial<Record<DecisionLayerFeature, string>> = {
-  decideTool: '智能体工具', taskVerdicts: '任务裁定', semanticLabels: '语义标签规则',
-  turnOutcome: '轮次结果', guardedMode: '受保护模式', riskBadges: '风险标记',
-  automationConditions: '自动化条件', taskRepairs: '定向任务修复', smartTitles: '更智能的标题 智能标题',
-  suggestions: '技能和数据源建议',
-}
 const settings: Setting[] = [
   workspace('name', '工作区名称 · workspace name', text),
   workspace('workingDirectory', '新会话默认工作目录 · default directory, null to inherit', text.nullable()),
@@ -53,7 +46,7 @@ const settings: Setting[] = [
   workspace('defaultLlmConnection', '新会话默认模型连接 · connection slug, null to inherit', text.nullable()),
   workspace('thinkingLevel', '工作区默认思考强度 · default thinking level for new sessions, null to inherit', thinking.nullable()),
   workspace('permissionMode', '新会话默认权限模式 · default permission mode for new sessions', mode),
-  workspace('cyclablePermissionModes', '可切换权限模式 · cycling order', z.array(mode).min(2).max(4).refine(v => new Set(v).size === v.length)),
+  workspace('cyclablePermissionModes', '可切换权限模式 · cycling order', z.array(mode).min(2).max(3).refine(v => new Set(v).size === v.length)),
   workspace('localMcpEnabled', '本地 MCP 服务开关 · local MCP servers', flag),
   workspace('enabledSourceSlugs', '新会话默认数据源 · default sources', z.array(text).refine(v => new Set(v).size === v.length)),
   workspace('assistantMemory', '助手记忆学习与使用 · memory policy', z.object({ version: z.literal(1), learning: z.enum(['automatic', 'explicit', 'paused']), use: flag }).strict()),
@@ -77,11 +70,6 @@ const settings: Setting[] = [
   setting('ai.cacheWarming', '缓存预热 · prompt cache warming', c.caching.GET_PROMPT_CACHE_WARMING, c.caching.SET_PROMPT_CACHE_WARMING),
   setting('tools.rtk', '终端输出压缩 · RTK compression', c.rtk.GET_ENABLED, c.rtk.SET_ENABLED),
   { ...setting('messaging.enabled', '工作区消息网关开关 · messaging integrations', c.messaging.GET_CONFIG, c.messaging.UPDATE_CONFIG), property: 'enabled', workspaceScope: true },
-  { ...setting('ai.decisions', '辅助决策模型总开关 · decision model', c.decisions.GET_SETTINGS, c.decisions.SET_SETTINGS), property: 'enabled' },
-  ...DECISION_LAYER_FEATURES.filter(feature => !RETIRED_DECISION_FEATURES.includes(feature)).map(feature => ({
-    ...setting('decisions.' + feature, '辅助决策 · ' + (decisionNames[feature] ?? feature), c.decisions.GET_SETTINGS, c.decisions.SET_SETTINGS),
-    property: feature, nested: 'features',
-  })),
   setting('ai.imageGeneration', '图像生成模型及连接 · image generation defaults', c.settings.GET_IMAGE_GENERATION_SETTINGS, c.settings.SET_IMAGE_GENERATION_SETTINGS,
     z.object({ connectionSlug: text.optional(), model: text.optional() }).strict()),
 ]
@@ -109,11 +97,10 @@ const routes = [
   ['usage', '使用量、用量统计 · Profile / personal usage analytics.'],
   ['updates', '版本与应用更新 · Settings → App owns download and restart.'],
   ['calendar', '日程、工作项 · Calendar shows scheduled workspace items; delegate work-item edits using supported planning tools.'],
-  ['decisions', '决策模型与辅助功能 · Settings → Decision model owns provider, features and connectivity testing.'],
 ] as const
 
 const pageTerms: Partial<Record<SettingsSubpage, string>> = {
-  app: '应用 更新 通知 电源 语言 网络代理 language', ai: '模型 连接 缓存 辅助模型', decisions: '决策模型 决策辅助 超时 decision model', appearance: '外观 主题 字体 看板 头像',
+  app: '应用 更新 通知 电源 语言 网络代理 language', ai: '模型 连接 缓存 辅助模型 决策模型 decide', appearance: '外观 主题 字体 看板 头像',
   input: '输入 拼写 快捷发送', workspace: '工作区 记忆 分支', permissions: '权限',
   labels: '会话标签 标签 应用规则', messaging: '消息渠道 配对', server: '服务器 远程访问 网络代理', shortcuts: '快捷键', preferences: '个人资料 偏好 称呼 时区',
   defaults: '工作区 新会话 默认模型 目录 数据源', tools: '工具 浏览器 RTK Git Bash',
@@ -166,7 +153,7 @@ export function productCapabilities(server: RpcServer | null, ws: { id: string; 
     { id: 'automations.run', description: '立即运行、手动触发或补跑一个已有定时自动化 · list runnable schedules and app-event rules, or run one saved workspace automation once by exact ID. Returns action receipts; prompt sessions may still be executing.', read: true, write: !!runAutomation, schema: AutomationRunRequest },
     { id: 'automations.schedule', description: 'Phaneris 工作区内置定时自动化、定时任务、每日/每周执行 · cron, scheduler, timer, recurring reminders. List, create, edit, pause or resume by ID. Runs create a new session in this workspace. External delivery is a separate integration.', read: true, write: true, schema: ScheduleChange },
     { id: 'sources', description: '数据源连接 · register HTTP MCP; for OAuth use source_oauth_trigger with the saved slug, then source_activate after consent. Inspect, enable or disable existing sources.', read: true, write: true, schema: sourceChange },
-    { id: 'labels.autoRules', description: '自动标签规则 · inspect workspace labels and append a regex rule to an existing label. Use the label ID. For bulk, semantic or structural edits use edit.edit-auto-rules.', read: true, write: true, schema: appendLabelRule },
+    { id: 'labels.autoRules', description: '自动标签规则 · inspect workspace labels and append a regex rule to an existing label. Use the label ID. For bulk or structural edits use edit.edit-auto-rules.', read: true, write: true, schema: appendLabelRule },
     { id: 'plugins.install', description: '安装插件 · inspect installed local plugins; install an additive bundle with skills or prompts. Bundles that replace resources or connect sources require desktop review.', read: !!handler(c.plugins.LIST), write: !!handler(c.plugins.ANALYZE_INSTALL) && !!handler(c.plugins.INSTALL), schema: installPlugin },
   ]
   const validateProduct = (id:string, value:unknown): void => {
@@ -230,7 +217,7 @@ export function productCapabilities(server: RpcServer | null, ws: { id: string; 
       if (id === 'labels.autoRules') {
         const labels = listLabelsFlat(ws.rootPath)
         return { id, scope: ws.id, labels: labels.filter(label => !target || label.id === target)
-          .map(({ id, name, valueType, autoRules }) => ({ id, name, valueType, autoRules })) }
+          .map(({ id, name, valueType, autoRules }) => ({ id, name, valueType, autoRules: autoRules?.filter(isRegexAutoLabelRule) })) }
       }
       const item = settings.find(s => s.id === id)
       if (!item) throw new Error('Unknown direct capability. Use assistant_capabilities to find the supported route.')

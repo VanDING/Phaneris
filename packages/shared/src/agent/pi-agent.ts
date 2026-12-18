@@ -57,9 +57,7 @@ import type {
 // Event adapter
 import { PiEventAdapter } from './backend/pi/event-adapter.ts';
 import { isReadyImageReceipt } from '../artifacts/events.ts';
-import type { PiCompactResult, PiLargeResultGateRequest, PiLargeResultGateResponse, PiLargeResultFilterRequest } from './backend/pi/protocol.ts';
-import { askLargeResultSummaryGate, askLargeResultFilter } from '../utils/large-response.ts';
-import { applyGuardedModeCheck, needsGuardedModeCheck } from './core/guarded-mode.ts';
+import type { PiCompactResult } from './backend/pi/protocol.ts';
 import { EventQueue } from './backend/event-queue.ts';
 
 class SourceActivationSettlementError extends Error {
@@ -298,7 +296,6 @@ export class PiAgent extends BaseAgent {
   private abortReason?: AbortReason;
   /** Invalidates checks that were awaiting an automation or source activation at Stop. */
   private permissionEpoch = 0;
-  private guardedCheckAbort = new AbortController();
 
   // Event adapter
   private adapter: PiEventAdapter;
@@ -494,7 +491,6 @@ export class PiAgent extends BaseAgent {
   // Metadata captured before PreToolUse stripping, keyed by toolCallId.
   // This provides a deterministic bridge when side-channel metadata store misses.
   private pendingHostToolRequests = new Map<string, AbortController>();
-  private pendingLargeResultFilters = new Map<string, AbortController>();
   private pendingSourceDelivery: (() => void) | null = null;
   private pendingContextDelivery: (() => void) | null = null;
 
@@ -1239,16 +1235,6 @@ export class PiAgent extends BaseAgent {
         });
         break;
 
-      case 'large_result_gate_request':
-        void this.handleLargeResultGateRequest(msg as unknown as PiLargeResultGateRequest);
-        break;
-
-      case 'large_result_filter_request':
-        void this.handleLargeResultFilterRequest(msg as unknown as PiLargeResultFilterRequest);
-        break;
-      case 'large_result_filter_cancel':
-        this.pendingLargeResultFilters.get(msg.requestId as string)?.abort();
-        break;
       case 'tool_execute_cancel':
         this.pendingHostToolRequests.get(msg.requestId as string)?.abort();
         void this.commitKnownHostToolOutcome(msg.requestId as string);
@@ -1747,11 +1733,6 @@ export class PiAgent extends BaseAgent {
         this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: `Source "${checkResult.sourceSlug}" is still not active.` });
         return;
       }
-    }
-
-    if (needsGuardedModeCheck(checkResult, { sessionId, toolName }, this.guardedModeCheck)) {
-      checkResult = await applyGuardedModeCheck(checkResult, buildCheckInput(), this.guardedModeCheck, { signal: this.guardedCheckAbort?.signal });
-      if (cancelled()) return;
     }
 
     switch (checkResult.type) {
@@ -2739,8 +2720,6 @@ export class PiAgent extends BaseAgent {
     const compactMatch = message.trim().match(/^\/compact(?:\s+([\s\S]+))?$/i);
     const compactEpoch = this.compactionEpoch;
     // Reset state for new turn
-    this.guardedCheckAbort?.abort();
-    this.guardedCheckAbort = new AbortController();
     this.permissionEpoch = (this.permissionEpoch ?? 0) + 1;
     this._isProcessing = true;
     this.abortReason = undefined;
@@ -3235,7 +3214,6 @@ export class PiAgent extends BaseAgent {
   }
 
   async abort(reason?: string): Promise<void> {
-    this.guardedCheckAbort?.abort();
     this.permissionEpoch = (this.permissionEpoch ?? 0) + 1;
     this.cancelPendingCompactions();
     // Fire Stop hook event (fire-and-forget)
@@ -3294,7 +3272,6 @@ export class PiAgent extends BaseAgent {
   }
 
   forceAbort(reason: AbortReason, acknowledgementId?: string): void {
-    this.guardedCheckAbort?.abort();
     this.permissionEpoch = (this.permissionEpoch ?? 0) + 1;
     this.cancelPendingCompactions();
     // Fire Stop hook event (fire-and-forget)
@@ -3464,7 +3441,6 @@ export class PiAgent extends BaseAgent {
 
   async disposeForRestart(): Promise<void> {
     this.unsubscribeToolChanges?.();
-    this.guardedCheckAbort?.abort();
     this.permissionEpoch = (this.permissionEpoch ?? 0) + 1;
     this.stopConfigWatcher();
 
@@ -3582,7 +3558,6 @@ export class PiAgent extends BaseAgent {
     for (const pending of this.pendingAutoCompactionToggles.values()) pending.reject(new Error('Pi subprocess stopped'));
     this.pendingAutoCompactionToggles.clear();
     this.settlePendingInputReceptions('SDK transport closed before acknowledgement');
-    this.guardedCheckAbort?.abort();
     this.permissionEpoch = (this.permissionEpoch ?? 0) + 1;
     this.cancelPendingCompactions();
     this.rejectAllPendingEphemeral(new Error('Pi subprocess stopped'));
@@ -3856,44 +3831,10 @@ export class PiAgent extends BaseAgent {
     this.onDebug?.(`[pi] ${message}`);
   }
 
-  private async handleLargeResultGateRequest(msg: PiLargeResultGateRequest): Promise<void> {
-    const epoch = this.subprocessEpoch;
-    let confirm: ((applied: boolean) => void) | undefined;
-    const summarize = await askLargeResultSummaryGate({
-      text: msg.text,
-      context: { toolName: msg.toolName, intent: msg.intent },
-      estimatedTokens: msg.estimatedTokens,
-      sessionId: this.config.session?.id,
-      onApplication: callback => { confirm = callback; },
-    });
-    const response: PiLargeResultGateResponse = { type: 'large_result_gate_response', requestId: msg.requestId, summarize };
-    if (epoch === this.subprocessEpoch) {
-      this.send({ ...response });
-      confirm?.(true);
-    } else confirm?.(false);
-  }
-
   private cancelPendingHostRequests(): void {
     this.computer?.close();
-    for (const request of this.pendingLargeResultFilters.values()) request.abort();
     for (const request of this.pendingHostToolRequests.values()) request.abort();
-    this.pendingLargeResultFilters.clear();
     this.pendingHostToolRequests.clear();
     for (const id of this.knownHostToolOutcomes.keys()) void this.commitKnownHostToolOutcome(id);
-  }
-
-  private async handleLargeResultFilterRequest(msg: PiLargeResultFilterRequest): Promise<void> {
-    const epoch = this.subprocessEpoch;
-    const abort = new AbortController();
-    this.pendingLargeResultFilters.set(msg.requestId, abort);
-    try {
-      const excerpt = await askLargeResultFilter({ text: msg.text, context: { toolName: msg.toolName, intent: msg.intent },
-        budgetChars: msg.budgetChars, filePath: msg.filePath, sessionId: this.config.session?.id, signal: abort.signal });
-      if (epoch === this.subprocessEpoch && !abort.signal.aborted) {
-        this.send({ type: 'large_result_filter_response', requestId: msg.requestId,
-          excerpt: excerpt ? { text: excerpt.text, kept: excerpt.kept, total: excerpt.total } : null });
-        excerpt?.onApplied?.(true);
-      } else excerpt?.onApplied?.(false);
-    } finally { this.pendingLargeResultFilters.delete(msg.requestId); }
   }
 }

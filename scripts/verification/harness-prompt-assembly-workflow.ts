@@ -59,6 +59,8 @@ await verificationWorkflow('harness-prompt-assembly', async run => {
       assert.equal(content.includes('phaneris-cli.md'), item.cli)
       assert.equal(content.includes('send_developer_feedback'), item.feedback)
       assert.equal(content.includes('decisions.md'), item.decide)
+      assert(!content.includes('Guarded'))
+      assert.equal(content.includes('decide is an explicit classification/scoring tool'), item.decide)
       assert(content.length < item.characters)
       assert(!content.includes('read its `config.json` and `guide.md` before first use'))
       return { ...item, currentSha256: hash(content), currentCharacters: content.length,
@@ -70,7 +72,7 @@ await verificationWorkflow('harness-prompt-assembly', async run => {
     // Preserve the old per-case baseline for comparisons, and pin the complete
     // ordered set of reviewed outputs independently of those historical sizes.
     assert.equal(hash(JSON.stringify(matrix.map((item: { currentSha256: string }) => item.currentSha256))),
-      '874043a00822210f2a16b389d3764609498f73579caebeb24534699d36071af8',
+      '81be4738b4abedd79a5b80942c1162bcb235ca28419f40458bb57365934b1c1f',
       'Review the 48 generated product prompts before accepting a new digest')
   })
   await scene('compiled-sections-are-the-exact-public-system-prompt', async () => {

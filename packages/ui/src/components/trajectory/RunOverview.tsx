@@ -3,7 +3,7 @@
  *
  * Reading order follows the reviewed prototype: run facts first, then what
  * needs attention (failed records, the slowest tool), then context evolution and
- * current occupancy, then output performance and decision impact, and finally
+ * current occupancy, then output performance, and finally
  * the always-present diagnostics and environment cards.
  *
  * Every number names its scope. Category values are estimates; provider usage
@@ -21,7 +21,7 @@ import type { TrajectoryContextSummary } from './TrajectoryView'
 import type { TrajectoryRenderRecord, TrajectoryTurnModel } from './trajectory-layout'
 import { formatDurationMillis } from './trajectory-layout'
 import { recordDisplayText } from './trajectory-search-index'
-import { categoryRows, decisionOutcomeColor, formatClock, formatCost, formatDuration, formatTokens, buildTrendBars, trendAxisMaximum, type RunDecisionSummary, type RunReliabilityFacts, type SessionDecisionOutcome, DECISION_OUTCOMES } from './run-model'
+import { categoryRows, formatClock, formatCost, formatDuration, formatTokens, buildTrendBars, trendAxisMaximum, type RunReliabilityFacts } from './run-model'
 import { deriveRequestContextEvents, readRequestContexts, contextTotal, type TrajectoryContextCategory } from './trajectory-context'
 import { deriveTrajectoryPerformance } from './trajectory-performance'
 import { RunPerformanceChart, RunTrendChart, trendValueLabel } from './RunCharts'
@@ -35,12 +35,9 @@ export interface RunOverviewProps {
   records: readonly TrajectoryRenderRecord[]
   isProcessing?: boolean
   contextSummary?: TrajectoryContextSummary
-  decisionSummary?: RunDecisionSummary
   reliability?: RunReliabilityFacts
   onOpenTrajectory: (index?: number) => void
   onOpenContext: (requestSeq?: number, category?: string) => void
-  onOpenDecisions: () => void
-  onOpenDecisionIssues: (status: 'failed' | 'fallback' | 'unconfirmed') => void
 }
 
 const MAX_TREND_BARS = 72
@@ -51,8 +48,8 @@ function formatTimestamp(value: number | undefined): string {
 }
 
 export function RunOverview({
-  snapshot, turns, records, isProcessing, contextSummary, decisionSummary, reliability,
-  onOpenTrajectory, onOpenContext, onOpenDecisions, onOpenDecisionIssues,
+  snapshot, turns, records, isProcessing, contextSummary, reliability,
+  onOpenTrajectory, onOpenContext,
 }: RunOverviewProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.resolvedLanguage ?? 'en'
@@ -131,20 +128,6 @@ export function RunOverview({
       }
     })
   }, [contentRecords])
-
-  const decisionTotals: Record<SessionDecisionOutcome, number> = {
-    changed: decisionSummary?.changed ?? 0,
-    unchanged: decisionSummary?.unchanged ?? 0,
-    fallback: decisionSummary?.fallback ?? 0,
-    discarded: decisionSummary?.discarded ?? 0,
-    unconfirmed: decisionSummary?.unconfirmed ?? 0,
-  }
-  const decisionPoints = decisionSummary?.points ?? 0
-  const decisionTotal = DECISION_OUTCOMES.reduce((sum, outcome) => sum + decisionTotals[outcome], 0)
-  const decisionIssue = (decisionSummary?.failures ?? 0) > 0 ? 'failed'
-    : decisionTotals.fallback > 0 ? 'fallback' : decisionTotals.unconfirmed > 0 ? 'unconfirmed' : undefined
-  const decisionCost = decisionSummary?.knownCostRequests ? formatCost(decisionSummary.knownCostUsd) : null
-  const decisionReady = decisionSummary?.state === 'ready'
 
   const terminalTotal = reliability?.terminalCounts
     ? Object.values(reliability.terminalCounts).reduce((sum, count) => sum + count, 0)
@@ -299,77 +282,6 @@ export function RunOverview({
                 ? <p className={css.miniNote}>{t('run.overview.rateMissing')}</p>
                 : <RunPerformanceChart summary={performance} label={performanceLabel} />}
               <p className={css.miniNote}>{t('run.overview.rateNote')}</p>
-            </div>
-          </section>
-
-          <section className={css.paper} data-run-decision-impact>
-            <div className={css.paperHead}>
-              <h2>{t('run.overview.decisionImpact')}</h2>
-              <button type="button" className={`${css.textButton} craft-control`} onClick={onOpenDecisions}>
-                {t('run.overview.decisionAll')}<ArrowRight />
-              </button>
-            </div>
-            <div className={css.decisionOverview}>
-              {decisionReady && (decisionPoints > 0 || (decisionSummary?.legacyCalls ?? 0) > 0) ? (
-                <>
-                  <div className={css.decisionNumbers}>
-                    <strong>{decisionPoints > 0 ? decisionPoints.toLocaleString(locale) : (decisionSummary?.legacyCalls ?? 0).toLocaleString(locale)}</strong>
-                    <span>{decisionPoints > 0
-                      ? t('run.overview.decisionPoints', { count: decisionPoints })
-                      : t('trajectory.decisions.historicalCalls')}</span>
-                    <span className={css.muted}>{t('run.overview.decisionRequests', { count: decisionSummary?.requests ?? 0 })}</span>
-                    <span style={{ flex: 1 }} />
-                    {decisionCost && <span className={css.tabular}>{decisionCost}</span>}
-                  </div>
-                  {decisionTotal > 0 && (
-                    <>
-                      <div className={css.decisionImpact} aria-hidden>
-                        {DECISION_OUTCOMES.map(outcome => decisionTotals[outcome] > 0 && (
-                          <i key={outcome} style={{ '--cat': decisionOutcomeColor(outcome), width: `${decisionTotals[outcome] / decisionTotal * 100}%` } as CSSProperties} />
-                        ))}
-                      </div>
-                      <div className={css.decisionSummaryRow}>
-                        {DECISION_OUTCOMES.filter(outcome => decisionTotals[outcome] > 0).map(outcome => (
-                          <span key={outcome}>
-                            <i className={css.categoryDot} style={{ '--cat': decisionOutcomeColor(outcome) } as CSSProperties} />
-                            {t(`run.decision.outcome.${outcome}`)} {decisionTotals[outcome]}
-                          </span>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                  <div className={css.decisionHighlight}>
-                    <AlertTriangle />
-                    <p>
-                      {decisionTotal === 0
-                        // Historical calls have no recorded application: neither a
-                        // fallback nor "unchanged" may be inferred for them.
-                        ? t('trajectory.decisions.historicalSummary', { count: decisionSummary?.legacyCalls ?? 0 })
-                        : decisionIssue === 'failed' ? t('run.overview.decisionFailures', { count: decisionSummary?.failures })
-                        : decisionIssue === 'fallback' ? t('run.overview.decisionFallback', { count: decisionTotals.fallback })
-                        : decisionIssue === 'unconfirmed' ? t(decisionSummary?.unconfirmedAdvice === decisionTotals.unconfirmed
-                          ? 'run.decision.adviceUnconfirmed' : 'run.overview.decisionUnconfirmed', { count: decisionTotals.unconfirmed })
-                        : t('run.overview.decisionStable')}
-                      <small>{(decisionSummary?.unknownCostRequests ?? 0) > 0
-                        ? t('run.overview.decisionCostUnknown', { count: decisionSummary?.unknownCostRequests })
-                        : t('run.overview.decisionCostIncluded')}</small>
-                    </p>
-                    {decisionIssue && (
-                      <button type="button" className={`${css.textButton} craft-control`} onClick={() => onOpenDecisionIssues(decisionIssue)}>
-                        {t('run.overview.decisionInspect')}<ArrowRight />
-                      </button>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <p className={css.miniNote}>{decisionSummary?.state === 'loading'
-                  ? t('run.overview.decisionLoading')
-                  : decisionSummary?.state === 'unsupported'
-                    ? t('run.overview.decisionUnsupported')
-                    : decisionSummary?.state === 'error'
-                      ? t('trajectory.decisions.loadFailed')
-                      : t('run.overview.decisionEmpty')}</p>
-              )}
             </div>
           </section>
         </div>

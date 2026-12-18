@@ -8,7 +8,7 @@ import { MessageActionSchema, MissedScheduleSchema, APP_EVENTS, loadAutomationsC
 import { join } from 'node:path'
 import { readOccurrenceReceipt } from '../automations/occurrences'
 import { openSqliteDatabase } from '../runtime/sqlite'
-import { readAutomationConfig, describeAutomationRules, findAutomationRule, newAutomationRuleId, writeAutomationConfig } from '@phaneris/shared/automations/config-store'
+import { assertSupportedAutomationRule, readAutomationConfig, describeAutomationRules, findAutomationRule, newAutomationRuleId, writeAutomationConfig } from '@phaneris/shared/automations/config-store'
 
 const text = z.string().trim().min(1)
 export const AutomationRunRequest = z.object({
@@ -115,6 +115,7 @@ export async function runSavedAutomation(root: string, sessionId: string, inputI
     const event = APP_EVENTS.find(key => config?.automations[key]?.some(rule => rule.id === automationId))
     const matcher = event && config?.automations[event]?.find(rule => rule.id === automationId)
     if (!event || !matcher) throw new Error('Select one runnable workspace automation by its exact ID')
+    assertSupportedAutomationRule(matcher)
     db.prepare('INSERT INTO manual_runs (id) VALUES (?)').run(key)
     let receipt: ManualRunReceipt
     try {
@@ -162,6 +163,7 @@ export async function changeSchedule(root: string, change: z.infer<typeof Schedu
     actions.splice(replacement.index, 1, ...replacement.actions)
   }
   if (change.missedRuns !== undefined) next.missedRuns = change.missedRuns
+  if (change.enabled === true) assertSupportedAutomationRule(next)
   if (change.enabled !== undefined) next.enabled = change.enabled
   if (change.prompt !== undefined) {
     const [action] = actions

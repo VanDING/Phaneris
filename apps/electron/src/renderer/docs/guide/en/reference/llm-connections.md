@@ -100,3 +100,7 @@ connection; switching the connection applies to that session only.
 - [Custom endpoints](phaneris://docs/reference/custom-endpoint) — pointing at your own API.
 - [Credentials](phaneris://docs/reference/credentials) — where the secrets actually live.
 - [App settings](phaneris://docs/reference/config-file) — the rest of `config.json`.
+
+## Optional classifier
+
+In **Settings > Models > Decision model (decide)**, choose a provider and model to enable the `decide` tool. When the agent calls it, the provider receives the questions and the supplied content. Metered calls count toward session usage.

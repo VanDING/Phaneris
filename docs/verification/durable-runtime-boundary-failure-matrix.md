@@ -54,7 +54,7 @@ F06/F07/F09/F13 必须先记录基线结果。若现有行为违背要求，应�
 | [Pi startup workflow](../../scripts/verification/pi-110-startup-workflow.ts) | 真实子进程初始化及首轮工具集 | 此入口的 durable boundary 是桩；不能据此证明 T1/T2 持久化 |
 | [context-handoff-e2e.isolated.ts](../../packages/server-core/src/sessions/context-handoff-e2e.isolated.ts) | 当前产品交接流程 | Host 接管输入/停止后的相同交接与故障点 |
 | [Pi compatibility workflow](../../scripts/verification/pi-110-compatibility-workflow.ts)、[Pi history workflow](../../scripts/verification/pi-110-history-workflow.ts) | 当前 SDK/历史数据兼容回归 | 新模块边界下的实际接线和故障恢复 |
-| [decision chat semantic workflow](../../scripts/verification/decision-chat-semantic-workflow.ts)、[session decisions workflow](../../scripts/verification/session-decisions-workflow.ts) | 输入语义、决策事实和记账路径 | 改用 Runtime API 后仍无重记、迟到跨 run 污染 |
+| `scripts/verification/decision-chat-semantic-workflow.ts`（旧版）、`scripts/verification/session-decisions-workflow.ts`（旧版） | 输入语义、决策事实和记账路径 | 改用 Runtime API 后仍无重记、迟到跨 run 污染 |
 | [test-critical.ts](../../scripts/test-critical.ts) | 现有关键回归组、孤立进程执行约定 | 本次边界门禁和独立宿主验证需明确接入，不能默认已被该脚本涵盖 |
 
 ## 4. 验证产物约定

@@ -37,7 +37,7 @@ await verificationWorkflow('session-working-directory-pi', async evidence => {
     let output = chunk({ role: 'assistant' })
     if (!issued.has(tag)) {
       issued.add(tag)
-      const calls = tag === 'guarded-outside'
+      const calls = tag === 'ask-outside'
         ? [{ name: 'write', args: { path: join(workspace, 'must-not-write.txt'), content: 'DENIED' } }]
         : [{ name: 'write', args: { path: 'relative.txt', content: tag } },
           { name: process.platform === 'win32' ? 'powershell' : 'bash', args: { command: 'node -e "require(\'fs\').writeFileSync(\'shell-cwd.txt\', process.cwd())"' } }]
@@ -123,18 +123,17 @@ await verificationWorkflow('session-working-directory-pi', async evidence => {
     scenes.push('explicit project directory remains respected')
     await explicit.runtime.close()
 
-    const guarded = create('guarded')
-    guarded.agent.guardedModeCheck = { isActive: () => true, canPrompt: () => true, check: async () => ({ risks: [] }) }
-    guarded.agent.onPermissionRequest = request => {
+    const ask = create('ask')
+    ask.agent.onPermissionRequest = request => {
       prompts.push(request)
-      guarded.agent.respondToPermission(request.requestId, false)
+      ask.agent.respondToPermission(request.requestId, false)
     }
-    guarded.agent.setPermissionMode('guarded')
-    await guarded.turn('guarded-outside')
+  ask.agent.setPermissionMode('ask')
+    await ask.turn('ask-outside')
     assert.equal(prompts.length, 1, 'Workspace-root write must require approval outside this session')
     assert(!existsSync(join(workspace, 'must-not-write.txt')))
     scenes.push('permission boundary uses session cwd rather than workspace root')
-    await guarded.runtime.close()
+    await ask.runtime.close()
     evidence.json('cwd.json', { scenes, workspace, packagedResources, requests, events, prompts })
     evidence.complete(scenes, ['Live model APIs', 'Signed installer'])
     console.log(JSON.stringify({ passed: scenes.length, output: evidence.directory }))

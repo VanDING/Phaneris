@@ -23,8 +23,7 @@ import { LabelIcon } from '@/components/ui/label-icon'
 import { cn } from '@/lib/utils'
 import { useTheme } from '@/hooks/useTheme'
 import { toast } from '@phaneris/ui/ui/toast'
-import type { LabelConfig, AutoLabelRule } from '@phaneris/shared/labels'
-import { isSemanticAutoLabelRule, DEFAULT_SEMANTIC_RULE_THRESHOLD } from '@phaneris/shared/labels'
+import { isRegexAutoLabelRule, type LabelConfig, type AutoLabelRule } from '@phaneris/shared/labels'
 
 /**
  * Flattened auto-rule row: associates a rule with its parent label
@@ -105,18 +104,10 @@ function getColumns(t: TFunction): ColumnDef<AutoRuleRow>[] {
     {
       id: 'pattern',
       header: ({ column }) => <SortableHeader column={column} title={t("table.pattern")} />,
-      // Semantic rules (decision model) show their yes/no question where regex rules show the pattern.
-      accessorFn: (row) => (isSemanticAutoLabelRule(row.rule) ? row.rule.semantic : row.rule.pattern),
+      accessorFn: (row) => row.rule.pattern,
       cell: ({ row }) => (
         <div className="p-1.5 pl-2.5 flex items-center gap-1.5 min-w-0">
-          {isSemanticAutoLabelRule(row.original.rule) ? (
-            <>
-              <Info_Badge color="muted" className="whitespace-nowrap shrink-0">{t("table.semanticRule")}</Info_Badge>
-              <span className="text-body truncate" title={row.original.rule.semantic}>{row.original.rule.semantic}</span>
-            </>
-          ) : (
-            <PatternBadge pattern={row.original.rule.pattern} />
-          )}
+          <PatternBadge pattern={row.original.rule.pattern} />
         </div>
       ),
       minSize: 120,
@@ -124,14 +115,11 @@ function getColumns(t: TFunction): ColumnDef<AutoRuleRow>[] {
     {
       id: 'flags',
       header: () => <span className="p-1.5 pl-2.5">{t("table.flags")}</span>,
-      // Semantic rules have no flags; the column carries their threshold instead.
-      accessorFn: (row) => (isSemanticAutoLabelRule(row.rule) ? `≥ ${(row.rule.threshold ?? DEFAULT_SEMANTIC_RULE_THRESHOLD).toFixed(2)}` : row.rule.flags ?? 'gi'),
+      accessorFn: (row) => row.rule.flags ?? 'gi',
       cell: ({ row }) => (
         <div className="p-1.5 pl-2.5">
           <span className="text-meta text-muted-foreground font-mono">
-            {isSemanticAutoLabelRule(row.original.rule)
-              ? `≥ ${(row.original.rule.threshold ?? DEFAULT_SEMANTIC_RULE_THRESHOLD).toFixed(2)}`
-              : row.original.rule.flags ?? 'gi'}
+            {row.original.rule.flags ?? 'gi'}
           </span>
         </div>
       ),
@@ -140,10 +128,10 @@ function getColumns(t: TFunction): ColumnDef<AutoRuleRow>[] {
     {
       id: 'template',
       header: () => <span className="p-1.5 pl-2.5">{t("table.template")}</span>,
-      accessorFn: (row) => (isSemanticAutoLabelRule(row.rule) ? row.rule.value ?? '' : row.rule.valueTemplate ?? ''),
+      accessorFn: (row) => row.rule.valueTemplate ?? '',
       cell: ({ row }) => {
         const rule = row.original.rule
-        const text = isSemanticAutoLabelRule(rule) ? rule.value : rule.valueTemplate
+        const text = rule.valueTemplate
         return (
           <div className="p-1.5 pl-2.5">
             {text ? (
@@ -185,7 +173,7 @@ function collectAutoRules(labels: LabelConfig[]): AutoRuleRow[] {
     for (const label of nodes) {
       if (label.autoRules?.length) {
         for (const rule of label.autoRules) {
-          rows.push({ label, rule })
+          if (isRegexAutoLabelRule(rule)) rows.push({ label, rule })
         }
       }
       if (label.children?.length) {

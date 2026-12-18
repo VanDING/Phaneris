@@ -20,7 +20,7 @@ await verificationWorkflow('assistant-task-authority', async run => {
   const workspace = { id: 'alpha', name: 'Authority', rootPath: root, createdAt: 1 }
   const { AssistantTaskService } = await import('../../packages/server-core/src/assistant-tasks/service')
   const scenes: string[] = []
-  const service = new AssistantTaskService(workspace, { readyFacts: async () => ({ permissionMode: 'guarded', workingDirectory: root }), changed: () => {} })
+  const service = new AssistantTaskService(workspace, { readyFacts: async () => ({ permissionMode: 'ask', workingDirectory: root }), changed: () => {} })
   try {
     // ── 1 · Only a direct user instruction may define work ──────────────────
     assert.throws(() => service.create({ requestId: 'r-1', goalTitle: 'G', title: 'T', requirements: [], acceptance: [] },

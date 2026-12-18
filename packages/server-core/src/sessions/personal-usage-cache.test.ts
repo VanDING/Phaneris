@@ -12,7 +12,6 @@ describe('personal usage snapshot', () => {
   let workspace: Workspace
   let scans: number
   const ledger = () => { scans++; return [] }
-  const decisions = () => []
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'phaneris-usage-'))
@@ -24,19 +23,19 @@ describe('personal usage snapshot', () => {
   afterEach(() => rmSync(root, { recursive: true, force: true }))
 
   it('reuses reports after restart, and shares a single manual refresh between windows', async () => {
-    await createPersonalUsageReader(file)([workspace], ledger, decisions)
+    await createPersonalUsageReader(file)([workspace], ledger)
     const open = createPersonalUsageReader(file)
-    await open([workspace], ledger, decisions)
+    await open([workspace], ledger)
     expect(scans).toBe(1)
-    const refresh = open([workspace], ledger, decisions, true)
-    const concurrent = open([workspace], ledger, decisions, true)
+    const refresh = open([workspace], ledger, true)
+    const concurrent = open([workspace], ledger, true)
     expect(await refresh).toEqual(await concurrent)
-    await open([workspace], ledger, decisions)
+    await open([workspace], ledger)
     expect(scans).toBe(2)
   })
 
   it('serves a previous date-keyed snapshot before refreshing and never mixes workspaces', async () => {
-    await createPersonalUsageReader(file)([workspace], ledger, decisions)
+    await createPersonalUsageReader(file)([workspace], ledger)
     const saved = JSON.parse(readFileSync(file, 'utf8'))
     const date = '2025-12-31'
     saved.snapshot.report.today = date
@@ -47,9 +46,9 @@ describe('personal usage snapshot', () => {
     writeFileSync(file, JSON.stringify(saved))
 
     const open = createPersonalUsageReader(file)
-    expect((await open([workspace], ledger, decisions)).report.today).toBe(date)
+    expect((await open([workspace], ledger)).report.today).toBe(date)
     expect(scans).toBe(1)
-    await open([{ ...workspace, id: 'different' }], ledger, decisions)
+    await open([{ ...workspace, id: 'different' }], ledger)
     expect(scans).toBe(2)
   })
 })

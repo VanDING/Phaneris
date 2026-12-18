@@ -135,6 +135,8 @@ export function loadWorkspaceConfig(rootPath: string): WorkspaceConfig | null {
         .filter((mode): mode is NonNullable<typeof mode> => !!mode)
         .filter((mode, index, arr) => arr.indexOf(mode) === index);
 
+      // A legacy Ask + Guarded pair collapses to Ask. Keep Execute out of that user's cycle.
+      if (normalized.length === 1 && normalized[0] === 'ask') normalized.unshift('safe');
       config.defaults.cyclablePermissionModes = normalized.length >= 2
         ? normalized
         : [...DEFAULT_PERMISSION_MODES];

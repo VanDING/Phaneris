@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { verificationWorkflow } from './verification-artifacts'
 import { getToolDefsAsJsonSchema } from '../../packages/session-tools-core/src/tool-defs'
-import { getGuardedModeCall } from '../../packages/shared/src/agent/core/guarded-mode'
 import { shouldAllowToolInMode } from '../../packages/shared/src/agent/mode-manager'
 import { shouldPromptInAskMode } from '../../packages/shared/src/agent/core/pre-tool-use'
 
@@ -22,18 +21,11 @@ await verificationWorkflow('harness-tool-effects', async evidence => {
     assert.equal((definitions.find(tool => tool.name.endsWith('__call_llm')) as any).readOnly, true)
     assert.notEqual((definitions.find(tool => tool.name.endsWith('__set_session_labels')) as any).readOnly, true)
   })
-  for (const toolName of ['mcp__session__set_session_labels', 'mcp__session__set_session_status']) {
-    await scenario(`guarded-automation-effects:${toolName}`, () => {
-      const call = getGuardedModeCall(toolName, {}, { workspaceRootPath: fixture, workingDirectory: fixture, activeSourceSlugs: [] })
-      assert.equal(call?.promptType, 'mcp_mutation')
-    })
-  }
   for (const command of ['upload @e1 secret.txt', 'snapshot; upload @e1 secret.txt', ['upload', '@e1', 'secret.txt'], 'evaluate fetch("https://fixture.invalid", {method:"POST"})', 'set-clipboard copied data']) {
     await scenario(`browser-effect:${JSON.stringify(command)}`, () => {
       const name = 'mcp__session__browser_tool', args = { command }
       assert.equal(shouldAllowToolInMode(name, args, 'safe').allowed, false)
       assert(shouldPromptInAskMode(name, args, { isCommandWhitelisted: () => false } as never, { workspaceRootPath: fixture } as never))
-      assert(getGuardedModeCall(name, args, { workspaceRootPath: fixture, activeSourceSlugs: [] })?.alwaysAsk)
     })
   }
   await scenario('browser-inspection-and-navigation-remain-available', () => {
@@ -46,7 +38,6 @@ await verificationWorkflow('harness-tool-effects', async evidence => {
     const name = 'mcp__session__browser_tool', args = { command: 'fill @e1 "unterminated' }
     assert.equal(shouldAllowToolInMode(name, args, 'safe').allowed, false)
     assert.equal(shouldPromptInAskMode(name, args, { isCommandWhitelisted: () => false } as never, { workspaceRootPath: fixture } as never), null)
-    assert.equal(getGuardedModeCall(name, args, { workspaceRootPath: fixture, activeSourceSlugs: [] }), null)
   })
   await scenario('resource-ordering-cancellation-and-barriers', async () => {
     const { ToolExecutionScheduler, toolExecutionResources } = await import('../../packages/pi-agent-server/src/tool-execution-scheduler')
@@ -200,7 +191,7 @@ await verificationWorkflow('harness-tool-effects', async evidence => {
     assert.equal(mutated.code, 1)
     for (const name of ['browser-tool-effects', 'mcp-tool-names', 'resource-scheduler']) assert(mutated.report.failures.some((failure: string) => failure.includes(name) && failure.includes('pure closure reaches node:fs')))
   })
-  evidence.json('scenarios.json', { fixture, scope: 'Real registry and Guarded classification; isolated scheduling contracts', results })
+  evidence.json('scenarios.json', { fixture, scope: 'Real registry and permission checks; isolated scheduling contracts', results })
   console.log(JSON.stringify({ output: evidence.directory, results }))
   assert.equal(results.filter(result => !result.passed).length, 0)
   evidence.complete(results.map(result => result.id), ['real provider APIs', 'native browser UI', 'cross-process resource locking'])

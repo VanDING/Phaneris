@@ -56,7 +56,7 @@ export interface WorkspaceConfig {
     /** Default LLM connection for new sessions (slug). Overrides global default. */
     defaultLlmConnection?: string;
     enabledSourceSlugs?: string[]; // Sources to enable by default
-    permissionMode?: PermissionMode; // Default permission mode ('safe', 'ask', 'guarded', 'allow-all')
+    permissionMode?: PermissionMode; // Default permission mode ('safe', 'ask', 'allow-all')
     cyclablePermissionModes?: PermissionMode[]; // Which modes can be cycled with SHIFT+TAB (min 2, default: Explore, Ask, Execute)
     workingDirectory?: string;
     thinkingLevel?: ThinkingLevel; // Default thinking level for new sessions (default: 'medium')

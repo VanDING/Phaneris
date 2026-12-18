@@ -2,10 +2,9 @@
  * Run redesign — browser verification.
  *
  * Mounts the real Run panel (TrajectoryPanel → TrajectoryView → Overview,
- * Context, Decision) over deterministic fixture evidence and asserts the
+ * Context) over deterministic fixture evidence and asserts the
  * reviewed prototype's reading paths end to end: run identity and state, the
- * context trend and occupancy, request-level context reading, decision
- * statistics and inline evidence, the 600px panel, dark mode, Chinese copy,
+ * context trend and occupancy, request-level context reading, the 600px panel, dark mode, Chinese copy,
  * empty and failed sessions, and the tab keyboard contract.
  *
  * The fixture supplies provider-shaped evidence only; no server, model call or
@@ -21,8 +20,6 @@ import { gotoWithRetry, launchWorkflowBrowser, waitForBrowserCondition } from '.
 import { PiEventAdapter } from '../../packages/shared/src/agent/backend/pi/event-adapter'
 
 type ReviewWindow = { runRedesignFixture: {
-  decisionResponse(mode: 'normal' | 'hold' | 'error'): void
-  pendingDecisions(): number
   select(id: string): void
   occupancy(contextUsage: unknown, contextWindow?: number): void
 } }
@@ -149,9 +146,9 @@ await verificationWorkflow('run-redesign', async run => {
       return { header: header.replace(/\s+/g, ' '), tail }
     })
 
-    await check('R02 the five tabs keep their order and expose one tab stop', async () => {
+    await check('R02 the four tabs keep their order and expose one tab stop', async () => {
       const tabs = await page.getByRole('tab').allInnerTexts()
-      assert.deepEqual(tabs.map(text => text.trim()), ['Overview', 'Trajectory', 'Decision', 'Context', 'Map'])
+      assert.deepEqual(tabs.map(text => text.trim()), ['Overview', 'Trajectory', 'Context', 'Map'])
       assert.equal(await page.locator('[role="tab"][tabindex="0"]').count(), 1)
       return tabs
     })
@@ -165,13 +162,13 @@ await verificationWorkflow('run-redesign', async run => {
     await check('A01 fixed-height Run scrolls and cached panes stay hidden', async () => {
       await page.setViewportSize({ width: 600, height: 600 })
       try {
-        for (const name of ['Overview', 'Context', 'Decision', 'Trajectory', 'Map']) {
+        for (const name of ['Overview', 'Context', 'Trajectory', 'Map']) {
           await tab(page, name)
           await settle(page)
           assert.equal(await page.getByRole('tabpanel').count(), 1, `${name}: only the active cached pane may be visible`)
           assert(await page.locator('[role="tabpanel"][hidden]').evaluateAll(nodes => nodes.every(node => getComputedStyle(node).display === 'none')))
           assert(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), `${name}: host must not expand`)
-          if (!['Overview', 'Context', 'Decision'].includes(name)) continue
+          if (!['Overview', 'Context'].includes(name)) continue
           const scroller = visiblePanel(page).locator('[class*="view_"]').first()
           const before = await scroller.evaluate(node => ({ height: node.clientHeight, total: node.scrollHeight }))
           assert(before.total > before.height + 20, `${name}: content must overflow its own bounded area`)
@@ -444,116 +441,6 @@ await verificationWorkflow('run-redesign', async run => {
       return text.replace(/\s+/g, ' ').slice(0, 200)
     })
 
-    await check('R12 decision impact reports scope, outcomes and the failure highlight', async () => {
-      const card = page.locator('[data-run-decision-impact]')
-      await page.waitForFunction(() => document.querySelector('[data-run-decision-impact]')?.textContent?.includes('decision points'))
-      const text = await card.innerText()
-      assert.match(text, /7[\s\S]*decision points[\s\S]*auxiliary requests: 7/)
-      assert.match(text, /Actually changed 2/)
-      assert.match(text, /Unconfirmed 2/)
-      assert.match(text, /\$0\.001/)
-      assert.match(text, /Failed or timed-out auxiliary requests: 2/)
-      assert.match(text, /Auxiliary requests without a recorded charge \(3\)/)
-      return text.replace(/\s+/g, ' ')
-    })
-
-    await check('R13 the failure highlight opens failed requests in the Decision tab', async () => {
-      await page.getByRole('button', { name: 'Inspect', exact: true }).click()
-      await page.waitForFunction(() => document.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.includes('Decision'))
-      const outcome = page.locator('select[aria-label="Filter decisions by actual handling"]')
-      await page.waitForFunction(() => (document.querySelector('select[aria-label="Filter decisions by actual handling"]') as HTMLSelectElement | null)?.value === 'failed')
-      assert.equal(await outcome.inputValue(), 'failed')
-      await page.waitForFunction(() => document.querySelectorAll('[data-decision-id]').length === 2)
-      const ids = await page.locator('[data-decision-id]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-decision-id')).sort())
-      assert.deepEqual(ids, ['dec_000', 'dec_006'])
-      await shot(page, 'wide-decision-failed')
-      return 'failed requests, including failures that fell back'
-    })
-
-    await check('R14 decision statistics stay read-only and scope-level', async () => {
-      const results = page.locator('[data-decision-results]')
-      const text = await results.innerText()
-      assert.match(text, /7[\s\S]*decision points[\s\S]*auxiliary requests: 7/)
-      assert.match(text, /\$0\.001/)
-      assert.equal(await page.locator('[data-decision-results] button, [data-decision-features] button').count(), 0, 'statistic cards expose no actions')
-      assert.equal(await page.locator('[data-decision-features] [data-feature]').count(), 6)
-      const unknownFeature = await page.locator('[data-feature="guardedMode"]').innerText()
-      assert.match(unknownFeature, /No cost recorded \(2\)/)
-      assert(!unknownFeature.includes('$0.0000'), 'missing metering is not a recorded zero cost')
-      return text.replace(/\s+/g, ' ').slice(0, 200)
-    })
-
-    await check('R15 ledger filters by function and by actual handling', async () => {
-      await page.locator('select[aria-label="Filter decisions by actual handling"]').selectOption('all')
-      await page.locator('select[aria-label="Filter decisions by feature"]').selectOption('guardedMode')
-      await page.waitForFunction(() => document.querySelectorAll('[data-decision-id]').length === 2)
-      await page.locator('select[aria-label="Filter decisions by actual handling"]').selectOption('fallback')
-      await page.waitForFunction(() => document.querySelectorAll('[data-decision-id]').length === 1)
-      await page.locator('select[aria-label="Filter decisions by feature"]').selectOption('all')
-      await page.locator('select[aria-label="Filter decisions by actual handling"]').selectOption('all')
-      await page.waitForFunction(() => document.querySelectorAll('[data-decision-id]').length === 7)
-      await shot(page, 'wide-decision-light')
-      return 'filters verified'
-    })
-
-    await check('A02 filtered loading and errors never expose the unfiltered ledger', async () => {
-      try {
-        await page.evaluate(() => (window as unknown as ReviewWindow).runRedesignFixture.decisionResponse('hold'))
-        await page.locator('select[aria-label="Filter decisions by feature"]').selectOption('guardedMode')
-        await page.waitForFunction(() => (window as unknown as ReviewWindow).runRedesignFixture.pendingDecisions() > 0)
-        assert.equal(await page.locator('[data-decision-id]').count(), 0, 'pending filtered requests must not show all records')
-        await page.evaluate(() => (window as unknown as ReviewWindow).runRedesignFixture.decisionResponse('error'))
-        await page.getByRole('button', { name: 'Retry', exact: true }).waitFor({ timeout: 3000 })
-        assert.equal(await page.locator('[data-decision-id]').count(), 0)
-        assert.equal(await page.locator('[data-decision-results]').count(), 1)
-        assert(!(await page.locator('[data-decision-results]').innerText()).includes('$0.0000'))
-        await page.evaluate(() => (window as unknown as ReviewWindow).runRedesignFixture.decisionResponse('normal'))
-        await page.getByRole('button', { name: 'Retry', exact: true }).click()
-        await page.waitForFunction(() => document.querySelectorAll('[data-decision-id]').length === 2)
-      } finally {
-        await page.evaluate(() => (window as unknown as ReviewWindow).runRedesignFixture.decisionResponse('normal'))
-        await page.locator('select[aria-label="Filter decisions by feature"]').selectOption('all')
-        await page.waitForFunction(() => document.querySelectorAll('[data-decision-id]').length === 7)
-      }
-    })
-
-    await check('R16 a record expands in place into three evidence steps and its diagnostics', async () => {
-      const row = page.locator('[data-decision-id="dec_005"]')
-      await row.getByRole('button').first().click()
-      await page.waitForFunction(() => document.querySelector('[data-decision-id="dec_005"] [role="region"]'))
-      assert.equal(await row.locator('[data-evidence-step]').count(), 3)
-      const detail = await row.locator('[role="region"]').innerText()
-      assert.match(detail, /Handling evidence/)
-      assert.match(detail, /Session turn turn-2/)
-      assert.match(detail, /Set session status: needs-review/)
-      assert.match(detail, /confidence[\s\S]*0.82/)
-      assert.match(detail, /statusReason[\s\S]*confirmed/)
-      assert.match(detail, /Later observations[\s\S]*suggestion used[\s\S]*messageCount[\s\S]*2/)
-      assert.match(detail, /Auxiliary request and metering detail/)
-      await row.locator('[class*="requestDetails"] > summary').click()
-      await row.locator('[data-decision-raw] summary').click()
-      assert.match(await row.locator('[data-decision-raw]').innerText(), /"id": "dec_005"/)
-      await shot(page, 'wide-decision-evidence')
-      const expanded = await row.getByRole('button').first().getAttribute('aria-expanded')
-      assert.equal(expanded, 'true')
-      await row.getByRole('button').first().click()
-      await page.waitForFunction(() => !document.querySelector('[data-decision-id="dec_005"] [role="region"]'))
-      return { detail: detail.replace(/\s+/g, ' ').slice(0, 200) }
-    })
-
-    await check('R17 decision evidence opens the related request context', async () => {
-      const row = page.locator('[data-decision-id="dec_005"]')
-      if (await row.locator('[role="region"]').count() === 0) await row.getByRole('button').first().click()
-      await page.waitForFunction(() => document.querySelector('[data-decision-id="dec_005"] [role="region"]'))
-      await row.getByRole('button', { name: 'View related context' }).click()
-      await page.waitForFunction(() => document.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.includes('Context'))
-      const picker = page.locator('select[aria-label="Select model request"]')
-      await page.waitForFunction(() => (document.querySelector('select[aria-label="Select model request"]') as HTMLSelectElement | null)?.value === '5')
-      assert.equal(await picker.inputValue(), '5')
-      await shot(page, 'wide-context-light')
-      return 'context focused at request 5'
-    })
-
     await check('R18 diagnostics and environment state scope and missing data', async () => {
       await tab(page, 'Overview')
       const diagnostics = await page.locator('[data-run-diagnostics]').innerText()
@@ -566,7 +453,7 @@ await verificationWorkflow('run-redesign', async run => {
       assert.match(diagnostics, /2.8 s/)
       const environment = await page.locator('[data-run-environment]').innerText()
       assert.match(environment, /deepseek-flash \/ deepseek-official/)
-      assert.match(environment, /Guarded/)
+      assert.match(environment, /Ask/)
       assert.match(environment, /E:\\Phaneris/)
       assert.match(environment, /Cumulative tokens include repeated context/)
       await shot(page, 'wide-overview-selection')
@@ -604,29 +491,6 @@ await verificationWorkflow('run-redesign', async run => {
       } finally {
         await page.evaluate(() => (window as unknown as ReviewWindow).runRedesignFixture.select('run-main'))
         await card.getByText('总结目前证据与下一步', { exact: false }).waitFor()
-      }
-    })
-
-    await check('Delivered advice exposes the recorded answers, adoption status and reason for missing cost', async () => {
-      await page.evaluate(() => (window as unknown as ReviewWindow).runRedesignFixture.select('run-review'))
-      try {
-        const impact = page.locator('[data-run-decision-impact]')
-        await impact.getByText(/Advice delivered without a record of adoption/).waitFor()
-        await impact.getByRole('button', { name: 'Inspect' }).click()
-        const row = page.locator('[data-decision-id="batch-advice"]')
-        await row.waitFor()
-        assert.equal(await page.getByLabel('Filter decisions by actual handling').inputValue(), 'unconfirmed')
-        const summary = await row.innerText()
-        assert.match(summary, /action → review · 72% confidence/)
-        assert.match(summary, /Batch item 2 of 3/)
-        assert.match(summary, /Adoption unrecorded/)
-        assert.match(summary, /Provider did not report a charge/)
-        assert.match(await page.locator('[data-decision-results]').innerText(), /Recorded input \/ output tokens\s+217 \/ 12/)
-        await row.getByRole('button').first().click()
-        assert.match(await row.locator('[role="region"]').innerText(), /urgency\s+0/)
-      } finally {
-        await page.evaluate(() => (window as unknown as ReviewWindow).runRedesignFixture.select('run-main'))
-        await tab(page, 'Overview')
       }
     })
 
@@ -739,7 +603,7 @@ await verificationWorkflow('run-redesign', async run => {
       }
     })
 
-    await check('R21 an empty session invents no numbers and keeps five tabs', async () => {
+    await check('R21 an empty session invents no numbers and keeps four tabs', async () => {
       await page.evaluate(() => (window as unknown as { runRedesignFixture: { select(id: string): void } }).runRedesignFixture.select('run-empty'))
       try {
         await page.waitForFunction(() => document.querySelector('[data-run-empty="empty"]'))
@@ -752,7 +616,7 @@ await verificationWorkflow('run-redesign', async run => {
       }
       const text = await page.locator('[data-run-empty="empty"]').innerText()
       assert.match(text, /This session has no run records yet/)
-      assert.equal(await page.getByRole('tab').count(), 5)
+      assert.equal(await page.getByRole('tab').count(), 4)
       await shot(page, 'empty-session')
       await page.evaluate(() => (window as unknown as { runRedesignFixture: { select(id: string): void } }).runRedesignFixture.select('run-main'))
       await page.waitForFunction(() => document.querySelector('[data-run-metric]'))
@@ -776,11 +640,6 @@ await verificationWorkflow('run-redesign', async run => {
       await page.locator('[data-context-item="tool:t8"] [data-context-result]').waitFor()
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
       await shot(page, 'panel-context-light')
-      await tab(page, 'Decision')
-      await page.locator('[data-decision-id="dec_006"] button').first().click()
-      await page.waitForFunction(() => document.querySelector('[data-decision-id="dec_006"] [role="region"]'))
-      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
-      await shot(page, 'panel-decision-light')
       await page.setViewportSize({ width: 320, height: 1000 })
       await settle(page)
       const compact = page.locator('[data-run-toolbar]')
@@ -824,13 +683,13 @@ await verificationWorkflow('run-redesign', async run => {
       const runColors = await paletteOf(dark)
       for (const [role, color] of Object.entries(themeColors)) assert.equal(runColors[role], color, role)
       const labels = await dark.getByRole('tab').allInnerTexts()
-      assert.equal(labels.length, 5)
+      assert.equal(labels.length, 4)
       assert.equal(labels[0]?.trim(), '概览')
-      assert.equal(labels[2]?.trim(), '决策')
+      assert.equal(labels[2]?.trim(), '上下文')
       await dark.screenshot({ path: join(run.directory, 'dark-overview-390.png'), fullPage: true, animations: 'disabled' })
       sceneShots.push('dark-overview-390.png')
       assert.match(await dark.locator('[data-run-state]').innerText(), /已完成/)
-      for (const [name, scene] of [['上下文', 'dark-context-390'], ['决策', 'dark-decision-390']] as const) {
+      for (const [name, scene] of [['上下文', 'dark-context-390']] as const) {
         await dark.getByRole('tab', { name, exact: true }).click()
         if (name === '上下文') {
           await dark.locator('[data-context-category="tool"] > summary').click()
