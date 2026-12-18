@@ -12,10 +12,12 @@ import {
 import type { SessionManager } from '@phaneris/server-core/sessions'
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { i18n } from '@phaneris/shared/i18n'
 import { RPC_CHANNELS, validateRpcArguments } from '@phaneris/shared/protocol'
 import type { ComputerGrant, ComputerTurn } from '@phaneris/shared/agent/computer-use'
-import type { WindowBridge, WindowControl, WindowState } from '../../shared/computer-use'
+import type { WindowActivity, WindowBridge, WindowControl, WindowState } from '../../shared/computer-use'
+import { WindowPreview } from './process'
 import { candidates, WindowGroup, type Candidate } from './targets'
 
 const emergency = 'CommandOrControl+Alt+Escape'
@@ -28,9 +30,15 @@ interface Owner {
   context: Context
 }
 interface Lease extends Owner {
+  turn: string
   worker: WindowGroup
+  viewer: WindowPreview
+  preview?: WindowState['preview']
+  activity: WindowActivity[]
+  gesture?: WindowState['gesture']
   pending?: string
   foreground?: boolean
+  waiting?: boolean
   phase: Exclude<WindowState['phase'], 'available'>
   shortcut: boolean
   taken: boolean
@@ -51,9 +59,18 @@ function publish(owner: Owner, state?: Lease) {
 }
 
 function snapshot(sessionId: string, lease?: Lease): WindowState {
+  if (lease) {
+    const target = lease.phase === 'active' || lease.phase === 'selected' ? lease.worker.previewWindow : undefined
+    if (target?.alias !== lease.preview?.alias) {
+      lease.viewer.close()
+      lease.preview = target && { alias: target.alias, token: randomUUID(), app: display(target.bound.app), readOnly: target.readOnly }
+    }
+    if (target && lease.preview) lease.preview.readOnly = target.readOnly
+  }
   return lease
     ? {
         sessionId,
+        turn: lease.turn,
         phase: lease.phase,
         app: lease.worker.desktop
           ? i18n.t('computer.desktop')
@@ -77,7 +94,13 @@ function snapshot(sessionId: string, lease?: Lease): WindowState {
         shortcut: lease.shortcut,
         pending: !!lease.pending,
         foreground: lease.foreground,
-        write: lease.context.mode !== 'safe',
+        waiting: lease.waiting,
+        canRestrict: lease.context.mode !== 'safe',
+        preview: lease.preview,
+        activity: lease.activity,
+        gesture: lease.gesture,
+        targets: lease.worker.labels.map(({ app, ...target }) => ({ ...target, app: display(app) })),
+        write: lease.context.mode !== 'safe' && lease.worker.writable,
         vision: lease.context.vision && lease.worker.hasOrdinary,
         files: lease.worker.attached.length,
       }
@@ -145,6 +168,7 @@ export function registerComputerUse(
     if (lease.shortcut) globalShortcut.unregister(emergency)
     lease.sender.off('destroyed', lease.onDestroy)
     lease.sender.off('did-start-navigation', lease.onNavigate)
+    lease.viewer.close()
     lease.worker.close()
     lease.wake?.()
     publish(lease)
@@ -207,13 +231,21 @@ export function registerComputerUse(
       }
       worker = new WindowGroup(() => {
         if (current && current.worker === worker) release(current, true)
+      }, waiting => {
+        if (current && current.worker === worker && current.phase === 'active') {
+          current.waiting = waiting
+          publish(current, current)
+        }
       })
       await worker.open(choice === 'desktop')
       if (choice !== 'desktop') await worker.select(choice.source, choice.application)
       if (current || workspace(owner.sender.id) !== context.workspaceId || !window.isFocused()) throw Error()
       const lease: Lease = {
         ...owner,
+        turn: randomUUID(),
         worker,
+        viewer: new WindowPreview(),
+        activity: [],
         pending: existsSync(pending) ? readFileSync(pending, 'utf8') : undefined,
         phase: 'selected',
         shortcut: false,
@@ -273,7 +305,7 @@ export function registerComputerUse(
       },
       async describe(input) {
         if (!(await ready())) return
-        if (!('action' in input)) return { target: input.target ?? 'w1', role: 'Window', effect: 'navigate' }
+        if (!('action' in input)) return { target: lease.worker.currentTarget(input) ?? 'list', role: 'Window', effect: 'navigate' }
         if (!lease.fresh || existsSync(pending)) return
         const preview = await lease.worker.preview(input)
         if (!preview || !available() || !lease.fresh) return
@@ -302,11 +334,17 @@ export function registerComputerUse(
         }
         const interrupt = () => release(lease)
         signal.addEventListener('abort', interrupt, { once: true })
+        const step: WindowActivity = {
+          id: (lease.activity.at(-1)?.id ?? 0) + 1, time: Date.now(),
+          target: lease.worker.currentTarget(input),
+          action: write ? input.action : input.list ? 'list' : 'observe',
+          status: 'running',
+        }
+        lease.activity = [...lease.activity.slice(-39), step]
+        lease.gesture = undefined
         try {
-          if (write && foreground) {
-            lease.foreground = true
-            publish(lease, lease)
-          }
+          lease.foreground = write && foreground
+          publish(lease, lease)
           const result = await lease.worker.execute(
             input,
             () => {
@@ -325,6 +363,8 @@ export function registerComputerUse(
                 lease.deadline,
               ),
           )
+          step.status = result.status
+          if (lease.phase === 'active' && lease.generation === generation) lease.gesture = result.gesture
           if (result.denied) release(lease)
           if (result.status === 'focus')
             return {
@@ -387,7 +427,7 @@ export function registerComputerUse(
             ...(write ? { computerUnknown: true as const } : {}),
           }
         } finally {
-          if (lease.foreground && current === lease) {
+          if (current === lease) {
             lease.foreground = false
             publish(lease, lease)
           }
@@ -420,6 +460,15 @@ export function registerComputerUse(
     if (!identify(event, id)) return
     return snapshot(id, owns(event, id, current) ? current : undefined)
   })
+  ipcMain.handle('__windowControl:frame', async (event, id: string, token: string) => {
+    const lease = current
+    if (!owns(event, id, lease) || !valid(lease) || !lease.preview || token !== lease.preview.token) return
+    const target = lease.worker.previewWindow
+    if (!target || target.alias !== lease.preview.alias || !lease.window.isVisible() || lease.window.isMinimized()) return
+    const frame = await lease.viewer.frame(target.bound).catch(() => undefined)
+    if (valid(lease) && owns(event, id, lease) && lease.preview?.token === token &&
+        lease.worker.previewWindow?.bound === target.bound) return frame
+  })
   ipcMain.handle('__windowControl:control', async (event, id: string, action: WindowControl) => {
     if (action === 'pick') {
       const owner = identify(event, id)
@@ -428,6 +477,13 @@ export function registerComputerUse(
     }
     const lease = current
     if (!owns(event, id, lease)) return
+    if (typeof action === 'string' && /^(restrict|unrestrict):w[1-9]\d{0,3}$/.test(action)) {
+      if (!picking && lease.phase === 'selected' && valid(lease) && lease.window.isFocused() && lease.context.mode !== 'safe') {
+        lease.worker.restrict(action.split(':')[1]!, action.startsWith('restrict:'))
+        publish(lease, lease)
+      }
+      return
+    }
     if (
       action === 'files' &&
       !picking &&
@@ -436,6 +492,7 @@ export function registerComputerUse(
       valid(lease) &&
       lease.context.vision &&
       lease.worker.hasOrdinary &&
+      lease.worker.writable &&
       lease.context.mode !== 'safe'
     ) {
       picking = true
@@ -468,6 +525,8 @@ export function registerComputerUse(
     }
     if (action === 'stop' || action === 'release') return release(lease, true)
     if (action === 'pause' && lease.phase === 'active') {
+      lease.gesture = undefined
+      lease.waiting = false
       lease.generation++
       lease.worker.invalidate()
       lease.phase = 'paused'
@@ -501,7 +560,7 @@ export function registerComputerUse(
     try {
       const { context } = lease
       const grant: ComputerGrant = {
-        write: context.mode !== 'safe',
+        write: context.mode !== 'safe' && lease.worker.writable,
         vision: context.vision && lease.worker.hasOrdinary,
         elevated: lease.worker.hasAdmin,
         desktop: lease.worker.desktop,

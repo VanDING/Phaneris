@@ -116,6 +116,8 @@ const action = z.discriminatedUnion('action', [
 ])
 const observe = z.strictObject({
   target: windowRef.optional(),
+  targets: z.array(windowRef).min(2).max(4).refine((ids) => new Set(ids).size === ids.length).optional(),
+  changesOnly: z.boolean().optional(),
   selectedFiles: z.boolean().optional(),
   list: z.boolean().optional(),
   query: z.string().trim().min(1).max(100).optional(),
@@ -126,6 +128,8 @@ export function computerInput(name: string, args: unknown, grant: ComputerGrant)
     const read = observe.safeParse(args)
     if (
       read.success &&
+      (!read.data.targets || (!read.data.target && !read.data.list && !read.data.screenshot && !read.data.selectedFiles && !read.data.changesOnly)) &&
+      (!read.data.changesOnly || (!read.data.list && !read.data.screenshot && !read.data.selectedFiles && !read.data.query)) &&
       (!read.data.screenshot || grant.vision) &&
       (!read.data.selectedFiles || (grant.write && grant.vision && !read.data.list && !!read.data.target))
     )

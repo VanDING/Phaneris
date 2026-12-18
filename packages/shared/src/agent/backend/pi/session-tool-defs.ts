@@ -45,6 +45,7 @@ export function computerToolDefs(grant?: ComputerGrant): PiProxyToolDefinition[]
       const description = [
         def.description,
         def.name === OBSERVE && `See ${DOC_REFS.computerUse} for scope and recovery. Only exposed actions are available.`,
+        def.name === OBSERVE && 'For a text-only comparison pass targets (2–4 distinct listed aliases), optionally query, no other fields. Observe one target again before acting. For a repeat single-window read pass changesOnly:true with target alone for new or changed rows since the last complete observation. An empty diff is not proof of success. Omit changesOnly for all controls.',
         properties.screenshot && 'screenshot:true includes window geometry when available.',
         properties.selectedFiles && 'Use target with selectedFiles:true on Explorer for temporary file refs, or refs from list:true.',
         actions.includes('launch') && 'Use launch only for a listed application the user requested.',

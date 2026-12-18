@@ -22,6 +22,7 @@ let closing = false
 let fenced = false
 let resume: ((live: boolean) => void) | undefined
 async function revalidate() {
+  if (closing) throw Error('Window closed')
   if (!fenced) return
   const live = await new Promise<boolean>((resolve) => {
     resume = resolve
@@ -139,6 +140,13 @@ async function handle(req: Request) {
 }
 let busy = false
 port.on('message', async ({ data }: { data: Request }) => {
+  if (data.type === 'close' && busy) {
+    closing = true
+    resume?.(false)
+    resume = undefined
+    return
+  }
+  if (closing) return
   if (data.type === 'live' && resume) {
     const next = resume
     resume = undefined
@@ -154,5 +162,8 @@ port.on('message', async ({ data }: { data: Request }) => {
   } finally {
     busy = false
   }
-  if (closing) process.exit(0)
+  if (closing) {
+    if (data.type !== 'close') await handle({ type: 'close' }).catch(() => {})
+    process.exit(0)
+  }
 })

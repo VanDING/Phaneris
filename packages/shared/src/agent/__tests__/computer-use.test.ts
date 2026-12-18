@@ -43,6 +43,16 @@ function scope(override: Partial<ComputerTurn> = {}) {
 }
 
 describe('session-controlled computer use', () => {
+  it('restricts comparisons to a small set of distinct aliases with no visual or file access', () => {
+    const targets = ['w1', 'w2']
+    expect(computerInput(OBSERVE, { targets, query: 'Title' }, { write: false, vision: false })).toBeDefined()
+    expect(computerInput(OBSERVE, { target: 'w2', changesOnly: true }, grant)).toBeDefined()
+    for (const invalid of [
+      { targets, screenshot: true }, { targets, target: 'w1' }, { targets, list: true }, { targets, selectedFiles: true },
+      { targets: ['w1', 'w1'] }, { targets: ['w1', 'w2', 'w3', 'w4', 'w5'] }, { targets: ['w1', 'cmd'] },
+      { targets, changesOnly: true }, { changesOnly: true, query: 'Title' }, { changesOnly: true, screenshot: true },
+    ]) expect(computerInput(OBSERVE, invalid, grant)).toBeUndefined()
+  })
   it('validates editing intents, frontmost keys and desktop-only actions separately', () => {
     const { value, ...base } = args
     const text = '一行文本\r\n第二行。'.repeat(600)

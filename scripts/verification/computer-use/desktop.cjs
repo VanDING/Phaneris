@@ -39,13 +39,21 @@ app
       })
       const first = await observe()
       assert(first.rows.find((r) => r.label === 'Submit')?.ref)
-      const fill = { ...take(first, 'Draft title', 'fill'), value: '窗口检查 123\r\n第二行' }
+      const unchanged = await observe({ changesOnly: true })
+      assert.equal(unchanged.changedSince, first.observationId)
+      assert.equal(unchanged.rows.length, 0)
+      assert(!await request({ type: 'preview', input: { ...take(first, 'Draft title', 'fill'), observationId: unchanged.observationId, value: 'hidden' } }))
+      const fill = { ...take(await observe(), 'Draft title', 'fill'), value: '窗口检查 123\r\n第二行' }
       assert((await request({ type: 'preview', input: fill })).role === 'Edit')
       const result = await execute(fill)
       assert.equal(result.status, 'verified')
+      assert(result.gesture.path.length > 0)
       assert.equal((await execute(fill)).status, 'stale')
       const next = JSON.parse(result.view.text)
-      assert.equal((await execute(take(next, 'Preview', 'click'))).status, 'delivered')
+      const clicked = await execute(take(next, 'Preview', 'click'))
+      assert.equal(clicked.status, 'delivered')
+      assert(clicked.gesture.path.length > 1 && clicked.gesture.path.length <= 25)
+      assert(clicked.gesture.path.flat().every(Number.isFinite))
       const { foreground, ...proof } = await f.check()
       assert.deepEqual(proof, { text: fill.value, clicks: 1, bLength: 0, bClicks: 0 })
       // Other apps can switch between themselves while this fixture is running.
@@ -64,7 +72,12 @@ app
       console.log(
         'Desktop fixture passed: background fill, click, read-back, focus, sibling, stale refs, user edit, image.',
       )
+      let lastView
       const act = async (action, args = {}, waits = 0) => {
+        // This test calls the single-window worker directly, without WindowGroup's
+        // foreground input gap. Give the fixture the same quiet interval.
+        const foreground = ['activate', 'type', 'press', 'hotkey'].includes(action)
+        const before = foreground && await f.check('gap')
         let view = await observe()
         if (action === 'type' && !view.rows.some((row) => row.label === 'Draft title' && row.focused)) {
           // Request a fresh, verified focus before attempting to type. Never replay an input.
@@ -76,13 +89,20 @@ app
         const effect = await request({ type: 'preview', input: d })
         assert.ok(effect, 'No effect for ' + action)
         const result = await execute(d)
-        // A held mouse button or modifier is rejected before any dispatch. On a
-        // shared test desktop, wait for quiet and get an entirely new reference.
-        if (result.status === 'refused' && result.reason === 'notready' && waits < 2) {
-          await f.check('quiet')
+        // Only fresh attempts after a pre-dispatch rejection. Never replay a
+        // delivered or uncertain input, or continue if fixture contents changed.
+        const interrupted = result.status === 'stale' ||
+          (result.status === 'refused' && ['notready', 'input'].includes(result.reason))
+        if (foreground && interrupted && waits < 2) {
+          const current = await f.check('quiet')
+          assert.equal(current.text, before.text)
+          assert.equal(current.clicks, before.clicks)
+          assert.equal(current.bLength, before.bLength)
+          assert.equal(current.bClicks, before.bClicks)
           return act(action, args, waits + 1)
         }
         console.log(action, result.status, result.reason ?? '')
+        lastView = result.view ? JSON.parse(result.view.text) : undefined
         return result.status
       }
       assert.equal(await act('append', { value: '。追加' }), 'verified')
@@ -103,7 +123,14 @@ app
       assert.equal((await f.check()).text, '已替换')
       const original = await f.check()
       assert.equal(original.clicks, 1)
-      const frozen = take(await observe(), 'Draft title', 'type')
+      // Freeze the reference returned by the verified write, before moving the caret.
+      const focused = view => view?.rows.some(row => row.label === 'Draft title' && row.focused)
+      if (!focused(lastView)) {
+        await f.check('focus')
+        assert.equal(await act('activate'), 'delivered')
+      }
+      assert(focused(lastView))
+      const frozen = take(lastView, 'Draft title', 'type')
       await request({ type: 'preview', input: { ...frozen, text: 'not inserted' } })
       await f.check('move')
       assert.equal((await execute({ ...frozen, text: 'not inserted' })).status, 'stale')
@@ -113,6 +140,7 @@ app
       assert.equal(await act('hotkey', { keys: ['Ctrl', 'Enter'] }), 'delivered')
       assert.equal((await f.check()).clicks, 3)
       console.log('Testing screenshot-relative drag')
+      await f.check('focus')
       const visual = await observe({ screenshot: true })
       const [x, y, w, h] = visual.rows.find((r) => r.label === 'Draft title').approximateImageXYWH
       assert(visual.window.actions.includes('drag'))

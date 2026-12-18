@@ -4,7 +4,11 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 ## Features
 
+- Follow Windows app actions in a local workbench preview, review recent steps, pause or take over. Mark selected apps read-only before sending.
+
 ## Improvements
+
+- Computer Use can compare text across selected windows, return changes since the previous observation and yield to keyboard and mouse activity before foreground input.
 
 ## Bug Fixes
 

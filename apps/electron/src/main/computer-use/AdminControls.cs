@@ -106,7 +106,12 @@ sealed class AdminControls {
                 if(value.Length>65536 || field.Current.IsReadOnly)return "refused";
                 started=true;
                 field.SetValue(value);
-                if(Bound(e) && field.Current.Value==value)return "verified";
+                // UIA providers may acknowledge SetValue before publishing the new
+                // value. Poll only the original field. Never repeat the write.
+                for(int check=0;check<8 && Bound(e);check++) {
+                    if(field.Current.Value==value)return "verified";
+                    System.Threading.Thread.Sleep(20);
+                }
             } else if(action=="activate") {
                 started=true;e.SetFocus();
             } else if(action=="scroll") {

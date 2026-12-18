@@ -1,10 +1,18 @@
 # Computer Use
 
-On a local Windows x64 desktop, attach the narrowest target needed for one turn. Use **App windows** beside the composer. Choose one window, add more windows, choose an application with its dialogs, or select the local desktop. Check the targets, model and content scope before sending.
+On a local Windows x64 desktop, attach the narrowest target needed for one turn. Use **App window** beside the composer. Choose one window, add more windows, choose an application with its dialogs, or select the local desktop. Check the targets, model and content scope before sending.
 
 ## What the model receives
 
 A text model receives interface text. A vision-capable model can request window screenshots. A cloud connection may send this content to the provider. Desktop scope can also expose visible window titles and a list of eligible applications. Remove unrelated windows and private material before attaching.
+
+## Window preview and read-only access
+
+Before sending, select **Read-only app** for a reference window. The limit applies to all selected windows and related dialogs in that process for this turn. For example, compare a report and a draft, and allow edits only in the draft application. The agent can compare text from two to four windows or check for changes in one window.
+
+Open **Window preview** to follow the current target in the workbench. Frames stay on this computer, even with a text model. Model screenshot requests are separate. The pointer marks the last action when coordinates are available. The activity list shows actions and outcomes without recording field values. Some windows cannot provide a preview, including administrator windows and windows with detected password controls.
+
+Hiding the preview leaves the task running. Pause to stop further input. When you use the mouse or keyboard, foreground actions wait briefly for a quiet interval. Interacting with the target may require a fresh observation.
 
 ## Working with a target
 

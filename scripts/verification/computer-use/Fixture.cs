@@ -13,11 +13,11 @@ class Fixture {
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [StructLayout(LayoutKind.Sequential)] struct LastInput {public uint size,tick;}
     [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput input);
-    static void WaitForQuietDesktop(){
+    static void WaitForQuietDesktop(uint interval=1800){
         var start=System.Diagnostics.Stopwatch.StartNew();
         while(start.ElapsedMilliseconds<65000){
             var state=new LastInput {size=8};
-            if(!GetLastInputInfo(ref state) || unchecked((uint)Environment.TickCount-state.tick)>=1800)return;
+            if(GetLastInputInfo(ref state) && unchecked((uint)Environment.TickCount-state.tick)>=interval)return;
             Thread.Sleep(150);
         }
         throw new TimeoutException("Desktop is busy. No foreground test dispatched.");
@@ -80,6 +80,7 @@ class Fixture {
             string cmd;
             while ((cmd=Console.ReadLine()) != null) {
                 if(cmd=="focus"||cmd=="pair"||cmd=="quiet")WaitForQuietDesktop();
+                if(cmd=="gap")WaitForQuietDesktop(500);
                 app.Dispatcher.Invoke(new Action(()=> {
                     if(cmd=="dialog") { modal = new Window { Owner=windows[0], Title="test dialog", Width=150, Height=100, ShowActivated=false }; modal.Show(); }
                     if(cmd=="password") ((StackPanel)windows[0].Content).Children.Add(new PasswordBox { Password="hidden-fixture-secret" });

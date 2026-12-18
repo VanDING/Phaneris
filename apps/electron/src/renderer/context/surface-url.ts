@@ -147,6 +147,11 @@ export function writeSurfaceUrlParams(
   foregroundSessionIds: readonly string[] = [],
   sessionDock?: Pick<WorkbenchState, 'open' | 'activeItemId'> | null,
 ): void {
+  // A local, one-turn viewer has no restorable URL or binding.
+  if (workbench.items.some(item => item.kind === 'computer')) {
+    const items = workbench.items.filter(item => item.kind !== 'computer')
+    workbench = { ...workbench, items, expandedItemId: items.some(item => item.id === workbench.expandedItemId) ? workbench.expandedItemId : null }
+  }
   if (primary.kind !== 'session' && sessionDock) {
     params.set('sdo', sessionDock.open ? '1' : '0')
     const sessionActive = workbench.items.find(item => item.id === sessionDock.activeItemId)

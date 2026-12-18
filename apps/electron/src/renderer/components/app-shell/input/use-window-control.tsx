@@ -1,36 +1,20 @@
-import * as React from 'react'
+import { useSetAtom } from 'jotai'
+import { activateForegroundSessionAtom, openWorkbenchItemAtom, setWorkbenchItemBindingAtom } from '@/atoms/workbench'
+import { computerViewerAtom, useComputerWindow } from '@/hooks/useComputerWindow'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@phaneris/ui'
-import { Minus, Monitor, X } from '@phaneris/ui/icons'
+import { Minus, Monitor, PanelRightOpen, X } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'
-import type { WindowControl, WindowState } from '../../../../shared/computer-use'
+import type { WindowControl } from '../../../../shared/computer-use'
 
 export function useWindowControl(sessionId: string | undefined, model?: string) {
   const { t } = useTranslation()
-  const [live, setLive] = React.useState<WindowState>()
+  const live = useComputerWindow(sessionId, model)
+  const setViewer = useSetAtom(computerViewerAtom)
+  const open = useSetAtom(openWorkbenchItemAtom)
+  const bind = useSetAtom(setWorkbenchItemBindingAtom)
+  const activate = useSetAtom(activateForegroundSessionAtom)
   const bridge = window.computerUse
-  React.useEffect(() => {
-    if (!bridge || !sessionId) return
-    let pending = true
-    const off = bridge.subscribe((next) => {
-      if (next.sessionId === sessionId) {
-        pending = false
-        setLive(next)
-      }
-    })
-    void bridge.state(sessionId).then(
-      (next) => {
-        if (pending) setLive(next)
-      },
-      () => {
-        if (pending) setLive(undefined)
-      },
-    )
-    return () => {
-      pending = false
-      off()
-    }
-  }, [bridge, sessionId, model])
 
   if (!bridge || !sessionId || live?.sessionId !== sessionId) return {}
   const control = (action: WindowControl) => {
@@ -58,10 +42,12 @@ export function useWindowControl(sessionId: string | undefined, model?: string) 
             {live.app}
           </span>
           <span className="shrink-0 text-text-secondary">
-            {live.foreground
-              ? t('computer.foreground')
+            {live.waiting
+              ? t('computer.waiting')
               : paused
                 ? t('computer.paused')
+                : live.foreground
+                  ? t('computer.foreground')
                 : !active
                   ? t('computer.oneTurn')
                   : live.write
@@ -69,6 +55,23 @@ export function useWindowControl(sessionId: string | undefined, model?: string) 
                     : t('computer.read')}
           </span>
         </span>
+        {live.turn && (
+          <button
+            type="button"
+            className="craft-control craft-focus flex items-center gap-1 rounded-shape-md px-2 py-1 hover:bg-foreground/5"
+            title={t('computer.localPreview')}
+            onClick={() => {
+              if (!live.turn) return
+              activate(sessionId)
+              setViewer({ sessionId, turn: live.turn })
+              const id = open('computer')
+              if (id) bind({ id, binding: { type: 'session', sessionId } })
+            }}
+          >
+            <PanelRightOpen aria-hidden className="h-3.5 w-3.5" />
+            {t('computer.preview')}
+          </button>
+        )}
         {selected && !live.desktop && (
           <button
             type="button"
@@ -139,6 +142,19 @@ export function useWindowControl(sessionId: string | undefined, model?: string) 
           <span className="w-full truncate text-text-secondary" title={live.titles}>
             {live.titles}
           </span>
+        )}
+        {selected && live.canRestrict && live.targets?.some(target => !target.elevated) && (
+          <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1">
+            {live.targets.filter(target => !target.elevated).map(target => (
+              <label key={target.alias} className="flex max-w-full cursor-pointer items-center gap-1 text-text-secondary"
+                title={t('computer.readOnlyHint')}>
+                <input type="checkbox" className="craft-control craft-focus accent-accent" checked={target.readOnly}
+                  onChange={event => control(`${event.currentTarget.checked ? 'restrict' : 'unrestrict'}:${target.alias}`)} />
+                {live.targets!.length > 1 && <span className="truncate">{target.alias} {target.app}</span>}
+                <span className="shrink-0">{t('computer.restrict')}</span>
+              </label>
+            ))}
+          </div>
         )}
         <span
           className="flex w-full min-w-0 items-center gap-1 text-text-secondary"

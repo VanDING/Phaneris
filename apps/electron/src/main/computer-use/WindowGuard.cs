@@ -40,6 +40,16 @@ partial class WindowGuard {
     [DllImport("user32.dll")] static extern bool RegisterRawInputDevices(Device[] devices, uint count, uint size);
     [StructLayout(LayoutKind.Sequential)] struct Header {public uint type,size; public IntPtr device,param;}
     [DllImport("user32.dll")] static extern uint GetRawInputData(IntPtr raw,uint command,out Header header,ref uint size,uint headerSize);
+    [DllImport("user32.dll",EntryPoint="GetRawInputData")] static extern uint ReadMouse(IntPtr raw,uint command,out RawMouse mouse,ref uint size,uint headerSize);
+    // x64 RAWINPUTHEADER is 24 bytes. Read only mouse button/wheel flags, never keyboard data.
+    [StructLayout(LayoutKind.Explicit,Size=48)] struct RawMouse { [FieldOffset(28)] public ushort buttons; }
+    [StructLayout(LayoutKind.Sequential)] struct LastInput { public uint size,time; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput info);
+    static bool Quiet() {
+        LastInput info=new LastInput {size=8};
+        return GetLastInputInfo(ref info) && unchecked((uint)Environment.TickCount-info.time)>=500 && NoModifiers();
+    }
+    static int touched;
     static int human;
     // Count physical input only. Never request, copy or retain any keystroke data.
     sealed class InputWatcher:NativeWindow {
@@ -55,8 +65,29 @@ partial class WindowGuard {
             if(m.Msg==0x00ff) {
                 Header header;
                 uint size=(uint)Marshal.SizeOf(typeof(Header));
-                if(GetRawInputData(m.LParam,0x10000005,out header,ref size,size)==UInt32.MaxValue || header.device!=IntPtr.Zero)
+                if(GetRawInputData(m.LParam,0x10000005,out header,ref size,size)==UInt32.MaxValue) {
+                    Interlocked.Increment(ref touched);
                     Interlocked.Increment(ref human);
+                } else if(header.device!=IntPtr.Zero) {
+                    if(window!=IntPtr.Zero) {
+                        var target=GetForegroundWindow();
+                        bool changed=target==window;
+                        if(header.type==0) {
+                            RawMouse mouse; Point at;
+                            uint length=48;
+                            if(ReadMouse(m.LParam,0x10000003,out mouse,ref length,24)!=48) changed=true;
+                            else if((mouse.buttons&0x0d55)==0) {
+                                base.WndProc(ref m);
+                                return;
+                            }
+                            else changed=!GetCursorPos(out at) || GetWindowParent(WindowFromPoint(at))==window ||
+                                ((mouse.buttons&0x0c00)!=0 && target==window);
+                        }
+                        if(changed) Interlocked.Increment(ref touched);
+                    }
+                    // During a physical drag even motion must interrupt the gesture.
+                    Interlocked.Increment(ref human);
+                }
             }
             base.WndProc(ref m);
         }
@@ -82,6 +113,8 @@ partial class WindowGuard {
     }
     static string Classify(IntPtr h, ref string path, bool bind) {
         if(!IsWindowVisible(h) || !IsWindowEnabled(h) || IsIconic(h)) return null;
+        // UWP can briefly expose a content window before ApplicationFrameHost adopts it.
+        if(GetWindowParent(h)!=h || ClassName(h)=="Windows.UI.Core.CoreWindow")return null;
         if(Explorer(h,path))return "explorer";
         if(Regex.IsMatch(Path.GetFileName(path),@"phaneris|powershell|pwsh|terminal|cmd\.exe|conhost|wsl|chrome|firefox|brave|msedge|vivaldi|opera|browser|password|keepass|bitwarden|lastpass|dashlane|authenticat|credential|consent|logonui|taskmgr|regedit|explorer\.exe|rundll32|mstsc",RegexOptions.IgnoreCase)) return null;
         if(Calculator(path)) return "calculator";
@@ -123,7 +156,7 @@ partial class WindowGuard {
         uint current;
         if(hosted!=IntPtr.Zero && (hostedOwner.HasExited || !IsWindowVisible(hosted) ||
             GetWindowThreadProcessId(hosted,out current)==0 || current!=hostedPid || GetWindowParent(hosted)!=window)) return false;
-        if(GetWindowThreadProcessId(window,out current)!=thread || current!=pid || !IsWindowVisible(window)
+        if(GetWindowThreadProcessId(window,out current)!=thread || current!=pid || GetWindowParent(window)!=window || !IsWindowVisible(window)
             || IsIconic(window) || !SameProcess(pid,birth,elevated)) return false;
         if(application) return polling || IsWindowEnabled(window);
         if(!IsWindowEnabled(window)) {
@@ -145,6 +178,33 @@ partial class WindowGuard {
     static bool NoModifiers() {
         foreach(var key in new[]{1,2,4,5,6,16,17,18,91,92}) if(GetAsyncKeyState(key)<0) return false;
         return true;
+    }
+    // Verify only the input we asked the driver to pair. Never synthesize an
+    // unpaired release for a user's keys or misclassify an unrelated button.
+    static string Released(string[] parts) {
+        if(parts.Length<2 || parts.Length>5)return "no";
+        var keys=new int[parts.Length-1];
+        for(int i=1;i<parts.Length;i++) {
+            string name=parts[i].ToLowerInvariant();
+            switch(name) {
+                case "mouse": keys[i-1]=1; break;
+                case "shift": keys[i-1]=16; break;
+                case "ctrl": keys[i-1]=17; break;
+                case "alt": keys[i-1]=18; break;
+                case "backspace": keys[i-1]=8; break;
+                default:
+                    Keys key;
+                    if(name.Length==1 && name[0]>='0' && name[0]<='9')name="D"+name;
+                    if(!Enum.TryParse(name,true,out key) || (int)key<1 || (int)key>255)return "no";
+                    keys[i-1]=(int)key;
+                    break;
+            }
+        }
+        for(int i=0;i<6;i++) {
+            if(!Array.Exists(keys,k=>GetAsyncKeyState(k)<0))return "ok";
+            Thread.Sleep(15);
+        }
+        return "held";
     }
     static bool Composing(IntPtr h) {
         var c=ImmGetContext(h);
@@ -260,11 +320,16 @@ partial class WindowGuard {
             var monitor=new Thread(()=>{worker.WaitForExit();Environment.Exit(0);});
             monitor.IsBackground=true;monitor.Start();
         }
-        application=args.Length==2 && args[1]=="--app";
+        bool preview=args.Length==2 && args[1]=="--preview";
+        application=preview || (args.Length==2 && args[1]=="--app");
         bool acquired;
         using(var mutex=new Mutex(true,args.Length==2 ? null : @"Local\Phaneris.WindowControl.1",out acquired)) {
             if(!acquired) return 2;
-            if(args[0]=="--lock") {Console.WriteLine("ok"); Console.ReadLine(); return 0;}
+            if(args[0]=="--lock") {
+                Console.WriteLine("ok");
+                while(Console.ReadLine()=="gap") Console.WriteLine(Interactive() && Quiet()?"ready":"busy");
+                return 0;
+            }
             window=new IntPtr(long.Parse(args[0]));
             thread=GetWindowThreadProcessId(window,out pid);
             if(thread==0 || pid==0) return 3;
@@ -275,16 +340,19 @@ partial class WindowGuard {
             if(kind==null) return 3;
             var hook=SetWinEventHook(0x8001,0x8003,IntPtr.Zero,notify,pid,0,0);
             if(hook==IntPtr.Zero || !Valid()) return 4;
+            if(preview) return elevated?4:Preview();
             var title=new StringBuilder(1024);
             GetWindowText(window,title,title.Capacity);
             Console.OutputEncoding=new UTF8Encoding(false);
             Console.WriteLine("{0}|{1}|{2}|{3}|{4}|{5}", pid,birth,Convert.ToBase64String(Encoding.UTF8.GetBytes(path)),Convert.ToBase64String(Encoding.UTF8.GetBytes(title.ToString())),kind,elevated?"admin":"user");
-            watcher=new InputWatcher();
+            watcher=new InputWatcher(true);
             var reader=new Thread(()=>{
                 string command;
                 while((command=Console.ReadLine())!=null) {
                     try {
                         if(command=="check") Console.WriteLine(Valid() && Interactive() ? "ok" : "no");
+                        else if(command=="activity") Console.WriteLine(watcher.watching?Thread.VolatileRead(ref touched).ToString():"no");
+                        else if(command.StartsWith("released|")) Console.WriteLine(Released(command.Split('|')));
                         else if(elevated)Console.WriteLine(AdminCommand(command));
                         else if(command.StartsWith("admin-"))Console.WriteLine("no");
                         else if(command=="layout")Console.WriteLine(Layout(window));

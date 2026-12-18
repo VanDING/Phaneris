@@ -25,7 +25,7 @@ setSessionPlatform({
 } as any)
 
 // Validate negative origins, mixed scale, monitor gaps and window staleness without OS input.
-const { physicalPoint } = await import('../../../apps/electron/src/main/computer-use/geometry')
+const { physicalPoint, previewBox, previewPoint, matchesImageSize } = await import('../../../apps/electron/src/main/computer-use/geometry')
 {
   const rect: [number, number, number, number] = [-1920, -400, 800, 640]
   const layout = JSON.stringify({
@@ -42,11 +42,65 @@ const { physicalPoint } = await import('../../../apps/electron/src/main/computer
   assert.deepEqual(physicalPoint({ rect, layout }, [1, 1]), [-1121, 239])
   assert.equal(physicalPoint({ rect: [0, 0, 800, 640], layout }, [0, 0]), undefined)
   assert.equal(physicalPoint({ rect, layout }, [NaN, 1]), undefined)
+  const framed = JSON.stringify({ ...JSON.parse(layout), frame: [-1912, -400, 784, 632] })
+  assert.deepEqual(previewBox(framed), [-1912, -400, 784, 632])
+  assert.deepEqual(previewPoint({ rect, layout: framed }, [0.5, 0.5]), {
+    path: [[392 / 784, 320 / 632]], size: [784, 632],
+  })
+  assert.equal(previewPoint({ rect, layout: framed }, [0, 0]), undefined)
+  assert(matchesImageSize(1280, 84, 3840, 253))
+  assert(!matchesImageSize(1280, 86, 3840, 253))
+  assert(!matchesImageSize(1280, 0, 3840, 253))
   const gap: [number, number, number, number] = [-400, 0, 500, 220]
   assert.equal(
     physicalPoint({ rect: gap, layout: JSON.stringify({ ...JSON.parse(layout), outer: gap }) }, [0.6, 0.8]),
     undefined,
   )
+}
+
+// A busy desktop has a bounded wait, never an input queue that outlives its turn.
+const { waitForInputGap } = await import('../../../apps/electron/src/main/computer-use/input-gap')
+{
+  let time = 0
+  let live = true
+  const changes: boolean[] = []
+  const run = (probe: () => Promise<boolean>) => waitForInputGap(
+    probe, () => live, value => changes.push(value), () => time, async ms => { time += ms },
+  )
+  assert(await run(async () => true))
+  assert.equal(changes.length, 0)
+  assert(await run(async () => time >= 500))
+  assert.equal(time, 500)
+  assert.deepEqual(changes.splice(0), [true, false])
+  assert(!await run(async () => false))
+  assert.equal(time, 3500)
+  assert.deepEqual(changes.splice(0), [true, false])
+  assert(!await run(async () => {
+    if (time === 3500) return false
+    live = false
+    return true
+  }))
+  assert.deepEqual(changes.splice(0), [true, false])
+  assert(!await run(async () => { throw Error('A cancelled action must never probe') }))
+  live = true
+  assert(!await run(async () => { time += 3001; return true }))
+  assert.equal(changes.length, 0)
+}
+
+const { ObservationDelta } = await import('../../../apps/electron/src/main/computer-use/observation')
+{
+  const delta = new ObservationDelta()
+  const rows = Array.from({ length: 5 }, (_, i) => ({ role: 'Edit', label: 'Title ' + i, ref: 'e' + (i + 1), value: 'private draft' }))
+  assert.deepEqual(delta.project('a', rows, 'w1', true), { rows })
+  const changed = rows.map((row, i) => i === 1 ? { ...row, value: 'updated draft' } : row)
+  assert.deepEqual(delta.project('b', changed, 'w1', true), { changedSince: 'a', rows: [changed[1]] })
+  assert(!JSON.stringify(delta).includes('draft'))
+  assert.deepEqual(delta.project('c', changed, 'w1', true), { changedSince: 'b', rows: [] })
+  assert.deepEqual(delta.project('d', changed, 'w2', true), { rows: changed })
+  const moved = changed.toReversed()
+  assert.deepEqual(delta.project('e', moved, 'w2', true), { rows: moved })
+  delta.reset()
+  assert.deepEqual(delta.project('f', moved, 'w2', true), { rows: moved })
 }
 const { PrivilegedExecutionBroker } = await import(
   '../../../packages/server-core/src/services/privileged-execution-broker'

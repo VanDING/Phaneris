@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useAtomValue } from 'jotai'
-import { CalendarDays, Columns3, GanttChartSquare, MessageSquare, FolderTree, Activity, SquareTerminal, type LucideIcon } from '@phaneris/ui/icons'
+import { CalendarDays, Columns3, GanttChartSquare, MessageSquare, FolderTree, Activity, Monitor, SquareTerminal, type LucideIcon } from '@phaneris/ui/icons'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@phaneris/ui'
 import { TopBarButton } from '@/components/ui/TopBarButton'
 import { primarySurfaceAtom } from '@/atoms/workbench'
@@ -20,6 +20,7 @@ export const SURFACE_LAUNCHER_ICONS: Record<SurfaceLauncherKind, LucideIcon> = {
   gantt: GanttChartSquare,
   files: FolderTree,
   trajectory: Activity,
+  computer: Monitor,
   terminal: SquareTerminal,
 }
 

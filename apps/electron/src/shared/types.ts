@@ -1248,7 +1248,7 @@ export interface ProjectsNavigationState {
  * session and carry no session id in their route — the route is a single
  * segment constant. Legacy Context/Preview/Review entries resolve to Run/Files.
  */
-export type BoundPanelType = 'files' | 'trajectory' | 'terminal'
+export type BoundPanelType = 'files' | 'trajectory' | 'terminal' | 'computer'
 
 /**
  * Content-workbench panel navigation state.
@@ -1492,7 +1492,7 @@ export const parseNavigationStateKey = (key: string): NavigationState | null => 
     const [, panel] = key.split(':')
     if (panel === 'diff' || panel === 'preview') return { navigator: 'other', panel: 'files' }
     if (panel === 'context') return { navigator: 'other', panel: 'trajectory' }
-    if (panel && ['files', 'trajectory', 'terminal'].includes(panel)) {
+    if (panel && ['files', 'trajectory', 'terminal', 'computer'].includes(panel)) {
       return { navigator: 'other', panel: panel as BoundPanelType }
     }
   }

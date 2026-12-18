@@ -6,6 +6,8 @@ import type { ComputerAction, ComputerGrant, ComputerInput, ComputerFacts } from
 import { WindowProcess, eligibleWindows, lockDesktop, type BoundWindow } from './process'
 import { transfer, TransferFiles, type Transfer } from './transfers'
 import type { Reply } from './driver'
+import { waitForInputGap } from './input-gap'
+import { previewPoint } from './geometry'
 
 export interface Candidate {
   hwnd: string
@@ -97,11 +99,25 @@ export class WindowGroup {
     await this.files.set(paths)
   }
   private members = new Map<string, Member>()
-  private unlock?: () => void
+  private readonly readOnly = new Set<string>()
+  private lock?: Awaited<ReturnType<typeof lockDesktop>>
+  private readonly draining = new Set<Promise<void>>()
+  private transferTask?: Promise<Reply>
   private closed = false
   private serial = 0
   private grant?: ComputerGrant
   private active?: Member
+  private lastViewed?: Member
+  get previewWindow() {
+    const item = this.lastViewed ?? (!this.grant && !this.desktop ? this.members.get('w1') : undefined)
+    if (this.closed || !item?.bound || item.elevated || !item.worker) return
+    return { alias: item.alias, bound: item.bound, readOnly: this.readOnly.has(item.fingerprint) }
+  }
+  currentTarget(input: ComputerInput) {
+    if ('action' in input && input.action === 'drag_to') return input.destination
+    if ('action' in input) return input.action === 'launch' ? undefined : this.active?.alias
+    return input.targets?.join(', ') ?? (input.list ? undefined : input.target ?? (this.desktop ? undefined : 'w1'))
+  }
   private launch?: { id: string; apps: Program[] }
   desktop = false
   get hasAdmin() {
@@ -113,17 +129,27 @@ export class WindowGroup {
   get labels() {
     return [...this.members.values()]
       .filter((m) => !m.dynamic)
-      .map((m) => ({ app: m.bound!.app, elevated: m.elevated }))
+      .map((m) => ({ app: m.bound!.app, alias: m.alias, elevated: m.elevated, readOnly: this.readOnly.has(m.fingerprint) }))
+  }
+  /** Can only narrow a pending selection. Related dialogs inherit the same process ceiling. */
+  restrict(alias: string, readOnly: boolean) {
+    const item = this.members.get(alias)
+    if (this.closed || this.grant || !item?.bound || item.dynamic || item.elevated || this.desktop) return
+    if (readOnly) this.readOnly.add(item.fingerprint)
+    else this.readOnly.delete(item.fingerprint)
+  }
+  get writable() {
+    return this.desktop || [...this.members.values()].some(m => !this.readOnly.has(m.fingerprint))
   }
   get titles() {
     return [...this.members.values()]
       .filter((m) => !m.dynamic)
       .map(({ title, application }) => ({ title, application }))
   }
-  constructor(private readonly abort: () => void) {}
+  constructor(private readonly abort: () => void, private readonly waiting: (active: boolean) => void = () => {}) {}
   async open(desktop: boolean) {
     this.desktop = desktop
-    this.unlock = await lockDesktop(() => {
+    this.lock = await lockDesktop(() => {
       if (!this.closed) this.abort()
     })
   }
@@ -168,7 +194,7 @@ export class WindowGroup {
       item.bound = bound
     }
     if (this.grant && !item.started) {
-      await item.worker.start(this.grant)
+      await item.worker.start({ ...this.grant, write: this.grant.write && !this.readOnly.has(item.fingerprint) })
       item.started = true
     }
     return item.worker
@@ -178,10 +204,15 @@ export class WindowGroup {
     this.members.delete(item.alias)
     const worker = item.worker
     item.worker = undefined
-    worker?.close()
+    if (worker) {
+      const exit = worker.close()
+      this.draining.add(exit)
+      void exit.then(() => this.draining.delete(exit))
+    }
     if (this.active === item) this.active = undefined
   }
   async start(grant: ComputerGrant) {
+    if (!this.desktop && this.members.size === 1) this.lastViewed = this.members.get('w1')
     this.grant = grant
     for (const item of this.members.values()) await this.bind(item)
   }
@@ -189,6 +220,7 @@ export class WindowGroup {
     if (
       !this.grant?.vision ||
       !this.grant.write ||
+      this.readOnly.has(src.fingerprint) ||
       input.ref !== 'e0' ||
       src.visual !== input.observationId ||
       !src.worker ||
@@ -200,7 +232,7 @@ export class WindowGroup {
       return { to: src, effect: input.intent }
     }
     const to = this.members.get(input.destination)
-    if (!to?.worker || to.elevated || src === to || to.visual !== input.destinationObservationId) return
+    if (!to?.worker || to.elevated || this.readOnly.has(to.fingerprint) || src === to || to.visual !== input.destinationObservationId) return
     return { to, effect: 'drag' as const }
   }
   private async send(src: Member, input: Transfer, live: () => boolean): Promise<Reply> {
@@ -213,13 +245,19 @@ export class WindowGroup {
       input.action === 'drag_to' ? src.worker!.endpoint(input.observationId) : undefined,
     ])
     if (!destination || (input.action === 'drag_to' && !origin)) return { status: 'stale' }
-    return transfer(
+    const gesture = previewPoint(destination, input.to)
+    const result = await transfer(
       input,
       { bound: to.bound!, endpoint: destination },
       origin ? { bound: src.bound!, endpoint: origin } : undefined,
       this.files,
       () => !this.closed && !!src.worker && !!to.worker && live(),
     )
+    if (result.status === 'delivered' && live()) {
+      this.lastViewed = to
+      result.gesture = gesture
+    }
+    return result
   }
   async preview(input: ComputerAction): Promise<ComputerFacts | undefined> {
     if (input.action === 'launch') {
@@ -229,7 +267,7 @@ export class WindowGroup {
       return
     }
     const item = this.active
-    if (!item?.worker) return
+    if (!item?.worker || this.readOnly.has(item.fingerprint)) return
     if (input.action === 'drag_to' || input.action === 'drop_files') {
       const pair = this.endpoints(item, input)
       if (pair)
@@ -270,6 +308,7 @@ export class WindowGroup {
     }
   }
   private async list(query?: string): Promise<Reply> {
+    this.lastViewed = undefined
     this.active = undefined
     await this.refresh()
     const id = randomUUID()
@@ -281,6 +320,7 @@ export class WindowGroup {
         app: m.bound?.app,
         title: m.title.slice(0, 150),
         elevated: m.elevated || undefined,
+        readOnly: this.readOnly.has(m.fingerprint) || undefined,
         explorer: m.explorer || undefined,
       }))
     const apps = this.desktop && this.grant?.write ? (await programs()).filter((p) => matches(p.name)) : []
@@ -304,6 +344,37 @@ export class WindowGroup {
     requestAdmin?: (identity: string) => AdminLease | undefined,
   ): Promise<Reply> {
     if (!this.grant || this.closed) throw Error()
+    if (!('action' in input) && input.targets) {
+      this.invalidate()
+      this.lastViewed = undefined
+      const targets = input.targets
+      if (targets.length < 2 || targets.length > 4 || new Set(targets).size !== targets.length ||
+          targets.some(id => this.members.get(id)?.elevated !== false)) return { status: 'refused' }
+      const windows = []
+      try {
+        for (const target of targets) {
+          if (this.closed || !beforeDispatch()) return { status: 'stale' }
+          const response = await this.execute({ target, query: input.query }, beforeDispatch)
+          if (!response.view || this.closed || !beforeDispatch()) return { status: 'stale' }
+          const { rows, truncated, degraded } = JSON.parse(response.view.text)
+          windows.push({
+            target, truncated: truncated || rows.length > 40, degraded,
+            rows: rows.slice(0, 40).map(({ ref, actions, ...rest }: Record<string, unknown>) => rest),
+          })
+        }
+        return { status: 'observed', view: { text: JSON.stringify({ untrustedWindowData: true, windows }) } }
+      } finally {
+        this.lastViewed = undefined
+        this.invalidate()
+      }
+    }
+    if ('action' in input && (['activate', 'press', 'hotkey', 'type', 'launch', 'drag', 'drag_to', 'drop_files'].includes(input.action)
+        || (input.action === 'click' && input.point))) {
+      if (!this.lock || !(await waitForInputGap(this.lock.ready, () => !this.closed && beforeDispatch(), this.waiting))) {
+        this.invalidate()
+        return { status: 'refused', reason: 'input' }
+      }
+    }
     const launch = this.launch
     this.launch = undefined
     if ('action' in input && input.action === 'launch') {
@@ -318,12 +389,22 @@ export class WindowGroup {
     }
     if (!('action' in input) && (input.list || (!input.target && this.desktop))) return this.list(input.query)
     const item = 'action' in input ? this.active : this.members.get(input.target ?? 'w1')
-    if (!item) return { status: 'stale' }
+    if (!item || (('action' in input || input.selectedFiles) && this.readOnly.has(item.fingerprint))) return { status: 'stale' }
+    // A different window, list, pause or comparison breaks the visible baseline.
+    if (!('action' in input) && input.changesOnly && this.active !== item) input = { ...input, changesOnly: false }
     this.active = undefined
     try {
       const worker = await this.bind(item)
-      if ('action' in input && (input.action === 'drag_to' || input.action === 'drop_files'))
-        return this.send(item, input, beforeDispatch)
+      if (this.closed || !beforeDispatch()) return { status: 'stale' }
+      this.lastViewed = item
+      if ('action' in input && (input.action === 'drag_to' || input.action === 'drop_files')) {
+        this.transferTask = this.send(item, input, beforeDispatch)
+        try {
+          return await this.transferTask
+        } finally {
+          this.transferTask = undefined
+        }
+      }
       if ('action' in input) this.invalidate()
       item.visual = undefined
       const elevate = 'action' in input && input.action === 'elevate'
@@ -368,6 +449,7 @@ export class WindowGroup {
     for (const m of this.members.values()) this.remove(m)
     this.launch = undefined
     this.files.clear()
-    this.unlock?.()
+    // Keep desktop ownership until cancelled workers and OLE/drag cleanup have settled.
+    void Promise.allSettled([...this.draining, this.transferTask]).then(() => this.lock?.close())
   }
 }

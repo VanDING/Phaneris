@@ -1,10 +1,13 @@
-import { geometry, type Endpoint, type Box } from './geometry.ts'
+import { geometry, matchesImageSize, previewBox, type Endpoint, type Box } from './geometry.ts'
+import { ObservationDelta } from './observation.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdtempSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   CuaDriver,
+  defaultCursorMotionParams,
+  planCursorMove,
   SessionPermissionMode,
   DriverExecutionMode,
   InputDeliveryMode,
@@ -26,6 +29,7 @@ import type {
   ComputerGrant,
   ComputerView,
 } from '@phaneris/shared/agent/computer-use'
+import type { WindowGesture } from '../../shared/computer-use'
 
 export interface Target {
   pid: number
@@ -35,6 +39,7 @@ export interface Target {
   elevated?: boolean
 }
 export type Reply = {
+  gesture?: WindowGesture
   status: 'observed' | 'verified' | 'delivered' | 'refused' | 'stale' | 'focus' | 'unknown'
   view?: ComputerView
   transfer?: 'copy' | 'move' | 'import' | 'upload' | 'drag'
@@ -204,7 +209,7 @@ function imageProjection(state: WindowStateOutput) {
     state.observationsTruncated ||
     state.elements?.some((e) => e.inWebContent) ||
     state.observations?.some((e) => e.inWebContent) ||
-    Math.abs(w - (h * b.width) / b.height) > 3 ||
+    !matchesImageSize(w, h, b.width, b.height) ||
     frame.dataBase64.length > 3_000_000 ||
     !['image/png', 'image/jpeg'].includes(frame.mimeType)
   )
@@ -231,12 +236,17 @@ function imageProjection(state: WindowStateOutput) {
 }
 
 export class WindowDriver {
+  private readonly delta = new ObservationDelta()
+  private cursor?: [number, number]
   private readonly session = 'window-' + randomUUID().slice(0, 8)
   private readonly driver: ReturnType<typeof openBounded>
   private readonly target
   private snapshot?: {
     id: string
     hash: string
+    activity: string
+    rect?: Box
+    preview?: Box
     items: Map<string, WindowElement>
     visual: boolean
     endpoint?: Endpoint
@@ -271,6 +281,7 @@ export class WindowDriver {
   }
   private async read(image = false) {
     await this.check()
+    const activity = this.grant.write ? await this.guard('activity') : '0'
     const state = await this.driver.getWindowState({
       ...this.target.inner,
       session: this.session,
@@ -285,13 +296,15 @@ export class WindowDriver {
     if (state.pid !== this.window.pid || state.windowId !== this.target.inner.windowId)
       throw new Error('Window changed')
     const entries = controls(state)
-    return { state, entries }
+    return { state, entries, activity }
   }
   private async project(
     state: WindowStateOutput,
     entries: WindowElement[],
+    activity: string,
     query?: string,
     image?: boolean,
+    changesOnly = false,
   ): Promise<ComputerView> {
     const id = randomUUID()
     const items = new Map<string, WindowElement>()
@@ -300,7 +313,7 @@ export class WindowDriver {
         ? (await this.guard('current')).split('|')
         : []
     const box = focused[6]?.split(',').map(Number)
-    const rows: unknown[] = []
+    const rows: Array<{ ref?: string; role?: string; [key: string]: unknown }> = []
     const visual = image && this.grant.vision && !query ? imageProjection(state) : undefined
     const matches = (s: string) => !query || s.toLowerCase().includes(query.toLowerCase())
     for (const e of entries) {
@@ -341,6 +354,16 @@ export class WindowDriver {
     const endpoint = visual && location && layout && rect && this.grant.write ? { layout, rect } : undefined
     const pixels = !!(endpoint && this.grant.desktop)
     const windowTarget = this.grant.write && !state.truncated && !state.degraded && state.elementsComplete !== false
+    const truncated = !!state.truncated || !!state.observationsTruncated || state.elementsComplete === false || rows.length > 100
+    const complete = !truncated && !state.degraded && !query && !image
+    if (!complete) this.delta.reset()
+    const result = complete
+      ? this.delta.project(id, rows, [this.window.hwnd, state.windowTitle, layout, activity], changesOnly)
+      : { rows: rows.slice(0, 100) }
+    if ('changedSince' in result) {
+      const shown = new Set(result.rows.map(row => row.ref))
+      for (const key of items.keys()) if (!shown.has(key)) items.delete(key)
+    }
     const view: ComputerView = {
       text: JSON.stringify({
         untrustedWindowData: true,
@@ -360,10 +383,9 @@ export class WindowDriver {
               },
             }
           : {}),
-        truncated:
-          !!state.truncated || !!state.observationsTruncated || state.elementsComplete === false || rows.length > 100,
+        truncated,
         degraded: !!state.degraded,
-        rows: rows.slice(0, 100),
+        ...result,
       }),
     }
     if (visual) view.image = visual.image
@@ -371,6 +393,9 @@ export class WindowDriver {
       id,
       items,
       hash: fingerprint(state),
+      activity,
+      rect: location && rect,
+      preview: location && layout ? previewBox(layout) : undefined,
       visual: pixels,
       endpoint,
       focus: focused[0] === 'ok' ? focused.slice(0, 6).join('|') : undefined,
@@ -381,8 +406,9 @@ export class WindowDriver {
     const snap = this.snapshot
     this.snapshot = undefined
     if (!snap?.endpoint || snap.id !== id || !this.grant.write || !this.grant.vision) return
-    const { state } = await this.read(true)
+    const { state, activity } = await this.read(true)
     if (
+      !/^\d+$/.test(activity) || activity !== snap.activity || activity !== await this.guard('activity') ||
       !imageProjection(state) ||
       fingerprint(state) !== snap.hash ||
       snap.endpoint.layout !== (await this.guard('layout'))
@@ -437,16 +463,60 @@ export class WindowDriver {
     )
   }
 
+  // Project the executed action, never user pointer input. Output is normalized
+  // to the visible preview, independent of model screenshot downsampling.
+  private gesture(input: ComputerAction, snapshot: NonNullable<WindowDriver['snapshot']>): WindowGesture | undefined {
+    if (!snapshot.rect || !snapshot.preview || input.action === 'activate') return
+    const [x, y, w, h] = snapshot.rect
+    const [left, top, width, height] = snapshot.preview
+    const rect = snapshot.items.get(input.ref)?.frame
+    const pixel = ([u,v]: [number, number]): [number, number] => [x + u * (w - 1) - left, y + v * (h - 1) - top]
+    const to: [number, number] | undefined = input.action === 'drag' ? pixel(input.to)
+      : input.action === 'click' && input.point ? pixel(input.point)
+      : rect ? [rect.x + rect.w / 2 - left, rect.y + rect.h / 2 - top] : undefined
+    if (!to || !width || !height || to[0] < 0 || to[1] < 0 || to[0] >= width || to[1] >= height) return
+    const from = input.action === 'drag' ? pixel(input.from) : this.cursor ?? to
+    this.cursor = to
+    const path: [number, number][] = []
+    if (from !== to && from[0] >= 0 && from[1] >= 0 && from[0] < width && from[1] < height) {
+      const motion = planCursorMove(defaultCursorMotionParams(), {
+        fromPoint: { x: from[0], y: from[1] }, toPoint: { x: to[0], y: to[1] },
+        seed: snapshot.id, reducedMotion: input.action === 'drag',
+      })
+      try {
+        const samples = motion.samples()
+        for (let i = 0; i < samples.length; i += Math.max(1, Math.ceil(samples.length / 24))) {
+          const p = samples[i]!
+          path.push([p.x / width, p.y / height])
+        }
+      } finally {
+        if ('uniffiDestroy' in motion && typeof motion.uniffiDestroy === 'function') motion.uniffiDestroy()
+      }
+    }
+    path.push([to[0] / width, to[1] / height])
+    return { path, size: [width, height] }
+  }
   async execute(input: ComputerInput): Promise<Reply> {
+    const snap = this.snapshot
+    const reply = await this.dispatch(input)
+    if (snap && 'action' in input && (reply.status === 'delivered' || reply.status === 'verified')) {
+      try {
+        reply.gesture = this.gesture(input, snap)
+      } catch { /* A drawing failure must never affect a write receipt. */ }
+    }
+    return reply
+  }
+  private async dispatch(input: ComputerInput): Promise<Reply> {
     if (!('action' in input)) {
       this.snapshot = undefined
-      const { state, entries } = await this.read(this.grant.vision && input.screenshot && !input.query)
-      return { status: 'observed', view: await this.project(state, entries, input.query, input.screenshot) }
+      const { state, entries, activity } = await this.read(this.grant.vision && input.screenshot && !input.query)
+      return { status: 'observed', view: await this.project(state, entries, activity, input.query, input.screenshot, input.changesOnly) }
     }
     const old = this.snapshot
     if (!old || !this.grant.write || old.id !== input.observationId) return { status: 'stale' }
     this.snapshot = undefined
-    const { state, entries } = await this.read(old.visual)
+    const { state, entries, activity } = await this.read(old.visual)
+    if (!/^\d+$/.test(activity) || activity !== old.activity) return { status: 'stale' }
     if (old.endpoint && old.endpoint.layout !== (await this.guard('layout'))) return { status: 'stale' }
     if (state.degraded || state.truncated || state.elementsComplete === false || fingerprint(state) !== old.hash)
       return { status: 'stale' }
@@ -466,6 +536,7 @@ export class WindowDriver {
     const deliveryMode = InputDeliveryMode.Background
     try {
       await this.revalidate()
+      if (activity !== await this.guard('activity')) return { status: 'stale' }
     } catch {
       return { status: 'stale' }
     }
@@ -485,7 +556,8 @@ export class WindowDriver {
           Math.round(bounds.x + x * (bounds.width - 1)),
           Math.round(bounds.y + y * (bounds.height - 1)),
         ])
-        if ((await this.guard(['hit', ...screen].join('|'))) !== 'ok') return { status: 'stale' }
+        if ((await this.guard(['hit', ...screen].join('|'))) !== 'ok' || activity !== await this.guard('activity'))
+          return { status: 'stale' }
         const x = (v: number) => Math.round(v * (b.width - 1)),
           y = (v: number) => Math.round(v * (b.height - 1))
         started = true
@@ -562,6 +634,7 @@ export class WindowDriver {
                   : 'field',
           }
         const [, , runtime, start, end, sequence] = focus.split('|')
+        if (activity !== await this.guard('activity')) return { status: 'stale' }
         if (clipboard && sequence !== old.clipboard) return { status: 'stale' }
         if (input.action === 'type') {
           if (old.focus!.split('|').slice(2, 5).join('|') !== [runtime, start, end].join('|'))
@@ -644,6 +717,9 @@ export class WindowDriver {
         return { status: 'refused' }
       return { status: 'unknown' }
     }
+    const paired = input.action === 'press' ? [input.key] : input.action === 'hotkey' ? input.keys
+      : input.action === 'drag' || (input.action === 'click' && input.point) ? ['mouse'] : undefined
+    if (paired && (await this.guard(['released', ...paired].join('|'))) !== 'ok') return { status: 'unknown' }
     if (suppressView) return { status: 'delivered' }
     try {
       const next = await this.read()
@@ -658,7 +734,7 @@ export class WindowDriver {
         !next.state.degraded &&
         !next.state.truncated &&
         next.state.elementsComplete !== false
-      return { status: verified ? 'verified' : 'delivered', view: await this.project(next.state, next.entries) }
+      return { status: verified ? 'verified' : 'delivered', view: await this.project(next.state, next.entries, next.activity) }
     } catch {
       return { status: 'delivered' }
     }

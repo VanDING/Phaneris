@@ -117,7 +117,7 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
   if (first === 'context') {
     return { navigator: 'other', panel: 'trajectory', details: null }
   }
-  if (first === 'files' || first === 'trajectory' || first === 'terminal') {
+  if (first === 'files' || first === 'trajectory' || first === 'terminal' || first === 'computer') {
     return {
       navigator: 'other',
       panel: first as BoundPanelType,

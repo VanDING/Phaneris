@@ -115,6 +115,7 @@ import { type SessionStatusId, type SessionStatus, statusConfigsToSessionStatuse
 import { useStatuses } from "@/hooks/useStatuses"
 import { useViews } from "@/hooks/useViews"
 import { useContainerWidth } from "@/hooks/useContainerWidth"
+import { useComputerViewerLifetime } from "@/hooks/useComputerWindow"
 import { useCoarsePointer } from "@/hooks/useCoarsePointer"
 import { LabelIcon } from "@/components/ui/label-icon"
 import { filterSessionStatuses as filterLabelMenuStates } from "@/components/ui/label-menu"
@@ -276,6 +277,7 @@ function AppShellContent({
   const shellWidth = useContainerWidth(shellRef)
   const isAutoCompact = shellWidth > 0 && shellWidth < COMPACT_SHELL_WIDTH
   const primarySessionId = useAtomValue(primarySessionIdAtom)
+  useComputerViewerLifetime()
   const workbenchItem = useAtomValue(renderedWorkbenchItemAtom)
   const besideSession = !!primarySessionId && !!workbenchItem && !isAutoCompact
   const [dockNavigation, setDockNavigation] = useState<{ sidebar?: boolean; list?: boolean; focusMode?: boolean }>({})

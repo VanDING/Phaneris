@@ -20,6 +20,7 @@ export type SurfaceLauncherKind =
   | 'gantt'
   | 'files'
   | 'trajectory'
+  | 'computer'
   | 'terminal'
 
 export const SURFACE_LAUNCHER_KINDS: readonly SurfaceLauncherKind[] = [
@@ -29,6 +30,7 @@ export const SURFACE_LAUNCHER_KINDS: readonly SurfaceLauncherKind[] = [
   'gantt',
   'files',
   'trajectory',
+  'computer',
   'terminal',
 ] as const
 
@@ -69,6 +71,7 @@ export const SURFACE_LAUNCHER_ROUTES: Record<SurfaceLauncherKind, ViewRoute> = {
   gantt: 'gantt',
   files: 'files',
   trajectory: 'trajectory',
+  computer: 'computer',
   terminal: 'terminal',
 }
 

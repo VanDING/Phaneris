@@ -13,6 +13,26 @@ import type { ViewRoute } from '../../../shared/routes'
 const normalizeRoute = (route: string) => normalizePanelRouteForReconcile(route as ViewRoute, state => state)
 
 describe('v2 Surface URL', () => {
+  it('opens the local computer viewer without saving it or its session binding to history', () => {
+    const store = createStore()
+    store.set(openWorkbenchItemAtom, 'files')
+    const id = store.set(openWorkbenchItemAtom, 'computer')
+    expect(id).toBeTruthy()
+    const state = store.get(workbenchStateAtom)
+    expect(state.activeItemId).toBe(id)
+    const params = new URLSearchParams()
+    writeSurfaceUrlParams(params, store.get(primarySurfaceAtom), {
+      ...state,
+      items: state.items.map(item => item.id === id
+        ? { ...item, binding: { type: 'session', sessionId: 'private-session' } }
+        : item),
+      expandedItemId: id,
+    })
+    expect(params.get('workbench')).toBe('files')
+    expect(params.has('we')).toBe(false)
+    expect(params.toString()).not.toMatch(/computer|private-session/)
+  })
+
   it('round-trips Primary and collapsed Workbench tabs independently', () => {
     const files = createWorkbenchItem('diff')!
     files.binding = { type: 'session', sessionId: 's1' }

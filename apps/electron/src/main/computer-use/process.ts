@@ -12,6 +12,67 @@ import type { Reply, Target } from './driver'
 export type BoundWindow = { target: Target; app: string; title: string; birth: string }
 export type Preview = Omit<ComputerFacts, 'target'>
 
+/** One outstanding frame per local viewer. Frames never pass through Pi or the
+ * desktop action queue. HWND, PID and process birth are supplied by the binder. */
+export class WindowPreview {
+  private stream?: { bound: BoundWindow; close(): void; next(): Promise<string | undefined> }
+  private reading = false
+  private idle?: NodeJS.Timeout
+  private open(bound: BoundWindow) {
+    const root = join(app.isPackaged ? process.resourcesPath : __dirname, 'computer-use')
+    const child = spawn(join(root, 'WindowGuard.exe'), [bound.target.hwnd, '--preview'], {
+      windowsHide: true,
+      env: { ...minimalEnvironment(), PHANERIS_WINDOW_PARENT: String(process.pid) },
+      stdio: ['pipe', 'pipe', 'ignore'],
+    })
+    const lines = createInterface({ input: child.stdout })
+    const reader = lines[Symbol.asyncIterator]()
+    child.once('error', () => lines.close())
+    child.stdin.on('error', () => lines.close())
+    let verified = false
+    return {
+      bound,
+      close() {
+        lines.close()
+        child.kill()
+      },
+      async next() {
+        if (!verified) {
+          if ((await reader.next()).value !== bound.target.pid + '|' + bound.birth) throw Error()
+          verified = true
+        }
+        child.stdin.write('frame\n')
+        const data: string | undefined = (await reader.next()).value
+        if (!data) throw Error()
+        return data.startsWith('/9j/') && data.length <= 2_000_000 ? data : undefined
+      },
+    }
+  }
+  async frame(bound: BoundWindow) {
+    if (bound.target.elevated || this.reading) return
+    if (this.stream?.bound !== bound) this.close()
+    const stream = (this.stream ??= this.open(bound))
+    this.reading = true
+    clearTimeout(this.idle)
+    const timeout = setTimeout(() => this.close(), 2000)
+    try {
+      const result = await stream.next()
+      if (this.stream === stream) return result
+    } catch {
+      this.close()
+    } finally {
+      this.reading = false
+      clearTimeout(timeout)
+      if (this.stream === stream) this.idle = setTimeout(() => this.close(), 750)
+    }
+  }
+  close() {
+    clearTimeout(this.idle)
+    this.stream?.close()
+    this.stream = undefined
+  }
+}
+
 /** Keep Node options, API keys, app configuration and inherited logging out of the worker. */
 function minimalEnvironment() {
   const env: Record<string, string> = {}
@@ -119,26 +180,38 @@ export async function lockDesktop(onExit: () => void) {
     stdio: ['pipe', 'pipe', 'ignore'],
   })
   child.stdin.on('error', () => {})
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => child.kill(), 5000)
-    child.once('error', reject)
-    child.once('exit', () => {
+  const lines = createInterface({ input: child.stdout })
+  const reader = lines[Symbol.asyncIterator]()
+  child.once('error', () => lines.close())
+  child.once('exit', onExit)
+  const read = async (timeout: number) => {
+    const timer = setTimeout(() => child.kill(), timeout)
+    try {
+      return (await reader.next()).value
+    } finally {
       clearTimeout(timer)
-      reject(new Error('Desktop unavailable'))
-      onExit()
-    })
-    child.stdout.once('data', (data) => {
-      clearTimeout(timer)
-      if (String(data).trim() === 'ok') resolve()
-      else child.kill()
-    })
-  })
-  return () => child.stdin.end()
+    }
+  }
+  if ((await read(5000)) !== 'ok') {
+    child.stdin.end()
+    throw Error('Desktop unavailable')
+  }
+  return {
+    close: () => child.stdin.end(),
+    async ready() {
+      if (!child.stdin.writable) throw Error('Desktop unavailable')
+      child.stdin.write('gap\n')
+      const result = await read(1000)
+      if (result !== 'ready' && result !== 'busy') throw Error('Desktop unavailable')
+      return result === 'ready'
+    },
+  }
 }
 
 /** One worker, one target, no queue. A late response cannot settle another request. */
 export class WindowProcess {
   private readonly child
+  private readonly exited: Promise<void>
   private watchdog?: NodeJS.Timeout
   private beforeDispatch?: () => boolean
   private pending?: (ok: boolean, data?: unknown) => void
@@ -169,11 +242,12 @@ export class WindowProcess {
       }
       this.pending?.(result?.ok === true, result?.data)
     })
-    this.child.once('exit', () => {
+    this.exited = new Promise<void>((resolve) => this.child.once('exit', () => {
       this.pending?.(false)
       this.closed = true
       onExit()
-    })
+      resolve()
+    }))
   }
   static async open(onExit: () => void) {
     const root = join(app.isPackaged ? process.resourcesPath : __dirname, 'computer-use')
@@ -226,19 +300,18 @@ export class WindowProcess {
     }
   }
   close() {
-    if (this.closed) return
+    if (this.closed) return this.exited
     this.closed = true
-    if (this.pending) {
-      this.pending(false)
+    // Stop admitting actions immediately. Let a native input pair already in flight
+    // finish its release before using the watchdog as the last resort.
+    this.pending?.(false)
+    try {
+      this.child.postMessage({ type: 'close' })
+    } catch {
       this.child.kill()
-    } else {
-      try {
-        this.child.postMessage({ type: 'close' })
-      } catch {
-        this.child.kill()
-      }
-      const timer = setTimeout(() => this.child.kill(), 1500)
-      this.child.once('exit', () => clearTimeout(timer))
     }
+    const timer = setTimeout(() => this.child.kill(), 1500)
+    this.child.once('exit', () => clearTimeout(timer))
+    return this.exited
   }
 }

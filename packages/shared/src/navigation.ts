@@ -32,6 +32,7 @@ const viewAccess: Record<string, 'external' | 'internal'> = {
   context: 'internal',
   preview: 'internal',
   trajectory: 'internal',
+  computer: 'internal',
   terminal: 'internal',
 }
 

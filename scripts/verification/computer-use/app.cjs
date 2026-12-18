@@ -17,6 +17,8 @@ const { firstBusinessWindow } = require('../fixtures/electron-windows.cjs')
   const f = await fixture()
   const draft = '桌面草稿验证'
   const vision = process.env.PHANERIS_TEST_VISION === '1'
+  let finish
+  const inspected = new Promise(resolve => { finish = resolve })
   let stage = 0,
     error
   const provider = createServer(async (req, res) => {
@@ -66,7 +68,10 @@ const { firstBusinessWindow } = require('../fixtures/electron-windows.cjs')
         const ref = plain.match(/"ref":"(e\d+)","actions":\["fill"/)[1]
         call = { name: 'mcp__session__computer_act', args: { observationId, ref, action: 'fill', value: draft } }
       }
-      if (primary && stage === 2) assert(JSON.stringify(body.messages.at(-1)).includes('verified by readback'))
+      if (primary && stage === 2) {
+        assert(JSON.stringify(body.messages.at(-1)).includes('verified by readback'))
+        await inspected
+      }
       if (primary) stage++
     } catch (e) {
       error = e
@@ -163,11 +168,14 @@ const { firstBusinessWindow } = require('../fixtures/electron-windows.cjs')
         ).id,
       vision,
     )
+    const other = await page.evaluate(async () => (await window.electronAPI.createSession('fixture', {
+      name: 'Other test session', model: 'pi/fixture', llmConnection: 'fixture',
+    })).id)
     await page.reload()
     await page.waitForFunction(() => !!window.electronAPI)
     const sessionLink = page.getByText('Window test', { exact: true }).first()
     await sessionLink.waitFor({ timeout: 12_000 })
-    await page.evaluate(
+    const navigate = id => page.evaluate(
       (id) =>
         window.dispatchEvent(
           new CustomEvent('phaneris-navigate', {
@@ -177,6 +185,7 @@ const { firstBusinessWindow } = require('../fixtures/electron-windows.cjs')
         ),
       id,
     )
+    await navigate(id)
     await app.evaluate(
       ({ Menu, dialog, desktopCapturer }, { id, vision }) => {
         const sources = desktopCapturer.getSources.bind(desktopCapturer)
@@ -205,8 +214,59 @@ const { firstBusinessWindow } = require('../fixtures/electron-windows.cjs')
     await page.getByText('Fixture.exe', { exact: true }).waitFor({ timeout: 8000 })
     assert(await page.evaluate((id) => window.computerUse.selected(id), id))
     const attached = await page.evaluate((id) => window.computerUse.state(id), id)
+    const state = () => page.evaluate((id) => window.computerUse.state(id), id)
+    async function waitForState(predicate) {
+      const deadline = Date.now() + 20_000
+      while (Date.now() < deadline) {
+        const current = await state()
+        if (predicate(current)) return current
+        if (error) throw error
+        if (current?.phase === 'available') throw Error('Window released earlier than expected')
+        await new Promise(resolve => setTimeout(resolve, 80))
+      }
+      throw Error('Window state did not change in time')
+    }
     assert.equal(attached.vision, vision)
     assert.match(attached.recipient, /Local test/)
+    const readOnly = page.getByRole('checkbox', { name: /此应用只读|Read-only app/ })
+    await readOnly.check({ timeout: 5000 })
+    await waitForState(s => s.write === false)
+    await readOnly.uncheck({ timeout: 5000 })
+    await waitForState(s => s.write === true)
+    assert.equal(await page.evaluate(id => window.computerUse.frame(id, 'wrong-token'), id), undefined)
+    const openPreview = () => page.getByRole('button', { name: /^(窗口预览|Window preview)$/ }).click({ timeout: 5000 })
+    await openPreview()
+    const panel = page.locator('[data-computer-panel]')
+    const visibleFrame = () => page.waitForFunction(() => {
+      const img = document.querySelector('[data-computer-panel] img')
+      return img?.naturalWidth > 0 && img.src.startsWith('data:image/jpeg;base64,')
+    }, null, { timeout: 10000 })
+    await visibleFrame().catch(async error => {
+      if (process.env.PHANERIS_TEST_WORKBENCH_PREVIEW) {
+        await page.screenshot({ path: process.env.PHANERIS_TEST_WORKBENCH_PREVIEW })
+        console.error('Preview', await page.evaluate(async id => {
+          const state = await window.computerUse.state(id)
+          return [document.hidden, state.phase, state.preview?.alias,
+            document.querySelector('[data-computer-panel]')?.textContent,
+            (await window.computerUse.frame(id, state.preview?.token))?.length]
+        }, id))
+      }
+      throw error
+    })
+    assert(!page.url().includes('computer'))
+    await panel.getByRole('button', { name: /隐藏画面|Hide preview/ }).click()
+    assert.equal(await panel.locator('img').count(), 0)
+    await panel.getByRole('button', { name: /显示画面|Show preview/ }).click()
+    await visibleFrame()
+    assert.equal(await page.evaluate(([session, token]) => window.computerUse.frame(session, token),
+      [other, attached.preview.token]), undefined)
+    await navigate(other)
+    await panel.waitFor({ state: 'detached', timeout: 5000 })
+    await navigate(id)
+    await readOnly.waitFor({ timeout: 5000 })
+    assert.equal(await panel.count(), 0, 'Switching back must not silently restart capture')
+    await openPreview()
+    await visibleFrame()
     const filesButton = page.getByRole('button', { name: /^(选择投递文件|Choose files)$/ })
     if (vision) {
       const file = join(f.dir, 'picker-fixture.txt')
@@ -233,14 +293,15 @@ const { firstBusinessWindow } = require('../fixtures/electron-windows.cjs')
     const composer = page.locator('[contenteditable="true"][role="textbox"]').last()
     await composer.fill('Fill the attached draft title.', { timeout: 5000 })
     await composer.press('Enter')
-    const state = () => page.evaluate((id) => window.computerUse.state(id), id)
     await page
       .getByRole('button', { name: /^(暂停|Pause)$/ })
       .last()
       .click({ timeout: 8000 })
     assert.equal((await state()).phase, 'paused')
+    await panel.locator('img').waitFor({ state: 'detached', timeout: 3500 })
+    assert.equal(await page.evaluate(([id, token]) => window.computerUse.frame(id, token), [id, attached.preview.token]), undefined)
     if (process.env.PHANERIS_TEST_WINDOW_PREVIEW) {
-      const area = await page.getByText('Fixture.exe', { exact: true }).boundingBox()
+      const area = await page.getByText('Fixture.exe', { exact: true }).first().boundingBox()
       if (area) {
         const x = Math.max(0, area.x - 56)
         const y = Math.max(0, area.y - 32)
@@ -263,6 +324,17 @@ const { firstBusinessWindow } = require('../fixtures/electron-windows.cjs')
       assert(!(await card.innerText()).includes(draft))
       await card.locator('[data-tutorial="permission-allow-button"]').click({ timeout: 5000 })
     }
+    const verified = await waitForState(s => s?.activity?.some(a => a.status === 'verified'))
+    await visibleFrame()
+    assert.ok(verified.gesture?.path.length, 'Expected local pointer coordinates')
+    assert(!JSON.stringify(verified).includes(draft))
+    assert(!JSON.stringify(verified).includes('data:image'))
+    assert(!(await panel.innerText()).includes(draft))
+    await panel.locator('img + svg').waitFor({timeout: 3500})
+    if (process.env.PHANERIS_TEST_WORKBENCH_PREVIEW) {
+      await panel.screenshot({ path: process.env.PHANERIS_TEST_WORKBENCH_PREVIEW, animations: 'disabled' })
+    }
+    finish()
     const end = Date.now() + 40_000
     while ((await state()).phase !== 'available') {
       if (Date.now() >= end) throw new Error('Window access did not end')
@@ -271,6 +343,7 @@ const { firstBusinessWindow } = require('../fixtures/electron-windows.cjs')
     if (error) throw error
     assert.deepEqual(await app.evaluate(() => globalThis.approvals), [])
     assert.equal(stage, 3)
+    await panel.waitFor({ state: 'detached', timeout: 5000 })
     const actual = await f.check()
     assert.equal(actual.text, draft)
     assert.equal(actual.bLength, 0)
@@ -282,6 +355,13 @@ const { firstBusinessWindow } = require('../fixtures/electron-windows.cjs')
       .last()
       .click({ timeout: 8000 })
     await page.getByText('Fixture.exe', { exact: true }).waitFor({ timeout: 6000 })
+    await openPreview()
+    await visibleFrame()
+    await f.check('password')
+    await panel.locator('img').waitFor({state: 'detached', timeout: 5000})
+    const protectedState = await state()
+    assert.equal(await page.evaluate(([id, token]) => window.computerUse.frame(id, token),
+      [id, protectedState.preview.token]), undefined)
     await app.evaluate(({ powerMonitor }) => powerMonitor.emit('lock-screen'))
     assert.equal((await state()).phase, 'available')
     assert.equal(await page.evaluate((id) => window.computerUse.selected(id), id), false)
@@ -300,6 +380,7 @@ const { firstBusinessWindow } = require('../fixtures/electron-windows.cjs')
     )
     throw e
   } finally {
+    finish()
     f.child.stdin.end()
     provider.close()
     if (app) await app.close()

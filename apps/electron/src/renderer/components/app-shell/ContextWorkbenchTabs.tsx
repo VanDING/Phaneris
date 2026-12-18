@@ -84,7 +84,7 @@ export function ContextWorkbenchTabs({ state }: ContextWorkbenchTabsProps) {
         </span>
       )}
 
-      {activeItem && activeItem.kind !== 'terminal' && activeSessionId && (
+      {activeItem && activeItem.kind !== 'terminal' && activeItem.kind !== 'computer' && activeSessionId && (
         <Tooltip>
           <TooltipTrigger asChild>
             <button

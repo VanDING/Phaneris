@@ -25,6 +25,7 @@ export async function buildComputerUse(root: string) {
       ),
       '/out:' + join(dest, 'WindowGuard.exe'),
       join(src, 'WindowGuard.cs'),
+      join(src, 'WindowPreview.cs'),
       join(src, 'WindowIdentity.cs'),
       join(src, 'WindowTransfer.cs'),
       join(src, 'WindowAdmin.cs'),

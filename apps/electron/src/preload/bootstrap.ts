@@ -538,6 +538,7 @@ if (process.isMainFrame && !isClientOnly && process.platform === 'win32' && proc
   })
   contextBridge.exposeInMainWorld('computerUse', {
     state: id => ipcRenderer.invoke('__windowControl:state', id),
+    frame: (id, token) => ipcRenderer.invoke('__windowControl:frame', id, token),
     control: (id, action) => ipcRenderer.invoke('__windowControl:control', id, action),
     subscribe(listener) {
       listeners.add(listener)

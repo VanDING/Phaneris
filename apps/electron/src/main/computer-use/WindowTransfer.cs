@@ -123,12 +123,12 @@ partial class WindowGuard {
             }
             Thread.Sleep(90);
             if(!Fence("commit") || !from.Matches(false) || !to.UnderCursor() || GetAsyncKeyState(1)>=0)return "unknown";
-            finished=Mouse(4);
+            finished=Mouse(4) || Mouse(4);
             return finished?"delivered":"unknown";
         } finally {
             if(!finished) {
                 EscapeDrag(from.Handle);
-                Mouse(4);
+                if(!Mouse(4)) Mouse(4);
             }
         }
     }

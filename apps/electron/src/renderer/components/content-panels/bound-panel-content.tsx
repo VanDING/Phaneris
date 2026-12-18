@@ -26,13 +26,14 @@ import { FileReader } from './FileReader'
 import { PanelEmptyState } from './PanelEmptyState'
 import { FilesPanel } from './FilesPanel'
 import { TrajectoryPanel } from './TrajectoryPanel'
+import { ComputerPanel } from './ComputerPanel'
 const TerminalPanel = lazy(() =>
   import('./TerminalPanel').then((module) => ({ default: module.TerminalPanel })),
 )
 
 /** True for panel types that are rendered by this dispatcher (bound panels). */
 export function isBoundPanelType(panelType: SurfaceRenderEntry['panelType']): boolean {
-  return panelType === 'files' || panelType === 'trajectory' || panelType === 'terminal'
+  return panelType === 'files' || panelType === 'trajectory' || panelType === 'terminal' || panelType === 'computer'
 }
 
 function FilesWorkbench({ entry }: { entry: SurfaceRenderEntry }) {
@@ -65,6 +66,8 @@ export function BoundPanelContent({ entry }: { entry: SurfaceRenderEntry }) {
       return <FilesWorkbench entry={entry} />
     case 'trajectory':
       return <TrajectoryPanel sessionId={entry.sessionId} />
+    case 'computer':
+      return <ComputerPanel key={entry.sessionId} sessionId={entry.sessionId} />
     case 'terminal':
       return <TerminalPanel />
     default:
