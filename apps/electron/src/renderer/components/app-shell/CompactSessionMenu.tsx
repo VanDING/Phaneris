@@ -252,7 +252,6 @@ export function CompactSessionMenu({
               'data-popup-open:bg-foreground/[0.04]',
             )}
             aria-label={title}
-            title={title}
           >
             <motion.div
               initial={false}
@@ -261,6 +260,7 @@ export function CompactSessionMenu({
               className="flex items-center gap-1 min-w-0"
             >
               <h1
+                title={title}
                 className={cn(
                   'text-body font-semibold truncate font-sans leading-tight',
                   isRegeneratingTitle && 'animate-shimmer-text',

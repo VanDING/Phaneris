@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { ActionTooltip } from '@phaneris/ui'
 import { AlertCircle, CalendarOff, CheckCircle, CheckSquare, ChevronRight, Clock, Loader2, MessageCircleQuestion, PauseCircle, XCircle } from '@phaneris/ui/icons'
 import type { TaskProjectionView } from '@phaneris/session-tools-core/task-delegation-contracts'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
@@ -54,11 +55,15 @@ export function OutputRow({ entry, onPreview, disabled, compact }: {
   const { t } = useTranslation()
   const { output } = entry
   const filename = output.sourcePath.split(/[/\\]/).at(-1) || output.title
-  return <button type="button" className={`craft-control focus-output${compact ? ' focus-output-compact' : ''}`}
-    data-testid="focus-task-artifact" disabled={disabled} onClick={() => onPreview(entry)} title={output.title}>
-    <FileTypeIcon name={output.sourcePath} className="size-4" />
-    <span className="focus-output-name">{filename}</span>
-    {!compact && <><span className="focus-meta focus-revision" title={output.revision}>{output.revision.slice(0, 8)}</span><ChevronRight className="size-3" aria-hidden="true" /></>}
-    {entry.status === 'pending' && <span className="sr-only">{t('residentAssistant.board.review')}</span>}
-  </button>
+  return (
+    <ActionTooltip label={output.title}>
+      <button type="button" className={`craft-control focus-output${compact ? ' focus-output-compact' : ''}`}
+        data-testid="focus-task-artifact" disabled={disabled} onClick={() => onPreview(entry)}>
+        <FileTypeIcon name={output.sourcePath} className="size-4" />
+        <span className="focus-output-name">{filename}</span>
+        {!compact && <><span className="focus-meta focus-revision" title={output.revision}>{output.revision.slice(0, 8)}</span><ChevronRight className="size-3" aria-hidden="true" /></>}
+        {entry.status === 'pending' && <span className="sr-only">{t('residentAssistant.board.review')}</span>}
+      </button>
+    </ActionTooltip>
+  )
 }

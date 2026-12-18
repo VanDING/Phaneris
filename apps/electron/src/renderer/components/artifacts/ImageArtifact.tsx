@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ActionTooltip } from '@phaneris/ui'
 import { AlertCircle, ChevronRight, Copy, Download, Image as ImageIcon, Maximize2, MessageSquare, RefreshCw } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import type { ArtifactEventSnapshot, ArtifactProvenance } from '@phaneris/shared/artifacts/browser'
@@ -107,12 +108,14 @@ export function ImageArtifact({ path, event, owner, multiple, label, action, war
     </button>
     <div className="mt-1.5 flex min-w-0 items-center gap-2">
       <span className="min-w-0 flex-1 truncate text-label font-medium" title={name}>{event.title}</span>
-      <button type="button" className="craft-control craft-focus inline-flex shrink-0 items-center gap-1.5 rounded-shape-sm text-meta text-text-secondary hover:text-foreground"
-        title={action} aria-label={action + ' · ' + event.title}
-        onClick={e => onOpen(e.currentTarget)}>
-        {warning && <AlertCircle className="size-3.5 text-info" aria-label={t('artifact.validationWarnings')} />}
-        {label}<ChevronRight className="size-3.5" />
-      </button>
+      <ActionTooltip label={action}>
+        <button type="button" className="craft-control craft-focus inline-flex shrink-0 items-center gap-1.5 rounded-shape-sm text-meta text-text-secondary hover:text-foreground"
+          aria-label={action + ' · ' + event.title}
+          onClick={e => onOpen(e.currentTarget)}>
+          {warning && <AlertCircle className="size-3.5 text-info" aria-label={t('artifact.validationWarnings')} />}
+          {label}<ChevronRight className="size-3.5" />
+        </button>
+      </ActionTooltip>
     </div>
     <div className="mt-1 flex flex-wrap items-center gap-0.5">
       {owner && url && !failed && <>
@@ -122,12 +125,21 @@ export function ImageArtifact({ path, event, owner, multiple, label, action, war
         <ImageEditButton source={source} owner={owner} />
       </>}
       <span className="flex flex-1 justify-end">
-        {provenance?.prompt && onReuse && <Button type="button" size="compact" variant="ghost" title={t('imageFlow.regenerate')}
-          aria-label={t('imageFlow.regenerate')} onClick={reuse}><RefreshCw className="size-3.5" /></Button>}
-        <Button type="button" size="compact" variant="ghost" title={t('common.copy')} aria-label={t('common.copy')}
-          onClick={() => void invoke(() => copyOriginal(path), true)}><Copy className="size-3.5" /></Button>
-        <Button type="button" size="compact" variant="ghost" title={t('artifact.saveCopy')} aria-label={t('artifact.saveCopy')}
-          onClick={() => void invoke(() => transferFile({ path, name, copy: true }, 'download'))}><Download className="size-3.5" /></Button>
+        {provenance?.prompt && onReuse && (
+          <ActionTooltip label={t('imageFlow.regenerate')}>
+            <Button type="button" size="compact" variant="ghost" aria-label={t('imageFlow.regenerate')} onClick={reuse}>
+              <RefreshCw className="size-3.5" />
+            </Button>
+          </ActionTooltip>
+        )}
+        <ActionTooltip label={t('common.copy')}>
+          <Button type="button" size="compact" variant="ghost" aria-label={t('common.copy')}
+            onClick={() => void invoke(() => copyOriginal(path), true)}><Copy className="size-3.5" /></Button>
+        </ActionTooltip>
+        <ActionTooltip label={t('artifact.saveCopy')}>
+          <Button type="button" size="compact" variant="ghost" aria-label={t('artifact.saveCopy')}
+            onClick={() => void invoke(() => transferFile({ path, name, copy: true }, 'download'))}><Download className="size-3.5" /></Button>
+        </ActionTooltip>
       </span>
     </div>
     {quote && owner && <ReaderFollowUpMenu owner={owner} {...quote} startEditing onClose={() => setQuote(undefined)} />}

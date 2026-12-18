@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ActionTooltip } from '@phaneris/ui'
 import type { ReaderFollowUp, ReaderLocation, ReaderSource } from '@phaneris/shared/protocol'
 import type { ReaderOwner } from '@/atoms/reader-follow-ups'
 import { Button } from '@/components/ui/button'
@@ -139,10 +140,14 @@ export function FileQuoteSurface({ source, format, children, onSource, location 
     <FramePassageContext.Provider value={open}>
       <div ref={root} role="document" aria-label={source.title} className="relative min-h-0 flex-1">
         {children}
-        {selecting && <button type="button" ref={cropControl} className="craft-control absolute inset-0 size-full cursor-crosshair touch-none select-none"
-          aria-label={t('fileReader.regionKeys')} title={t('fileReader.regionKeys')} onKeyDown={cropWithKeyboard}
-          onPointerDown={begin} onPointerMove={e => { if (start.current) drag(e, false) }}
-          onPointerUp={e => { if (start.current) drag(e, true) }} onPointerCancel={() => { start.current = null; setBox(undefined) }} />}
+        {selecting && (
+          <ActionTooltip label={t('fileReader.regionKeys')}>
+            <button type="button" ref={cropControl} className="craft-control absolute inset-0 size-full cursor-crosshair touch-none select-none"
+              aria-label={t('fileReader.regionKeys')} onKeyDown={cropWithKeyboard}
+              onPointerDown={begin} onPointerMove={e => { if (start.current) drag(e, false) }}
+              onPointerUp={e => { if (start.current) drag(e, true) }} onPointerCancel={() => { start.current = null; setBox(undefined) }} />
+          </ActionTooltip>
+        )}
         {box && <div className="pointer-events-none absolute border border-accent bg-accent/15" style={box} />}
       </div>
     </FramePassageContext.Provider>

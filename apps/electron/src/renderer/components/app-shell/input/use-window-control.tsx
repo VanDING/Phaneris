@@ -1,7 +1,7 @@
 import { useSetAtom } from 'jotai'
 import { activateForegroundSessionAtom, openWorkbenchItemAtom, setWorkbenchItemBindingAtom } from '@/atoms/workbench'
 import { computerViewerAtom, useComputerWindow } from '@/hooks/useComputerWindow'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@phaneris/ui'
+import { ActionTooltip, Tooltip, TooltipContent, TooltipTrigger } from '@phaneris/ui'
 import { Minus, Monitor, PanelRightOpen, X } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import { useTranslation } from 'react-i18next'
@@ -56,21 +56,22 @@ export function useWindowControl(sessionId: string | undefined, model?: string) 
           </span>
         </span>
         {live.turn && (
-          <button
-            type="button"
-            className="craft-control craft-focus flex items-center gap-1 rounded-shape-md px-2 py-1 hover:bg-foreground/5"
-            title={t('computer.localPreview')}
-            onClick={() => {
-              if (!live.turn) return
-              activate(sessionId)
-              setViewer({ sessionId, turn: live.turn })
-              const id = open('computer')
-              if (id) bind({ id, binding: { type: 'session', sessionId } })
-            }}
-          >
-            <PanelRightOpen aria-hidden className="h-3.5 w-3.5" />
-            {t('computer.preview')}
-          </button>
+          <ActionTooltip label={t('computer.localPreview')}>
+            <button
+              type="button"
+              className="craft-control craft-focus flex items-center gap-1 rounded-shape-md px-2 py-1 hover:bg-foreground/5"
+              onClick={() => {
+                if (!live.turn) return
+                activate(sessionId)
+                setViewer({ sessionId, turn: live.turn })
+                const id = open('computer')
+                if (id) bind({ id, binding: { type: 'session', sessionId } })
+              }}
+            >
+              <PanelRightOpen aria-hidden className="h-3.5 w-3.5" />
+              {t('computer.preview')}
+            </button>
+          </ActionTooltip>
         )}
         {selected && !live.desktop && (
           <button

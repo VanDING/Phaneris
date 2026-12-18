@@ -320,7 +320,7 @@ and sticky table headers stays with the corresponding feature.
   nowhere else to go.
 - A `title` on a button is a defect: it appears after ~1s, cannot be styled,
   never appears on touch, and is unreliable for assistive technology.
-  `check:design-drift` counts the 91 historical sites.
+  `check:design-drift` tracks remaining uses in `scripts/design-drift-baseline.json`.
 - `aria-label` is independent of both. A tooltip is not a name.
 
 ## Layout

@@ -247,6 +247,7 @@ export {
 
 // Tooltip
 export {
+  ActionTooltip,
   Tooltip,
   TooltipTrigger,
   TooltipContent,

@@ -44,4 +44,14 @@ function TooltipContent({
   )
 }
 
-export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider }
+// Keep the action itself as the focus target. Its visible text or aria-label supplies the name.
+function ActionTooltip({ label, children }: { label: string; children: React.ReactElement }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+export { ActionTooltip, Tooltip, TooltipTrigger, TooltipContent, TooltipProvider }

@@ -221,7 +221,6 @@ export function PanelHeader({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          title={title || undefined}
           className={cn(
             "craft-row-focus flex items-center gap-1 px-2 py-1 rounded-md titlebar-no-drag min-w-0 max-w-full",
             "hover:bg-foreground/[0.04] transition-colors",

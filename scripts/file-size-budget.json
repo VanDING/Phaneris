@@ -23,8 +23,8 @@
     },
     {
       "path": "apps/electron/src/renderer/components/app-shell/ChatDisplay.tsx",
-      "maxLines": 2006,
-      "note": "Five cuts done; the search orchestration and turn refs stay with rendering on purpose."
+      "maxLines": 1949,
+      "note": "Matching lives in search-navigation.ts. Search state, paging and turn refs stay with rendering."
     },
     {
       "path": "apps/electron/src/renderer/context/NavigationContext.tsx",

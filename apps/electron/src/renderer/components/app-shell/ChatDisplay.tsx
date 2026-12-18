@@ -1,5 +1,5 @@
 import { FileReadingScope } from '@/components/content-panels/FileReadingScope'
-import { getMessageStructureSource, userMessageText } from '@phaneris/core/utils'
+import { getMessageStructureSource } from '@phaneris/core/utils'
 import type { MessageReference } from '@phaneris/core/types'
 import { useSessionCacheReader } from '@/hooks/useSessionCacheReader'
 import { useInputPreferences } from '@/hooks/useInputPreferences'
@@ -90,7 +90,7 @@ import {
   getCSSHighlights,
 } from './transcript-highlights'
 import { MemoizedMessageBubble } from './ChatMessageBubble'
-import { nextMatchIndex, previousMatchIndex } from './search-navigation'
+import { findTurnMatches, getTurnKey, nextMatchIndex, previousMatchIndex } from './search-navigation'
 import { openReaderAtom, type ReadingSnapshot } from "@/atoms/file-reader"
 import { accessReaderDraftAtom, useReaderDrafts, type SavedFollowUpRequest } from '@/atoms/reader-follow-ups'
 import { useImageActions } from '@/components/artifacts/useImageActions'
@@ -137,13 +137,6 @@ import { dedupeArtifactPreviews } from "@/components/artifacts/artifact-preview-
 const HISTORY_SHADOW_ROOM = 'px-px -mx-px pb-px'
 /** Same, for wrappers that carry no vertical padding of their own (system / auth). */
 const HISTORY_SHADOW_ROOM_BOXED = 'px-px -mx-px py-px'
-
-function getTurnKey(turn: Turn): string {
-  if (turn.type === 'user') return `user-${turn.message.id}`
-  if (turn.type === 'system') return `system-${turn.message.id}`
-  if (turn.type === 'auth-request') return `auth-${turn.message.id}`
-  return `turn-${turn.turnId}-${turn.timestamp}`
-}
 
 interface ChatDisplayProps {
   onShareMessage?: (messageId: string) => void
@@ -532,19 +525,6 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     setCurrentMatchIndex(0)
   }, [session?.id, searchQuery, isSearchActive])
 
-  // Helper to count occurrences of a substring
-  const countOccurrences = useCallback((text: string, query: string): number => {
-    const lowerText = text.toLowerCase()
-    const lowerQuery = query.toLowerCase()
-    let count = 0
-    let pos = 0
-    while ((pos = lowerText.indexOf(lowerQuery, pos)) !== -1) {
-      count++
-      pos += lowerQuery.length
-    }
-    return count
-  }, [])
-
   // Streaming text updates reuse completed turns. Structural selectors below
   // do not need to traverse history again when only unannotated pending text changes.
   const structuralMessages = session?.messages ? getMessageStructureSource(session.messages) : undefined
@@ -562,52 +542,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     return stable
   }, [turnMessages, turnProcessing])
 
-  // Find ALL individual match occurrences (not just turns)
-  // Returns array with unique matchId for each occurrence
-  const matchingOccurrences = useMemo(() => {
-    if (!searchQuery.trim()) return []
-    const query = searchQuery.toLowerCase()
-    const matches: { matchId: string; turnId: string; turnIndex: number; matchIndexInTurn: number }[] = []
-
-    for (let turnIndex = 0; turnIndex < allTurns.length; turnIndex++) {
-      const turn = allTurns[turnIndex]
-      let textContent = ''
-      let turnId = ''
-
-      // Use getTurnKey() for consistent IDs between text scan and DOM refs
-      turnId = getTurnKey(turn)
-
-      if (turn.type === 'user') {
-        const content = turn.message.content as unknown
-        if (typeof content === 'string') {
-          textContent = userMessageText(turn.message)
-        } else if (Array.isArray(content)) {
-          textContent = content
-            .filter((block: { type?: string }) => block.type === 'text')
-            .map((block: { text?: string }) => block.text || '')
-            .join('\n')
-        }
-      } else if (turn.type === 'assistant') {
-        if (turn.response?.text) {
-          textContent = turn.response.text
-        }
-      } else if (turn.type === 'system') {
-        textContent = turn.message.content
-      }
-
-      // Count occurrences in this turn's text content
-      const occurrenceCount = countOccurrences(textContent, query)
-      for (let i = 0; i < occurrenceCount; i++) {
-        matches.push({
-          matchId: `${turnId}-match-${i}`,
-          turnId,
-          turnIndex,
-          matchIndexInTurn: i,
-        })
-      }
-    }
-    return matches
-  }, [searchQuery, allTurns, countOccurrences])
+  const matchingOccurrences = useMemo(() => findTurnMatches(allTurns, searchQuery), [allTurns, searchQuery])
 
   const windowForSession = historyWindow?.sessionId === session?.id ? historyWindow : null
   const endIndex = Math.min(windowForSession?.end ?? allTurns.length, allTurns.length)

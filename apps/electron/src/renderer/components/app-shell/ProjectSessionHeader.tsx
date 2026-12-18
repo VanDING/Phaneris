@@ -98,10 +98,9 @@ export function ProjectSessionHeader(props: HeaderProps) {
             className="craft-control flex h-control-md min-w-0 flex-1 items-center gap-1.5 rounded-shape-md pl-1.5 pr-1 text-label font-medium"
             onClick={onToggle}
             aria-expanded={!collapsed}
-            title={label}
           >
             <Icon aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
-            <span className="truncate">{label}</span>
+            <span className="truncate" title={label}>{label}</span>
             <span className="shrink-0 text-meta font-normal tabular-nums text-text-secondary">· {count}</span>
           </button>
           {project && actions && (

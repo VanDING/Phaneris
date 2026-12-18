@@ -4,6 +4,7 @@ import {
   MAX_COMPANION_PRIMARY_WIDTH,
   MIN_COMPANION_PRIMARY_WIDTH,
 } from '@/atoms/workbench'
+import { Separator } from '@/components/ui/separator'
 import { useResizeGradient } from '@/hooks/useResizeGradient'
 import {
   PANEL_SASH_DEAD_ZONE,
@@ -94,16 +95,13 @@ export function WorkbenchResizeSash({ primaryWidth, maxWidth, onResize, onDraggi
     document.addEventListener('mouseup', endDrag)
   }, [ceiling, handlers, primaryWidth, setWidth, onDraggingChange])
 
-  // A focusable `role="separator"` carrying aria-valuenow and arrow-key handling
-  // is a window-splitter widget; jsx-a11y models the role as static, so the two
-  // findings are registered in scripts/visual-debt-ledger.json with that reason.
   return (
-    <div
+    <Separator
       ref={ref}
-      className="absolute h-full w-0 cursor-col-resize"
+      orientation="vertical"
+      decorative={false}
+      className="absolute w-0 cursor-col-resize bg-transparent"
       style={{ left: -PANEL_GAP / 2 }}
-      role="separator"
-      aria-orientation="vertical"
       aria-label={t('contentPanel.resize')}
       aria-valuemin={MIN_COMPANION_PRIMARY_WIDTH}
       aria-valuemax={ceiling}
@@ -136,6 +134,6 @@ export function WorkbenchResizeSash({ primaryWidth, maxWidth, onResize, onDraggi
           }}
         />
       </div>
-    </div>
+    </Separator>
   )
 }

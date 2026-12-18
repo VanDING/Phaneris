@@ -53,7 +53,7 @@ import {
   buildAnnotationChipEntryTransition,
   buildSelectionEntryTransition,
 } from '../annotations/island-motion'
-import { Tooltip, TooltipTrigger, TooltipContent } from '../tooltip'
+import { ActionTooltip, Tooltip, TooltipTrigger, TooltipContent } from '../tooltip'
 import { parseDiffFromFile, type FileContents } from '@pierre/diffs'
 import { getDiffStats, getUnifiedDiffStats } from '../code-viewer'
 import { TurnCardActionsMenu } from './TurnCardActionsMenu'
@@ -1921,19 +1921,21 @@ export function ResponseCard({
           className="bg-background shadow-minimal rounded-shape-lg overflow-hidden relative group">
           {/* Fullscreen button - desktop only; compact mode keeps message chrome minimal */}
           {!compactMode && (
-          <button
-            onClick={() => setIsFullscreen(true)}
-            className={cn(
-              "craft-icon-button craft-row-actions inline-flex items-center justify-center motion-interactive absolute top-2 right-2 p-1 rounded-shape-md transition-[color,background-color,box-shadow,opacity,transform] z-component-chrome select-none",
-              "opacity-0 group-hover:opacity-100",
-              "bg-background shadow-minimal",
-              "text-text-secondary hover:text-foreground",
-              "focus:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:opacity-100"
-            )}
-            title={t('common.viewFullscreen')}
-          >
-            <Maximize2 className="w-3.5 h-3.5" />
-          </button>
+            <ActionTooltip label={t('common.viewFullscreen')}>
+              <button
+                onClick={() => setIsFullscreen(true)}
+                className={cn(
+                  "craft-icon-button craft-row-actions inline-flex items-center justify-center motion-interactive absolute top-2 right-2 p-1 rounded-shape-md transition-[color,background-color,box-shadow,opacity,transform] z-component-chrome select-none",
+                  "opacity-0 group-hover:opacity-100",
+                  "bg-background shadow-minimal",
+                  "text-text-secondary hover:text-foreground",
+                  "focus:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:opacity-100"
+                )}
+                aria-label={t('common.viewFullscreen')}
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+              </button>
+            </ActionTooltip>
           )}
 
           {/* Plan header - only shown for plan variant */}
@@ -1994,41 +1996,43 @@ export function ResponseCard({
             )}>
               {/* Left side - Copy, View as Markdown, Annotation hint */}
               <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1 @max-[260px]/panel:gap-x-1">
-                <button
-                  onClick={handleCopy}
-                  title={copied ? t('common.copied') : t('common.copy')}
-                  className={cn(
-                    "craft-row-focus turn-action-btn inline-flex h-control-sm items-center gap-1.5 px-1 transition-colors select-none",
-                    copied ? "text-success" : "text-muted-foreground hover:text-foreground",
-                    "focus:outline-none focus-visible:underline"
-                  )}
-                >
-                  {copied ? (
-                    <>
-                      <Check className={SIZE_CONFIG.iconSize} />
-                      <span className="@max-[260px]/panel:sr-only">{t("common.copied")}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className={SIZE_CONFIG.iconSize} />
-                      <span className="@max-[260px]/panel:sr-only">{t("common.copy")}</span>
-                    </>
-                  )}
-                </button>
-                {(onRead || onPopOut) && (
+                <ActionTooltip label={copied ? t('common.copied') : t('common.copy')}>
                   <button
-                    onClick={onRead ?? onPopOut}
-                    title={onRead ? t('fileReader.readInSidebar') : 'Markdown'}
-                    aria-label={onRead ? t('fileReader.readInSidebar') : 'Markdown'}
+                    onClick={handleCopy}
                     className={cn(
                       "craft-row-focus turn-action-btn inline-flex h-control-sm items-center gap-1.5 px-1 transition-colors select-none",
-                      "text-muted-foreground hover:text-foreground",
+                      copied ? "text-success" : "text-muted-foreground hover:text-foreground",
                       "focus:outline-none focus-visible:underline"
                     )}
                   >
-                    {onRead ? <BookOpen className={SIZE_CONFIG.iconSize} /> : <FileText className={SIZE_CONFIG.iconSize} />}
-                    <span className="@max-[260px]/panel:sr-only">{onRead ? t('fileReader.read') : 'Markdown'}</span>
+                    {copied ? (
+                      <>
+                        <Check className={SIZE_CONFIG.iconSize} />
+                        <span className="@max-[260px]/panel:sr-only">{t("common.copied")}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className={SIZE_CONFIG.iconSize} />
+                        <span className="@max-[260px]/panel:sr-only">{t("common.copy")}</span>
+                      </>
+                    )}
                   </button>
+                </ActionTooltip>
+                {(onRead || onPopOut) && (
+                  <ActionTooltip label={onRead ? t('fileReader.readInSidebar') : 'Markdown'}>
+                    <button
+                      onClick={onRead ?? onPopOut}
+                      aria-label={onRead ? t('fileReader.readInSidebar') : 'Markdown'}
+                      className={cn(
+                        "craft-row-focus turn-action-btn inline-flex h-control-sm items-center gap-1.5 px-1 transition-colors select-none",
+                        "text-muted-foreground hover:text-foreground",
+                        "focus:outline-none focus-visible:underline"
+                      )}
+                    >
+                      {onRead ? <BookOpen className={SIZE_CONFIG.iconSize} /> : <FileText className={SIZE_CONFIG.iconSize} />}
+                      <span className="@max-[260px]/panel:sr-only">{onRead ? t('fileReader.read') : 'Markdown'}</span>
+                    </button>
+                  </ActionTooltip>
                 )}
               </div>
 

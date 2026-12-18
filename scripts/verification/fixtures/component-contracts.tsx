@@ -44,6 +44,10 @@ function Fixture() {
       <TurnCard turnId="fixture" activities={[0, 1, 2, 1].map((depth, index) => ({ id: `tool-${index}`, type: 'tool', status: 'completed',
         toolName: 'Read', toolInput: { file_path: `/fixture/level-${index}.ts` }, intent: `Fixture activity ${index}`, depth, timestamp: index + 1 }))}
         isStreaming={false} isComplete isExpanded={expanded} onExpandedChange={setExpanded} /></section>
+    <section data-testid="response">
+      <TurnCard turnId="answer" activities={[]} isStreaming={false} isComplete
+        response={{ text: 'A finished answer', isStreaming: false, messageId: 'answer' }} />
+    </section>
   </main>
 }
 createRoot(document.getElementById('root')!).render(<Provider><I18nextProvider i18n={i18n}><TooltipProvider>

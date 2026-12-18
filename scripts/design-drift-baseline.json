@@ -31,21 +31,15 @@
       "files": {}
     },
     "interactiveTitle": {
-      "count": 90,
+      "count": 77,
       "files": {
-        "apps/electron/src/renderer/pages/settings/AiSettingsPage.tsx": 1,
-        "apps/electron/src/renderer/pages/settings/PreferencesPage.tsx": 2,
         "apps/electron/src/renderer/lib/session-file-tree.tsx": 1,
         "apps/electron/src/renderer/components/ui/entity-list-label-badge.tsx": 1,
         "apps/electron/src/renderer/components/pages/PageView.tsx": 1,
-        "apps/electron/src/renderer/components/messaging/PairingCodeDialog.tsx": 1,
-        "apps/electron/src/renderer/components/messaging/TelegramSupergroupPairingDialog.tsx": 1,
         "apps/electron/src/renderer/components/info/AutoRulesDataTable.tsx": 1,
         "apps/electron/src/renderer/components/info/Info_Markdown.tsx": 1,
         "apps/electron/src/renderer/components/info/LabelsDataTable.tsx": 1,
         "apps/electron/src/renderer/components/info/PermissionsDataTable.tsx": 1,
-        "apps/electron/src/renderer/components/content-panels/ArtifactsPanel.tsx": 4,
-        "apps/electron/src/renderer/components/content-panels/ChangedFilesView.tsx": 2,
         "apps/electron/src/renderer/components/chat/ChatStarters.tsx": 1,
         "apps/electron/src/renderer/components/automations/AutomationEventTimeline.tsx": 1,
         "apps/electron/src/renderer/components/app-shell/BackgroundFinishedChip.tsx": 1,
@@ -71,7 +65,7 @@
         "packages/ui/src/components/trajectory/TrajectoryToolbar.tsx": 3,
         "packages/ui/src/components/terminal/TerminalOutput.tsx": 2,
         "packages/ui/src/components/overlay/CopyButton.tsx": 1,
-        "packages/ui/src/components/overlay/FullscreenOverlayBaseHeader.tsx": 2,
+        "packages/ui/src/components/overlay/FullscreenOverlayBaseHeader.tsx": 1,
         "packages/ui/src/components/overlay/ImagePreviewOverlay.tsx": 1,
         "packages/ui/src/components/overlay/ItemNavigator.tsx": 3,
         "packages/ui/src/components/overlay/MermaidPreviewOverlay.tsx": 1,
@@ -89,7 +83,6 @@
         "packages/ui/src/components/markdown/TiptapBubbleMenus.tsx": 6,
         "packages/ui/src/components/markdown/TiptapCodeBlockView.tsx": 2,
         "packages/ui/src/components/code-viewer/DiffViewerControls.tsx": 2,
-        "packages/ui/src/components/chat/TurnCard.tsx": 1,
         "apps/viewer/src/components/Header.tsx": 2
       }
     },
