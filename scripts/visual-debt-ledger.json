@@ -515,16 +515,6 @@
     },
     {
       "file": "apps/electron/src/renderer/playground/ComponentPreview.tsx",
-      "rule": "theme-contracts/roles",
-      "message": "control",
-      "fingerprint": "8b95c397c9e9f2a190b66b926456ff5776fb3ad0cda14e0933df6ab320905670",
-      "count": 1,
-      "owner": "Electron / feature owner",
-      "reason": "Existing native target uses component/wrapper styling. Its role cannot be established statically; migrate this exact target with keyboard and coarse-pointer E2E.",
-      "exit": "When this node is maintained, replace it with a declared semantic/component role or document its content/third-party ownership; pass its theme, keyboard and reflow acceptance, then retire this fingerprint."
-    },
-    {
-      "file": "apps/electron/src/renderer/playground/ComponentPreview.tsx",
       "rule": "jsx-a11y/no-static-element-interactions",
       "message": "Avoid non-native interactive elements. If using native HTML is not possible, add an appropriate role and support for tabbing, mouse, keyboard, and touch inputs to an interactive content element.",
       "fingerprint": "84c967a3fcc6b895263c3b415cc5b1f9f1b1c282928683afbc93b9ac7703a9e3",

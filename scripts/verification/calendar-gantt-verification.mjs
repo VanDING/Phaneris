@@ -102,10 +102,10 @@ async function openView(componentId, { width = 1400, height = 900, emptyWorkItem
         },
       })
     }
-    localStorage.setItem('playground-selected-component', id)
-    localStorage.setItem('playground-preview-size', JSON.stringify({ width: preview, height: 860 }))
-    localStorage.setItem('playground-variants-sidebar-open', 'false')
-    localStorage.setItem('playground-motion-preference', 'system')
+    localStorage.setItem('phaneris-playground-selected-component', JSON.stringify(id))
+    localStorage.setItem('phaneris-playground-preview-size', JSON.stringify({ width: preview, height: 860 }))
+    localStorage.setItem('phaneris-playground-variants-sidebar-open', 'false')
+    localStorage.setItem('phaneris-playground-motion-preference', JSON.stringify('system'))
     localStorage.setItem('i18nextLng', 'en')
   }, { id: componentId, empty: emptyWorkItems, preview: previewWidth, copies: duplicateWorkItems })
   await page.goto(`${base}/playground.html${query}`, { waitUntil: 'domcontentloaded', timeout: 120_000 })

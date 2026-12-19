@@ -31,7 +31,7 @@ export class SessionDelegationWait extends Error {
   constructor(readonly waitingFor: DelegationWaitBlocker) { super(waitingFor.detail ?? waitingFor.reason) }
 }
 export interface DelegationHost {
-  recoverOwner?(receipt: AssistantDelegationReceipt, title: string): NonNullable<AssistantDelegationReceipt['taskBinding']>
+  recoverOwner?(receipt: AssistantDelegationReceipt): AssistantDelegationReceipt['taskBinding']
   taskControl?(receipt: AssistantDelegationReceipt): 'pause' | 'resume' | 'terminate' | 'missing' | undefined
   recoverReservations?(hasReceipt: (requestId: string) => boolean): void
   currentSessionIds?(): readonly string[]
@@ -132,11 +132,17 @@ export class AssistantDelegation {
   private async initialize(): Promise<void> {
     // Reconcile both journals before worker command replay or queue admission.
     if (this.host.recoverOwner) {
-      const rows = this.db.prepare("SELECT w.body,i.title FROM work w LEFT JOIN work_index i ON i.id=w.id WHERE json_extract(w.body,'$.state') NOT IN ('result_ready','cancelled')").all() as Array<{ body: string; title?: string }>
+      const rows = this.db.prepare("SELECT body FROM work WHERE json_extract(body,'$.state') NOT IN ('result_ready','cancelled')").all() as Array<{ body: string }>
       for (const row of rows) {
         let receipt = JSON.parse(row.body) as AssistantDelegationReceipt
-        if (!receipt.taskBinding || this.host.taskControl?.(receipt) === 'missing')
-          receipt = this.save({ ...receipt, taskBinding: this.host.recoverOwner(receipt, row.title ?? receipt.requestId) })
+        if (!receipt.taskBinding || this.host.taskControl?.(receipt) === 'missing') {
+          const taskBinding = this.host.recoverOwner(receipt)
+          if (!taskBinding) {
+            this.save({ ...receipt, state: 'needs_attention', error: 'Cannot verify Worker assignment' })
+            continue
+          }
+          receipt = this.save({ ...receipt, taskBinding })
+        }
         const control = this.host.taskControl?.(receipt)
         if (control === 'terminate' && receipt.state !== 'failed') {
           this.controls.supersede(receipt.id)

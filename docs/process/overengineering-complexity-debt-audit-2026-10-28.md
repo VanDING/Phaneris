@@ -69,7 +69,7 @@
   - 写入：[SessionManager.ts:2812](../../packages/server-core/src/sessions/SessionManager.ts#L2812) 的 `applyDurableRecoveryStatus`，在每次 session hydrate 时调用 `recordProjectionParity`（HEAD 行号；工作树已改动）。
   - 存储：[store.ts:616](../../packages/server-core/src/durable-runtime/store.ts#L616) 的 `recordProjectionParity`、[:836](../../packages/server-core/src/durable-runtime/store.ts#L836) 的 `projection_parity_observations` 表。
   - 读取：同文件 [:644](../../packages/server-core/src/durable-runtime/store.ts#L644) 的 `listProjectionParity`。全仓唯一读取者是 [store.test.ts:232](../../packages/server-core/src/durable-runtime/store.test.ts#L232)，**没有产品调用者**。
-  - 设计说明：[projection-audit.ts:85](../../packages/server-core/src/runtime-adapters/projection-audit.ts#L85) 明确写的是 “for logging and a future parity dashboard”。
+  - 设计说明：projection-audit.ts:85（当时路径 `packages/server-core/src/runtime-adapters/projection-audit.ts`） 明确写的是 “for logging and a future parity dashboard”。
   - 相关提交：`ad39313ab`（durable runtime cutover）、`90210d53a`（boundary refactor）。
 - **设计目的**：canonical facts 与 legacy JSONL/UI cache 的 rollout parity 观测，为 dashboard/error budget 提供数据。
 - **当前用途**：canonical read 已默认启用；没有 dashboard、没有查询 API、没有产品读取者。`reportLegacyProjectionParity` 本身仍被 [pi-driver.ts:80](../../packages/server-core/src/runtime-adapters/pi-driver.ts#L80) 和 SessionManager 用于读切换判断，不能删；可删的是“把结果写进表”和产品侧无调用的 `listProjectionParity`。
@@ -122,7 +122,7 @@
   - [source-guides.ts:195](../../packages/shared/src/docs/source-guides.ts#L195)、[:204](../../packages/shared/src/docs/source-guides.ts#L204)、[:218](../../packages/shared/src/docs/source-guides.ts#L218)：三个只 `return null` 的 deprecated 查询函数，仅被 [docs/index.ts:180](../../packages/shared/src/docs/index.ts#L180) 再导出。
   - [unified-network-interceptor.ts:371](../../packages/shared/src/unified-network-interceptor.ts#L371)–[:427](../../packages/shared/src/unified-network-interceptor.ts#L427)：`upgradePromptCacheTtl` 明确“no longer invoked by modifyRequest”，只被单测使用。
   - [feature-flags.ts:99](../../packages/shared/src/feature-flags.ts#L99)：`fastMode: false` 常量；[unified-network-interceptor.ts:434](../../packages/shared/src/unified-network-interceptor.ts#L434) 直接 `if (!FEATURE_FLAGS.fastMode) return false`，整条 fast-mode 路径不可达。
-  - [migrations.ts:317](../../packages/shared/src/config/migrations.ts#L317)：`modelEntryForDefault` 恒等包装。
+  - migrations.ts:317（当时路径 `packages/shared/src/config/migrations.ts`）：`modelEntryForDefault` 恒等包装。
   - [ddg.ts:633](../../packages/pi-agent-server/src/tools/search/providers/ddg.ts#L633)：`DDGSearchProvider` 仅为源码兼容的别名，内部无调用。
 - **设计目的**：混合 React state + Jotai atom 的流式隔离方案；上游/旧 API 兼容；未启用的 fast mode；历史迁移辅助。
 - **当前用途**：均无运行时消费者。atom 方案已被 event processor 取代；skill mention 已由 `mention-menu.tsx`/`mentions.ts` 取代。
@@ -189,9 +189,9 @@
 **类型：历史合理但已过时的兼容复杂度（不建议直接删）**
 
 - **证据**
-  - [migrations.ts:755](../../packages/shared/src/config/migrations.ts#L755)–[:891](../../packages/shared/src/config/migrations.ts#L891)：`migrateLegacyLlmConnectionsConfig` 的 12 个 phase。
-  - 同一 `migrateLegacyOpusToDefaultOpus` 在 [:848](../../packages/shared/src/config/migrations.ts#L848)、[:861](../../packages/shared/src/config/migrations.ts#L861)、[:883](../../packages/shared/src/config/migrations.ts#L883) 被调用三次；顺序依赖 modelDefaults、provider 迁移和 Bedrock fallback。
-  - [migrations.ts:394](../../packages/shared/src/config/migrations.ts#L394)–[:461](../../packages/shared/src/config/migrations.ts#L461)：`restoreOpus46ToAnthropicConnections`，marker 为 `opus-4-6-restored-2`；注释 [:388](../../packages/shared/src/config/migrations.ts#L388)–[:390](../../packages/shared/src/config/migrations.ts#L390) 说明旧 marker 已被上一轮 restore 消耗，必须再跑一次；[:392](../../packages/shared/src/config/migrations.ts#L392) 有 `TODO(opus-4.6-sunset)`。
+  - migrations.ts:755（当时路径 `packages/shared/src/config/migrations.ts`）–:891（当时路径 `packages/shared/src/config/migrations.ts`）：`migrateLegacyLlmConnectionsConfig` 的 12 个 phase。
+  - 同一 `migrateLegacyOpusToDefaultOpus` 在 :848（当时路径 `packages/shared/src/config/migrations.ts`）、:861（当时路径 `packages/shared/src/config/migrations.ts`）、:883（当时路径 `packages/shared/src/config/migrations.ts`） 被调用三次；顺序依赖 modelDefaults、provider 迁移和 Bedrock fallback。
+  - migrations.ts:394（当时路径 `packages/shared/src/config/migrations.ts`）–:461（当时路径 `packages/shared/src/config/migrations.ts`）：`restoreOpus46ToAnthropicConnections`，marker 为 `opus-4-6-restored-2`；注释 :388（当时路径 `packages/shared/src/config/migrations.ts`）–:390（当时路径 `packages/shared/src/config/migrations.ts`） 说明旧 marker 已被上一轮 restore 消耗，必须再跑一次；:392（当时路径 `packages/shared/src/config/migrations.ts`） 有 `TODO(opus-4.6-sunset)`。
   - 读时归一化已存在：[models.ts:99](../../packages/shared/src/config/models.ts#L99)–[:105](../../packages/shared/src/config/models.ts#L105) 的 `normalizeDeprecatedModelId`。
   - 相关提交：`e39f60cb2`（governance completion，加入 restore）。
 - **设计目的**：不让用户在 provider/model 目录变更后丢失已保存的连接和模型选择。

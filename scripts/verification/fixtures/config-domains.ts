@@ -1,87 +1,110 @@
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import * as legacy from '../../../packages/shared/src/config/storage.ts'
+import * as storage from '../../../packages/shared/src/config/storage.ts'
 
 const dir = process.env.PHANERIS_CONFIG_DIR!
 const checks: string[] = []
 const path = join(dir, 'config.json')
+const notes = join(dir, 'notes.txt')
+writeFileSync(notes, 'independent file')
+storage.ensureConfigDir()
+assert.equal(readFileSync(notes, 'utf8'), 'independent file')
+assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { workspaces: [], activeWorkspaceId: null, activeSessionId: null })
+checks.push('first-setup-preserves-neighboring-files')
+
+const project = join(dir, 'project')
+for (const folder of ['labels', 'statuses']) {
+  mkdirSync(join(project, folder), { recursive: true })
+  writeFileSync(join(project, folder, 'config.json'), JSON.stringify({ name: folder }))
+}
+const workspace = await storage.addWorkspace({ rootPath: project, name: 'Project' })
+assert.equal(storage.getActiveWorkspace()?.id, workspace.id)
+for (const folder of ['labels', 'statuses']) {
+  assert.equal(readFileSync(join(project, folder, 'config.json'), 'utf8'), JSON.stringify({ name: folder }))
+}
+const projectConfig = join(project, 'config.json')
+const original = readFileSync(projectConfig, 'utf8')
+writeFileSync(projectConfig, JSON.stringify({ id: 'other', name: 'Other' }))
+assert.deepEqual(storage.getWorkspaces(), [])
+await assert.rejects(storage.addWorkspace({ rootPath: project, name: 'Project' }))
+assert.equal(JSON.parse(readFileSync(projectConfig, 'utf8')).id, 'other')
+writeFileSync(projectConfig, original)
+assert.equal(storage.getActiveWorkspace()?.id, workspace.id)
+checks.push('project-registration-preserves-settings-and-identity')
+
 const seed = { workspaces: [], activeWorkspaceId: null, activeSessionId: null,
-  llmConnections: [{ slug: 'old', name: 'Old', providerType: 'openai', authType: 'oauth', defaultModel: 'gpt-5' }],
+  llmConnections: [{ slug: 'old', name: 'Old', providerType: 'pi', piAuthProvider: 'openai', authType: 'oauth', defaultModel: 'gpt-5' }],
   defaultLlmConnection: 'old' }
 writeFileSync(path, '{broken')
-assert.equal(legacy.loadStoredConfig(), null)
+assert.throws(() => storage.loadStoredConfig())
 assert.equal(readFileSync(path, 'utf8'), '{broken')
 checks.push('corrupt-preserved')
 writeFileSync(path, JSON.stringify(seed))
-legacy.migrateLegacyLlmConnectionsConfig()
-const migrated = readFileSync(path, 'utf8')
-legacy.migrateLegacyLlmConnectionsConfig()
-assert.equal(readFileSync(path, 'utf8'), migrated)
-checks.push('migration-idempotent')
+assert.equal(storage.loadStoredConfig()?.llmConnections?.[0]?.slug, 'old')
+assert.equal(readFileSync(path, 'utf8'), JSON.stringify(seed))
+checks.push('read-without-rewrite')
 await Promise.all([
-  Promise.resolve().then(() => legacy.setNotificationsEnabled(false)),
-  Promise.resolve().then(() => legacy.setSpellCheck(true)),
-  Promise.resolve().then(() => legacy.setSendMessageKey('cmd-enter')),
+  Promise.resolve().then(() => storage.setNotificationsEnabled(false)),
+  Promise.resolve().then(() => storage.setSpellCheck(true)),
+  Promise.resolve().then(() => storage.setSendMessageKey('cmd-enter')),
 ])
-assert.equal(legacy.getNotificationsEnabled(), false)
-assert.equal(legacy.getSpellCheck(), true)
-assert.equal(legacy.getSendMessageKey(), 'cmd-enter')
+assert.equal(storage.getNotificationsEnabled(), false)
+assert.equal(storage.getSpellCheck(), true)
+assert.equal(storage.getSendMessageKey(), 'cmd-enter')
 checks.push('concurrent-in-process-settings')
-legacy.setSessionDraft('windows', { text: 'Draft', attachments: [{ name: 'report.pdf', path: 'C:\\work\\report.pdf' }] })
-assert.equal(legacy.getSessionDraft('windows')?.text, 'Draft')
-assert.equal(legacy.getAllSessionDrafts().windows?.attachments?.[0]?.path, 'C:\\work\\report.pdf')
-checks.push('windows-draft')
-assert.equal(legacy.loadConfigDefaults().defaults.sendMessageKey, 'enter')
+assert.equal(storage.loadConfigDefaults().defaults.sendMessageKey, 'enter')
 checks.push('without-bundled-assets')
 const preferences = await import('../../../packages/shared/src/config/appearance.ts')
 const connections = await import('../../../packages/shared/src/config/connections.ts')
 const repository = await import('../../../packages/shared/src/config/repository.ts')
-assert.equal(preferences.setNotificationsEnabled, legacy.setNotificationsEnabled)
-assert.equal(repository.saveConfig, legacy.saveConfig)
-assert.equal(connections.getLlmConnection, legacy.getLlmConnection)
+assert.equal(preferences.setNotificationsEnabled, storage.setNotificationsEnabled)
+assert.equal(repository.saveConfig, storage.saveConfig)
+assert.equal(connections.getLlmConnection, storage.getLlmConnection)
 preferences.setNotificationsEnabled(true)
-assert.equal(legacy.getNotificationsEnabled(), true)
+assert.equal(storage.getNotificationsEnabled(), true)
 checks.push('compatibility-owner-identity')
 const before = connections.getLlmConnection('old')!
 const beforeName = before.name
 assert(connections.updateLlmConnection('old', { name: 'Refreshed' }))
-assert.equal(legacy.getLlmConnection('old')?.name, 'Refreshed')
+assert.equal(storage.getLlmConnection('old')?.name, 'Refreshed')
 assert.equal(before.name, beforeName)
-assert.equal(legacy.loadStoredConfig()?.defaultLlmConnection, 'old')
+assert.equal(storage.loadStoredConfig()?.defaultLlmConnection, 'old')
 checks.push('connection-refresh')
 const { getCredentialManager, CredentialManager } = await import('../../../packages/shared/src/credentials/index.ts')
 const credentials = getCredentialManager()
-await legacy.setRemoteServerToken('remote', 'fixture-secret')
+await storage.setRemoteServerToken('remote', 'fixture-secret')
 // Inject the actual persistence failure below CredentialManager's boolean compatibility API.
 const backend = (credentials as unknown as { backend: { saveStoreSync: (...args: unknown[]) => void } }).backend
 const saveStore = backend.saveStoreSync
 backend.saveStoreSync = () => { throw new Error('fixture credential unavailable') }
 try {
-  await assert.rejects(legacy.deleteRemoteServerToken('remote'), /credential unavailable/)
-  assert.equal(legacy.getRemoteServerTokenSync('remote'), 'fixture-secret')
+  await assert.rejects(storage.deleteRemoteServerToken('remote'), /credential unavailable/)
+  assert.equal(storage.getRemoteServerTokenSync('remote'), 'fixture-secret')
   assert.equal((await credentials.get({ type: 'remote_server_token', workspaceId: 'remote' }))?.value, 'fixture-secret')
   assert.equal((await new CredentialManager().get({ type: 'remote_server_token', workspaceId: 'remote' }))?.value, 'fixture-secret')
 } finally { backend.saveStoreSync = saveStore }
-await legacy.deleteRemoteServerToken('remote')
-await legacy.deleteRemoteServerToken('remote')
-assert.equal(legacy.getRemoteServerTokenSync('remote'), undefined)
+await storage.deleteRemoteServerToken('remote')
+await storage.deleteRemoteServerToken('remote')
+assert.equal(storage.getRemoteServerTokenSync('remote'), undefined)
 checks.push('credential-failure-preserves-cache-and-vault')
 const storedWorkspace = { id: 'remote-remove', slug: 'remote-remove', name: 'Remote', rootPath: join(dir, 'remote-workspace'), createdAt: 1,
   remoteServer: { url: 'ws://127.0.0.1:1', remoteWorkspaceId: 'remote' } }
+mkdirSync(storedWorkspace.rootPath)
+writeFileSync(join(storedWorkspace.rootPath, 'config.json'), JSON.stringify(storedWorkspace))
 const beforeWorkspace = readFileSync(path, 'utf8')
-const configuration = legacy.loadStoredConfig()!
+const configuration = storage.loadStoredConfig()!
 configuration.workspaces.push(storedWorkspace)
-legacy.saveConfig(configuration)
-await legacy.setRemoteServerToken(storedWorkspace.id, 'remove-secret')
+storage.saveConfig(configuration)
+await storage.setRemoteServerToken(storedWorkspace.id, 'remove-secret')
 const beforeRemoval = readFileSync(path, 'utf8')
 backend.saveStoreSync = () => { throw new Error('fixture credential removal unavailable') }
 try {
-  await assert.rejects(legacy.removeWorkspace(storedWorkspace.id), /credential removal unavailable/)
+  await assert.rejects(storage.removeWorkspace(storedWorkspace.id), /credential removal unavailable/)
   assert.equal(readFileSync(path, 'utf8'), beforeRemoval)
-  assert.equal(legacy.getRemoteServerTokenSync(storedWorkspace.id), 'remove-secret')
+  assert.equal(storage.getRemoteServerTokenSync(storedWorkspace.id), 'remove-secret')
 } finally { backend.saveStoreSync = saveStore }
-await legacy.removeWorkspace(storedWorkspace.id)
+await storage.removeWorkspace(storedWorkspace.id)
 checks.push('workspace-credential-failure-preserves-config-and-cache')
 const sentinel = join(dir, 'workspaces', 'preserved', 'session.jsonl')
 mkdirSync(join(sentinel, '..'), { recursive: true }); writeFileSync(sentinel, 'preserved conversation')
@@ -91,7 +114,7 @@ registerAuthHandlers({ handle: (channel: string, handler: (...args: unknown[]) =
   { platform: { logger: { info() {}, error() {} } } } as never)
 const logout = handlers.get('auth:logout')!
 await logout({}, { confirm: true })
-assert.equal(existsSync(path), false)
+assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { workspaces: [], activeWorkspaceId: null, activeSessionId: null })
 assert.equal(readFileSync(sentinel, 'utf8'), 'preserved conversation')
 checks.push('logout-config-owner-preserves-workspace-data')
 writeFileSync(path, beforeWorkspace)

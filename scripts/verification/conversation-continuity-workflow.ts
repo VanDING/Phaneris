@@ -10,7 +10,8 @@ await verificationWorkflow('conversation-continuity', async run => {
   process.env.PHANERIS_CONFIG_DIR=join(evidence,'config')
   mkdirSync(workspace.rootPath,{recursive:true})
   mkdirSync(process.env.PHANERIS_CONFIG_DIR,{recursive:true})
-  writeFileSync(join(process.env.PHANERIS_CONFIG_DIR,'config.json'),JSON.stringify({workspaces:[workspace],activeWorkspaceId:'audit',llmConnections:[]}))
+  writeFileSync(join(workspace.rootPath, 'config.json'), JSON.stringify({ ...workspace }))
+  writeFileSync(join(process.env.PHANERIS_CONFIG_DIR,'config.json'),JSON.stringify({ workspaces:[workspace],activeWorkspaceId:'audit',llmConnections:[]}))
   const {SessionManager,createManagedSession,setSessionPlatform}=await import('../../packages/server-core/src/sessions/SessionManager')
   const {Renderer}=await import('../../packages/messaging-gateway/src/renderer')
   const {Router}=await import('../../packages/messaging-gateway/src/router')
@@ -134,8 +135,10 @@ await verificationWorkflow('conversation-continuity', async run => {
         text, delta: text, turnId: 'turn' } as any, activeBinding as any, adapter)
       await r.handle({ type: 'typed_error', sessionId: session.id, deliveryOnly: true,
         error: { code: 'unknown_error', message: 'Later delivery failed' } } as any, activeBinding as any, adapter)
+      await r.handle({ type: 'turn_settled', sessionId: session.id,
+        turnResult: { reason: 'complete', final: { messageId: 'reply', text } } } as any, activeBinding as any, adapter)
       await r.handle({ type: 'complete', sessionId: session.id } as any, activeBinding as any, adapter)
-      assert(out.some(args => args[1] === text))
+      assert.equal(out.filter(args => args[1] === text).length, 1)
     }
     const gw:any=Object.create(MessagingGateway.prototype)
     gw.permissionMessages=new Map([['open-request',{sessionId:session.id,platform:'telegram',channelId:'audit',messageId:'buttons'}]])
@@ -148,16 +151,17 @@ await verificationWorkflow('conversation-continuity', async run => {
     assert.equal(gw.permissionMessages.size,0)
     findings.messagingPermission={event:'name_changed',remaining:gw.permissionMessages.size,cleared}
     const ws={id:'resident',rootPath:join(evidence,'resident')}
-    mkdirSync(join(ws.rootPath,'assistant'),{recursive:true})
+    mkdirSync(join(ws.rootPath,'assistant','foreground'),{recursive:true})
+    writeFileSync(join(ws.rootPath,'config.json'),JSON.stringify({...ws,name:'Resident'}))
     const db=openSqliteDatabase(join(ws.rootPath,'assistant', 'foreground', 'tasks.db'))
-    db.exec('PRAGMA user_version=4');db.close()
+    db.exec("CREATE TABLE owner(singleton INTEGER PRIMARY KEY, workspace_id TEXT); INSERT INTO owner VALUES (1,'other')");db.close()
     const s=new ResidentAssistantService(ws)
     try{
       const ctx=s.modelContext({id:'resident',messages:()=>[],input:()=>({id:'human',role:'user',content:'hello',inputSource:{kind:'direct_user',channel:'rpc'}}),canonical:()=>({cursor:0,items:[]}),capabilities:()=>({})} as any)
       const results=[]
       for(const id of ['one','two']){try{ctx.select(id);results.push(ctx.select(id+'-again')?.resident?.contextText ?? '')}catch(e){results.push(String(e))}}
       assert(results.every(e=>e.includes('Task overview is unavailable')))
-      findings.taskSchema=results
+      findings.taskOwner=results
     }finally{await s.close()}
     run.json('observations.json',findings)
     run.complete(['CC01','CC02','CC04','CC06','CC07','CC08','CC09','CC11'])

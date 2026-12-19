@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import type { WorkspaceStatusConfig, StatusConfig, StatusCategory } from './types.ts';
 import { readJsonFileSync } from '../utils/files.ts';
-import { DEFAULT_ICON_SVGS, LEGACY_FILLED_ICON_IDS, isLegacyFilledDefault } from './default-icons.ts';
+import { DEFAULT_ICON_SVGS } from './default-icons.ts';
 import {
   validateIconValue,
   downloadIcon,
@@ -22,7 +22,6 @@ import {
   isIconUrl,
   ICON_EXTENSIONS,
 } from '../utils/icon.ts';
-import { migrateStatusColors } from '../colors/migrate.ts';
 import { debug } from '../utils/debug.ts';
 
 const STATUS_CONFIG_DIR = 'statuses';
@@ -102,18 +101,12 @@ export function ensureDefaultIconFiles(workspaceRootPath: string): void {
     mkdirSync(iconsDir, { recursive: true });
   }
 
-  // Write each default icon file if missing, and upgrade one that is still the
-  // previous default. A user-chosen icon never matches the legacy signature, so
-  // this rewrites our own artwork and nothing else.
   for (const [statusId, svgContent] of Object.entries(DEFAULT_ICON_SVGS)) {
     const iconPath = join(iconsDir, `${statusId}.svg`);
 
     try {
       if (!existsSync(iconPath)) {
         writeFileSync(iconPath, svgContent, 'utf-8');
-      } else if (statusId in LEGACY_FILLED_ICON_IDS) {
-        const current = readFileSync(iconPath, 'utf-8');
-        if (isLegacyFilledDefault(current)) writeFileSync(iconPath, svgContent, 'utf-8');
       }
     } catch (error) {
       console.error(`[ensureDefaultIconFiles] Failed to write ${statusId}.svg:`, error);
@@ -135,13 +128,8 @@ function validateStatusConfig(config: WorkspaceStatusConfig): boolean {
 /**
  * Load workspace status configuration
  * Returns defaults if no config exists or validation fails.
- * Ensures icon files exist.
- * Auto-migrates old Tailwind color format to EntityColor on first load.
  */
 export function loadStatusConfig(workspaceRootPath: string): WorkspaceStatusConfig {
-  // Ensure default icon files exist (self-healing)
-  ensureDefaultIconFiles(workspaceRootPath);
-
   const configPath = join(workspaceRootPath, STATUS_CONFIG_FILE);
 
   // Return defaults if config doesn't exist
@@ -156,14 +144,6 @@ export function loadStatusConfig(workspaceRootPath: string): WorkspaceStatusConf
     if (!validateStatusConfig(config)) {
       console.warn('[loadStatusConfig] Invalid config: missing required fixed statuses, returning defaults');
       return getDefaultStatusConfig();
-    }
-
-    // Auto-migrate old Tailwind class colors (e.g., "text-accent") to new EntityColor format.
-    // If migration occurs, write the updated config back to disk.
-    const migrated = migrateStatusColors(config);
-    if (migrated) {
-      debug('[loadStatusConfig] Migrated old color format, writing back');
-      saveStatusConfig(workspaceRootPath, config);
     }
 
     return config;

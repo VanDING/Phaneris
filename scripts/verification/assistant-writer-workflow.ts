@@ -72,7 +72,7 @@ await verificationWorkflow('assistant-writer', async run => {
       writeFileSync(file, JSON.stringify({ version: 1, pid: await deadPid(), nonce: 'repaired-fixture-only' }))
       const b = start('invalid-b', root); assert.equal(await wait('invalid-b', ['acquired', 'rejected']), 'acquired'); release('invalid-b'); assert.equal(await b.exited, 0)
     })
-    for (const [name, override] of Object.entries({ 'object-nonce': { nonce: {} }, 'future-version': { version: 2 }, 'zero-pid': { pid: 0 }, 'empty-nonce': { nonce: '' } })) {
+    for (const [name, override] of Object.entries({ 'missing-version': { version: undefined }, 'object-nonce': { nonce: {} }, 'future-version': { version: 2 }, 'zero-pid': { pid: 0 }, 'empty-nonce': { nonce: '' } })) {
       await scene(`invalid-${name}-retains-ownership-evidence`, async () => {
         const root = join(run.directory, name); mkdirSync(join(root, 'assistant'), { recursive: true })
         const file = join(root, 'assistant/.writer.lock'), bytes = JSON.stringify({ version: 1, pid: await deadPid(), nonce: 'valid-fixture', ...override })
@@ -106,6 +106,7 @@ await verificationWorkflow('assistant-writer', async run => {
     })
     await scene('backup-excludes-live-writer-artifacts-and-keeps-recovery-records', async () => {
       const root = join(run.directory, 'backup'); mkdirSync(join(root, 'assistant'), { recursive: true }); mkdirSync(join(root, 'tasks/.publications'), { recursive: true })
+      writeFileSync(join(root, 'config.json'), JSON.stringify({ id: 'writer', name: 'Writer' }))
       writeFileSync(join(root, 'assistant/.writer.lock'), '{}'); writeFileSync(join(root, 'assistant/.writer.sqlite'), '')
       writeFileSync(join(root, 'assistant/.writer.sqlite-journal'), 'temporary'); writeFileSync(join(root, 'tasks/.publications/writer.sqlite'), '')
       writeFileSync(join(root, 'tasks/.publications/retained.json'), '{"retain":true}')

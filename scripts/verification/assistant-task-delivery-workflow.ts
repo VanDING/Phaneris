@@ -85,7 +85,7 @@ await verificationWorkflow('assistant-task-delivery', async run => {
     const assistant = await client.invoke(RPC_CHANNELS.residentAssistant.GET, 'alpha')
     // The Host-bound dispatch path requires a direct user instruction as the
     // trusted origin, so the user really types the request first.
-    await manager.sendMessage(assistant.id, '请做一个鹈鹕骑自行车的自包含 HTML，文件名 pelican.html。')
+    await manager.submitInput(assistant.id, { text: '请做一个鹈鹕骑自行车的自包含 HTML，文件名 pelican.html。' }, { kind: 'direct_user', channel: 'host' }).finished
     await until(async () => !(await manager.getSession(assistant.id))!.isProcessing, 'assistant turn')
     // Record the delegation through the Host-bound service (the model tool path is
     // verified separately by assistant-task-desktop-entry).

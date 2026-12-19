@@ -115,6 +115,12 @@ describe('MessagingGatewayRegistry — config preservation across writes', () =>
     expect(registry.getWorkspaceSupergroup(workspaceId)).toBeNull()
   })
 
+  it('reports the same owner-only default enforced by the gateway', () => {
+    const { registry, workspaceId } = makeRegistry()
+    expect(registry.getPlatformAccessMode(workspaceId, 'telegram')).toBe('owner-only')
+    expect(registry.getPlatformAccessMode(workspaceId, 'wecom')).toBe('owner-only')
+  })
+
   it('owners + accessMode survive setPlatformAccessMode', () => {
     const { registry, workspaceId } = makeRegistry()
     registry.setPlatformOwners(workspaceId, 'telegram', [

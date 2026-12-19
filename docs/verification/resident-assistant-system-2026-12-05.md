@@ -10,7 +10,7 @@
 | 把成果核对好，回到原对话交给我 | 状态变化由宿主直接处理。成果到达才按原 Goal、Assignment 和来源交给审查器。已处理及过期通知保留历史。验收读取固定修订，用户指定照录的正文按受众核对。写作与计算指令保留在任务要求中。汇总类文件需要体现已签收的修订要点，可以凭正文引文验证改写。上游重新签收会重开已过期的汇总。 | 原对话的交回记录关联具体文件和修订。遗漏已签收要点时，返工落在有缺项的文件。相同内容或验收缺口反复出现时，宿主记下原任务、版本与等待原因。撤回来源或打不开原件时，整项记录等待原因。[协调服务](../../packages/server-core/src/resident-assistant/service.ts) · [汇总核对](../../packages/server-core/src/assistant-tasks/synthesis.ts) |
 | 改规则、给我预览，再查今天跑过没有 | 同一委托分别结算原生写入与前台答复。私下预览走当前对话。查询读取保存的规则、执行历史和计划实例。 | 可以分别核对规则 ID、时间、暂停状态、私下预览的内容和发送次数。[原生能力](../../packages/server-core/src/resident-assistant/product-capabilities.ts) |
 | 补本期，或明确另发一份 | 时钟与人工补本期共用“工作区、规则、计划时刻”的唯一记录。运行时冻结认领时的规则修订与时区。正文、附件各自绑定收件目标、内容修订和操作标识。上一笔不确定时，另发需要当前直接输入的明确授权。 | 可分辨平台受理、待核对、尚未发出。发生中断后按原记录回查，能独立继续未发的附件。规则改收件人、修订或暂停后，旧的排队重试须重新核对。[计划实例](../../packages/server-core/src/automations/occurrences.ts) · [企微网关](../../packages/messaging-gateway/src/registry.ts) |
-| 材料齐了再找我，以后按纠正后的口径办 | 跟进属于原委托，登记项目、材料条件、期限与授权。到件时核对归属、去重、撤回与现行修订，再把一次提醒发回原对话。跨任务方法沿用既有的发布、选用与停用机制。 | 用重复材料、无关项目、重启、过期和撤销分别检查提醒次数。用后一份实际签收的文件核对纠正有没有生效。[材料条件](../../packages/server-core/src/resident-assistant/material-watch.ts) · [跨运行验收](../../scripts/verification/assistant-cross-run-learning-workflow.ts) |
+| 材料齐了再找我，以后按纠正后的口径办 | 跟进属于原委托，登记项目、材料条件、期限与授权。到件时核对归属、去重、撤回与现行修订，再把一次提醒发回原对话。跨任务方法沿用既有的发布、选用与停用机制。 | 用重复材料、无关项目、重启、过期和撤销分别检查提醒次数。用后一份实际签收的文件核对纠正有没有生效。[材料条件](../../packages/server-core/src/resident-assistant/material-watch.ts) · 跨运行验收（当时路径 `scripts/verification/assistant-cross-run-learning-workflow.ts`） |
 
 ## 桌面验收
 

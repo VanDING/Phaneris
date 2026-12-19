@@ -75,18 +75,9 @@ export function KanbanBoardContainer() {
     setProjectIds: setProjectFilter,
     search,
     setSearch,
-    setStatusIds,
-    setScheduled,
     query,
     setSelectedIds,
   } = useWorkItemViewState(activeWorkspaceId ?? null, workItems, liveProjectIds)
-
-  // Status/schedule filters are intentionally not exposed on the direct Kanban
-  // surface. Clear legacy persisted values so no invisible filter can hide work.
-  React.useEffect(() => {
-    setStatusIds([])
-    setScheduled('all')
-  }, [setScheduled, setStatusIds])
 
   const workItemsById = React.useMemo(
     () => new Map(workItems.map((item) => [item.id, item])),

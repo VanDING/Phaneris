@@ -18,13 +18,12 @@ await verificationWorkflow('default-theme-refinement', async run => {
     assert.deepEqual(readdirSync(join(root, 'apps/electron/resources/themes')).filter(name => name.endsWith('.json')).sort(),
       Object.keys(BUILTIN_THEMES).map(id => id + '.json').sort())
   })
-  await check('D02-legacy-storage', async () => {
+  await check('D02-user-theme-storage', async () => {
     const configDir = join(run.directory, 'isolated-config'); mkdirSync(join(configDir, 'themes'), { recursive: true })
-    writeFileSync(join(configDir, 'config.json'), JSON.stringify({ credentials: {}, workspaces: [], activeWorkspaceId: '', themeMode: 'light', colorTheme: 'owned', themeFont: 'system' }))
+    writeFileSync(join(configDir, 'config.json'), JSON.stringify({ workspaces: [], activeWorkspaceId: '', themeMode: 'light', colorTheme: 'owned', themeFont: 'system' }))
     writeFileSync(join(configDir, 'themes/owned.json'), JSON.stringify({ name: 'Owned', accent: '#3b82f6' }))
     const source = `import assert from 'node:assert/strict';
       import {getThemePreferences,setThemePreferences,loadPresetThemes} from './packages/shared/src/config/appearance.ts';
-      import {getWorkspaceColorTheme} from './packages/shared/src/workspaces/storage.ts';
       import {readFileSync,mkdirSync,writeFileSync} from 'node:fs'; import {join} from 'node:path';
       assert.deepEqual(getThemePreferences(),{mode:'light',colorTheme:'owned',font:'system'});
       assert.equal(setThemePreferences({mode:'dark',colorTheme:'twilight',font:'inter'}).colorTheme,'default');
@@ -36,11 +35,8 @@ await verificationWorkflow('default-theme-refinement', async run => {
         assert.deepEqual(getThemePreferences(), preferences);
         assert.equal(JSON.parse(readFileSync(join(process.env.PHANERIS_CONFIG_DIR, 'config.json'))).colorTheme, colorTheme);
       }
-      const ws=join(process.env.PHANERIS_CONFIG_DIR,'workspace'); mkdirSync(ws,{recursive:true});
-      const data={id:'fixture',name:'Legacy',defaults:{colorTheme:'owned'}}; writeFileSync(join(ws,'config.json'),JSON.stringify(data));
-      assert.equal(getWorkspaceColorTheme(ws),undefined); assert.equal(JSON.parse(readFileSync(join(ws,'config.json'),'utf8')).defaults.colorTheme,'owned');
       assert.equal(JSON.parse(readFileSync(join(process.env.PHANERIS_CONFIG_DIR,'themes/owned.json'),'utf8')).name,'Owned');
-      console.log('Built-in selection, legacy fallback, mode/font preservation, workspace inheritance and user ownership verified');`
+      console.log('Built-in selection, mode/font preservation and user ownership verified');`
     const child = Bun.spawn([process.execPath, '-e', source], { cwd: root, env: { ...process.env, PHANERIS_CONFIG_DIR: configDir }, stdout: 'pipe', stderr: 'pipe' })
     const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
     samples.push({ storage: stdout, stderr }); assert.equal(code, 0, stderr)

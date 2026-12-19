@@ -1,8 +1,5 @@
-import { loadWorkspaceConfig, saveWorkspaceConfig } from './storage'
+import { loadWorkspaceConfig } from './storage'
 import type { AssistantMemoryPolicy } from './types'
-import { CONFIG_FILE } from '../config/paths'
-import { readJsonFileSync } from '../utils/files'
-import { expandPath, resolveCanonicalPath } from '../utils/paths'
 
 export interface AssistantMemoryPolicyStatus extends AssistantMemoryPolicy {
   configured: boolean
@@ -10,24 +7,11 @@ export interface AssistantMemoryPolicyStatus extends AssistantMemoryPolicy {
   reason: 'configuration_unavailable' | 'workspace_mismatch' | 'invalid_policy' | 'unconfigured' | 'disabled' | 'enabled'
 }
 
-/** Old registration generated a second ID. Only the Host's registered identity
- * at this exact canonical root may use that legacy local config; IDs alone are
- * never aliases for other roots. Read the registry without startup side effects. */
-function ownsWorkspaceConfig(workspace: { id: string; rootPath: string }, localId: unknown): boolean {
-  if (typeof localId !== 'string' || !localId.length) return false
-  if (localId === workspace.id) return true
-  try {
-    const registry = readJsonFileSync<{ workspaces: Array<{ id: string; rootPath: string }> }>(CONFIG_FILE)
-    const root = resolveCanonicalPath(expandPath(workspace.rootPath))
-    return registry.workspaces.some(entry => entry.id === workspace.id && resolveCanonicalPath(expandPath(entry.rootPath)) === root)
-  } catch { return false }
-}
-
 export function parseAssistantMemoryPolicy(value: unknown): AssistantMemoryPolicy {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid assistant memory policy configuration')
   const policy = value as Record<string, unknown>
   if (policy.version !== 1 || typeof policy.use !== 'boolean'
-    || Object.keys(policy).some(key => !['version', 'learning', 'use'].includes(key))) throw new Error('Invalid assistant memory policy configuration')
+    || Object.keys(policy).some(key => !['version', 'use'].includes(key))) throw new Error('Invalid assistant memory policy configuration')
   return { version: 1, use: policy.use }
 }
 
@@ -35,19 +19,10 @@ export function parseAssistantMemoryPolicy(value: unknown): AssistantMemoryPolic
 export function readAssistantMemoryPolicy(workspace: { id: string; rootPath: string }): AssistantMemoryPolicyStatus {
   const config = loadWorkspaceConfig(workspace.rootPath)
   if (!config) return { version: 1, use: false, configured: false, valid: false, reason: 'configuration_unavailable' }
-  if (!ownsWorkspaceConfig(workspace, config.id)) return { version: 1, use: false, configured: false, valid: false, reason: 'workspace_mismatch' }
+  if (config.id !== workspace.id) return { version: 1, use: false, configured: false, valid: false, reason: 'workspace_mismatch' }
   if (config.assistantMemory === undefined) return { version: 1, use: true, configured: false, valid: true, reason: 'unconfigured' }
-  if (config.assistantMemory === false) return { version: 1, use: false, configured: true, valid: true, reason: 'disabled' }
   try {
     const policy = parseAssistantMemoryPolicy(config.assistantMemory)
     return { ...policy, configured: true, valid: true, reason: policy.use ? 'enabled' : 'disabled' }
   } catch { return { version: 1, use: false, configured: true, valid: false, reason: 'invalid_policy' } }
-}
-
-/** Accepted native-memory defaults; preserve any explicit existing choice, including false. */
-export function initializeAssistantMemoryPolicy(workspace: { id: string; rootPath: string }): void {
-  const config = loadWorkspaceConfig(workspace.rootPath)
-  if (!config || !ownsWorkspaceConfig(workspace, config.id) || config.assistantMemory !== undefined) return
-  config.assistantMemory = { version: 1, use: true }
-  saveWorkspaceConfig(workspace.rootPath, config)
 }

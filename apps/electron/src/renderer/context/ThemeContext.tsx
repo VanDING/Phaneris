@@ -48,8 +48,6 @@ interface ThemeContextType {
   setFont: (font: FontFamily) => void
 
   activeWorkspaceId: string | null
-  workspaceColorTheme: string | null
-  setWorkspaceColorTheme: (theme: string | null) => void
 
   resolvedMode: 'light' | 'dark'
   systemPreference: 'light' | 'dark'
@@ -57,12 +55,12 @@ interface ThemeContextType {
   appliedColorTheme: string
   previewColorTheme: string | null
   setPreviewColorTheme: (theme: string | null) => void
-  effectiveColorThemeSource: 'preview' | 'workspace' | 'app'
+  effectiveColorThemeSource: 'preview' | 'app'
   themeResolvedFrom: ThemeResolvedFrom
   themeLoadStatus: ThemeLoadStatus
   themeLoadError: string | null
   themePreferenceError: string | null
-  /** Authoritative preferences, workspace selection and its applied snapshot have settled. */
+  /** Authoritative preferences and the applied snapshot have settled. */
   startupReady: boolean
 
   presetTheme: ThemeFile | null
@@ -78,26 +76,15 @@ interface StoredThemeCache extends ThemePreferences {
   version: 3
 }
 
-interface LegacyStoredThemeCache {
-  mode: ThemeMode
-  colorTheme: string
-  font?: Exclude<FontFamily, 'theme'>
-  isUserOverride?: boolean
-}
-
 interface StoredThemeCacheInput {
   version?: unknown
   mode?: unknown
   colorTheme?: unknown
   font?: unknown
-  isUserOverride?: unknown
 }
 
 interface StartupThemeCache {
   preferences: ThemePreferences
-  legacyMigration: {
-    colorThemeWasExplicit: boolean
-  } | null
 }
 
 interface LoadedThemeState {
@@ -146,24 +133,10 @@ function loadStoredTheme(): StartupThemeCache | null {
   if (cached.version === 3 && isFontFamily(cached.font)) {
     return {
       preferences: { mode: cached.mode, colorTheme, font: cached.font },
-      legacyMigration: null,
     }
   }
 
-  // Before config.json became authoritative, mode/font lived only in this
-  // unversioned renderer cache. Preserve those choices once, while allowing
-  // config.json to win for color unless the user explicitly selected a theme.
-  const legacy = cached as Partial<LegacyStoredThemeCache>
-  return {
-    preferences: {
-      mode: cached.mode,
-      colorTheme,
-      font: isFontFamily(legacy.font) ? legacy.font : 'system',
-    },
-    legacyMigration: {
-      colorThemeWasExplicit: legacy.isUserOverride === true,
-    },
-  }
+  return null
 }
 
 function saveThemeCache(preferences: ThemePreferences): void {
@@ -209,9 +182,6 @@ export function ThemeProvider({
 
   const [systemPreference, setSystemPreference] = useState<'light' | 'dark'>(getSystemPreference)
   const [previewColorTheme, setPreviewColorTheme] = useState<string | null>(null)
-  const [workspaceColorTheme, setWorkspaceColorThemeState] = useState<string | null>(null)
-  const workspaceRequestGeneration = useRef(0)
-  const [loadedWorkspaceSelection, setLoadedWorkspaceSelection] = useState<string | null | undefined>(undefined)
 
   const [loadedTheme, setLoadedTheme] = useState<LoadedThemeState>({
     requestedId: 'default',
@@ -226,9 +196,9 @@ export function ThemeProvider({
 
   const { mode, colorTheme, font } = preferences
   const resolvedMode = mode === 'system' ? systemPreference : mode
-  const effectiveColorTheme = previewColorTheme ?? workspaceColorTheme ?? colorTheme
-  const effectiveColorThemeSource: 'preview' | 'workspace' | 'app' =
-    previewColorTheme !== null ? 'preview' : workspaceColorTheme !== null ? 'workspace' : 'app'
+  const effectiveColorTheme = previewColorTheme ?? colorTheme
+  const effectiveColorThemeSource: 'preview' | 'app' =
+    previewColorTheme !== null ? 'preview' : 'app'
 
   const applyAuthoritativePreferences = useCallback((next: ThemePreferences) => {
     preferencesRef.current = next
@@ -239,7 +209,7 @@ export function ThemeProvider({
   }, [])
 
   // config.json is authoritative; localStorage is only an immediate startup
-  // cache. Older renderer-only preferences are migrated into config.json once.
+  // cache. Loaded preferences always replace the preview.
   useEffect(() => {
     const getThemePreferences = window.electronAPI?.getThemePreferences
     if (!getThemePreferences) return
@@ -251,22 +221,7 @@ export function ThemeProvider({
         const persisted = await getThemePreferences()
         if (cancelled || generation !== preferenceGeneration.current) return
 
-        const legacyMigration = startupThemeCache?.legacyMigration
-        const setThemePreferences = window.electronAPI?.setThemePreferences
-        if (!legacyMigration || !setThemePreferences) {
-          applyAuthoritativePreferences(persisted)
-          return
-        }
-
-        const legacy = startupThemeCache.preferences
-        const migrated = await setThemePreferences({
-          mode: legacy.mode,
-          colorTheme: legacyMigration.colorThemeWasExplicit ? legacy.colorTheme : persisted.colorTheme,
-          font: legacy.font,
-        })
-        if (!cancelled && generation === preferenceGeneration.current) {
-          applyAuthoritativePreferences(migrated)
-        }
+        applyAuthoritativePreferences(persisted)
       } catch (error) {
         if (cancelled || generation !== preferenceGeneration.current) return
         setThemePreferenceError(`Failed to load theme preferences: ${error instanceof Error ? error.message : String(error)}`)
@@ -277,7 +232,7 @@ export function ThemeProvider({
     return () => {
       cancelled = true
     }
-  }, [applyAuthoritativePreferences, startupThemeCache])
+  }, [applyAuthoritativePreferences])
 
   useEffect(() => {
     const subscribe = window.electronAPI?.onThemePreferencesChange
@@ -289,8 +244,7 @@ export function ThemeProvider({
   }, [applyAuthoritativePreferences])
 
   // Push events received while disconnected cannot be replayed. Re-read the
-  // authoritative preferences after an interrupted transport reconnects; the
-  // startup-only legacy migration must never run again on this path.
+  // authoritative preferences after an interrupted transport reconnects.
   useEffect(() => {
     const api = window.electronAPI
     if (!api?.onTransportConnectionStateChanged || !api.getThemePreferences) return
@@ -358,61 +312,6 @@ export function ThemeProvider({
     persistPreferences({ font: nextFont })
   }, [persistPreferences])
 
-
-  // Workspace theme selection is loaded with a request generation so a slow
-  // response from the previous workspace can never overwrite the active one.
-  useEffect(() => {
-    const generation = ++workspaceRequestGeneration.current
-    setWorkspaceColorThemeState(null)
-    setLoadedWorkspaceSelection(undefined)
-    const readWorkspaceTheme = window.electronAPI?.getWorkspaceColorTheme
-    if (!activeWorkspaceId || !readWorkspaceTheme) {
-      setLoadedWorkspaceSelection(activeWorkspaceId)
-      return
-    }
-
-    let cancelled = false
-    void readWorkspaceTheme(activeWorkspaceId).then((theme) => {
-      if (!cancelled && generation === workspaceRequestGeneration.current) {
-        setWorkspaceColorThemeState(theme)
-        setLoadedWorkspaceSelection(activeWorkspaceId)
-      }
-    }).catch(() => {
-      if (!cancelled && generation === workspaceRequestGeneration.current) {
-        setWorkspaceColorThemeState(null)
-        setLoadedWorkspaceSelection(activeWorkspaceId)
-      }
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [activeWorkspaceId])
-
-  const setWorkspaceColorTheme = useCallback((nextTheme: string | null) => {
-    if (!activeWorkspaceId) return
-    const previous = workspaceColorTheme
-    const generation = ++workspaceRequestGeneration.current
-    setWorkspaceColorThemeState(nextTheme)
-    const persist = window.electronAPI?.setWorkspaceColorTheme
-    if (!persist) return
-    void persist(activeWorkspaceId, nextTheme).catch(() => {
-      if (generation === workspaceRequestGeneration.current) {
-        setWorkspaceColorThemeState(previous)
-      }
-    })
-  }, [activeWorkspaceId, workspaceColorTheme])
-
-  useEffect(() => {
-    const subscribe = window.electronAPI?.onWorkspaceThemeChange
-    if (!subscribe) return
-    return subscribe(({ workspaceId, themeId }) => {
-      if (workspaceId === activeWorkspaceId) {
-        workspaceRequestGeneration.current += 1
-        setWorkspaceColorThemeState(themeId)
-        setLoadedWorkspaceSelection(workspaceId)
-      }
-    })
-  }, [activeWorkspaceId])
 
   useEffect(() => {
     const subscribe = window.electronAPI?.onUserThemesChanged
@@ -498,7 +397,7 @@ export function ThemeProvider({
   }, [effectiveColorTheme, userThemeRevision])
 
   const presetTheme = loadedTheme.appliedId === 'default' ? null : loadedTheme.theme
-  const startupReady = preferencesLoaded && loadedWorkspaceSelection === activeWorkspaceId
+  const startupReady = preferencesLoaded
     && loadedTheme.requestedId === effectiveColorTheme && loadedTheme.status !== 'loading'
   const resolvedTheme = useMemo(() => resolveTheme(loadedTheme.theme), [loadedTheme.theme])
   const isScenic = resolvedTheme.mode === 'scenic' && Boolean(resolvedTheme.backgroundImage)
@@ -618,8 +517,6 @@ export function ThemeProvider({
     setColorTheme,
     setFont,
     activeWorkspaceId,
-    workspaceColorTheme,
-    setWorkspaceColorTheme,
     resolvedMode,
     systemPreference,
     effectiveColorTheme,
@@ -659,14 +556,12 @@ export function ThemeProvider({
     setColorTheme,
     setFont,
     setMode,
-    setWorkspaceColorTheme,
     shikiConfig,
     shikiTheme,
     snapshot,
     systemPreference,
     themePreferenceError,
     startupReady,
-    workspaceColorTheme,
   ])
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>

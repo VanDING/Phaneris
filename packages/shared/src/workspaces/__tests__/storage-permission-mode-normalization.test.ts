@@ -41,19 +41,17 @@ describe('workspace storage: config normalization', () => {
     expect(loaded?.defaults?.cyclablePermissionModes).toEqual(['safe', 'ask', 'allow-all']);
   });
 
-  it('maps retired Guarded defaults to Ask without introducing Execute into the cycle', () => {
+  it('rejects retired permission modes', () => {
     const root = mkdtempSync(join(tmpdir(), 'ws-mode-retired-'));
     tempDirs.push(root);
     writeFileSync(join(root, 'config.json'), JSON.stringify({
       id: 'legacy', name: 'Legacy', slug: 'legacy',
       defaults: { permissionMode: 'guarded', cyclablePermissionModes: ['ask', 'guarded'] },
     }));
-    const defaults = loadWorkspaceConfig(root)?.defaults;
-    expect(defaults?.permissionMode).toBe('ask');
-    expect(defaults?.cyclablePermissionModes).toEqual(['safe', 'ask']);
+    expect(loadWorkspaceConfig(root)).toBeNull();
   });
 
-  it('falls back to full cycle if persisted cyclablePermissionModes are invalid', () => {
+  it('rejects invalid cycles', () => {
     const workspaceRoot = mkdtempSync(join(tmpdir(), 'ws-mode-invalid-'));
     tempDirs.push(workspaceRoot);
 
@@ -72,12 +70,10 @@ describe('workspace storage: config normalization', () => {
     writeFileSync(join(workspaceRoot, 'config.json'), JSON.stringify(rawConfig, null, 2), 'utf-8');
 
     const loaded = loadWorkspaceConfig(workspaceRoot);
-    expect(loaded).not.toBeNull();
-    expect(loaded?.defaults?.permissionMode).toBe('allow-all');
-    expect(loaded?.defaults?.cyclablePermissionModes).toEqual(['safe', 'ask', 'allow-all']);
+    expect(loaded).toBeNull();
   });
 
-  it('normalizes legacy defaults.thinkingLevel=think on read', () => {
+  it('rejects unknown thinking levels', () => {
     const workspaceRoot = mkdtempSync(join(tmpdir(), 'ws-thinking-legacy-'));
     tempDirs.push(workspaceRoot);
 
@@ -95,7 +91,6 @@ describe('workspace storage: config normalization', () => {
     writeFileSync(join(workspaceRoot, 'config.json'), JSON.stringify(rawConfig, null, 2), 'utf-8');
 
     const loaded = loadWorkspaceConfig(workspaceRoot);
-    expect(loaded).not.toBeNull();
-    expect(loaded?.defaults?.thinkingLevel).toBe('medium');
+    expect(loaded).toBeNull();
   });
 });

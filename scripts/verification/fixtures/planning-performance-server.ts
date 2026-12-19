@@ -36,6 +36,8 @@ for (const [id, flags] of [['planning-hidden', { hidden: true }], ['planning-arc
 if (!navigationUI) {
   await saveSession({ ...fixtures[0]!, id: 'other-canary', name: 'C02 other workspace', workspaceRootPath: other, workingDirectory: other })
 }
+writeFileSync(join(workspace, 'config.json'), JSON.stringify({ id: 'planning', name: 'C02 workspace' }))
+writeFileSync(join(other, 'config.json'), JSON.stringify({ id: 'other', name: 'C02 other' }))
 writeFileSync(join(config, 'config.json'), JSON.stringify({ workspaces: [
   { id: 'planning', name: 'C02 workspace', rootPath: workspace, createdAt: 1 },
   { id: 'other', name: 'C02 other', rootPath: other, createdAt: 1 },

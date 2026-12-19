@@ -541,48 +541,6 @@ describe('Renderer — streaming mode (legacy)', () => {
 })
 
 // ---------------------------------------------------------------------------
-// Legacy config coercion (no responseMode field on BindingConfig)
-// ---------------------------------------------------------------------------
-
-describe('Renderer — legacy config coercion', () => {
-  it('streamResponses=true with no responseMode → streaming behaviour', async () => {
-    const renderer = new Renderer()
-    const adapter = makeAdapter()
-    const binding = makeBinding()
-    // Simulate a legacy binding (responseMode field absent).
-    ;(binding.config as Partial<BindingConfig>).responseMode = undefined
-    binding.config.streamResponses = true
-
-    await play(renderer, binding, adapter, [ev.completeText('hi'), ev.complete()])
-
-    const sends = adapter.calls.filter((c) => c.kind === 'sendText')
-    expect(sends.length).toBe(1)
-    expect(sends[0]!.text).toBe('hi')
-  })
-
-  it('streamResponses=false with no responseMode → final_only behaviour', async () => {
-    const renderer = new Renderer()
-    const adapter = makeAdapter()
-    const binding = makeBinding()
-    ;(binding.config as Partial<BindingConfig>).responseMode = undefined
-    binding.config.streamResponses = false
-
-    await play(renderer, binding, adapter, [
-      ev.toolStart('Read'),
-      ev.toolResult(),
-      ev.final('done'),
-      ev.settled('done'),
-    ])
-
-    const sends = adapter.calls.filter((c) => c.kind === 'sendText')
-    const edits = adapter.calls.filter((c) => c.kind === 'editMessage')
-    expect(edits.length).toBe(0)
-    expect(sends.length).toBe(1)
-    expect(sends[0]!.text).toBe('done')
-  })
-})
-
-// ---------------------------------------------------------------------------
 // Permissions and errors (mode-agnostic)
 // ---------------------------------------------------------------------------
 

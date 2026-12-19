@@ -33,7 +33,7 @@ export function resolveWorkerConfig(
   if (!model) throw new Error(`Worker model is not in the selected connection catalog: ${modelId}`)
   const definition = typeof model === 'string' ? getModelById(model) : model
   const protocol = connection.customEndpoint?.api
-  const endpoint = protocol === 'anthropic-messages' ? '/messages' : protocol === 'openai-responses' ? '/responses' : '/chat/completions'
+  const endpoint = protocol === 'anthropic-messages' ? '/messages' : '/chat/completions'
   if (protocol && definition?.supportedEndpoints && !definition.supportedEndpoints.some(route => route.endsWith(endpoint))) {
     throw new Error(`Worker model ${modelId} does not support connection protocol ${protocol}; select a compatible connection or refresh its model catalog`)
   }

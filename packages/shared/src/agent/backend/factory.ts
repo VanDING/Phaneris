@@ -32,7 +32,6 @@ import {
 import { parseValidationError, type LlmValidationResult } from '../../config/llm-validation.ts';
 import type { ModelFetchResult } from '../../config/model-fetcher.ts';
 // Model resolution utilities
-import { normalizeDeprecatedModelId } from '../../config/models.ts';
 import { tmpdir } from 'node:os';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -177,22 +176,9 @@ export function resolveSessionConnection(
   sessionConnection?: string,
   workspaceDefaultConnection?: string
 ): LlmConnection | null {
-  // 1. Session-level connection (persisted per session)
-  if (sessionConnection) {
-    const connection = getLlmConnection(sessionConnection);
-    if (connection) return connection;
-  }
-
-  // 2. Workspace default
-  if (workspaceDefaultConnection) {
-    const connection = getLlmConnection(workspaceDefaultConnection);
-    if (connection) return connection;
-  }
-
-  // 3. Global default
-  const defaultSlug = getDefaultLlmConnection();
-  if (!defaultSlug) return null;
-  return getLlmConnection(defaultSlug);
+  // A missing explicit selection stays unavailable until the user selects a replacement.
+  const slug = sessionConnection ?? workspaceDefaultConnection ?? getDefaultLlmConnection();
+  return slug ? getLlmConnection(slug) : null;
 }
 
 /**
@@ -449,24 +435,14 @@ export function resolveConnectionModel(
   managedModel: string | undefined,
   connection: LlmConnection | null
 ): string {
-  if (managedModel) managedModel = normalizeDeprecatedModelId(managedModel);
-
-  let connectionDefault = connection?.defaultModel
-    ? normalizeDeprecatedModelId(connection.defaultModel)
-    : undefined;
-
+  const selected = managedModel || connection?.defaultModel;
+  if (!selected) return '';
   const models = getStoredModelCatalog(connection);
-  if (models) {
-    const connectionModelIds = models.map(m => typeof m === 'string' ? m : m.id);
-    if (managedModel && !connectionModelIds.includes(managedModel)) {
-      managedModel = undefined;
-    }
-    if (connectionDefault && !connectionModelIds.includes(connectionDefault)) {
-      connectionDefault = connectionModelIds[0];
-    }
-  }
-
-  return managedModel || connectionDefault || '';
+  if (!models) return selected;
+  const ids = models.map(m => typeof m === 'string' ? m : m.id);
+  if (ids.includes(selected)) return selected;
+  if (connection?.providerType === 'pi' && ids.includes('pi/' + selected)) return 'pi/' + selected;
+  throw new Error('Selected model is unavailable on this connection: ' + selected);
 }
 
 // ============================================================

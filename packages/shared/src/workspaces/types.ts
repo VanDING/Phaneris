@@ -42,7 +42,7 @@ export interface WorkspaceConfig {
    * constraints allow is admitted. `concurrency` sets an explicit ceiling.
    */
   assistantTasks?: { concurrency?: number };
-  assistantMemory?: AssistantMemoryPolicy | false;
+  assistantMemory?: AssistantMemoryPolicy;
   id: string;
   name: string;
   slug: string; // Folder name (URL-safe)
@@ -59,7 +59,6 @@ export interface WorkspaceConfig {
     cyclablePermissionModes?: PermissionMode[]; // Which modes can be cycled with SHIFT+TAB (min 2, default: Explore, Ask, Execute)
     workingDirectory?: string;
     thinkingLevel?: ThinkingLevel; // Default thinking level for new sessions (default: 'medium')
-    colorTheme?: string; // Legacy field retained on disk; product workspaces now inherit Default.
   };
 
   /**

@@ -17,7 +17,7 @@ await verificationWorkflow('component-callers', async run => {
   try {
     await context.addInitScript(() => localStorage.setItem('i18nextLng', 'en'))
     assert((await context.request.post(base + '/api/auth', { data: { password: testSecret } })).ok())
-    await gotoWithRetry(page, base + '/?route=allSessions/session/planning-00000')
+    await gotoWithRetry(page, base + '/?sv=2&route=allSessions/session/planning-00000')
     await page.getByTestId('app-splash').waitFor({ state: 'hidden', timeout: 30_000 })
     await waitForBrowserCondition(page, async () => (await window.electronAPI.getTransportConnectionState()).status === 'connected')
     const rows = page.locator('[data-session-id] [data-session-open]')

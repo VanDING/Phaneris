@@ -38,7 +38,7 @@ export async function readSessionSnapshot(
   page?: { before?: SessionHistoryCursor; signal: AbortSignal },
 ): Promise<SessionHistoryPage | null> {
   const channel = page ? RPC_CHANNELS.sessions.READ_HISTORY : RPC_CHANNELS.sessions.READ_MESSAGES
-  if (available && !available(channel)) return page ? null : client.invoke(RPC_CHANNELS.sessions.GET_MESSAGES, sessionId)
+  if (available && !available(channel)) throw new Error('Unavailable session channel: ' + channel)
   let readId: string | undefined
   let leaseReleased = false
   let offset = 0
@@ -83,16 +83,9 @@ export async function readSessionSnapshot(
   try {
     while (true) {
       page?.signal.throwIfAborted()
-      let chunk: SessionReadChunk | null
-      try {
-        chunk = page && !readId
-          ? await client.invoke(RPC_CHANNELS.sessions.READ_HISTORY, sessionId, page.before)
-          : await client.invoke(RPC_CHANNELS.sessions.READ_MESSAGES, sessionId, readId ? { readId, offset } : undefined)
-      } catch (error) {
-        // Older servers remain usable; never retry an interrupted new-format read as legacy.
-        if (!readId && (error as { code?: string })?.code === 'CHANNEL_NOT_FOUND') return page ? null : client.invoke(RPC_CHANNELS.sessions.GET_MESSAGES, sessionId)
-        throw error
-      }
+      const chunk: SessionReadChunk | null = page && !readId
+        ? await client.invoke(RPC_CHANNELS.sessions.READ_HISTORY, sessionId, page.before)
+        : await client.invoke(RPC_CHANNELS.sessions.READ_MESSAGES, sessionId, readId ? { readId, offset } : undefined)
       if (!chunk && !readId) return null
       if (!chunk || chunk.format !== 'session-jsonl-v1' || typeof chunk.readId !== 'string') throw invalid()
       if (readId && chunk.readId !== readId) throw invalid()

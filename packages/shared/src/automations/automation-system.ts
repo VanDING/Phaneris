@@ -15,6 +15,7 @@
  * - SessionManager uses ~30 lines instead of ~300
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import { join } from 'node:path';
 import { generateShortId } from './resolve-config-path.ts';
 import { compactAutomationHistorySync, appendAutomationHistoryEntry } from './history-store.ts';
@@ -26,7 +27,7 @@ import { lookupWebhookDelivery } from './history-store.ts';
 import { type AutomationsConfig, type AutomationEvent, type AutomationMatcher, type PendingPrompt, type WebhookActionResult, type ScriptActionResult, type AppEvent, type AgentEvent, type AgentAutomationInput } from './types.ts';
 import { buildPageRefreshMatchers } from '../pages/refresh.ts';
 import { loadAutomationsConfigLenient } from './validation.ts';
-import { assertSupportedAutomationRule, readAutomationConfig } from './config-store.ts';
+import { readAutomationConfig } from './config-store.ts';
 import { evaluateConditions } from './conditions.ts';
 import { matcherMatchesAgentInput } from './utils.ts';
 import { SchedulerService } from '../scheduler/scheduler-service.ts';
@@ -122,12 +123,13 @@ export class AutomationSystem implements AutomationsConfigProvider {
     try {
       const { raw } = readAutomationConfig(this.options.workspaceRootPath);
       const { config, errors, warnings } = loadAutomationsConfigLenient(raw);
-      if (!config) return { success: false, automationCount: 0, errors };
-      this.config = config;
+      this.config = config ?? { automations: {} };
       if (syncSchedule) this.syncScheduler();
       if (errors.length || warnings.length) log.warn('[AutomationSystem] Config diagnostics:', [...errors, ...warnings]);
       return { success: errors.length === 0, automationCount: this.getActionCount(), errors };
     } catch (error) {
+      this.config = { automations: {} };
+      if (syncSchedule) this.syncScheduler();
       return { success: false, automationCount: 0, errors: [error instanceof Error ? error.message : String(error)] };
     }
   }
@@ -267,7 +269,10 @@ export class AutomationSystem implements AutomationsConfigProvider {
     const now = new Date();
     const payload = { workspaceId: this.options.workspaceId, timestamp: now.getTime(), trigger: 'manual',
       ...(event === 'SchedulerTick' ? { localTime: now.toTimeString().slice(0, 5), utcTime: now.toISOString() } : {}) };
-    assertSupportedAutomationRule(matcher);
+    const current = loadAutomationsConfigLenient(readAutomationConfig(this.options.workspaceRootPath).raw).config
+      ?.automations[event]?.find(rule => rule.id === matcher.id);
+    if (!current) throw new Error('Automation unavailable');
+    matcher = current;
     if (matcher.enabled === false) throw new Error('Automation is disabled');
     if (matcher.actions.some(action => action.type === 'message')) throw new Error('Managed messages require a scheduled occurrence');
     if (matcher.conditions?.length && !evaluateConditions(matcher.conditions, { payload, matcherTimezone: matcher.timezone })) throw new Error('Automation conditions are not satisfied');
@@ -301,7 +306,8 @@ export class AutomationSystem implements AutomationsConfigProvider {
       return { type: action.type, outcome: 'unknown', error: 'No verified receipt for this scheduled action.' };
     }
     if (this.disposed) return { type:action.type, outcome:'not_dispatched', error:'Automation host is stopping' };
-    if (rule.enabled === false || rule.semanticCondition !== undefined) return { type:action.type, skipped:'Schedule is inactive' };
+    const active = this.config?.automations.SchedulerTick?.find(item => item.id === rule.id)
+    if (!active || active.enabled === false || !isDeepStrictEqual(active, rule)) return { type:action.type, skipped:'Schedule is inactive' };
     if (rule.conditions?.length && !evaluateConditions(rule.conditions,{payload,matcherTimezone:rule.timezone,now:at})) return {type:action.type,skipped:'Conditions not satisfied'};
     const selected = [{...rule,actions:[action]}];
     switch (action.type) {

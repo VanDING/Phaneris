@@ -10,33 +10,7 @@ import type { BaseEventPayload } from './event-bus.ts';
 import type { AutomationEvent, AutomationMatcher, PromptReferences, AgentEvent, AgentAutomationInput } from './types.ts';
 import { matchesCron } from './cron-matcher.ts';
 import { evaluateConditions } from './conditions.ts';
-import { ENV_PREFIX, LEGACY_IDENTITY } from '../identity.generated.ts';
-
-/**
- * Legacy environment-variable prefix, read-only. Read from the identity file
- * instead of restated as a literal, so the deprecation path disappears the
- * moment the fork stops honouring it: drop `legacy.envPrefix` from
- * phaneris.identity.json and this module stops compiling.
- */
-const LEGACY_ENV_PREFIX = LEGACY_IDENTITY.envPrefix;
-/** Legacy prefix for user-defined webhook secrets (`CRAFT_WH_`). */
-const LEGACY_WEBHOOK_SECRET_PREFIX = `${LEGACY_ENV_PREFIX}WH_`;
-
-let legacyEnvNoticeEmitted = false;
-
-/**
- * Tell the user, once per process, that a legacy-prefixed variable was honoured.
- * Deliberately once: a shell profile can define several, and repeating this on
- * every automation tick would be noise rather than a signal.
- */
-function noticeLegacyEnv(legacyKey: string, preferredKey: string): void {
-  if (legacyEnvNoticeEmitted) return;
-  legacyEnvNoticeEmitted = true;
-  console.warn(
-    `[automations] ${legacyKey} is deprecated and was accepted as ${preferredKey}; ` +
-      `rename it in your shell profile — legacy ${LEGACY_ENV_PREFIX}* support will be removed.`,
-  );
-}
+import { ENV_PREFIX } from '../identity.generated.ts';
 
 // ============================================================================
 // String Utilities
@@ -182,7 +156,7 @@ export interface MatcherContext {
  * so condition gating is never bypassed.
  */
 function matchesBasePredicate(matcher: AutomationMatcher, event: AutomationEvent, matchValue: string): boolean {
-  if (matcher.enabled === false || matcher.semanticCondition !== undefined) return false;
+  if (matcher.enabled === false) return false;
   if (event === 'SchedulerTick') {
     return !!matcher.cron && matchesCron(matcher.cron, matcher.timezone);
   }
@@ -321,18 +295,9 @@ export function buildEnvFromPayload(event: AutomationEvent, payload: BaseEventPa
 export function buildWebhookEnv(event: AutomationEvent, payload: BaseEventPayload): Record<string, string> {
   const env = buildBaseEventEnv(event, payload);
 
-  // User-defined webhook secrets. PHANERIS_WH_* is the documented name; the
-  // legacy prefix is still read so an existing shell profile keeps working, and
-  // a deprecation notice says exactly which variable to rename. The new name
-  // wins when both are set.
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue;
     if (key.startsWith(`${ENV_PREFIX}WH_`)) {
-      env[key] = value;
-    } else if (key.startsWith(LEGACY_WEBHOOK_SECRET_PREFIX)) {
-      const migrated = `${ENV_PREFIX}${key.slice(LEGACY_ENV_PREFIX.length)}`;
-      if (process.env[migrated] !== undefined) continue;
-      noticeLegacyEnv(key, migrated);
       env[key] = value;
     }
   }

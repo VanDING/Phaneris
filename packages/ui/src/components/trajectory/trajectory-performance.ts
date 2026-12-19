@@ -14,7 +14,6 @@ export interface TrajectoryPerformanceSummary {
   requests: readonly TrajectoryPerformanceRequest[]
   ttftCount: number
   rateCount: number
-  legacyCount: number
   p50: number | null
   p95: number | null
   averageRate: number | null
@@ -40,7 +39,6 @@ export function deriveTrajectoryPerformance(snapshot: TrajectorySnapshot, record
   const tokens = rated.reduce((sum, request) => sum + request.outputTokens!, 0)
   const percentile = (fraction: number) => latencies.length ? latencies[Math.ceil(latencies.length * fraction) - 1]! : null
   return { requests, ttftCount: latencies.length, rateCount: rated.length,
-    legacyCount: requests.filter(request => request.timing.unavailableReason === 'legacy').length,
     p50: percentile(.5), p95: percentile(.95), averageRate: seconds > 0 ? tokens / seconds : null }
 }
 

@@ -17,6 +17,7 @@ import { registerWorkspaceCoreHandlers } from '../../../packages/server-core/src
 const workspaceId = 'resource-icons-fixture'
 const rootPath = join(process.env.PHANERIS_CONFIG_DIR!, 'workspace')
 for (const type of ['sources', 'skills', 'plugins']) mkdirSync(join(rootPath, type, 'icon-check'), { recursive: true })
+writeFileSync(join(rootPath, 'config.json'), JSON.stringify({ id: workspaceId, name: 'Icon verification' }))
 writeFileSync(join(rootPath, 'sources/icon-check/config.json'), JSON.stringify({
   slug: 'icon-check', name: 'Project files', type: 'local', provider: 'local', enabled: true, local: { path: rootPath },
 }))

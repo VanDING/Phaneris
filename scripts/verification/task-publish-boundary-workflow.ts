@@ -21,7 +21,7 @@ await verificationWorkflow('task-publish-boundary', async run => {
   const { CliRpcClient } = await import('../../apps/cli/src/client')
   const { RPC_CHANNELS: c } = await import('../../packages/shared/src/protocol')
   const workspaces = ['a', 'b'].map(id => ({ id, slug: id, name: id, rootPath: join(run.directory, id), createdAt: 1 }))
-  for (const ws of workspaces) { mkdirSync(ws.rootPath, { recursive: true }); createWorkspaceAtPath(ws.rootPath, ws.name) }
+  for (const ws of workspaces) { mkdirSync(ws.rootPath, { recursive: true }); createWorkspaceAtPath(ws.rootPath, ws.name, undefined, ws.id) }
   const a = workspaces[0]!, b = workspaces[1]!
   saveConfig({ workspaces, activeWorkspaceId: a.id, activeSessionId: null })
   const manager = new SessionManager(createDurableRuntime())

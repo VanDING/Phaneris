@@ -1,6 +1,6 @@
 import { createDurableRuntime } from './index.js'
 import { TaskRuntimeFacts } from '../tasks/runtime-facts.js'
-import { importLegacyContext } from '../runtime-adapters/legacy-context.js'
+import { importHistoryContext } from '../runtime-adapters/imported-context.js'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -519,7 +519,7 @@ describe('DurableRuntimeCoordinator', () => {
   test('imports branch history without fabricating tool dispatch evidence', () => {
     const { root, coordinator } = setup()
     const runtime = createDurableRuntime()
-    importLegacyContext(runtime, root, 'branch-1', [
+    importHistoryContext(runtime, root, 'branch-1', [
       { id: 'u1', role: 'user', content: 'question', timestamp: 1 },
       {
         id: 't1', role: 'assistant', content: '', timestamp: 2,

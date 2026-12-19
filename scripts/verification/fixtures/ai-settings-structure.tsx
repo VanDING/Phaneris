@@ -37,7 +37,7 @@ const workspaces = ['Research', 'Writing', 'Design'].map((name, index) => ({ id:
 const state = {
   callLlm: null as { connectionSlug: string; model: string } | null,
   connections: scenario === 'subscription' ? [{ ...catalog[2], isDefault: true }] : catalog,
-  compactionThreshold: null as { percent: number } | number | null, failThreshold: false,
+  compactionThreshold: null as { percent: number } | null, failThreshold: false,
   activeWorkspaceId: 'workspace-0', contextPolicy: 'compact', thinking: 'medium', extendedCache: false, warming: false, rtk: false,
   failContext: false, failImages: false, failWorkspace: false, failWorkspaceLoad: scenario === 'workspace-error', failCache: false, failRtk: false,
   failDecisions: scenario === 'decision-error', failImageLoad: scenario === 'image-error',

@@ -116,11 +116,6 @@ export function useAutomations(
     window.electronAPI.testAutomation({
       workspaceId: activeWorkspaceId,
       automationId: automation.id,
-      automationName: automation.name,
-      actions: automation.actions,
-      permissionMode: automation.permissionMode,
-      labels: automation.labels,
-      telegramTopic: automation.telegramTopic,
     }).then((result) => {
       const actions = result.actions
       if (!actions || actions.length === 0) {

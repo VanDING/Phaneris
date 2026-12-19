@@ -1,6 +1,6 @@
 /** persisted-types ownership. config.json writes belong exclusively to repository.ts. */
 
-import { type StoredMessage, type Workspace } from '@phaneris/core/types';
+import { type Workspace } from '@phaneris/core/types';
 
 import { type ThinkingLevel } from '../agent/thinking-levels.ts';
 
@@ -48,7 +48,6 @@ export interface StoredConfig {
   allowRemoteEvaluate?: boolean;  // Allow remote agents to call `browser_tool evaluate` on local browser (default: true).
   // Prompt caching & context
   contextPolicy?: import('../agent/context-policy').ContextPolicy;
-  compactionThresholdTokens?: number;
   compactionThresholdPercent?: number;
   promptCacheWarming?: boolean; // Cost-aware warming during active tool runs (default: false)
   extendedPromptCache?: boolean;  // Use long-lived prompt cache retention where supported (default: false)
@@ -56,8 +55,6 @@ export interface StoredConfig {
   rtkExcludeCommands?: string[];
   rtkEnabled?: boolean;  // Route Bash commands through rtk to compress tool output (default: false). https://github.com/rtk-ai/rtk
   decideModel?: DecideModelStoredSettings;
-  /** Legacy settings, read only until the next explicit model change. */
-  decisionLayer?: DecideModelStoredSettings;
   // Network proxy
   networkProxy?: import('./types.ts').NetworkProxySettings;
   // Windows: path to Git Bash (bash.exe) for the SDK subprocess
@@ -66,10 +63,6 @@ export interface StoredConfig {
   setupDeferred?: boolean;
   // Server mode — embedded remote server settings
   serverConfig?: import('./server-config.ts').ServerConfig;
-  // One-shot migration markers. Used by migrations that should run at most
-  // once per user (e.g. restoring a previously-removed model to connection
-  // lists without re-adding it if the user later removes it deliberately).
-  migrationsApplied?: string[];
 }
 
 /** Remote-server metadata persisted in config.json (never contains the token). */
@@ -77,20 +70,6 @@ export type PersistedRemoteServer = {
   url: string
   remoteWorkspaceId: string
   allowInsecureTls?: boolean
-}
-
-export interface WorkspaceConversation {
-  messages: StoredMessage[];
-  tokenUsage: {
-    inputTokens: number;
-    outputTokens: number;
-    totalTokens: number;
-    contextTokens: number;
-    costUsd: number;
-    cacheReadTokens?: number;
-    cacheCreationTokens?: number;
-  };
-  savedAt: number;
 }
 
 export interface DraftAttachmentContent {
@@ -113,9 +92,4 @@ export interface DraftAttachmentRef {
 export interface SessionDraft {
   text: string;
   attachments?: DraftAttachmentRef[];
-}
-
-export interface DraftsData {
-  drafts: Record<string, SessionDraft>;
-  updatedAt: number;
 }

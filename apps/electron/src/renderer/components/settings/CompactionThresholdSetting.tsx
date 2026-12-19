@@ -6,7 +6,6 @@ import { SettingsRow } from './SettingsRow'
 import { SettingsMenuSelectRow } from './SettingsMenuSelect'
 import { Button } from '@/components/ui/button'
 
-/** Percentages follow the active model; legacy token limits remain readable. */
 export function CompactionThresholdSetting({ disabled = false }: { disabled?: boolean }) {
   const { t } = useTranslation()
   const [saved, setSaved] = useState<CompactionThreshold>(null)
@@ -41,16 +40,16 @@ export function CompactionThresholdSetting({ disabled = false }: { disabled?: bo
       cancelled = true
     }
   }, [loadAttempt])
-  const value = saved === null ? 'default' : typeof saved === 'number' ? 'legacy' : String(saved.percent)
+  const value = saved === null ? 'default' : String(saved.percent)
   const percentages = [50, 60, 70, 75, 80, 85, 90, 95]
-  if (saved && typeof saved !== 'number' && !percentages.includes(saved.percent)) percentages.push(saved.percent)
+  if (saved && !percentages.includes(saved.percent)) percentages.push(saved.percent)
   const cancel = () => {
     if (pending.current) return
     setError(null)
     setCustom(null)
   }
   const commit = async (selection: string) => {
-    if (!loaded || pending.current || disabled || selection === 'legacy') return
+    if (!loaded || pending.current || disabled) return
     if (selection === 'custom') {
       setCustom(typeof saved === 'object' && saved ? String(saved.percent) : '')
       return
@@ -77,7 +76,7 @@ export function CompactionThresholdSetting({ disabled = false }: { disabled?: bo
           id="compaction-threshold-select"
           label={t('settings.ai.context.threshold')}
           description={t('settings.ai.context.thresholdDesc')}
-          controlWidth={typeof saved === 'number' ? 'long' : 'short'}
+          controlWidth="short"
           value={value}
           onValueChange={(selection) => void commit(selection)}
           disabled={disabled || !loaded || saving}
@@ -88,9 +87,6 @@ export function CompactionThresholdSetting({ disabled = false }: { disabled?: bo
             },
             ...percentages.sort((a, b) => a - b).map((percent) => ({ value: String(percent), label: `${percent}%` })),
             { value: 'custom', label: t('settings.display.customPercent') },
-            ...(typeof saved === 'number'
-              ? [{ value: 'legacy', label: t('settings.ai.context.thresholdLegacy', { tokens: saved }) }]
-              : []),
           ]}
         />
       ) : (

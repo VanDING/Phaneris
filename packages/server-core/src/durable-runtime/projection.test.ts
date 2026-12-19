@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test'
-import { auditLegacyProjection } from '../runtime-adapters/projection-audit.js'
 import type { RuntimeEvent } from '@phaneris/shared/durable-runtime'
 import { projectDurableSession, projectModelContext, reduceWorkspaceSessionProjection } from './projection.js'
 import { projectCanonicalSessionMessages, projectDurableUsage } from '../runtime-adapters/session-projection.js'
@@ -84,14 +83,14 @@ describe('durable projections', () => {
       fact(4, 'assistant_message_committed', { messageId: 'a1', content: 'canonical answer' }),
     ]
     const projected = projectCanonicalSessionMessages(events, [
-      { id: 'a1', role: 'assistant', content: 'legacy answer', timestamp: 4, annotations: [] },
+      { id: 'u1', role: 'user', content: 'original request', timestamp: 1, attachments: [] },
       { id: 'warning', role: 'warning', content: 'keep me', timestamp: 2 },
-      { id: 'tool', role: 'assistant', content: '', timestamp: 3, toolUseId: 'call-1', toolDisplayName: 'Rich Read' },
-      { id: 'u1', role: 'user', content: 'legacy user', timestamp: 1, attachments: [] },
+      { id: 'tool', role: 'tool', durableOperationId: 'tool-op', content: '', timestamp: 3, toolUseId: 'call-1', toolDisplayName: 'Rich Read' },
+      { id: 'a1', role: 'assistant', content: 'pending', timestamp: 4, annotations: [] },
     ])
 
     expect(projected.map(message => message.id)).toEqual(['u1', 'warning', 'tool', 'a1'])
-    expect(projected[0]).toMatchObject({ content: 'canonical user', attachments: [], durableSeq: 1 })
+    expect(projected[0]).toMatchObject({ content: 'original request', attachments: [], durableSeq: 1 })
     expect(projected[2]).toMatchObject({ toolDisplayName: 'Rich Read', toolStatus: 'completed', toolResult: '{"text":"ok"}', durableSeq: 3 })
     expect(projected[3]).toMatchObject({ content: 'canonical answer', annotations: [], durableSeq: 4 })
   })
@@ -118,7 +117,6 @@ describe('usage regression cases', () => {
     ];
     const events = [fact(1, 'user_message_committed', { messageId: 'u', content: 'hello' }),
       fact(3, 'assistant_message_committed', { messageId: 'a', content: 'answer' })];
-    expect(auditLegacyProjection(events, messages)).toEqual([]);
     expect(projectCanonicalSessionMessages(events, messages)).toMatchObject(messages);
     expect(projectModelContext(events).map(item => item.kind)).toEqual(['user', 'assistant']);
   });
@@ -137,4 +135,36 @@ test('warming increases cumulative cost and tokens without replacing current con
   expect(result.contextTokens).toBe(135)
   expect(result.lastFullUsage?.output).toBe(10)
   expect(projectDurableUsage([warm]).contextTokens).toBe(0)
+})
+
+test('recovery adds missing facts by ID, preserves pending product input and separates reused provider call IDs', () => {
+  const messages = [{ id: 'product', role: 'user' as const, content: 'keep', timestamp: 1 },
+    { id: 'q', role: 'user' as const, content: 'later', timestamp: 6, isQueued: true }]
+  const events = ['one','two'].flatMap((operationId, i) => [
+    fact(i * 2 + 2, 'tool_call_observed', { toolOperationId: operationId, providerToolCallId: 'same', toolName: 'Read' }),
+    fact(i * 2 + 3, 'tool_outcome_committed', { operationId, providerToolCallId: 'same', result: operationId }),
+  ])
+  const result = projectCanonicalSessionMessages(events, messages)
+  expect(result.map(m => m.toolResult ?? m.content)).toEqual(['keep','one','two','later'])
+  expect(projectCanonicalSessionMessages(events, result)).toEqual(result)
+  expect(() => projectCanonicalSessionMessages(events, [...messages, messages[0]!])).toThrow(/Duplicate/)
+})
+
+test('concurrent assistant replies follow committed order even when the snapshot finished in reverse', () => {
+  const events = ['a', 'b'].map((id, i) => fact(i + 1, 'assistant_message_committed', { messageId: id, content: id }))
+  const snapshot = ['b', 'a'].map((id, i) => ({ id, role: 'assistant' as const, content: id, timestamp: i + 1 }))
+  const messages = projectCanonicalSessionMessages(events, snapshot)
+  expect(messages.map(row => row.id)).toEqual(['a', 'b'])
+  expect(projectCanonicalSessionMessages(events, messages)).toEqual(messages)
+  expect(() => projectCanonicalSessionMessages(events, [{ ...snapshot[0]!, role: 'user' }])).toThrow()
+})
+
+test('imported calls with a reused provider ID retain distinct identities and paired outcomes', () => {
+  const events = [1, 2].map(i => fact(i, 'history_context_imported', {
+    provenance: 'imported_history_unverified', dispatchEvidence: false, kind: 'tool',
+    messageId: 'msg-' + i, toolCallId: 'reused', toolName: 'Read', args: {}, hasOutcome: true, result: String(i),
+  }))
+  const items = projectDurableSession(events).items
+  expect(items.map(item => 'toolOperationId' in item && item.toolOperationId)).toEqual(['e-1', 'e-1', 'e-2', 'e-2'])
+  expect(projectCanonicalSessionMessages(events, []).map(row => row.toolResult)).toEqual(['1', '2'])
 })

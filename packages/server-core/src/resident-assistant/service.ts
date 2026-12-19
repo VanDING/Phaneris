@@ -31,7 +31,6 @@ import { registerDelegatedDeliverables } from './deliverables'
 import type { SessionCompletionEvent } from '../domain/session-completion'
 import type { ResidentDependencies, ResidentSource } from '@phaneris/session-tools-core/resident-context-contracts'
 import { acquireAssistantWriter } from './storage-lease'
-import { initializeAssistantMemoryPolicy } from '@phaneris/shared/workspaces'
 import { selectedInputAttachments } from './assignment-attachments'
 import type { ObservationVerifier } from './source-observation'
 import { knowledgeSourceVersion, knowledgeFromToolOutcome } from '@phaneris/shared/agent/knowledge-materials'
@@ -121,9 +120,7 @@ export class ResidentAssistantService {
   private readonly releaseWriter: () => void
   constructor(readonly workspace: { id: string; rootPath: string }, private readonly verifyObservation?: ObservationVerifier,
     private readonly queries?: DurableRuntime['queries']) {
-    const release = acquireAssistantWriter(workspace.rootPath)
-    try { initializeAssistantMemoryPolicy(workspace); this.releaseWriter = release }
-    catch (error) { release(); throw error }
+    this.releaseWriter = acquireAssistantWriter(workspace.rootPath)
   }
 
   private assertOpen(): void { if (this.closed) throw new Error('Resident service is closed') }
@@ -155,7 +152,12 @@ export class ResidentAssistantService {
     if (!tasks) throw new Error('Open the workspace Task store before connecting the Worker host')
     const taskControl: NonNullable<DelegationHost['taskControl']> = receipt => receipt.taskBinding ? tasks.store.admissionControl(receipt.taskBinding.taskId) : 'missing'
     return this.delegation ??= new AssistantDelegation(this.workspace, { ...host, taskControl,
-      recoverOwner: (receipt, title) => tasks.ownWorker(receipt, title, undefined, receipt.id),
+      recoverOwner: receipt => {
+        const assignment = tasks.store.assignmentForDelegation(receipt.id)
+        if (!assignment || assignment.dispatchRequestId !== receipt.requestId ||
+          tasks.store.admissionControl(assignment.taskId) === 'missing') return undefined
+        return { taskId: assignment.taskId, assignmentId: assignment.id, definitionVersion: assignment.definitionVersion }
+      },
       recoverReservations: hasReceipt => {
         for (const assignment of tasks.store.pendingDispatches()) {
           if (hasReceipt(assignment.dispatchRequestId!)) continue
@@ -299,7 +301,7 @@ export class ResidentAssistantService {
     await admit(inputId, text, ids, taskResultsOnly).catch(error => { work.finishEvents(inputId); throw error })
   }
   reconcileDeliveries(sessionId: string, messages: Message[], facts: RuntimeEvent[]): void {
-    const work = this.delegation!, aliases = indexSessionMessages(facts, messages)
+    const work = this.delegation!, aliases = indexSessionMessages(messages)
     for (const pending of work.unsettledDeliveries()) {
       const completed = facts.some(fact => fact.operationId === pending.runId && fact.type === 'operation_terminal' && (fact.payload as { reason?: string }).reason === 'complete')
       const reply = completed && pending.phase === 'handled' ? facts.findLast(fact => fact.operationId === pending.runId && fact.type === 'assistant_message_committed'
@@ -331,7 +333,7 @@ export class ResidentAssistantService {
     const dependencies = base || knowledge.length ? { sources: base?.sources ?? [],
       knowledge: [...new Map([...base?.knowledge ?? [], ...knowledge].map(source => [JSON.stringify([source.sourceSlug, source.version]), source])).values()] } : undefined
     if (dependencies) {
-      const aliases = indexSessionMessages(facts, input.messages)
+      const aliases = indexSessionMessages(input.messages)
       const ownSources = [...aliases].filter(([, message]) => produced.has(message)).map(([messageId]) => ({ sessionId: input.sessionId, messageId }))
       const ownIds = new Set(ownSources.map(source => source.messageId))
       // Reading this turn's committed intermediate output does not create a
@@ -653,7 +655,7 @@ export class ResidentAssistantService {
           const origin = this.definitionInput(session, operation, true)
           if (session.messages().some(m => m.isQueued && hasDirectUserAuthority(m.inputSource))) throw new Error('A newer user instruction is pending')
           if (!store.commissionSteps({inputId:origin.id}).length && store.createdTaskIds(origin.id).length)
-            throw new Error('This input already owns Tasks through the legacy entry. Continue those Task identities.')
+            throw new Error('This input already owns tasks. Continue the existing tasks.')
           const recorded = store.commissionSteps({inputId:origin.id})
           const items = command.items.map(item => {
             if ('taskId' in item && !recorded.some(step => isDeepStrictEqual(step.item,item)) && !store.projection(item.taskId))

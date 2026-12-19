@@ -127,9 +127,9 @@ export {
 } from './validation.ts';
 
 // Session bundle (export/import/dispatch)
+export type { BundleFile } from '../utils/bundle-files.ts';
 export type {
   SessionBundle,
-  BundleFile,
   BundleBranchInfo,
   DispatchMode,
 } from './bundle.ts';
@@ -139,7 +139,6 @@ export {
   copySessionContent,
   sessionFromBundle,
   restoreSessionBundle,
-  MAX_BUNDLE_SIZE_BYTES,
 } from './bundle.ts';
 
 export { getSessionDraft, setSessionDraft, deleteSessionDraft, getAllSessionDrafts, getCatalogDrafts } from './drafts.ts';

@@ -113,7 +113,7 @@ export const TaskParamSchema = z.object({
 export const TaskDefaultsSchema = z.object({
   model: z.string().min(1).optional(),
   llmConnection: z.string().min(1).optional(),
-  permissionMode: z.preprocess(value => value === 'guarded' ? 'ask' : value, z.enum(PERMISSION_MODES)).optional(),
+  permissionMode: z.enum(PERMISSION_MODES).optional(),
 });
 
 // ---------------------------------------------------------------------------
@@ -132,7 +132,7 @@ const TaskNodeObject = z.object({
   model: z.string().min(1).optional(),
   /** LLM connection slug that serves `model` — required for non-default (e.g. pi/*) models to resolve a backend. */
   llmConnection: z.string().min(1).optional(),
-  permissionMode: z.preprocess(value => value === 'guarded' ? 'ask' : value, z.enum(PERMISSION_MODES)).optional(),
+  permissionMode: z.enum(PERMISSION_MODES).optional(),
   labels: z.array(z.string()).optional(),
   /** Literal paths relative to the inherited task cwd. This is a scheduling contract, not a sandbox. */
   file_scope: z.object({
@@ -146,35 +146,10 @@ const TaskNodeObject = z.object({
   inputs: z.record(z.string(), InputRefSchema).optional(),
   outputs: z.array(OutputDeclSchema).optional(),
 
-  // Legacy control-flow fields remain readable; unsupported semantics cannot run.
-  when: z.string().optional(),
-  trigger: z.enum(TRIGGER_RULES).optional(),
-  replicas: z.number().int().positive().optional(),
-  aggregate: z.enum(AGGREGATE_MODES).optional(),
-  loop: LoopSchema.optional(),
-  for_each: z.string().optional(),
-  max_parallel: z.number().int().positive().optional(),
   retry: RetrySchema.optional(),
-  timeout: z.number().positive().optional(),
-  cache: z.enum(CACHE_MODES).optional(),
-  approval: z.boolean().optional(),
-});
+}).strict();
 
-/**
- * Node schema with a legacy-alias preprocess: accept `type:` as a deprecated
- * alias for `kind:` (mapped only when `kind` is absent) and drop it, so the
- * draft yaml in the architecture doc (`type: orchestrator`) still parses.
- */
-export const TaskNodeSchema = z.preprocess((raw) => {
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    const r = raw as Record<string, unknown>;
-    if (r.kind === undefined && typeof r.type === 'string') {
-      const { type: _legacyType, ...rest } = r;
-      return { ...rest, kind: r.type };
-    }
-  }
-  return raw;
-}, TaskNodeObject);
+export const TaskNodeSchema = TaskNodeObject;
 
 // ---------------------------------------------------------------------------
 // Task schema
@@ -211,7 +186,7 @@ export const TaskSpecSchema = z
     nodes: z.array(TaskNodeSchema).min(1, 'A task must define at least one node'),
     /** Named task outputs → reference strings, e.g. { result: "${nodes.review.output}" }. */
     outputs: z.record(z.string(), z.string()).optional(),
-  })
+  }).strict()
   .superRefine((spec, ctx) => {
     const seen = new Set<string>();
     spec.nodes.forEach((node, i) => {

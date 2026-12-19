@@ -21,7 +21,7 @@ import type { AutomationMatcher } from '../automations/types.ts'
  */
 export interface ResourceBundle {
   /** Bundle format version */
-  version: 1
+  version: 2
   /** When the bundle was created (Unix timestamp ms) */
   exportedAt: number
   /** Informational: name of the workspace this was exported from */
@@ -140,8 +140,7 @@ export interface ImportBucketResult {
 export interface ResourceImportResult {
   sources: ImportBucketResult
   skills: ImportBucketResult
-  /** Absent on older servers; plugin transfers always preserve existing resources. */
-  plugins?: ImportBucketResult
+  plugins: ImportBucketResult
   automations: ImportBucketResult
 }
 

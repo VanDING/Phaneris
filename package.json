@@ -78,7 +78,7 @@
     "typecheck:electron": "cd apps/electron && bun run typecheck",
     "test:shared:llm-connections": "cd packages/shared && bun test tests/llm-connections.test.ts",
     "test:shared:models-pi": "cd packages/shared && bun test tests/models-pi.test.ts",
-    "test:shared:config": "cd packages/shared && bun test src/config/__tests__/storage-migrations.test.ts src/config/__tests__/storage-startup-migration.test.ts src/config/__tests__/default-thinking-level.test.ts src/config/__tests__/theme.test.ts",
+    "test:shared:config": "cd packages/shared && bun test src/config/__tests__/format.test.ts src/config/__tests__/default-thinking-level.test.ts src/config/__tests__/theme.test.ts",
     "test:shared:all": "bun run test:shared:llm-connections && bun run test:shared:models-pi && bun run test:shared:config",
     "test:markdown-popout": "bun run scripts/verification/markdown-popout-workflow.ts",
     "test:theme-foundation": "bun run scripts/verification/theme-foundation-workflow.ts",

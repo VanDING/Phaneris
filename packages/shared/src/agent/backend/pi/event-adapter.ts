@@ -141,12 +141,6 @@ export class PiEventAdapter extends BaseEventAdapter {
   // Incremented on each assistant message_end (matches turn request count).
   private requestSeq: number = 0;
 
-  // Assistant step timing (trajectory TTFT / decoding): stepStartTime from
-  // message_start, firstTokenTime from the first text_delta, completedTime
-  // from message_end. Server-forwarded `ts` is authoritative when present.
-  private pendingStepStart: number | null = null;
-  private pendingFirstToken: number | null = null;
-
   // Model output limits: a length-limited message_end parks this error and the
   // partial text stays intermediate. A resumed run's next complete response
   // clears it; if the SDK settles without resuming, the agent_end drains it as
@@ -538,17 +532,6 @@ export class PiEventAdapter extends BaseEventAdapter {
       // Message events (text streaming)
       // ============================================================
 
-      case 'message_start': {
-        // Pi SDK emits message_start for user messages too — only assistant
-        // steps carry timing (step start → first delta → completion).
-        const role = (event.message as { role?: string } | undefined)?.role;
-        if (role === 'assistant') {
-          this.pendingStepStart = this.serverTimestamp(event) ?? Date.now();
-          this.pendingFirstToken = null;
-        }
-        break;
-      }
-
       case 'message_update': {
         // Pi SDK emits message_update only for assistant messages (streaming deltas)
         const amEvent: AssistantMessageEvent = event.assistantMessageEvent;
@@ -558,10 +541,6 @@ export class PiEventAdapter extends BaseEventAdapter {
             turnId: this.messageSubTurnId, blockIndex: amEvent.contentIndex, complete: amEvent.type === 'thinking_end' };
         }
         if (amEvent.type === 'text_delta' && amEvent.delta) {
-          // First delta of the step marks firstTokenTime for TTFT.
-          if (this.pendingFirstToken === null && this.pendingStepStart !== null) {
-            this.pendingFirstToken = this.serverTimestamp(event) ?? Date.now();
-          }
           this.hasStreamedDeltas = true;
           if (!this.messageSubTurnId) {
             this.messageSubTurnId = this.nextSubTurnId('m');
@@ -693,23 +672,11 @@ export class PiEventAdapter extends BaseEventAdapter {
           // Capture full provider usage for trajectory per-request buckets.
           const usage = messageUsage;
 
-          // Wall-clock step metrics for TTFT / decoding / throughput.
-          const stepStartTime = this.pendingStepStart;
-          const firstTokenTime = this.pendingFirstToken;
-          const completedTime = this.serverTimestamp(event) ?? Date.now();
-          // Authoritative v2 timings were measured on the provider stream,
-          // before commit/IPC work. A direct/older SDK event remains legacy.
-          const providerMetrics = (event.message as { assistantMetrics?: AssistantMetrics }).assistantMetrics;
-          const assistantMetrics: AssistantMetrics = providerMetrics?.timingVersion === 2 ? providerMetrics : {
-            timingRecorded: stepStartTime !== null && firstTokenTime !== null,
-            stepStartTime,
-            firstTokenTime,
-            completedTime,
-            usageProvided: !!msg.usage,
-            outputTokens: typeof msg.usage?.output === 'number' ? msg.usage.output : null,
-          };
-          this.pendingStepStart = null;
-          this.pendingFirstToken = null;
+          // Only the provider observes the request boundary. IPC delta times
+          // include buffering and are not a measurement of provider latency.
+          const metrics = (event.message as { assistantMetrics?: AssistantMetrics }).assistantMetrics;
+          const assistantMetrics = metrics?.timingVersion === 2 && metrics.timingSource === 'pi_provider_callbacks'
+            ? metrics : undefined;
 
           yield {
             type: 'text_complete',
@@ -729,7 +696,6 @@ export class PiEventAdapter extends BaseEventAdapter {
           this.hasStreamedDeltas = false;
         }
 
-        // Emit usage_update if the assistant message includes token usage
         // Emit usage_update if the assistant message includes token usage
         if (messageUsage) {
           const inputTokens = messageUsage.totalTokens;

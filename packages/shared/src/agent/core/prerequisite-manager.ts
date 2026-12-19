@@ -17,7 +17,7 @@ import bashParser from 'bash-parser';
 import { DOCS_DIR } from '../../config/paths.ts';
 import { expandPath } from './path-processor.ts';
 import { getBrowserToolEnabled } from '../../config/appearance.ts';
-import { isBrowserToolNameOrAlias } from '../browser-tool-names.ts';
+import { isSessionBrowserTool } from '../browser-tool-effects.ts';
 import { isDerivedRead, type ToolResultProvenance } from '../tool-result-contract.ts';
 
 // ============================================================
@@ -99,12 +99,11 @@ const RULES: PrerequisiteRule[] = [
       'You must read the source guide before using this tool. Please read the file at {filePath} first, then retry.',
   },
 
-  // Built-in browser tool: require browser-tools.md first. Accept legacy split
-  // names for resumed sessions, but not external MCP tools such as Playwright.
+  // Require the browser guide only for our session tool, never for external MCP tools.
   // Skip the rule entirely when the built-in browser tool is disabled.
   {
     toolMatcher: (toolName: string) =>
-      getBrowserToolEnabled() && isBrowserToolNameOrAlias(toolName),
+      getBrowserToolEnabled() && isSessionBrowserTool(toolName),
     resolveRequiredPath: () => {
       return existsSync(BROWSER_TOOLS_DOC_PATH) ? BROWSER_TOOLS_DOC_PATH : null;
     },

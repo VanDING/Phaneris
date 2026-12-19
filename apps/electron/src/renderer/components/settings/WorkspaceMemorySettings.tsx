@@ -40,7 +40,7 @@ export function WorkspaceMemorySettings({ workspaceId, children }: { workspaceId
     <SettingsSection title={t('settings.general.assistant')}>
       <SettingsCard>
         <div className="flex items-center gap-4 p-4">
-          <div className="flex-1 text-sm text-muted-foreground">{t('settings.memory.resetHint')}</div>
+          <div className="flex-1 text-body text-muted-foreground">{t('settings.memory.resetHint')}</div>
           <Button variant="outline" disabled={busy} onClick={async () => {
             setBusy(true)
             setError(undefined)
@@ -51,7 +51,7 @@ export function WorkspaceMemorySettings({ workspaceId, children }: { workspaceId
             finally { setBusy(false) }
           }}>{t('settings.memory.reset')}</Button>
         </div>
-        {reset && <div role="status" className="px-4 pb-3 text-sm">{t('settings.memory.resetDone')}</div>}
+        {reset && <div role="status" className="px-4 pb-3 text-body">{t('settings.memory.resetDone')}</div>}
         <SettingsToggle label={t('settings.memory.use')} description={t('settings.memory.useHint')} checked={policy?.use ?? false} disabled={!policy || busy} onCheckedChange={use => void update({ use })} />
         {children}
       </SettingsCard>

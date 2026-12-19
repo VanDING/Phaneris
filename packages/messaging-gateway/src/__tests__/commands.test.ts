@@ -99,7 +99,10 @@ describe('Commands', () => {
       makeSession('sess-2', 'Newest', 200),
     ]
     const store = makeStore()
-    const commands = new Commands(makeSessionManager(sessions), store, 'ws1')
+    const commands = new Commands(makeSessionManager(sessions), store, 'ws1', undefined, undefined, {
+      getWorkspaceConfig: () => ({ enabled: true, platforms: { whatsapp: { enabled: true, accessMode: 'open' }, telegram: { enabled: true, accessMode: 'open' } } }),
+      seedOwnerOnFirstPair: async () => [],
+    })
     const adapter = makeAdapter('whatsapp', false)
 
     await commands.handleCommand(adapter, makeMessage('/bind 1'))
@@ -114,7 +117,10 @@ describe('Commands', () => {
       makeSession('sess-2', 'Beta', 200),
     ]
     const store = makeStore()
-    const commands = new Commands(makeSessionManager(sessions), store, 'ws1')
+    const commands = new Commands(makeSessionManager(sessions), store, 'ws1', undefined, undefined, {
+      getWorkspaceConfig: () => ({ enabled: true, platforms: { whatsapp: { enabled: true, accessMode: 'open' }, telegram: { enabled: true, accessMode: 'open' } } }),
+      seedOwnerOnFirstPair: async () => [],
+    })
     const adapter = makeAdapter('whatsapp', false)
 
     await commands.handleCommand(adapter, makeMessage('/bind'))

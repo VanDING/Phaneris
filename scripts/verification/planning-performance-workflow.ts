@@ -53,7 +53,7 @@ await verificationWorkflow('planning-performance', async run => {
     await context.addInitScript(() => localStorage.setItem('i18nextLng', 'en'))
     assert((await context.request.post(base + '/api/auth', { data: { password: testSecret } })).ok())
     await context.tracing.start({ screenshots: true, snapshots: true }); tracing = true
-    await gotoWithRetry(page, base + "/?route=projects")
+    await gotoWithRetry(page, base + "/?sv=2&route=projects")
     await waitForBrowserCondition(page, async () => Boolean(window.electronAPI) && (await window.electronAPI.getTransportConnectionState()).status === 'connected')
     await page.getByTestId('app-splash').waitFor({ state: 'hidden', timeout: 60_000 })
     // Start from a project deep link to measure navigation between planning views.
@@ -92,7 +92,7 @@ await verificationWorkflow('planning-performance', async run => {
     await secondaryContext.tracing.start({ screenshots: true, snapshots: true })
     const second = await secondaryContext.newPage(); second.on('pageerror', error => errors.push(error.message))
     await second.clock.setSystemTime(new Date('2026-10-14T04:00:00Z'))
-    await second.goto(base + "/?route=projects"); await waitForBrowserCondition(second, async () => Boolean(window.electronAPI) && (await window.electronAPI.getTransportConnectionState()).status === 'connected')
+    await second.goto(base + "/?sv=2&route=projects"); await waitForBrowserCondition(second, async () => Boolean(window.electronAPI) && (await window.electronAPI.getTransportConnectionState()).status === 'connected')
     await second.getByTestId('app-splash').waitFor({ state: 'hidden', timeout: 60_000 })
     await second.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Projects', exact: true }).click({ timeout: 60_000 })
     await second.getByText('No projects yet', { exact: true }).waitFor({ timeout: 10_000 })

@@ -41,7 +41,7 @@ describe('AutomationSystem', () => {
       await expect(system.runManual('SchedulerTick', legacy, async () => {
         dispatched = true;
         return [];
-      })).rejects.toThrow('retired semantic condition');
+      })).rejects.toThrow('Automation unavailable');
       expect(dispatched).toBe(false);
       expect(await system.runOccurrence(legacy, Date.now())).toEqual([{ type: 'prompt', skipped: 'Schedule is inactive' }]);
     } finally {
@@ -68,7 +68,7 @@ describe('AutomationSystem', () => {
           LabelAdd: [
             {
               matcher: 'test',
-              actions: [{ type: 'prompt', prompt: 'echo hello' }],
+              id: 'rule-71', actions: [{ type: 'prompt', prompt: 'echo hello' }],
             },
           ],
         },
@@ -104,7 +104,7 @@ describe('AutomationSystem', () => {
           LabelAdd: [
             {
               matcher: 'review',
-              actions: [{
+              id: 'rule-107', actions: [{
                 type: 'prompt',
                 prompt: 'Audit changes',
                 llmConnection: 'anthropic',
@@ -137,7 +137,7 @@ describe('AutomationSystem', () => {
           LabelAdd: [
             {
               conditions: [{ condition: 'time', after: '25:99' }],
-              actions: [{ type: 'prompt', prompt: 'echo hello' }],
+              id: 'rule-140', actions: [{ type: 'prompt', prompt: 'echo hello' }],
             },
           ],
         },
@@ -169,7 +169,7 @@ describe('AutomationSystem', () => {
           LabelAdd: [
             {
               matcher: 'test',
-              actions: [{ type: 'prompt', prompt: 'echo hello' }],
+              id: 'rule-172', actions: [{ type: 'prompt', prompt: 'echo hello' }],
             },
           ],
         },
@@ -193,7 +193,7 @@ describe('AutomationSystem', () => {
       writeFileSync(join(tempDir, AUTOMATIONS_CONFIG_FILE), JSON.stringify({
         automations: {
           LabelAdd: [
-            { matcher: 'test', actions: 'not-an-array' }, // Invalid: actions should be an array
+            { matcher: 'test', id: 'rule-196', actions: 'not-an-array' }, // Invalid: actions should be an array
           ],
         },
       }));
@@ -216,7 +216,7 @@ describe('AutomationSystem', () => {
           LabelAdd: [
             {
               conditions: [{ condition: 'time', before: '99:00' }],
-              actions: [{ type: 'prompt', prompt: 'echo hello' }],
+              id: 'rule-219', actions: [{ type: 'prompt', prompt: 'echo hello' }],
             },
           ],
         },
@@ -239,7 +239,7 @@ describe('AutomationSystem', () => {
       writeFileSync(join(tempDir, AUTOMATIONS_CONFIG_FILE), JSON.stringify({
         automations: {
           UnknownEvent: [
-            { matcher: 'test', actions: [{ type: 'prompt', prompt: 'echo test' }] },
+            { matcher: 'test', id: 'rule-242', actions: [{ type: 'prompt', prompt: 'echo test' }] },
           ],
         },
       }));
@@ -257,8 +257,8 @@ describe('AutomationSystem', () => {
       writeFileSync(join(tempDir, AUTOMATIONS_CONFIG_FILE), JSON.stringify({
         automations: {
           LabelAdd: [
-            { matcher: 'test1', actions: [{ type: 'prompt', prompt: 'echo 1' }] },
-            { matcher: 'test2', actions: [{ type: 'prompt', prompt: 'echo 2' }] },
+            { matcher: 'test1', id: 'rule-260', actions: [{ type: 'prompt', prompt: 'echo 1' }] },
+            { matcher: 'test2', id: 'rule-261', actions: [{ type: 'prompt', prompt: 'echo 2' }] },
           ],
         },
       }));
@@ -497,7 +497,7 @@ describe('AutomationSystem', () => {
             {
               matcher: '^Bash$',
               conditions: [{ condition: 'state', field: 'hook_event_name', value: 'PreToolUse' }],
-              actions: [{ type: 'prompt', prompt: 'check this' }],
+              id: 'rule-500', actions: [{ type: 'prompt', prompt: 'check this' }],
             },
           ],
         },
@@ -525,7 +525,7 @@ describe('AutomationSystem', () => {
             {
               matcher: '^Bash$',
               conditions: [{ condition: 'state', field: 'hook_event_name', value: 'PostToolUse' }],
-              actions: [{ type: 'prompt', prompt: 'check this' }],
+              id: 'rule-528', actions: [{ type: 'prompt', prompt: 'check this' }],
             },
           ],
         },

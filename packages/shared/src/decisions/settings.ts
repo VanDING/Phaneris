@@ -30,9 +30,8 @@ function cleanString(value: unknown): string | undefined {
 // Older installations used a second switch for the tool. A disabled tool must stay disabled.
 export function normalizeDecideModelSettings(stored?: DecideModelStoredSettings | null): DecideModelSettings {
   const source = stored ?? {};
-  const legacy = source as { features?: { decideTool?: boolean } };
   const settings: DecideModelSettings = {
-    enabled: source.enabled === true && legacy.features?.decideTool !== false,
+    enabled: source.enabled === true,
     provider: isDecisionProviderId(source.provider) ? source.provider : DEFAULT_DECIDE_MODEL_SETTINGS.provider,
   };
   const connectionSlug = cleanString(source.connectionSlug);

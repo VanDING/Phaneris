@@ -74,11 +74,11 @@ async function main(): Promise<void> {
   await page.addInitScript(() => {
     // Seed only on the first load: this script re-runs on reload, and must not
     // erase what the run itself persisted.
-    if (!window.localStorage.getItem('playground-selected-component')) {
-      window.localStorage.setItem('playground-selected-component', 'files-panel')
+    if (!window.localStorage.getItem('phaneris-playground-selected-component')) {
+      window.localStorage.setItem('phaneris-playground-selected-component', JSON.stringify('files-panel'))
     }
-    if (!window.localStorage.getItem('playground-diff-viewer')) {
-      window.localStorage.setItem('playground-diff-viewer', JSON.stringify({ diffStyle: 'unified', disableBackground: false }))
+    if (!window.localStorage.getItem('phaneris-playground-diff-viewer')) {
+      window.localStorage.setItem('phaneris-playground-diff-viewer', JSON.stringify({ diffStyle: 'unified', disableBackground: false }))
     }
   })
 
@@ -200,7 +200,7 @@ async function main(): Promise<void> {
   await splitButton.click()
   await page.waitForTimeout(500)
   const splitPressed = await splitButton.getAttribute('aria-pressed')
-  const persistedSplit = await page.evaluate(() => window.localStorage.getItem('playground-diff-viewer'))
+  const persistedSplit = await page.evaluate(() => window.localStorage.getItem('phaneris-playground-diff-viewer'))
   observations.persistedSplit = persistedSplit
   check('split selection is pressed', splitPressed === 'true', splitPressed)
   check('split selection is persisted to preferences', String(persistedSplit).includes('"diffStyle":"split"'), persistedSplit)
@@ -213,7 +213,7 @@ async function main(): Promise<void> {
   await page.locator('[role="tablist"] [role="tab"]').nth(2).click()
   await page.locator('nav[aria-label] li button').first().click()
   await page.waitForTimeout(500)
-  const restored = await page.evaluate(() => window.localStorage.getItem('playground-diff-viewer'))
+  const restored = await page.evaluate(() => window.localStorage.getItem('phaneris-playground-diff-viewer'))
   const restoredPressed = await page.getByRole('button', { name: 'Split' }).getAttribute('aria-pressed')
   observations.restoredPressed = restoredPressed
   check('style preference survives a reload', restoredPressed === 'true', { restored, restoredPressed })

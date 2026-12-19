@@ -165,21 +165,28 @@ function writeIncomingAttachmentWorker(): string {
   return path
 }
 
+function observeIncoming(adapter: WhatsAppAdapter) {
+  const seen: IncomingMessage[] = []
+  const received = new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Worker did not deliver a message')), 3_000)
+    adapter.onMessage(async (msg) => {
+      seen.push(msg)
+      clearTimeout(timer)
+      resolve()
+    })
+  })
+  return { seen, received }
+}
+
 describe('WhatsAppAdapter incoming attachment translation (#719)', () => {
   it('translates worker incoming attachments into IncomingMessage attachments', async () => {
     const adapter = await makeAdapter({
       workerScript: writeIncomingAttachmentWorker(),
     })
 
-    const seen: IncomingMessage[] = []
-    adapter.onMessage(async (msg) => {
-      seen.push(msg)
-    })
-
-    // Wait for the fake worker to emit the event and the adapter to route it.
-    await new Promise((r) => setTimeout(r, 250))
-
+    const { seen, received } = observeIncoming(adapter)
     try {
+      await received
       expect(seen.length).toBe(1)
       const msg = seen[0]!
       expect(msg.platform).toBe('whatsapp')
@@ -225,13 +232,9 @@ describe('WhatsAppAdapter incoming attachment translation (#719)', () => {
     )
 
     const adapter = await makeAdapter({ workerScript: workerPath })
-    const seen: IncomingMessage[] = []
-    adapter.onMessage(async (msg) => {
-      seen.push(msg)
-    })
-    await new Promise((r) => setTimeout(r, 250))
-
+    const { seen, received } = observeIncoming(adapter)
     try {
+      await received
       expect(seen.length).toBe(1)
       expect(seen[0]?.text).toBe('hello')
       expect(seen[0]?.attachments).toBeUndefined()

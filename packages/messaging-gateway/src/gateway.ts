@@ -48,8 +48,6 @@ export interface GatewayOptions {
   workspaceId: string
   /** Absolute path to the messaging storage directory. */
   storageDir: string
-  /** Optional legacy directory for one-shot migration of bindings.json. */
-  legacyStorageDir?: string
   /** Optional consumer that resolves /pair codes issued elsewhere. */
   pairingConsumer?: PairingCodeConsumer
   /** Fired after any binding mutation (bind/unbind). */
@@ -57,10 +55,8 @@ export interface GatewayOptions {
   /**
    * Reads the workspace's MessagingConfig. Called per-message so config
    * edits (toggling accessMode, adding owners) take effect without restart.
-   * Optional — when omitted, the gateway falls back to a permissive
-   * "everything is open" config (useful for legacy callers and unit tests).
    */
-  getWorkspaceConfig?: () => MessagingConfig
+  getWorkspaceConfig: () => MessagingConfig
   /**
    * Append `candidate` to the platform's owners list iff the list is
    * currently empty. No-op otherwise. Used by Commands.handlePair to
@@ -162,7 +158,6 @@ export class MessagingGateway {
     })
     this.bindingStore = new BindingStore(
       opts.storageDir,
-      opts.legacyStorageDir,
       this.log.child({ component: 'binding-store' }),
     )
     if (opts.onBindingChanged) {
@@ -178,8 +173,7 @@ export class MessagingGateway {
     }
 
     this.accessDeps = {
-      getWorkspaceConfig:
-        opts.getWorkspaceConfig ?? (() => ({ enabled: false, platforms: {} })),
+      getWorkspaceConfig: opts.getWorkspaceConfig,
       seedOwnerOnFirstPair:
         opts.seedOwnerOnFirstPair ?? (async () => []),
       pendingStore: this.pendingStore,

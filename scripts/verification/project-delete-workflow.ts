@@ -25,7 +25,7 @@ await verificationWorkflow('project-delete', async run => {
   const { OAuthFlowStore } = await import('@phaneris/shared/auth')
   const { RPC_CHANNELS: c } = await import('@phaneris/shared/protocol')
   const workspaces = ['alpha', 'beta'].map(id => ({ id, name: id, slug: id, rootPath: join(run.directory, id), createdAt: 1 }))
-  for (const ws of workspaces) createWorkspaceAtPath(ws.rootPath, ws.name)
+  for (const ws of workspaces) createWorkspaceAtPath(ws.rootPath, ws.name, undefined, ws.id)
   const ws = workspaces[0]!, beta = workspaces[1]!
   saveConfig({ workspaces, activeWorkspaceId: ws.id, activeSessionId: null })
   const manager = new SessionManager(createDurableRuntime()), oauthFlowStore = new OAuthFlowStore(); oauthFlowStore.dispose()

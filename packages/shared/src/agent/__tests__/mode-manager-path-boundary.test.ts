@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { setPowerShellValidatorRoot } from '../powershell-validator.ts';
+setPowerShellValidatorRoot(join(import.meta.dir, '..'));
 import { shouldAllowToolInMode, extractBashWriteTarget } from '../../agent/mode-manager.ts';
 
 describe('mode-manager path containment for plans/data exceptions', () => {

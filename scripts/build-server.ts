@@ -30,6 +30,7 @@ process.on('unhandledRejection', (reason) => {
   process.exit(1);
 });
 
+import { build } from 'esbuild';
 import { parseArgs } from 'util';
 import { dirname, join, relative, resolve } from 'path';
 import { fileURLToPath } from 'url';
@@ -268,6 +269,29 @@ function getDirSize(dir: string): number {
 // Workspace packages
 // ---------------------------------------------------------------------------
 
+// Resolve the TypeScript graph once at build time instead of opening thousands
+// of small dependency files on the first launch of a freshly extracted server.
+async function buildServerHost({ rootDir, outputDir }: ServerBuildConfig): Promise<void> {
+  await build({
+    absWorkingDir: rootDir,
+    entryPoints: ['packages/server/src/host.ts'],
+    outfile: join(outputDir, 'packages/server/src/host.js'),
+    platform: 'node', target: 'esnext', format: 'esm', conditions: ['bun'],
+    bundle: true, minifyWhitespace: true, legalComments: 'eof',
+    // Native assets and Pi's import.meta-relative providers need their package layout.
+    external: ['bun:*', 'sharp', '@vscode/ripgrep', 'electron', 'better-sqlite3', 'heic-convert', '@earendil-works/*'],
+    plugins: [{
+      name: 'office-worker-location',
+      setup(builder) {
+        // Keep the loader next to its worker, including when launched outside the installation.
+        builder.onResolve({ filter: /\/office-text$/ }, () => ({
+          path: '../../server-core/src/services/office-text.ts', external: true,
+        }));
+      },
+    }],
+  });
+}
+
 function copyWorkspacePackages(config: ServerBuildConfig): void {
   const { rootDir, outputDir } = config;
 
@@ -285,7 +309,7 @@ function copyWorkspacePackages(config: ServerBuildConfig): void {
     if (existsSync(srcDir)) {
       cpSync(srcDir, join(dest, 'src'), {
         recursive: true,
-        filter: entry => !/(?:^|[\\/])(?:__tests__|tests|__fixtures__)(?:[\\/]|$)|\.(?:test|spec|isolated)\.[cm]?[jt]sx?$/.test(relative(srcDir, entry)),
+        filter: entry => !(pkg === 'server' && entry === join(srcDir, 'host.ts')) && !/(?:^|[\\/])(?:__tests__|tests|__fixtures__)(?:[\\/]|$)|\.(?:test|spec|isolated)\.[cm]?[jt]sx?$/.test(relative(srcDir, entry)),
       });
     }
 
@@ -645,6 +669,7 @@ async function main(): Promise<void> {
   await $`bun run build:runtime`.cwd(rootDir);
   assembleResources(config);
   copyWorkspacePackages(config);
+  await buildServerHost(config);
   await buildOfficeTextWorker(rootDir, join(outputDir, 'packages/server-core/src/services/office-text-worker.cjs'));
 
   const dependencies = copyServerRuntimeDeps(rootDir, outputDir, { platform, arch });

@@ -35,8 +35,6 @@ export interface UserPreferences {
   notes?: string;
   // Diff viewer display preferences
   diffViewer?: DiffViewerPreferences;
-  // Legacy persisted field; no longer used to generate prompts or exposed as a tool option.
-  includeCoAuthoredBy?: boolean;
   /**
    * Internal: persisted UI language code (mirrors General → Language).
    * Maintained only by the main-process `i18n:changeLanguage` IPC handler.
@@ -56,14 +54,7 @@ export function loadPreferences(): UserPreferences {
     if (!existsSync(PREFERENCES_FILE)) {
       return {};
     }
-    const raw = readJsonFileSync<UserPreferences & { language?: unknown }>(PREFERENCES_FILE);
-    // Scrub legacy free-text `language` field on read so it never leaks
-    // back into a write. Old values were free-text ("Hungarian", "English") —
-    // not language codes — so we drop them rather than migrate.
-    if (raw && typeof raw === 'object' && 'language' in raw) {
-      delete (raw as { language?: unknown }).language;
-    }
-    return raw;
+    return readJsonFileSync<UserPreferences>(PREFERENCES_FILE);
   } catch {
     return {};
   }

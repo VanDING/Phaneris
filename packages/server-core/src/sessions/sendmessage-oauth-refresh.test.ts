@@ -90,7 +90,7 @@ describe('sendMessage OAuth refresh ordering (#710)', () => {
 
     // sendMessage will throw later in agent-init (no LLM platform configured
     // in this minimal harness). We only care that refresh ran before that point.
-    await sm.sendMessage(sessionId, 'hello').catch(() => { /* expected */ })
+    await sm.submitInput(sessionId, { text: 'hello' }, { kind: 'direct_user', channel: 'host' }).finished.catch(() => { /* expected */ })
 
     expect(calls).toContain('refresh.getSourcesNeedingRefresh')
   })
@@ -118,7 +118,7 @@ describe('sendMessage OAuth refresh ordering (#710)', () => {
       return { refreshed: [], failed: sources.map(s => ({ source: s, reason: 'Token refresh failed' })) }
     }
 
-    await sm.sendMessage(sessionId, 'hello').catch(() => { /* expected */ })
+    await sm.submitInput(sessionId, { text: 'hello' }, { kind: 'direct_user', channel: 'host' }).finished.catch(() => { /* expected */ })
 
     // Reload source list the same way sendMessage does and verify the failed
     // source is no longer usable.

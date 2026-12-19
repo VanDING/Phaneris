@@ -3,6 +3,12 @@ import { handlePermissionModeChanged } from './session';
 import type { SessionState, PermissionModeChangedEvent } from '../types';
 
 describe('handlePermissionModeChanged', () => {
+  it('ignores unversioned transitions without changing local permissions', () => {
+    const state = { session: { id: 's1' }, streaming: null } as unknown as SessionState
+    const event = { type: 'permission_mode_changed', sessionId: 's1', permissionMode: 'allow-all' } as PermissionModeChangedEvent
+    expect(handlePermissionModeChanged(state, event)).toEqual({ state, effects: [] })
+  })
+
   it('propagates transition metadata in effect payload', () => {
     const state = {
       session: { id: 's1' },

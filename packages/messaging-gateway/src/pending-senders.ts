@@ -37,11 +37,7 @@ export interface RecordRejectionInput {
   senderId: string
   senderName?: string
   senderUsername?: string
-  /**
-   * Why the sender was rejected. Defaults to `'not-owner'` for callers
-   * that don't supply it (back-compat with the original signature).
-   */
-  reason?: PendingRejectReason
+  reason: PendingRejectReason
   /** Binding context for `'not-on-binding-allowlist'` rejects. */
   bindingId?: string
   sessionId?: string
@@ -99,14 +95,14 @@ export class PendingSendersStore {
     const now = Date.now()
     this.evictExpired(now)
 
-    const reason: PendingRejectReason = input.reason ?? 'not-owner'
-    const bindingId = input.bindingId
+    const { reason, bindingId } = input
+    if (!validRejection(reason, bindingId)) throw new Error('Invalid pending request scope')
 
     const idx = this.entries.findIndex(
       (e) =>
         e.platform === input.platform &&
         e.userId === input.senderId &&
-        (e.reason ?? 'not-owner') === reason &&
+        e.reason === reason &&
         (e.bindingId ?? null) === (bindingId ?? null),
     )
     let merged: PendingSender
@@ -164,13 +160,13 @@ export class PendingSendersStore {
   dismiss(
     platform: PlatformType,
     userId: string,
-    opts?: { reason?: PendingRejectReason; bindingId?: string },
+    opts?: { reason: PendingRejectReason; bindingId?: string },
   ): boolean {
     const before = this.entries.length
     this.entries = this.entries.filter((e) => {
       if (e.platform !== platform || e.userId !== userId) return true
-      if (opts?.reason !== undefined && (e.reason ?? 'not-owner') !== opts.reason) return true
-      if (opts?.bindingId !== undefined && e.bindingId !== opts.bindingId) return true
+      if (opts?.reason !== undefined && e.reason !== opts.reason) return true
+      if (opts && e.bindingId !== opts.bindingId) return true
       return false
     })
     if (this.entries.length === before) return false
@@ -242,12 +238,17 @@ export class PendingSendersStore {
   }
 }
 
+function validRejection(reason: unknown, bindingId: unknown): boolean {
+  if (bindingId !== undefined && (typeof bindingId !== 'string' || !bindingId.trim())) return false
+  return reason === 'not-owner' || (reason === 'not-on-binding-allowlist' && bindingId !== undefined)
+}
+
 function isPendingSender(value: unknown): value is PendingSender {
   if (typeof value !== 'object' || value === null) return false
   const v = value as Record<string, unknown>
   return (
     (v.platform === 'telegram' || v.platform === 'whatsapp' || v.platform === 'lark' || v.platform === 'wechat' || v.platform === 'wecom') &&
-    typeof v.userId === 'string' &&
+    typeof v.userId === 'string' && !!v.userId.trim() && validRejection(v.reason, v.bindingId) &&
     typeof v.lastAttemptAt === 'number' &&
     typeof v.attemptCount === 'number'
   )

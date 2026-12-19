@@ -12,7 +12,6 @@ import {
   readFileSync,
   writeFileSync,
   readdirSync,
-  rmSync,
   statSync,
 } from 'fs';
 import { join } from 'path';
@@ -23,8 +22,8 @@ import { atomicWriteFileSync, readJsonFileSync } from '../utils/files.ts';
 import { getDefaultStatusConfig, saveStatusConfig, ensureDefaultIconFiles } from '../statuses/storage.ts';
 import { getDefaultLabelConfig, saveLabelConfig } from '../labels/storage.ts';
 import { loadConfigDefaults } from '../config/defaults.ts';
-import { parsePermissionMode, DEFAULT_PERMISSION_MODES } from '../agent/mode-types.ts';
-import { normalizeThinkingLevel } from '../agent/thinking-levels.ts';
+import { isValidThinkingLevel } from '../agent/thinking-levels.ts';
+import { parsePermissionMode, isPermissionMode } from '../agent/mode-types.ts';
 import type {
   WorkspaceConfig,
   CreateWorkspaceInput,
@@ -123,31 +122,21 @@ export function loadWorkspaceConfig(rootPath: string): WorkspaceConfig | null {
       if (config.defaults.workingDirectory !== 'none') config.defaults.workingDirectory = expandPath(config.defaults.workingDirectory);
     }
 
-    // Compatibility: accept canonical or legacy permission mode names on read
-    if (config.defaults?.permissionMode && typeof config.defaults.permissionMode === 'string') {
-      const parsed = parsePermissionMode(config.defaults.permissionMode);
-      config.defaults.permissionMode = parsed ?? undefined;
+    if (typeof config.id !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(config.id) || typeof config.name !== 'string' || !config.name.trim()) return null;
+    const defaults = config.defaults;
+    if (defaults?.thinkingLevel !== undefined && !isValidThinkingLevel(defaults.thinkingLevel)) return null;
+    if (defaults?.permissionMode !== undefined) {
+      const mode = typeof defaults.permissionMode === 'string' && parsePermissionMode(defaults.permissionMode);
+      if (!mode) return null;
+      defaults.permissionMode = mode;
     }
-
-    if (Array.isArray(config.defaults?.cyclablePermissionModes)) {
-      const normalized = config.defaults.cyclablePermissionModes
-        .map(mode => (typeof mode === 'string' ? parsePermissionMode(mode) : null))
-        .filter((mode): mode is NonNullable<typeof mode> => !!mode)
-        .filter((mode, index, arr) => arr.indexOf(mode) === index);
-
-      // A legacy Ask + Guarded pair collapses to Ask. Keep Execute out of that user's cycle.
-      if (normalized.length === 1 && normalized[0] === 'ask') normalized.unshift('safe');
-      config.defaults.cyclablePermissionModes = normalized.length >= 2
-        ? normalized
-        : [...DEFAULT_PERMISSION_MODES];
+    if (defaults?.cyclablePermissionModes !== undefined) {
+      const values = defaults.cyclablePermissionModes;
+      if (!Array.isArray(values) || !values.length) return null;
+      const modes = values.map(value => typeof value === 'string' ? parsePermissionMode(value) : null);
+      if (!modes.every(isPermissionMode)) return null;
+      defaults.cyclablePermissionModes = modes;
     }
-
-    if (config.defaults && 'thinkingLevel' in config.defaults) {
-      // TODO: Remove legacy 'think' normalization after old persisted workspace configs
-      // have realistically aged out across upgrades.
-      config.defaults.thinkingLevel = normalizeThinkingLevel(config.defaults.thinkingLevel);
-    }
-
     return config;
   } catch {
     return null;
@@ -159,12 +148,14 @@ export function loadWorkspaceConfig(rootPath: string): WorkspaceConfig | null {
  * @param rootPath - Absolute path to workspace root folder
  */
 export function saveWorkspaceConfig(rootPath: string, config: WorkspaceConfig): void {
-  if (!existsSync(rootPath)) {
-    mkdirSync(rootPath, { recursive: true });
+  if (!config.id || !/^[a-zA-Z0-9_-]+$/.test(config.id) || !config.name?.trim()) throw new Error('Workspace identity and name are required');
+  const file = join(rootPath, 'config.json');
+  const creating = !existsSync(file);
+  if (creating) mkdirSync(rootPath, { recursive: true });
+  else if (loadWorkspaceConfig(rootPath)?.id !== config.id) {
+    throw new Error('Refusing to overwrite an invalid or different workspace: ' + rootPath);
   }
-
-  // Convert paths to portable form for cross-machine compatibility
-  const storageConfig: WorkspaceConfig = {
+  const storageConfig = {
     ...config,
     updatedAt: Date.now(),
   };
@@ -176,8 +167,9 @@ export function saveWorkspaceConfig(rootPath: string, config: WorkspaceConfig): 
     };
   }
 
-  // Use atomic write to prevent corruption on crash/interrupt
-  atomicWriteFileSync(join(rootPath, 'config.json'), JSON.stringify(storageConfig, null, 2));
+  const data = JSON.stringify(storageConfig, null, 2);
+  if (creating) writeFileSync(file, data, { flag: 'wx', mode: 0o600 });
+  else atomicWriteFileSync(file, data);
 }
 
 // ============================================================
@@ -218,14 +210,6 @@ export function loadWorkspace(rootPath: string): LoadedWorkspace | null {
   const config = loadWorkspaceConfig(rootPath);
   if (!config) return null;
 
-  // Ensure plugin manifest exists (migration for existing workspaces)
-  ensurePluginManifest(rootPath, config.name);
-
-  // Ensure skills directory exists (migration for existing workspaces)
-  const skillsPath = getWorkspaceSkillsPath(rootPath);
-  if (!existsSync(skillsPath)) {
-    mkdirSync(skillsPath, { recursive: true });
-  }
 
   return {
     config,
@@ -312,6 +296,7 @@ export function createWorkspaceAtPath(
   defaults?: WorkspaceConfig['defaults'],
   workspaceId?: string,
 ): WorkspaceConfig {
+  if (existsSync(join(rootPath, 'config.json'))) throw new Error('Workspace config already exists: ' + rootPath);
   const now = Date.now();
   const slug = generateSlug(name);
 
@@ -342,21 +327,17 @@ export function createWorkspaceAtPath(
     updatedAt: now,
   };
 
-  // Create workspace directory structure
-  mkdirSync(rootPath, { recursive: true });
+  saveWorkspaceConfig(rootPath, config);
   mkdirSync(getWorkspaceSourcesPath(rootPath), { recursive: true });
   mkdirSync(getWorkspaceSessionsPath(rootPath), { recursive: true });
   mkdirSync(getWorkspaceSkillsPath(rootPath), { recursive: true });
 
-  // Save config
-  saveWorkspaceConfig(rootPath, config);
-
   // Initialize status configuration with defaults
-  saveStatusConfig(rootPath, getDefaultStatusConfig());
+  if (!existsSync(join(rootPath, 'statuses/config.json'))) saveStatusConfig(rootPath, getDefaultStatusConfig());
   ensureDefaultIconFiles(rootPath);
 
   // Initialize label configuration with defaults (two nested groups + valued labels)
-  saveLabelConfig(rootPath, getDefaultLabelConfig());
+  if (!existsSync(join(rootPath, 'labels/config.json'))) saveLabelConfig(rootPath, getDefaultLabelConfig());
 
   // Initialize plugin manifest for SDK integration (enables skills, commands, agents)
   ensurePluginManifest(rootPath, name);
@@ -365,26 +346,11 @@ export function createWorkspaceAtPath(
 }
 
 /**
- * Delete a workspace folder and all its contents
- * @param rootPath - Absolute path to workspace root folder
- */
-export function deleteWorkspaceFolder(rootPath: string): boolean {
-  if (!existsSync(rootPath)) return false;
-
-  try {
-    rmSync(rootPath, { recursive: true });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
  * Check if a valid workspace exists at a path
  * @param rootPath - Absolute path to check
  */
 export function isValidWorkspace(rootPath: string): boolean {
-  return existsSync(join(rootPath, 'config.json'));
+  return loadWorkspaceConfig(rootPath) !== null;
 }
 
 /**
@@ -399,72 +365,6 @@ export function renameWorkspaceFolder(rootPath: string, newName: string): boolea
   config.name = newName.trim();
   saveWorkspaceConfig(rootPath, config);
   return true;
-}
-
-// ============================================================
-// Auto-Discovery (for default workspace location)
-// ============================================================
-
-/**
- * Discover workspace folders in the default location that have valid config.json
- * Returns paths to valid workspaces found in `<config-dir>/workspaces/`
- */
-export function discoverWorkspacesInDefaultLocation(): string[] {
-  const discovered: string[] = [];
-
-  if (!existsSync(DEFAULT_WORKSPACES_DIR)) {
-    return discovered;
-  }
-
-  try {
-    const entries = readdirSync(DEFAULT_WORKSPACES_DIR, { withFileTypes: true });
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-
-      const rootPath = join(DEFAULT_WORKSPACES_DIR, entry.name);
-      if (isValidWorkspace(rootPath)) {
-        discovered.push(rootPath);
-      }
-    }
-  } catch {
-    // Ignore errors scanning directory
-  }
-
-  return discovered;
-}
-
-// ============================================================
-// Workspace Color Theme
-// ============================================================
-
-/**
- * Get the color theme setting for a workspace.
- * Returns undefined if workspace uses the app default.
- *
- * @param rootPath - Absolute path to workspace root folder
- * @returns Theme ID or undefined (inherit from app default)
- */
-export function getWorkspaceColorTheme(_rootPath: string): string | undefined {
-  // Legacy overrides are inactive. Reading does not rewrite workspace config.
-  return undefined;
-}
-
-/**
- * Set the color theme for a workspace.
- * Pass undefined to clear and use app default.
- *
- * @param rootPath - Absolute path to workspace root folder
- * @param themeId - Preset theme ID or undefined to inherit
- */
-export function setWorkspaceColorTheme(rootPath: string, _themeId: string | undefined): void {
-  const config = loadWorkspaceConfig(rootPath);
-  if (!config) return;
-
-  // Retain the IPC shape for older clients, while every workspace inherits
-  // Default. Clearing an override preserves all unrelated workspace settings.
-  if (config.defaults) delete config.defaults.colorTheme;
-
-  saveWorkspaceConfig(rootPath, config);
 }
 
 // ============================================================

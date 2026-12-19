@@ -222,18 +222,10 @@ export const routes = {
     // the panel content follows the active session.
     // ─────────────────────────────────────────────
 
-    /** @deprecated Legacy alias; normalized to Files > Changed. */
-    diff: () => 'diff' as const,
     terminal: () => 'terminal' as const,
 
     /** Files tree panel (bound to the active session) */
     files: () => 'files' as const,
-
-    /** Context panel (workspace sources/skills + active session metadata) */
-    context: () => 'context' as const,
-
-    /** Preview panel (opened files + document pop-outs, bound to the active session) */
-    preview: () => 'preview' as const,
 
     /** Revisioned Artifact workbench. Artifact id is part of the durable route. */
     artifact: (artifactId: string, revision?: string, sessionId?: string) => (
@@ -259,7 +251,5 @@ export const routes = {
  * Type representing any valid route string
  */
 export type ActionRoute = ReturnType<(typeof routes.action)[keyof typeof routes.action]>
-/** Legacy persisted/deep-link aliases accepted for one migration window. */
-export type LegacyViewRoute = 'board' | 'projects/board' | 'projects/calendar'
-export type ViewRoute = ReturnType<(typeof routes.view)[keyof typeof routes.view]> | LegacyViewRoute
+export type ViewRoute = ReturnType<(typeof routes.view)[keyof typeof routes.view]>
 export type Route = ActionRoute | ViewRoute

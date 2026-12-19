@@ -24,11 +24,6 @@ describe('config defaults parity', () => {
     expect(FALLBACK_CONFIG_DEFAULTS).toEqual(shipped)
   })
 
-  // The shipped file carried `thinkingLevel: "think"` — not a member of the
-  // ThinkingLevel union. It only resolved because `normalizeThinkingLevel` still
-  // maps that legacy value to 'medium' for old persisted data, and that shim is
-  // marked for removal: the day it goes, a shipped default silently becomes
-  // undefined. Assert validity directly so the dependency cannot come back.
   it('ships only values that are valid without a legacy shim', () => {
     const { thinkingLevel, permissionMode, cyclablePermissionModes } = shipped.workspaceDefaults
 

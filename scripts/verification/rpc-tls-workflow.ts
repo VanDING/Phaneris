@@ -17,7 +17,7 @@ await verificationWorkflow('rpc-tls', async run => {
     fetch(req, server) { return server.upgrade(req) ? undefined : new Response('Not found', { status: 404 }) },
     websocket: { message(socket, raw) {
       const message = deserializeEnvelope(String(raw))
-      if (message.type === 'handshake') socket.send(serializeEnvelope({ id: message.id, type: 'handshake_ack', clientId: 'tls-fixture', protocolVersion: PROTOCOL_VERSION }))
+      if (message.type === 'handshake') socket.send(serializeEnvelope({ id: message.id, type: 'handshake_ack', registeredChannels: [], clientId: 'tls-fixture', protocolVersion: PROTOCOL_VERSION }))
       if (message.type === 'request') socket.send(serializeEnvelope({ id: message.id, type: 'response', result: message.args }))
     } } })
   const cli = new CliRpcClient(`wss://127.0.0.1:${host.port}`), ws = new WsRpcClient(`wss://127.0.0.1:${host.port}`, { autoReconnect: false })

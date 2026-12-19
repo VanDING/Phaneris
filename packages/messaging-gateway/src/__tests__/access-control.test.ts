@@ -111,12 +111,12 @@ describe('evaluatePreBindingAccess', () => {
     expect(verdict.allow).toBe(false)
   })
 
-  it('missing accessMode defaults to "open"', () => {
+  it('missing accessMode denies strangers', () => {
     const verdict = evaluatePreBindingAccess({
       msg: buildMsg({ senderId: STRANGER_ID }),
       workspaceConfig: buildConfig({}),
     })
-    expect(verdict.allow).toBe(true)
+    expect(verdict.allow).toBe(false)
   })
 })
 
@@ -221,15 +221,11 @@ describe('evaluateBindingAccess', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
-// Migration: legacy bindings (no accessMode field) default to 'open'
-// ---------------------------------------------------------------------------
-
-describe('normalizeBindingConfig migration', () => {
-  it('persisted config without accessMode defaults to "open"', () => {
-    const raw = { responseMode: 'progress', streamResponses: true } as Partial<BindingConfig>
+describe('normalizeBindingConfig', () => {
+  it('partial binding creation inherits the platform policy', () => {
+    const raw = { responseMode: 'progress' } as Partial<BindingConfig>
     const normalized = normalizeBindingConfig('telegram', raw)
-    expect(normalized.accessMode).toBe('open')
+    expect(normalized.accessMode).toBe('inherit')
     expect(normalized.allowedSenderIds).toEqual([])
   })
 

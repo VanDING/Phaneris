@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
 import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
-import { serializeSession, validateBundle, MAX_BUNDLE_SIZE_BYTES } from '../bundle'
+import { serializeSession, validateBundle } from '../bundle'
 import { writeSessionJsonl } from '../jsonl'
 import type { StoredSession, SessionHeader } from '../types'
 
@@ -83,7 +83,7 @@ describe('serializeSession', () => {
     const bundle = serializeSession(tmpDir, session.id)
 
     expect(bundle).not.toBeNull()
-    expect(bundle!.version).toBe(1)
+    expect(bundle!.version).toBe(2)
     expect(bundle!.session.header.id).toBe(session.id)
     expect(bundle!.session.messages).toHaveLength(2)
     expect(bundle!.session.messages[0]!.content).toBe('Hello world')
@@ -206,9 +206,16 @@ describe('serializeSession', () => {
 })
 
 describe('validateBundle', () => {
+  it('rejects messages without a recorded timestamp', () => {
+    const message = { id: 'm', type: 'user', content: 'text' }
+    const session = { header: { id: 'x', createdAt: 1 }, messages: [message] }
+    expect(validateBundle({ version: 2, session, files: [] })).toBe(false)
+    expect(validateBundle({ version: 2, session: { ...session, messages: [{ ...message, timestamp: 1 }] }, files: [] })).toBe(true)
+  })
+
   it('accepts valid bundle', () => {
     const bundle = {
-      version: 1,
+      version: 2,
       session: {
         header: { id: 'test', createdAt: 1000 },
         messages: [],
@@ -223,30 +230,30 @@ describe('validateBundle', () => {
   })
 
   it('rejects wrong version', () => {
-    expect(validateBundle({ version: 2, session: { header: { id: 'x', createdAt: 1 }, messages: [] }, files: [] })).toBe(false)
+    expect(validateBundle({ version: 1, session: { header: { id: 'x', createdAt: 1 }, messages: [] }, files: [] })).toBe(false)
   })
 
   it('rejects missing session', () => {
-    expect(validateBundle({ version: 1, files: [] })).toBe(false)
+    expect(validateBundle({ version: 2, files: [] })).toBe(false)
   })
 
   it('rejects missing header', () => {
-    expect(validateBundle({ version: 1, session: { messages: [] }, files: [] })).toBe(false)
+    expect(validateBundle({ version: 2, session: { messages: [] }, files: [] })).toBe(false)
   })
 
   it('rejects missing messages array', () => {
-    expect(validateBundle({ version: 1, session: { header: { id: 'x', createdAt: 1 } }, files: [] })).toBe(false)
+    expect(validateBundle({ version: 2, session: { header: { id: 'x', createdAt: 1 } }, files: [] })).toBe(false)
   })
 
   it('rejects missing files array', () => {
-    expect(validateBundle({ version: 1, session: { header: { id: 'x', createdAt: 1 }, messages: [] } })).toBe(false)
+    expect(validateBundle({ version: 2, session: { header: { id: 'x', createdAt: 1 }, messages: [] } })).toBe(false)
   })
 
   it('rejects header without id', () => {
-    expect(validateBundle({ version: 1, session: { header: { createdAt: 1 }, messages: [] }, files: [] })).toBe(false)
+    expect(validateBundle({ version: 2, session: { header: { createdAt: 1 }, messages: [] }, files: [] })).toBe(false)
   })
 
   it('rejects header without createdAt', () => {
-    expect(validateBundle({ version: 1, session: { header: { id: 'x' }, messages: [] }, files: [] })).toBe(false)
+    expect(validateBundle({ version: 2, session: { header: { id: 'x' }, messages: [] }, files: [] })).toBe(false)
   })
 })

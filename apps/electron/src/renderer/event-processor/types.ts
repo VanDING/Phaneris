@@ -5,7 +5,7 @@
  * All agent events flow through a single pure function for consistent state transitions.
  */
 
-import type { Session, SessionEvent, Message, PermissionRequest, CredentialRequest, AskUserRequest, TypedError, PermissionMode, SessionStatus, AuthRequest, ToolDisplayMeta } from '../../shared/types'
+import type { Session, SessionEvent, Message, PermissionRequest, CredentialRequest, AskUserRequest, TypedError, SessionStatus, AuthRequest, ToolDisplayMeta } from '../../shared/types'
 import type { PiUsage, AssistantMetrics, TrajectorySourceBlock, ContextUsageSnapshot } from '@phaneris/core/types'
 
 /** Explicit SDK retry boundaries; keep their transport shape authoritative. */
@@ -327,17 +327,6 @@ export interface TitleGeneratedEvent {
 }
 
 /**
- * Title regenerating event - indicates title regeneration has started/finished
- * Used to show shimmer effect on title during regeneration
- * @deprecated Use AsyncOperationEvent instead
- */
-export interface TitleRegeneratingEvent {
-  type: 'title_regenerating'
-  sessionId: string
-  isRegenerating: boolean
-}
-
-/**
  * Generic async operation state event
  * Used to show shimmer effect during any async operation (sharing, updating, revoking, title regeneration)
  */
@@ -368,16 +357,7 @@ export interface WorkingDirectoryErrorEvent {
 /**
  * Permission mode changed event
  */
-export interface PermissionModeChangedEvent {
-  type: 'permission_mode_changed'
-  sessionId: string
-  permissionMode: PermissionMode
-  previousPermissionMode?: PermissionMode
-  transitionDisplay?: string
-  modeVersion?: number
-  changedAt?: string
-  changedBy?: 'user' | 'system' | 'restore' | 'automation' | 'unknown'
-}
+export type PermissionModeChangedEvent = Extract<SessionEvent, { type: 'permission_mode_changed' }>
 
 /**
  * Session model changed event
@@ -647,7 +627,6 @@ export type AgentEvent =
   | InfoEvent
   | InterruptedEvent
   | TitleGeneratedEvent
-  | TitleRegeneratingEvent
   | AsyncOperationEvent
   | WorkingDirectoryChangedEvent
   | WorkingDirectoryErrorEvent
@@ -679,7 +658,7 @@ export type Effect =
   | { type: 'credential_request'; request: CredentialRequest }
   | { type: 'ask_user_request'; request: AskUserRequest }
   | { type: 'generate_title'; sessionId: string; userMessage: string }
-  | { type: 'permission_mode_changed'; sessionId: string; permissionMode: PermissionMode; previousPermissionMode?: PermissionMode; transitionDisplay?: string; modeVersion?: number; changedAt?: string; changedBy?: 'user' | 'system' | 'restore' | 'automation' | 'unknown' }
+  | PermissionModeChangedEvent
   | { type: 'restore_input'; text: string }
   | { type: 'toast_error'; message: string }
 

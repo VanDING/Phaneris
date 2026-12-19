@@ -411,7 +411,7 @@ export interface ElectronAPI {
   /** Invoke a channel on the remote server of an existing remote workspace.
    *  The remote url/token/remoteWorkspaceId are resolved main-side from the
    *  workspace config — the remote token never reaches renderer memory (H-15). */
-  sendResourcesToRemote(workspaceId: string, channel: string, ...args: any[]): Promise<any>
+  sendResourcesToRemote(workspaceId: string, channel: 'resources:import', bundle: ResourceBundle, mode: ResourceImportMode): Promise<ResourceImportResult>
 
   // Remote session transfer (main-process orchestrated, supports chunked upload)
   transferSessionToWorkspace(sessionId: string, targetWorkspaceId: string, sessionIndex?: number, sessionCount?: number): Promise<{ sessionId: string }>
@@ -666,7 +666,6 @@ export interface ElectronAPI {
   getSources(workspaceId: string): Promise<LoadedSource[]>
   createSource(workspaceId: string, config: Partial<FolderSourceConfig>): Promise<FolderSourceConfig>
   deleteSource(workspaceId: string, sourceSlug: string): Promise<void>
-  startSourceOAuth(workspaceId: string, sourceSlug: string): Promise<{ success: boolean; error?: string }>
   saveSourceCredentials(workspaceId: string, sourceSlug: string, credential: string): Promise<void>
   getSourcePermissionsConfig(workspaceId: string, sourceSlug: string): Promise<import('@phaneris/shared/agent').PermissionsConfigFile | null>
   getWorkspacePermissionsConfig(workspaceId: string): Promise<import('@phaneris/shared/agent').PermissionsConfigFile | null>
@@ -770,16 +769,12 @@ export interface ElectronAPI {
   getToolIconMappings(): Promise<ToolIconMapping[]>
 
   // Theme (app-level default)
-  getAppTheme(): Promise<import('@config/theme').ThemeOverrides | null>
   loadPresetThemes(): Promise<import('@config/theme').ThemeSummary[]>
   loadPresetTheme(themeId: string): Promise<import('@config/theme').PresetTheme | null>
   getThemePreferences(): Promise<import('@config/theme').ThemePreferences>
   setThemePreferences(preferences: import('@config/theme').ThemePreferences): Promise<import('@config/theme').ThemePreferences>
   getColorTheme(): Promise<string>
   setColorTheme(themeId: string): Promise<void>
-  getWorkspaceColorTheme(workspaceId: string): Promise<string | null>
-  setWorkspaceColorTheme(workspaceId: string, themeId: string | null): Promise<void>
-  getAllWorkspaceThemes(): Promise<Record<string, string | undefined>>
 
   // Theme change listeners
   onAppThemeChange(callback: (theme: import('@config/theme').ThemeOverrides | null) => void): () => void
@@ -855,12 +850,7 @@ export interface ElectronAPI {
   onNotificationNavigate(callback: (data: { workspaceId: string; sessionId: string }) => void): () => void
 
   // Theme preferences sync across windows
-  broadcastThemePreferences(preferences: import('@config/theme').ThemePreferences): Promise<void>
   onThemePreferencesChange(callback: (preferences: import('@config/theme').ThemePreferences) => void): () => void
-
-  // Workspace theme sync across windows
-  broadcastWorkspaceThemeChange(workspaceId: string, themeId: string | null): Promise<void>
-  onWorkspaceThemeChange(callback: (data: { workspaceId: string; themeId: string | null }) => void): () => void
 
   // Git operations
   getGitBranch(dirPath: string): Promise<string | null>
@@ -1000,7 +990,7 @@ export interface ElectronAPI {
   saveWeComCredentials(creds: { botId: string; secret: string; wsUrl?: string }): Promise<void>
   disconnectMessagingPlatform(platform: string): Promise<void>
   forgetMessagingPlatform(platform: string): Promise<void>
-  getMessagingBindings(): Promise<Array<{ id: string; workspaceId: string; sessionId: string; platform: string; channelId: string; threadId?: number; channelName?: string; enabled: boolean; createdAt: number; accessMode?: MessagingBindingAccessMode; allowedSenderIds?: string[] }>>
+  getMessagingBindings(): Promise<Array<{ id: string; workspaceId: string; sessionId: string; platform: string; channelId: string; threadId?: number; channelName?: string; enabled: boolean; createdAt: number; accessMode: MessagingBindingAccessMode; allowedSenderIds: string[] }>>
   generateMessagingPairingCode(sessionId: string, platform: string): Promise<{ code: string; expiresAt: number; botUsername?: string }>
   /** Telegram supergroup pairing — returns a code typed in the supergroup to capture its chatId. */
   generateMessagingSupergroupCode(platform: string): Promise<{ code: string; expiresAt: number; botUsername?: string }>
@@ -1027,11 +1017,11 @@ export interface ElectronAPI {
   getMessagingPlatformAccessMode(platform: string): Promise<MessagingPlatformAccessMode>
   setMessagingPlatformAccessMode(platform: string, mode: MessagingPlatformAccessMode): Promise<{ success: boolean }>
   getMessagingPendingSenders(platform?: string): Promise<MessagingPendingSenderInfo[]>
-  dismissMessagingPendingSender(platform: string, userId: string, opts?: { reason?: MessagingPendingRejectReason; bindingId?: string }): Promise<{ success: boolean }>
+  dismissMessagingPendingSender(platform: string, userId: string, entryKey: { reason: MessagingPendingRejectReason; bindingId?: string }): Promise<{ success: boolean }>
   allowMessagingPendingSender(
     platform: string,
     userId: string,
-    entryKey?: { reason?: MessagingPendingRejectReason; bindingId?: string },
+    entryKey: { reason: MessagingPendingRejectReason; bindingId?: string },
   ): Promise<{ owners: MessagingPlatformOwnerInfo[]; bindingId?: string }>
   setMessagingBindingAccess(bindingId: string, access: { mode: MessagingBindingAccessMode; allowedSenderIds?: string[] }): Promise<{ success: boolean }>
   onMessagingPendingChanged(callback: (workspaceId: string) => void): () => void
@@ -1072,7 +1062,7 @@ export interface MessagingPendingSenderInfo {
   username?: string
   lastAttemptAt: number
   attemptCount: number
-  reason?: MessagingPendingRejectReason
+  reason: MessagingPendingRejectReason
   bindingId?: string
   sessionId?: string
   channelId?: string
@@ -1097,15 +1087,6 @@ export type WeChatUiEvent =
   | { type: 'error'; message: string }
 // Navigation types (renderer-only)
 // =============================================================================
-
-/**
- * Legacy right-sidebar value shape.
- * @deprecated Only used to migrate legacy `?sidebar=` URLs into Workbench tabs.
- */
-export type RightSidebarPanel =
-  | { type: 'files'; path?: string }
-  | { type: 'history' }
-  | { type: 'none' }
 
 /**
  * Session filter options
@@ -1202,17 +1183,9 @@ export interface AutomationsNavigationState {
 
 /**
  * Enabled projections inside the Project Management surface.
- *
- * Gantt/timeline deliberately stay out of this union until they have a real
- * renderer and WorkItem backing model. Adding a future view happens here and
- * in the project-view registry instead of creating another top-level surface.
  */
 export const PROJECT_MANAGEMENT_VIEWS = ['overview', 'list', 'board', 'calendar', 'gantt'] as const
 export type ProjectManagementView = (typeof PROJECT_MANAGEMENT_VIEWS)[number]
-
-export function isProjectManagementView(value: string): value is ProjectManagementView {
-  return (PROJECT_MANAGEMENT_VIEWS as readonly string[]).includes(value)
-}
 
 /**
  * Project Management navigation state.
@@ -1237,7 +1210,7 @@ export interface ProjectsNavigationState {
  *
  * These panels (Files, Context, Preview, Run, Terminal, Artifact) follow the active
  * session and carry no session id in their route — the route is a single
- * segment constant. Legacy Context/Preview/Review entries resolve to Run/Files.
+ * segment constant.
  */
 export type BoundPanelType = 'files' | 'trajectory' | 'terminal' | 'computer'
 
@@ -1267,7 +1240,6 @@ export interface OtherNavigationState {
 export interface PagesNavigationState {
   navigator: 'pages'
   details: { type: 'page'; pageSlug: string } | null
-  rightSidebar?: RightSidebarPanel
 }
 
 /**
@@ -1422,9 +1394,7 @@ export const parseNavigationStateKey = (key: string): NavigationState | null => 
     return { navigator: 'automations', details: null }
   }
 
-  // Handle direct Kanban and Calendar projections. Legacy project-prefixed
-  // keys remain accepted below for persisted navigation compatibility.
-  if (key === 'kanban' || key === 'board') {
+  if (key === 'kanban') {
     return { navigator: 'projects', view: 'board', details: null }
   }
   if (key === 'calendar') {
@@ -1443,12 +1413,7 @@ export const parseNavigationStateKey = (key: string): NavigationState | null => 
     }
     return { navigator: 'projects', view: 'overview', details: null }
   }
-  if (key.startsWith('projects/')) {
-    const view = key.slice(9)
-    if (isProjectManagementView(view)) {
-      return { navigator: 'projects', view, details: null }
-    }
-  }
+  if (key === 'projects/list') return { navigator: 'projects', view: 'list', details: null }
 
   // Handle pages
   if (key === 'pages') return { navigator: 'pages', details: null }
@@ -1480,9 +1445,7 @@ export const parseNavigationStateKey = (key: string): NavigationState | null => 
       const artifactId = key.slice('other:artifact:'.length)
       return artifactId ? { navigator: 'other', panel: 'artifact', artifactId } : null
     }
-    const [, panel] = key.split(':')
-    if (panel === 'diff' || panel === 'preview') return { navigator: 'other', panel: 'files' }
-    if (panel === 'context') return { navigator: 'other', panel: 'trajectory' }
+    const panel = key.slice('other:'.length)
     if (panel && ['files', 'trajectory', 'terminal', 'computer'].includes(panel)) {
       return { navigator: 'other', panel: panel as BoundPanelType }
     }

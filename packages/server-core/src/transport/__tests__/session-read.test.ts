@@ -93,9 +93,9 @@ it('preserves pull backpressure for oversized output and handles disconnect duri
   expect(first.encoding).toBeUndefined()
   expect(first.done).toBe(false)
   await store.closeForClient(ctx.clientId)
-  const pending = store.start(ctx, session, true)
+  const pending = store.start(ctx, session, true).then(() => null, error => error)
   await store.closeForClient(ctx.clientId)
-  await expect(pending).rejects.toMatchObject({ code: 'CLIENT_DISCONNECTED' })
+  expect(await pending).toMatchObject({ code: 'CLIENT_DISCONNECTED' })
   expect(readdirSync(dir)).toEqual([])
 })
 it('freezes records across reads and enforces owner, workspace and offsets', async () => {
@@ -144,10 +144,10 @@ it('expires abandoned leases and releases their files', async () => {
   await expect(store.read(ctx, 's', first.readId, 0)).rejects.toMatchObject({ code: 'TRANSFER_TIMEOUT' })
   expect(readdirSync(dir)).toEqual([])
 })
-it('falls back only when the new channel is unavailable', async () => {
+it('does not retry an unavailable channel using a different protocol', async () => {
   const calls: string[] = []
   const legacy = { id: 's', workspaceId: 'workspace', workspaceName: 'Workspace', lastMessageAt: 1, isProcessing: false, messages: [] } as Session
   const client = { invoke: async (channel: string) => { calls.push(channel); if (channel === RPC_CHANNELS.sessions.READ_MESSAGES) throw Object.assign(new Error('old server'), { code: 'CHANNEL_NOT_FOUND' }); return legacy } } as Pick<RpcClient, 'invoke'>
-  expect(await readSessionSnapshot(client, 's')).toEqual(legacy)
-  expect(calls).toEqual([RPC_CHANNELS.sessions.READ_MESSAGES, RPC_CHANNELS.sessions.GET_MESSAGES])
+  await expect(readSessionSnapshot(client, 's')).rejects.toThrow('old server')
+  expect(calls).toEqual([RPC_CHANNELS.sessions.READ_MESSAGES])
 })

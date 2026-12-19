@@ -60,7 +60,7 @@ await verificationWorkflow('resident-assistant-l0', async run => {
   const scenes: string[] = []
   try {
     const assistant = await client.invoke(RPC_CHANNELS.residentAssistant.GET, 'alpha')
-    await manager.sendMessage(assistant.id, 'Hello')
+    await manager.submitInput(assistant.id, { text: 'Hello' }, { kind: 'direct_user', channel: 'host' }).finished
     const callbacks = getSessionScopedToolCallbacks(assistant.id)!
     const info = callbacks.getSessionInfoFn!(assistant.id)!
     assert.equal(info.sessionKind, 'resident_assistant')
@@ -70,7 +70,7 @@ await verificationWorkflow('resident-assistant-l0', async run => {
     assert.match(info.capabilities!.revision, /^[a-f0-9]{64}$/)
     scenes.push('C03-host-owned-role-and-capability-view', 'P02-main-role-does-not-gain-business-write')
     const ordinary = await manager.createSession('alpha', { name: 'Ordinary reader', permissionMode: 'safe', workingDirectory: 'none' })
-    await manager.sendMessage(ordinary.id, 'Read ordinary history using the published contract.')
+    await manager.submitInput(ordinary.id, { text: 'Read ordinary history using the published contract.' }, { kind: 'direct_user', channel: 'host' }).finished
     const workerTools = getSessionScopedToolCallbacks(ordinary.id)!
     assert(JSON.stringify(await workerTools.readSessionMessagesFn!('archived-l0', { limit: 10 })).includes('L0_TOOL_EFFECT_RESULT'))
     await assert.rejects(workerTools.readSessionMessagesFn!(assistant.id, {}), /private|assistant history/i)

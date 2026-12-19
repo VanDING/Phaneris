@@ -94,7 +94,7 @@ await verificationWorkflow('resident-assistant-control', async run => {
   try {
     const assistant = await client.invoke(RPC_CHANNELS.residentAssistant.GET, 'alpha')
     const sendMain = async (message: string) => {
-      await manager.sendMessage(assistant.id, message)
+      await manager.submitInput(assistant.id, { text: message }, { kind: 'direct_user', channel: 'host' }).finished
       await until(async () => { const current = (await manager.getSession(assistant.id))!; return !current.isProcessing && !current.messages.some(input => input.role === 'user' && isDirectUserSource(input.inputSource) && input.isQueued) })
     }
     const goal = 'CONTROL_TARGET：完成授权报告，可以按原目标调整执行方式。'
@@ -245,7 +245,7 @@ await verificationWorkflow('resident-assistant-control', async run => {
     await until(async () => workerStarted && (await humanWork()).state === 'submitted')
     await client.invoke('residentAssistant:control', 'alpha', { commandId: 'pause-before-human', id: humanTarget.id, expectedSeq: (await humanWork()).seq, action: 'pause' })
     workerStarted = false
-    const humanInput = manager.sendMessage(humanTarget.sessionId!, 'HUMAN_ACTIVE_NEW_WORK')
+    const humanInput = manager.submitInput(humanTarget.sessionId!, { text: 'HUMAN_ACTIVE_NEW_WORK' }, { kind: 'direct_user', channel: 'host' }).finished
     await until(() => workerStarted)
     await assert.rejects(client.invoke('residentAssistant:control', 'alpha', { commandId: 'old-work-must-not-stop-human', id: humanTarget.id, expectedSeq: (await humanWork()).seq, action: 'pause' }), /human|direct user|owns|take it over/i)
     assert((await manager.getSession(humanTarget.sessionId!))!.isProcessing)
@@ -276,7 +276,7 @@ await verificationWorkflow('resident-assistant-control', async run => {
     scenes.push('W06-priority-uses-existing-queue-and-planning-owner')
     saveWorkspaceConfig(root, priorityConfig)
     const supportSession = await manager.createSession('alpha', { name: 'Material support', permissionMode: 'safe', workingDirectory: 'none' })
-    await manager.sendMessage(supportSession.id, 'CONTROL_WITHDRAWN_SUPPORT_ONLY')
+    await manager.submitInput(supportSession.id, { text: 'CONTROL_WITHDRAWN_SUPPORT_ONLY' }, { kind: 'direct_user', channel: 'host' }).finished
     const supportInput = (await manager.getSession(supportSession.id))!.messages.find(message => message.role === 'user')!
     const materialGoal = 'CONTROL_REFRESH_GOAL: finish the authorized report from current original requirements.'
     await sendMain(materialGoal)
@@ -357,7 +357,7 @@ await verificationWorkflow('resident-assistant-control', async run => {
     const preemptWork = async () => (await client.invoke(RPC_CHANNELS.residentAssistant.WORK, 'alpha', { id: preempted.id })).items[0]!
     await until(() => effectStarted)
     await client.invoke('residentAssistant:control', 'alpha', { commandId: 'pause-before-direct-user', id: preempted.id, expectedSeq: (await preemptWork()).seq, action: 'pause' })
-    const direct = manager.sendMessage(preempted.sessionId!, 'DIRECT_USER_SUPERSEDES_PENDING_PAUSE')
+    const direct = manager.submitInput(preempted.sessionId!, { text: 'DIRECT_USER_SUPERSEDES_PENDING_PAUSE' }, { kind: 'direct_user', channel: 'host' }).finished
     await until(async () => (await manager.getSession(preempted.sessionId!))!.messages.some(message => message.content === 'DIRECT_USER_SUPERSEDES_PENDING_PAUSE'))
     await until(async () => (await preemptWork()).controls?.find(command => command.commandId === 'pause-before-direct-user')?.phase === 'rejected')
     effectRelease.resolve(); await direct

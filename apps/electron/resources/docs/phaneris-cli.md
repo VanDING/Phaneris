@@ -312,7 +312,7 @@ phaneris permission reset --source linear
 <!-- cli:theme:start -->
 ## Theme
 
-Manage app-level and workspace-level theme settings.
+Manage the application theme for all workspaces.
 
 ### Commands
 - `phaneris theme get`
@@ -320,7 +320,6 @@ Manage app-level and workspace-level theme settings.
 - `phaneris theme list-presets`
 - `phaneris theme get-preset <id>`
 - `phaneris theme set-color-theme <id>`
-- `phaneris theme set-workspace-color-theme <id|default>`
 
 ### Examples
 
@@ -348,7 +347,6 @@ phaneris theme set-color-theme default
 - `list-presets` lists the built-ins and valid user themes. Use a listed ID with `set-color-theme`.
 - Workspaces inherit the application theme. Unrecognized selections resolve to `default`.
 - Theme JSON files in `~/.phaneris/themes/` remain user-owned.
-- The deprecated `~/.phaneris/theme.json` override is migrated once and is not part of runtime resolution.
 <!-- cli:theme:end -->
 
 ---

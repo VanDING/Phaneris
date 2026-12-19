@@ -1,7 +1,7 @@
 import { readJsonFileSync, atomicWriteFileSync } from '../utils/files.ts'
 import { generateShortId, resolveAutomationsConfigPath } from './resolve-config-path.ts'
 import { automationObject, type AutomationRuleSnapshot, type AutomationRuleChange } from './types.ts'
-import { loadAutomationsConfigLenient } from './validation.ts'
+import { loadAutomationsConfigLenient, validateAutomationsConfig } from './validation.ts'
 import { deriveAutomationName } from './name-utils.ts'
 
 interface AutomationConfigDocument {
@@ -10,6 +10,8 @@ interface AutomationConfigDocument {
 }
 
 export function writeAutomationConfig(root: string, raw: Record<string, unknown>): void {
+  const validation = validateAutomationsConfig(raw)
+  if (!validation.valid) throw new Error(validation.errors.join('\n'))
   atomicWriteFileSync(resolveAutomationsConfigPath(root), JSON.stringify(raw, null, 2) + '\n')
 }
 
@@ -32,7 +34,7 @@ export function newAutomationRuleId(document: AutomationConfigDocument): string 
   return allocateId(configuredRuleIds(document.events))
 }
 
-/** Keep reads, ID migration, and product read-modify-write commands synchronous.
+/** Keep reads and product read-modify-write commands synchronous.
  * The host runs these without yielding, and the file is replaced atomically. */
 export function readAutomationConfig(root: string): AutomationConfigDocument {
   let value: unknown
@@ -46,20 +48,7 @@ export function readAutomationConfig(root: string): AutomationConfigDocument {
   const events = raw && (raw.automations === undefined ? {} : automationObject(raw.automations))
   if (!raw || !events) throw new SyntaxError('automations.json: Expected an object containing an automations object')
 
-  const usedIds = configuredRuleIds(events)
-  let migrated = false
-  for (const matchers of Object.values(events)) {
-    if (!Array.isArray(matchers)) continue
-    for (const value of matchers) {
-      const rule = automationObject(value)
-      if (rule && (rule.id === undefined || rule.id === null || rule.id === '')) {
-        rule.id = allocateId(usedIds)
-        migrated = true
-      }
-    }
-  }
   raw.automations = events
-  if (migrated) writeAutomationConfig(root, raw)
   return { raw, events }
 }
 
@@ -90,14 +79,6 @@ export function describeAutomationRules(document: AutomationConfigDocument): Aut
   }
 }
 
-// Stored rules with an unsupported condition must not be run from manual entry points
-// that bypass event matching, even if a client submits only their saved actions.
-export function assertSupportedAutomationRule(rule: unknown): void {
-  if (automationObject(rule)?.semanticCondition !== undefined) {
-    throw new Error('Replace the retired semantic condition before enabling or running this automation.')
-  }
-}
-
 export function changeAutomationRules(root: string, command: AutomationRuleChange): number {
   const document = readAutomationConfig(root)
   if (command.type === 'duplicate') {
@@ -116,7 +97,6 @@ export function changeAutomationRules(root: string, command: AutomationRuleChang
       matchers.splice(matchers.indexOf(matcher), 1)
       if (!matchers.length) delete document.events[event]
     } else if (command.enabled) {
-      assertSupportedAutomationRule(matcher)
       delete matcher.enabled
     } else {
       matcher.enabled = false

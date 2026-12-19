@@ -75,9 +75,6 @@ interface ArtifactStoreFile {
   artifacts: StoredArtifact[];
 }
 
-function manifestPath(workspaceRootPath: string): string {
-  return join(workspaceRootPath, STORE_FILE);
-}
 
 function hashBuffer(content: Uint8Array): string {
   return createHash('sha256').update(content).digest('hex');
@@ -288,13 +285,11 @@ function assertStoredArtifact(stored: StoredArtifact): void {
   }
 }
 
-function readStoreFile(path: string, sessionDir?: string): ArtifactStoreFile {
+function readStoreFile(path: string, sessionDir: string): ArtifactStoreFile {
   if (!existsSync(path)) return { version: STORE_VERSION, artifacts: [] };
   let parsed: ArtifactStoreFile;
   try {
-    parsed = sessionDir
-      ? JSON.parse(expandSessionPath(readFileSync(path, 'utf8'), sessionDir)) as ArtifactStoreFile
-      : readJsonFileSync<ArtifactStoreFile>(path);
+    parsed = JSON.parse(expandSessionPath(readFileSync(path, 'utf8'), sessionDir)) as ArtifactStoreFile;
   } catch (error) {
     throw new Error(`Unable to read artifact store: ${path}`, { cause: error });
   }
@@ -325,48 +320,29 @@ function privateSessionPath(workspaceRootPath: string, sessionId: string, path: 
   return join(relative(workspaceRootPath, getSessionPath(workspaceRootPath, sessionId)), normalized);
 }
 
-/** Workspace listing is a projection of Session manifests plus not-yet-migrated legacy entries. */
+/** The workspace list is a projection of the current Session manifests. */
 function readStore(workspaceRootPath: string, sessionId?: string): ArtifactStoreFile {
   if (sessionId) validateSessionId(sessionId);
-  const legacy = readStoreFile(manifestPath(workspaceRootPath));
-  const artifacts = new Map(legacy.artifacts.filter(artifact => !sessionId || artifact.sessionId === sessionId)
-    .map(artifact => [artifact.id, artifact]));
-  for (const artifact of artifacts.values()) {
-    const ownerPath = getSessionPath(workspaceRootPath, artifact.sessionId), oldOwnerPath = join(workspaceRootPath, 'sessions', artifact.sessionId);
-    if (ownerPath === oldOwnerPath) continue;
-    const oldPrefix = `sessions/${artifact.sessionId}/`, prefix = relative(workspaceRootPath, ownerPath).replaceAll('\\', '/') + '/';
-    visitPrivatePaths(artifact, path => { const value = path.replaceAll('\\', '/'); return value.startsWith(oldPrefix) ? prefix + value.slice(oldPrefix.length) : path; });
-    const sourcePart = relative(oldOwnerPath, artifact.sourcePath);
-    if (!isAbsolute(sourcePart) && sourcePart !== '..' && !sourcePart.startsWith('../') && !sourcePart.startsWith('..\\')) artifact.sourcePath = join(ownerPath, sourcePart);
-  }
-  const ownedIds = new Set<string>();
+  const artifacts = new Map<string, StoredArtifact>();
   const sessionIds = sessionId ? [sessionId] : sessionDirectoryEntries(workspaceRootPath).map(entry => entry.id);
   for (const owner of sessionIds) {
     const sessionDir = getSessionPath(workspaceRootPath, owner);
     const path = join(sessionDir, STORE_FILE);
     if (!existsSync(path)) continue;
-    const store = readStoreFile(path, sessionDir);
-    if (store.scope !== 'session') throw new Error(`Invalid Session artifact scope: ${path}`);
-    for (const artifact of store.artifacts) {
-      if (artifact.sessionId !== owner || ownedIds.has(artifact.id)) throw new Error(`Conflicting Session artifact owner: ${artifact.id}`);
-      ownedIds.add(artifact.id);
-      visitPrivatePaths(artifact, value => privateSessionPath(workspaceRootPath, owner, value));
-      artifacts.set(artifact.id, artifact);
+    try {
+      const store = readStoreFile(path, sessionDir);
+      if (store.scope !== 'session') throw new Error('Invalid Session artifact scope: ' + path);
+      for (const artifact of store.artifacts) {
+        if (artifact.sessionId !== owner || artifacts.has(artifact.id)) throw new Error('Conflicting Session artifact owner: ' + artifact.id);
+        visitPrivatePaths(artifact, value => privateSessionPath(workspaceRootPath, owner, value));
+      }
+      for (const artifact of store.artifacts) artifacts.set(artifact.id, artifact);
+    } catch (error) {
+      if (sessionId) throw error;
+      console.error('Cannot list artifacts for session', owner, error);
     }
   }
   return { version: STORE_VERSION, artifacts: [...artifacts.values()] };
-}
-
-function retireLegacySession(workspaceRootPath: string, sessionId: string): void {
-  const path = manifestPath(workspaceRootPath), legacy = readStoreFile(path);
-  if (!legacy.artifacts.some(artifact => artifact.sessionId === sessionId)) return;
-  const raw = readFileSync(path, 'utf8');
-  const directory = join(workspaceRootPath, STORE_DIR, 'legacy-manifests');
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const backup = join(directory, `${hashBuffer(Buffer.from(raw))}.json`);
-  if (!existsSync(backup)) atomicWriteFileSync(backup, raw, { mode: 0o600 });
-  legacy.artifacts = legacy.artifacts.filter(artifact => artifact.sessionId !== sessionId);
-  atomicWriteFileSync(path, `${JSON.stringify(legacy, null, 2)}\n`, { mode: 0o600 });
 }
 
 function saveStore(workspaceRootPath: string, store: ArtifactStoreFile, sessionId: string): void {
@@ -378,13 +354,8 @@ function saveStore(workspaceRootPath: string, store: ArtifactStoreFile, sessionI
     assertStoredArtifact(artifact);
     visitPrivatePaths(artifact, path => {
       const normalized = path.replaceAll('\\', '/');
-      if (normalized.startsWith(prefix)) return privateSessionPath(workspaceRootPath, sessionId, normalized.slice(prefix.length));
-      const next = privateSessionPath(workspaceRootPath, sessionId, normalized);
-      // Publish metadata only after every private revision/checkout has a durable copy.
-      const source = join(workspaceRootPath, path), target = join(workspaceRootPath, next);
-      if (!existsSync(target)) atomicWriteBuffer(target, readFileSync(source), true);
-      else if (fileHash(source) !== fileHash(target)) throw new Error(`Artifact migration content conflict: ${path}`);
-      return next;
+      if (!normalized.startsWith(prefix)) throw new Error('Artifact path outside owning session');
+      return privateSessionPath(workspaceRootPath, sessionId, normalized.slice(prefix.length));
     });
   }
   const portable = structuredClone(owned);
@@ -393,14 +364,6 @@ function saveStore(workspaceRootPath: string, store: ArtifactStoreFile, sessionI
   atomicWriteFileSync(join(sessionDir, STORE_FILE), makeSessionPathPortable(JSON.stringify({
     version: STORE_VERSION, scope: 'session', artifacts: portable,
   }, null, 2) + '\n', sessionDir), { mode: 0o600 });
-  retireLegacySession(workspaceRootPath, sessionId);
-}
-
-/** Lazy, recoverable migration: old private files and an exact old manifest backup remain available. */
-export function migrateSessionArtifacts(workspaceRootPath: string, sessionId: string): void {
-  if (readStoreFile(manifestPath(workspaceRootPath)).artifacts.some(artifact => artifact.sessionId === sessionId)) {
-    saveStore(workspaceRootPath, readStore(workspaceRootPath, sessionId), sessionId);
-  }
 }
 
 /** Rebind a staged import/branch before publication, retaining revision bytes and external source files. */

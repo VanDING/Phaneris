@@ -230,19 +230,9 @@ describe('messageToStored/storedToMessage round-trip', () => {
     expect(restored.timestamp).toBe(msg.timestamp)
   })
 
-  it('storedToMessage defaults timestamp when undefined', () => {
-    const stored: StoredMessage = {
-      id: 'msg-1',
-      type: 'assistant',
-      content: 'Hello',
-      // timestamp intentionally omitted
-    }
-    const before = Date.now()
-    const restored = storedToMessage(stored)
-    const after = Date.now()
-
-    expect(restored.timestamp).toBeGreaterThanOrEqual(before)
-    expect(restored.timestamp).toBeLessThanOrEqual(after)
+  it('rejects missing timestamps instead of re-dating messages at read time', () => {
+    const stored = { id: 'msg-1', type: 'assistant', content: 'Hello' } as StoredMessage
+    expect(() => storedToMessage(stored)).toThrow('Malformed session message')
   })
 })
 

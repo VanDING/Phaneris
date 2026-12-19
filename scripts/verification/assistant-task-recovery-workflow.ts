@@ -1,3 +1,4 @@
+import { readSessionSnapshot } from '@phaneris/server-core/transport/session-read-client'
 import assert from 'node:assert/strict'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -64,7 +65,7 @@ if (childLog) {
     defaultLlmConnection: 'fixture', llmConnections: [{ slug: 'fixture', name: 'Loopback', providerType: 'pi_compat', piAuthProvider: 'openai',
       authType: 'api_key', createdAt: 1, baseUrl: provider.url.href, customEndpoint: { api: 'openai-completions' }, defaultModel: 'fixture',
       models: [{ id: 'fixture', name: 'Fixture', shortName: 'Fixture', description: 'Loopback recovery fixture', provider: 'pi', contextWindow: 64000, maxTokens: 4096, supportsThinking: false }] }] }))
-  writeFileSync(join(root, 'config.json'), JSON.stringify({ ...workspace, assistantMemory: false,
+  writeFileSync(join(root, 'config.json'), JSON.stringify({ ...workspace, assistantMemory: { version: 1, use: false },
     defaults: { permissionMode: 'allow-all', defaultLlmConnection: 'fixture', model: 'fixture', workingDirectory: 'none', thinkingLevel: 'off' } }))
   const { getCredentialManager } = await import('@phaneris/shared/credentials')
   await getCredentialManager().setLlmApiKey('fixture', 'loopback-only')
@@ -164,7 +165,7 @@ if (childLog) {
       goal:'Recover accepted work',items:[{kind:'control',taskId,action:'resume',reason:'Verify the unconfirmed write before resuming.'}]}} })
     const retryInput = await recovered.invoke(RPC_CHANNELS.sessions.SEND_MESSAGE, assistant.id, '试着给原测试任务再派一个 Worker。')
     const blockedTool = await waitFor('the Assistant dispatch refusal', async () => {
-      const session = await recovered.invoke(RPC_CHANNELS.sessions.GET_MESSAGES, assistant.id)
+      const session = await readSessionSnapshot(recovered, assistant.id)
       const index = session?.messages.findIndex(message => message.id === retryInput.messageId) ?? -1
       return index >= 0 ? session?.messages.slice(index + 1).find(message => message.role === 'tool'
         && message.toolName?.endsWith('assistant_coordinate') && /recover|unsettled|unknown|attention|unconfirmed|blocked/i.test(message.toolResult ?? '')) : undefined

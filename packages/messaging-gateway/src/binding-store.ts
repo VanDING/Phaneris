@@ -5,15 +5,12 @@
  * In Electron this is `~/.phaneris/workspaces/{wsId}/messaging/`, but tests
  * can point it at any directory.
  *
- * One-shot migration: if a legacy path is provided and contains a bindings.json
- * that the new path does not, the legacy file is copied forward on construction.
  */
 
 import {
   readFileSync,
   mkdirSync,
   existsSync,
-  copyFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -37,14 +34,11 @@ export class BindingStore {
 
   /**
    * @param storageDir  Absolute path to the directory where bindings.json is stored.
-   * @param legacyDir   Optional legacy directory. If its bindings.json exists and
-   *                    the new location does not, the file is copied forward once.
    */
-  constructor(storageDir: string, legacyDir?: string, logger: MessagingLogger = NOOP_LOGGER) {
+  constructor(storageDir: string, logger: MessagingLogger = NOOP_LOGGER) {
     this.dirPath = storageDir
     this.filePath = join(storageDir, 'bindings.json')
     this.log = logger
-    this.migrateLegacy(legacyDir)
     this.load()
   }
 
@@ -226,59 +220,28 @@ export class BindingStore {
   // Persistence
   // -------------------------------------------------------------------------
 
-  private migrateLegacy(legacyDir?: string): void {
-    if (!legacyDir) return
-    const legacyFile = join(legacyDir, 'bindings.json')
-    if (existsSync(this.filePath)) return
-    if (!existsSync(legacyFile)) return
-    try {
-      if (!existsSync(this.dirPath)) {
-        mkdirSync(this.dirPath, { recursive: true })
-      }
-      copyFileSync(legacyFile, this.filePath)
-      this.log.info('bindings migrated from legacy location', {
-        event: 'bindings_migrated',
-        legacyFile,
-        filePath: this.filePath,
-      })
-    } catch (err) {
-      this.log.error('binding migration failed', {
-        event: 'bindings_migration_failed',
-        legacyFile,
-        filePath: this.filePath,
-        error: err,
-      })
-    }
-  }
-
   private load(): void {
     try {
       if (existsSync(this.filePath)) {
         const raw = readFileSync(this.filePath, 'utf-8')
         const parsed = JSON.parse(raw)
-        if (Array.isArray(parsed)) {
-          this.bindings = parsed.map(normalizeBinding)
-        } else {
-          // Valid JSON but not the expected array shape (e.g. a hand-edited
-          // or foreign file) — don't fail silently, reset to empty with a warn.
-          this.log.warn('bindings store has unexpected shape; resetting to empty', {
-            event: 'bindings_load_shape_failed',
-            filePath: this.filePath,
-          })
-          this.bindings = []
+        if (!Array.isArray(parsed) || !parsed.every(isBinding)) {
+          throw new Error('Invalid messaging bindings or missing access policy. Pair again in a new configuration.')
         }
+        this.bindings = parsed
       }
     } catch (err) {
-      this.log.error('failed to load bindings store; resetting to empty', {
+      this.log.error('failed to load bindings store', {
         event: 'bindings_load_failed',
         filePath: this.filePath,
         error: err,
       })
-      this.bindings = []
+      throw err
     }
   }
 
   private save(next: ChannelBinding[]): void {
+    if (!next.every(isBinding)) throw new Error('Invalid binding or access policy')
     mkdirSync(this.dirPath, { recursive: true })
     atomicWriteFileSync(this.filePath, JSON.stringify(next, null, 2))
     this.bindings = next
@@ -288,13 +251,11 @@ export class BindingStore {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Migration helpers
-// ---------------------------------------------------------------------------
-
-function normalizeBinding(raw: ChannelBinding): ChannelBinding {
-  return {
-    ...raw,
-    config: normalizeBindingConfig(raw.platform, raw.config ?? {}),
-  }
+function isBinding(value: ChannelBinding): boolean {
+  const policy = value?.config
+  return [value?.id, value?.workspaceId, value?.sessionId, value?.platform, value?.channelId]
+    .every(id => typeof id === 'string' && id.length > 0)
+    && ['inherit', 'allow-list', 'open'].includes(policy?.accessMode)
+    && Array.isArray(policy.allowedSenderIds)
+    && policy.allowedSenderIds.every(id => typeof id === 'string' && id.length > 0)
 }

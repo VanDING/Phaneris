@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'bun:test'
 import { createPrimarySurfaceState, createWorkbenchItem, hydrateSurfaceStateAtom, workbenchStateAtom, primarySurfaceAtom, openWorkbenchItemAtom, setPrimarySurfaceRouteAtom, sessionWorkbenchPresentationAtom, type WorkbenchState } from '../../atoms/workbench'
 import { createStore } from 'jotai'
-import { filesPanelViewAtom } from '../../atoms/content-panel-ui'
 import { normalizePanelRouteForReconcile } from '../navigation-reconcile'
 import {
-  legacySidebarToWorkbenchRoute,
+  sidebarToWorkbenchRoute,
   parseSurfaceUrlParams,
   writeSurfaceUrlParams,
 } from '../surface-url'
@@ -34,7 +33,7 @@ describe('v2 Surface URL', () => {
   })
 
   it('round-trips Primary and collapsed Workbench tabs independently', () => {
-    const files = createWorkbenchItem('diff')!
+    const files = createWorkbenchItem('files')!
     files.binding = { type: 'session', sessionId: 's1' }
     const state: WorkbenchState = {
       open: false,
@@ -45,7 +44,7 @@ describe('v2 Surface URL', () => {
     }
     const params = new URLSearchParams('ws=demo&panels=stale&fi=2')
 
-    writeSurfaceUrlParams(params, createPrimarySurfaceState('projects/calendar'), state, ['s1', 's2'])
+    writeSurfaceUrlParams(params, createPrimarySurfaceState('calendar'), state, ['s1', 's2'])
     const parsed = parseSurfaceUrlParams(params, {
       fallbackPrimaryRoute: 'allSessions',
       normalizeRoute,
@@ -107,13 +106,13 @@ describe('v2 Surface URL', () => {
   })
 
   it('ignores malformed Workbench bindings without rejecting the surface URL', () => {
-    const params = new URLSearchParams('sv=2&route=allSessions&workbench=diff&wb=not-json')
+    const params = new URLSearchParams('sv=2&route=allSessions&workbench=files&wb=not-json')
     const parsed = parseSurfaceUrlParams(params, {
       fallbackPrimaryRoute: 'allSessions',
       normalizeRoute,
     })
 
-    expect(parsed?.restore.workbenchRoutes).toEqual(['diff'])
+    expect(parsed?.restore.workbenchRoutes).toEqual(['files'])
     expect(parsed?.restore.workbenchBindings).toBeUndefined()
   })
 
@@ -136,76 +135,33 @@ describe('v2 Surface URL', () => {
   })
 })
 
-describe('legacy panel URL migration', () => {
-  // `view` is undefined for aliases that do not address the Files subviews.
-  for (const [alias, kind, view] of [
-    ['context', 'trajectory', undefined],
-    ['preview', 'files', 'browse'],
-    ['diff', 'files', 'changed'],
-  ] as const) {
-    it(`preserves ${alias} intent through URL normalization and hydration`, () => {
-      for (const query of [
-        `route=${alias}`,
-        `panels=allSessions,${alias}&fi=1`,
-        `sv=2&route=allSessions&workbench=${alias}&wa=${alias}&wo=1`,
-      ]) {
-        const parsed = parseSurfaceUrlParams(new URLSearchParams(query), {
-          fallbackPrimaryRoute: 'allSessions', normalizeRoute,
-        })
-        expect(parsed).not.toBeNull()
-        const store = createStore()
-        store.set(hydrateSurfaceStateAtom, parsed!.restore)
-        expect(store.get(workbenchStateAtom).items.map(item => item.kind)).toEqual([kind])
-        if (view) expect(store.get(filesPanelViewAtom)).toBe(view)
-      }
-    })
-  }
-
-  it('selects the focused legacy Primary and converts bound routes to tabs', () => {
-    const params = new URLSearchParams()
-    params.set('panels', 'allSessions/session/s1:0.4000,diff:0.3000,projects/board:0.3000')
-    params.set('fi', '2')
-
-    const parsed = parseSurfaceUrlParams(params, {
-      fallbackPrimaryRoute: 'allSessions',
-      normalizeRoute,
-    })
-
-    expect(parsed).toEqual({
-      source: 'legacy-panels',
-      restore: {
-        primaryRoute: 'kanban',
-        workbenchRoutes: ['files'],
-        activeWorkbenchRoute: 'files',
-        workbenchOpen: true,
-        filesView: 'changed',
-      },
-    })
+describe('surface restore boundaries', () => {
+  it('discards retired tabs without synthesizing files or trajectory', () => {
+    const params = new URLSearchParams('sv=2&route=projects/board&workbench=preview|context|diff&wa=diff&wo=1')
+    const parsed = parseSurfaceUrlParams(params, { fallbackPrimaryRoute: 'allSessions', normalizeRoute })!
+    expect(parsed.restore.primaryRoute).toBe('allSessions')
+    const store = createStore()
+    store.set(hydrateSurfaceStateAtom, parsed.restore)
+    expect(store.get(workbenchStateAtom)).toMatchObject({ items: [], open: false, activeItemId: null })
   })
 
-  it('keeps the fallback Primary when an old single route is bound', () => {
-    const parsed = parseSurfaceUrlParams(new URLSearchParams('route=preview'), {
-      fallbackPrimaryRoute: 'allSessions/session/s1',
-      normalizeRoute,
-    })
-
-    expect(parsed?.restore.primaryRoute).toBe('allSessions/session/s1')
-    expect(parsed?.restore.workbenchRoutes).toEqual(['files'])
-    expect(parsed?.restore.activeWorkbenchRoute).toBe('files')
+  it('ignores unversioned and incompatible layouts without resolving a session', () => {
+    for (const query of ['route=allSessions/session/old', 'panels=allSessions&fi=1', 'sv=3&workbench=files', 'workbench=trajectory']) {
+      expect(parseSurfaceUrlParams(new URLSearchParams(query), {
+        fallbackPrimaryRoute: 'allSessions', normalizeRoute: () => { throw Error('Unexpected navigation') },
+      })).toBeNull()
+    }
   })
-})
-
-describe('legacy right-sidebar migration', () => {
   it('maps supported sidebars to typed Workbench routes', () => {
-    expect(legacySidebarToWorkbenchRoute('files/path/to/report.md')).toBe('files')
-    expect(legacySidebarToWorkbenchRoute('history')).toBe('trajectory')
+    expect(sidebarToWorkbenchRoute('files/path/to/report.md')).toBe('files')
+    expect(sidebarToWorkbenchRoute('history')).toBe('trajectory')
   })
 
   it('ignores absent, closed, and unknown sidebar values', () => {
-    expect(legacySidebarToWorkbenchRoute()).toBeNull()
-    expect(legacySidebarToWorkbenchRoute('none')).toBeNull()
-    expect(legacySidebarToWorkbenchRoute('unknown')).toBeNull()
-    expect(legacySidebarToWorkbenchRoute('files-unknown')).toBeNull()
+    expect(sidebarToWorkbenchRoute()).toBeNull()
+    expect(sidebarToWorkbenchRoute('none')).toBeNull()
+    expect(sidebarToWorkbenchRoute('unknown')).toBeNull()
+    expect(sidebarToWorkbenchRoute('files-unknown')).toBeNull()
   })
 })
 

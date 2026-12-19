@@ -447,11 +447,6 @@ export function consumeUserModeSignal(sessionId: string): void {
   modeManager.consumeUserModeSignal(sessionId);
 }
 
-/** Older sessions may still supply the retired mode before their next save. */
-export function resolveEffectivePermissionMode(mode: PermissionMode | 'guarded'): PermissionMode {
-  return mode === 'guarded' ? 'ask' : mode;
-}
-
 /**
  * Cycle to the next permission mode (for SHIFT+TAB)
  * @param sessionId - The session to cycle mode for
@@ -1945,8 +1940,6 @@ export function shouldAllowToolInMode(
     return { allowed: true };
   }
 
-  // Browser tool aliases (legacy browser_open/browser_snapshot/...)
-  // are normalized centrally to avoid drift across permission checks.
   if (isSessionBrowserTool(toolName)) {
     const effect = getBrowserToolEffect(toolName, (toolInput ?? {}) as Record<string, unknown>);
     if (effect?.kind === 'invalid') return { allowed: false, reason: effect.description };
@@ -2241,7 +2234,7 @@ export function formatSessionState(
   const diagnostics = getPermissionModeDiagnostics(sessionId);
 
   // Use canonical user-facing mode tokens to avoid terminology drift.
-  const effectiveMode = resolveEffectivePermissionMode(diagnostics.permissionMode);
+  const effectiveMode = diagnostics.permissionMode;
   const modeName = toCanonicalPermissionMode(effectiveMode);
   let result = `<session_state>\nsessionId: ${sessionId}\npermissionMode: ${modeName}`;
   if (effectiveMode !== diagnostics.permissionMode) result += `\nrequestedPermissionMode: ${toCanonicalPermissionMode(diagnostics.permissionMode)}`;

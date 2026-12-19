@@ -127,11 +127,10 @@ export function SendResourceToWorkspaceDialog({
       }
 
       // 3. Report result
-      const bucket = importResult[`${resourceType}s`] ?? importResult[resourceType + 's']
-      if (!bucket) throw new Error('The target does not support this resource type. Update it and try again.')
+      const bucket = importResult[`${resourceType}s` as const]
       if (bucket.failed.length > 0) throw new Error(bucket.failed.map((failure: { error: string }) => failure.error).join('; '))
-      const imported = bucket?.imported?.length ?? 0
-      const skipped = bucket?.skipped?.length ?? 0
+      const imported = bucket.imported.length
+      const skipped = bucket.skipped.length
 
       if (imported > 0 && skipped === 0) {
         toast.success(`Sent ${resourceLabel} to ${targetName}`, { id: toastId })
@@ -152,12 +151,8 @@ export function SendResourceToWorkspaceDialog({
       onOpenChange(false)
       setSelectedWorkspaceId(null)
       onTransferComplete?.()
-    } catch (error: any) {
-      const isUnsupported = error?.code === 'CHANNEL_NOT_FOUND' ||
-        (error?.message ?? '').includes('No handler for')
-      const message = isUnsupported
-        ? `${targetName} is running an older version that doesn't support resource import. Update the remote server and try again.`
-        : error instanceof Error ? error.message : 'Unknown error'
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error'
       toast.error(`Failed to send ${label}`, { id: toastId, description: message })
     } finally {
       setIsSending(false)

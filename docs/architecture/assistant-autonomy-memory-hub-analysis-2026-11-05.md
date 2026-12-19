@@ -465,8 +465,8 @@ P1/P2 可以吸收腾讯模块，但应先验证最小边界：提取与去重�
 - [记忆工具说明与 safe-mode 注册](../../packages/session-tools-core/src/tool-defs.ts)
 - [当前用户轮次与变更回调](../../packages/server-core/src/resident-assistant/service.ts)
 - [记忆存储、召回过滤、关系及 suppression](../../packages/server-core/src/resident-assistant/memory-store.ts)
-- [普通历史目录及检索](../../packages/server-core/src/resident-assistant/history-index.ts)
-- [受限历史提取](../../packages/server-core/src/resident-assistant/history-extraction.ts)
+- 普通历史目录及检索（当时路径 `packages/server-core/src/resident-assistant/history-index.ts`）
+- 受限历史提取（当时路径 `packages/server-core/src/resident-assistant/history-extraction.ts`）
 - [模型上下文及依赖检查](../../packages/server-core/src/resident-assistant/context-store.ts)
 - [Worker 实际配置与权限 clamp](../../packages/server-core/src/resident-assistant/worker-config.ts)
 - [历史记忆 UI](https://github.com/VanDING/Phaneris/blob/48c2450ed581203391882e968f9ff0103a086199/apps/electron/src/renderer/components/resident-assistant/ResidentAssistantDetails.tsx)（专用上下文前台于 2026-11-13 收回）

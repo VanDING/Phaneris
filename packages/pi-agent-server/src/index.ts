@@ -296,7 +296,7 @@ async function persistOAuthCredential(provider: string, credential: OAuthCredent
       if (ok) resolve(); else reject(new Error('Host could not persist OAuth credential'));
     });
     send({ type: 'oauth_credential_update_request', requestId, provider, credential,
-      ...(provider === 'radius' ? { previousRefreshToken } : {}) });
+      previousRefreshToken });
   });
   if (initConfig?.piAuth?.provider === provider) initConfig.piAuth.credential = credential;
 }
@@ -977,7 +977,7 @@ async function createSession(): Promise<AgentSession> {
   ownedSession = session;
   if (syncSources) { sourceRegistries.set(session, syncSources); syncSources(proxyToolDefs); }
   compactionControllers.set(session, compactionController);
-  await compactionController.update(initConfig.compactionThresholdTokens ?? null, session.model);
+  await compactionController.update(initConfig.compactionThreshold ?? null, session.model);
   if (sessionOptions.model && (session.agent.state.model.provider !== sessionOptions.model.provider || session.agent.state.model.id !== sessionOptions.model.id)) {
     session.dispose();
     throw new Error('Pi resumed a different model or provider than the configured connection; reselect the model before continuing.');
@@ -2350,11 +2350,11 @@ async function handleSetAutoCompaction(msg: Extract<InboundMessage, { type: 'set
     const session = await ensureSession();
     const policy = msg.policy ?? (msg.enabled ? 'compact' : 'manual');
     if (!isContextPolicy(policy) || msg.enabled !== (policy === 'compact')) throw new Error('Invalid context policy');
-    if (!isCompactionThreshold(msg.compactionThresholdTokens ?? null)) throw new Error('Invalid compaction threshold');
+    if (!isCompactionThreshold(msg.compactionThreshold ?? null)) throw new Error('Invalid compaction threshold');
     session.setAutoCompactionEnabled(msg.enabled);
-    await compactionControllers.get(session)?.update(msg.compactionThresholdTokens ?? null, session.model);
+    await compactionControllers.get(session)?.update(msg.compactionThreshold ?? null, session.model);
     send({ type: 'event', event: { type: 'context_usage', ...readContextUsage(session) } });
-    if (initConfig) initConfig.compactionThresholdTokens = msg.compactionThresholdTokens ?? null;
+    if (initConfig) initConfig.compactionThreshold = msg.compactionThreshold ?? null;
     contextPolicy = policy;
     if (initConfig) initConfig.contextPolicy = policy;
     send({

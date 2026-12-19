@@ -7,8 +7,6 @@ import { verificationWorkflow } from './verification-artifacts'
 
 await verificationWorkflow('session-performance', async run => {
   process.env.PHANERIS_CONFIG_DIR = join(run.directory, 'config')
-  process.env.PHANERIS_DURABLE_SESSION_READ = 'canonical'
-  delete process.env.PHANERIS_DURABLE_SESSION_CANARY
   const { saveConfig } = await import('../../packages/shared/src/config/storage')
   const { createWorkspaceAtPath } = await import('../../packages/shared/src/workspaces/storage')
   const { createSession, loadSession, saveSession, getSessionPath } = await import('../../packages/shared/src/sessions/storage')
@@ -20,7 +18,7 @@ await verificationWorkflow('session-performance', async run => {
   const rootPath = join(run.directory, 'workspace')
   mkdirSync(rootPath)
   const workspace = { id: 'perf-cold', slug: 'perf-cold', name: 'Cold reads', rootPath, createdAt: 1 }
-  createWorkspaceAtPath(rootPath, workspace.name, { permissionMode: 'ask' })
+  createWorkspaceAtPath(rootPath, workspace.name, { permissionMode: 'ask' }, workspace.id)
   saveConfig({ workspaces: [workspace], activeWorkspaceId: workspace.id, activeSessionId: null })
   const stress = process.env.PHANERIS_PERF_LARGE_HISTORY === '1'
   const turns = stress ? 800 : 42

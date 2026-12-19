@@ -55,7 +55,7 @@ export function registerServerHandlers(
       rootPath = join(baseDir, uniqueSlug)
     }
 
-    const workspace = addWorkspace({ name: trimmed, rootPath })
+    const workspace = await addWorkspace({ name: trimmed, rootPath })
     setActiveWorkspace(workspace.id)
     deps.platform.logger.info(`Created workspace "${trimmed}" at ${rootPath} (server:createWorkspace)`)
 

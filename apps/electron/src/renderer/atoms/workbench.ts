@@ -6,15 +6,12 @@
  * - bound tools live as tabs in a docked Context Workbench;
  * - only the active workbench item is rendered;
  * - focus is visual/keyboard state and never changes the primary route.
- *
- * Legacy panel URLs are normalized once through `deriveSurfaceRestoreState`.
  */
 
 import { atom } from 'jotai'
 import { parseRouteToNavigationState } from '../../shared/route-parser'
 import type { ViewRoute } from '../../shared/routes'
 import type { BoundPanelType } from '../../shared/types'
-import { filesPanelViewAtom, type FilesPanelView } from './content-panel-ui'
 import type { ReaderStack } from './file-reader'
 
 export const PRIMARY_SURFACE_ID = 'primary-surface'
@@ -82,13 +79,9 @@ export interface SurfaceRestoreState {
   foregroundSessionIds?: string[]
   workbenchRoutes: ViewRoute[]
   activeWorkbenchRoute: ViewRoute | null
-  /** Former Artifact tab decoded as a request for the window reader. */
-  readerRoute?: ViewRoute
   workbenchOpen: boolean
   workbenchExpanded?: boolean
   sessionDock?: { open: boolean; activeRoute: ViewRoute | null }
-  /** In-memory migration hint for legacy `diff` / `preview` aliases. */
-  filesView?: FilesPanelView
   companionPrimaryWidth?: number
   workbenchBindings?: Record<string, WorkbenchBinding>
 }
@@ -158,79 +151,13 @@ export function createPrimarySurfaceState(route: ViewRoute): PrimarySurfaceState
 }
 
 export function createWorkbenchItem(route: ViewRoute, id?: string): WorkbenchItem | null {
-  const canonicalRoute = canonicalWorkbenchRoute(route)
-  const classification = classifySurfaceRoute(canonicalRoute)
+  const classification = classifySurfaceRoute(route)
   if (classification?.role !== 'workbench') return null
   return {
     id: id ?? generateWorkbenchItemId(),
-    route: canonicalRoute,
+    route,
     kind: classification.kind,
     binding: classification.kind === 'terminal' ? { type: 'workspace' } : { type: 'follow-primary' },
-  }
-}
-
-/** Legacy singleton tools now land in their consolidated Workbench homes. */
-function canonicalWorkbenchRoute(route: ViewRoute): ViewRoute {
-  if (route === 'context') return 'trajectory'
-  if (route === 'preview') return 'files'
-  if (route === 'diff') return 'files'
-  return route
-}
-
-/**
- * Convert a legacy peer-panel list into the v2 surface contract.
- *
- * Multiple legacy primary panels cannot coexist in the new model. The focused
- * primary wins; otherwise the first primary route is retained. All bound panel
- * routes become workbench tabs, and a focused bound route becomes the active
- * tab. Session processes themselves remain in the session domain, so dropping
- * a background session *view* never stops or deletes that session.
- */
-export function deriveSurfaceRestoreState(
-  routes: readonly ViewRoute[],
-  focusedIndex = 0,
-  fallbackPrimaryRoute: ViewRoute = 'allSessions',
-): SurfaceRestoreState {
-  const focusedRoute = routes[Math.min(Math.max(focusedIndex, 0), Math.max(routes.length - 1, 0))]
-  const focusedClassification = focusedRoute ? classifySurfaceRoute(focusedRoute) : null
-
-  const firstPrimary = routes.find((route) => classifySurfaceRoute(route)?.role === 'primary')
-  const primaryRoute = focusedClassification?.role === 'primary'
-    ? focusedRoute
-    : firstPrimary ?? fallbackPrimaryRoute
-
-  const workbenchRoutes: ViewRoute[] = []
-  const seenItems = new Set<string>()
-  for (const route of routes) {
-    const canonicalRoute = canonicalWorkbenchRoute(route)
-    const classification = classifySurfaceRoute(canonicalRoute)
-    if (classification?.role !== 'workbench') continue
-    const identity = classification.kind
-    if (seenItems.has(identity)) continue
-    seenItems.add(identity)
-    workbenchRoutes.push(canonicalRoute)
-  }
-
-  const focusedWorkbenchRoute = focusedClassification?.role === 'workbench' && focusedRoute
-    ? canonicalWorkbenchRoute(focusedRoute)
-    : null
-  const filesAliases = routes.filter((route) => canonicalWorkbenchRoute(route) === 'files')
-  const preferredFilesAlias = focusedRoute && canonicalWorkbenchRoute(focusedRoute) === 'files'
-    ? focusedRoute
-    : filesAliases.at(-1)
-  const filesView = preferredFilesAlias === 'diff'
-    ? 'changed'
-    : preferredFilesAlias === 'preview'
-      ? 'browse'
-      : undefined
-
-  return {
-    primaryRoute,
-    workbenchRoutes,
-    activeWorkbenchRoute: focusedWorkbenchRoute ?? workbenchRoutes.at(-1) ?? null,
-    readerRoute: focusedRoute?.startsWith('artifact/') ? focusedRoute : routes.find(route => route.startsWith('artifact/')),
-    workbenchOpen: workbenchRoutes.length > 0,
-    ...(filesView ? { filesView } : {}),
   }
 }
 
@@ -504,8 +431,6 @@ export const setPrimarySurfaceRouteAtom = atom(
 export const openWorkbenchItemAtom = atom(
   null,
   (get, set, route: ViewRoute) => {
-    if (route === 'preview') set(filesPanelViewAtom, 'browse')
-    if (route === 'diff') set(filesPanelViewAtom, 'changed')
     const candidate = createWorkbenchItem(route)
     if (!candidate) {
       console.warn('[workbench] Ignored non-workbench route:', route)
@@ -652,56 +577,26 @@ export const hydrateSurfaceStateAtom = atom(
     const seenItems = new Set<string>()
 
     for (const route of restore.workbenchRoutes) {
-      const canonicalRoute = canonicalWorkbenchRoute(route)
-      const classification = classifySurfaceRoute(canonicalRoute)
+      const classification = classifySurfaceRoute(route)
       if (classification?.role !== 'workbench') continue
       const identity = classification.kind
       if (seenItems.has(identity)) continue
       seenItems.add(identity)
       const existing = current.items.find((item) => item.kind === identity)
-      const item = createWorkbenchItem(canonicalRoute, existing?.id)
-      const aliases = restore.workbenchRoutes.filter((candidate) => canonicalWorkbenchRoute(candidate) === canonicalRoute)
-      const preferredAlias = restore.activeWorkbenchRoute
-        && canonicalWorkbenchRoute(restore.activeWorkbenchRoute) === canonicalRoute
-        ? restore.activeWorkbenchRoute
-        : aliases.at(-1) ?? route
-      const restoredBinding = restore.workbenchBindings?.[preferredAlias]
-        ?? restore.workbenchBindings?.[canonicalRoute]
+      const item = createWorkbenchItem(route, existing?.id)
+      const restoredBinding = restore.workbenchBindings?.[route]
       if (item) items.push({
         ...item,
         binding: restoredBinding ?? existing?.binding ?? item.binding,
       })
     }
 
-    const filesAliases = restore.workbenchRoutes.filter((route) => canonicalWorkbenchRoute(route) === 'files')
-    const preferredFilesAlias = restore.activeWorkbenchRoute
-      && canonicalWorkbenchRoute(restore.activeWorkbenchRoute) === 'files'
-      ? restore.activeWorkbenchRoute
-      : filesAliases.at(-1)
-    if (restore.filesView) {
-      set(filesPanelViewAtom, restore.filesView)
-    } else if (preferredFilesAlias === 'diff') {
-      set(filesPanelViewAtom, 'changed')
-    } else if (preferredFilesAlias === 'preview') {
-      set(filesPanelViewAtom, 'browse')
-    }
-
-    const canonicalActiveRoute = restore.activeWorkbenchRoute
-      ? canonicalWorkbenchRoute(restore.activeWorkbenchRoute)
-      : null
-    const activeClassification = canonicalActiveRoute
-      ? classifySurfaceRoute(canonicalActiveRoute)
-      : null
-    const activeItem = activeClassification?.role === 'workbench' && canonicalActiveRoute
-      ? items.find((item) => item.kind
-        === activeClassification.kind)
-      : null
+    const activeItem = items.find(item => item.route === restore.activeWorkbenchRoute)
     const activeItemId = activeItem?.id ?? items.at(-1)?.id ?? null
-    // Historical management + dock combinations restore as a single page.
     const requestedOpen = restore.workbenchOpen && activeItemId !== null
     const open = requestedOpen && (primary.kind === 'session' || restore.workbenchExpanded === true)
     const sessionActive = restore.sessionDock?.activeRoute
-      ? items.find(item => item.route === canonicalWorkbenchRoute(restore.sessionDock!.activeRoute!))
+      ? items.find(item => item.route === restore.sessionDock!.activeRoute)
       : null
     set(sessionWorkbenchPresentationAtom, primary.kind === 'session' ? null : {
       open: restore.sessionDock?.open === true && items.length > 0,

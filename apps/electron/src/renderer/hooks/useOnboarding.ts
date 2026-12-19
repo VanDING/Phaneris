@@ -160,7 +160,7 @@ export function apiSetupMethodToConnectionSetup(
     utilityModel?: string | null
     models?: string[]
     piAuthProvider?: string
-    modelSelectionMode?: 'automaticallySyncedFromProvider' | 'userDefined3Tier'
+    modelSelectionMode?: 'automaticallySyncedFromProvider' | 'manual'
     customEndpoint?: CustomEndpointConfig
     iamCredentials?: { accessKeyId: string; secretAccessKey: string; sessionToken?: string }
     awsRegion?: string
@@ -287,7 +287,7 @@ export function useOnboarding({
       utilityModel?: string | null
       models?: string[]
       piAuthProvider?: string
-      modelSelectionMode?: 'automaticallySyncedFromProvider' | 'userDefined3Tier'
+      modelSelectionMode?: 'automaticallySyncedFromProvider' | 'manual'
       customEndpoint?: CustomEndpointConfig
       iamCredentials?: { accessKeyId: string; secretAccessKey: string; sessionToken?: string }
       awsRegion?: string

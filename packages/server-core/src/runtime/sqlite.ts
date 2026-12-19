@@ -17,6 +17,10 @@ export interface SqliteDatabase {
   close(): void
 }
 
+export function isEmptyDatabase(db: SqliteDatabase): boolean {
+  return !db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()
+}
+
 /** Changes from this connection and commits made by other connections. */
 export function sqliteChangeToken(db: SqliteDatabase): string {
   const local = db.prepare('SELECT total_changes() AS writes').get() as { writes: number }

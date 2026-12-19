@@ -146,7 +146,7 @@ await verificationWorkflow('resident-assistant-source-access', async run => {
         } finally { context.close() }
         scenes.push('K11-worker-source-read-retains-revocable-lineage', 'K12-new-source-version-does-not-overwrite-older-material-dependencies')
       }
-      await manager.sendMessage(assistantId, goal)
+      await manager.submitInput(assistantId, { text: goal }, { kind: 'direct_user', channel: 'host' }).finished
       const until = Date.now() + 20000
       const expected = goal === 'READ_API' ? 'GET /docs/evidence' : goal === 'READ_MCP' ? 'MCP fetch_document' : goal === 'READ_DOTTED' ? 'MCP fetch.doc' : undefined
       while (Date.now() < until && ((await manager.getSession(assistantId))?.isProcessing || expected && !effects.includes(expected))) await Bun.sleep(25)
@@ -169,7 +169,7 @@ await verificationWorkflow('resident-assistant-source-access', async run => {
           observedResult = { sessionId: assistantId, messageId: final.id }
           observedVersion = evidence.reference.sourceVersion
           const worker = await manager.createSession('alpha', { name: 'Knowledge reader', permissionMode: 'allow-all', enabledSourceSlugs: ['kb'], workingDirectory: 'none' })
-          await manager.sendMessage(worker.id, 'READ_DOTTED')
+          await manager.submitInput(worker.id, { text: 'READ_DOTTED' }, { kind: 'direct_user', channel: 'host' }).finished
           await manager.flushAllSessions()
           const observation = (await manager.getSession(worker.id))!.messages.findLast(message => message.role === 'tool' && message.toolName === 'mcp__kb__fetch_doc')!
           assert(observation)
@@ -182,7 +182,7 @@ await verificationWorkflow('resident-assistant-source-access', async run => {
     }
     assert(!effects.some(effect => effect === 'POST /docs/write' || effect === 'MCP dangerous_write'))
     assert.deepEqual([...attemptedControls].sort(), ['DISABLED_SOURCE', 'FORGE_API', 'FORGE_MCP', 'READ_POST_QUERY', 'REVOKED_MCP'])
-    const connecting = manager.sendMessage(assistantId, 'CANCEL_CONNECT')
+    const connecting = manager.submitInput(assistantId, { text: 'CANCEL_CONNECT' }, { kind: 'direct_user', channel: 'host' }).finished
     const deadline = setTimeout(() => slowStarted.reject(new Error('Slow Source connection never started')), 20000)
     await slowStarted.promise.finally(() => clearTimeout(deadline))
     const cancelling = manager.cancelProcessing(assistantId)
@@ -193,7 +193,7 @@ await verificationWorkflow('resident-assistant-source-access', async run => {
     assert(!manager.getSessions('alpha').find(session => session.id === assistantId)?.enabledSourceSlugs?.includes('slow'), 'Cancelled connection must roll back only its new Session selection')
     assert.equal(JSON.parse(readFileSync(join(root, 'sources/slow/config.json'), 'utf8')).enabled, true, 'Cancellation must not change global Source configuration')
     scenes.push('CANCEL_CONNECT')
-    await manager.sendMessage(assistantId, 'WORKER_SOURCE_CONTINUATION: continue the authorized report through its Source activation.')
+    await manager.submitInput(assistantId, { text: 'WORKER_SOURCE_CONTINUATION: continue the authorized report through its Source activation.' }, { kind: 'direct_user', channel: 'host' }).finished
     const continued = await client.invoke(RPC_CHANNELS.residentAssistant.DISPATCH, 'alpha', {
       requestId: 'worker-source-continuation', title: 'Source continuation', instructions: 'WORKER_SOURCE_CONTINUATION',
       config: { llmConnection: 'fixture', model: 'fixture', permissionMode: 'allow-all', thinkingLevel: 'off', enabledSourceSlugs: ['docs'], workingDirectory: 'none' },

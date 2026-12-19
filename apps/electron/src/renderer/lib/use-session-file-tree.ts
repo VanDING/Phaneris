@@ -105,14 +105,14 @@ export function useFileTreeExpansion(
 
   // Reload expansion whenever the session or root changes.
   useEffect(() => {
-    const raw = sessionId ? storage.getRaw(storage.KEYS.sessionFilesExpandedFolders, storageKey) : null
-    if (raw === null) {
+    const saved = sessionId ? storage.get<string[] | null>(storage.KEYS.sessionFilesExpandedFolders, null, storageKey) : null
+    if (!Array.isArray(saved)) {
       initializedRef.current = false
       setExpandedPaths(new Set())
       return
     }
     initializedRef.current = true
-    setExpandedPaths(new Set(storage.get<string[]>(storage.KEYS.sessionFilesExpandedFolders, [], storageKey)))
+    setExpandedPaths(new Set(saved))
   }, [rootKey, sessionId, storageKey])
 
   // First visit only, once the tree has loaded: seed the default expansion.

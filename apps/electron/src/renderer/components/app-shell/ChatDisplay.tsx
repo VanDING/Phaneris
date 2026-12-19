@@ -175,7 +175,7 @@ interface ChatDisplayProps {
   /** Callback to answer or dismiss a pending question */
   onRespondToAskUser?: (sessionId: string, requestId: string, response: AskUserResponse) => void
   // Thinking level (session-level setting)
-  /** Current thinking level ('off', 'think', 'max') */
+  /** Current thinking level */
   thinkingLevel?: ThinkingLevel
   /** Callback when thinking level changes */
   onThinkingLevelChange?: (level: ThinkingLevel) => void
@@ -1553,29 +1553,29 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                       && index < turns.length - 3 && (turn.type !== 'assistant' || turn.isComplete)
                       ? { contentVisibility: 'auto', containIntrinsicSize: 'auto 200px' }
                       : undefined
+                    const historyProps = (spacing: string, boxed = false) => ({
+                      'data-transcript-turn': turnKey,
+                      style: historyStyle,
+                      ref: (el: HTMLDivElement | null) => {
+                        if (el) turnRefs.current.set(turnKey, el)
+                        else turnRefs.current.delete(turnKey)
+                      },
+                      className: cn(
+                        spacing, historyStyle && (boxed ? HISTORY_SHADOW_ROOM_BOXED : HISTORY_SHADOW_ROOM),
+                        'motion-content rounded-lg transition-[box-shadow,background-color]',
+                        isCurrentMatch && 'ring-2 ring-info ring-offset-2 ring-offset-background',
+                        isAnyMatch && !isCurrentMatch && 'ring-1 ring-info/30',
+                        focusedTrajectoryTurnKey === turnKey && 'ring-2 ring-accent ring-offset-2 ring-offset-background',
+                      ),
+                    })
 
-                    // User turns - render with MemoizedMessageBubble
-                    // Extra padding creates visual separation from AI responses
                     if (turn.type === 'user') {
                       return (
-                        <div
-                          key={turnKey}
-                          data-transcript-turn={turnKey}
-                          style={historyStyle}
-                          ref={el => { if (el) turnRefs.current.set(turnKey, el); else turnRefs.current.delete(turnKey) }}
-                          className={cn(
-                            "group/source", compactMode ? "pt-2 pb-1" : CHAT_LAYOUT.userMessagePadding,
-                            historyStyle && HISTORY_SHADOW_ROOM,
-                            "motion-content rounded-lg transition-[box-shadow,background-color]",
-                            isCurrentMatch && "ring-2 ring-info ring-offset-2 ring-offset-background",
-                            isAnyMatch && !isCurrentMatch && "ring-1 ring-info/30",
-                            focusedTrajectoryTurnKey === turnKey && "ring-2 ring-accent ring-offset-2 ring-offset-background"
-                          )}
-                        >
+                        <div key={turnKey} {...historyProps(cn('group/source', compactMode ? 'pt-2 pb-1' : CHAT_LAYOUT.userMessagePadding))}>
                           {session?.workspaceId && !isSelectingShare && !turn.message.hidden && !turn.message.isQueued &&
                             (!turn.message.inputSource || turn.message.inputSource.kind === 'direct_user') && (
                               <button type="button"
-                                className="craft-row-actions float-left text-xs text-muted-foreground opacity-0 focus-visible:opacity-100 group-hover/source:opacity-100 hover:text-foreground"
+                                className="craft-row-actions float-left text-label text-muted-foreground opacity-0 focus-visible:opacity-100 group-hover/source:opacity-100 hover:text-foreground"
                                 onClick={() => {
                                   const workspaceId = session.workspaceId
                                   const source = {sessionId:session.id, messageId:turn.message.backendMessageId ?? turn.message.id}
@@ -1624,19 +1624,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                       const waiting = commission?.kind === 'delivery' ? session?.messages.filter(message =>
                         message.commission?.kind === 'waiting' && message.commission.inputId === commission.inputId) : undefined
                       return (
-                        <div
-                          key={turnKey}
-                          data-transcript-turn={turnKey}
-                          style={historyStyle}
-                          ref={el => { if (el) turnRefs.current.set(turnKey, el); else turnRefs.current.delete(turnKey) }}
-                          className={cn(
-                            historyStyle && HISTORY_SHADOW_ROOM_BOXED,
-                            "motion-content rounded-lg transition-[box-shadow,background-color]",
-                            isCurrentMatch && "ring-2 ring-info ring-offset-2 ring-offset-background",
-                            isAnyMatch && !isCurrentMatch && "ring-1 ring-info/30",
-                            focusedTrajectoryTurnKey === turnKey && "ring-2 ring-accent ring-offset-2 ring-offset-background"
-                          )}
-                        >
+                        <div key={turnKey} {...historyProps('', true)}>
                           <MemoizedMessageBubble
                             message={turn.message}
                             onOpenArtifact={openArtifact}
@@ -1659,19 +1647,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                       // Interactive only if no user message follows
                       const isAuthInteractive = startIndex + index >= lastUserTurnIndex
                       return (
-                        <div
-                          key={turnKey}
-                          data-transcript-turn={turnKey}
-                          style={historyStyle}
-                          ref={el => { if (el) turnRefs.current.set(turnKey, el); else turnRefs.current.delete(turnKey) }}
-                          className={cn(
-                            historyStyle && HISTORY_SHADOW_ROOM_BOXED,
-                            "motion-content mt-2 rounded-lg transition-[box-shadow,background-color]",
-                            isCurrentMatch && "ring-2 ring-info ring-offset-2 ring-offset-background",
-                            isAnyMatch && !isCurrentMatch && "ring-1 ring-info/30",
-                            focusedTrajectoryTurnKey === turnKey && "ring-2 ring-accent ring-offset-2 ring-offset-background"
-                          )}
-                        >
+                        <div key={turnKey} {...historyProps('mt-2', true)}>
                           <MemoizedAuthRequestCard
                             message={turn.message}
                             sessionId={session.id}
@@ -1700,20 +1676,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                         }
                       : turn.response
                     return (
-                      <div
-                        key={turnKey}
-                        data-transcript-turn={turnKey}
-                          style={historyStyle}
-                        ref={el => { if (el) turnRefs.current.set(turnKey, el); else turnRefs.current.delete(turnKey) }}
-                        className={cn(
-                          "pt-2",
-                          historyStyle && HISTORY_SHADOW_ROOM,
-                          "motion-content rounded-lg transition-[box-shadow,background-color]",
-                          isCurrentMatch && "ring-2 ring-info ring-offset-2 ring-offset-background",
-                          isAnyMatch && !isCurrentMatch && "ring-1 ring-info/30",
-                          focusedTrajectoryTurnKey === turnKey && "ring-2 ring-accent ring-offset-2 ring-offset-background"
-                        )}
-                      >
+                      <div key={turnKey} {...historyProps('pt-2')}>
                       <TurnCard
                         onShare={onShareMessage}
                         sessionId={session.id}

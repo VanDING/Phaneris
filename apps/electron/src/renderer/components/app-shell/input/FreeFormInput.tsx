@@ -118,7 +118,7 @@ export interface FreeFormInputProps {
   /** Callback when model changes (includes connection slug for proper persistence) */
   onModelChange: (model: string, connection?: string) => void
   // Thinking level (session-level setting)
-  /** Current thinking level ('off', 'think', 'max') */
+  /** Current thinking level */
   thinkingLevel?: ThinkingLevel
   /** Callback when thinking level changes */
   onThinkingLevelChange?: (level: ThinkingLevel) => void
@@ -330,7 +330,6 @@ export function FreeFormInput({
   const pickerMode = derivePickerMode({
     connectionUnavailable,
     connectionDefaultModel,
-    isEmptySession,
     connectionCount: llmConnections.length,
   })
 
@@ -1766,7 +1765,6 @@ export function FreeFormInput({
               onModelChange={onModelChange}
               thinkingLevel={thinkingLevel}
               onThinkingLevelChange={onThinkingLevelChange}
-              isEmptySession={isEmptySession}
               connectionUnavailable={connectionUnavailable}
               isProcessing={isProcessing}
               contextStatus={contextStatus}

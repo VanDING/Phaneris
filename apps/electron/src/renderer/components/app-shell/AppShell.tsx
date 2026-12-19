@@ -68,7 +68,7 @@ import { SurfaceContainer } from "./SurfaceContainer"
 import { CompactSessionListFilter } from "./CompactSessionListFilter"
 import type { ChatDisplayHandle } from "./ChatDisplay"
 import { LeftSidebar, isSeparatorItem, type SidebarItem } from "./LeftSidebar"
-import { useSession } from "@/hooks/useSession"
+import { useSessionSelection } from "@/hooks/useSession"
 import { AppShellProvider, type AppShellContextType } from "@/context/AppShellContext"
 import { EscapeInterruptProvider, useEscapeInterrupt } from "@/context/EscapeInterruptContext"
 import { useTheme } from "@/context/ThemeContext"
@@ -300,7 +300,7 @@ function AppShellContent({
   const [sessionListHandleY, setSessionListHandleY] = React.useState<number | null>(null)
   const sessionListHandleRef = React.useRef<HTMLDivElement>(null)
   const resizeStartRef = React.useRef({ x: 0, width: 0, preferredWidth: 0 })
-  const [session, setSession] = useSession()
+  const { state: session, reset: resetSessionSelection } = useSessionSelection()
   const { resolvedMode, isDark, setMode, presetTheme } = useTheme()
   const hasThemedNavigatorSurface = presetTheme !== null && (
     isDark
@@ -383,32 +383,10 @@ function AppShellContent({
 
   const [viewFiltersMap, setViewFiltersMap] = React.useState<ViewFiltersMap>(() => {
     const saved = storage.get<ViewFiltersMap>(storage.KEYS.viewFilters, {})
-    // Backward compat: migrate old format (arrays) into new format (Record<string, FilterMode>)
-    if (saved.allSessions && Array.isArray((saved.allSessions as any).statuses)) {
-      // Old format: { statuses: string[], labels: string[] } → new: { statuses: Record, labels: Record }
-      for (const key of Object.keys(saved)) {
-        const entry = saved[key] as any
-        if (Array.isArray(entry.statuses)) {
-          const newStatuses: FilterEntry = {}
-          for (const id of entry.statuses) newStatuses[id] = 'include'
-          const newLabels: FilterEntry = {}
-          for (const id of entry.labels) newLabels[id] = 'include'
-          saved[key] = { statuses: newStatuses, labels: newLabels }
-        }
-      }
-    }
-    // Also migrate legacy global filters if no allSessions entry exists
-    if (!saved.allSessions) {
-      const oldStatuses = storage.get<SessionStatusId[]>(storage.KEYS.listFilter, [])
-      const oldLabels = storage.get<string[]>(storage.KEYS.labelFilter, [])
-      if (oldStatuses.length > 0 || oldLabels.length > 0) {
-        const statuses: FilterEntry = {}
-        for (const id of oldStatuses) statuses[id] = 'include'
-        const labels: FilterEntry = {}
-        for (const id of oldLabels) labels[id] = 'include'
-        saved.allSessions = { statuses, labels }
-      }
-    }
+    const valid = (filter: FilterEntry) => filter && typeof filter === 'object' && !Array.isArray(filter)
+      && Object.values(filter).every(mode => mode === 'include' || mode === 'exclude')
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)
+      || !Object.values(saved).every(row => row && valid(row.statuses) && valid(row.labels))) return {}
     return saved
   })
 
@@ -929,7 +907,7 @@ function AppShellContent({
       const meta = sessionMetaMap.get(effectiveSessionId)
       return meta?.isProcessing ?? false
     }
-  }, [effectiveSessionId, handleEscapePress])
+  })
 
   // Theme toggle (CMD+SHIFT+A)
   useAction('app.toggleTheme', () => setMode(resolvedMode === 'dark' ? 'light' : 'dark'))
@@ -1159,10 +1137,10 @@ function AppShellContent({
   const handleDeleteSession = useCallback(async (sessionId: string): Promise<boolean> => {
     const deleted = await onDeleteSession(sessionId)
     if (deleted && session.selected === sessionId) {
-      setSession({ selected: null })
+      resetSessionSelection()
     }
     return deleted
-  }, [session.selected, setSession, onDeleteSession])
+  }, [session.selected, resetSessionSelection, onDeleteSession])
 
   // Ask for the name before creation because it determines the permanent project slug.
   const [createProjectDialogOpen, setCreateProjectDialogOpen] = useState(false)

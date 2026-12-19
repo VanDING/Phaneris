@@ -37,7 +37,7 @@ function Fixture() {
       onSubmitAuthCode={code => window.componentRecords.push({ action: 'code', values: [code] })} /></section>
     <section data-testid="hint"><EmptyStateHint hintIndex={0} /></section>
     <section data-testid="model"><CompactModelSelector currentModel={selection.model} currentConnection={selection.connection}
-      isEmptySession connectionUnavailable={settings.unavailable} onModelChange={(model, connection) => {
+      connectionUnavailable={settings.unavailable} onModelChange={(model, connection) => {
         window.componentRecords.push({ action: 'model', values: [model, connection] }); setSelection({ model, connection: connection! })
       }} /></section>
     <section data-testid="tree"><button onClick={() => setExpanded(value => !value)}>Toggle activities</button>

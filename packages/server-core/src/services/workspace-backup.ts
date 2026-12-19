@@ -33,18 +33,15 @@ import { RUNTIME_DATABASE_PATH, isRuntimeRecoveryDatabase, readRuntimeRecoveryDa
 import { openSqliteDatabase } from '../runtime/sqlite.js';
 
 const MANIFEST_NAME = 'manifest.json';
-const MANIFEST_VERSION = 2;
+import { loadWorkspaceConfig } from '@phaneris/shared/workspaces/storage';
+const MANIFEST_VERSION = 3;
 const SQLITE_SIDECAR_SUFFIX = /-(?:wal|shm|journal)$/;
 const WORKSPACE_DATABASES = new Set([
   RUNTIME_DATABASE_PATH,
   'context.db',
-  'memory/memory.db',
-  'assistant/context.db',
-  'assistant/delegations.db',
   'assistant/foreground/tasks.db',
   'assistant/foreground/delegations.db',
   'assistant/memory/memory.db',
-  'assistant/tasks.db',
   'assistant/manual-automations.db',
   'automation-occurrences.db',
 ]);
@@ -57,6 +54,7 @@ export interface WorkspaceBackupFile {
 
 export interface WorkspaceBackupManifest {
   manifestVersion: number;
+  workspaceId: string;
   createdAt: string;
   workspaceRootPath: string;
   fileCount: number;
@@ -179,6 +177,8 @@ export function createWorkspaceBackup(workspaceRootPath: string, outputPath: str
     throw new Error(`Workspace directory not found: ${root}`);
   }
   assertSeparateDirectories(root, output);
+  const workspace = loadWorkspaceConfig(root);
+  if (!workspace) throw new Error('Unsupported or invalid workspace: ' + root);
   const sources = walkFiles(root).map(source => ({ source, path: relative(root, source).replaceAll('\\', '/') }));
   const paths = new Set(sources.map(file => file.path.toLowerCase()));
   const runtimeRecovery = readRuntimeRecoveryDatabase(root);
@@ -221,6 +221,7 @@ export function createWorkspaceBackup(workspaceRootPath: string, outputPath: str
     files.sort((a, b) => a.path.localeCompare(b.path));
     const manifest: WorkspaceBackupManifest = {
       manifestVersion: MANIFEST_VERSION,
+      workspaceId: workspace.id,
       createdAt: new Date().toISOString(),
       workspaceRootPath: root,
       fileCount: files.length,
@@ -248,7 +249,7 @@ export function verifyWorkspaceBackup(backupPath: string): WorkspaceBackupVerifi
     return { ok: false, manifest: null, issues: [`Unparseable ${MANIFEST_NAME}: ${String(error)}`] };
   }
 
-  if (!manifest || (manifest.manifestVersion !== 1 && manifest.manifestVersion !== MANIFEST_VERSION) || !Array.isArray(manifest.files)
+  if (!manifest || manifest.manifestVersion !== MANIFEST_VERSION || !Array.isArray(manifest.files)
       || !Number.isSafeInteger(manifest.fileCount) || manifest.fileCount !== manifest.files.length
       || !Number.isSafeInteger(manifest.totalBytes) || manifest.totalBytes < 0) {
     return { ok: false, manifest: null, issues: ['Invalid backup manifest schema'] };
@@ -262,10 +263,7 @@ export function verifyWorkspaceBackup(backupPath: string): WorkspaceBackupVerifi
       if (!file || typeof file.path !== 'string' || !Number.isSafeInteger(file.size) || file.size < 0
           || typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(file.sha256)) throw new Error('Invalid file entry');
       const key = file.path.toLowerCase();
-      // Older backups can depend on the WAL that was bundled with a store.
-      const transient = manifest.manifestVersion === 1
-        ? key === RUNTIME_DATABASE_PATH + '-wal' || key === RUNTIME_DATABASE_PATH + '-shm'
-        : isTransientWorkspaceFile(key);
+      const transient = isTransientWorkspaceFile(key);
       if (seen.has(key) || key === MANIFEST_NAME || transient) {
         throw new Error(`Duplicate or reserved path: ${file.path}`);
       }
@@ -277,7 +275,9 @@ export function verifyWorkspaceBackup(backupPath: string): WorkspaceBackupVerifi
     } catch (error) { issues.push(String(error)); }
   }
   if (totalBytes !== manifest.totalBytes) issues.push('Manifest totalBytes mismatch');
-
+  if (!issues.length && (!seen.has('config.json') || !manifest.workspaceId || loadWorkspaceConfig(root)?.id !== manifest.workspaceId)) {
+    issues.push('Missing or incompatible workspace identity');
+  }
   return issues.length === 0 ? { ok: true, manifest, issues: [] } : { ok: false, manifest, issues };
 }
 
@@ -298,6 +298,9 @@ export function restoreWorkspaceBackup(
   assertSeparateDirectories(root, target);
   if (existsSync(target) && readdirSync(target).length > 0 && !options.force) {
     throw new Error(`Restore target is not empty: ${target}. Pass --force to replace it.`);
+  }
+  if (existsSync(target) && readdirSync(target).length && loadWorkspaceConfig(target)?.id !== verification.manifest.workspaceId) {
+    throw new Error('Cannot replace an incompatible or unrelated workspace');
   }
   mkdirSync(dirname(target), { recursive: true });
   const staging = mkdtempSync(join(dirname(target), '.craft-restore-'));
@@ -338,7 +341,7 @@ function rebaseRestoredWorkspace(staging: string, manifest: WorkspaceBackupManif
   };
   for (const file of manifest.files) {
     const path = join(staging, file.path);
-    if (/^sessions\/[^/]+\/session\.jsonl$/.test(file.path)) {
+    if (/^(?:assistant\/)?sessions\/[^/]+\/session\.jsonl$/.test(file.path)) {
       const text = readFileSync(path, 'utf8'), end = text.indexOf('\n');
       const header = JSON.parse(end < 0 ? text : text.slice(0, end));
       let changed = false;
@@ -346,7 +349,7 @@ function rebaseRestoredWorkspace(staging: string, manifest: WorkspaceBackupManif
         const next = rebase(header[key]); if (next !== header[key]) { header[key] = next; changed = true; }
       }
       if (changed) writeFileSync(path, JSON.stringify(header) + (end < 0 ? '' : text.slice(end)));
-    } else if (file.path === 'artifacts/manifest.json' || /^sessions\/[^/]+\/artifacts\/manifest\.json$/.test(file.path)) {
+    } else if (/^(?:assistant\/)?sessions\/[^/]+\/artifacts\/manifest\.json$/.test(file.path)) {
       const store = JSON.parse(readFileSync(path, 'utf8'));
       if (store.version !== 1 || !Array.isArray(store.artifacts)) throw new Error('Invalid Artifact manifest during restore');
       for (const artifact of store.artifacts) {
@@ -354,7 +357,7 @@ function rebaseRestoredWorkspace(staging: string, manifest: WorkspaceBackupManif
         for (const deliverable of artifact.deliverables ?? []) deliverable.path = rebase(deliverable.path);
       }
       writeFileSync(path, JSON.stringify(store, null, 2) + '\n');
-    } else if (/^sessions\/[^/]+\/draft\.json$/.test(file.path)) {
+    } else if (/^(?:assistant\/)?sessions\/[^/]+\/draft\.json$/.test(file.path)) {
       const draft = JSON.parse(readFileSync(path, 'utf8'));
       for (const attachment of draft.attachments ?? []) attachment.path = rebase(attachment.path);
       writeFileSync(path, JSON.stringify(draft, null, 2) + '\n');

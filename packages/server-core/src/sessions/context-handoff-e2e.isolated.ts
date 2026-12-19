@@ -130,7 +130,7 @@ describe('handoff successor creation', () => {
       if (event.type === 'user_message') events.push({ sessionId: event.sessionId, status: event.status ?? '' })
     }
 
-    await sm.sendMessage('parent2', 'also rename the flag').catch(() => { /* agent init is out of scope */ })
+    await sm.submitInput('parent2', { text: 'also rename the flag' }, { kind: 'direct_user', channel: 'host' }).finished.catch(() => { /* agent init is out of scope */ })
     await new Promise(resolve => setTimeout(resolve, 50))
 
     // The message lands on the successor; the parent only echoes a confirmation

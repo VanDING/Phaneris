@@ -16,6 +16,7 @@
  */
 
 import * as React from 'react'
+import * as storage from '@/lib/local-storage'
 import type { ComponentEntry } from './types'
 import type { ResolvedArtifact, ArtifactStatus, ArtifactDescriptor } from '@phaneris/shared/artifacts/browser'
 import type { SessionFile, StoredAttachment } from '../../../shared/types'
@@ -208,22 +209,17 @@ function patchElectronApi(): void {
     return structuredClone(target!)
   }
   api.onArtifactsChanged = () => () => {}
-
-  // Diff viewer preferences round-trip through a local record so the style
-  // toggle survives a reload in the E2E run. localStorage stands in for
-  // ~/.phaneris/preferences.json, which only exists under Electron.
+  // The demo host owns a separate diff preference for local previews.
   api.readPreferences = async () => ({
     content: JSON.stringify({
-      // eslint-disable-next-line phaneris/no-localstorage -- playground stands in for the Electron preferences file
-      diffViewer: JSON.parse(window.localStorage.getItem('playground-diff-viewer') ?? '{"diffStyle":"unified","disableBackground":false}'),
+      diffViewer: storage.get(storage.KEYS.previewDiff, { diffStyle: 'unified', disableBackground: false }),
     }),
   })
   api.writePreferences = async (content: string) => {
     try {
       const parsed = JSON.parse(content)
       if (parsed.diffViewer) {
-        // eslint-disable-next-line phaneris/no-localstorage -- playground stands in for the Electron preferences file
-        window.localStorage.setItem('playground-diff-viewer', JSON.stringify(parsed.diffViewer))
+        storage.set(storage.KEYS.previewDiff, parsed.diffViewer)
       }
     } catch {
       // Ignore malformed payloads; the demo only needs the diffViewer scope.

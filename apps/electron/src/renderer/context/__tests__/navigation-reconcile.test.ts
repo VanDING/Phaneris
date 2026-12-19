@@ -73,10 +73,10 @@ describe('normalizePanelRouteForReconcile', () => {
     expect(normalizePanelRouteForReconcile('sources', resolver)).toBe('sources')
   })
 
-  it('canonicalizes legacy project-management aliases during restore', () => {
+  it('preserves current project routes during restore', () => {
     const resolver = (state: NavigationState): NavigationState => state
 
-    expect(normalizePanelRouteForReconcile('board', resolver)).toBe('kanban')
+    expect(normalizePanelRouteForReconcile('kanban', resolver)).toBe('kanban')
     expect(normalizePanelRouteForReconcile('calendar', resolver)).toBe('calendar')
   })
 

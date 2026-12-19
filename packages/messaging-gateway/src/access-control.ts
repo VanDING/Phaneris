@@ -53,7 +53,7 @@ export interface PreBindingAccessInput {
  *
  * Rules:
  *  - Bot senders are always rejected (silent-drop expected upstream).
- *  - When the platform's `accessMode` is missing or `'open'`, allow.
+ *  - Only explicitly open platforms allow any sender.
  *  - When `'owner-only'`, allow iff the sender is on `owners`.
  */
 export function evaluatePreBindingAccess(
@@ -86,10 +86,6 @@ export interface BindingAccessInput {
  *     `allowedSenderIds`.
  *  4. Binding `accessMode === 'inherit'` → defer to workspace policy:
  *     `'open'` allows; `'owner-only'` requires sender on `owners`.
- *
- * Note: a `'open'` workspace + `'inherit'` binding is the legacy/migration
- * path. It deliberately allows traffic so existing prod workspaces don't
- * silently break the day this code ships.
  */
 export function evaluateBindingAccess(input: BindingAccessInput): AccessDecision {
   const { msg, workspaceConfig, binding } = input
@@ -104,7 +100,7 @@ export function evaluateBindingAccess(input: BindingAccessInput): AccessDecision
       : { allow: false, reason: 'not-on-binding-allowlist' }
   }
 
-  // mode === 'inherit'
+  if (mode !== 'inherit') return { allow: false, reason: 'not-owner' }
   const wsMode = readPlatformAccessMode(workspaceConfig, msg.platform)
   if (wsMode === 'open') return { allow: true }
   const owners = readPlatformOwners(workspaceConfig, msg.platform)
@@ -113,16 +109,12 @@ export function evaluateBindingAccess(input: BindingAccessInput): AccessDecision
     : { allow: false, reason: 'not-owner' }
 }
 
-/**
- * Read the workspace's platform-level access mode, defaulting to `'open'`
- * for back-compat with configs that predate this field.
- */
 export function readPlatformAccessMode(
   config: MessagingConfig,
   platform: PlatformType,
 ): PlatformAccessMode {
   const cfg = config.platforms[platform] as { accessMode?: PlatformAccessMode } | undefined
-  return cfg?.accessMode ?? 'open'
+  return cfg?.accessMode === 'open' ? 'open' : 'owner-only'
 }
 
 /** Read the platform's owners list (empty when not configured). */

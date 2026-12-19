@@ -1,6 +1,6 @@
 import { readFile } from 'fs/promises'
 import { z } from 'zod'
-import { assertSupportedAutomationRule, changeAutomationRules, describeAutomationRules, findAutomationRule, readAutomationConfig } from '@phaneris/shared/automations/config-store'
+import { changeAutomationRules, describeAutomationRules, readAutomationConfig } from '@phaneris/shared/automations/config-store'
 import { join } from 'path'
 import { RPC_CHANNELS } from '@phaneris/shared/protocol'
 import { getWorkspaceByNameOrId } from '@phaneris/shared/config/workspace-selection';
@@ -53,16 +53,14 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
     const workspace = getWorkspaceByNameOrId(payload.workspaceId)
     if (!workspace) throw new Error('Workspace not found')
 
-    if (payload.automationId) {
-      const { matcher } = findAutomationRule(readAutomationConfig(workspace.rootPath), payload.automationId)
-      assertSupportedAutomationRule(matcher)
-    }
+    const rule = describeAutomationRules(readAutomationConfig(workspace.rootPath)).rules.find(item => item.id === payload.automationId)
+    if (!rule || !rule.enabled) throw new Error('Automation unavailable or disabled')
 
     const results: import('@phaneris/shared/protocol').TestAutomationActionResult[] = []
     const { parsePromptReferences } = await import('@phaneris/shared/automations')
     const { executeWebhookRequest, createWebhookHistoryEntry, createPromptHistoryEntry } = await import('@phaneris/shared/automations/webhook-utils')
 
-    for (const action of payload.actions) {
+    for (const action of rule.actions) {
       const start = Date.now()
 
       if (action.type === 'message') {
@@ -164,16 +162,16 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
           workspaceId: payload.workspaceId,
           workspaceRootPath: workspace.rootPath,
           prompt: action.prompt,
-          labels: payload.labels,
-          permissionMode: payload.permissionMode,
+          labels: rule.labels,
+          permissionMode: rule.permissionMode,
           mentions: references.mentions,
           llmConnection: action.llmConnection,
           model: action.model,
           thinkingLevel: action.thinkingLevel,
-          automationName: payload.automationName,
+          automationName: rule.name,
           automationId: payload.automationId,
           trigger: 'test',
-          telegramTopic: payload.telegramTopic,
+          telegramTopic: rule.telegramTopic,
           // Test = "did it launch + start producing output", not "did the whole
           // turn finish". Return once the session is created so a long run doesn't
           // trip the 30s RPC timeout (craft-agents-oss#943).
@@ -252,8 +250,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
     if (!workspace) throw new Error('Workspace not found')
 
     const matcher = describeAutomationRules(readAutomationConfig(workspace.rootPath)).rules.find(rule => rule.id === automationId)
-    if (!matcher) throw new Error('Automation not found')
-    assertSupportedAutomationRule(matcher)
+    if (!matcher || !matcher.enabled) throw new Error('Automation unavailable or disabled')
 
     const webhookActions = (matcher.actions ?? []).filter(a => a.type === 'webhook')
     if (webhookActions.length === 0) {

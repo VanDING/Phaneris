@@ -262,7 +262,7 @@ const snapshotFiles = [...new Set([
   'package.json', 'bun.lock', 'apps/electron/electron-builder.yml', 'scripts/build/common.ts',
   'Dockerfile.server', '.github/workflows/validate.yml', '.github/workflows/validate-server.yml',
   'packages/shared/src/unified-network-interceptor.ts', 'packages/shared/src/config/connections.ts',
-  'packages/shared/src/config/legacy-endpoints.ts', 'packages/shared/src/workspaces/chat-starters.ts',
+  'packages/shared/src/workspaces/chat-starters.ts',
   'packages/pi-agent-server/src/context-usage.ts', 'packages/server-core/src/services/heic.ts',
   'packages/server-core/src/handlers/rpc/files.ts', 'packages/server-core/src/handlers/rpc/settings.ts',
   'apps/electron/src/main/platform.ts', 'apps/electron/src/renderer/components/apisetup/ApiKeyInput.tsx',

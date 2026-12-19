@@ -52,7 +52,6 @@ export {
   reviseArtifact,
   saveArtifactCopy,
   submitArtifact,
-  migrateSessionArtifacts,
   rebindSessionArtifactCopy,
 } from './storage.ts';
 export {

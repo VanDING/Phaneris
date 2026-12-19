@@ -1,5 +1,7 @@
 # Phaneris 工作区助手重构方案
 
+Status: accepted
+
 **最终设计稿 · 2026 年 12 月 18 日 · 基线 `83136e48b` · [实施与验证记录](assistant-refactor-validation-2026-12-18.md)**
 
 **一个工作区，一条能持续讨论的对话。资料留在原件里，工作可以交给助手，结果回到这条对话。**
@@ -169,7 +171,7 @@
 | [原文访问](../../packages/server-core/src/sessions/session-history.ts#L8)、[记忆库](../../packages/server-core/src/resident-assistant/memory-store.ts#L47) | 将可见性、来源限制、派生依赖与项目写入凭证从自动学习中分离。原消息可单独定位和校验 | 热路径初始化记忆图、历史提炼队列、场景和学习器 |
 | [角色定义](../../packages/shared/src/agent/resident-role.ts#L5)、[工具适配](../../packages/shared/src/agent/backend/pi/session-tool-defs.ts#L65)、[Pi 工具恢复](../../packages/pi-agent-server/src/index.ts#L998) | 白名单决定可使用的能力，当前工作决定要声明哪些。同步更新模型协议、提示、RPC、专用审阅和错误恢复 | 默认常驻大部分获准工具，恢复曾经使用过的全部工具 |
 | [任务记录](../../packages/server-core/src/assistant-tasks/store.ts#L55)、[执行与交付](../../packages/server-core/src/resident-assistant/service.ts#L263) | 保留业务版本、权限、运行回执、原生操作及到件唤醒。前台只传用户意图和必要依据 | 日常问答走协调协议、同一委托重复登记、模型重复确认机械状态 |
-| [助手界面](../../apps/electron/src/renderer/components/resident-assistant/ResidentAssistantSurface.tsx)、[分支设置](../../apps/electron/src/renderer/components/settings/AssistantBranchSettings.tsx)、[记忆设置](../../apps/electron/src/renderer/components/settings/WorkspaceMemorySettings.tsx) | 保留对话、查找、引用、交付和可选工作台。清楚区分「重新开始对话」「停止引用某来源」「删除记录」 | 助手分支管理、自动学习开关和无调用方的管理页面。同步更新帮助、文案、客户端类型与测试 |
+| [助手界面](../../apps/electron/src/renderer/components/resident-assistant/ResidentAssistantSurface.tsx)、分支设置（当时路径 `apps/electron/src/renderer/components/settings/AssistantBranchSettings.tsx`）、[记忆设置](../../apps/electron/src/renderer/components/settings/WorkspaceMemorySettings.tsx) | 保留对话、查找、引用、交付和可选工作台。清楚区分「重新开始对话」「停止引用某来源」「删除记录」 | 助手分支管理、自动学习开关和无调用方的管理页面。同步更新帮助、文案、客户端类型与测试 |
 
 用户若曾关闭自动使用个人资料或项目约定，应继续尊重。重新开始对话后，旧内容停止自动带入，用户仍可明确要求回查允许保留的记录。重置对话不取消正在运行的任务。删除某段来源后，关联引文和摘要也不能让它重新出现。
 

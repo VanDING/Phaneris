@@ -130,8 +130,8 @@ function AssistantTimingPanel({ metrics }: { metrics: AssistantMetricDetail }) {
     <Section title={t('trajectory.timing.title')}>
       {items.map(([k, v]) => <KeyValue key={k} k={k} v={v} />)}
       <KeyValue k={t('trajectory.timing.firstText')} v={formatMs(values.firstTextMs)} />
-      <KeyValue k={t('trajectory.timing.source')} v={t(metrics.timingVersion === 2 ? 'trajectory.timing.providerSource' : 'trajectory.timing.legacySource')} />
-      {values.legacyFirstTextMs !== null && <KeyValue k={t('trajectory.timing.legacyFirstText')} v={formatMs(values.legacyFirstTextMs)} />}
+      {metrics.timingVersion === 2 && metrics.timingSource === 'pi_provider_callbacks' &&
+        <KeyValue k={t('trajectory.timing.source')} v={t('trajectory.timing.providerSource')} />}
       {values.ttftMs !== null && values.firstTextMs === null && <p className="mt-1 text-text-secondary">{t('trajectory.timing.noText')}</p>}
       {values.unavailableReason && <p className="mt-1 text-text-secondary">{t(`trajectory.timing.reason.${values.unavailableReason}`)}</p>}
       {values.rateUnavailableReason && values.rateUnavailableReason !== values.unavailableReason

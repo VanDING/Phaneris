@@ -10,7 +10,7 @@ import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { resolveAutomationsConfigPath } from './resolve-config-path.ts';
 import { AUTOMATIONS_CONFIG_FILE } from './constants.ts';
-import { AutomationsConfigSchema, zodErrorToIssues, DEPRECATED_EVENT_ALIASES, VALID_EVENTS } from './schemas.ts';
+import { AutomationsConfigSchema, zodErrorToIssues, VALID_EVENTS } from './schemas.ts';
 import { isValidLabelId } from '../labels/storage.ts';
 import { extractLabelId } from '../labels/values.ts';
 import { getLlmConnection } from '../config/connections.ts';
@@ -51,7 +51,7 @@ export function validateAutomationsConfig(content: unknown): AutomationsValidati
 
 /** Runtime reads isolate bad matchers; writers continue to use the strict validator above. */
 export function loadAutomationsConfigLenient(content: unknown): { config: AutomationsConfig | null; errors: string[]; warnings: string[] } {
-  const envelope = z.object({ version: z.number().optional(), automations: z.record(z.string(), z.unknown()).optional() }).safeParse(content);
+  const envelope = z.object({ version: z.number().optional(), automations: z.record(z.string(), z.unknown()).optional() }).strict().safeParse(content);
   if (!envelope.success) {
     return { config: null, warnings: [], errors: envelope.error.issues.map(issue => `${issue.path.join('.') || 'root'}: ${issue.message}`) };
   }
@@ -76,8 +76,7 @@ export function loadAutomationsConfigLenient(content: unknown): { config: Automa
       errors.push(`automations.${rawEvent}: Expected a list of automations`);
       continue;
     }
-    const event = (DEPRECATED_EVENT_ALIASES[rawEvent] ?? rawEvent) as AutomationEvent;
-    if (event !== rawEvent) console.warn(`[automations] Deprecated event name "${rawEvent}" — use "${event}" instead`);
+    const event = rawEvent as AutomationEvent;
     for (const [index, matcher] of matchers.entries()) {
       const id = automationObject(matcher)?.id;
       if (typeof id === 'string' && (idCounts.get(id) ?? 0) > 1) {
@@ -92,9 +91,6 @@ export function loadAutomationsConfigLenient(content: unknown): { config: Automa
           .replace(`automations.${event}[0]`, `automations.${rawEvent}[${index}]`)
           .replace(`automations.${event}.0`, `automations.${rawEvent}[${index}]`)));
         continue;
-      }
-      if (automationObject(matcher)?.semanticCondition !== undefined) {
-        warnings.push(`automations.${rawEvent}[${index}]: Disabled. Replace the retired semantic condition before enabling this rule.`);
       }
       (config.automations[event] ??= []).push(...validation.config.automations[event]!);
     }
@@ -300,23 +296,6 @@ function validateParsedAutomations(content: unknown, file: string): ValidationRe
       severity: 'warning',
       suggestion: 'Add automation definitions under event names like SessionStatusChange, LabelAdd, etc.',
     });
-  }
-
-  // Check for deprecated event aliases in the raw JSON (before transform rewrites them)
-  const rawConfig = content as { automations?: Record<string, unknown> };
-  if (rawConfig.automations) {
-    for (const event of Object.keys(rawConfig.automations)) {
-      const canonical = DEPRECATED_EVENT_ALIASES[event];
-      if (canonical) {
-        warnings.push({
-          file,
-          path: `automations.${event}`,
-          message: `Event '${event}' has been renamed to '${canonical}'. The old name still works but is deprecated.`,
-          severity: 'warning',
-          suggestion: `Rename '${event}' to '${canonical}' in your config`,
-        });
-      }
-    }
   }
 
   runMatcherSemanticValidations(config, file, errors, warnings);

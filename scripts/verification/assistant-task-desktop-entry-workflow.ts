@@ -1,3 +1,4 @@
+import { readSessionSnapshot } from '@phaneris/server-core/transport/session-read-client'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -67,7 +68,7 @@ await verificationWorkflow('assistant-task-desktop-entry', async run => {
     defaultLlmConnection: 'fixture', llmConnections: [{ slug: 'fixture', name: 'Loopback', providerType: 'pi_compat', piAuthProvider: 'openai',
       authType: 'api_key', createdAt: 1, baseUrl: provider.url.href, customEndpoint: { api: 'openai-completions' }, defaultModel: 'fixture',
       models: [{ id: 'fixture', name: 'Fixture', shortName: 'Fixture', description: 'Test-only loopback', provider: 'pi', contextWindow: 64000, maxTokens: 4096, supportsThinking: false }] }] }))
-  writeFileSync(join(root, 'config.json'), JSON.stringify({ ...workspace, assistantMemory: false,
+  writeFileSync(join(root, 'config.json'), JSON.stringify({ ...workspace, assistantMemory: { version: 1, use: false },
     defaults: { permissionMode: 'safe', defaultLlmConnection: 'fixture', model: 'fixture' } }))
   const { getCredentialManager } = await import('@phaneris/shared/credentials')
   await getCredentialManager().setLlmApiKey('fixture', 'loopback-only')
@@ -92,7 +93,7 @@ await verificationWorkflow('assistant-task-desktop-entry', async run => {
   const scenes: string[] = [], evidence: unknown[] = []
   try {
     const assistant = await client.invoke(RPC_CHANNELS.residentAssistant.GET, 'alpha')
-    const getSession = async () => (await client.invoke(RPC_CHANNELS.sessions.GET_MESSAGES, assistant.id))!
+    const getSession = async () => (await readSessionSnapshot(client, assistant.id))!
     const send = async (text: string) => {
       await client.invoke(RPC_CHANNELS.sessions.SEND_MESSAGE, assistant.id, text)
       await until(async () => {

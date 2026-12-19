@@ -174,7 +174,7 @@ const provider = Bun.serve({
 const ws = join(fixture, 'workspace')
 const workspace = { id: 'fixture', slug: 'fixture', createdAt: 1, name: 'Window test', rootPath: ws }
 mkdirSync(ws, { recursive: true })
-createWorkspaceAtPath(ws, workspace.name, { permissionMode: 'ask' })
+createWorkspaceAtPath(ws, workspace.name, { permissionMode: 'ask' }, workspace.id)
 saveConfig({
   workspaces: [workspace],
   activeWorkspaceId: workspace.id,

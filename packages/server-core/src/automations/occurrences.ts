@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { matchesCron, scheduledMinutes, type AutomationMatcher, type OccurrenceActionReceipt, type ScheduledEffect, type ScheduleOccurrences } from '@phaneris/shared/automations'
 import { canonicalJson } from '@phaneris/shared/durable-runtime/identity'
-import { openSqliteDatabase } from '../runtime/sqlite'
+import { isEmptyDatabase, openSqliteDatabase } from '../runtime/sqlite'
 
 const minute = 60_000
 const digest = (value: unknown) => createHash('sha256').update(canonicalJson(value)).digest('hex')
@@ -22,6 +22,7 @@ export function readOccurrenceReceipt(root: string, ruleId: string, inputKey: st
   if (!existsSync(path)) return
   const db = openSqliteDatabase(path)
   try {
+    if (isEmptyDatabase(db)) return
     const owner = db.prepare('SELECT workspace FROM schedule_owner WHERE id=1').get() as {workspace:string}|undefined
     if (!owner) return
     const id = digest([owner.workspace,ruleId,due === undefined ? 'additional' : 'scheduled',due ?? inputKey])
@@ -41,27 +42,26 @@ export class AutomationOccurrences implements ScheduleOccurrences {
   private readonly active = new Map<string, Promise<OccurrenceActionReceipt[]>>()
   constructor(root: string, private readonly workspaceId: string) {
     this.db = openSqliteDatabase(join(root, 'automation-occurrences.db'))
-    this.db.exec(`PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
-      CREATE TABLE IF NOT EXISTS schedule_owner (id INTEGER PRIMARY KEY, workspace TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS schedule_cursors (id TEXT PRIMARY KEY, revision TEXT NOT NULL, enabled INTEGER NOT NULL, effective INTEGER NOT NULL, cursor INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS occurrences (id TEXT PRIMARY KEY, rule_id TEXT NOT NULL, due INTEGER NOT NULL, revision TEXT NOT NULL, timezone TEXT NOT NULL, state TEXT NOT NULL);
-      CREATE INDEX IF NOT EXISTS occurrence_rule ON occurrences(rule_id,due);
-      CREATE INDEX IF NOT EXISTS occurrence_open ON occurrences(state) WHERE state='ready';
-      CREATE TABLE IF NOT EXISTS occurrence_steps (slot TEXT NOT NULL, position INTEGER NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL, receipt TEXT, target TEXT, content_revision TEXT, PRIMARY KEY(slot,position));`)
-    // Older candidate databases retain all previously observed effects.
-    const columns = (table: string) => new Set((this.db.prepare('PRAGMA table_info('+table+')').all() as {name:string}[]).map(row => row.name))
-    const slotColumns = columns('occurrences')
-    if (!slotColumns.has('next_check')) this.db.exec('ALTER TABLE occurrences ADD COLUMN next_check INTEGER NOT NULL DEFAULT 0')
-    if (!slotColumns.has('trigger')) this.db.exec('ALTER TABLE occurrences ADD COLUMN trigger TEXT')
-    const stepColumns = columns('occurrence_steps')
-    if (!stepColumns.has('target')) this.db.exec('ALTER TABLE occurrence_steps ADD COLUMN target TEXT')
-    if (!stepColumns.has('effect_id')) this.db.exec('ALTER TABLE occurrence_steps ADD COLUMN effect_id TEXT')
-    this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS schedule_effect_id ON occurrence_steps(effect_id)')
-    if (!stepColumns.has('content_revision')) this.db.exec('ALTER TABLE occurrence_steps ADD COLUMN content_revision TEXT')
-    this.db.exec('CREATE INDEX IF NOT EXISTS occurrence_next ON occurrences(state,next_check,due)')
-    this.db.prepare('INSERT OR IGNORE INTO schedule_owner VALUES(1,?)').run(workspaceId)
-    if ((this.db.prepare('SELECT workspace FROM schedule_owner WHERE id=1').get() as {workspace:string}).workspace !== workspaceId) {
-      this.db.close(); throw new Error('Schedule records belong to another workspace')
+    try {
+      this.db.exec('PRAGMA busy_timeout=5000')
+      if (isEmptyDatabase(this.db)) this.db.transaction(() => {
+        this.db.exec(`
+          CREATE TABLE schedule_owner (id INTEGER PRIMARY KEY, workspace TEXT NOT NULL);
+          CREATE TABLE schedule_cursors (id TEXT PRIMARY KEY, revision TEXT NOT NULL, enabled INTEGER NOT NULL, effective INTEGER NOT NULL, cursor INTEGER NOT NULL);
+          CREATE TABLE occurrences (id TEXT PRIMARY KEY, rule_id TEXT NOT NULL, due INTEGER NOT NULL, revision TEXT NOT NULL, timezone TEXT NOT NULL, state TEXT NOT NULL, next_check INTEGER NOT NULL DEFAULT 0, trigger TEXT);
+          CREATE INDEX occurrence_rule ON occurrences(rule_id,due);
+          CREATE INDEX occurrence_open ON occurrences(state) WHERE state='ready';
+          CREATE TABLE occurrence_steps (slot TEXT NOT NULL, position INTEGER NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL, receipt TEXT, effect_id TEXT, target TEXT, content_revision TEXT, PRIMARY KEY(slot,position));
+          CREATE UNIQUE INDEX schedule_effect_id ON occurrence_steps(effect_id);
+          CREATE INDEX occurrence_next ON occurrences(state,next_check,due);`)
+        this.db.prepare('INSERT INTO schedule_owner VALUES(1,?)').run(workspaceId)
+      })()
+      const owner = this.db.prepare('SELECT workspace AS id FROM schedule_owner WHERE id=1').get() as { id: string } | undefined
+      if (owner?.id !== workspaceId) throw new Error('Schedule records belong to another workspace')
+      this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL')
+    } catch (error) {
+      this.db.close()
+      throw error
     }
   }
 

@@ -10,6 +10,7 @@
 import { existsSync, readFileSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'fs'
 import { cp } from 'fs/promises'
 import { dirname, join } from 'path'
+import { isStoredMessage } from '@phaneris/core/types'
 import type { SessionHeader, StoredMessage } from './types.ts'
 import type { StoredSession } from './types.ts'
 import { readSessionJsonl, writeSessionJsonl, makeSessionPathPortable, expandSessionPath } from './jsonl.ts'
@@ -25,9 +26,6 @@ import {
   validateBundleFile,
   restoreFiles,
 } from '../utils/bundle-files.ts'
-
-// Re-export BundleFile and MAX_BUNDLE_SIZE_BYTES for backward compatibility
-export { type BundleFile, MAX_BUNDLE_SIZE_BYTES } from '../utils/bundle-files.ts'
 
 /**
  * Directories to skip when collecting session files for export.
@@ -66,7 +64,7 @@ export interface BundleBranchInfo {
  */
 export interface SessionBundle {
   /** Bundle format version */
-  version: 1
+  version: 2
   /** Session data (header metadata + full message history) */
   session: {
     /** Session metadata (id, name, timestamps, config) */
@@ -137,7 +135,7 @@ export function serializeSession(
   }
 
   return {
-    version: 1,
+    version: 2,
     session: {
       header,
       messages: JSON.parse(makeSessionPathPortable(JSON.stringify(stored.messages), sessionDir)) as StoredMessage[],
@@ -164,7 +162,7 @@ export function sessionFromBundle(bundle: SessionBundle, workspaceRootPath: stri
   const session: StoredSession = {
     ...pickSessionFields(data.header), id: sessionId, workspaceRootPath, sdkCwd: sessionDir, createdAt: data.header.createdAt,
     lastUsedAt: Date.now(), messages: data.messages.map(message => ({ ...message,
-      durableOperationId: undefined, durableSeq: undefined,
+      durableOperationId: undefined, durableSeq: undefined, isQueued: undefined,
     })),
     tokenUsage: data.header.tokenUsage ?? { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0 },
   }
@@ -181,7 +179,7 @@ export function sessionFromBundle(bundle: SessionBundle, workspaceRootPath: stri
   for (const field of ['projectId', 'parentSessionId', 'dependencySessionIds', 'triggeredBy',
     'taskSlug', 'taskPublicationId', 'taskRunId', 'taskNodeId', 'taskNodeDispatchId', 'taskNodeCount',
     'contextPolicy', 'handoffRootSessionId', 'handoffFromSessionId', 'handoffSequence', 'contextHandoff',
-    'pendingPlanExecution', 'branchFromSessionId', 'branchFromMessageId', 'branchFromSdkSessionId',
+    'pendingPlanExecution', 'previousPermissionMode', 'workerPermissionMode', 'branchFromSessionId', 'branchFromMessageId', 'branchFromSdkSessionId',
     'branchFromSessionPath', 'branchFromSdkCwd', 'branchFromSdkTurnId', 'sharedUrl', 'sharedId'] as const) delete session[field]
   return session
 }
@@ -234,19 +232,16 @@ export function validateBundle(bundle: unknown): bundle is SessionBundle {
   if (!bundle || typeof bundle !== 'object') return false
   const b = bundle as Record<string, unknown>
 
-  if (b.version !== 1) return false
+  if (b.version !== 2) return false
   if (!b.session || typeof b.session !== 'object') return false
 
   const session = b.session as Record<string, unknown>
   if (!session.header || typeof session.header !== 'object') return false
   if (!Array.isArray(session.messages)) return false
-  const roles = new Set(['user', 'assistant', 'tool', 'error', 'status', 'info', 'warning', 'plan', 'auth-request'])
-  for (const value of session.messages) {
-    if (!value || typeof value !== 'object') return false
-    const message = value as Record<string, unknown>
-    if (typeof message.id !== 'string' || !message.id || typeof message.content !== 'string'
-      || typeof message.type !== 'string' || !roles.has(message.type)) return false
-    if (message.timestamp !== undefined && (typeof message.timestamp !== 'number' || !Number.isFinite(message.timestamp))) return false
+  const ids = new Set<string>()
+  for (const message of session.messages) {
+    if (!isStoredMessage(message) || ids.has(message.id)) return false
+    ids.add(message.id)
   }
 
   const header = session.header as Record<string, unknown>

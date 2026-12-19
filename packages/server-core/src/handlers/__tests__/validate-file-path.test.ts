@@ -120,7 +120,7 @@ describe('validateFilePath', () => {
 
   it('blocks the app-level config root config.json', async () => {
     const path = join(CONFIG_DIR, 'config.json')
-    await expect(validateFilePath(path)).rejects.toThrow('sensitive')
+    await expect(validateFilePath(path, [CONFIG_DIR])).rejects.toThrow('sensitive')
   })
 
   it('still allows workspace-tree files under ~/.phaneris/workspaces', async () => {

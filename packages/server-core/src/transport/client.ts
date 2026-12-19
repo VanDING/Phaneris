@@ -12,6 +12,7 @@ import type { RpcResult } from '@phaneris/shared/protocol';
 
 import {
   PROTOCOL_VERSION,
+  isCurrentHandshakeAck,
   REQUEST_TIMEOUT_MS,
   RPC_CHANNELS,
   SEQUENCE_ACK_INTERVAL_MS,
@@ -207,17 +208,10 @@ export class WsRpcClient implements RpcClient {
     this.capabilityHandlers.set(channel, handler)
   }
 
-  /**
-   * Check whether the server registered a handler for a given channel.
-   * Returns true if the server advertised the channel in handshake_ack,
-   * or if the server didn't advertise channels at all (backwards compat).
-   */
   isChannelAvailable(channel: string): boolean {
-    if (!this.serverChannels) return true // server didn't advertise — assume available
-    return this.serverChannels.has(channel)
+    return this.serverChannels?.has(channel) ?? false
   }
 
-  /** Server version from handshake_ack (null if server didn't send one / not yet connected). */
   /** Remember a workspace switch only after the host acknowledges it; reconnect reuses this binding. */
   setAcceptedWorkspaceId(workspaceId: string): void {
     this.workspaceId = workspaceId
@@ -499,16 +493,23 @@ export class WsRpcClient implements RpcClient {
 
     switch (envelope.type) {
       case 'handshake_ack': {
+        if (!isCurrentHandshakeAck(envelope)) {
+          const err = this.createConnectionError('protocol', 'Incompatible server protocol', 'PROTOCOL_VERSION_UNSUPPORTED')
+          this.permanentlyClosed = true
+          this.connectError = err
+          this.setConnectionState({ status: 'failed', lastError: this.toErrorState(err) })
+          this.failReady(err)
+          this.ws?.close(4004, err.message)
+          return
+        }
         const wasReconnectAttempt = this.currentHandshakeWasReconnect
         const serverRecognizedReconnect = envelope.reconnected === true
 
         this.currentHandshakeWasReconnect = false
         this.pendingReconnect = null
-        this.clientId = envelope.clientId ?? null
+        this.clientId = envelope.clientId
         this._serverVersion = envelope.serverVersion ?? null
-        this.serverChannels = envelope.registeredChannels
-          ? new Set(envelope.registeredChannels)
-          : null
+        this.serverChannels = new Set(envelope.registeredChannels)
         this.connected = true
         this.connectError = null
         // Delay backoff reset — only reset after 10s of stable connection.
@@ -563,6 +564,7 @@ export class WsRpcClient implements RpcClient {
         // No pending request — connection is about to close.
         if (envelope.error?.message) {
           const kind = this.classifyErrorKindFromCode(envelope.error.code)
+          if (kind === 'protocol') this.permanentlyClosed = true
           const err = this.createConnectionError(kind, envelope.error.message, envelope.error.code)
           this.connectError = err
           this.setConnectionState({

@@ -22,9 +22,9 @@ const label = process.argv[3] ?? 'current'
 const browser = await chromium.launch({ headless: true })
 const page = await browser.newPage({ viewport: { width: 1400, height: 900 } })
 await page.addInitScript(() => {
-  localStorage.setItem('playground-selected-component', 'calendar-view')
-  localStorage.setItem('playground-preview-size', JSON.stringify({ width: 1400, height: 860 }))
-  localStorage.setItem('playground-variants-sidebar-open', 'false')
+  localStorage.setItem('phaneris-playground-selected-component', JSON.stringify('calendar-view'))
+  localStorage.setItem('phaneris-playground-preview-size', JSON.stringify({ width: 1400, height: 860 }))
+  localStorage.setItem('phaneris-playground-variants-sidebar-open', 'false')
   localStorage.setItem('i18nextLng', 'en')
 })
 await page.goto(`${base}/playground.html`, { waitUntil: 'domcontentloaded', timeout: 120_000 })

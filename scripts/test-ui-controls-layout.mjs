@@ -9,7 +9,7 @@ const b=await chromium.launch({headless:true,...(process.platform==='win32'?{cha
 const results=[];
 try {
  const p=await b.newPage({viewport:{width:1500,height:2200}});
- await p.addInitScript(()=>{localStorage.setItem('playground-selected-component','control-system');localStorage.setItem('playground-preview-size',JSON.stringify({width:800,height:1950}));localStorage.setItem('playground-variants-sidebar-open','false')});
+ await p.addInitScript(()=>{localStorage.setItem('phaneris-playground-selected-component',JSON.stringify('control-system'));localStorage.setItem('phaneris-playground-preview-size',JSON.stringify({width:800,height:1950}));localStorage.setItem('phaneris-playground-variants-sidebar-open','false')});
  await p.goto(url,{waitUntil:'domcontentloaded',timeout:120000});
  const sample=p.getByTestId('control-system'); await sample.waitFor({timeout:120000});
  for(const dark of [false,true]) {

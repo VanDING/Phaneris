@@ -29,7 +29,7 @@ await verificationWorkflow('task-publication-ui', async run => {
       } }).observe(document, { childList: true, subtree: true, characterData: true })
     })
     assert((await context.request.post(base + '/api/auth', { data: { password: testSecret } })).ok())
-    await gotoWithRetry(page, base + '/?route=kanban')
+    await gotoWithRetry(page, base + '/?sv=2&route=kanban')
     await waitForBrowserCondition(page, async () => Boolean(window.electronAPI) && (await window.electronAPI.getTransportConnectionState()).status === 'connected')
     await page.getByTestId('app-splash').waitFor({ state: 'hidden', timeout: 60_000 })
     await page.getByRole('button', { name: 'New Task', exact: true }).first().click()

@@ -15,6 +15,7 @@ await verificationWorkflow('theme-native', async run => {
     { id: 'brief', type: 'user', timestamp: session.createdAt, content: '把这组三件展品的展签排成一份校样，保留材料与工艺。' },
     { id: 'proof', type: 'assistant', timestamp: session.createdAt + 1, content: '## 纸上的春天\n\n三件作品按制作顺序陈列，从铅笔底稿、分色版到最后一张套印成品。\n\n| 展品 | 材料 | 工艺 |\n| --- | --- | --- |\n| 01 · 林间习作 | 棉浆纸 | 石墨素描 |\n| 02 · 枝叶分色 | 山毛榉木版 | 手工刻版 |\n| 03 · 春日版次 | 米白棉纸 | 三色套印 |\n\n展签左侧对齐，作品编号与版次沿用原稿。' },
   ] })
+  writeFileSync(join(workspace, 'config.json'), JSON.stringify({ id: 'fixture', name: 'Theme workspace' }))
   writeFileSync(join(config, 'config.json'), JSON.stringify({ workspaces: [{ id: 'fixture', name: 'Theme workspace', rootPath: workspace, createdAt: 1 }],
     activeWorkspaceId: 'fixture', activeSessionId: null, setupDeferred: true, llmConnections: [],
     themeMode: 'light', colorTheme: 'default', themeFont: 'inter' }))

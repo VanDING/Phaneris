@@ -44,15 +44,13 @@ function parsed(): TaskSpec {
 // ---------------------------------------------------------------------------
 
 describe('schema', () => {
-  it('reads retired permission modes as Ask for both defaults and individual nodes', () => {
+  it('rejects retired permissions on defaults and nodes', () => {
     const result = parseTaskSpec({
       ...CHAIN,
       defaults: { permissionMode: 'guarded' },
       nodes: CHAIN.nodes.map(node => ({ ...node, permissionMode: 'guarded' })),
     });
-    if (!result.success) throw new Error(result.error.message);
-    expect(result.data.defaults?.permissionMode).toBe('ask');
-    expect(result.data.nodes.map(node => node.permissionMode)).toEqual(['ask', 'ask', 'ask']);
+    expect(result.success).toBe(false);
   });
 
   it('parses a valid chain and applies defaults', () => {
@@ -65,17 +63,14 @@ describe('schema', () => {
     expect(nodeTitle(r.data.nodes[0]!)).toBe('audit'); // title falls back to id
   });
 
-  it('normalizes the legacy `type` alias onto `kind`', () => {
+  it('rejects the deprecated node type alias', () => {
     const r = parseTaskSpec({
       id: 'x',
       title: 'X',
       goal: 'g',
       nodes: [{ id: 'dyn', type: 'orchestrator', prompt: 'expand' }],
     });
-    expect(r.success).toBe(true);
-    if (!r.success) return;
-    expect(r.data.nodes[0]!.kind).toBe('orchestrator');
-    expect((r.data.nodes[0] as Record<string, unknown>).type).toBeUndefined();
+    expect(r.success).toBe(false);
   });
 
   it('requires a prompt on session nodes', () => {
@@ -239,12 +234,12 @@ describe('validate', () => {
     expect(res.errors.some((e) => e.message.includes('depends on itself'))).toBe(true);
   });
 
-  it('errors when loop.max exceeds the cap', () => {
+  it('rejects unimplemented loop semantics', () => {
     const res = validateTaskInput({
       id: 'x', title: 'X', goal: 'g',
       nodes: [{ id: 'a', prompt: 'p', loop: { until: 'DONE', max: TASK_CAPS.maxLoopIterations + 1 } }],
     });
-    expect(res.errors.some((e) => e.message.includes('exceeds the cap'))).toBe(true);
+    expect(res.errors.length).toBeGreaterThan(0);
   });
 
   it('warns on an unknown model', () => {

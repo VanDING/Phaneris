@@ -48,7 +48,7 @@ export interface ApiKeySubmitData {
   utilityModel?: string | null
   models?: string[]
   piAuthProvider?: string
-  modelSelectionMode?: 'automaticallySyncedFromProvider' | 'userDefined3Tier'
+  modelSelectionMode?: 'automaticallySyncedFromProvider' | 'manual'
   /** Custom endpoint protocol — set when user configures an arbitrary API endpoint */
   customEndpoint?: CustomEndpointConfig
   /** Only the image model list changed on an existing custom connection. */
@@ -226,9 +226,8 @@ export function ApiKeyInput({
   )
   const [connectionDefaultModel, setConnectionDefaultModel] = useState('')
   const [imageModelIds, setImageModelIds] = useState(initialValues?.imageModelIds?.join(', ') ?? '')
-  const isLegacyCustomResponses = initialValues?.customApi === 'openai-responses'
   const [customApi, setCustomApi] = useState<CustomEndpointApi>(
-    isLegacyCustomResponses ? 'openai-completions' : (initialValues?.customApi ?? 'openai-completions'),
+    initialValues?.customApi ?? 'openai-completions',
   )
   const [modelError, setModelError] = useState<string | null>(null)
 
@@ -246,7 +245,7 @@ export function ApiKeyInput({
   const requiresEndpoint = activePreset === 'custom' || ['azure-openai-responses', 'cloudflare-workers-ai', 'cloudflare-ai-gateway'].includes(activePreset)
   const sameConnection = activePreset === initialPreset && (activePreset !== 'custom'
     || (baseUrl.trim() === initialValues?.baseUrl?.trim()
-      && customApi === (isLegacyCustomResponses ? 'openai-completions' : initialValues?.customApi ?? 'openai-completions')))
+      && customApi === (initialValues?.customApi ?? 'openai-completions')))
   const agnes = activePreset === 'agnes' || (activePreset === 'custom' && knownImageBase(baseUrl) === 'agnes')
   const agnesModels = agnes ? [...new Set([
     ...AGNES_AI.chatModels.map(m => m.id), ...(sameConnection ? initialValues?.models ?? [] : []),
@@ -365,7 +364,7 @@ export function ApiKeyInput({
       models: agnes ? agnesModels : activePreset === 'custom' && parsedModels.length
         ? parsedModels : sameConnection && initialValues?.models?.length ? initialValues.models : undefined,
       piAuthProvider: resolvedPiAuthProvider,
-      modelSelectionMode: agnes ? 'userDefined3Tier' : isPiApiKeyFlow ? 'automaticallySyncedFromProvider' : undefined,
+      modelSelectionMode: agnes ? 'manual' : isPiApiKeyFlow ? 'automaticallySyncedFromProvider' : undefined,
       customEndpoint: customEndpoint && imageIds.length ? { ...customEndpoint, imageModelIds: imageIds } : customEndpoint,
       imageModelsOnlyChange: !agnes && sameConnection && initialValues?.customApi === 'openai-completions'
         && !parsedModels.length && (!apiKey.trim() || apiKey.trim() === initialValues.apiKey?.trim())
@@ -493,9 +492,7 @@ export function ApiKeyInput({
             ))}
           </div>
           <p className="text-meta text-text-secondary">
-            {isLegacyCustomResponses
-              ? t('apiSetup.legacyResponsesHint')
-              : t('apiSetup.protocolHint')}
+            {t('apiSetup.protocolHint')}
           </p>
         </div>
       )}

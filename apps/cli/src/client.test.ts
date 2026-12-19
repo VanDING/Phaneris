@@ -20,6 +20,7 @@ interface MockServer {
 
 function createMockServer(opts?: {
   rejectAuth?: boolean
+  protocol?: string | null
   noAck?: boolean
   tls?: { cert: string; key: string }
 }): MockServer {
@@ -55,9 +56,9 @@ function createMockServer(opts?: {
 
           const ack: MessageEnvelope = {
             id: crypto.randomUUID(),
-            type: 'handshake_ack',
+            type: 'handshake_ack', registeredChannels: [],
             clientId: 'test-client-001',
-            protocolVersion: '1.0',
+            protocolVersion: opts?.protocol === null ? undefined : opts?.protocol ?? '2.0',
           }
           ws.send(serializeEnvelope(ack))
           return
@@ -116,9 +117,9 @@ function createErrorServer(): MockServer {
         if (envelope.type === 'handshake') {
           const ack: MessageEnvelope = {
             id: crypto.randomUUID(),
-            type: 'handshake_ack',
+            type: 'handshake_ack', registeredChannels: [],
             clientId: 'test-client-err',
-            protocolVersion: '1.0',
+            protocolVersion: '2.0',
           }
           ws.send(serializeEnvelope(ack))
           return
@@ -189,6 +190,13 @@ describe('CliRpcClient', () => {
     client.destroy()
   })
 
+  it.each(['1.0', '2.1', null])('rejects a server using protocol %s', async (protocol) => {
+    server = createMockServer({ protocol })
+    const client = new CliRpcClient(server.url, { token: 'test-token' })
+    await expect(client.connect()).rejects.toThrow('Incompatible server protocol')
+    client.destroy()
+  })
+
   it('rejects on auth failure', async () => {
     server = createMockServer({ rejectAuth: true })
     const client = new CliRpcClient(server.url, { token: 'bad-token' })
@@ -248,9 +256,9 @@ describe('CliRpcClient', () => {
           if (envelope.type === 'handshake') {
             const ack: MessageEnvelope = {
               id: crypto.randomUUID(),
-              type: 'handshake_ack',
+              type: 'handshake_ack', registeredChannels: [],
               clientId: 'silent-client',
-              protocolVersion: '1.0',
+              protocolVersion: '2.0',
             }
             ws.send(serializeEnvelope(ack))
           }
@@ -328,9 +336,9 @@ describe('CliRpcClient', () => {
           if (envelope.type === 'handshake') {
             ws.send(serializeEnvelope({
               id: crypto.randomUUID(),
-              type: 'handshake_ack',
+              type: 'handshake_ack', registeredChannels: [],
               clientId: 'destroy-test',
-              protocolVersion: '1.0',
+              protocolVersion: '2.0',
             }))
           }
         },

@@ -42,7 +42,6 @@ interface CompactModelSelectorProps {
 
   thinkingLevel?: ThinkingLevel
   onThinkingLevelChange?: (level: ThinkingLevel) => void
-  isEmptySession?: boolean
   connectionUnavailable?: boolean
   isProcessing?: boolean
   contextStatus?: ModelContextStatus
@@ -58,7 +57,6 @@ export function CompactModelSelector({
   onModelChange,
   thinkingLevel = 'medium',
   onThinkingLevelChange,
-  isEmptySession = false,
   connectionUnavailable = false,
   isProcessing = false,
   contextStatus,
@@ -95,7 +93,6 @@ export function CompactModelSelector({
   const pickerMode = derivePickerMode({
     connectionUnavailable,
     connectionDefaultModel,
-    isEmptySession,
     connectionCount: llmConnections.length,
   })
 

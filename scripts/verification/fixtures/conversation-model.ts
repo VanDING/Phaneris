@@ -45,7 +45,7 @@ export async function seedConversationFixture(config: string, workspace: string)
   assert.equal(process.env.PHANERIS_CONFIG_DIR, config, 'Set the isolated config before importing its consumers')
   const { createSession } = await import('../../../packages/shared/src/sessions/storage')
   const session = await createSession(workspace, { name: 'Governance conversation', workingDirectory: workspace,
-    permissionMode: 'ask', model: 'pi/fixture', llmConnection: 'fixture' })
+    permissionMode: 'ask', model: 'fixture', llmConnection: 'fixture' })
   let filePath = join(workspace, 'governance 报告.txt'), planPath = join(workspace, 'sessions', session.id, 'plans', 'governance.md')
   mkdirSync(dirname(planPath), { recursive: true })
   writeFileSync(planPath, '# Governance fixture plan\n\nGOVERNANCE_PLAN_BODY\n\n1. Verify a finite platform port.\n')
@@ -121,7 +121,7 @@ export async function seedConversationFixture(config: string, workspace: string)
   const { getCredentialManager } = await import('../../../packages/shared/src/credentials/manager')
   await getCredentialManager().setLlmApiKey('fixture', 'governance-fixture-only-api-key')
   const connection = { slug: 'fixture', name: 'Governance local model', providerType: 'pi_compat', authType: 'api_key', createdAt: 1,
-    baseUrl: new URL('v1', api.url).href, customEndpoint: { api: 'openai-completions' }, defaultModel: 'pi/fixture',
+    baseUrl: new URL('v1', api.url).href, customEndpoint: { api: 'openai-completions' }, defaultModel: 'fixture',
     models: [{ id: 'fixture', name: 'Fixture', shortName: 'Fixture', description: 'Deterministic loopback model', provider: 'pi', contextWindow: 128000, maxTokens: 4096 }] }
   return { session: session.id, name: session.name!, get filePath() { return filePath }, get planPath() { return planPath }, connection,
     relocate(restored: string) { filePath = join(restored, relative(workspace, filePath)); planPath = join(restored, relative(workspace, planPath)) },

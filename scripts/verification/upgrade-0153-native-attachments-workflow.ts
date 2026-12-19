@@ -22,6 +22,7 @@ await verificationWorkflow('upgrade-0153-native-attachments', async run => {
       choices: [{ index: 0, delta, finish_reason: finish }], ...(finish ? { usage: { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 } } : {}) })}\n\n`
     return new Response(chunk({ role: 'assistant', content: 'NATIVE_ATTACHMENT_DONE' }) + chunk({}, 'stop') + 'data: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } })
   } })
+  writeFileSync(join(workspace, 'config.json'), JSON.stringify({ id: 'attachments', name: 'Attachment acceptance' }))
   writeFileSync(join(profile, 'config.json'), JSON.stringify({ setupDeferred: true,
     workspaces: [{ id: 'attachments', name: 'Attachment acceptance', rootPath: workspace, createdAt: 1 }], activeWorkspaceId: 'attachments',
     defaultLlmConnection: 'fixture', llmConnections: [{ slug: 'fixture', name: 'Loopback', providerType: 'pi_compat', authType: 'api_key', createdAt: 1,
@@ -33,6 +34,7 @@ await verificationWorkflow('upgrade-0153-native-attachments', async run => {
   const session = await createSession(workspace, { name: 'Attachment session', model: 'pi/fixture', llmConnection: 'fixture' })
   const launchUrl = new URL('file:///index.html')
   launchUrl.searchParams.set('workspaceId', 'attachments')
+  launchUrl.searchParams.set('sv', '2')
   launchUrl.searchParams.set('route', `allSessions/session/${session.id}`)
   writeFileSync(join(profile, 'window-state.json'), JSON.stringify({ lastFocusedWorkspaceId: 'attachments', windows: [
     { type: 'main', workspaceId: 'attachments', url: launchUrl.href, bounds: { x: 0, y: 0, width: 1280, height: 900 } },

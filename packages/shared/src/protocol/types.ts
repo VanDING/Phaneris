@@ -152,7 +152,15 @@ export type PushTarget =
 // Protocol constants
 // ---------------------------------------------------------------------------
 
-export const PROTOCOL_VERSION = '1.0'
+export const PROTOCOL_VERSION = '2.0'
+
+/** All current hosts advertise their actual RPC surface on every handshake. */
+export function isCurrentHandshakeAck(frame: MessageEnvelope): frame is MessageEnvelope & { clientId: string; registeredChannels: string[] } {
+  return frame.type === 'handshake_ack' && frame.protocolVersion === PROTOCOL_VERSION
+    && typeof frame.clientId === 'string' && frame.clientId.length > 0
+    && Array.isArray(frame.registeredChannels)
+    && frame.registeredChannels.every(channel => typeof channel === 'string' && channel.length > 0)
+}
 
 /** Heartbeat interval in ms. Server pings every 30s. */
 export const HEARTBEAT_INTERVAL_MS = 30_000

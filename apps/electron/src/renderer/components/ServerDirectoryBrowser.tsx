@@ -85,53 +85,32 @@ export function ServerDirectoryBrowser({
       return
     }
 
+    let cancelled = false
+    setError(null)
+    setLoading(true)
     const init = async () => {
-      if (mode === 'browse') {
-        setLoading(true)
-
-        // Resolve the start path with cascading fallback for backward compat:
-        // 1. initialPath (if provided and valid)
-        // 2. getServerHomeDir() — REMOTE_ELIGIBLE, returns server's home (new servers)
-        // 3. listServerDirectory('~') — server-side ~ resolution (medium-age servers)
-        // 4. listServerDirectory('/') — root directory (old servers)
-        const tryNavigate = async (path: string) => {
-          const result = await window.electronAPI.listServerDirectory(path)
-          setListing(result)
-          setPathInput(result.currentPath)
-          setServerHomePath(result.currentPath)
+      try {
+        if (mode === 'manual') {
+          const home = await window.electronAPI.getHomeDir()
+          if (!cancelled) setServerHomePath(home)
+          return
         }
-
-        try {
-          if (initialPath) {
-            await tryNavigate(initialPath)
-          } else {
-            // Try server home dir API first (REMOTE_ELIGIBLE — correct for remote workspaces)
-            try {
-              const serverHome = await window.electronAPI.getServerHomeDir()
-              await tryNavigate(serverHome)
-            } catch {
-              // Fallback: ~ resolution (server-side)
-              try {
-                await tryNavigate('~')
-              } catch {
-                // Final fallback: root directory
-                await tryNavigate('/')
-              }
-            }
-          }
-        } catch (err) {
-          setError(err instanceof Error ? err.message : 'Failed to list directory')
-        } finally {
-          setLoading(false)
-        }
-      } else {
-        // Manual mode — fetch home dir for platform detection
-        const homeDir = await window.electronAPI.getHomeDir()
-        setServerHomePath(homeDir)
+        const path = initialPath || await window.electronAPI.getServerHomeDir()
+        if (cancelled) return
+        const result = await window.electronAPI.listServerDirectory(path)
+        if (cancelled) return
+        setListing(result)
+        setPathInput(result.currentPath)
+        setServerHomePath(result.currentPath)
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to list directory')
+      } finally {
+        if (!cancelled) setLoading(false)
       }
     }
     void init()
-  }, [open, mode, initialPath, navigateTo])
+    return () => { cancelled = true }
+  }, [open, mode, initialPath])
 
   // Handle path input submission (Enter key or navigate button)
   const handlePathSubmit = useCallback(() => {

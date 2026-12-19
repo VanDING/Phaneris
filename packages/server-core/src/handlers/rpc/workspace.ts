@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'path'
 import { RPC_CHANNELS } from '@phaneris/shared/protocol'
 import { WORKSPACES_DIR } from '@phaneris/shared/config/paths'
-import { getWorkspaceByNameOrId, addWorkspace, setActiveWorkspace, updateWorkspaceRemoteServer, setRemoteServerToken, getRemoteServerTokenSync } from '@phaneris/shared/config/workspace-selection';
+import { getWorkspaceByNameOrId, addWorkspace, setActiveWorkspace, updateWorkspaceRemoteServer, getRemoteServerTokenSync } from '@phaneris/shared/config/workspace-selection';
 import { perf } from '@phaneris/shared/utils'
 import { pushTyped, type RpcServer } from '@phaneris/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -19,18 +19,12 @@ export const CORE_HANDLED_CHANNELS = [
   RPC_CHANNELS.window.SWITCH_WORKSPACE,
   RPC_CHANNELS.workspace.READ_IMAGE,
   RPC_CHANNELS.workspace.WRITE_IMAGE,
-  RPC_CHANNELS.theme.GET_APP,
   RPC_CHANNELS.theme.GET_PRESETS,
   RPC_CHANNELS.theme.LOAD_PRESET,
   RPC_CHANNELS.theme.GET_PREFERENCES,
   RPC_CHANNELS.theme.SET_PREFERENCES,
   RPC_CHANNELS.theme.GET_COLOR_THEME,
   RPC_CHANNELS.theme.SET_COLOR_THEME,
-  RPC_CHANNELS.theme.BROADCAST_PREFERENCES,
-  RPC_CHANNELS.theme.GET_WORKSPACE_COLOR_THEME,
-  RPC_CHANNELS.theme.SET_WORKSPACE_COLOR_THEME,
-  RPC_CHANNELS.theme.GET_ALL_WORKSPACE_THEMES,
-  RPC_CHANNELS.theme.BROADCAST_WORKSPACE_THEME,
   RPC_CHANNELS.views.LIST,
   RPC_CHANNELS.views.SAVE,
   RPC_CHANNELS.toolIcons.GET_MAPPINGS,
@@ -54,10 +48,7 @@ export function registerWorkspaceCoreHandlers(server: RpcServer, deps: HandlerDe
       throw new Error(validation.reason!)
     }
 
-    const token = remoteServer?.token
-    const metadata = remoteServer ? { url: remoteServer.url, remoteWorkspaceId: remoteServer.remoteWorkspaceId, allowInsecureTls: remoteServer.allowInsecureTls } : undefined
-    const workspace = addWorkspace({ name, rootPath, ...(metadata && { remoteServer: metadata }) })
-    if (token) await setRemoteServerToken(workspace.id, token)
+    const workspace = await addWorkspace({ name, rootPath }, remoteServer)
     // Make it active
     setActiveWorkspace(workspace.id)
     deps.platform.logger.info(`Created workspace "${name}" at ${rootPath}${remoteServer ? ` (remote: ${remoteServer.url})` : ''}`)
@@ -100,6 +91,7 @@ export function registerWorkspaceCoreHandlers(server: RpcServer, deps: HandlerDe
 
   // Switch workspace in current window (in-window switching)
   server.handle(RPC_CHANNELS.window.SWITCH_WORKSPACE, async (ctx, workspaceId: string) => {
+    if (getWorkspaceByNameOrId(workspaceId)?.id !== workspaceId) throw new Error('Workspace unavailable')
     const end = perf.start('ipc.switchWorkspace', { workspaceId })
 
     // Keep WS push routing in sync (works for both GUI and headless)
@@ -171,11 +163,6 @@ export function registerWorkspaceCoreHandlers(server: RpcServer, deps: HandlerDe
   // Theme (app-level only)
   // ============================================================
 
-  server.handle(RPC_CHANNELS.theme.GET_APP, async () => {
-    const { loadAppTheme } = await import('@phaneris/shared/config/storage')
-    return loadAppTheme()
-  })
-
   // User themes (app-level; Default is returned directly by LOAD_PRESET)
   server.handle(RPC_CHANNELS.theme.GET_PRESETS, async () => {
     const { loadPresetThemes } = await import('@phaneris/shared/config/storage')
@@ -210,54 +197,6 @@ export function registerWorkspaceCoreHandlers(server: RpcServer, deps: HandlerDe
     setColorTheme(themeId)
     deps.browserPaneManager?.refreshThemeVisuals?.()
     pushTyped(server, RPC_CHANNELS.theme.PREFERENCES_CHANGED, { to: 'all' }, getThemePreferences())
-  })
-
-  // Backward-compatible alias for older clients; persistence and broadcast now
-  // happen together so config.json remains authoritative.
-  server.handle(RPC_CHANNELS.theme.BROADCAST_PREFERENCES, async (_ctx, preferences: import('@phaneris/shared/config').ThemePreferences) => {
-    const { setThemePreferences } = await import('@phaneris/shared/config/storage')
-    const persisted = setThemePreferences(preferences)
-    deps.browserPaneManager?.refreshThemeVisuals?.()
-    pushTyped(server, RPC_CHANNELS.theme.PREFERENCES_CHANGED, { to: 'all' }, persisted)
-  })
-
-  // Workspace-level theme overrides
-  server.handle(RPC_CHANNELS.theme.GET_WORKSPACE_COLOR_THEME, async (_ctx, workspaceId: string) => {
-    const { getWorkspaces } = await import('@phaneris/shared/config/storage')
-    const { getWorkspaceColorTheme } = await import('@phaneris/shared/workspaces/storage')
-    const workspaces = getWorkspaces()
-    const workspace = workspaces.find(w => w.id === workspaceId)
-    if (!workspace) return null
-    return getWorkspaceColorTheme(workspace.rootPath) ?? null
-  })
-
-  server.handle(RPC_CHANNELS.theme.SET_WORKSPACE_COLOR_THEME, async (_ctx, workspaceId: string, themeId: string | null) => {
-    const { getWorkspaces } = await import('@phaneris/shared/config/storage')
-    const { getWorkspaceColorTheme, setWorkspaceColorTheme } = await import('@phaneris/shared/workspaces/storage')
-    const workspaces = getWorkspaces()
-    const workspace = workspaces.find(w => w.id === workspaceId)
-    if (!workspace) return
-    setWorkspaceColorTheme(workspace.rootPath, themeId ?? undefined)
-    const persistedThemeId = getWorkspaceColorTheme(workspace.rootPath) ?? null
-    deps.browserPaneManager?.refreshThemeVisuals?.()
-    pushTyped(server, RPC_CHANNELS.theme.WORKSPACE_THEME_CHANGED, { to: 'all' }, { workspaceId, themeId: persistedThemeId })
-  })
-
-  server.handle(RPC_CHANNELS.theme.GET_ALL_WORKSPACE_THEMES, async () => {
-    const { getWorkspaces } = await import('@phaneris/shared/config/storage')
-    const { getWorkspaceColorTheme } = await import('@phaneris/shared/workspaces/storage')
-    const workspaces = getWorkspaces()
-    const themes: Record<string, string | undefined> = {}
-    for (const ws of workspaces) {
-      themes[ws.id] = getWorkspaceColorTheme(ws.rootPath)
-    }
-    return themes
-  })
-
-  // Broadcast workspace theme change to all other windows (for cross-window sync)
-  server.handle(RPC_CHANNELS.theme.BROADCAST_WORKSPACE_THEME, async (_ctx, workspaceId: string, themeId: string | null) => {
-    deps.browserPaneManager?.refreshThemeVisuals?.()
-    pushTyped(server, RPC_CHANNELS.theme.WORKSPACE_THEME_CHANGED, { to: 'all' }, { workspaceId, themeId })
   })
 
   // ============================================================

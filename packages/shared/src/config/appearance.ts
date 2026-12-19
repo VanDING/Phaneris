@@ -31,14 +31,6 @@ import { ensureConfigDir, loadStoredConfig, saveConfig } from './repository.ts';
 
 import { loadConfigDefaults } from './defaults.ts';
 
-// Legacy updateApiKey() removed - use setupLlmConnection IPC handler instead.
-
-// Legacy getters/setters removed - use LLM connections instead:
-// - getAuthType/setAuthType -> derive from getDefaultLlmConnection()/getLlmConnection()
-// - getAnthropicBaseUrl/setAnthropicBaseUrl -> use connection.baseUrl
-// - getCustomModel/setCustomModel -> use connection.defaultModel
-
-
 /**
  * Get whether desktop notifications are enabled.
  * Defaults to true if not set.
@@ -300,7 +292,6 @@ export function setRtkEnabled(enabled: boolean): void {
   saveConfig(config);
 }
 
-/** Save the explicit decide model and migrate an older opt-in on first edit. */
 export function setDecideModelSettings(
   patch: Partial<Record<keyof DecideModelStoredSettings, unknown>>,
 ): DecideModelSettings {
@@ -308,8 +299,7 @@ export function setDecideModelSettings(
   if (!config) {
     throw new Error('Cannot save decision model settings: config.json is not initialized');
   }
-  config.decideModel = mergeDecideModelSettings(config.decideModel ?? config.decisionLayer, patch);
-  delete config.decisionLayer;
+  config.decideModel = mergeDecideModelSettings(config.decideModel, patch);
   saveConfig(config);
   return normalizeDecideModelSettings(config.decideModel);
 }
@@ -375,16 +365,7 @@ export function clearGitBashPath(): void {
   saveConfig(config);
 }
 
-const APP_THEME_FILE = join(CONFIG_DIR, 'theme.json');
-
 const APP_THEMES_DIR = join(CONFIG_DIR, 'themes');
-
-/** @deprecated Kept so older tooling can locate the legacy file. */
-export function getAppThemePath(): string {
-  return APP_THEME_FILE;
-}
-
-const LEGACY_THEME_MIGRATION_MARKER = join(APP_THEMES_DIR, '.legacy-theme-json-migrated');
 
 const MAX_THEME_FILE_BYTES = 256 * 1024;
 
@@ -406,23 +387,6 @@ export function getAppThemesDir(): string {
   return APP_THEMES_DIR;
 }
 
-/** @deprecated Runtime theme resolution no longer consumes theme.json. */
-export function loadAppTheme(): ThemeOverrides | null {
-  try {
-    if (!existsSync(APP_THEME_FILE)) return null;
-    const parsed = ThemeOverrideSchema.safeParse(safeJsonParse(readFileSync(APP_THEME_FILE, 'utf-8')));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
-/** @deprecated Write a user theme in ~/.phaneris/themes instead. */
-export function saveAppTheme(theme: ThemeOverrides): void {
-  ensureConfigDir();
-  atomicWriteFileSync(APP_THEME_FILE, JSON.stringify(theme, null, 2), { mode: 0o600 });
-}
-
 // ============================================
 // User Themes (app-level)
 // ============================================
@@ -434,49 +398,9 @@ export function ensureUserThemesDir(): void {
   }
 }
 
-/**
- * Non-destructively migrate the deprecated theme.json override into a complete
- * user theme. A marker prevents duplicate migrations and the source is retained.
- */
-export function migrateLegacyAppTheme(): string | null {
-  ensureUserThemesDir();
-  if (!existsSync(APP_THEME_FILE) || existsSync(LEGACY_THEME_MIGRATION_MARKER)) return null;
-
-  try {
-    const parsed = ThemeOverrideSchema.safeParse(safeJsonParse(readFileSync(APP_THEME_FILE, 'utf-8')));
-    if (!parsed.success) {
-      debug('[ThemeStorage] Legacy theme.json is invalid; leaving it untouched');
-      return null;
-    }
-
-    let suffix = 0;
-    let id = 'migrated-custom';
-    let destination = join(APP_THEMES_DIR, `${id}.json`);
-    while (existsSync(destination)) {
-      suffix += 1;
-      id = `migrated-custom-${suffix}`;
-      destination = join(APP_THEMES_DIR, `${id}.json`);
-    }
-
-    const migrated: ThemeFile = {
-      name: 'Migrated Custom Theme',
-      description: 'Migrated from the deprecated ~/.phaneris/theme.json override.',
-      ...resolveTheme(parsed.data),
-    };
-    atomicWriteFileSync(destination, `${JSON.stringify(migrated, null, 2)}\n`);
-    atomicWriteFileSync(LEGACY_THEME_MIGRATION_MARKER, `${id}\n`);
-    debug(`[ThemeStorage] Migrated legacy theme.json to themes/${id}.json`);
-    return id;
-  } catch (error) {
-    debug('[ThemeStorage] Failed to migrate legacy theme.json', error);
-    return null;
-  }
-}
-
 /** Initialize theme storage once during application startup. */
 export function initializeThemeStorage(): void {
   ensureUserThemesDir();
-  migrateLegacyAppTheme();
 }
 
 function isPathWithin(parentDir: string, candidatePath: string): boolean {
@@ -508,11 +432,6 @@ function readValidatedThemeFile(path: string, id: string, diagnostics?: ThemeDia
     diagnostics?.push({ path: id, code: 'load', severity: 'error', message: error instanceof Error ? error.message : String(error) });
     return null;
   }
-}
-
-/** @deprecated Use initializeThemeStorage(). */
-export function ensurePresetThemes(): void {
-  initializeThemeStorage();
 }
 
 function confinedThemePath(root: string, id: string): string | null {
@@ -883,17 +802,14 @@ export function getCompactionThreshold(): import('../agent/compaction-threshold'
   const config = loadStoredConfig();
   const percent = config?.compactionThresholdPercent;
   if (typeof percent === 'number' && Number.isInteger(percent) && percent >= 1 && percent <= 99) return { percent };
-  const value = config?.compactionThresholdTokens;
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 4096 ? value : null;
+  return null;
 }
 
 export function setCompactionThreshold(value: import('../agent/compaction-threshold').CompactionThreshold): void {
   const config = loadStoredConfig();
   if (!config) throw new Error('Configuration unavailable');
-  delete config.compactionThresholdTokens;
-  delete config.compactionThresholdPercent;
-  if (typeof value === 'number') config.compactionThresholdTokens = value;
-  else if (value) config.compactionThresholdPercent = value.percent;
+  if (value) config.compactionThresholdPercent = value.percent;
+  else delete config.compactionThresholdPercent;
   saveConfig(config);
 }
 

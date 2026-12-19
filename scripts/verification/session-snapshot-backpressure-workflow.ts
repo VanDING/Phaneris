@@ -24,7 +24,6 @@ await verificationWorkflow('session-snapshot-backpressure', async run => {
     return id === 'malformed' ? { ...result, offset: 9 } : result
   })
   server.handle(c.sessions.CLOSE_MESSAGES_READ, (context, id, readId) => store.close(context, id, readId))
-  server.handle(c.sessions.GET_MESSAGES, (_context, id: string) => snapshot(id))
   await server.listen()
   const a = new CliRpcClient(`ws://127.0.0.1:${server.port}`), b = new CliRpcClient(`ws://127.0.0.1:${server.port}`)
   await a.connect(); await b.connect()
@@ -45,9 +44,8 @@ await verificationWorkflow('session-snapshot-backpressure', async run => {
       const results = await Promise.allSettled([readSessionSnapshot(a, failure), readSessionSnapshot(a, 'after-' + failure)])
       assert.equal(results[0]!.status, 'rejected'); assert.equal(results[1]!.status, 'fulfilled')
     })
-    await scene('legacy-capability-fallback-retains-complete-history', async () => {
-      const value = await readSessionSnapshot(a, 'legacy', () => false)
-      assert.equal(value?.messages[0]?.content, 'Retain complete history for legacy')
+    await scene('missing-capability-fails-before-dispatch', async () => {
+      await assert.rejects(readSessionSnapshot(a, 'missing', () => false), /Unavailable session channel/)
     })
     await scene('disconnect-settles-active-and-waiting-readers', async () => {
       const pending = reads(a, 'disconnect'); a.destroy()

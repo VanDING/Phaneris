@@ -3,8 +3,8 @@ import { createBackendFromResolvedContext, type ResolvedBackendContext } from '@
 import type { AgentBackend, BackendHostRuntimeContext, CoreBackendConfig } from '@phaneris/shared/agent/backend'
 
 type CallbackKey = 'onSdkSessionIdUpdate' | 'onSdkSessionIdCleared' | 'onBranchForkInvalidated'
-  | 'onThinkingLevelStateUpdate' | 'getRecoveryMessages' | 'getBranchFallbackMessages'
-  | 'getBranchSeedMessages' | 'markBranchSeedApplied' | 'getTransferredSessionSummary'
+  | 'onThinkingLevelStateUpdate' | 'getRecoveryMessages'
+  | 'getTransferredSessionSummary'
   | 'markTransferredSessionSummaryApplied' | 'getExecutionRole' | 'getSessionTaskContext' | 'getTaskContinuityContext' | 'onImageResize'
 type ResourceKey = 'mcpPool' | 'poolServerUrl' | 'automationSystem' | 'initialSources'
   | 'durableToolBoundary' | 'durableModelBoundary' | 'getCanonicalModelContext'

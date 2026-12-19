@@ -75,19 +75,6 @@ describe('resolveCustomEndpointPayload', () => {
     })
   })
 
-  it('routes openai-responses through the openai provider (Responses adapter)', () => {
-    expect(resolveCustomEndpointPayload({
-      activePreset: 'custom',
-      baseUrl: 'https://api.deepseek.com',
-      customApi: 'openai-responses',
-      brandedOpenAiCompatPresets: BRANDED,
-      fallbackPiAuthProvider: undefined,
-    })).toEqual({
-      customEndpoint: { api: 'openai-responses' },
-      piAuthProvider: 'openai',
-    })
-  })
-
   it('returns no customEndpoint for a standard preset, passing through the fallback piAuth', () => {
     expect(resolveCustomEndpointPayload({
       activePreset: 'openrouter',

@@ -16,7 +16,7 @@ await verificationWorkflow('session-transfer', async run => {
   const workspaces = ['source', 'target'].map(id => ({ id, slug: id, name: id, createdAt: 1, rootPath: join(run.directory, id) }))
   for (const workspace of workspaces) {
     mkdirSync(workspace.rootPath, { recursive: true })
-    createWorkspaceAtPath(workspace.rootPath, workspace.name, { permissionMode: 'ask' })
+    createWorkspaceAtPath(workspace.rootPath, workspace.name, { permissionMode: 'ask' }, workspace.id)
   }
   const [source, target] = workspaces as [typeof workspaces[number], typeof workspaces[number]]
   saveConfig({ workspaces, activeWorkspaceId: source.id, activeSessionId: null })
@@ -65,7 +65,7 @@ await verificationWorkflow('session-transfer', async run => {
       const session = (await manager.getSession(transferred.sessionId))!
       assert.notEqual(session.messages[0]!.durableSeq, 9000)
       const events = runtime.queries.events(target.rootPath, { sessionId: session.id })
-      assert(events.some(event => event.type === 'legacy_context_imported'))
+      assert(events.some(event => event.type === 'history_context_imported'))
       assert(!events.some(event => event.type === 'tool_dispatch_committed' || event.type === 'model_dispatch_committed'))
       assert(runtime.queries.getCanonicalModelContext(target.rootPath, session.id).items.some(item => item.kind === 'user'))
     })

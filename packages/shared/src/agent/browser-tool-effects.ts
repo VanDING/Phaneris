@@ -1,5 +1,4 @@
 import { splitBatchCommands, tokenizeCommand } from './browser-command-parser.ts';
-import { isBrowserToolNameOrAlias } from './browser-tool-names.ts';
 
 export interface BrowserToolEffect {
   kind: 'interaction' | 'external_transfer' | 'clipboard_write' | 'script' | 'invalid';
@@ -9,7 +8,7 @@ export interface BrowserToolEffect {
 
 /** External servers cannot acquire the internal browser policy by sharing its suffix. */
 export function isSessionBrowserTool(name: string): boolean {
-  return isBrowserToolNameOrAlias(name) && (!name.includes('__') || name.startsWith('mcp__session__') || name.startsWith('session__'));
+  return /^(?:(?:mcp__)?session__)?browser_tool$/i.test(name);
 }
 
 const READ_EXPRESSIONS = new Set(['document.title', 'document.URL', 'document.documentURI', 'location.href',
@@ -18,13 +17,10 @@ const READ_EXPRESSIONS = new Set(['document.title', 'document.URL', 'document.do
 /** Classify explicit transfers and arbitrary JS; clicks/fills retain the existing task-scope policy. */
 export function getBrowserToolEffect(name: string, input: Record<string, unknown>): BrowserToolEffect | null {
   if (!isSessionBrowserTool(name)) return null;
-  const bare = name.replace(/^(?:mcp__session__|session__)/, '');
   try {
     const raw = input.command;
-    const commands: string[][] = bare !== 'browser_tool'
-      ? [[bare.replace(/^browser_/, '').replace(/_/g, '-'), String(input.expression ?? '')]]
-      : typeof raw === 'string' ? splitBatchCommands(raw).map(tokenizeCommand)
-        : Array.isArray(raw) && raw.every(part => typeof part === 'string') ? [raw] : [];
+    const commands = typeof raw === 'string' ? splitBatchCommands(raw).map(tokenizeCommand)
+      : Array.isArray(raw) && raw.every(part => typeof part === 'string') ? [raw] : [];
     let selected: BrowserToolEffect = { kind: 'interaction', command: 'browser_tool', description: 'Browser navigation or interaction' };
     for (const parts of commands) {
       const command = parts[0]?.toLowerCase();

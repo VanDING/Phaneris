@@ -253,34 +253,19 @@ export type ResponseMode = 'streaming' | 'progress' | 'final_only'
  *
  * - `inherit`     — defer to the platform's owners list (default for new bindings).
  * - `allow-list`  — only senders in `allowedSenderIds` may route to the bound session.
- * - `open`        — anyone in an accepted chat may route. Used as the migration
- *                   default for bindings created before access control existed,
- *                   and for explicitly-public bindings (e.g. support bots).
+ * - `open`        — anyone in the explicitly public chat may route.
  */
 export type BindingAccessMode = 'inherit' | 'allow-list' | 'open'
 
 export interface BindingConfig {
   /** How outbound agent output is rendered. Default: 'progress' */
   responseMode: ResponseMode
-  /**
-   * @deprecated Use `responseMode` instead. Retained so persisted configs
-   * written by older versions keep validating; the renderer ignores this
-   * field when `responseMode` is present.
-   */
-  streamResponses: boolean
   /** Show compact tool activity summaries. Default: false */
   showToolActivity: boolean
   /** WHERE approval happens (not WHETHER — session mode is authoritative). */
   approvalChannel: 'chat' | 'app'
   /** Telegram edit interval in ms. ~3500ms stays under 20 edits/min. */
   editIntervalMs: number
-  /**
-   * Per-binding access mode. Governs Router.route() admission for this
-   * binding only. Defaults vary by migration vs. fresh creation:
-   *  - Fresh bindings (created after access control shipped): `'inherit'`.
-   *  - Migrated bindings (legacy data with no field set): `'open'` so prod
-   *    behaviour is unchanged until the owner explicitly locks down.
-   */
   accessMode: BindingAccessMode
   /**
    * Sender ids permitted to route into this binding when `accessMode === 'allow-list'`.
@@ -292,7 +277,6 @@ export interface BindingConfig {
 
 export const DEFAULT_BINDING_CONFIG: BindingConfig = {
   responseMode: 'progress',
-  streamResponses: true,
   showToolActivity: false,
   approvalChannel: 'chat',
   editIntervalMs: 3500,
@@ -312,15 +296,7 @@ export function normalizeBindingConfig(
   config?: Partial<BindingConfig>,
 ): BindingConfig {
   const base = getDefaultBindingConfig(platform)
-  const resolvedResponseMode: ResponseMode =
-    config?.responseMode ??
-    (config?.streamResponses === false ? 'final_only' : config?.streamResponses === true ? 'streaming' : base.responseMode)
-
-  // Migration rule: if a persisted config predates access control (no
-  // `accessMode` field), treat the binding as `'open'` so prod behaviour
-  // doesn't change silently. Owners explicitly lock down via Settings.
-  const accessMode: BindingAccessMode =
-    config?.accessMode ?? (config !== undefined ? 'open' : base.accessMode)
+  const accessMode = config?.accessMode ?? base.accessMode
 
   const allowedSenderIds = Array.isArray(config?.allowedSenderIds)
     ? [...config!.allowedSenderIds]
@@ -329,7 +305,7 @@ export function normalizeBindingConfig(
   return {
     ...base,
     ...config,
-    responseMode: resolvedResponseMode,
+    responseMode: config?.responseMode ?? base.responseMode,
     approvalChannel: platform === 'whatsapp' ? 'app' : (config?.approvalChannel ?? base.approvalChannel),
     accessMode,
     allowedSenderIds,
@@ -385,11 +361,6 @@ export interface TelegramSupergroupConfig {
  * - `owner-only`  — pre-binding commands require sender to be on the
  *                   platform's `owners` list. Bindings whose `accessMode`
  *                   is `'inherit'` use the same list as their allow-list.
- *
- * Defaults vary by migration vs. fresh setup:
- *  - Fresh workspaces pairing the bot for the first time → `'owner-only'`.
- *  - Existing workspaces that predate access control → `'open'` so the
- *    Settings UI can show a "Lock down" banner without breaking traffic.
  */
 export type PlatformAccessMode = 'open' | 'owner-only'
 
@@ -445,12 +416,7 @@ export interface PendingSender {
   lastAttemptAt: number
   /** Total attempts since this sender first appeared in the pending list. */
   attemptCount: number
-  /**
-   * Why the sender was rejected. Optional for back-compat with persisted
-   * entries written by an earlier build that lacked the field; missing
-   * `reason` is treated as `'not-owner'` (the safer default).
-   */
-  reason?: PendingRejectReason
+  reason: PendingRejectReason
   /**
    * Binding the reject was scoped to. Only present when
    * `reason === 'not-on-binding-allowlist'`. Lets the operator's "Allow"
@@ -472,11 +438,6 @@ export interface MessagingConfig {
        * chat in addition to DMs. Sessions can bind to specific topics within.
        */
       supergroup?: TelegramSupergroupConfig
-      /**
-       * Workspace-level access policy. Missing field = `'open'` for back-
-       * compat with workspaces that predate access control. Fresh setups
-       * land on `'owner-only'` automatically (registry sets it on first pair).
-       */
       accessMode?: PlatformAccessMode
       /**
        * Telegram user ids permitted to drive the bot at workspace level.

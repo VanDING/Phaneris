@@ -9,7 +9,6 @@ import {
   classifySurfaceRoute,
   closeWorkbenchItemAtom,
   collapseWorkbenchAtom,
-  deriveSurfaceRestoreState,
   focusNextSurfaceAtom,
   focusPreviousSurfaceAtom,
   focusedSurfaceAtom,
@@ -32,21 +31,15 @@ import { residentNavigationAtom } from '../../components/resident-assistant/resi
 describe('Primary Surface classification', () => {
   it('separates Primary navigation from Context Workbench tools', () => {
     expect(classifySurfaceRoute('allSessions/session/s1')).toEqual({ role: 'primary', kind: 'session' })
-    expect(classifySurfaceRoute('projects/calendar')).toEqual({ role: 'primary', kind: 'project-management' })
+    expect(classifySurfaceRoute('calendar')).toEqual({ role: 'primary', kind: 'project-management' })
     expect(classifySurfaceRoute('settings/shortcuts')).toEqual({ role: 'primary', kind: 'management' })
     expect(classifySurfaceRoute('automations')).toEqual({ role: 'primary', kind: 'management' })
-    expect(classifySurfaceRoute('diff')).toEqual({ role: 'workbench', kind: 'files' })
+    expect(classifySurfaceRoute('files')).toEqual({ role: 'workbench', kind: 'files' })
     expect(classifySurfaceRoute('trajectory')).toEqual({ role: 'workbench', kind: 'trajectory' })
   })
 
   it('recognizes the timeline projection as a Primary Surface', () => {
-    // `gantt` used to be a reserved, unrouted view: the route parsed to null, so
-    // the launcher navigated nowhere. It is a first-class projection now.
-    expect(classifySurfaceRoute('projects/gantt' as never)).toEqual({
-      role: 'primary',
-      kind: 'project-management',
-    })
-    expect(classifySurfaceRoute('gantt' as never)).toEqual({
+    expect(classifySurfaceRoute('gantt')).toEqual({
       role: 'primary',
       kind: 'project-management',
     })
@@ -95,15 +88,17 @@ describe('Context Workbench state', () => {
     store.set(fileReaderAtom, undefined)
     expect(store.get(workbenchStateAtom)).toMatchObject({ open: true, activeItemId: files })
     store.set(fileReaderAtom, reader)
-    store.set(openWorkbenchItemAtom, 'diff')
+    store.set(filesPanelViewAtom, 'changed')
+    store.set(openWorkbenchItemAtom, 'files')
     expect(store.get(fileReaderAtom)).toBeUndefined()
     expect(store.get(filesPanelViewAtom)).toBe('changed')
   })
 
-  it('keeps exactly one Primary and folds the legacy diff surface into Files', () => {
+  it('keeps a single Files tab with its selected subview', () => {
     const store = createStore()
     store.set(setPrimarySurfaceRouteAtom, 'allSessions/session/s1')
-    store.set(openWorkbenchItemAtom, 'diff')
+    store.set(filesPanelViewAtom, 'changed')
+    store.set(openWorkbenchItemAtom, 'files')
     store.set(openWorkbenchItemAtom, 'files')
 
     expect(store.get(primarySurfaceAtom).route).toBe('allSessions/session/s1')
@@ -119,7 +114,7 @@ describe('Context Workbench state', () => {
     expect(store.set(openWorkbenchItemAtom, 'allSessions')).toBeNull()
     expect(store.set(openWorkbenchItemAtom, 'kanban')).toBeNull()
     expect(store.set(openWorkbenchItemAtom, 'calendar')).toBeNull()
-    expect(store.set(setPrimarySurfaceRouteAtom, 'diff')).toBe(false)
+    expect(store.set(setPrimarySurfaceRouteAtom, 'files')).toBe(false)
     expect(store.get(primarySurfaceAtom).route).toBe('allSessions')
     expect(store.get(workbenchStateAtom).items).toEqual([])
   })
@@ -155,24 +150,16 @@ describe('Context Workbench state', () => {
 
   it('collapses without destroying tabs and reopens an existing item', () => {
     const store = createStore()
-    store.set(openWorkbenchItemAtom, 'context')
+    store.set(openWorkbenchItemAtom, 'trajectory')
     const id = store.get(workbenchStateAtom).activeItemId!
 
     store.set(collapseWorkbenchAtom)
     expect(store.get(workbenchStateAtom)).toMatchObject({ open: false, activeItemId: id })
     expect(store.get(renderedSurfaceEntriesAtom)).toHaveLength(1)
 
-    store.set(openWorkbenchItemAtom, 'context')
+    store.set(openWorkbenchItemAtom, 'trajectory')
     expect(store.get(workbenchStateAtom)).toMatchObject({ open: true, activeItemId: id })
     expect(store.get(workbenchStateAtom).items).toHaveLength(1)
-  })
-
-  it('routes the legacy Preview entry to Files Browse', () => {
-    const store = createStore()
-    store.set(openWorkbenchItemAtom, 'preview')
-
-    expect(store.get(workbenchStateAtom).items[0]?.route).toBe('files')
-    expect(store.get(filesPanelViewAtom)).toBe('browse')
   })
 
   it('closes the active tab and selects its nearest sibling', () => {
@@ -259,7 +246,7 @@ describe('foreground conversation layout', () => {
     store.set(focusPreviousSurfaceAtom)
     expect(store.get(primarySurfaceAtom).route).toBe('allSessions/session/s3')
 
-    store.set(openWorkbenchItemAtom, 'diff')
+    store.set(openWorkbenchItemAtom, 'files')
     expect(store.get(renderedSurfaceEntriesAtom).map((entry) => [entry.panelType, entry.sessionId]))
       .toEqual([['session', 's3'], ['files', 's3']])
     expect(store.get(foregroundSessionIdsAtom)).toEqual(['s1', 's2', 's3'])
@@ -269,51 +256,22 @@ describe('foreground conversation layout', () => {
   })
 })
 
-describe('legacy peer-panel migration', () => {
-  it('keeps the focused Primary and converts bound routes to unique tabs', () => {
-    const restore = deriveSurfaceRestoreState([
-      'allSessions/session/s1',
-      'diff',
-      'projects/board',
-      'files',
-      'diff',
-    ], 2)
-
-    expect(restore).toEqual({
-      primaryRoute: 'projects/board',
-      workbenchRoutes: ['files'],
-      activeWorkbenchRoute: 'files',
-      workbenchOpen: true,
-      filesView: 'changed',
-    })
-  })
-
-  it('uses a bound focused route as the active tab without replacing Primary', () => {
-    const restore = deriveSurfaceRestoreState([
-      'allSessions/session/s1',
-      'preview',
-      'settings',
-    ], 1)
-
-    expect(restore.primaryRoute).toBe('allSessions/session/s1')
-    expect(restore.activeWorkbenchRoute).toBe('files')
-    expect(restore.filesView).toBe('browse')
-  })
-
+describe('current surface hydration', () => {
   it('hydrates while preserving stable ids for matching kinds', () => {
     const store = createStore()
-    store.set(openWorkbenchItemAtom, 'diff')
+    store.set(filesPanelViewAtom, 'changed')
+    store.set(openWorkbenchItemAtom, 'files')
     const id = store.get(workbenchStateAtom).activeItemId!
 
     store.set(hydrateSurfaceStateAtom, {
-      primaryRoute: 'projects/calendar',
-      workbenchRoutes: ['diff', 'context'],
-      activeWorkbenchRoute: 'context',
+      primaryRoute: 'calendar',
+      workbenchRoutes: ['files', 'trajectory'],
+      activeWorkbenchRoute: 'trajectory',
       workbenchOpen: true,
     })
 
     const state = store.get(workbenchStateAtom)
-    expect(store.get(primarySurfaceAtom)).toEqual({ route: 'projects/calendar', kind: 'project-management' })
+    expect(store.get(primarySurfaceAtom)).toEqual({ route: 'calendar', kind: 'project-management' })
     expect(state.items.find((item) => item.kind === 'files')?.id).toBe(id)
     expect(state.items.find((item) => item.id === state.activeItemId)?.kind).toBe('trajectory')
     expect(store.get(filesPanelViewAtom)).toBe('changed')

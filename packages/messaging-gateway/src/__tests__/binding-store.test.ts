@@ -6,7 +6,6 @@
  *   - one-channel-one-session invariant (second bind evicts first)
  *   - unbind and unbindSession counts
  *   - change listener fires on mutation
- *   - legacy directory migration (one-shot copy forward)
  *   - persistence across instances via file on disk
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
@@ -16,16 +15,13 @@ import { tmpdir } from 'node:os'
 import { BindingStore } from '../binding-store'
 
 let dir: string
-let legacyDir: string
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'bind-'))
-  legacyDir = mkdtempSync(join(tmpdir(), 'bind-legacy-'))
 })
 
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
-  rmSync(legacyDir, { recursive: true, force: true })
 })
 
 describe('BindingStore', () => {
@@ -125,74 +121,16 @@ describe('BindingStore', () => {
     expect(hit?.channelName).toBe('name')
   })
 
-  it('migrates legacy bindings.json one-shot on construction', () => {
-    const legacyFile = join(legacyDir, 'bindings.json')
-    const sample = [
-      {
-        id: 'legacy-1',
-        workspaceId: 'ws1',
-        sessionId: 'sess',
-        platform: 'telegram',
-        channelId: 'c1',
-        enabled: true,
-        createdAt: 1,
-        config: {},
-      },
-    ]
-    writeFileSync(legacyFile, JSON.stringify(sample))
-
-    const store = new BindingStore(dir, legacyDir)
-    expect(store.findByChannel('telegram', 'c1')?.id).toBe('legacy-1')
-    expect(existsSync(join(dir, 'bindings.json'))).toBe(true)
-  })
-
-  it('does not overwrite existing file when legacy is also present', () => {
-    // Pre-populate new location
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(
-      join(dir, 'bindings.json'),
-      JSON.stringify([
-        {
-          id: 'new-1',
-          workspaceId: 'ws1',
-          sessionId: 'sess-new',
-          platform: 'telegram',
-          channelId: 'c1',
-          enabled: true,
-          createdAt: 2,
-          config: {},
-        },
-      ]),
-    )
-    // Legacy has different content
-    writeFileSync(
-      join(legacyDir, 'bindings.json'),
-      JSON.stringify([
-        {
-          id: 'legacy-1',
-          workspaceId: 'ws1',
-          sessionId: 'sess-legacy',
-          platform: 'telegram',
-          channelId: 'c1',
-          enabled: true,
-          createdAt: 1,
-          config: {},
-        },
-      ]),
-    )
-
-    const store = new BindingStore(dir, legacyDir)
-    expect(store.findByChannel('telegram', 'c1')?.sessionId).toBe('sess-new')
-  })
-
-  it('recovers from corrupt bindings.json as an empty store', () => {
-    writeFileSync(join(dir, 'bindings.json'), 'not-json')
+  it('creates partial bindings with inherit and rejects damaged stored policies without overwriting', () => {
     const store = new BindingStore(dir)
-    expect(store.getAll()).toEqual([])
-    // Subsequent write should succeed
-    store.bind('ws1', 'sess', 'telegram', 'c1')
-    const raw = readFileSync(join(dir, 'bindings.json'), 'utf-8')
-    expect(JSON.parse(raw)).toHaveLength(1)
+    const entry = store.bind('ws1', 'sess', 'telegram', 'c1')
+    expect(entry.config.accessMode).toBe('inherit')
+    const file = join(dir, 'bindings.json')
+    for (const raw of ['not-json', '{}', JSON.stringify([{ ...entry, config: {} }]), JSON.stringify([{ ...entry, config: { ...entry.config, accessMode: 'invalid' } }])]) {
+      writeFileSync(file, raw)
+      expect(() => new BindingStore(dir)).toThrow()
+      expect(readFileSync(file, 'utf8')).toEqual(raw)
+    }
   })
 })
 
@@ -266,8 +204,7 @@ describe('BindingStore — threadId (Telegram supergroup topics)', () => {
     expect(store.unbind('telegram', '-1001', 5)).toBe(false)
   })
 
-  it('legacy bindings without threadId continue to match DM lookups', () => {
-    // Pre-topics-feature data on disk: no threadId field.
+  it('direct message bindings do not match an unrelated topic', () => {
     writeFileSync(
       join(dir, 'bindings.json'),
       JSON.stringify([
@@ -279,7 +216,7 @@ describe('BindingStore — threadId (Telegram supergroup topics)', () => {
           channelId: 'dm-chat',
           enabled: true,
           createdAt: 1,
-          config: {},
+          config: { accessMode: 'inherit', allowedSenderIds: [], responseMode: 'progress' },
         },
       ]),
     )

@@ -13,15 +13,13 @@ export interface AgentProductView extends SessionTaskContext {
   readonly branchFromSdkCwd?: string
   readonly branchFromSdkTurnId?: string
   readonly branchFromMessageId?: string
-  readonly branchContextStrategy?: string
-  readonly branchSeedApplied?: boolean
   readonly transferredSessionSummary?: string
   readonly transferredSessionSummaryApplied?: boolean
   readonly thinkingLevel?: ThinkingLevel
   readonly messages: readonly TaskInput[]
 }
 type ProductPatch = Partial<Pick<AgentProductView, 'sdkSessionId' | 'branchFromSdkSessionId' | 'branchFromSdkCwd'
-  | 'branchFromSdkTurnId' | 'branchSeedApplied' | 'transferredSessionSummaryApplied' | 'thinkingLevel'>>
+  | 'branchFromSdkTurnId' | 'transferredSessionSummaryApplied' | 'thinkingLevel'>>
 export interface AgentProductPorts {
   read(): AgentProductView
   patch(changes: ProductPatch): void
@@ -81,20 +79,6 @@ export function createSessionAgentCallbacks(ports: AgentProductPorts): Omit<Sess
       const selected = new Set([goal, accepted, ...all.slice(-6)])
       return all.filter(message => selected.has(message)).map(message => ({ ...message,
         ...((message === goal || message === accepted) ? { preserveContent: true } : {}) }))
-    },
-    getBranchFallbackMessages() {
-      const view = ports.read()
-      return view.branchFromMessageId ? messages(view) : []
-    },
-    getBranchSeedMessages() {
-      const view = ports.read()
-      return view.branchContextStrategy === 'seeded-fresh-session' && !view.branchSeedApplied ? messages(view) : []
-    },
-    markBranchSeedApplied() {
-      const view = ports.read()
-      if (view.branchContextStrategy !== 'seeded-fresh-session' || view.branchSeedApplied) return
-      ports.patch({ branchSeedApplied: true })
-      ports.log('Branch seed context applied', { sessionId: view.id, strategy: view.branchContextStrategy })
     },
     getTransferredSessionSummary() {
       const view = ports.read()

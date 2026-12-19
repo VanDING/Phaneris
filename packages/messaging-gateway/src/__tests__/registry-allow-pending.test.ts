@@ -74,7 +74,7 @@ describe('MessagingGatewayRegistry.allowPendingSender — reason branching', () 
       reason: 'not-owner',
     })
 
-    const result = registry.allowPendingSender(workspaceId, 'telegram', 'stranger')
+    const result = registry.allowPendingSender(workspaceId, 'telegram', 'stranger', { reason: 'not-owner' })
 
     expect(result.owners.some((o: { userId: string }) => o.userId === 'stranger')).toBe(true)
     // Pending row is dismissed.
@@ -93,7 +93,7 @@ describe('MessagingGatewayRegistry.allowPendingSender — reason branching', () 
       channelId: 'group-1',
     })
 
-    const result = registry.allowPendingSender(workspaceId, 'wecom', 'wecom-user-2')
+    const result = registry.allowPendingSender(workspaceId, 'wecom', 'wecom-user-2', { reason: 'not-owner' })
 
     expect(result.owners).toEqual([
       expect.objectContaining({ userId: 'wecom-user-2', displayName: 'Group Member' }),
@@ -157,7 +157,7 @@ describe('MessagingGatewayRegistry.allowPendingSender — reason branching', () 
     expect(pending).toHaveLength(0)
   })
 
-  it("'not-owner' promotion clears all pending rows for the sender", () => {
+  it("keeps explicit binding decisions independent of owner approval", () => {
     const { registry, workspaceId } = makeRegistry()
     const state = getInternalState(registry, workspaceId)!
     const store = state.gateway.getBindingStore()
@@ -179,19 +179,32 @@ describe('MessagingGatewayRegistry.allowPendingSender — reason branching', () 
     })
     expect(state.gateway.getPendingStore().list('telegram')).toHaveLength(2)
 
+    // A stale client must not promote the first request on the list.
+    expect(() => registry.allowPendingSender(workspaceId, 'telegram', 'bob', undefined as never)).toThrow('scope')
+    expect(registry.getPlatformOwners(workspaceId, 'telegram')).toEqual([])
     registry.allowPendingSender(workspaceId, 'telegram', 'bob', { reason: 'not-owner' })
 
-    // Both rows dismissed — once Bob is a workspace owner, the binding
-    // reject is moot (he inherits access for inherit-mode bindings, and
-    // the allow-list-mode binding still doesn't include him, but that's
-    // a separate decision the operator can make explicitly).
-    expect(state.gateway.getPendingStore().list('telegram')).toHaveLength(0)
+    expect(state.gateway.getPendingStore().list('telegram')).toMatchObject([
+      { userId: 'bob', reason: 'not-on-binding-allowlist', bindingId: binding.id },
+    ])
+  })
+
+  it('dismiss targets one exact request for a sender with multiple bindings', () => {
+    const { registry, workspaceId } = makeRegistry()
+    const pending = getInternalState(registry, workspaceId)!.gateway.getPendingStore()
+    for (const bindingId of ['a', 'b']) {
+      pending.recordRejection({ platform: 'telegram', senderId: 'bob', reason: 'not-on-binding-allowlist', bindingId })
+    }
+    expect(registry.dismissPendingSender(workspaceId, 'telegram', 'bob', {
+      reason: 'not-on-binding-allowlist', bindingId: 'b',
+    })).toBe(true)
+    expect(pending.list('telegram')).toMatchObject([{ userId: 'bob', bindingId: 'a' }])
   })
 
   it('refuses promotion for unknown sender (not in pending)', () => {
     const { registry, workspaceId } = makeRegistry()
     expect(() =>
-      registry.allowPendingSender(workspaceId, 'telegram', 'never-attempted'),
+      registry.allowPendingSender(workspaceId, 'telegram', 'never-attempted', { reason: 'not-owner' }),
     ).toThrow(/not found/)
   })
 })

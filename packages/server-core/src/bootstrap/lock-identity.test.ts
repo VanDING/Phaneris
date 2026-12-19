@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test'
-import { lockHolderMatchesLock, parseTasklistImageName } from './lock-identity.ts'
+import { parseLockContent, lockHolderMatchesLock, parseTasklistImageName } from './lock-identity.ts'
 
 describe('parseTasklistImageName', () => {
   it('extracts the image name from a CSV data row', () => {
@@ -21,42 +21,35 @@ describe('parseTasklistImageName', () => {
 })
 
 describe('lockHolderMatchesLock (#978)', () => {
-  const lockWith = (execName?: string) => ({ pid: 1234, startedAt: 1_000, execName })
+  const lockWith = (execName: string) => ({ pid: 1234, startedAt: 1_000, execName })
 
   it('matches on identical execName', () => {
-    expect(lockHolderMatchesLock(lockWith('Phaneris.exe'), 'Phaneris.exe', null)).toBe(true)
+    expect(lockHolderMatchesLock(lockWith('Phaneris.exe'), 'Phaneris.exe')).toBe(true)
   })
 
   it('matches execName case-insensitively', () => {
-    expect(lockHolderMatchesLock(lockWith('phaneris.exe'), 'Phaneris.EXE', null)).toBe(true)
+    expect(lockHolderMatchesLock(lockWith('phaneris.exe'), 'Phaneris.EXE')).toBe(true)
   })
 
-  it('matches dev shapes the legacy heuristic missed (bun holding the lock)', () => {
-    expect(lockHolderMatchesLock(lockWith('bun'), 'bun', null)).toBe(true)
+  it('matches a Bun process', () => {
+    expect(lockHolderMatchesLock(lockWith('bun'), 'bun')).toBe(true)
   })
 
   it('rejects a different executable even when its name contains the product name', () => {
     // PID recycled onto e.g. a game process — must NOT keep the brick (#978)
-    expect(lockHolderMatchesLock(lockWith('Phaneris.exe'), 'minecraft-launcher', null)).toBe(false)
+    expect(lockHolderMatchesLock(lockWith('Phaneris.exe'), 'minecraft-launcher')).toBe(false)
   })
 
-  it('fails open when the live exec name cannot be determined', () => {
-    expect(lockHolderMatchesLock(lockWith('Phaneris.exe'), null, null)).toBe(false)
+  it('keeps a live lock when the executable cannot be inspected', () => {
+    expect(lockHolderMatchesLock(lockWith('Phaneris.exe'), null)).toBe(true)
   })
 
-  it('ignores the command line when execName is recorded', () => {
-    // cmdline mentions the product, but the executable is something else → recycled PID
-    expect(lockHolderMatchesLock(lockWith('Phaneris.exe'), 'java', '/usr/bin/java -jar minecraft.jar')).toBe(false)
-  })
-
-  describe('legacy locks without execName', () => {
-    it('falls back to the product-substring heuristic on the command line', () => {
-      expect(lockHolderMatchesLock(lockWith(undefined), null, '/Applications/Phaneris.app/Contents/MacOS/Phaneris')).toBe(true)
-      expect(lockHolderMatchesLock(lockWith(undefined), null, '/usr/libexec/swcd')).toBe(false)
-    })
-
-    it('fails open when the command line cannot be read', () => {
-      expect(lockHolderMatchesLock(lockWith(undefined), null, null)).toBe(false)
-    })
+  it('accepts only complete current locks, without inferring identity', () => {
+    const valid = lockWith('bun')
+    expect(parseLockContent(JSON.stringify(valid))).toEqual(valid)
+    for (const raw of ['1234', '1234x', '{}', '{"pid":1234,"startedAt":5}', '{',
+      JSON.stringify({ ...valid, pid: -1 }), JSON.stringify({ ...valid, startedAt: 0 })]) {
+      expect(parseLockContent(raw)).toBeNull()
+    }
   })
 })

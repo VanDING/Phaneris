@@ -156,7 +156,7 @@ try {
       const added: any = await client.invoke(RPC_CHANNELS.settings.SETUP_LLM_CONNECTION, {
         slug, credential, brandId: 'agnes', piAuthProvider: 'openai',
         baseUrl: 'https://apihub.agnes-ai.com/v1', customEndpoint: { api: 'openai-completions' },
-        modelSelectionMode: 'userDefined3Tier', defaultModel: 'agnes-3.0-pro', models: ['agnes-3.0-flash', 'agnes-3.0-pro'],
+        modelSelectionMode: 'manual', defaultModel: 'agnes-3.0-pro', models: ['agnes-3.0-flash', 'agnes-3.0-pro'],
       })
       assert.equal(added.success, true, added.error)
       const chat = storage.getLlmConnection(slug)!

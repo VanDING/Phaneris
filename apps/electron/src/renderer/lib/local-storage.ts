@@ -1,15 +1,17 @@
-/**
- * Centralized localStorage utility for the Electron renderer.
- * Provides type-safe access with consistent key prefixing.
- */
+import { createJSONStorage } from 'jotai/vanilla/utils'
 
-const PREFIX = 'craft-'
+// Disposable client state only. Account and workspace settings belong to the host.
+const PREFIX = 'phaneris-'
 
-/**
- * All localStorage keys used in the app.
- * Centralized here to avoid magic strings and key collisions.
- */
 export const KEYS = {
+  // Component playground
+  previewSize: 'playground-preview-size',
+  previewMotion: 'playground-motion-preference',
+  previewCategory: 'playground-expanded-categories',
+  previewComponent: 'playground-selected-component',
+  previewVariants: 'playground-variants-sidebar-open',
+  previewDiff: 'playground-diff-viewer',
+
   // Chat sidebar
   sidebarVisible: 'sidebar-visible',
   /** Navigator (session list column) visibility — independent of the rail (decision #7) */
@@ -17,8 +19,6 @@ export const KEYS = {
   sidebarWidth: 'sidebar-width',
   sessionListWidth: 'session-list-width',
   sidebarMode: 'sidebar-mode',
-  listFilter: 'list-filter',
-  labelFilter: 'label-filter',
   viewFilters: 'view-filters', // Per-view filter map: { [viewKey]: { statuses, labels } }
   expandedFolders: 'expanded-folders',
   collapsedSidebarItems: 'collapsed-sidebar-items',
@@ -68,8 +68,6 @@ export const KEYS = {
   // Stores the full URL search string so switching back restores panels/focus/sidebar
   workspaceUrl: 'workspace-url',
 
-  // Hidden (background) workbench panels (workspace-scoped via suffix = workspaceSlug)
-  hiddenPanels: 'hidden-panels',
 } as const
 
 export type StorageKey = typeof KEYS[keyof typeof KEYS]
@@ -83,56 +81,29 @@ function buildKey(key: string, suffix?: string): string {
   return suffix ? `${base}:${suffix}` : base
 }
 
-/**
- * Get a value from localStorage with JSON parsing.
- * Returns fallback if key doesn't exist or parsing fails.
- */
 export function get<T>(key: StorageKey, fallback: T, suffix?: string): T {
   try {
-    const item = localStorage.getItem(buildKey(key, suffix))
-    if (item === null) return fallback
-    return JSON.parse(item) as T
+    // Scope the JSON cache to this read. Callers may mutate the returned object.
+    return createJSONStorage<T>().getItem(buildKey(key, suffix), fallback)
   } catch {
     return fallback
   }
 }
 
-/**
- * Set a value in localStorage with JSON stringification.
- */
+const clientStorage = createJSONStorage<unknown>()
+
 export function set<T>(key: StorageKey, value: T, suffix?: string): void {
   try {
-    localStorage.setItem(buildKey(key, suffix), JSON.stringify(value))
+    clientStorage.setItem(buildKey(key, suffix), value)
   } catch (error) {
-    console.warn(`[localStorage] Failed to set ${key}:`, error)
+    console.warn('Failed to save client state', key, error)
   }
 }
 
-/**
- * Remove a key from localStorage.
- */
 export function remove(key: StorageKey, suffix?: string): void {
-  localStorage.removeItem(buildKey(key, suffix))
-}
-
-/**
- * Get raw string value (for non-JSON data like atomWithStorage compatibility).
- */
-export function getRaw(key: StorageKey, suffix?: string): string | null {
-  return localStorage.getItem(buildKey(key, suffix))
-}
-
-/**
- * Set raw string value (for non-JSON data like atomWithStorage compatibility).
- */
-export function setRaw(key: StorageKey, value: string, suffix?: string): void {
-  localStorage.setItem(buildKey(key, suffix), value)
-}
-
-/**
- * Build a full key string for use with atomWithStorage or other APIs
- * that need the raw key string.
- */
-export function getKeyString(key: StorageKey, suffix?: string): string {
-  return buildKey(key, suffix)
+  try {
+    clientStorage.removeItem(buildKey(key, suffix))
+  } catch (error) {
+    console.warn('Failed to remove client state', key, error)
+  }
 }

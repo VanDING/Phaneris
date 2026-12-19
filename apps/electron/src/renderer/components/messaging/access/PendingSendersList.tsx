@@ -32,7 +32,7 @@ export function PendingSendersList({ pending, onAllow, onIgnore }: Props) {
         <PendingRow
           // Composite key — same userId can appear multiple times across
           // different reasons / bindings, so userId alone isn't unique.
-          key={`${sender.platform}:${sender.userId}:${sender.reason ?? 'not-owner'}:${sender.bindingId ?? ''}`}
+          key={`${sender.platform}:${sender.userId}:${sender.reason}:${sender.bindingId ?? ''}`}
           sender={sender}
           onAllow={() => onAllow(sender)}
           onIgnore={() => onIgnore(sender)}

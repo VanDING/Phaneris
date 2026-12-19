@@ -48,7 +48,7 @@ import { basename, dirname, extname, join } from 'path'
 import { existsSync, realpathSync } from 'fs'
 import { readFile, writeFile, mkdir, rename, copyFile } from 'fs/promises'
 import { randomUUID, createHash } from 'node:crypto'
-import { setPermissionMode, clampPermissionMode, planExecutionMode, hydratePreviousPermissionMode, getPermissionModeDiagnostics, resolveEffectivePermissionMode, type PermissionMode, unregisterSessionScopedToolCallbacks, mergeSessionScopedToolCallbacks, AbortReason, type AuthRequest, type AuthResult, type CredentialAuthRequest, type BrowserPaneFns, generateConversationSummary, resolveKeepBackgroundTasksAlive } from '@phaneris/shared/agent'
+import { setPermissionMode, clampPermissionMode, planExecutionMode, hydratePreviousPermissionMode, getPermissionModeDiagnostics, type PermissionMode, unregisterSessionScopedToolCallbacks, mergeSessionScopedToolCallbacks, AbortReason, type AuthRequest, type AuthResult, type CredentialAuthRequest, type BrowserPaneFns, generateConversationSummary, resolveKeepBackgroundTasksAlive } from '@phaneris/shared/agent'
 import {
   resolveSessionConnection,
   createBackendFromConnection,
@@ -57,7 +57,7 @@ import {
   type BackendHostRuntimeContext,
   type PostInitResult,
 } from '@phaneris/shared/agent/backend'
-import { getLlmConnection, getLlmConnections, getDefaultLlmConnection, getDefaultThinkingLevel, sessionConnectionAvailability } from '@phaneris/shared/config/connections';
+import { getLlmConnection, getLlmConnections, getDefaultLlmConnection, getDefaultThinkingLevel } from '@phaneris/shared/config/connections';
 import { modelSupportsImages } from '@phaneris/shared/config/llm-connections'
 import { resolveMidStreamBehavior, getPersistedUiLanguage, resolveTitleLanguageName } from '@phaneris/shared/config';
 import type { MidStreamBehavior } from '@phaneris/shared/config';
@@ -67,7 +67,7 @@ import { isValidWorkingDirectory } from '../utils/path-validation'
 import { InitGate } from '@phaneris/server-core/domain'
 import { createDurableRuntime, type DurableRuntime, type RuntimeSettled, type RuntimeQueueBatch } from '../durable-runtime/index'
 import { TaskRuntimeFacts } from '../tasks/runtime-facts'
-import { importLegacyContext } from '../runtime-adapters/legacy-context'
+import { importHistoryContext } from '../runtime-adapters/imported-context'
 import { sessionBundleDigest, readSessionImport, completeSessionImport, publishSessionImport, recoverSessionImports } from './import-commit'
 import { PiRuntimeDriver, bindPiRuntime, type PiAgentControls } from '../runtime-adapters/pi-driver'
 import { readSessionRecoverySnapshot, recoverSessionQueue, type SessionRecoverySnapshot } from '../runtime-adapters/session-input-recovery'
@@ -76,16 +76,14 @@ import type { SessionCompletionEvent } from '../domain/session-completion'
 export type { SessionCompletionEvent } from '../domain/session-completion'
 import { createTaskNodeReconciliationAdapter } from '../tasks/runtime-reconciliation'
 import { createMessageDeliveryReconciliationAdapter } from '../runtime-adapters/message-delivery-reconciliation'
-import { reportLegacyProjectionParity } from '../runtime-adapters/projection-audit'
 import { annotateToolSources, indexSessionMessages, projectCanonicalSessionMessages, projectDurableUsage } from '../runtime-adapters/session-projection'
 import { createPersonalUsageReader } from './personal-usage'
 import { summarizeSessionDates } from './profile-activity'
 import { CONFIG_DIR } from '@phaneris/shared/config/paths'
 import { i18n } from '@phaneris/shared/i18n'
-import { getWorkspaces, getWorkspaceByNameOrId, migrateRemoteServerTokens } from '@phaneris/shared/config/workspace-selection';
+import { getWorkspaces, getWorkspaceByNameOrId } from '@phaneris/shared/config/workspace-selection';
 import { loadConfigDefaults } from '@phaneris/shared/config/defaults';
 import { loadPreferences, MODEL_REGISTRY, type Workspace, type WorkspaceInfo } from '@phaneris/shared/config';
-import { migrateLegacyCredentials, migrateLegacyLlmConnectionsConfig, migrateOrphanedDefaultConnections } from '@phaneris/shared/config/migrations';
 import { initializeThemeStorage } from '@phaneris/shared/config/appearance';
 import type { ActiveSessionInfo, AssistantDispatchBrief, AssistantTaskDispatch, ContextUsageSnapshot, SessionProcessingStatus } from '@phaneris/core/types'
 import { loadWorkspaceConfig } from '@phaneris/shared/workspaces'
@@ -131,7 +129,6 @@ import {
   getArtifact,
   inspectArtifact,
   listArtifacts,
-  migrateSessionArtifacts,
   rebindSessionArtifactCopy,
   rebindArtifactEvent,
   serializeArtifactEvent,
@@ -174,7 +171,6 @@ import type { AssistantDispatch, AssistantWork, AssistantWorkPage, AssistantWork
 import { WorkerConfigSchema } from '@phaneris/session-tools-core/delegation-contracts'
 import { toolMetadataStore, getLastApiError } from '@phaneris/shared/interceptor'
 import { isParentTaskTool } from '@phaneris/shared/utils/toolNames'
-import { archiveLegacySessionDraft } from '@phaneris/shared/config/drafts'
 import { getCredentialManager } from '@phaneris/shared/credentials'
 import { CraftMcpClient, McpClientPool, McpPoolServer } from '@phaneris/shared/mcp'
 import { type Session, type SessionEvent, type FileAttachment, type SendMessageOptions, type UnreadSummary, type MarkAllReadResult, type MessageAnnotationCommand, type RemoteSessionTransferPayload, type ImportRemoteSessionTransferResult, RPC_CHANNELS, generateMessageId } from '@phaneris/shared/protocol'
@@ -304,26 +300,20 @@ function getPiTurnAnchorsPath(sessionPath: string): string {
 
 export async function loadPiTurnAnchors(sessionPath: string): Promise<PiTurnAnchorsIndex> {
   const filePath = getPiTurnAnchorsPath(sessionPath)
+  let raw: string
   try {
-    const raw = await readFile(filePath, 'utf-8')
-    const parsed = JSON.parse(raw) as Partial<PiTurnAnchorsIndex>
-    const anchors = (parsed.anchors && typeof parsed.anchors === 'object') ? parsed.anchors : {}
-    const normalized: Record<string, string> = {}
-    for (const [messageId, anchor] of Object.entries(anchors)) {
-      if (typeof messageId === 'string' && typeof anchor === 'string' && messageId && anchor) {
-        normalized[messageId] = anchor
-      }
-    }
-    return {
-      version: PI_TURN_ANCHORS_VERSION,
-      anchors: normalized,
-    }
-  } catch {
-    return {
-      version: PI_TURN_ANCHORS_VERSION,
-      anchors: {},
-    }
+    raw = await readFile(filePath, 'utf-8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    return { version: PI_TURN_ANCHORS_VERSION, anchors: Object.create(null) }
   }
+  const index = JSON.parse(raw) as PiTurnAnchorsIndex
+  if (index?.version !== PI_TURN_ANCHORS_VERSION || !index.anchors || typeof index.anchors !== 'object'
+    || Array.isArray(index.anchors) || Object.entries(index.anchors).some(([id, value]) =>
+      !id.trim() || typeof value !== 'string' || !value.trim())) {
+    throw new Error('Invalid or unsupported Pi turn anchors')
+  }
+  return { version: index.version, anchors: Object.assign(Object.create(null), index.anchors) }
 }
 
 async function getPiTurnAnchor(sessionPath: string, messageId: string): Promise<string | undefined> {
@@ -349,11 +339,7 @@ export async function savePiTurnAnchor(sessionPath: string, messageId: string, a
  * Copy Pi turn anchors from the source session into the branch session,
  * filtered to the messages actually carried into the branch.
  *
- * Without this, branching a branch is silently lossy: the source branch's
- * sidecar contains no anchors for messages copied from its own parent, so a
- * downstream branch falls back to "full-history fork" — discarding the
- * branch cutoff and producing a session whose visible history doesn't match
- * what the LLM sees. See craft-agents-oss#782.
+ * A nested branch also needs a verified cutoff for messages inherited from its parent.
  */
 export async function copyPiTurnAnchorsForBranch(
   sourceSessionPath: string,
@@ -803,7 +789,7 @@ interface ManagedSession extends SessionPlanningFields {
   llmConnection?: string
   // Whether the connection is locked (cannot be changed after first agent creation)
   connectionLocked?: boolean
-  // Thinking level for this session ('off', 'think', 'max')
+  // Thinking level for this session
   thinkingLevel?: ThinkingLevel
   // Preserve an explicit per-message thinking choice across activation and auth retries.
   turnThinkingOverride?: ThinkingLevel | null
@@ -868,13 +854,8 @@ interface ManagedSession extends SessionPlanningFields {
   hidden?: boolean
   branchFromSessionId?: string
   branchFromMessageId?: string
-  // Branch context strategy:
-  // - sdk-fork: provider-level fork from parent SDK session
-  // - seeded-fresh-session: fresh backend session seeded with transcript up to branch cutoff
-  branchContextStrategy?: 'sdk-fork' | 'seeded-fresh-session'
-  // Parent session's SDK session ID (used only when branchContextStrategy === 'sdk-fork')
+  // Parent SDK identity is used only until the child has its own SDK session.
   branchFromSdkSessionId?: string
-  // Parent session's storage path (used only when branchContextStrategy === 'sdk-fork')
   branchFromSessionPath?: string
   // Parent session's sdkCwd — needed so the fork subprocess uses the correct
   // {sessionPath}/.pi-sessions/ directory to find the parent's session file (Pi SDK v3 JSONL).
@@ -882,8 +863,6 @@ interface ManagedSession extends SessionPlanningFields {
   // SDK assistant message UUID at the branch point — used as resumeSessionAt
   // to trim the forked conversation at the branch point.
   branchFromSdkTurnId?: string
-  // One-shot flag for seeded branch mode - set true after first turn seed injection.
-  branchSeedApplied?: boolean
   // One-shot hidden summary injected on the first turn after a remote transfer.
   transferredSessionSummary?: string
   // Whether the transferred-session summary has already been injected.
@@ -917,64 +896,15 @@ interface ManagedSession extends SessionPlanningFields {
    * Capped at PI_SDK_MESSAGE_ID_CACHE_LIMIT to bound memory in long sessions.
    */
   piSdkMessageToCraftMessage?: Map<string, string>
-  // Source-activation auto-retry (craft-agents-oss#804). When a source activates
-  // mid-turn, we re-send the original message with a "[<slug> activated]" suffix
-  // after a short delay. The pending slot lets `sendMessage` dedup a duplicate
-  // RPC from a legacy renderer that still ships the client-side auto_retry.
+  // A single server timer owns source activation. Explicit cancellation retains the input IDs.
   autoRetryTimer?: ReturnType<typeof setTimeout>
   turnSteers?: string[]
-  autoRetryPending?: {
-    originalInputIds?: string[]
-    content: string
-    retryContent?: string
-    attachments?: FileAttachment[]
-    storedAttachments?: StoredAttachment[]
-    options?: SendMessageOptions
-    deadlineMs: number
-    /** True after the first matching sendMessage consumes the slot; later matches drop. */
-    committed: boolean
-  }
+  autoRetryPending?: { originalInputIds: string[] }
 }
 
 export const MAX_AUTOMATION_CHAIN_DEPTH = 3
 
 const PI_SDK_MESSAGE_ID_CACHE_LIMIT = 256
-
-export interface AutoRetryPendingHost {
-  autoRetryPending?: {
-    originalInputIds?: string[]
-    content: string
-    retryContent?: string
-    attachments?: FileAttachment[]
-    storedAttachments?: StoredAttachment[]
-    options?: SendMessageOptions
-    deadlineMs: number
-    committed: boolean
-  }
-}
-
-export function claimAutoRetryPending(
-  host: AutoRetryPendingHost,
-  message: string,
-  nowMs = Date.now(),
-): 'send' | 'drop' {
-  const pending = host.autoRetryPending
-  if (pending && (message === pending.content || message === pending.retryContent)) {
-    if (nowMs < pending.deadlineMs) {
-      if (pending.committed) return 'drop'
-      pending.committed = true
-      return 'send'
-    }
-    host.autoRetryPending = undefined
-    return 'send'
-  }
-
-  if (pending && nowMs >= pending.deadlineMs) {
-    host.autoRetryPending = undefined
-  }
-
-  return 'send'
-}
 
 /**
  * Most-recent non-empty user message content, for the source-activation auto-retry
@@ -1015,8 +945,6 @@ export function createManagedSession(
   ) as Partial<ManagedSession>
 
   if ('thinkingLevel' in sourceFields) {
-    // TODO: Remove legacy 'think' normalization after old persisted session
-    // headers have realistically aged out across upgrades.
     const normalizedThinkingLevel = normalizeThinkingLevel(sourceFields.thinkingLevel)
     if (normalizedThinkingLevel) {
       sourceFields.thinkingLevel = normalizedThinkingLevel
@@ -1050,17 +978,6 @@ export function createManagedSession(
     systemPromptPreset: sourceFields.sessionKind === 'resident_assistant'
       ? 'resident_assistant' : overrides?.systemPromptPreset ?? sourceFields.systemPromptPreset,
   } as ManagedSession
-
-  if (managed.branchFromMessageId && !managed.branchContextStrategy) {
-    managed.branchContextStrategy = managed.branchFromSdkSessionId
-      ? 'sdk-fork'
-      : 'seeded-fresh-session'
-  }
-
-  if (managed.branchContextStrategy === 'seeded-fresh-session' && managed.branchSeedApplied === undefined) {
-    // If an SDK session ID already exists, first turn has already happened.
-    managed.branchSeedApplied = !!managed.sdkSessionId
-  }
 
   return managed
 }
@@ -1476,7 +1393,7 @@ export class SessionManager implements ISessionManager {
       managedModel:s.model})
     if (!connection) return
     const mode = this.getSessionPermissionModeState(sessionId)!
-    const effective = resolveEffectivePermissionMode(mode.permissionMode)
+    const effective = mode.permissionMode
     const vision = modelSupportsImages(connection,resolvedModel)
     return {workspaceId:s.workspace.id, connection:connection.name || connection.slug, model:resolvedModel,vision,
       binding:createHash('sha256').update(canonicalJson([s.workspace.id,vision,connection.providerType,connection.slug,connection.baseUrl,connection.customEndpoint,
@@ -2252,22 +2169,6 @@ export class SessionManager implements ISessionManager {
       })
       this.userThemeWatcher.start()
 
-      // Backfill missing `models` arrays on existing LLM connections
-      migrateLegacyLlmConnectionsConfig()
-
-      // Move plaintext remote-server tokens into the encrypted credential vault.
-      const migratedRemoteTokens = await migrateRemoteServerTokens()
-      if (migratedRemoteTokens > 0) {
-        sessionLog.info(`Migrated ${migratedRemoteTokens} remote-server token(s) into the credential vault`)
-      }
-
-      // Fix defaultLlmConnection if it points to a non-existent connection
-      migrateOrphanedDefaultConnections()
-
-      // Migrate legacy credentials to LLM connection format (one-time migration)
-      // This ensures credentials saved before LLM connections are available via the new system
-      await migrateLegacyCredentials()
-
       // Re-initialize auth for the resolved connection (validation + logging;
       // provider auth flows via SDK postInit()/token_update)
       await this.reinitializeAuth()
@@ -2348,7 +2249,6 @@ export class SessionManager implements ISessionManager {
   private loadSessionsFromDisk(): void {
     try {
       const workspaces = getWorkspaces()
-      const hasConnection = sessionConnectionAvailability()
       let totalSessions = 0
 
       // Iterate over each workspace and load its sessions
@@ -2378,8 +2278,7 @@ export class SessionManager implements ISessionManager {
             sessionFolderPath: folderFor(meta.id),
             // The header carries the session's explicit source selection (persisted at
             // creation / by setSessionSources). Seed it now so the renderer's very first
-            // session list shows the right chips — sessions without one hydrate any legacy
-            // body value on message load (see hydrateMessagesForColdPersist).
+            // session list shows the selected sources.
             enabledSourceSlugs: meta.enabledSourceSlugs,
             workingDirectory: meta.workingDirectory ?? wsDefaultWorkingDir,
           })
@@ -2387,13 +2286,6 @@ export class SessionManager implements ISessionManager {
           // Closed history displays its saved summary. The ledger is projected
           // when a session is opened or an execution updates its usage.
           if (labelTree) managed.labels = this.canonicalLabels(workspaceRootPath, managed.labels, labelTree)
-
-          // Migration: clear orphaned llmConnection references (e.g., after connection was deleted)
-          if (managed.llmConnection && !hasConnection(managed.llmConnection)) {
-            sessionLog.warn(`Session ${meta.id} has orphaned llmConnection "${managed.llmConnection}", clearing`)
-            managed.llmConnection = undefined
-            managed.connectionLocked = false
-          }
 
           this.registerManagedSession(managed, false)
 
@@ -2887,7 +2779,6 @@ export class SessionManager implements ISessionManager {
     await this.ensureMessagesLoaded(m)
     if (this.sessions.get(sessionId) !== m) return null
     if (cold) this.scheduleIdleSessionSweep()
-    migrateSessionArtifacts(m.workspace.rootPath, m.id)
 
     return managedToSession(m, { messages: m.messages })
   }
@@ -2904,7 +2795,6 @@ export class SessionManager implements ISessionManager {
         before?.source === 'file' ? before : undefined)
       if (page?.header.id === sessionId && this.sessions.get(sessionId) === managed && !managed.runtime.isProcessing
         && !this.productRepository.hasUncommittedWrites(sessionId) && (before || !managed.messagesLoaded)) {
-        migrateSessionArtifacts(root, sessionId)
         return { ...managedToSession(managed, { messages: page.messages, tokenUsage: page.header.tokenUsage }), older: page.older }
       }
     }
@@ -3000,13 +2890,11 @@ export class SessionManager implements ISessionManager {
     const storedSession = await this.productRepository.loadAsync(managed.workspace.rootPath, managed.id)
     if (managed.messagesLoaded || this.sessions.get(managed.id) !== managed) return
     if (storedSession) {
-      // Advancing a projection may commit. Start the paged read afterwards.
-      const canonicalReady = this.refreshCanonicalSession(managed)
       const snapshot = await readSessionRecoverySnapshot(this.durableRuntime,
         { sessionId: managed.id, workspaceRootPath: managed.workspace.rootPath })
       // A cold write, deletion or replacement can win while reading a page.
       if (managed.messagesLoaded || this.sessions.get(managed.id) !== managed) return
-      this.restoreStoredSession(managed, storedSession, 'lazy-read', snapshot && { ...snapshot, canonicalReady })
+      this.restoreStoredSession(managed, storedSession, 'lazy-read', snapshot)
       sessionLog.debug(`Lazy-loaded ${managed.messages.length} messages for session ${managed.id}`)
     }
     managed.messagesLoaded = true
@@ -3014,7 +2902,7 @@ export class SessionManager implements ISessionManager {
 
   /** Restore product state synchronously; cold writes retain caller-owned metadata. */
   private restoreStoredSession(managed: ManagedSession, stored: StoredSession, mode: 'cold-persist' | 'lazy-read',
-    snapshot?: SessionRecoverySnapshot & { canonicalReady: boolean }): void {
+    snapshot?: SessionRecoverySnapshot): void {
     managed.historyGeneration = undefined
     managed.messages = (stored.messages || []).map(storedToMessage)
     managed.pendingPlanExecution = stored.pendingPlanExecution
@@ -3056,27 +2944,11 @@ export class SessionManager implements ISessionManager {
     if (recovered.queued && !managed.runtime.isProcessing) this.execution.resumeQueue(managed.id)
   }
 
-  private refreshCanonicalSession(managed: ManagedSession): boolean {
-    try {
-      // Advance the persisted canonical shadow projection on the production
-      // read path. Legacy messages remain the fallback during parity rollout.
-      this.durableRuntime.queries.getCanonicalSessionCursor(managed.workspace.rootPath, managed.id)
-      return true
-    } catch (error) {
-      sessionLog.warn('Canonical session projection refresh failed; using compatibility cache', {
-        sessionId: managed.id,
-        error: error instanceof Error ? error.message : String(error),
-      })
-      return false
-    }
-  }
-
-  /** Project unknown T1 tails into the legacy message cache for current UI clients. */
-  private applyDurableRecoveryStatus(managed: ManagedSession, snapshot?: SessionRecoverySnapshot & { canonicalReady: boolean }) {
+  /** Surface unresolved tool effects without treating them as failed or safe to retry. */
+  private applyDurableRecoveryStatus(managed: ManagedSession, snapshot?: SessionRecoverySnapshot) {
     const workspaceRoot = managed.workspace.rootPath
     this.execution.recoverSession({ sessionId: managed.id, workspaceRootPath: workspaceRoot })
     if (snapshot && snapshot.revision !== this.durableRuntime.queries.readRevision(workspaceRoot)) snapshot = undefined
-    const canonicalProjectionReady = snapshot?.canonicalReady ?? this.refreshCanonicalSession(managed)
     const unsettled = this.durableRuntime.queries.unsettledTools(workspaceRoot, undefined, managed.id)
     for (const evidence of unsettled) {
       const dispatch = evidence.dispatch
@@ -3104,68 +2976,17 @@ export class SessionManager implements ISessionManager {
     }
     const revision = this.durableRuntime.queries.readRevision(workspaceRoot)
     const events = snapshot?.revision === revision ? snapshot.events : this.durableRuntime.queries.events(workspaceRoot, { sessionId: managed.id })
-    if (events.length > 0) {
-      let parity = reportLegacyProjectionParity(events, managed.messages)
-      // Recover committed semantic records missing from the product snapshot.
-      // Never discard product-only history or a cursor that is ahead of the ledger.
-      if (canonicalProjectionReady && this.shouldUseCanonicalSessionRead(managed)
-        && parity.issueCount > 0
-        && parity.issues.every(issue => issue.kind === 'missing_legacy_message' || issue.kind === 'outcome_not_reflected')) {
-        const recovered = projectCanonicalSessionMessages(events, managed.messages)
-        const recoveredParity = reportLegacyProjectionParity(events, recovered)
-        if (recoveredParity.issueCount === 0) {
-          managed.messages = recovered
-          parity = recoveredParity
-        }
-      }
-      if (parity.issueCount > 0) {
-        sessionLog.warn('Legacy session cache diverges from canonical runtime facts', {
-          sessionId: managed.id,
-          canonicalFacts: parity.canonicalFacts,
-          legacyMessages: parity.legacyMessages,
-          issueCount: parity.issueCount,
-          issueCounts: parity.issueCounts,
-          parityRatio: parity.parityRatio,
-          issues: parity.issues.slice(0, 50),
-        })
-      }
-      if (canonicalProjectionReady
-        && parity.canonicalFacts > 0
-        && parity.issueCount === 0
-        && this.shouldUseCanonicalSessionRead(managed)) {
-        managed.messages = projectCanonicalSessionMessages(events, managed.messages)
-        sessionLog.debug('Canonical runtime facts selected as session UI read authority', {
-          sessionId: managed.id,
-          canonicalFacts: parity.canonicalFacts,
-        })
-      }
+    if (events.length) {
+      managed.messages = projectCanonicalSessionMessages(events, managed.messages)
     }
     return { revision, events }
-  }
-
-  /**
-   * Rollout/rollback changes routing only. `legacy` is the emergency rollback;
-   * `shadow` observes parity; `canonical` cuts over only perfect-parity sessions.
-   * An optional comma-separated canary list accepts session/workspace ids or roots.
-   */
-  private shouldUseCanonicalSessionRead(managed: ManagedSession): boolean {
-    const mode = (process.env.PHANERIS_DURABLE_SESSION_READ ?? 'canonical').toLowerCase()
-    if (mode !== 'canonical') return false
-    const canaries = (process.env.PHANERIS_DURABLE_SESSION_CANARY ?? '')
-      .split(',')
-      .map(value => value.trim())
-      .filter(Boolean)
-    return canaries.length === 0
-      || canaries.includes(managed.id)
-      || canaries.includes(managed.workspace.id)
-      || canaries.includes(managed.workspace.rootPath)
   }
 
   private readonly usageSummaries = new WeakMap<ManagedSession, {
     revision: object; sessionId: string; usage?: ReturnType<typeof projectDurableUsage>
   }>()
 
-  /** Canonical usage ledger overrides compatibility JSONL totals when available. */
+  /** Use the committed usage ledger for sessions with local receipts. */
   private applyDurableUsageProjection(managed: ManagedSession): void {
     const root = managed.workspace.rootPath
     const revision = this.durableRuntime.queries.readRevision(root)
@@ -3703,10 +3524,10 @@ export class SessionManager implements ISessionManager {
     await coordinator?.ready
     const assistant = [...this.sessions.values()].find(session => session.workspace.id === workspaceId && session.sessionKind === 'resident_assistant')
     if (!assistant || assistant.runtime.isProcessing || this.execution.view(assistant.id).blocked || this.residentForegroundAdmissions.has(assistant.id)
-      || assistant.autoRetryPending && !assistant.autoRetryPending.committed && assistant.autoRetryPending.deadlineMs > Date.now()) return
+      || assistant.autoRetryPending) return
     await this.execution.admission(assistant.id, async () => {
       if (assistant.runtime.isProcessing || this.shuttingDown || this.residentForegroundAdmissions.has(assistant.id)
-        || assistant.autoRetryPending && !assistant.autoRetryPending.committed && assistant.autoRetryPending.deadlineMs > Date.now()) return
+        || assistant.autoRetryPending) return
       await this.ensureMessagesLoaded(assistant)
       if (assistant.messages.some(message => message.isQueued && message.role === 'user' && !message.hidden && isDirectUserSource(message.inputSource))) return
       const resident = this.residentService(assistant.workspace)
@@ -4131,7 +3952,7 @@ export class SessionManager implements ISessionManager {
             const evidence = workerCompletionEvidence(facts, attempt.operationId)
             const report = this.residentServices.get(managed.workspace.id)?.delegation?.results
               .finalReportSource(target.id,attempt.operationId,evidence.finalReportOperationId,target.messages)
-            const source = report?.message ?? (final && indexSessionMessages(facts, target.messages).get((final.payload as { messageId: string }).messageId))
+            const source = report?.message ?? (final && indexSessionMessages(target.messages).get((final.payload as { messageId: string }).messageId))
             if (source && (report || source.role === 'assistant' && source.content.trim())) {
               const accepted = target.messages.find(message => message.id === attempt.inputMessageId)
               const dependencies = accepted?.delegationRefresh?.materialDependencies ?? accepted?.delegationInput?.materialDependencies ?? input.delegationInput?.materialDependencies
@@ -4984,7 +4805,6 @@ export class SessionManager implements ISessionManager {
       sourceMessageId: string
       sourceSession: StoredSession
       branchIdx: number
-      branchContextStrategy: 'sdk-fork' | 'seeded-fresh-session'
       branchFromSdkSessionId?: string
       branchFromSessionPath?: string
       branchFromSdkCwd?: string
@@ -5066,43 +4886,13 @@ export class SessionManager implements ISessionManager {
         throw new Error(`Invalid branch request: message ${options.branchFromMessageId} not found in source session`)
       }
 
-      // New branches always use strict provider-level SDK fork semantics.
-      // Seeded mode remains only for legacy sessions created before strict fork was enforced.
-      const branchContextStrategy: 'sdk-fork' | 'seeded-fresh-session' = 'sdk-fork'
-
-      const branchFromSdkSessionId = branchContextStrategy === 'sdk-fork'
-        ? (sourceManaged?.sdkSessionId || sourceSession.sdkSessionId)
-        : undefined
-      const branchFromSessionPath = branchContextStrategy === 'sdk-fork'
-        ? getSessionStoragePath(workspaceRootPath, options.branchFromSessionId)
-        : undefined
-      // Capture parent's sdkCwd so the child SDK subprocess can find the parent's
-      // session file (stored under {sessionPath}/.pi-sessions/, Pi SDK v3 JSONL).
-      const branchFromSdkCwd = branchContextStrategy === 'sdk-fork'
-        ? (sourceManaged?.sdkCwd || sourceSession.sdkCwd)
-        : undefined
-
-      // Resolve SDK turn ID for branch-cutoff: Pi session entry ID loaded from sidecar.
-      const branchMessage = sourceSession.messages[branchIdx]
-      let branchFromSdkTurnId: string | undefined
-      if (branchContextStrategy === 'sdk-fork') {
-        if (sourceBackendContext.provider === 'pi') {
-          if (branchFromSessionPath) {
-            branchFromSdkTurnId = await getPiTurnAnchor(branchFromSessionPath, options.branchFromMessageId)
-            if (!branchFromSdkTurnId) {
-              sessionLog.warn('Pi branch anchor missing: falling back to full-history fork for this branch', {
-                workspaceId,
-                branchFromSessionId: options.branchFromSessionId,
-                branchFromMessageId: options.branchFromMessageId,
-              })
-            }
-          }
-        } else {
-          branchFromSdkTurnId = branchMessage?.turnId
-        }
-      }
-
-      if (branchContextStrategy === 'sdk-fork' && !branchFromSdkSessionId) {
+      const branchFromSdkSessionId = sourceManaged?.sdkSessionId || sourceSession.sdkSessionId
+      const branchFromSessionPath = getSessionStoragePath(workspaceRootPath, options.branchFromSessionId)
+      const branchFromSdkCwd = sourceManaged?.sdkCwd || sourceSession.sdkCwd
+      const branchFromSdkTurnId = sourceBackendContext.provider === 'pi'
+        ? await getPiTurnAnchor(branchFromSessionPath, options.branchFromMessageId)
+        : sourceSession.messages[branchIdx]?.turnId
+      if (!branchFromSdkSessionId) {
         sessionLog.warn('Branch validation failed: sdk-fork requires parent SDK session ID', {
           workspaceId,
           branchFromSessionId: options.branchFromSessionId,
@@ -5111,13 +4901,13 @@ export class SessionManager implements ISessionManager {
         })
         throw new Error('Cannot create branch yet: parent session SDK context is not initialized. Send one message in the parent session and try again.')
       }
+      if (!branchFromSdkTurnId) throw new Error('Cannot branch without a verified parent turn anchor')
 
       validatedBranch = {
         sourceSessionId: options.branchFromSessionId,
         sourceMessageId: options.branchFromMessageId,
         sourceSession,
         branchIdx,
-        branchContextStrategy,
         branchFromSdkSessionId,
         branchFromSessionPath,
         branchFromSdkCwd,
@@ -5129,7 +4919,6 @@ export class SessionManager implements ISessionManager {
         workspaceId,
         branchFromSessionId: validatedBranch.sourceSessionId,
         branchFromMessageId: validatedBranch.sourceMessageId,
-        branchContextStrategy: validatedBranch.branchContextStrategy,
         branchFromSdkSessionId: !!validatedBranch.branchFromSdkSessionId,
         copiedMessageCount: validatedBranch.branchIdx + 1,
       })
@@ -5189,7 +4978,6 @@ export class SessionManager implements ISessionManager {
         // Fix: replace source dir paths with branch dir paths so tokenization works on save.
         const sourceDir = normalizePath(getSessionStoragePath(workspaceRootPath, validatedBranch.sourceSessionId))
         const branchDir = normalizePath(getSessionStoragePath(workspaceRootPath, storedSession.id))
-        migrateSessionArtifacts(workspaceRootPath, validatedBranch.sourceSessionId)
         await copySessionContent(sourceDir, branchDir)
         const artifactIds = rebindSessionArtifactCopy(branchDir, workspaceRootPath, workspaceId, storedSession.id, true)
         if (sourceDir !== branchDir) {
@@ -5209,27 +4997,17 @@ export class SessionManager implements ISessionManager {
 
         branchedStored.branchFromMessageId = validatedBranch.sourceMessageId
         branchedStored.branchFromSessionId = validatedBranch.sourceSessionId
-        if (validatedBranch.branchContextStrategy === 'sdk-fork') {
-          branchedStored.branchFromSdkSessionId = validatedBranch.branchFromSdkSessionId
-          branchedStored.branchFromSessionPath = validatedBranch.branchFromSessionPath
-          branchedStored.branchFromSdkCwd = validatedBranch.branchFromSdkCwd
-          branchedStored.branchFromSdkTurnId = validatedBranch.branchFromSdkTurnId
-        } else {
-          delete branchedStored.branchFromSdkSessionId
-          delete branchedStored.branchFromSessionPath
-          delete branchedStored.branchFromSdkCwd
-          delete branchedStored.branchFromSdkTurnId
-        }
+        branchedStored.branchFromSdkSessionId = validatedBranch.branchFromSdkSessionId
+        branchedStored.branchFromSessionPath = validatedBranch.branchFromSessionPath
+        branchedStored.branchFromSdkCwd = validatedBranch.branchFromSdkCwd
+        branchedStored.branchFromSdkTurnId = validatedBranch.branchFromSdkTurnId
         await saveStoredSession(branchedStored)
 
         // Propagate the Pi turn-anchor sidecar into the branch so a downstream
         // branch can still resolve anchors for messages copied here from the
         // source. Without this step, branch-of-branch silently falls back to
         // full-history fork — see craft-agents-oss#782.
-        if (
-          validatedBranch.branchContextStrategy === 'sdk-fork' &&
-          validatedBranch.sourceProvider === 'pi'
-        ) {
+        if (validatedBranch.sourceProvider === 'pi') {
           try {
             await copyPiTurnAnchorsForBranch(
               sourceDir,
@@ -5275,12 +5053,10 @@ export class SessionManager implements ISessionManager {
       unattended: options?.unattended,
       enabledSourceSlugs: defaultEnabledSourceSlugs,
       branchFromMessageId: validatedBranch?.sourceMessageId,
-      branchContextStrategy: validatedBranch?.branchContextStrategy,
       branchFromSdkSessionId: validatedBranch?.branchFromSdkSessionId,
       branchFromSessionPath: validatedBranch?.branchFromSessionPath,
       branchFromSdkCwd: validatedBranch?.branchFromSdkCwd,
       branchFromSdkTurnId: validatedBranch?.branchFromSdkTurnId,
-      branchSeedApplied: validatedBranch ? validatedBranch.branchContextStrategy === 'sdk-fork' : undefined,
       messagesLoaded: !isBranch,  // Branched sessions: lazy-load messages from JSONL
     })
 
@@ -5289,47 +5065,43 @@ export class SessionManager implements ISessionManager {
     if (isBranch) {
       await this.ensureMessagesLoaded(managed)
 
-      const requiresBranchPreflight = managed.branchContextStrategy === 'sdk-fork'
-      if (requiresBranchPreflight) {
-        // Enforce branch correctness at creation time.
-        // A branch is only valid if backend context can be established now,
-        // not deferred to the first user message.
-        try {
-          await this.getOrCreateAgent(managed)
-          await managed.runtime.agent!.ensureBranchReady()
-        } catch (error) {
-          sessionLog.warn('Branch creation failed during backend preflight handshake', {
-            workspaceId,
-            sessionId: storedSession.id,
-            branchFromSessionId: validatedBranch?.sourceSessionId,
-            branchFromMessageId: validatedBranch?.sourceMessageId,
-            branchContextStrategy: managed.branchContextStrategy,
-            error: error instanceof Error ? error.message : String(error),
-          })
+      // Enforce branch correctness at creation time.
+      // A branch is only valid if backend context can be established now,
+      // not deferred to the first user message.
+      try {
+        await this.getOrCreateAgent(managed)
+        await managed.runtime.agent!.ensureBranchReady()
+      } catch (error) {
+        sessionLog.warn('Branch creation failed during backend preflight handshake', {
+          workspaceId,
+          sessionId: storedSession.id,
+          branchFromSessionId: validatedBranch?.sourceSessionId,
+          branchFromMessageId: validatedBranch?.sourceMessageId,
+          error: error instanceof Error ? error.message : String(error),
+        })
 
-          await rollbackFailedBranchCreation({
-            disposeRuntime: async () => {
-              try { await this.execution.releaseSession(managed.id) }
-              finally { await this.disposeManagedAgentResources(managed, 'failed branch preflight') }
-            },
-            workspaceRootPath,
-            sessionId: storedSession.id,
-            deleteFromRuntimeSessions: (id) => {
-              const m = this.sessions.get(id)
-              if (m?.autoRetryTimer) {
-                clearTimeout(m.autoRetryTimer)
-                m.autoRetryTimer = undefined
-              }
-              if (m) m.autoRetryPending = undefined
-              this.sessions.delete(id)
-            },
-            deleteStoredSession,
-          })
+        await rollbackFailedBranchCreation({
+          disposeRuntime: async () => {
+            try { await this.execution.releaseSession(managed.id) }
+            finally { await this.disposeManagedAgentResources(managed, 'failed branch preflight') }
+          },
+          workspaceRootPath,
+          sessionId: storedSession.id,
+          deleteFromRuntimeSessions: (id) => {
+            const m = this.sessions.get(id)
+            if (m?.autoRetryTimer) {
+              clearTimeout(m.autoRetryTimer)
+              m.autoRetryTimer = undefined
+            }
+            if (m) m.autoRetryPending = undefined
+            this.sessions.delete(id)
+          },
+          deleteStoredSession,
+        })
 
-          throw new Error(
-            `Could not create branch: ${error instanceof Error ? error.message : String(error)}`
-          )
-        }
+        throw new Error(
+          `Could not create branch: ${error instanceof Error ? error.message : String(error)}`
+        )
       }
     }
 
@@ -5342,7 +5114,7 @@ export class SessionManager implements ISessionManager {
 
     this.registerManagedSession(managed)
     if (validatedBranch && managed.messages.length > 0) {
-      importLegacyContext(this.durableRuntime,
+      importHistoryContext(this.durableRuntime,
         workspaceRootPath,
         storedSession.id,
         managed.messages,
@@ -6126,7 +5898,6 @@ export class SessionManager implements ISessionManager {
         sessionKind: managed.sessionKind,
         workspaceRootPath: managed.workspace.rootPath,
         sdkSessionId: managed.sdkSessionId,
-        branchContextStrategy: managed.branchContextStrategy,
         branchFromSdkSessionId: managed.branchFromSdkSessionId,
         branchFromSessionPath: managed.branchFromSessionPath,
         branchFromSdkCwd: managed.branchFromSdkCwd,
@@ -6151,7 +5922,6 @@ export class SessionManager implements ISessionManager {
           return { ...this.sessionModelTaskContext(managed), sdkSessionId: managed.sdkSessionId,
           branchFromSdkSessionId: managed.branchFromSdkSessionId, branchFromSdkCwd: managed.branchFromSdkCwd,
           branchFromSdkTurnId: managed.branchFromSdkTurnId, branchFromMessageId: managed.branchFromMessageId,
-          branchContextStrategy: managed.branchContextStrategy, branchSeedApplied: managed.branchSeedApplied,
           transferredSessionSummary: managed.transferredSessionSummary,
           transferredSessionSummaryApplied: managed.transferredSessionSummaryApplied, thinkingLevel: managed.thinkingLevel,
           messages: managed.messages.filter(message => !message.isQueued
@@ -6240,7 +6010,6 @@ export class SessionManager implements ISessionManager {
       const hostRuntime = buildBackendHostRuntimeContext()
       const runtimeBindings = bindPiRuntime(this.durableRuntime, this.runtimeScopeFor(managed), {
         modelContext: { ...modelPolicy, valid: request => !managed.projectMaterialsStale && modelPolicy.valid(request) },
-        compatibilityMessages: () => managed.messages,
         auxiliarySettled: () => {
           this.applyDurableUsageProjection(managed)
           if (this.sessions.get(managed.id) !== managed || this.shuttingDown) return
@@ -6254,7 +6023,7 @@ context: backendContext,
 hostRuntime,
 config: {
 contextPolicy: managed.contextPolicy ?? getContextPolicy(),
-compactionThresholdTokens: getCompactionThreshold(),
+compactionThreshold: getCompactionThreshold(),
 workspace: managed.workspace,
 miniModel,
 queryCallLlmConnection: createCallLlmDispatcher({
@@ -7342,7 +7111,7 @@ initialSources: {
             const dependencies = service.context(managed.id).get().activeSegment?.dependencies
             const start = managed.messages.findIndex(message => managed.lastSentMessageIds?.includes(message.id))
             const produced = new Set(managed.messages.slice(start + 1).filter(message => message.role === 'tool'))
-            if (dependencies) service.memory.registerDerivedSources([...indexSessionMessages(facts, managed.messages)]
+            if (dependencies) service.memory.registerDerivedSources([...indexSessionMessages(managed.messages)]
               .filter(([, message]) => produced.has(message)).map(([messageId]) => ({ sessionId: managed.id, messageId })), dependencies)
           }
           await this.persistSession(managed); await this.productRepository.flush(managed.id)
@@ -8117,13 +7886,13 @@ initialSources: {
   }
 
   async findTaskNodeSession(input: {
-    workspaceId: string; taskSlug: string; runId: string; nodeId: string; dispatchId: string; sessionId?: string; allowLegacy?: boolean
+    workspaceId: string; taskSlug: string; runId: string; nodeId: string; dispatchId: string; sessionId?: string
   }): Promise<{ id: string; hasInput: boolean; processing: boolean; finalText?: string } | undefined> {
     const candidates = [...this.sessions.values()].filter(session => session.workspace.id === input.workspaceId
       && session.taskSlug === input.taskSlug && session.taskRunId === input.runId && session.taskNodeId === input.nodeId)
-    const managed = candidates.find(session => session.id === input.sessionId)
-      ?? candidates.find(session => session.taskNodeDispatchId === input.dispatchId)
-      ?? (input.allowLegacy && candidates.length === 1 && !candidates[0]!.taskNodeDispatchId ? candidates[0] : undefined)
+    const matches = candidates.filter(session => session.taskNodeDispatchId === input.dispatchId)
+    const managed = matches[0]
+    if (candidates.some(session => !session.taskNodeDispatchId) || matches.length > 1 || (input.sessionId && managed?.id !== input.sessionId)) throw new Error('Ambiguous or conflicting task dispatch')
     if (!managed) return undefined
     await this.ensureMessagesLoaded(managed)
     const lastUser = managed.messages.findLastIndex(message => message.role === 'user')
@@ -8363,8 +8132,6 @@ initialSources: {
     // Notify renderer that title regeneration has started (for shimmer effect)
     managed.isAsyncOperationOngoing = true
     this.sendEvent({ type: 'async_operation', sessionId, isOngoing: true }, managed.workspace.id)
-    // Keep legacy event for backward compatibility
-    this.sendEvent({ type: 'title_regenerating', sessionId, isRegenerating: true }, managed.workspace.id)
 
     try {
       const title = await agent.regenerateTitle(userMessages, assistantResponse, titleOptions)
@@ -8374,17 +8141,12 @@ initialSources: {
         managed.name = title
         this.broadcastPlanningChanged(managed.workspace.id)
         this.persistSession(managed)
-        // title_generated will also clear isRegeneratingTitle via the event handler
         this.sendEvent({ type: 'title_generated', sessionId, title }, managed.workspace.id)
         sessionLog.info(`Refreshed title for session ${sessionId}: "${title}"`)
         return { success: true, title }
       }
-      // Failed to generate - clear regenerating state
-      this.sendEvent({ type: 'title_regenerating', sessionId, isRegenerating: false }, managed.workspace.id)
       return { success: false, error: 'Failed to generate title' }
     } catch (error) {
-      // Error occurred - clear regenerating state
-      this.sendEvent({ type: 'title_regenerating', sessionId, isRegenerating: false }, managed.workspace.id)
       const message = error instanceof Error ? error.message : 'Unknown error'
       sessionLog.error(`Failed to refresh title for session ${sessionId}:`, error)
       return { success: false, error: message }
@@ -8599,8 +8361,6 @@ initialSources: {
     // before removing its directory.
     await this.productRepository.cancelAndWait(sessionId)
 
-    migrateSessionArtifacts(workspaceRootPath, sessionId)
-    archiveLegacySessionDraft(sessionId)
     if (!deleteStoredSession(workspaceRootPath, sessionId)) {
       throw new Error(`Failed to delete session ${sessionId} from disk`)
     }
@@ -8633,7 +8393,6 @@ initialSources: {
       automationSystem.removeSessionMetadata(sessionId)
     }
 
-    this.durableRuntime.evidence.deleteLegacyDecisionEvidence(workspaceRootPath, sessionId)
     this.broadcastPlanningChanged(managed.workspace.id)
 
     // Revoke the remote copy only after local deletion has succeeded.
@@ -8704,19 +8463,6 @@ initialSources: {
       }
     })
     return { accepted: receipt.promise, finished }
-  }
-
-  /** Published Host compatibility; production callers use submitInput intents. */
-  async sendMessage(
-    sessionId: string, message: string, attachments?: FileAttachment[], storedAttachments?: StoredAttachment[],
-    options?: SendMessageOptions, existingMessageId?: string, _isAuthRetry?: boolean,
-    onAck?: (messageId: string) => void, rpcContext?: { callerClientId?: string },
-  ): Promise<void> {
-    const turn = this.submitInput(sessionId, { text: message, attachments, storedAttachments, options,
-      ...(existingMessageId ? { replay: { messageId: existingMessageId, authRetry: _isAuthRetry } } : {}) },
-      { kind: 'direct_user', channel: 'legacy', callerClientId: rpcContext?.callerClientId })
-    if (onAck) void turn.accepted.then(receipt => onAck(receipt.messageId), () => {})
-    await turn.finished
   }
 
   /** A bare resume in the owning Worker is a user management command. Substantive
@@ -8912,23 +8658,7 @@ initialSources: {
       if (!managed.runtime.isProcessing && savedInput.delegationInput) savedInput.delegationInput.submittedAt = Date.now()
     }
 
-    // Source-activation auto-retry dedup (craft-agents-oss#804). When the server
-    // has just scheduled or committed a "[<slug> activated]" retry, drop a matching
-    // duplicate that arrives from a legacy renderer still running the client-side
-    // auto_retry. The first matching caller wins (server timer or legacy RPC,
-    // whichever arrives first), subsequent matching calls within the deadline drop.
-    const activationRetry = (inputSource?.kind !== 'direct_user' || inputSource.channel === 'legacy') && managed.autoRetryPending && Date.now() < managed.autoRetryPending.deadlineMs
-      && (message === managed.autoRetryPending.content || message === managed.autoRetryPending.retryContent)
-      ? managed.autoRetryPending : undefined
-    if (activationRetry) {
-      // A legacy renderer may win the dispatch race: it receives the same hidden payload.
-      message = activationRetry.retryContent ?? activationRetry.content
-      attachments = activationRetry.attachments
-      storedAttachments = activationRetry.storedAttachments
-      options = { ...activationRetry.options, hidden: true }
-      inputSource = { kind: 'runtime_continuation', reason: 'source_activation', inputMessageIds: activationRetry.originalInputIds ?? [] }
-    }
-
+    const activationRetry = inputSource?.kind === 'runtime_continuation' && inputSource.reason === 'source_activation'
     // Ensure messages are loaded before we try to add new ones
     await this.ensureMessagesLoaded(managed)
     if (existingMessageId) inputSource = managed.messages.find(input => input.id === existingMessageId)?.inputSource
@@ -8982,13 +8712,6 @@ initialSources: {
         return { id, storedPath, name: attachment.name, type: attachment.type, mimeType: attachment.mimeType, size: attachment.size }
       }))
       attachments = attachments.map((attachment, index) => ({ ...attachment, storedPath: storedAttachments![index]!.storedPath }))
-    }
-
-    // Claim only after admission succeeds, so a rejected attempt cannot consume
-    // the dedup slot and silently discard a subsequent automatic resend.
-    if ((inputSource?.kind !== 'direct_user' || inputSource.channel === 'legacy') && claimAutoRetryPending(managed, message) === 'drop') {
-      sessionLog.info(`sendMessage: dropped duplicate source-activation retry for ${sessionId}`)
-      return
     }
 
     // If currently processing, behavior depends on the connection's
@@ -9655,7 +9378,7 @@ initialSources: {
       try { this.residentService(managed.workspace).context(managed.id).cancelRefresh() }
       catch (error) { sessionLog.warn('Assistant context refresh could not be cancelled:', error) }
     }
-    if (managed?.autoRetryPending && !managed.autoRetryPending.committed) {
+    if (managed?.autoRetryPending) {
       const pending = managed.autoRetryPending
       if (managed.autoRetryTimer) clearTimeout(managed.autoRetryTimer)
       managed.autoRetryTimer = undefined; managed.autoRetryPending = undefined
@@ -9873,7 +9596,7 @@ initialSources: {
       try { this.applyDurableUsageProjection(managed) } catch (error) { sessionLog.warn('Completion usage projection failed:', error) }
     }
     const origin = managed.handoffRootSessionId ? this.sessions.get(managed.handoffRootSessionId) : managed
-    const sourceContinuing = !!managed.autoRetryPending && !managed.autoRetryPending.committed
+    const sourceContinuing = !!managed.autoRetryPending
     const completion: SessionCompletionEvent = {
       sessionId: managed.handoffRootSessionId ?? managed.id, workspaceId: managed.workspace.id,
       resultSessionId: managed.id,
@@ -12416,19 +12139,7 @@ initialSources: {
         const retryOptions = { ...managed.lastSentOptions, hidden: true }
         const messageCountAtSchedule = managed.messages.length
 
-        // Stash the retry payload so a duplicate sendMessage from a legacy renderer
-        // (mixed-version rollout: new server + v0.9.5 Electron client) gets deduped.
-        // 2s window covers WS latency tail on flaky mobile / proxy links.
-        managed.autoRetryPending = {
-          originalInputIds: attributedRuntimeInputIds(managed.messages, managed.lastSentMessageIds),
-          content: messageWithSuffix,
-          retryContent: retryMessage,
-          attachments: retryAttachments,
-          storedAttachments: retryStoredAttachments,
-          options: retryOptions,
-          deadlineMs: Date.now() + 2000,
-          committed: false,
-        }
+        managed.autoRetryPending = { originalInputIds: attributedRuntimeInputIds(managed.messages, managed.lastSentMessageIds) }
         const pendingRetry = managed.autoRetryPending
 
         if (managed.autoRetryTimer) clearTimeout(managed.autoRetryTimer)
@@ -12445,14 +12156,10 @@ initialSources: {
             return
           }
 
-          // Note: do NOT clear autoRetryPending here — sendMessage() needs to see it
-          // so a legacy renderer's duplicate RPC arriving ~50ms later gets dropped.
-          // The pending slot is cleared by the deadline check in sendMessage, by the
-          // next matching sendMessage that drops as a duplicate, or by session deletion.
-          this.submitInput(sessionId, { text: retryMessage, attachments: retryAttachments, storedAttachments: retryStoredAttachments, options: retryOptions }, { kind: 'runtime_continuation', reason: 'source_activation', inputMessageIds: pendingRetry.originalInputIds ?? [] }).finished.catch(err => {
+          current.autoRetryPending = undefined
+          this.submitInput(sessionId, { text: retryMessage, attachments: retryAttachments, storedAttachments: retryStoredAttachments, options: retryOptions }, { kind: 'runtime_continuation', reason: 'source_activation', inputMessageIds: pendingRetry.originalInputIds }).finished.catch(err => {
             sessionLog.error(`Auto-retry sendMessage failed for ${sessionId}:`, err)
             if (this.sessions.get(sessionId) !== current) return
-            if (current.autoRetryPending === pendingRetry) current.autoRetryPending = undefined
             this.interruptSourceContinuation(current, pendingRetry.originalInputIds)
             const errorMessage: Message = {
               id: generateMessageId(), role: 'error', timestamp: this.monotonic(),
@@ -12892,7 +12599,6 @@ resources: {
     await this.productRepository.flush(sessionId)
 
     getSessionDraft(managed.workspace.rootPath, sessionId)
-    migrateSessionArtifacts(managed.workspace.rootPath, sessionId)
     const bundle = serializeSession(managed.workspace.rootPath, sessionId)
     if (!bundle) {
       sessionLog.error(`[dispatch] Failed to serialize session ${sessionId}`)
@@ -12958,7 +12664,6 @@ resources: {
     }
 
     // Build the stored session from bundle data
-    const header = bundle.session.header
     const storedSession = sessionFromBundle(bundle, workspaceRootPath, sessionId)
     storedSession.labels = this.canonicalLabels(workspaceRootPath, storedSession.labels)
 
@@ -12969,35 +12674,8 @@ resources: {
       storedSession.branchFromSdkCwd = bundle.branchInfo.sdkCwd
     }
 
-    // Fork-specific: clear sharing state and attempt resume-first strategy
     if (mode === 'fork') {
-      storedSession.sharedUrl = undefined
-      storedSession.sharedId = undefined
-
-      // Resume-first: try to find a compatible LLM connection on the target workspace.
-      // If found and the session has an sdkSessionId, preserve it for API-level resume.
-      // If not, clear SDK state and fall back to transferred session summary.
-      const sourceProviderType = header.llmConnection
-        ? getLlmConnection(header.llmConnection)?.providerType
-        : undefined
-      const compatibleConnection = sourceProviderType
-        ? this.findCompatibleLlmConnection(workspaceRootPath, sourceProviderType)
-        : null
-
-      if (compatibleConnection && storedSession.sdkSessionId) {
-        // Resume path: compatible credentials exist — preserve SDK session ID
-        sessionLog.info(`[import] Fork: compatible ${sourceProviderType} connection "${compatibleConnection}" found — preserving sdkSessionId for resume`)
-        storedSession.llmConnection = compatibleConnection
-        storedSession.connectionLocked = false
-      } else {
-        // Summary path: no compatible connection or no SDK session — clear for fresh start
-        if (storedSession.llmConnection) {
-          sessionLog.info(`[import] Fork: no compatible ${sourceProviderType ?? 'unknown'} connection — clearing, will use summary context`)
-        }
-        storedSession.sdkSessionId = undefined
-        storedSession.llmConnection = undefined
-        storedSession.connectionLocked = false
-      }
+      storedSession.connectionLocked = false
       // Clear thinking level so the session inherits the workspace default
       storedSession.thinkingLevel = undefined
       // Clear working directory — the source path won't exist on a different server.
@@ -13005,31 +12683,20 @@ resources: {
       storedSession.workingDirectory = undefined
     }
 
-    // Check source compatibility (before writing JSONL so fixes are persisted)
+    // Imported content cannot enable a source unavailable on this workspace.
     if (storedSession.enabledSourceSlugs?.length) {
       const availableSources = loadWorkspaceSources(workspaceRootPath)
       const availableSlugs = new Set(availableSources.map(s => s.config.slug))
       const missingSources = storedSession.enabledSourceSlugs.filter(s => !availableSlugs.has(s))
       if (missingSources.length > 0) {
-        sessionLog.warn(`[import] Sources not available: ${missingSources.join(', ')}`)
+        storedSession.enabledSourceSlugs = storedSession.enabledSourceSlugs.filter(slug => availableSlugs.has(slug))
         warnings.push(`Sources not available in target workspace: ${missingSources.join(', ')}`)
       }
     }
 
-    // Check LLM connection compatibility for move mode (fork already cleared above)
-    if (mode === 'move' && storedSession.llmConnection) {
-      sessionLog.info(`[import] Checking LLM connection: "${storedSession.llmConnection}"`)
-      const conn = resolveSessionConnection(storedSession.llmConnection, undefined)
-      if (!conn) {
-        sessionLog.warn(`[import] LLM connection "${storedSession.llmConnection}" not found — clearing to use default`)
-        warnings.push(`LLM connection "${storedSession.llmConnection}" not found in target — session will use default`)
-        storedSession.llmConnection = undefined
-        storedSession.connectionLocked = false
-      } else {
-        sessionLog.info(`[import] LLM connection "${storedSession.llmConnection}" resolved OK`)
-      }
-    } else if (mode === 'move' && !storedSession.llmConnection) {
-      sessionLog.info('[import] No LLM connection in bundle — will use default')
+    if (storedSession.llmConnection && !getLlmConnection(storedSession.llmConnection)) {
+      warnings.push('Connection ' + storedSession.llmConnection + ' is unavailable. Select a connection to continue.')
+      storedSession.connectionLocked = false
     }
 
     publishSessionImport(this.durableRuntime, storedSession, bundle.files, sourceDigest, warnings, directory => {
@@ -13080,23 +12747,6 @@ resources: {
     this.notifySessionCreated(workspaceId, sessionId)
 
     return managed
-  }
-
-  /**
-   * Find an LLM connection on this server that matches the given provider type.
-   * Checks workspace default first, then falls back to any matching connection.
-   */
-  private findCompatibleLlmConnection(workspaceRootPath: string, providerType: string): string | null {
-    const wsConfig = loadWorkspaceConfig(workspaceRootPath)
-    const defaultSlug = wsConfig?.defaults?.defaultLlmConnection
-    if (defaultSlug) {
-      const conn = getLlmConnection(defaultSlug)
-      if (conn?.providerType === providerType) return defaultSlug
-    }
-    // Fall back: any connection with matching provider type
-    const connections = getLlmConnections()
-    const match = connections.find(c => c.providerType === providerType)
-    return match?.slug ?? null
   }
 
   /**
@@ -13171,7 +12821,7 @@ resources: {
     // Mini agents, task runs and delegated inputs have their own status lifecycle.
     if (status === 'needs-review' || managed.hidden || managed.isArchived
       || managed.sessionKind === 'resident_assistant' || managed.systemPromptPreset === 'mini'
-      || managed.taskRunId || managed.taskSlug || (managed.autoRetryPending && !managed.autoRetryPending.committed)
+      || managed.taskRunId || managed.taskSlug || (managed.autoRetryPending)
       || this.activeDelegationInput(managed)) return
 
     if (status === 'todo') {

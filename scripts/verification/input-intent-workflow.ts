@@ -24,7 +24,7 @@ await verificationWorkflow('input-intent', async run => {
   const { WsRpcServer } = await import('../../packages/server-core/src/transport/server')
   const { CliRpcClient } = await import('../../apps/cli/src/client')
   const ws = { id: 'input', name: 'Input', slug: 'input', rootPath: join(run.directory, 'workspace'), createdAt: 1 }
-  createWorkspaceAtPath(ws.rootPath, ws.name); saveConfig({ workspaces: [ws], activeWorkspaceId: ws.id, activeSessionId: null })
+  createWorkspaceAtPath(ws.rootPath, ws.name, undefined, ws.id); saveConfig({ workspaces: [ws], activeWorkspaceId: ws.id, activeSessionId: null })
   const runtime = createDurableRuntime(), manager = new SessionManager(runtime), oauthFlowStore = new OAuthFlowStore(); oauthFlowStore.dispose()
   const port = manager as unknown as { runSessionTurn(...args: unknown[]): Promise<void>; retireQueuedWorkerInputs(...args: unknown[]): void }
   const holds: Array<ReturnType<typeof Promise.withResolvers<void>>> = []

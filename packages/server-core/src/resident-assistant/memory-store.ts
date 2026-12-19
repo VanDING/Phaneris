@@ -7,7 +7,7 @@ import { type SourceMaterialReference } from '@phaneris/core/types'
 import { getSourceReader, type SourceReader } from '../context/source-reader'
 import type { MemorySource, MemorySourceResult } from '@phaneris/shared/protocol'
 import { openSqliteDatabase, type SqliteDatabase } from '../runtime/sqlite'
-import { isDirectUserMessage, historySourceContent, sourceContentHash, sourceContentMatches } from './source-provenance'
+import { isDirectUserMessage, historySourceContent, sourceContentHash } from './source-provenance'
 import type { MemorySuppressionQuery, MemorySuppressionPage, MemorySuppressionMerge, MemorySuppressionMergeResult } from '@phaneris/session-tools-core/memory-contracts'
 import type { ObservationVerifier } from './source-observation'
 import { ProjectMemoryService, type ProjectMemoryRequestReceipt } from './project-memory'
@@ -200,7 +200,7 @@ export class AssistantMemoryStore {
       if (message.commission && this.suppressed({sessionId:source.sessionId, messageId:message.commission.inputId})) throw new Error('Commission withdrawn')
       const content = historySourceContent(message)
       const contentHash = checked && !original ? checked.contentHash : sourceContentHash(this.workspace.rootPath, source.sessionId, content)
-      if (source.expectedContentHash && source.expectedContentHash !== contentHash && !sourceContentMatches(this.workspace.rootPath, source.sessionId, content, source.expectedContentHash)) throw new Error('Memory source content hash changed; search again before reading')
+      if (source.expectedContentHash && source.expectedContentHash !== contentHash) throw new Error('Memory source content hash changed; search again before reading')
       const directUser = checked && !original ? checked.directUser : isDirectUserMessage(message)
       if (original) {
         const { id, type, timestamp, projectScope, hidden, inputSource, delegationInput, delegationRefresh, toolStatus, commission } = message

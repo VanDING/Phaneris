@@ -128,7 +128,7 @@ function LiveProjectsSurface() {
      * The provider finishes its own first-mount reconciliation AFTER this effect
      * (children's effects run first), so navigating synchronously here is
      * overwritten and the surface stays on All Sessions. One tick later it sticks.
-     * Passing `?ws=<slug>&route=calendar` in the URL avoids the wait entirely, and
+     * Passing `?ws=<slug>&sv=2&route=calendar` in the URL avoids the wait entirely, and
      * is what the verification suite does.
      */
     const timer = window.setTimeout(() => {

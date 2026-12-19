@@ -166,7 +166,7 @@ function buildCommands(args: {
       platforms: {
         telegram: {
           enabled: true,
-          ...(args.ownerOnly ? { accessMode: 'owner-only' as const } : {}),
+          accessMode: args.ownerOnly ? 'owner-only' : 'open',
           ...(args.owners ? { owners: args.owners } : {}),
         },
       },

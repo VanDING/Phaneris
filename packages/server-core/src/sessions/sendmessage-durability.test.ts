@@ -58,31 +58,11 @@ describe('sendMessage durability', () => {
     const sessionId = 'durability-normal'
     buildSession(sessionId)
 
-    let ackedMessageId: string | null = null
-    let onDiskAtAck = false
-
-    // sendMessage continues past the ack into agent-init, which would throw
-    // because we haven't called `setSessionPlatform()` in this minimal test
-    // harness. That's fine — we only care about the persist+flush+ack ordering
-    // that happens before agent-init. Catch the post-ack rejection.
-    await sm
-      .sendMessage(
-        sessionId,
-        'hello',
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        (messageId) => {
-          ackedMessageId = messageId
-          onDiskAtAck = readPersistedMessageIds(sessionId).includes(messageId)
-        },
-      )
-      .catch(() => { /* expected post-ack agent-init failure */ })
-
-    expect(ackedMessageId).not.toBeNull()
-    expect(onDiskAtAck).toBe(true)
+    const turn = sm.submitInput(sessionId, { text: 'hello' }, { kind: 'direct_user', channel: 'host' })
+    const completion = turn.finished.catch(() => {})
+    const { messageId } = await turn.accepted
+    expect(readPersistedMessageIds(sessionId)).toContain(messageId)
+    await completion
   })
 
   it('user message is on disk before onAck fires (mid-stream / queued branch)', async () => {
@@ -92,24 +72,10 @@ describe('sendMessage durability', () => {
     // false and the queue path runs.
     true && (sm as any).execution.begin({ sessionId: managed.id, workspaceRootPath: managed.workspace.rootPath })
 
-    let ackedMessageId: string | null = null
-    let onDiskAtAck = false
-
-    await sm.sendMessage(
-      sessionId,
-      'queued message',
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      (messageId) => {
-        ackedMessageId = messageId
-        onDiskAtAck = readPersistedMessageIds(sessionId).includes(messageId)
-      },
-    )
-
-    expect(ackedMessageId).not.toBeNull()
-    expect(onDiskAtAck).toBe(true)
+    const turn = sm.submitInput(sessionId, { text: 'queued message' }, { kind: 'direct_user', channel: 'host' })
+    const completion = turn.finished.catch(() => {})
+    const { messageId } = await turn.accepted
+    expect(readPersistedMessageIds(sessionId)).toContain(messageId)
+    await completion
   })
 })

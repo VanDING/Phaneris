@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { verificationWorkflow } from './verification-artifacts.ts'
 import { WsRpcServer } from '../../packages/server-core/src/transport/server.ts'
 import { WsRpcClient } from '../../packages/server-core/src/transport/client.ts'
-import { RPC_CHANNELS } from '@phaneris/shared/protocol'
+import { RPC_CHANNELS, validateRpcArguments } from '@phaneris/shared/protocol'
 import { registerSessionsHandlers } from '../../packages/server-core/src/handlers/rpc/sessions.ts'
 import type { HandlerDeps } from '../../packages/server-core/src/handlers/handler-deps.ts'
 
@@ -17,7 +17,7 @@ await verificationWorkflow('rpc-contracts', async run => {
     submitInput(_id: string, input: { text: string; options?: unknown }) {
       effects++
       assert.equal(input.text, 'hello')
-      assert.deepEqual(input.options, { futureOption: 'preserved' })
+      assert.deepEqual(input.options, { clientInputId: 'message-one' })
       return { accepted: Promise.resolve({ accepted: true, messageId: 'message-one' }), finished: Promise.resolve() }
     },
   }
@@ -39,9 +39,27 @@ await verificationWorkflow('rpc-contracts', async run => {
     await assert.rejects(other.invoke(RPC_CHANNELS.sessions.SEND_MESSAGE, 'session-one', 'hello'), /does not belong/)
     assert.equal(effects, 0)
     scenes.push('workspace-ownership')
-    assert.deepEqual(await client.invoke(RPC_CHANNELS.sessions.SEND_MESSAGE, 'session-one', 'hello', undefined, undefined, { futureOption: 'preserved' }), { accepted: true, messageId: 'message-one' })
+    assert.deepEqual(await client.invoke(RPC_CHANNELS.sessions.SEND_MESSAGE, 'session-one', 'hello', undefined, undefined, { clientInputId: 'message-one' }), { accepted: true, messageId: 'message-one' })
     assert.equal(effects, 1)
-    scenes.push('old-optional-args-and-unknown-fields')
+    await assert.rejects(client.invoke(RPC_CHANNELS.sessions.SEND_MESSAGE, 'session-one', 'hello', null, null, { futureOption: 'retired' }), /Invalid RPC arguments/)
+    assert.equal(effects, 1)
+    await assert.rejects(client.invoke(RPC_CHANNELS.sessions.SEND_MESSAGE, 'session-one', 'hello', null, null, { clientInputId: 'message-one' }, 'trailing'), /Invalid RPC arguments/)
+    assert.equal(effects, 1)
+    scenes.push('optional-positions-and-rejected-unknown-fields')
+    const file = { type: 'text', path: 'a.txt', name: 'a.txt', mimeType: 'text/plain', size: 1, text: 'a' }
+    const request = ['session-one', 'hello', [file], null, { optimisticMessageId: 'visible', clientInputId: 'stable' }]
+    assert.deepEqual(validateRpcArguments(RPC_CHANNELS.sessions.SEND_MESSAGE, request), request)
+    assert.throws(() => validateRpcArguments(RPC_CHANNELS.sessions.SEND_MESSAGE, ['s', 'text', [{ ...file, unknownField: true }]]))
+    scenes.push('current-attachment-and-message-identity')
+    for (const channel of [RPC_CHANNELS.messaging.ALLOW_PENDING_SENDER, RPC_CHANNELS.messaging.DISMISS_PENDING_SENDER]) {
+      for (const key of [null, {}, { reason: 'not-on-binding-allowlist' }, { reason: 'retired' }]) {
+        assert.throws(() => validateRpcArguments(channel, ['telegram', 'u', key]))
+      }
+      assert.throws(() => validateRpcArguments(channel, ['telegram', 'u']))
+      const scoped = ['telegram', 'u', { reason: 'not-on-binding-allowlist', bindingId: 'b' }]
+      assert.deepEqual(validateRpcArguments(channel, scoped), scoped)
+    }
+    scenes.push('messaging-requests-require-exact-scope')
     const bytes = new Uint8Array([0, 1, 128, 255])
     assert.deepEqual(await client.invoke('verification:binary', bytes), bytes)
     scenes.push('binary-codec-compatibility')

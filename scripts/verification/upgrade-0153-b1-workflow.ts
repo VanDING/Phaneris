@@ -164,28 +164,8 @@ try {
   assert(Object.keys(opencode).length > 1, 'opencode must expose more than one protocol')
   assert(!JSON.stringify(opencode).includes('opencode.ai/zen'), 'retired zen URLs must not remain in the catalog')
 
-  const { normalizeRetiredNativeEndpoint, isRetiredNativeEndpoint } = await import('../../packages/shared/src/config/legacy-endpoints')
-  const legacyKimi = normalizeRetiredNativeEndpoint({ providerType: 'pi', piAuthProvider: 'kimi-coding', baseUrl: 'https://api.kimi.com/coding' })
-  assert.equal(legacyKimi.baseUrl, undefined)
-  assert.equal(legacyKimi.providerType, 'pi')
-  const legacyOpencode = normalizeRetiredNativeEndpoint({
-    providerType: 'pi_compat', piAuthProvider: 'opencode', baseUrl: 'https://opencode.ai/zen/v1',
-    customEndpoint: { api: 'openai-completions' },
-  })
-  // A custom-endpoint connection keeps its protocol (and therefore its user
-  // models); only the dead URL moves to the endpoint that protocol serves today.
-  assert.equal(legacyOpencode.providerType, 'pi_compat')
-  assert.equal(legacyOpencode.baseUrl, 'https://opencode.ai/inference/v1')
-  assert.deepEqual(legacyOpencode.customEndpoint, { api: 'openai-completions' })
-  // A user's own endpoint, protocol and model are never touched.
-  const userEndpoint = { providerType: 'pi_compat', piAuthProvider: 'opencode', baseUrl: 'https://my-gateway.example/v1', customEndpoint: { api: 'anthropic-messages' as const } }
-  assert.deepEqual(normalizeRetiredNativeEndpoint(userEndpoint), userEndpoint)
-  const userAnthropicOnDefaultHost = { providerType: 'pi_compat', piAuthProvider: 'kimi-coding', baseUrl: 'https://api.kimi.com/coding', customEndpoint: { api: 'anthropic-messages' as const } }
-  assert.deepEqual(normalizeRetiredNativeEndpoint(userAnthropicOnDefaultHost), userAnthropicOnDefaultHost,
-    'an explicitly configured Anthropic-compatible connection must not be re-protocoled')
-  assert.equal(isRetiredNativeEndpoint('anthropic', 'https://api.kimi.com/coding'), false)
-  evidence.json('endpoints.json', { kimi: kimi[0], opencode, opencodeGo, legacyKimi, legacyOpencode })
-  scenes.push('provider-endpoints-and-legacy-normalization')
+  evidence.json('endpoints.json', { kimi: kimi[0], opencode, opencodeGo })
+  scenes.push('provider-endpoints')
 
   // --- scene 5: real Pi subprocess - reserve follows the current model -------
   const fixture = mkdtempSync(join(tmpdir(), 'phaneris-0153-b1-'))

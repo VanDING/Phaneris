@@ -343,4 +343,4 @@ Git 只提供工作方式类比：主线连续、分支隔离、检查点、按�
 - [Runtime canonical context](../../packages/server-core/src/durable-runtime/coordinator.ts)、[Pi 投影收敛](../../packages/pi-agent-server/src/canonical-model-context.ts)、[Pi 请求入口](../../packages/pi-agent-server/src/index.ts)：事实、provider 现场与原生压缩接入。
 - [SessionManager](../../packages/server-core/src/sessions/SessionManager.ts)、[Pi 绑定](../../packages/server-core/src/runtime-adapters/pi-driver.ts)、[context policy](../../packages/shared/src/agent/context-policy.ts)：Session 身份、委派、准入、配置与换段边界。
 - [助手 service](../../packages/server-core/src/resident-assistant/service.ts)、[工具能力](../../packages/session-tools-core/src/assistant-capabilities.ts)、[memory-store](../../packages/server-core/src/resident-assistant/memory-store.ts)：事件、实际可调用动作、来源和派生有效性。
-- [现有上下文 fixture](../../scripts/verification/fixtures/resident-assistant-context.ts)：可复用受控回归基础，不代表模型自主分支和本期新方案已实现。
+- 现有上下文 fixture（当时路径 `scripts/verification/fixtures/resident-assistant-context.ts`）：可复用受控回归基础，不代表模型自主分支和本期新方案已实现。

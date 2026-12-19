@@ -1,4 +1,5 @@
 /** Real Run panel fed by the observability workflow's authenticated RPC. */
+import { readSessionSnapshot } from '@phaneris/server-core/transport/session-read-client'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { Provider, createStore } from 'jotai'
@@ -23,7 +24,7 @@ const client = new WsRpcClient(params.get('rpc')!, { mode: 'remote', workspaceId
 client.connect()
 const ids = [params.get('main')!, params.get('legacy')!, params.get('empty')!, params.get('large')!]
 Object.assign(window, { electronAPI: {
-  getSessionMessages: (id: string) => client.invoke(RPC_CHANNELS.sessions.GET_MESSAGES, id),
+  getSessionMessages: (id: string) => readSessionSnapshot(client, id),
   getSessionReliability: (id: string) => client.invoke(RPC_CHANNELS.sessions.GET_RELIABILITY, id),
   onTransportConnectionStateChanged: (callback: Parameters<typeof client.onConnectionStateChanged>[0]) => client.onConnectionStateChanged(callback),
   listLabels: async () => [], onLabelsChanged: () => () => {},
@@ -32,7 +33,7 @@ Object.assign(window, { electronAPI: {
   onThemePreferencesChange: () => () => {}, onWorkspaceThemeChange: () => () => {},
 } })
 const store = createStore()
-const sessions = await Promise.all(ids.map(id => client.invoke(RPC_CHANNELS.sessions.GET_MESSAGES, id)))
+const sessions = await Promise.all(ids.map(id => readSessionSnapshot(client, id)))
 for (const session of sessions) if (session) store.set(replaceLoadedSessionAtom, session)
 store.set(setPrimarySurfaceRouteAtom, `allSessions/session/${ids[0]}`)
 Object.assign(window, { runObservabilityFixture: {

@@ -18,6 +18,7 @@ const api = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch() {
   return new Response('Unexpected classification', { status: 500 })
 } })
   const workspace = { id: 'continuity', name: 'Continuity', rootPath, createdAt: 1 }
+  writeFileSync(join(workspace.rootPath, 'config.json'), JSON.stringify({ ...workspace }))
   writeFileSync(join(config, 'config.json'), JSON.stringify({ workspaces: [workspace], activeWorkspaceId: workspace.id,
     llmConnections: [{ slug: 'steer-fixture', name: 'Steer fixture', providerType: 'pi_compat', authType: 'api_key', createdAt: 1, midStreamBehavior: 'steer' },
       { slug: 'queue-fixture', name: 'Queue fixture', providerType: 'pi_compat', authType: 'api_key', createdAt: 1, midStreamBehavior: 'queue' }],
@@ -43,11 +44,11 @@ const api = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch() {
     manager.durableRuntime.execution.installDriver(session.id, new PiRuntimeDriver({ canSteerNow: () => true,
       isCompactionInFlight: () => false, redirectConfirmed: async (message: string) => { steered.push(message); return { disposition: 'handled' } },
       forceAbort: () => {}, dispose: () => {}, destroy: () => {} } as never))
-    await manager.sendMessage(session.id, correction)
+    await manager.submitInput(session.id, { text: correction }, { kind: 'direct_user', channel: 'host' }).finished
     assert.deepEqual(steered, [correction], 'Configured steering must bypass the enabled legacy classifier')
     assert.equal(requests, 0)
     managed.llmConnection = 'queue-fixture'
-    await manager.sendMessage(session.id, 'A separate queued request')
+    await manager.submitInput(session.id, { text: 'A separate queued request' }, { kind: 'direct_user', channel: 'host' }).finished
     assert.equal(steered.length, 1)
     assert.equal(managed.messages.at(-1).isQueued, true)
     assert.equal(requests, 0)

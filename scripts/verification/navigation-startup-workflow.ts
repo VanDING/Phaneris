@@ -26,10 +26,11 @@ await verificationWorkflow('navigation-startup', async run => {
   const launchPaths = {
     'delayed-project-click': '/',
     'last-explicit-navigation-wins': '/',
-    'project-deep-link': '/?route=projects',
+    'project-deep-link': '/?sv=2&route=projects',
     'bare-default-workspace': '/',
-    'all-sessions-root': '/?route=allSessions',
-    'explicit-session-before-resident': '/?route=allSessions/session/planning-00000',
+    'unsupported-session-link': '/?sv=1&route=allSessions/session/planning-00000',
+    'all-sessions-root': '/?sv=2&route=allSessions',
+    'explicit-session-before-resident': '/?sv=2&route=allSessions/session/planning-00000',
     'empty-workspace': '/?workspace=other',
   }
   try {
@@ -48,14 +49,14 @@ await verificationWorkflow('navigation-startup', async run => {
         await control('hold-resident')
         await context.addInitScript(restoreSession => {
           localStorage.setItem('i18nextLng', 'en')
-          if (restoreSession) localStorage.setItem('craft-last-selected-session-id:planning', JSON.stringify('planning-00001'))
-        }, id === 'all-sessions-root')
+          if (restoreSession) localStorage.setItem('phaneris-last-selected-session-id:planning', JSON.stringify('planning-00001'))
+        }, id === 'all-sessions-root' || id === 'unsupported-session-link')
         assert((await context.request.post(base + '/api/auth', { data: { password: testSecret } })).ok())
         await gotoWithRetry(page, base + path)
         await page.getByTestId('app-splash').waitFor({ state: 'hidden', timeout: 30_000 })
         const until = Date.now() + 10_000
         while (!(await control('metrics')).residentBlocked) { assert(Date.now() < until); await Bun.sleep(25) }
-        const sessionStart = id === 'bare-default-workspace' || id === 'all-sessions-root' || id === 'explicit-session-before-resident'
+        const sessionStart = id === 'bare-default-workspace' || id === 'all-sessions-root' || id === 'explicit-session-before-resident' || id === 'unsupported-session-link'
         let ordinaryRoute: string | null = null
         if (sessionStart) {
           await page.waitForURL(url => url.searchParams.get('route')?.startsWith('allSessions/session/') === true, { timeout: 5000 })
@@ -64,7 +65,7 @@ await verificationWorkflow('navigation-startup', async run => {
           const visibleSessionIds = await page.evaluate(async () => (await window.electronAPI.getSessions())
             .filter(session => !session.hidden && !session.isArchived && !session.sessionKind).map(session => session.id))
           assert(visibleSessionIds.includes(selectedId), 'Startup selects a visible ordinary session')
-          if (id === 'all-sessions-root') assert.equal(selectedId, 'planning-00001')
+          if (id === 'all-sessions-root' || id === 'unsupported-session-link') assert.equal(selectedId, 'planning-00001')
           if (id === 'explicit-session-before-resident') assert.equal(selectedId, 'planning-00000')
           const ordinaryUntil = Date.now() + 5000
           while (!historyReads.has(selectedId)) { assert(Date.now() < ordinaryUntil, 'Ordinary session must open while resident metadata is blocked'); await Bun.sleep(25) }
@@ -82,6 +83,7 @@ await verificationWorkflow('navigation-startup', async run => {
         assert.equal(await surface.count(), 0)
         if (sessionStart) {
           assert.equal(new URL(page.url()).searchParams.get('route'), ordinaryRoute)
+          if (id === 'unsupported-session-link') assert(!historyReads.has('planning-00000'), 'An unsupported route must not even prefetch history')
           if (id === 'bare-default-workspace') {
             const resident = await page.evaluate(() => window.electronAPI.getResidentAssistantMetadata('planning'))
             assert(!historyReads.has(resident.id), 'Workspace startup must not fetch assistant history')
@@ -91,7 +93,7 @@ await verificationWorkflow('navigation-startup', async run => {
             await surface.getByTestId('resident-close').click()
             await surface.waitFor({ state: 'detached' })
             assert.equal(new URL(page.url()).searchParams.get('route'), ordinaryRoute)
-            await gotoWithRetry(page, base + '/?route=allSessions/session/' + encodeURIComponent(resident.id))
+            await gotoWithRetry(page, base + '/?sv=2&route=allSessions/session/' + encodeURIComponent(resident.id))
             await surface.waitFor({ state: 'visible' })
             assert.equal(await surface.getAttribute('data-resident-route'), 'allSessions/session/' + resident.id)
             checks.push('explicit-assistant-deep-link')

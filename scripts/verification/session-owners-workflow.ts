@@ -14,22 +14,21 @@ await verificationWorkflow('session-owners', async run => {
   const product = { id: 'fixture', workspaceRootPath: workspace, createdAt: 1, lastUsedAt: 1,
     sdkSessionId: undefined as string | undefined, branchFromSdkSessionId: 'parent' as string | undefined,
     branchFromSdkCwd: '/parent' as string | undefined, branchFromSdkTurnId: 'turn' as string | undefined,
-    branchFromMessageId: 'message', branchContextStrategy: 'seeded-fresh-session', branchSeedApplied: false,
+    branchFromMessageId: 'message', branchFromSessionPath: '/parent',
     transferredSessionSummary: 'transferred context', transferredSessionSummaryApplied: false,
     thinkingLevel: 'off' as import('@phaneris/shared/agent/thinking-levels').ThinkingLevel,
     messages: [{ role: 'user' as const, content: 'retained context', isIntermediate: false }] }
   const configured = buildAgentSessionSnapshot(product)
-  assert.equal(configured.branchFromSdkSessionId, undefined)
+  assert.equal(configured.branchFromSdkSessionId, 'parent')
   assert.equal(configured.branchFromMessageId, 'message')
   let persistCount = 0
   const callbacks = createSessionAgentCallbacks({ read: () => ({ ...product, messages: product.messages.map(message => ({ ...message })) }),
     patch: changes => Object.assign(product, changes), persist: () => { persistCount++ }, flush: async () => {},
     thinkingChanged: () => {}, log: () => {}, error: () => {} })
-  assert.deepEqual(callbacks.getBranchSeedMessages!(), [{ type: 'user', content: 'retained context' }])
-  callbacks.markBranchSeedApplied!()
-  assert.deepEqual(callbacks.getBranchSeedMessages!(), [])
+  assert.throws(() => buildAgentSessionSnapshot({ ...product, branchFromSdkTurnId: undefined }))
   callbacks.onSdkSessionIdUpdate!('child')
   assert.equal(product.sdkSessionId, 'child'); assert.equal(product.branchFromSdkSessionId, undefined)
+  assert.equal(buildAgentSessionSnapshot(product).sdkSessionId, 'child')
   callbacks.markTransferredSessionSummaryApplied!()
   assert.equal(callbacks.getTransferredSessionSummary!(), null)
   assert(persistCount > 0)

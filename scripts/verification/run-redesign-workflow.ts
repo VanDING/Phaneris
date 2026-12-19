@@ -436,7 +436,7 @@ await verificationWorkflow('run-redesign', async run => {
       const card = page.locator('[data-run-performance]')
       const text = await card.innerText()
       assert.match(text, /valid samples: 11\/12/)
-      assert.equal(await card.locator('svg polyline').count(), 2, 'the legacy request breaks the rate line')
+      assert.equal(await card.locator('svg polyline').count(), 2, 'a missing measurement breaks the rate line')
       assert.match(text, /tokens \/ s · weighted average/)
       return text.replace(/\s+/g, ' ').slice(0, 200)
     })

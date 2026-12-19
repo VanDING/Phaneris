@@ -67,6 +67,7 @@ class ModelRefreshService {
       return
     }
 
+    if (connection.modelSelectionMode === 'manual') return
     const providerType = connection.providerType as FetchableProvider
     const fetcher = this.fetchers[providerType]
     if (!fetcher) {
@@ -121,7 +122,12 @@ class ModelRefreshService {
       return
     }
 
-    // Preserve user's defaultModel if still valid
+    // A user edit or re-created connection supersedes the in-flight catalog.
+    const current = getLlmConnection(slug)
+    if (!current || current.createdAt !== connection.createdAt || current.piAuthProvider !== connection.piAuthProvider
+      || current.baseUrl !== connection.baseUrl || current.modelSelectionMode === 'manual') return
+    connection = current
+    // Preserve the selected default when it still belongs to this account.
     const currentDefault = connection.defaultModel
     const stillValid = currentDefault && newModels.some(m => m.id === currentDefault)
     const newDefault = stillValid
@@ -149,6 +155,7 @@ class ModelRefreshService {
     const connections = getLlmConnections()
 
     for (const conn of connections) {
+      if (conn.modelSelectionMode === 'manual') continue
       const providerType = conn.providerType as FetchableProvider
       const fetcher = this.fetchers[providerType]
       if (!fetcher) continue

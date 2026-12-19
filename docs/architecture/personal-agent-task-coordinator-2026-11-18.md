@@ -142,7 +142,7 @@ DSH 还有两个容易误用的细节。其订阅机制能把跟进消息直接�
 | 现有位置 | 复用或改变的边界 |
 |---|---|
 | 工作区看板 | 现有 WorkItem 投影使用 Session ID。增加以 Task ID 查询的助手任务视图，保留普通 Session 原展示方式。Task 可以先存在再派工，也可以关联多个 Session。[现有投影](../../packages/server-core/src/planning/workspace-planning.ts) |
-| 输入与准备 | 沿用可信输入来源和原文引用。Task 领域判断这项委托是否 Ready，已有上下文准备负责一次模型调用的材料。只读本次原文、明确引用、相关 Task 版本和适用记忆。[输入边界](../../packages/server-core/src/sessions/input-contracts.ts) · [上下文准备](../../packages/server-core/src/context/work-preparation.ts) |
+| 输入与准备 | 沿用可信输入来源和原文引用。Task 领域判断这项委托是否 Ready，已有上下文准备负责一次模型调用的材料。只读本次原文、明确引用、相关 Task 版本和适用记忆。[输入边界](../../packages/server-core/src/sessions/input-contracts.ts) · 上下文准备（当时路径 `packages/server-core/src/context/work-preparation.ts`） |
 | 分发与运行 | 复用 SessionManager、Worker 控制、Runtime 回执与资源协调。在适配层传入 Task、版本、授权及派工身份，回执归回 Task。已有 task.yaml 是工作流定义，可引用其 run，无需再复制一套节点调度。[SessionManager](../../packages/server-core/src/sessions/SessionManager.ts) · [Worker 控制](../../packages/server-core/src/resident-assistant/worker-controls.ts) · [TaskRunner](../../packages/server-core/src/tasks/TaskRunner.ts) |
 | 交付和面板 | 沿用 manifest 与 Artifact 版本，补上“验收项 → 证据 → 决定”。面板按 Task ID 读有界快照、订阅变化，重连后补缺口。历史不会触发前台全量扫描。[结果清单](../../packages/server-core/src/resident-assistant/task-results.ts) · [现有入口刷新](../../apps/electron/src/renderer/components/resident-assistant/useResidentSnapshot.ts) |
 

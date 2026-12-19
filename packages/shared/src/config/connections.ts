@@ -1,6 +1,5 @@
 /** connections ownership. config.json writes belong exclusively to repository.ts. */
 
-import { getCredentialManager } from '../credentials/index.ts';
 
 import { loadWorkspaceConfig, saveWorkspaceConfig } from '../workspaces/storage.ts';
 
@@ -15,7 +14,7 @@ import { loadStoredConfig, saveConfig } from './repository.ts';
 
 import { ensureDefaultLlmConnection, modelSetEquals } from './connection-normalize.ts';
 
-import { normalizeRetiredNativeEndpoint } from './legacy-endpoints.ts';
+import { OPENAI_REGIONAL_ENDPOINTS } from './pi-provider-compat.ts';
 
 import { getWorkspaces } from './workspace-selection.ts';
 
@@ -26,16 +25,17 @@ import { loadConfigDefaults } from './defaults.ts';
  * Returns only user-added connections (no auto-populated built-ins).
  *
  * Note: This function is read-only and never modifies config.
- * Call migrateLegacyLlmConnectionsConfig() on app startup to handle migration.
  */
 export function getLlmConnections(): LlmConnection[] {
   const config = loadStoredConfig();
   if (!config) return [];
 
-  // Return empty array if not migrated yet - caller should call migration on startup
-  // Retired built-in endpoints are normalized for this read only; the stored
-  // config keeps the user's bytes (see legacy-endpoints.ts).
-  return (config.llmConnections || []).map(normalizeRetiredNativeEndpoint);
+  return (config.llmConnections ?? []).map(connection => {
+    const provider = connection.piAuthProvider;
+    const region = provider && Object.hasOwn(OPENAI_REGIONAL_ENDPOINTS, provider) && OPENAI_REGIONAL_ENDPOINTS[provider];
+    if (connection.providerType !== 'pi' || !region || (connection.baseUrl && connection.baseUrl !== region)) return connection;
+    return { ...connection, baseUrl: region, piAuthProvider: 'openai' };
+  });
 }
 
 /**
@@ -48,17 +48,6 @@ export function getLlmConnection(slug: string): LlmConnection | null {
   return connections.find(c => c.slug === slug) || null;
 }
 
-/** One synchronous catalog pass only. Match resolveSessionConnection(slug,
- * undefined), including its global fallback, without retaining credentials or
- * a stale configuration across reloads. */
-export function sessionConnectionAvailability(): (slug: string) => boolean {
-  const config = loadStoredConfig();
-  const connections = config?.llmConnections ?? [];
-  const slugs = new Set(connections.map(connection => connection.slug));
-  const fallback = defaultConnectionSlug(config);
-  const hasFallback = !!fallback && slugs.has(fallback);
-  return slug => slugs.has(slug) || hasFallback;
-}
 
 /**
  * Add a new LLM connection.
@@ -80,7 +69,6 @@ export function addLlmConnection(connection: LlmConnection, setup?: ConnectionSe
   const config = loadStoredConfig();
   if (!config) return false;
 
-  // Initialize array if not yet migrated (safe default for write operations)
   if (!config.llmConnections) {
     config.llmConnections = [];
   }
@@ -132,7 +120,6 @@ export function updateLlmConnection(
     slug: existing.slug,
     name: updates.name ?? existing.name,
     providerType: updates.providerType ?? existing.providerType,
-    type: updates.type ?? existing.type, // Legacy field
     authType: updates.authType ?? existing.authType,
     createdAt: updates.createdAt ?? existing.createdAt,
     // Optional fields from updates or existing.
@@ -244,16 +231,6 @@ export function deleteLlmConnection(slug: string): boolean {
   } catch (error) {
     console.error('Failed to clean up workspace references:', error);
   }
-
-  // Clean up stored credentials for this connection (API keys, OAuth tokens)
-  // This is fire-and-forget but we log errors for debugging
-  const credentialManager = getCredentialManager();
-  credentialManager.delete({ type: 'llm_api_key', connectionSlug: slug }).catch((error) => {
-    console.error(`[storage] Failed to delete API key credential for connection '${slug}':`, error);
-  });
-  credentialManager.delete({ type: 'llm_oauth', connectionSlug: slug }).catch((error) => {
-    console.error(`[storage] Failed to delete OAuth credential for connection '${slug}':`, error);
-  });
 
   return true;
 }

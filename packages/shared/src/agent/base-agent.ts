@@ -792,35 +792,6 @@ Please continue the conversation naturally from where we left off.
   }
 
   /**
-   * Build one-time branch seed context for sessions branched from an earlier message.
-   * Ensures the first turn in the new branch only sees transcript up to the selected branch point.
-   */
-  protected buildBranchSeedContext(messages?: RecoveryMessage[]): string | null {
-    if (!messages || messages.length === 0) return null;
-
-    // Keep seed payload bounded to avoid oversized first-turn prompts.
-    const bounded = messages.slice(-24);
-
-    const formattedMessages = bounded
-      .map((m) => {
-        const role = m.type === 'user' ? 'User' : 'Assistant';
-        const content =
-          m.content.length > 1200
-            ? m.content.slice(0, 1200) + '...[truncated]'
-            : m.content;
-        return `[${role}]: ${content}`;
-      })
-      .join('\n\n');
-
-    return `<branch_seed_context>
-This is a branched conversation. The context below is the parent transcript up to the selected branch point.
-Ignore and do not assume any parent messages that came after this cutoff.
-
-${formattedMessages}
-</branch_seed_context>`;
-  }
-
-  /**
    * Clear session ID and notify callbacks.
    * Called when session resume fails and we need to start fresh.
    */
@@ -1011,9 +982,6 @@ ${formattedMessages}
     if (workContext?.artifacts.length && !capabilityFamilies.includes('deliverables')) capabilityFamilies.push('deliverables');
     const missing = missingSkills.length ? `Selected skill(s) unavailable/not found: ${missingSkills.join(', ')}. Explain the limitation and continue independent work; do not claim their instructions were loaded.` : '';
 
-    // Prepend branch seed context (for seeded branch sessions) and transferred-session summary.
-    const branchSeedContext = this.buildBranchSeedContext(this.config.getBranchSeedMessages?.());
-
     const transferredSessionSummary = this.config.getTransferredSessionSummary?.();
     const transferredSessionContext = transferredSessionSummary
       ? buildTransferredSessionContext(transferredSessionSummary)
@@ -1021,7 +989,7 @@ ${formattedMessages}
 
     // Host guidance for
     // this turn goes last, after mention parsing, so it can never register a skill or source.
-    const messageParts = [branchSeedContext, transferredSessionContext, missing, cleanMessage, options?.turnContext].filter(Boolean);
+    const messageParts = [transferredSessionContext, missing, cleanMessage, options?.turnContext].filter(Boolean);
     const effectiveMessage = messageParts.join('\n\n');
 
     // Replay the original input through mention resolution, retaining explicit
@@ -1031,7 +999,6 @@ ${formattedMessages}
       yield* this.chatImpl(effectiveMessage, attachments, {
         ...options, taskPreparation: { instructions, capabilityFamilies, budgetChars: Math.floor(preparationBudget / 4) },
         onContextDelivered: () => {
-          if (branchSeedContext) this.config.markBranchSeedApplied?.();
           if (transferredSessionContext) this.config.markTransferredSessionSummaryApplied?.();
           options?.onContextDelivered?.();
         },

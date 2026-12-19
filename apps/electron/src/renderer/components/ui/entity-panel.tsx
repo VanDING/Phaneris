@@ -99,7 +99,7 @@ export function EntityPanel<T>({
     interactions.selection.clear()
   }, {
     enabled: () => interactions.selection.isMultiSelectActive,
-  }, [interactions.selection])
+  })
 
   const mergedContainerProps = containerProps
     ? { ...interactions.listProps.containerProps, ...containerProps }

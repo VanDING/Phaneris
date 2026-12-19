@@ -25,7 +25,7 @@ await verificationWorkflow('local-startup', async run => {
   const workspaces = ['history', 'other'].map(id => ({ id, slug: id, name: id,
     rootPath: join(run.directory, id), createdAt: 1 }))
   for (const workspace of workspaces) {
-    createWorkspaceAtPath(workspace.rootPath, workspace.name)
+    createWorkspaceAtPath(workspace.rootPath, workspace.name, undefined, workspace.id)
     ensureDefaultIconFiles(workspace.rootPath)
     const location = join(workspace.rootPath, 'assistant')
     mkdirSync(location, { recursive: true })
@@ -120,23 +120,17 @@ await verificationWorkflow('local-startup', async run => {
     client = new WsRpcClient(`ws://127.0.0.1:${server.port}`, { workspaceId: workspaces[0]!.id, autoReconnect: false })
     await client.connect()
     const listed = await client.invoke(RPC_CHANNELS.sessions.GET)
-    await scene('catalog-drafts-are-scoped-and-migrate-only-owned-sessions', async () => {
+    await scene('catalog-drafts-are-scoped-to-owned-sessions', async () => {
       const root = workspaces[0]!.rootPath
       const drafts = await import('../../packages/shared/src/sessions/drafts')
-      const legacy = await import('../../packages/shared/src/config/drafts')
       const local = sessions[0]!.id, migrate = sessions[1]!.id, removed = sessions[2]!.id
       drafts.setSessionDraft(root, local, { text: 'Current' })
-      legacy.setSessionDraft(local, { text: 'Old' })
-      legacy.setSessionDraft(migrate, { text: 'Migrate' })
-      legacy.setSessionDraft(removed, { text: 'Keep until owned' })
-      legacy.setSessionDraft('other-session', { text: 'Unrelated' })
+      writeFileSync(join(process.env.PHANERIS_CONFIG_DIR!, 'drafts.json'), '{invalid')
       assert.deepEqual(await drafts.getCatalogDrafts(root, [removed, '../invalid'], () => false), {})
-      assert.equal(legacy.getSessionDraft(removed)?.text, 'Keep until owned')
       const before = lists
       const restored = await client!.invoke(RPC_CHANNELS.drafts.GET_ALL)
       assert.equal(lists, before, 'Draft loading must not serialize the session list again')
-      assert.deepEqual(restored, { [local]: { text: 'Current' }, [migrate]: { text: 'Migrate' }, [removed]: { text: 'Keep until owned' } })
-      assert.deepEqual(legacy.getAllSessionDrafts(), { 'other-session': { text: 'Unrelated' } })
+      assert.deepEqual(restored, { [local]: { text: 'Current' } })
       assert.deepEqual(drafts.getAllSessionDrafts(root), restored)
       assert.equal(slots.size, 0)
     })

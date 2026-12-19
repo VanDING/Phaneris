@@ -44,14 +44,14 @@ import {
 import { useTranslation } from 'react-i18next'
 import { toast } from '@phaneris/ui/ui/toast'
 import { useAtomValue, useSetAtom, useStore } from 'jotai'
-import { useSession } from '@/hooks/useSession'
+import { useSessionSelection } from '@/hooks/useSession'
 import { useLabels } from '@/hooks/useLabels'
 import { matchesLabelFilter } from '@phaneris/shared/labels'
 import {
-  parseRoute,
+  parseActionRoute,
   parseRouteToNavigationState,
   buildRouteFromNavigationState,
-  type ParsedRoute,
+  type ParsedActionRoute,
 } from '../../shared/route-parser'
 import { routes, type Route, type ViewRoute } from '../../shared/routes'
 import { parsePermissionMode } from '@phaneris/shared/agent/mode-types'
@@ -59,7 +59,8 @@ import { NAVIGATE_EVENT, type NavigateOptions } from '../lib/navigate'
 import { normalizePanelRouteForReconcile } from './navigation-reconcile'
 import { buildSemanticHistoryKey, canRunInitialRestore } from './navigation-history'
 import {
-  legacySidebarToWorkbenchRoute,
+  SURFACE_URL_VERSION,
+  sidebarToWorkbenchRoute,
   parseSurfaceUrlParams,
   writeSurfaceUrlParams,
 } from './surface-url'
@@ -86,7 +87,6 @@ import { sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/a
 import {
   activateForegroundSessionAtom,
   addForegroundSessionAtom,
-  deriveSurfaceRestoreState,
   foregroundSessionIdsAtom,
   hydrateSurfaceStateAtom,
   openWorkbenchItemAtom,
@@ -177,7 +177,7 @@ export function NavigationProvider({
   remoteWorkspaceId,
 }: NavigationProviderProps) {
   const { t } = useTranslation()
-  const [, setSession] = useSession()
+  const { select: selectSession } = useSessionSelection()
 
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
   const sessionMetas = useMemo(() => Array.from(sessionMetaMap.values()), [sessionMetaMap])
@@ -305,7 +305,6 @@ export function NavigationProvider({
 
     writeSurfaceUrlParams(url.searchParams, primary, workbench, foregroundIds, store.get(sessionWorkbenchPresentationAtom))
 
-    // v1 right-sidebar state is migrated into Workbench tabs on restore.
     url.searchParams.delete('sidebar')
 
     const urlStr = url.toString()
@@ -420,72 +419,25 @@ export function NavigationProvider({
   // RECONCILE PRIMARY + WORKBENCH FROM URL PARAMS
   // =========================================================================
 
-  /**
-   * Parses the v2 surface URL. A one-window migration also accepts legacy
-   * `panels`/`fi` plus the old hidden-panel localStorage payload.
-   */
   const reconcileFromUrlParams = useCallback(
     (params: URLSearchParams) => {
-      const sidebarParam = params.get('sidebar') || undefined
-
       const normalizeRoute = (rawRoute: string): ViewRoute => normalizePanelRouteForReconcile(
         rawRoute as ViewRoute,
         (state) => resolveAutoSelectionRef.current(state),
       )
 
-      const fallbackPrimaryRoute = store.get(primarySurfaceAtom).route
+      const fallbackPrimaryRoute = 'allSessions' as const
       const parsedSurface = parseSurfaceUrlParams(params, {
         fallbackPrimaryRoute,
         normalizeRoute,
       })
-      // A bare legacy URL can still carry `sidebar` or hidden Workbench items.
-      // Start from a valid Primary fallback so those migrations are not lost.
-      let restore = parsedSurface?.restore
-        ?? deriveSurfaceRestoreState([], 0, fallbackPrimaryRoute)
-
-      // Migrate the discontinued right-sidebar URL into a real Workbench tab.
-      if (sidebarParam) {
-        const migratedRoute = legacySidebarToWorkbenchRoute(sidebarParam)
-        if (migratedRoute && !restore.workbenchRoutes.includes(migratedRoute)) {
-          restore = {
-            ...restore,
-            workbenchRoutes: [...restore.workbenchRoutes, migratedRoute],
-            activeWorkbenchRoute: migratedRoute,
-            workbenchOpen: true,
-          }
-        }
+      const restore = parsedSurface?.restore ?? {
+        primaryRoute: fallbackPrimaryRoute, workbenchRoutes: [], activeWorkbenchRoute: null, workbenchOpen: false,
       }
 
-      // One-time migration of old background bound panels into lightweight
-      // workbench tabs. Primary/session entries are intentionally ignored.
-      if (parsedSurface?.source !== 'v2' && workspaceSlug) {
-        const legacyHidden = storage.get<Array<{ route?: ViewRoute }>>(
-          storage.KEYS.hiddenPanels,
-          [],
-          workspaceSlug,
-        )
-        if (legacyHidden.length > 0) {
-          const merged = [...restore.workbenchRoutes]
-          for (const entry of legacyHidden) {
-            if (!entry.route) continue
-            const candidate = deriveSurfaceRestoreState([normalizeRoute(entry.route)], 0, restore.primaryRoute)
-            for (const route of candidate.workbenchRoutes) {
-              if (!merged.includes(route)) merged.push(route)
-            }
-          }
-          restore = {
-            ...restore,
-            workbenchRoutes: merged,
-            activeWorkbenchRoute: restore.activeWorkbenchRoute ?? merged.at(-1) ?? null,
-            workbenchOpen: restore.workbenchOpen || merged.length > 0,
-          }
-          storage.remove(storage.KEYS.hiddenPanels, workspaceSlug)
-        }
-      }
-
-      const legacyArtifactRoute = restore.readerRoute ?? restore.activeWorkbenchRoute
-      const legacyArtifact = legacyArtifactRoute ? parseRouteToNavigationState(legacyArtifactRoute) : null
-      const readerRoute = legacyArtifact?.navigator === 'other' && legacyArtifact.panel === 'artifact' ? legacyArtifact : null
+      const artifactRoute = restore.activeWorkbenchRoute
+      const artifact = artifactRoute ? parseRouteToNavigationState(artifactRoute) : null
+      const readerRoute = artifact?.navigator === 'other' && artifact.panel === 'artifact' ? artifact : null
       const workbenchRoutes = restore.workbenchRoutes.filter(route => !route.startsWith('artifact/'))
       const activeWorkbenchRoute = readerRoute ? workbenchRoutes.at(-1) ?? null : restore.activeWorkbenchRoute
       store.set(hydrateSurfaceStateAtom, { ...restore, workbenchRoutes, activeWorkbenchRoute,
@@ -494,7 +446,7 @@ export function NavigationProvider({
         type: 'artifact', artifactId: readerRoute.artifactId, revision: readerRoute.artifactRevision, sessionId: readerRoute.artifactSessionId,
       })
     },
-    [store, workspaceSlug, workspaceId]
+    [store, workspaceId]
   )
 
   // Keep ref fresh for use in event handlers / effects that capture stale closures
@@ -538,7 +490,7 @@ export function NavigationProvider({
   // Keep the global session selection in sync with Primary.
   useEffect(() => {
     if (isSessionsNavigation(navigationState) && navigationState.details) {
-      setSession({ selected: navigationState.details.sessionId })
+      selectSession(navigationState.details.sessionId, -1)
       if (workspaceId) {
         // Only persist if the session belongs to this workspace (prevents cross-workspace
         // pollution during workspace switch, when workspaceId changed but navigationState
@@ -549,7 +501,7 @@ export function NavigationProvider({
         }
       }
     }
-  }, [navigationState, setSession, workspaceId, store])
+  }, [navigationState, selectSession, workspaceId, store])
 
   // =========================================================================
   // HELPERS
@@ -686,7 +638,7 @@ export function NavigationProvider({
   // =========================================================================
 
   const handleActionNavigation = useCallback(
-    async (parsed: ParsedRoute, options?: NavigateOptions) => {
+    async (parsed: ParsedActionRoute, options?: NavigateOptions) => {
       if (!workspaceId) return
 
       switch (parsed.name) {
@@ -861,8 +813,9 @@ export function NavigationProvider({
         suppressAutoSelectRef.current = false
       }
 
-      const parsed = parseRoute(route)
-      if (!parsed) {
+      const action = parseActionRoute(route)
+      const newNavState = action ? null : parseRouteToNavigationState(route)
+      if (!action && !newNavState) {
         console.warn('[Navigation] Invalid route:', route)
         return
       }
@@ -874,16 +827,11 @@ export function NavigationProvider({
       }
 
       // Handle actions (side effects)
-      if (parsed.type === 'action') {
-        await handleActionNavigation(parsed, options)
+      if (action) {
+        await handleActionNavigation(action, options)
         return
       }
 
-      // Parse route to NavigationState. Bare `settings` produces `subpage: null` —
-      // navigator-only view in compact mode, App-page fallback on desktop. We
-      // intentionally do NOT auto-redirect to the last-visited subpage; doing so
-      // would defeat the compact-mode drill-in UX.
-      const newNavState = parseRouteToNavigationState(route)
       if (newNavState?.navigator === 'other' && newNavState.panel === 'artifact') {
         if (workspaceId && newNavState.artifactId) store.set(openReaderAtom, workspaceId, {
           type: 'artifact', artifactId: newNavState.artifactId, revision: newNavState.artifactRevision,
@@ -1008,7 +956,7 @@ export function NavigationProvider({
 
     // A switch is a new workspace ID. The slug alone can change without one: App falls back to the ID
     // until the workspace list has loaded, and reading that as a switch replaced cold-load deep links
-    // (?route=…) with the workspace's stored URL.
+    // (?sv=2&route=…) with the workspace's stored URL.
     if (previousWorkspaceIdRef.current === workspaceId) return
     previousWorkspaceIdRef.current = workspaceId
 
@@ -1025,7 +973,7 @@ export function NavigationProvider({
       const savedSearch = storage.get<string>(storage.KEYS.workspaceUrl, '', workspaceSlug)
 
       const url = new URL(window.location.href)
-      if (savedSearch) {
+      if (savedSearch && new URLSearchParams(savedSearch).get('sv') === SURFACE_URL_VERSION) {
         // Replace all params with the saved workspace's URL
         url.search = savedSearch
       } else {
@@ -1034,6 +982,7 @@ export function NavigationProvider({
           url.searchParams.delete(key)
         }
         url.searchParams.set('ws', workspaceSlug)
+        url.searchParams.set('sv', SURFACE_URL_VERSION)
         url.searchParams.set('route', 'allSessions')
       }
 
@@ -1103,7 +1052,7 @@ export function NavigationProvider({
       pendingNavigationRef.current = null
 
       // Replay the original request through the normal path. Reconstructing
-      // a route from ParsedRoute would lose aliases, encoding, and options.
+      // a route from parsed state would lose encoding and options.
       void navigate(pending.route, pending.options)
     }
   }, [isReady, isSessionsReady, navigate])
@@ -1154,7 +1103,7 @@ export function NavigationProvider({
         navigate(route as Route)
       }
 
-      const workbenchRoute = legacySidebarToWorkbenchRoute(nav.rightSidebar)
+      const workbenchRoute = sidebarToWorkbenchRoute(nav.rightSidebar)
       if (workbenchRoute) store.set(openWorkbenchItemAtom, workbenchRoute)
     })
 

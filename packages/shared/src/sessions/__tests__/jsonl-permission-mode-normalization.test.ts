@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe('session jsonl: permission mode normalization', () => {
-  it('restores retired permission modes as Ask for the session and its workers', () => {
+  it('refuses retired permission modes for both sessions and workers', () => {
     const dir = mkdtempSync(join(tmpdir(), 'session-mode-retired-'));
     tempDirs.push(dir);
     const file = join(dir, 'session.jsonl');
@@ -32,9 +32,7 @@ describe('session jsonl: permission mode normalization', () => {
       workerPermissionMode: 'guarded',
     }) + '\n');
     for (const session of [readSessionHeader(file), readSessionJsonl(file)]) {
-      expect(session?.permissionMode).toBe('ask');
-      expect(session?.previousPermissionMode).toBe('ask');
-      expect(session?.workerPermissionMode).toBe('ask');
+      expect(session).toBeNull();
     }
   });
 

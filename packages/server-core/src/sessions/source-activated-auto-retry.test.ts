@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { SessionManager, createManagedSession, claimAutoRetryPending, lastUserMessageContent } from './SessionManager.ts'
+import { SessionManager, createManagedSession, lastUserMessageContent } from './SessionManager.ts'
 
 // Regression test for craft-agents-oss#804.
 //
@@ -20,48 +20,6 @@ type SourceActivatedEvent = {
   sourceSlug: string
   originalMessage: string
 }
-
-describe('claimAutoRetryPending', () => {
-  it('allows the first matching retry and drops later duplicates within the deadline', () => {
-    const host = {
-      autoRetryPending: {
-        content: 'do it\n\n[github activated]',
-        deadlineMs: 2000,
-        committed: false,
-      },
-    }
-
-    expect(claimAutoRetryPending(host, 'do it\n\n[github activated]', 1000)).toBe('send')
-    expect(host.autoRetryPending?.committed).toBe(true)
-    expect(claimAutoRetryPending(host, 'do it\n\n[github activated]', 1001)).toBe('drop')
-  })
-
-  it('clears stale pending slots without dropping the message', () => {
-    const host = {
-      autoRetryPending: {
-        content: 'do it\n\n[github activated]',
-        deadlineMs: 2000,
-        committed: true,
-      },
-    }
-
-    expect(claimAutoRetryPending(host, 'do it\n\n[github activated]', 2500)).toBe('send')
-    expect(host.autoRetryPending).toBeUndefined()
-  })
-
-  it('does not over-dedup unrelated messages', () => {
-    const host = {
-      autoRetryPending: {
-        content: 'do it\n\n[github activated]',
-        deadlineMs: 2000,
-        committed: false,
-      },
-    }
-
-    expect(claimAutoRetryPending(host, 'never mind', 1000)).toBe('send')
-    expect(host.autoRetryPending).toBeDefined()
-  })
-})
 
 describe('source_activated auto-retry', () => {
   let tmpRoot: string
@@ -92,22 +50,14 @@ describe('source_activated auto-retry', () => {
     return managed
   }
 
-  /**
-   * Replace `submitInput` with a spy that records the call and appends a
-   * placeholder user message to `managed.messages`. Appending makes the
-   * content-match dedup observable through the real code path — without it,
-   * subsequent "duplicate" calls wouldn't even reach the dedup check (no
-   * pending state would have been mutated by the first call).
-   */
+  let capturedOptions: import("@phaneris/shared/protocol").SendMessageOptions | undefined
   function spyOnSendMessage(sessionId: string) {
     const calls: string[] = []
     const managed = (sm as unknown as { sessions: Map<string, { messages: unknown[] }> }).sessions.get(sessionId)!
-    sm.submitInput = (id, { text: msg }) => {
-      const m = (sm as unknown as { sessions: Map<string, { autoRetryPending?: { content: string; deadlineMs: number; committed: boolean }; messages: unknown[] }> }).sessions.get(id)!
-      if (claimAutoRetryPending(m, msg) !== 'drop') {
+    sm.submitInput = (id, { text: msg, options }) => {
+      capturedOptions = options
         calls.push(msg)
         managed.messages.push({ id: `m-${calls.length}`, role: 'user', content: msg, timestamp: Date.now() })
-      }
       return { accepted: Promise.resolve({ accepted: true, messageId: `m-${calls.length}` }), finished: Promise.resolve() }
     }
     return calls
@@ -156,8 +106,8 @@ describe('source_activated auto-retry', () => {
     managed.lastSentOptions = { references }
     managed.messages.push({ id: 'prior', role: 'user', content: 'previous task', timestamp: 1 })
     await fireSourceActivated(id, 'github', '')
-    expect(managed.autoRetryPending?.options?.references).toEqual(references)
     await new Promise(r => setTimeout(r, 150))
+    expect(capturedOptions?.references).toEqual(references)
     expect(calls).toHaveLength(1)
     expect(calls[0]).not.toMatch(/previous task|explain|selected/)
   })
@@ -238,63 +188,6 @@ describe('source_activated auto-retry', () => {
     // The pending slot is cleared when the timer skips so a late legacy RPC
     // doesn't get dropped against a stale slot.
     expect(managed.autoRetryPending).toBeUndefined()
-  })
-
-  it('mixed-version race: legacy RPC arrives BEFORE timer fires — exactly one message committed', async () => {
-    const sessionId = 'race-rpc-first'
-    buildSession(sessionId)
-    const calls = spyOnSendMessage(sessionId)
-
-    await fireSourceActivated(sessionId, 'github', 'do the thing')
-    // Legacy renderer's RPC arrives ~5ms after schedule, BEFORE the 100ms timer.
-    await (sm as unknown as { sendMessage: (id: string, msg: string) => Promise<void> }).sendMessage(
-      sessionId,
-      'do the thing\n\n[github activated]',
-    )
-    // Wait past the timer.
-    await new Promise(r => setTimeout(r, 200))
-
-    expect(calls.length).toBe(1)
-    expect(calls[0]).toBe('do the thing\n\n[github activated]')
-  })
-
-  it('mixed-version race: timer fires BEFORE legacy RPC arrives — exactly one message committed', async () => {
-    const sessionId = 'race-timer-first'
-    buildSession(sessionId)
-    const calls = spyOnSendMessage(sessionId)
-
-    await fireSourceActivated(sessionId, 'github', 'do the thing')
-    // Wait for the timer to fire and commit.
-    await new Promise(r => setTimeout(r, 150))
-    // Now the late legacy RPC arrives (≤2s window).
-    await (sm as unknown as { sendMessage: (id: string, msg: string) => Promise<void> }).sendMessage(
-      sessionId,
-      'do the thing\n\n[github activated]',
-    )
-
-    expect(calls.length).toBe(1)
-    expect(calls[0]).toBe('do the thing\n\n[github activated]')
-  })
-
-  it('user message with different content still goes through — pending slot does not over-dedup', async () => {
-    const sessionId = 'unrelated-message'
-    buildSession(sessionId)
-    const calls = spyOnSendMessage(sessionId)
-
-    await fireSourceActivated(sessionId, 'github', 'list repos')
-    // User types something completely different in the dedup window — pending
-    // content does not match, so the dedup gate falls through and the message
-    // goes through normally. (It also bumps messages.length, which causes the
-    // timer to skip the auto-retry as preempted — covered by the 'preempted'
-    // test. The unique guarantee here is: the unrelated message itself is
-    // never silently dropped by the dedup gate.)
-    await (sm as unknown as { sendMessage: (id: string, msg: string) => Promise<void> }).sendMessage(
-      sessionId,
-      'never mind, what time is it',
-    )
-    await new Promise(r => setTimeout(r, 150))
-
-    expect(calls).toEqual(['never mind, what time is it'])
   })
 
   it('timer cancelled on session delete — no auto-retry fires after deletion', async () => {

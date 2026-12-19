@@ -12,12 +12,17 @@ export function messageToStored(msg: Message): StoredMessage {
   return { ...rest, type: role } as StoredMessage;
 }
 
-/**
- * Convert StoredMessage to runtime Message.
- *
- * Adds a timestamp fallback for legacy messages where timestamp was omitted.
- */
+const storedRoles = new Set(['user', 'assistant', 'tool', 'error', 'status', 'info', 'warning', 'plan', 'auth-request']);
+
+export function isStoredMessage(value: unknown): value is StoredMessage {
+  if (!value || typeof value !== 'object') return false;
+  const message = value as Partial<StoredMessage>;
+  return typeof message.id === 'string' && !!message.id && typeof message.content === 'string'
+    && typeof message.type === 'string' && storedRoles.has(message.type) && Number.isFinite(message.timestamp);
+}
+
 export function storedToMessage(stored: StoredMessage): Message {
+  if (!isStoredMessage(stored)) throw new Error('Malformed session message');
   const { type, ...rest } = stored;
-  return { ...rest, role: type, timestamp: stored.timestamp ?? Date.now() } as Message;
+  return { ...rest, role: type } as Message;
 }

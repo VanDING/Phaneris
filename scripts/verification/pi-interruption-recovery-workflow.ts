@@ -53,7 +53,7 @@ await verificationWorkflow('pi-interruption-recovery', async evidence => {
     await assert.rejects(manager.deliverMessage('missing-session', 'fixture'), /not found/)
     checks.push('delivery-identity-conflict-and-missing-target')
     let wholeTurnCompleted = false
-    const wholeTurn = manager.sendMessage(target.id, 'WAIT_FOR_TURN').then(() => { wholeTurnCompleted = true })
+    const wholeTurn = manager.submitInput(target.id, { text: 'WAIT_FOR_TURN' }, { kind: 'direct_user', channel: 'host' }).finished.then(() => { wholeTurnCompleted = true })
     await new Promise(r => setTimeout(r, 75)); assert.equal(wholeTurnCompleted, false)
     gate.resolve(); await wholeTurn; assert.equal(wholeTurnCompleted, true)
     checks.push('sendMessage-whole-turn-contract')

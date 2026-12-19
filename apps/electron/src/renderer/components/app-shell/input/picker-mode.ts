@@ -26,8 +26,6 @@ export interface PickerModeInput {
   connectionUnavailable: boolean
   /** Non-null when the active connection is `pi_compat` with ≤1 model. */
   connectionDefaultModel: string | null
-  /** Legacy input retained for call-site compatibility; switching no longer depends on transcript length. */
-  isEmptySession: boolean
   /** Total number of configured connections in the workspace. */
   connectionCount: number
 }

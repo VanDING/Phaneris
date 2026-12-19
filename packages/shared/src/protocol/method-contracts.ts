@@ -19,9 +19,8 @@ import type { LoadedSkill } from '../skills/types'
 /** Ports whose domain already owns runtime validation do not gain a second schema. */
 export interface RpcMethodArguments {
   [c.projects.DELETE]: [workspaceId: string, slug: string]
-  // Normal calls use the DTO; the tasks wire also retains legacy null fields.
   [c.tasks.CREATE]: [workspaceId: string, request: import('./dto').TaskCreateRequest]
-  // Coarse object schemas retain their runtime compatibility rules. These
+  // Domain handlers validate these objects. The
   // normal-call types come from the owning DTO/domain, not a second validator.
   [c.sessions.CREATE]: [workspaceId: string, options?: CreateSessionOptions]
   [c.sessions.READ_MESSAGES]: [sessionId: string, cursor?: import('./session-read').SessionReadCursor]
@@ -136,7 +135,6 @@ export interface RpcMethodResults {
   [c.chatgpt.COMPLETE_OAUTH]: { success: boolean; error?: string }
   [c.onboarding.START_CLAUDE_OAUTH]: { success: boolean; authUrl?: string; error?: string }
   [c.sessions.GET]: Session[]
-  [c.sessions.GET_MESSAGES]: Session | null
   [c.sessions.GET_RELIABILITY]: import('../durable-runtime').ReliabilityObservation
   [c.sessions.GET_FILE_NET_CHANGES]: import('../durable-runtime/file-change-evidence').SessionFileNetChanges
   [c.sessions.READ_MESSAGES]: SessionReadChunk | null

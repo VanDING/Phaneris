@@ -18,25 +18,11 @@ describe('Project Management routes', () => {
     }
   })
 
-  it('migrates legacy aliases to the direct canonical routes', () => {
-    const board = parseRouteToNavigationState('board')
-    const calendar = parseRouteToNavigationState('calendar')
-    const prefixedBoard = parseRouteToNavigationState('projects/board')
-    const prefixedCalendar = parseRouteToNavigationState('projects/calendar')
-
-    expect(board).toEqual({ navigator: 'projects', view: 'board', details: null })
-    expect(calendar).toEqual({ navigator: 'projects', view: 'calendar', details: null })
-    expect(prefixedBoard).toEqual(board)
-    expect(prefixedCalendar).toEqual(calendar)
-    expect(board && buildRouteFromNavigationState(board)).toBe('kanban')
-    expect(calendar && buildRouteFromNavigationState(calendar)).toBe('calendar')
-  })
-
-  it('normalizes an explicit overview segment to the compact projects route', () => {
-    const state = parseRouteToNavigationState('projects/overview')
-
-    expect(state).toEqual({ navigator: 'projects', view: 'overview', details: null })
-    expect(state && buildRouteFromNavigationState(state)).toBe('projects')
+  it('rejects retired internal keys and paths', () => {
+    for (const route of ['board', 'projects/board', 'projects/calendar', 'projects/overview', 'projects/gantt', 'context', 'diff', 'preview', 'other:preview', 'other:context', 'other:diff']) {
+      expect(parseRouteToNavigationState(route)).toBeNull()
+      expect(parseNavigationStateKey(route)).toBeNull()
+    }
   })
 
   it('keeps project details inside the overview projection', () => {
@@ -89,25 +75,16 @@ describe('Project Management routes', () => {
     const state = { navigator: 'projects', view: 'calendar', details: null } as const
 
     expect(getNavigationStateKey(state)).toBe('calendar')
-    expect(parseNavigationStateKey('projects/calendar')).toEqual(state)
     expect(parseNavigationStateKey('calendar')).toEqual(state)
   })
 
   it('exposes the timeline projection as a first-class route', () => {
-    // The view used to be reserved-but-unrouted: `gantt` was absent from the
-    // compound-route prefixes, so this returned null and the top-bar launcher
-    // navigated nowhere at all.
-    expect(parseCompoundRoute('projects/gantt')).toEqual({
+    expect(parseCompoundRoute('gantt')).toEqual({
       navigator: 'projects',
       projectView: 'gantt',
       details: null,
     })
     expect(parseRouteToNavigationState('gantt')).toEqual({
-      navigator: 'projects',
-      view: 'gantt',
-      details: null,
-    })
-    expect(parseRouteToNavigationState('projects/gantt')).toEqual({
       navigator: 'projects',
       view: 'gantt',
       details: null,

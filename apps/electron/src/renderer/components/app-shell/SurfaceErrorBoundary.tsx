@@ -5,7 +5,7 @@ import { AlertTriangle, RefreshCw } from '@phaneris/ui/icons'
 import { Button } from '@/components/ui/button'
 
 interface SurfaceErrorBoundaryProps {
-  /** Identifies the surface in logs and Sentry (for example `projects/gantt`). */
+  /** Identifies the surface in logs and Sentry (for example `gantt`). */
   surface: string
   /** Changing this value clears a caught error, e.g. when the view changes. */
   resetKey?: string

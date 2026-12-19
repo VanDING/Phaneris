@@ -931,7 +931,7 @@ export const mockElectronAPI = {
     console.log('[Playground] dismissMessagingPendingSender called:', platform, userId, opts)
     const next = messagingMockState.allowList[platform].pending.filter((s) => {
       if (s.userId !== userId) return true
-      if (opts?.reason !== undefined && (s.reason ?? 'not-owner') !== opts.reason) return true
+      if (opts?.reason !== undefined && s.reason !== opts.reason) return true
       if (opts?.bindingId !== undefined && s.bindingId !== opts.bindingId) return true
       return false
     })
@@ -942,18 +942,18 @@ export const mockElectronAPI = {
   allowMessagingPendingSender: async (
     platform: AllowListPlatform,
     userId: string,
-    entryKey?: { reason?: string; bindingId?: string },
+    entryKey: { reason: string; bindingId?: string },
   ): Promise<{ owners: PlatformOwner[]; bindingId?: string }> => {
     console.log('[Playground] allowMessagingPendingSender called:', platform, userId, entryKey)
     const state = messagingMockState.allowList[platform]
     const match = state.pending.find((p) =>
       p.userId === userId &&
-      (entryKey?.reason === undefined || (p.reason ?? 'not-owner') === entryKey.reason) &&
-      (entryKey?.bindingId === undefined || p.bindingId === entryKey.bindingId),
+      p.reason === entryKey.reason &&
+      p.bindingId === entryKey.bindingId,
     )
     if (!match) throw new Error('Pending sender not found')
 
-    const reason = match.reason ?? 'not-owner'
+    const reason = match.reason
     if (reason === 'not-on-binding-allowlist' && match.bindingId) {
       // Binding-scoped allow — don't promote to workspace owner.
       const access = state.bindings[match.bindingId] ?? {

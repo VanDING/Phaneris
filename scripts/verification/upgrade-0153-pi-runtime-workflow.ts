@@ -406,7 +406,7 @@ try {
         type: message?.type,
         id: message?.id,
         model: message?.model,
-        compactionThresholdTokens: message?.compactionThresholdTokens,
+        compactionThreshold: message?.compactionThreshold,
         keys: Object.keys(message ?? {}).sort(),
         messageBytes: typeof message?.message === 'string' ? Buffer.byteLength(message.message) : undefined,
       })
@@ -1242,7 +1242,7 @@ try {
       assert.equal((snapshots.cancelled as { success: boolean }).success, false)
       await teardown(agent, false)
       await agent.ensureSubprocess(); trackChild(agent, 'pc-06-restart')
-      assert.equal(outbound(agent, 'init').at(-1)?.compactionThresholdTokens, 64_000, 'the threshold survives a new subprocess')
+      assert.equal(outbound(agent, 'init').at(-1)?.compactionThreshold, 64_000, 'the threshold survives a new subprocess')
       assert.equal(latestReserve(), 136_000)
       snapshots.restart = { reserve: latestReserve(), init: outbound(agent, 'init').at(-1) }
       scenes.push('pc-06-cancel-and-restart-retain-policy')

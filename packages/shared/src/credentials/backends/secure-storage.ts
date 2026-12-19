@@ -11,7 +11,7 @@
  * - Linux: /var/lib/dbus/machine-id (set at OS install)
  *
  * This is more stable than the previous hostname-based derivation, which could
- * change with network/DHCP. Legacy credentials are auto-migrated on first load.
+ * change with network/DHCP.
  *
  * File format:
  *   [Header - 64 bytes]
@@ -35,7 +35,7 @@ import {
 import { execSync } from 'child_process';
 import { existsSync, readFileSync, mkdirSync, renameSync } from 'fs';
 import { atomicWriteFileSync } from '../../utils/files.ts';
-import { hostname, userInfo, homedir } from 'os';
+import { userInfo, homedir } from 'os';
 import { dirname } from 'path';
 
 import type { CredentialId, StoredCredential } from '../types.ts';
@@ -150,7 +150,7 @@ export class SecureStorageBackend {
   }
 
   async get(id: CredentialId): Promise<StoredCredential | null> {
-    const store = await this.loadStore();
+    const store = this.loadStoreSync();
     if (!store) return null;
 
     const key = credentialIdToAccount(id);
@@ -158,7 +158,7 @@ export class SecureStorageBackend {
   }
 
   async set(id: CredentialId, credential: StoredCredential, expectedRefreshToken?: string): Promise<void> {
-    let store = await this.loadStore();
+    let store = this.loadStoreSync();
     const key = credentialIdToAccount(id);
     if (expectedRefreshToken !== undefined && store?.credentials[key]?.refreshToken !== expectedRefreshToken) {
       throw new Error('The saved account credential changed during token refresh');
@@ -176,10 +176,12 @@ export class SecureStorageBackend {
       };
     }
 
-    store.credentials[key] = credential;
-    store.metadata.updatedAt = Date.now();
-
-    await this.saveStore(store);
+    // The compare, replacement and atomic save must stay in the same turn.
+    this.saveStoreSync({
+      ...store,
+      credentials: { ...store.credentials, [key]: credential },
+      metadata: { ...store.metadata, updatedAt: Date.now() },
+    });
   }
 
   async delete(id: CredentialId): Promise<boolean> {
@@ -209,7 +211,7 @@ export class SecureStorageBackend {
   }
 
   async list(filter?: Partial<CredentialId>): Promise<CredentialId[]> {
-    const store = await this.loadStore();
+    const store = this.loadStoreSync();
     if (!store) return [];
 
     const ids = Object.keys(store.credentials)
@@ -229,10 +231,6 @@ export class SecureStorageBackend {
   // ============================================================
   // Private Methods
   // ============================================================
-
-  private async loadStore(): Promise<CredentialStore | null> {
-    return this.loadStoreSync();
-  }
 
   private loadStoreSync(): CredentialStore | null {
     // Return cached store if available
@@ -269,36 +267,14 @@ export class SecureStorageBackend {
     // Extract encrypted data
     const encryptedData = fileData.subarray(HEADER_SIZE);
 
-    // Try the configured OS key provider first, then the stable machine key,
-    // then the legacy hostname key. A successful fallback is re-encrypted with
-    // the preferred key so migration converges after one load.
-    const providerKey = this.getProviderEncryptionKey(salt);
-    if (flags === 1 && !providerKey) throw new Error('Credential key provider unavailable; original file preserved');
-    const candidates = [
-      ...(providerKey ? [{ key: () => providerKey, provider: true, legacy: false }] : []),
-      ...(flags === 0 ? [
-        { key: () => this.getStableEncryptionKey(salt), provider: false, legacy: false },
-        { key: () => this.getLegacyEncryptionKey(salt), provider: false, legacy: true },
-      ] : []),
-    ];
-    for (const candidate of candidates) {
-      const key = candidate.key();
-      const store = this.tryDecrypt(encryptedData, key);
-      if (!store) continue;
-      this.encryptionKey = key;
-      this.encryptionUsesProvider = candidate.provider;
-      // Migrate legacy stores only after successful decryption. A normal
-      // machine-key read does not need another full encrypted-file rewrite.
-      if (candidate.legacy || (!candidate.provider && providerKey)) {
-        this.encryptionKey = null;
-        this.saveStoreSync(store);
-      }
-      this.cachedStore = store;
-      return store;
-    }
-    // Authentication failure cannot distinguish damaged bytes from a wrong or
-    // unavailable key. Preserve the source and fail closed, including on set().
-    throw new Error('Unable to decrypt credentials with the available key; original file preserved');
+    const key = flags === 1 ? this.getProviderEncryptionKey(salt) : this.getStableEncryptionKey(salt);
+    if (!key) throw new Error('Credential key provider unavailable; original file preserved');
+    const store = this.tryDecrypt(encryptedData, key);
+    if (!store) throw new Error('Unable to decrypt credentials with the available key; original file preserved');
+    this.encryptionKey = key;
+    this.encryptionUsesProvider = flags === 1;
+    this.cachedStore = store;
+    return store;
   }
 
   /**
@@ -318,10 +294,6 @@ export class SecureStorageBackend {
     } catch {
       return null;
     }
-  }
-
-  private async saveStore(store: CredentialStore): Promise<void> {
-    this.saveStoreSync(store);
   }
 
   private saveStoreSync(store: CredentialStore): void {
@@ -397,21 +369,6 @@ export class SecureStorageBackend {
       .digest();
 
     return pbkdf2Sync(stableMachineId, salt, PBKDF2_ITERATIONS, KEY_SIZE, 'sha256');
-  }
-
-  /**
-   * Legacy key derivation for migration from v1 (included hostname).
-   * Used to decrypt credentials from older versions before re-encrypting with stable key.
-   */
-  private getLegacyEncryptionKey(salt: Buffer): Buffer {
-    const legacyMachineId = createHash('sha256')
-      .update(hostname())
-      .update(userInfo().username)
-      .update(homedir())
-      .update('craft-agent-v1')
-      .digest();
-
-    return pbkdf2Sync(legacyMachineId, salt, PBKDF2_ITERATIONS, KEY_SIZE, 'sha256');
   }
 
   private handleCorruptedFile(): void {

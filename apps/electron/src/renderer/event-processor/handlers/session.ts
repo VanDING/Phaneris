@@ -31,7 +31,6 @@ import type {
   InfoEvent,
   InterruptedEvent,
   TitleGeneratedEvent,
-  TitleRegeneratingEvent,
   AsyncOperationEvent,
   WorkingDirectoryChangedEvent,
   PermissionModeChangedEvent,
@@ -396,30 +395,6 @@ export function handleTitleGenerated(
       session: {
         ...session,
         name: event.title,
-        // Clear regenerating state - title generation completed
-        isRegeneratingTitle: false,
-      },
-      streaming,
-    },
-    effects: [],
-  }
-}
-
-/**
- * Handle title_regenerating - set regenerating state for shimmer effect
- * @deprecated Use handleAsyncOperation instead
- */
-export function handleTitleRegenerating(
-  state: SessionState,
-  event: TitleRegeneratingEvent
-): ProcessResult {
-  const { session, streaming } = state
-
-  return {
-    state: {
-      session: {
-        ...session,
-        isRegeneratingTitle: event.isRegenerating,
       },
       streaming,
     },
@@ -474,19 +449,10 @@ export function handlePermissionModeChanged(
   state: SessionState,
   event: PermissionModeChangedEvent
 ): ProcessResult {
-  return {
-    state,
-    effects: [{
-      type: 'permission_mode_changed',
-      sessionId: event.sessionId,
-      permissionMode: event.permissionMode,
-      previousPermissionMode: event.previousPermissionMode,
-      transitionDisplay: event.transitionDisplay,
-      modeVersion: event.modeVersion,
-      changedAt: event.changedAt,
-      changedBy: event.changedBy,
-    }],
+  if (!Number.isSafeInteger(event.modeVersion) || event.modeVersion < 0 || !event.changedAt || !event.changedBy) {
+    return { state, effects: [] }
   }
+  return { state, effects: [event] }
 }
 
 /**
@@ -544,21 +510,14 @@ export function handleUserMessage(
   const { session, streaming } = state
   const { message, status } = event
 
-  // Find existing message by ID match (backend ID, optimistic ID, or content+timestamp fallback)
-  let existingIndex = session.messages.findIndex(m =>
+  // Identical texts can be distinct submissions, including from other clients.
+  const existingIndex = session.messages.findIndex(m =>
     m.role === 'user' && (
       m.id === message.id ||
       m.backendMessageId === message.id ||
       (event.optimisticMessageId && m.id === event.optimisticMessageId)
     )
   )
-  // Legacy senders may omit optimistic identity. Content is only safe when
-  // exactly one unbound candidate exists; SDK receipts always require identity.
-  if (existingIndex < 0 && !event.receptionOnly && !event.optimisticMessageId) {
-    const candidates = session.messages.flatMap((m, index) => m.role === 'user' && !m.backendMessageId
-      && !m.references && !message.references && m.content === message.content && Math.abs(m.timestamp - message.timestamp) < 5000 ? [index] : [])
-    if (candidates.length === 1) existingIndex = candidates[0]!
-  }
   if (event.receptionOnly) {
     if (existingIndex < 0) return { state, effects: [] }
     return { state: { ...state, session: { ...session, messages: session.messages.map((m, index) => index === existingIndex

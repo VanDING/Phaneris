@@ -1,6 +1,5 @@
 import type { ContentBadge, Message } from '../types/message.ts'
 import { referenceIdentity, type MessageReference } from '../types/message-references.ts'
-import { legacyReferences } from './legacy-references.ts'
 
 type UserInput = Pick<Message, 'content' | 'references' | 'badges'>
 export interface ReferenceGroup {
@@ -75,8 +74,7 @@ function badgeName(badge: ContentBadge) {
 
 /** All consumer surfaces project the same visible segments. Never modify the stored input. */
 export function userMessageView(message: UserInput) {
-  const legacy = message.references ? undefined : legacyReferences(message.content)
-  let body = legacy?.body ?? message.content
+  let body = message.content
   const editBadges: ContentBadge[] = []
   const badges: ContentBadge[] = []
   let removed = 0
@@ -92,9 +90,9 @@ export function userMessageView(message: UserInput) {
     }
   }
   const approved = planView(body)
-  const items = message.references?.items ?? legacy?.items ?? []
+  const items = message.references?.items ?? []
   return { body: approved?.body ?? body, badges: approved ? [] : badges, editBadges,
-    plan: approved?.plan, groups: groups(items), legacy: !!legacy }
+    plan: approved?.plan, groups: groups(items) }
 }
 
 export type UserMessageView = ReturnType<typeof userMessageView>

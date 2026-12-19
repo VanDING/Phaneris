@@ -41,7 +41,7 @@ try {
   mkdirSync(configDir, { recursive: true })
   mkdirSync(workspaceRoot, { recursive: true })
   writeFileSync(join(workspaceRoot, 'config.json'), JSON.stringify({
-    id: 'ws_endpoints', name: 'Endpoints', slug: 'endpoints',
+    id: 'endpoints', name: 'Endpoints', slug: 'endpoints',
     defaults: { permissionMode: 'safe', cyclablePermissionModes: ['safe', 'allow-all'], enabledSourceSlugs: [] },
     localMcpServers: { enabled: true }, createdAt: Date.now(), updatedAt: Date.now(),
   }))
@@ -59,7 +59,7 @@ try {
       piAuthProvider: 'opencode', baseUrl: 'https://opencode.ai/zen/v1',
       customEndpoint: { api: 'openai-completions' },
       models: ['my-own-model', 'claude-opus-4-6'], defaultModel: 'my-own-model',
-      modelSelectionMode: 'userDefined3Tier',
+      modelSelectionMode: 'manual',
     },
     {
       slug: 'user-gateway', name: 'My gateway', providerType: 'pi_compat', authType: 'api_key_with_endpoint',
@@ -87,53 +87,20 @@ try {
   process.env.USERPROFILE = home
 
   const { getLlmConnections } = await import('@phaneris/shared/config/connections')
-  const { normalizeRetiredNativeEndpoint, isRetiredNativeEndpoint } = await import('@phaneris/shared/config/legacy-endpoints')
   const { resolveDefaultCatalogModel } = await import('../../apps/electron/src/renderer/components/apisetup/tier-models')
 
   const connections = getLlmConnections()
   const bySlug = Object.fromEntries(connections.map(connection => [connection.slug, connection]))
 
-  // --- native provider: only the stale URL goes away ----------------------
   const kimi = bySlug['kimi-native']!
-  assert.equal(kimi.baseUrl, undefined, 'the retired native default must be dropped so the catalog applies')
-  assert.equal(kimi.providerType, 'pi')
-  assert.equal(kimi.piAuthProvider, 'kimi-coding')
-
-  // --- explicit custom endpoint: protocol, models and default survive -----
   const legacy = bySlug['opencode-legacy']!
-  assert.deepEqual(legacy.customEndpoint, { api: 'openai-completions' },
-    'an explicit custom protocol must NOT be dropped when its URL moves')
-  assert.equal(legacy.baseUrl, 'https://opencode.ai/inference/v1', 'only the dead URL is rewritten')
-  assert.deepEqual(legacy.models, ['my-own-model', 'claude-opus-4-6'], 'the user model list must survive')
-  assert.equal(legacy.defaultModel, 'my-own-model', 'the default must not be replaced by a catalog entry')
-  assert.equal(legacy.providerType, 'pi_compat', 'the connection stays a custom endpoint')
-
+  assert.deepEqual(kimi, storedConnections[0])
+  assert.deepEqual(legacy, storedConnections[1])
   // --- a user's own gateway is untouched ----------------------------------
   assert.deepEqual(bySlug['user-gateway'], storedConnections[2], 'a user endpoint must be returned verbatim')
   // --- a fresh native OpenCode connection is untouched --------------------
   assert.deepEqual(bySlug['opencode-fresh'], storedConnections[3], 'a native connection without a retired URL is untouched')
 
-  // --- the explicit rules, exercised directly -----------------------------
-  assert.equal(isRetiredNativeEndpoint('kimi-coding', 'https://api.kimi.com/coding/'), true)
-  assert.equal(isRetiredNativeEndpoint('kimi-coding', 'https://api.kimi.com/coding/v1'), false)
-  assert.equal(isRetiredNativeEndpoint('opencode', 'https://opencode.ai/zen/v1'), true)
-  assert.equal(isRetiredNativeEndpoint('opencode', 'https://opencode.ai/inference/v1'), false)
-  for (const provider of ['opencode', 'opencode-go']) {
-    const moved = normalizeRetiredNativeEndpoint({ providerType: 'pi_compat', piAuthProvider: provider,
-      baseUrl: 'https://opencode.ai/zen/go/v1', customEndpoint: { api: 'openai-completions' as const }, models: ['my-own-model'] })
-    const expected = provider === 'opencode-go' ? 'https://opencode.ai/inference/go/v1' : 'https://opencode.ai/inference/v1'
-    assert.equal(moved.baseUrl, expected)
-    assert.deepEqual(moved.models, ['my-own-model'])
-    for (const url of ['https://opencode.ai/zen/go/v1/custom', 'https://opencode.ai:8443/zen/go/v1', 'https://gateway.example/zen/go/v1']) {
-      assert.equal(normalizeRetiredNativeEndpoint({ piAuthProvider: provider, baseUrl: url }).baseUrl, url)
-    }
-  }
-  const unknownProtocol = normalizeRetiredNativeEndpoint({
-    providerType: 'pi_compat', piAuthProvider: 'kimi-coding', baseUrl: 'https://api.kimi.com/coding',
-    customEndpoint: { api: 'anthropic-messages' },
-  })
-  assert.equal(unknownProtocol.baseUrl, 'https://api.kimi.com/coding',
-    'when no current endpoint is known for that protocol, the connection is left as stored')
 
   // --- reading must not write the config back -----------------------------
   assert.equal(sha256(readFileSync(configPath, 'utf8')), storedHash,
@@ -214,7 +181,7 @@ try {
       slug: connection.slug, providerType: connection.providerType, baseUrl: connection.baseUrl ?? null,
       protocol: connection.customEndpoint?.api ?? null, models: connection.models ?? null, defaultModel: connection.defaultModel ?? null,
     })),
-    rules: { unknownProtocolLeftAlone: unknownProtocol.baseUrl, configUnchanged: true },
+    rules: { configUnchanged: true },
     subprocess: { requests, modelRegistered: true },
   })
   scenes.push('pi-subprocess-runs-off-catalog-model')

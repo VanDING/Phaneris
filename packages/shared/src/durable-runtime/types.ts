@@ -10,7 +10,6 @@ export type ToolRecoveryMode =
   | 'never_auto_retry'
 
 export type RuntimeEventType =
-  | 'decision_observed'
   | 'operation_accepted'
   | 'model_dispatch_committed'
   | 'model_outcome_committed'
@@ -25,7 +24,7 @@ export type RuntimeEventType =
   | 'tool_recovery_decided'
   | 'usage_committed'
   | 'task_fact_committed'
-  | 'legacy_context_imported'
+  | 'history_context_imported'
   | 'operation_terminal'
 
 export interface RuntimeEvent<TPayload = unknown> {

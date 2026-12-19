@@ -26,7 +26,8 @@ await verificationWorkflow('deleted-provider-recovery', async run => {
     requests.push({ connection, messages: body.messages, tools: body.tools?.length ?? 0 })
     const lastUser = body.messages.findLast(message => message.role === 'user')
     const content = typeof lastUser?.content === 'string' ? lastUser.content : JSON.stringify(lastUser?.content)
-    const marker = content?.match(/(?:HISTORY|CONTINUE)_[a-z_]+/)?.[0] ?? 'utility'
+    // Continuity context can quote earlier prompts before the current user input.
+    const marker = content?.match(/(?:HISTORY|CONTINUE)_[a-z_]+/g)?.at(-1) ?? 'utility'
     const chunk = (delta: unknown, finish: string | null = null) => `data: ${JSON.stringify({
       id: `recovery-${requests.length}`, object: 'chat.completion.chunk', created: 1, model: 'recovery-fixture',
       choices: [{ index: 0, delta, finish_reason: finish }],
@@ -36,9 +37,10 @@ await verificationWorkflow('deleted-provider-recovery', async run => {
       { headers: { 'Content-Type': 'text/event-stream' } })
   } })
   const connection = (slug: string, name: string) => ({ slug, name, providerType: 'pi_compat', authType: 'api_key', createdAt: 1,
-    baseUrl: new URL(`${slug}/v1`, api.url).href, customEndpoint: { api: 'openai-completions' }, defaultModel: 'pi/recovery-fixture',
+    baseUrl: new URL(`${slug}/v1`, api.url).href, customEndpoint: { api: 'openai-completions' }, defaultModel: 'recovery-fixture',
     models: [{ id: 'recovery-fixture', name: 'Recovery model', shortName: 'Recovery model', description: 'Local verification model',
       provider: 'pi', contextWindow: 128000, maxTokens: 4096 }] })
+  writeFileSync(join(workspace, 'config.json'), JSON.stringify({ id: 'fixture', name: 'Recovery workspace' }))
   writeFileSync(join(config, 'config.json'), JSON.stringify({ workspaces: [{ id: 'fixture', name: 'Recovery workspace', rootPath: workspace, createdAt: 1 }],
     activeWorkspaceId: 'fixture', setupDeferred: true, defaultLlmConnection: 'removed',
     llmConnections: [connection('removed', 'Removed provider'), connection('retained', 'Retained provider'), connection('extra', 'Extra provider')] }))
@@ -48,7 +50,7 @@ await verificationWorkflow('deleted-provider-recovery', async run => {
   const scenes: { id: string; session: string }[] = []
   for (const id of ['desktop_multi', 'compact_multi', 'desktop_single', 'compact_single']) {
     const session = await createSession(workspace, { name: id, workingDirectory: workspace, permissionMode: 'ask',
-      model: 'pi/recovery-fixture', llmConnection: 'removed' })
+      model: 'recovery-fixture', llmConnection: 'removed' })
     scenes.push({ id, session: session.id })
   }
   const build = Bun.spawn([process.execPath, 'run', 'webui:build'], { cwd: resolve(import.meta.dir, '../..'), stdout: 'pipe', stderr: 'pipe' })
@@ -71,7 +73,6 @@ await verificationWorkflow('deleted-provider-recovery', async run => {
       }
     }
     await start()
-    if (process.platform === 'win32') process.env.PHANERIS_TEST_BROWSER_CHANNEL ??= 'msedge'
     launched = await launchWorkflowBrowser()
     page = await launched.browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' })
     page.setDefaultTimeout(10_000)
@@ -81,7 +82,10 @@ await verificationWorkflow('deleted-provider-recovery', async run => {
       assert((await page!.request.post(new URL('/api/auth', base).href, { data: { password: testSecret } })).ok())
       await page!.goto(base, { waitUntil: 'domcontentloaded' })
       await page!.waitForFunction(() => document.documentElement.dataset.clientPlatform === 'web', null, { timeout: 60_000 })
-      await waitForBrowserCondition(page!, async () => (await window.electronAPI.getSessions()).length === 4)
+      await waitForBrowserCondition(page!, async ids => {
+        const ordinary = (await window.electronAPI.getSessions()).filter(session => !session.sessionKind)
+        return ordinary.length === ids.length && ids.every(id => ordinary.some(session => session.id === id))
+      }, scenes.map(scene => scene.session))
       await page!.getByText('desktop_multi', { exact: true }).first().waitFor({ timeout: 60_000 })
     }
     const navigate = (route: string) => page!.evaluate(route => window.dispatchEvent(new CustomEvent('phaneris-navigate', { detail: { route } })), route)
@@ -103,7 +107,7 @@ await verificationWorkflow('deleted-provider-recovery', async run => {
       await navigate(routes.view.settings('ai'))
       await page!.locator(`[data-connection-slug="${slug}"]`).getByRole('button').click()
       await page!.getByRole('menuitem', { name: 'Delete', exact: true }).click()
-      await page!.locator(`[data-connection-slug="${slug}"]`).getByRole('button', { name: 'Delete', exact: true }).click()
+      await page!.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click()
       await page!.locator(`[data-connection-slug="${slug}"]`).waitFor({ state: 'detached' })
       await waitForBrowserCondition(page!, async slug => !(await window.electronAPI.listLlmConnections()).some(connection => connection.slug === slug), slug)
     }
@@ -151,7 +155,7 @@ await verificationWorkflow('deleted-provider-recovery', async run => {
       assert.deepEqual(switched!.messages.map(({ id, content }) => ({ id, content })), before!.messages.map(({ id, content }) => ({ id, content })))
       await send(`CONTINUE_${scene.id}`, 'retained', scene.session)
       const continuation = requests.find(request => request.connection === 'retained' && request.tools > 0 && JSON.stringify(request.messages).includes(`CONTINUE_${scene.id}`))
-      assert(continuation && JSON.stringify(continuation.messages).includes(`HISTORY_${scene.id}`), 'Replacement provider must receive the original conversation context')
+      assert(continuation && JSON.stringify(continuation.messages.slice(0, -1)).includes(`HISTORY_${scene.id}`), 'Replacement provider must receive the original conversation context')
       histories[scene.id] = await page.evaluate(id => window.electronAPI.getSessionMessages(id), scene.session)
       checks.push(`${scene.id}: explicit switch retains draft/history, rebuilds runtime and continues on the replacement`)
       console.log(`PASS ${scene.id}`)
@@ -174,6 +178,7 @@ await verificationWorkflow('deleted-provider-recovery', async run => {
     assert(child)
     await child.stop(); run.json('server-before-restart.json', { stdout: child.stdout(), stderr: child.stderr() })
     await start()
+    await page.setViewportSize({ width: 1280, height: 900 })
     await open()
     for (const scene of scenes) {
       const restored: Session | null = await page.evaluate(id => window.electronAPI.getSessionMessages(id), scene.session)

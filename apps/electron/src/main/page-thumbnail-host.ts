@@ -5,7 +5,7 @@
  *
  * The capture renders the page exactly as PageFrame does: the page HTML is the
  * independent document of an opaque sandboxed iframe (never `allow-same-origin`), and the
- * trusted host posts the `craft-pages/v1` init message so data-driven pages
+ * trusted host posts the `phaneris-pages/v1` init message so data-driven pages
  * paint with their snapshot. No action bridge — a poster never executes source
  * actions.
  */
@@ -74,16 +74,14 @@ export function buildThumbnailHostHtml(input: {
     try {
       var payload = { type: 'init', payload: { page: PAGE, nonce: 'preview', snapshot: SNAPSHOT } };
       var target = frame.contentWindow;
-      // Both envelopes: a page built before the rename only accepts the legacy name.
       target.postMessage(Object.assign({ protocol: 'phaneris-pages/v1' }, payload), '*');
-      target.postMessage(Object.assign({ protocol: 'craft-pages/v1' }, payload), '*');
     } catch (e) { /* opaque-origin race — the ready handler retries */ }
   }
   frame.addEventListener('load', deliver);
   window.addEventListener('message', function (event) {
     if (event.source !== frame.contentWindow || event.origin !== 'null') return;
     var m = event.data;
-    var isInitProtocol = m && (m.protocol === 'phaneris-pages/v1' || m.protocol === 'craft-pages/v1');
+    var isInitProtocol = m && (m.protocol === 'phaneris-pages/v1');
     if (isInitProtocol && m.type === 'ready') deliver();
   });
 </script>

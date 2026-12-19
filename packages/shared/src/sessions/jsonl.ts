@@ -7,12 +7,15 @@
 
 import { openSync, readSync, closeSync, readFileSync, createReadStream } from 'fs';
 import { createHash } from 'node:crypto';
+import { isStoredMessage } from '@phaneris/core/types';
 import { SnapshotEncoder, SnapshotDecoder, SnapshotReferenceError, userMessageText } from '@phaneris/core/utils';
 import { atomicWriteFileSync } from '../utils/files.ts';
 import { open, readFile } from 'fs/promises';
 import { dirname } from 'path';
 import type { SessionHeader, StoredSession, StoredMessage, SessionTokenUsage } from './types.ts';
 import type { PermissionMode } from '../agent/mode-types.ts';
+import { isValidSessionId } from './validation.ts';
+import { isValidThinkingLevel } from '../agent/thinking-levels.ts';
 import { parsePermissionMode } from '../agent/mode-types.ts';
 import { toPortablePath, expandPath, normalizePath } from '../utils/paths.ts';
 import { debug } from '../utils/debug.ts';
@@ -54,11 +57,18 @@ export function expandSessionPath(jsonLine: string, sessionDir: string): string 
 }
 
 function normalizePermissionMode(value: unknown): PermissionMode | undefined {
-  if (typeof value !== 'string') return undefined;
-  return parsePermissionMode(value) ?? undefined;
+  if (value === undefined) return undefined;
+  const mode = typeof value === 'string' && parsePermissionMode(value);
+  if (!mode) throw new Error('Invalid session permission mode');
+  return mode;
 }
 
-function normalizeHeaderPermissionModes<T extends SessionHeader>(header: T): T {
+function validateSessionHeader<T extends SessionHeader>(header: T): T {
+  if (!header || !isValidSessionId(header.id) || !Number.isFinite(header.createdAt) || !Number.isFinite(header.lastUsedAt)
+    || typeof header.workspaceRootPath !== 'string' || !header.workspaceRootPath
+    || (header.thinkingLevel !== undefined && !isValidThinkingLevel(header.thinkingLevel))) {
+    throw new Error('Invalid session header');
+  }
   const permissionMode = normalizePermissionMode(header.permissionMode);
   const previousPermissionMode = normalizePermissionMode(header.previousPermissionMode);
   if (header.workerPermissionMode !== undefined) header.workerPermissionMode = normalizePermissionMode(header.workerPermissionMode) ?? 'safe';
@@ -110,7 +120,7 @@ export function readSessionHeader(sessionFile: string): SessionHeader | null {
 function parseHeaderChunks(chunks: Buffer[], sessionFile: string): SessionHeader {
   const firstLine = (chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks)).toString('utf-8');
   const parsed = safeJsonParse(expandSessionPath(firstLine, dirname(sessionFile))) as SessionHeader;
-  return normalizeHeaderPermissionModes(parsed);
+  return validateSessionHeader(parsed);
 }
 
 /**
@@ -126,7 +136,7 @@ export function readSessionJsonl(sessionFile: string, options?: { strict?: boole
     if (!firstLine) return null;
 
     const sessionDir = dirname(sessionFile);
-    const header = normalizeHeaderPermissionModes(
+    const header = validateSessionHeader(
       safeJsonParse(expandSessionPath(firstLine, sessionDir)) as SessionHeader
     );
     // Parse messages resiliently: skip lines that fail to parse (e.g. truncated by crash)
@@ -134,8 +144,6 @@ export function readSessionJsonl(sessionFile: string, options?: { strict?: boole
     // Expand session path tokens before parsing so embedded paths resolve correctly.
     const messages = parseMessagesResilient(lines, sessionDir, options?.strict);
 
-    // Migration: For sessions created before sdkCwd was added, use workingDirectory as fallback.
-    // This is correct because the old code used workingDirectory for SDK's cwd parameter.
     return restoreSessionJsonl(header, messages);
   } catch (error) {
     // Strict read-only consumers reject the whole source as unreadable. Ordinary
@@ -158,7 +166,7 @@ export async function readSessionJsonlAsync(sessionFile: string): Promise<Stored
     const consume = (line: string) => {
       if (!line.length) return;
       if (!header) {
-        header = normalizeHeaderPermissionModes(safeJsonParse(expandSessionPath(line, directory)) as SessionHeader);
+        header = validateSessionHeader(safeJsonParse(expandSessionPath(line, directory)) as SessionHeader);
         return;
       }
       const message = parseSessionMessage(decoder, line, directory);
@@ -195,7 +203,7 @@ function restoreSessionJsonl(header: SessionHeader, messages: StoredMessage[]): 
     ...pickSessionFields(header),
     workspaceRootPath: expandPath(header.workspaceRootPath),
     workingDirectory,
-    sdkCwd: header.sdkCwd ? expandPath(header.sdkCwd) : workingDirectory === 'none' ? undefined : workingDirectory,
+    sdkCwd: header.sdkCwd ? expandPath(header.sdkCwd) : undefined,
     messages,
     tokenUsage: header.tokenUsage,
   } as StoredSession;
@@ -210,6 +218,7 @@ function restoreSessionJsonl(header: SessionHeader, messages: StoredMessage[]): 
  * Lines 2+: Messages (one per line)
  */
 export function writeSessionJsonl(sessionFile: string, session: StoredSession): void {
+  if (!session.messages.every(isStoredMessage)) throw new Error('Malformed session message');
   const header = createSessionHeader(session);
   const sessionDir = dirname(sessionFile);
   const encoder = new SnapshotEncoder(value => createHash('sha256').update(value).digest('hex'));
@@ -379,7 +388,9 @@ function parseMessagesResilient(lines: Iterable<string>, sessionDir: string, str
 
 function parseSessionMessage(decoder: SnapshotDecoder, line: string, sessionDir: string, strict = false): StoredMessage | undefined {
   try {
-    return decoder.decode<StoredMessage>(JSON.parse(expandSessionPath(line, sessionDir)));
+    const message = decoder.decode<StoredMessage>(JSON.parse(expandSessionPath(line, sessionDir)));
+    if (!isStoredMessage(message)) throw new SnapshotReferenceError('Invalid message in session snapshot');
+    return message;
   } catch (error) {
     // A broken shared reference must fail the read so a later save cannot erase evidence.
     if (strict || error instanceof SnapshotReferenceError) throw error;

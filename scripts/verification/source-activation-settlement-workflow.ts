@@ -41,7 +41,7 @@ await verificationWorkflow('source-activation-settlement', async evidence => {
     evidence.json('checks.json', checks)
   }
 
-  async function fixture(id: string, mode: 'activation' | 'parallel' | 'before-dispatch' | 'legacy-first' | 'legacy-last' | 'plain' | 'exit' | 'missing-ack' | 'user-stop' = 'plain') {
+  async function fixture(id: string, mode: 'activation' | 'parallel' | 'before-dispatch' | 'steer' | 'plain' | 'exit' | 'missing-ack' | 'user-stop' = 'plain') {
     const workspace = join(root, id)
     const sessionId = id
     mkdirSync(join(workspace, 'sessions', id), { recursive: true })
@@ -210,9 +210,9 @@ await verificationWorkflow('source-activation-settlement', async evidence => {
       } }
   }
 
-  for (const mode of ['activation', 'parallel', 'before-dispatch', 'legacy-first', 'legacy-last'] as const) await check({
+  for (const mode of ['activation', 'parallel', 'before-dispatch', 'steer'] as const) await check({
     activation: 'A01-dispatched-request-drains-before-retry', parallel: 'A02-parallel-source-results',
-    'before-dispatch': 'A03-cancel-before-provider-dispatch', 'legacy-first': 'A04-legacy-resend-wins', 'legacy-last': 'A04-server-resend-wins',
+    'before-dispatch': 'A03-cancel-before-provider-dispatch', 'steer': 'A04-server-resend-with-steer',
   }[mode], async () => {
     const f = await fixture(mode, mode)
     const task = 'Use the configured source and report its evidence'
@@ -220,30 +220,23 @@ await verificationWorkflow('source-activation-settlement', async evidence => {
     writeFileSync(attachmentPath, 'ATTACHED_EVIDENCE')
     const attachment = { type: 'text' as const, name: 'evidence.txt', mimeType: 'text/plain', size: 17, storedPath: attachmentPath }
     const stored = { ...attachment, id: 'original-attachment' }
-    const first = f.manager.sendMessage(f.managed.id, task, [{ ...attachment, path: attachmentPath }], [stored])
+    const first = f.manager.submitInput(f.managed.id, { text: task, attachments: [{ ...attachment, path: attachmentPath }], storedAttachments: [stored] }, { kind: 'direct_user', channel: 'host' }).finished
     try {
       await until(() => f.delayedT2() || f.ui.some(e => e.type === 'source_activated'), 'activation or T2')
       await pause(150)
       assert(f.delayedT2(), 'Race did not reach a dispatched request T2')
       assert(!f.ui.some(e => e.type === 'source_activated'), 'Restart was published before the real T2 settled')
       assert(f.managed.runtime.isProcessing, 'Runtime released the turn before T2')
-      // Retention check for an already accepted steer, including a legacy caller
-      // whose payload contains only the original task and activation suffix.
-      if (mode.startsWith('legacy-')) f.managed.turnSteers = ['CORRECTION_FOR_ACTIVATION_RETRY']
+      if (mode === 'steer') f.managed.turnSteers = ['CORRECTION_FOR_ACTIVATION_RETRY']
       f.t2Release.resolve()
       await first
-      if (mode === 'legacy-first') await f.manager.sendMessage(f.managed.id, `${task}\n\n[alpha activated]`)
-      if (mode === 'legacy-last') {
-        await until(() => f.managed.messages.some(m => m.role === 'user' && m.content.includes('activated]')), 'server retry admission')
-        await f.manager.sendMessage(f.managed.id, `${task}\n\n[alpha activated]`)
-      }
       await until(() => f.managed.messages.some(m => m.content === 'SOURCE_RESTART_COMPLETE') && !f.managed.runtime.isProcessing, 'automatic source continuation')
       assert.equal(f.ui.filter(e => e.type === 'source_activated').length, 1)
       assert.equal(f.managed.messages.filter(m => m.role === 'user' && m.content.includes('activated]')).length, 1)
       const retry = f.managed.messages.find(m => m.role === 'user' && m.content.includes('activated]'))!
       assert(retry.hidden)
       assert.deepEqual(retry.attachments, [stored])
-      if (mode.startsWith('legacy-')) assert(retry.content.includes('CORRECTION_FOR_ACTIVATION_RETRY'))
+      if (mode === 'steer') assert(retry.content.includes('CORRECTION_FOR_ACTIVATION_RETRY'))
       assert(!f.managed.messages.some(m => m.content.includes('CANCELLED_FRAGMENT')))
       assert(f.toolEffects.some(path => path.endsWith('/evidence')), 'The real newly activated API tool must execute')
       if (mode === 'before-dispatch') {
@@ -257,7 +250,7 @@ await verificationWorkflow('source-activation-settlement', async evidence => {
       assert.equal(facts.filter(e => e.type === 'tool_outcome_committed' && (e.payload as { toolName?: string }).toolName?.endsWith('source_test')).length, mode === 'parallel' ? 2 : 1)
       assert.equal(f.runtime.queries.unsettledTools(f.managed.workspace.rootPath).length, 0)
       assert.equal(f.runtime.execution.view(f.managed.id).blocked, false)
-      await f.manager.sendMessage(f.managed.id, 'Continue in the same session')
+      await f.manager.submitInput(f.managed.id, { text: 'Continue in the same session' }, { kind: 'direct_user', channel: 'host' }).finished
       assert.equal(f.runtime.execution.view(f.managed.id).blocked, false)
     } finally { f.t2Release.resolve(); await f.close(); await first.catch(() => {}) }
   })
@@ -276,12 +269,12 @@ await verificationWorkflow('source-activation-settlement', async evidence => {
         await f.runtime.effects.commitModelOutcome(ws, { ...request, operationId: model.operationId, stopReason: 'aborted', content: [] } satisfies DurableModelOutcomeRequest)
       }
       if (kind === 'late-model') {
-        await f.manager.sendMessage(id, 'Continue after the real late T2')
+        await f.manager.submitInput(id, { text: 'Continue after the real late T2' }, { kind: 'direct_user', channel: 'host' }).finished
         assert.equal(f.runtime.execution.view(id).blocked, false)
         assert.equal(f.runtime.queries.operations(ws, id).length, 0)
         assert(f.managed.messages.some(m => m.content === 'SOURCE_RESTART_COMPLETE'))
       } else {
-        await f.manager.sendMessage(id, 'Inspect and continue independent work')
+        await f.manager.submitInput(id, { text: 'Inspect and continue independent work' }, { kind: 'direct_user', channel: 'host' }).finished
         assert.equal(f.runtime.execution.view(id).blocked, false)
         assert(f.requests.length > 0)
         if (kind === 'unknown-tool') {
@@ -314,7 +307,7 @@ await verificationWorkflow('source-activation-settlement', async evidence => {
 
   for (const mode of ['exit', 'missing-ack', 'user-stop'] as const) await check(`E-${mode}`, async () => {
     const f = await fixture(mode, mode)
-    const pending = f.manager.sendMessage(f.managed.id, 'Activate the source')
+    const pending = f.manager.submitInput(f.managed.id, { text: 'Activate the source' }, { kind: 'direct_user', channel: 'host' }).finished
     try {
       if (mode === 'exit') {
         await until(() => f.trace.some(e => e.kind === 'send:abort'), 'stop request')

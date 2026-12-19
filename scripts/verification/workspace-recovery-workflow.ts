@@ -21,12 +21,16 @@ if (process.argv[2] === '--interrupt') {
   const workspace = join(run.directory, 'original'), backup = join(run.directory, 'backup'), restored = join(run.directory, 'restored')
   mkdirSync(join(workspace, 'materials'), { recursive: true })
   const session = await createSession(workspace, { name: 'Representative recovery session', permissionMode: 'safe', workingDirectory: join(workspace, 'materials') })
+  const assistant = await createSession(workspace, { name: 'Assistant', sessionKind: 'resident_assistant', permissionMode: 'ask' })
+  const assistantDir = join(workspace, 'assistant', 'sessions', assistant.id)
+  writeFileSync(join(assistantDir, 'draft.json'), JSON.stringify({ text: 'Assistant draft',
+    attachments: [{ name: 'note.txt', path: join(workspace, 'materials/note.txt') }] }))
   const attachment = join(workspace, 'sessions', session.id, 'attachments', 'evidence.txt')
   writeFileSync(join(workspace, 'sessions', session.id, 'draft.json'), JSON.stringify({ text: 'Retained draft',
     attachments: [{ name: 'report.txt', path: join(workspace, 'materials/report.txt') }] }))
   mkdirSync(join(workspace, 'sessions', session.id, 'attachments'), { recursive: true }); writeFileSync(attachment, 'synthetic attachment\n')
   const saved = loadSession(workspace, session.id)!; saved.messages.push({ id: 'm1', type: 'user', content: 'Synthetic recoverable work', timestamp: 1 }); await saveSession(saved)
-  writeFileSync(join(workspace, 'config.json'), JSON.stringify({ defaults: { workingDirectory: join(workspace, 'materials') } }))
+  writeFileSync(join(workspace, 'config.json'), JSON.stringify({ id: 'restore', name: 'Restore', defaults: { workingDirectory: join(workspace, 'materials') } }))
   const scope = { workspaceId: 'recovery', workspaceRootPath: workspace, contentRootPath: join(workspace, 'materials') }
   const artifact = createArtifactDraft(scope, { sessionId: session.id, kind: 'text', sourcePath: 'report.txt', initialText: 'draft one' })
   applyArtifactDraft(scope, artifact.artifact.id, { expectedRevision: artifact.artifact.draftRevision!, operation: { type: 'set_text', text: 'draft two' } })
@@ -42,6 +46,12 @@ if (process.argv[2] === '--interrupt') {
   const checks: string[] = []
   restoreWorkspaceBackup(backup, restored)
   const loaded = loadSession(restored, session.id)!
+  const restoredAssistant = loadSession(restored, assistant.id)!
+  assert.equal(restoredAssistant.sessionKind, 'resident_assistant')
+  assert.equal(restoredAssistant.workspaceRootPath, restored)
+  const assistantDraft = JSON.parse(readFileSync(join(restored, 'assistant', 'sessions', assistant.id, 'draft.json'), 'utf8'))
+  assert.equal(assistantDraft.attachments[0].path, join(restored, 'materials/note.txt'))
+  checks.push('assistant-identity-location-and-draft-restored')
   assert.equal(loaded.workspaceRootPath, restored); assert.equal(loaded.workingDirectory, join(restored, 'materials'))
   assert.equal(loaded.messages[0]?.content, 'Synthetic recoverable work'); checks.push('session-and-owned-paths-restored')
   assert.equal(readFileSync(join(restored, 'sessions', session.id, 'attachments/evidence.txt'), 'utf8'), 'synthetic attachment\n'); checks.push('attachment-bytes-preserved')
@@ -65,6 +75,15 @@ if (process.argv[2] === '--interrupt') {
   assert.equal(events.filter(event => event.type === 'tool_outcome_committed').length, 0)
   run.json('restored-runtime.json', { operations, events }); await reopened.close(); checks.push('restored-runtime-start-parks-unknown-effect-without-replay')
   assert.throws(() => restoreWorkspaceBackup(backup, restored), /not empty/); checks.push('existing-target-refused')
+  for (const version of [1, 2, 4]) {
+    const invalid = join(run.directory, 'unsupported-' + version)
+    mkdirSync(invalid)
+    writeFileSync(join(invalid, 'manifest.json'), JSON.stringify({ ...manifest, manifestVersion: version }))
+    assert(!verifyWorkspaceBackup(invalid).ok)
+    assert.throws(() => restoreWorkspaceBackup(invalid, join(run.directory, 'must-not-exist')))
+    assert(!existsSync(join(run.directory, 'must-not-exist')))
+    checks.push('refuse-backup-version-' + version)
+  }
   for (const mutation of ['checksum', 'path-escape', 'duplicate'] as const) {
     const corrupt = join(run.directory, mutation); cpSync(backup, corrupt, { recursive: true })
     const bad = structuredClone(manifest)
@@ -73,7 +92,7 @@ if (process.argv[2] === '--interrupt') {
     assert(!verifyWorkspaceBackup(corrupt).ok); assert.throws(() => restoreWorkspaceBackup(corrupt, join(run.directory, 'must-not-exist')))
     assert(!existsSync(join(run.directory, 'must-not-exist'))); checks.push(`refuse-${mutation}`)
   }
-  const interrupted = join(run.directory, 'interrupted'); mkdirSync(interrupted); writeFileSync(join(interrupted, 'keep.txt'), 'keep')
+  const interrupted = join(run.directory, 'interrupted'); mkdirSync(interrupted); writeFileSync(join(interrupted, 'config.json'), readFileSync(join(workspace, 'config.json'))); writeFileSync(join(interrupted, 'keep.txt'), 'keep')
   const child = Bun.spawn([process.execPath, import.meta.path, '--interrupt', backup, interrupted], { stdout: 'pipe', stderr: 'pipe' })
   const timer = setTimeout(() => child.kill(), 15_000)
   try { const reader = child.stdout.getReader(), first = await reader.read(); assert(new TextDecoder().decode(first.value).includes('staging-written')); child.kill(9); assert.notEqual(await child.exited, 0) }

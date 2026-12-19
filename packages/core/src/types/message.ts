@@ -345,7 +345,7 @@ export interface Message {
   /** Explicit input selection; undefined preserves legacy inline mentions, [] clears selection. */
   skillSlugs?: string[];
   /** Host-attributed actor; provider role=user alone does not grant user authority. */
-  inputSource?: { kind: 'direct_user'; channel: 'rpc' | 'messaging' | 'host' | 'legacy' }
+  inputSource?: { kind: 'direct_user'; channel: 'rpc' | 'messaging' | 'host' }
     | AutomationInputSource
     | { kind: 'task'; taskRunId?: string }
     | { kind: 'session_message' } | { kind: 'delegation'; delegationId: string; assistantSessionId: string; originMessageId: string }
@@ -447,7 +447,7 @@ export interface StoredMessage {
   id: string;
   type: MessageRole;
   content: string;
-  timestamp?: number;
+  timestamp: number;
   // Tool-specific fields
   toolName?: string;
   toolUseId?: string;
@@ -804,19 +804,16 @@ export interface TrajectorySourceBlock {
  * Client-observed assistant request timing and output usage.
  * v2 uses one subprocess monotonic clock from provider dispatch through first
  * nonempty output to the terminal stream event, before persistence/transport.
- * Legacy host-side timestamps remain readable but are not comparable v2 data.
  */
 export interface AssistantMetrics {
   /** v2 observes provider dispatch and all output kinds in the subprocess. */
-  timingVersion?: 2;
-  timingSource?: 'pi_provider_callbacks';
+  timingVersion: 2;
+  timingSource: 'pi_provider_callbacks';
   /** Reason this request cannot supply comparable v2 timings. */
   timingUnavailableReason?: 'start_unobserved' | 'multiple_attempts' | 'no_output' | 'invalid_interval' | 'aborted' | 'failed';
   /** True when request start and first output were both observed. */
   timingRecorded: boolean;
   stepStartTime: number | null;
-  /** Kept for compatibility: first visible text, not reasoning/tool output. */
-  firstTokenTime: number | null;
   firstOutputTime?: number | null;
   firstTextTime?: number | null;
   completedTime: number | null;

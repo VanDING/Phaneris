@@ -195,20 +195,8 @@ export function SessionList({
   const collapseScopeSuffix = buildCollapsedGroupsScopeSuffix({ workspaceId, currentFilter, groupingMode })
 
   const readCollapsedGroupsForScope = useCallback((scopeSuffix: string): Set<string> => {
-    const scopedRaw = storage.getRaw(KEYS.collapsedSessionGroups, scopeSuffix)
-    if (scopedRaw !== null) {
-      try {
-        const parsed = JSON.parse(scopedRaw)
-        return new Set(Array.isArray(parsed) ? parsed : [])
-      } catch {
-        return new Set()
-      }
-    }
-
-    // Legacy fallback: previous versions used a single global key with no scope suffix.
-    // Use as migration source only when this scope has never been written.
-    const legacy = storage.get<string[]>(KEYS.collapsedSessionGroups, [])
-    return new Set(legacy)
+    const groups = storage.get<string[]>(KEYS.collapsedSessionGroups, [], scopeSuffix)
+    return new Set(Array.isArray(groups) ? groups.filter(id => typeof id === 'string') : [])
   }, [])
 
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => readCollapsedGroupsForScope(collapseScopeSuffix))
@@ -605,7 +593,7 @@ export function SessionList({
     interactions.selection.selectAll()
   }, {
     enabled: isFocusWithinZone,
-  }, [interactions.selection])
+  })
 
   useAction('navigator.clearSelection', () => {
     const selectedId = selectionStore.state.selected
@@ -613,7 +601,7 @@ export function SessionList({
     if (selectedId) navigateToSession(selectedId)
   }, {
     enabled: () => isMultiSelectActive && !showEscapeOverlay,
-  }, [isMultiSelectActive, showEscapeOverlay, interactions.selection, selectionStore.state.selected, navigateToSession])
+  })
 
   // --- Click handlers ---
   const handleSelectSession = useCallback((row: SessionListRow, index: number) => {

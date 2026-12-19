@@ -124,6 +124,12 @@ describe('TaskRunner (Conductor)', () => {
     { aggregate: 'concat' }, { max_parallel: 2 }, { timeout: 10 }, { cache: 'pure' },
     { retry: { limit: 2, backoff: { base: 1 } } }, { retry: { limit: 2, when: 'empty' } },
   ])('rejects unsupported semantics before creating children, including after restart: %j', (settings) => {
+    if (!('kind' in settings || 'retry' in settings)) {
+      expect(() => specOf({ id: 'unsupported', title: 'Unsupported', goal: 'g',
+        nodes: [{ id: 'a', prompt: 'a', ...settings }] })).toThrow(/Unrecognized key/)
+      expect(host.created).toHaveLength(0)
+      return
+    }
     saveTaskSpec(root, specOf({ id: 'unsupported', title: 'Unsupported', goal: 'g',
       nodes: [{ id: 'a', prompt: 'a', ...settings }] }));
     const runner = makeRunner();

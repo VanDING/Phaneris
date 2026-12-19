@@ -12,6 +12,7 @@ await verificationWorkflow('workbench-motion', async run => {
   const workspace = join(config, 'workspace')
   mkdirSync(workspace)
   process.env.PHANERIS_CONFIG_DIR = config
+  writeFileSync(join(workspace, 'config.json'), JSON.stringify({ id: 'fixture', name: 'Motion verification' }))
   writeFileSync(join(config, 'config.json'), JSON.stringify({
     workspaces: [{ id: 'fixture', name: 'Motion verification', rootPath: workspace, createdAt: 1 }],
     activeWorkspaceId: 'fixture', setupDeferred: true, llmConnections: [],

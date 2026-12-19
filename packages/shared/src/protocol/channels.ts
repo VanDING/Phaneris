@@ -31,7 +31,6 @@ export const RPC_CHANNELS = {
     UNREAD_SUMMARY_CHANGED: 'sessions:unreadSummaryChanged',
     CREATE: 'sessions:create',
     DELETE: 'sessions:delete',
-    GET_MESSAGES: 'sessions:getMessages',
     READ_MESSAGES: 'sessions:readMessages',
     READ_HISTORY: 'sessions:readHistory',
     CLOSE_MESSAGES_READ: 'sessions:closeMessagesRead',
@@ -72,7 +71,7 @@ export const RPC_CHANNELS = {
     ABORT: 'transfer:abort',
   },
   tasks: {
-    // Legacy: background-task output (disabled-feature remnant). Kept for back-compat; retire later.
+    // Workspace-scoped output for the task action menu.
     GET_OUTPUT: 'tasks:getOutput',
     // Conductor — the Tasks DAG runner.
     VALIDATE: 'tasks:validate',
@@ -133,21 +132,14 @@ export const RPC_CHANNELS = {
     GET_SYSTEM_PREFERENCE: 'theme:getSystemPreference',
     SYSTEM_CHANGED: 'theme:systemChanged',
     APP_CHANGED: 'theme:appChanged',
-    GET_APP: 'theme:getApp',
     GET_PRESETS: 'theme:getPresets',
     LOAD_PRESET: 'theme:loadPreset',
     GET_PREFERENCES: 'theme:getPreferences',
     SET_PREFERENCES: 'theme:setPreferences',
     GET_COLOR_THEME: 'theme:getColorTheme',
     SET_COLOR_THEME: 'theme:setColorTheme',
-    BROADCAST_PREFERENCES: 'theme:broadcastPreferences',
     PREFERENCES_CHANGED: 'theme:preferencesChanged',
     USER_THEMES_CHANGED: 'theme:userThemesChanged',
-    GET_WORKSPACE_COLOR_THEME: 'theme:getWorkspaceColorTheme',
-    SET_WORKSPACE_COLOR_THEME: 'theme:setWorkspaceColorTheme',
-    GET_ALL_WORKSPACE_THEMES: 'theme:getAllWorkspaceThemes',
-    BROADCAST_WORKSPACE_THEME: 'theme:broadcastWorkspaceTheme',
-    WORKSPACE_THEME_CHANGED: 'theme:workspaceThemeChanged',
   },
   system: {
     VERSIONS: 'system:versions',
@@ -290,7 +282,6 @@ export const RPC_CHANNELS = {
     GET: 'sources:get',
     CREATE: 'sources:create',
     DELETE: 'sources:delete',
-    START_OAUTH: 'sources:startOAuth',
     SAVE_CREDENTIALS: 'sources:saveCredentials',
     CHANGED: 'sources:changed',
     GET_PERMISSIONS: 'sources:getPermissions',

@@ -75,7 +75,7 @@ describe('custom endpoint model discovery', () => {
 
     const models = await discoverCustomEndpointModels({
       baseUrl: 'https://example.test',
-      api: 'openai-responses',
+      api: 'openai-completions',
       apiKey: 'secret',
       timeoutMs: 1_000,
     });

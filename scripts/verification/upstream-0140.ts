@@ -378,8 +378,9 @@ await check('R05 activation retry hides duplicate, keeps steers and attachments'
   managed.lastSentOptions = { skillSlugs: ['fixture-skill'] }
   manager.registerManagedSession(managed)
   const calls: any[] = []
-  manager.sendMessage = async (...args: any[]) => {
-    if (host.claimAutoRetryPending(managed, args[1]) !== 'drop') calls.push(args)
+  manager.submitInput = (id: string, input: any) => {
+    calls.push([id, input.text, input.attachments, input.storedAttachments, input.options])
+    return { finished: Promise.resolve() }
   }
   await manager.processEvent(managed, { type: 'source_activated', sourceSlug: 'demo', originalMessage: 'original request' })
   await new Promise(resolve => setTimeout(resolve, 160))
@@ -389,7 +390,6 @@ await check('R05 activation retry hides duplicate, keeps steers and attachments'
   assert(calls[0][2]?.length === 1 && calls[0][3]?.length === 1, 'retry lost attachments')
   assert(managed.thinkingLevel === 'max', 'retry lost the session thinking setting')
   assert(calls[0][4]?.skillSlugs?.[0] === 'fixture-skill', 'retry lost message options')
-  assert(host.claimAutoRetryPending(managed, 'original request\n\n[demo activated]') === 'drop', 'legacy duplicate not dropped')
   return { content: calls[0][1], options: calls[0][4], messageCount: managed.messages.length }
 })
 await check('R06 unknown background task does not wake host or invent start time', async () => {
@@ -398,7 +398,7 @@ await check('R06 unknown background task does not wake host or invent start time
   manager.registerManagedSession(managed)
   manager.keepBackgroundTasksAlive = true
   let wakes = 0
-  manager.sendMessage = async () => { wakes++ }
+  manager.submitInput = () => { wakes++; return { finished: Promise.resolve() } }
   await manager.processEvent(managed, { type: 'task_completed', taskId: 'unknown', status: 'completed' })
   assert(wakes === 0, 'unknown task woke session')
   assert(managed.backgroundTaskRegistry.get('unknown')?.startTime === undefined, 'invented task start time')
@@ -428,14 +428,9 @@ await check('R05 real host retry persists one visible input and one hidden conti
     return driver.controls
   }
   const attachment = { id: 'fixture-file', name: 'fixture.txt', type: 'text', mimeType: 'text/plain', storedPath: join(workspaceRoot, 'fixture.txt') }
-  await manager.sendMessage(managed.id, 'original durable request', [attachment], [attachment])
+  await manager.submitInput(managed.id, { text: 'original durable request', attachments: [attachment], storedAttachments: [attachment] }, { kind: 'direct_user', channel: 'host' }).finished
   managed.turnSteers = ['correction: keep the attachment']
   await manager.processEvent(managed, { type: 'source_activated', sourceSlug: 'demo', originalMessage: 'original durable request' })
-  // The legacy renderer wins the race; the real admission path upgrades its payload.
-  const legacy = 'original durable request\n\n[demo activated]'
-  // The duplicate RPC arrives within the dedup window, while the winner's turn
-  // is still running. Waiting for the entire turn first can outlive that window.
-  await Promise.all([manager.sendMessage(managed.id, legacy), manager.sendMessage(managed.id, legacy)])
   await new Promise(resolve => setTimeout(resolve, 160))
   const { sessionPersistenceQueue } = await import('../../packages/shared/src/sessions/persistence-queue.ts')
   await sessionPersistenceQueue.flush(managed.id)

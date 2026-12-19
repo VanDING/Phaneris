@@ -9,13 +9,13 @@ describe('createManagedSession', () => {
     createdAt: Date.now(),
   }
 
-  it('normalizes legacy thinkingLevel=think on restore', () => {
+  it('drops an unsupported thinking level on restore', () => {
     const managed = createManagedSession({
       id: 'session_legacy',
       thinkingLevel: 'think' as any,
     }, workspace as any)
 
-    expect(managed.thinkingLevel).toBe('medium')
+    expect(managed.thinkingLevel).toBeUndefined()
   })
 
   it('drops invalid thinking levels instead of leaking them into runtime state', () => {

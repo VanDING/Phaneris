@@ -33,7 +33,7 @@ function sameRow(a: PendingSender, b: PendingSender): boolean {
   return (
     a.platform === b.platform &&
     a.userId === b.userId &&
-    (a.reason ?? 'not-owner') === (b.reason ?? 'not-owner') &&
+    a.reason === b.reason &&
     (a.bindingId ?? null) === (b.bindingId ?? null)
   )
 }
@@ -114,7 +114,7 @@ export function TelegramAccessSection({ workspaceId, platform = 'telegram', acce
   const handleAllow = async (sender: PendingSender) => {
     try {
       const entryKey = {
-        ...(sender.reason ? { reason: sender.reason } : {}),
+        reason: sender.reason,
         ...(sender.bindingId ? { bindingId: sender.bindingId } : {}),
       }
       const result = await window.electronAPI.allowMessagingPendingSender(
@@ -123,12 +123,7 @@ export function TelegramAccessSection({ workspaceId, platform = 'telegram', acce
         entryKey,
       )
       setOwners(result.owners)
-      // Drop only the row we just acted on. Other pending rows for the
-      // same sender (different reason / binding) stay visible until the
-      // operator decides on each.
-      setPending((prev) =>
-        prev.filter((p) => !sameRow(p, sender)),
-      )
+      setPending(prev => prev.filter(p => !sameRow(p, sender)))
       toast.success(`Allowed ${sender.displayName || sender.username || sender.userId}`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to allow sender')
@@ -141,7 +136,7 @@ export function TelegramAccessSection({ workspaceId, platform = 'telegram', acce
         platform,
         sender.userId,
         {
-          ...(sender.reason ? { reason: sender.reason } : {}),
+          reason: sender.reason,
           ...(sender.bindingId ? { bindingId: sender.bindingId } : {}),
         },
       )

@@ -63,12 +63,12 @@ await verificationWorkflow('webui-auth-lifecycle', async evidence => {
     const legacy = new SignJWT({ sub: 'webui' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h')
     const legacyCookie = `craft_session=${await legacy.sign(new TextEncoder().encode(testSecret))}`
     cookies.push(legacyCookie.split('=')[1]!)
-    assert.equal(await status(server, legacyCookie), 200)
+    assert.equal(await status(server, legacyCookie), 401)
     assert.equal((await logout(server, legacyCookie)).status, 204)
     await server.stop('SIGKILL'); server = await start()
     assert.equal(await status(server, legacyCookie), 401)
-    assert.equal(await status(server, live.replace('phaneris_session=', 'craft_session=')), 200)
-    record('A04-legacy-cookie-without-jti')
+    assert.equal(await status(server, live.replace('phaneris_session=', 'craft_session=')), 401)
+    record('A04-reject-retired-cookie')
 
     for (const origin of ['https://attacker.example', '', 'null', 'http://[invalid', `${http(server)}/path`]) {
       assert(!(await handshake(server.url, { cookie: live, ...(origin ? { origin } : {}) })).accepted, `Invalid cookie origin accepted: ${origin}`)

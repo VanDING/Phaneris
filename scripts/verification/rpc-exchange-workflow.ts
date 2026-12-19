@@ -18,7 +18,7 @@ await verificationWorkflow('rpc-exchange', async run => {
   }, websocket: { message(ws, raw) {
     const frame = deserializeEnvelope(String(raw)); frames.push({ type: frame.type, channel: frame.channel })
     if (frame.type === 'handshake') {
-      ws.send(serializeEnvelope({ id: frame.id, type: 'handshake_ack', protocolVersion: PROTOCOL_VERSION, clientId: 'exchange-fixture' })); return
+      ws.send(serializeEnvelope({ id: frame.id, type: 'handshake_ack', registeredChannels: [], protocolVersion: PROTOCOL_VERSION, clientId: 'exchange-fixture' })); return
     }
     if (frame.type !== 'request') return
     const reply = () => ws.send(serializeEnvelope({ id: frame.id, channel: frame.channel, type: 'response', result: frame.args }))

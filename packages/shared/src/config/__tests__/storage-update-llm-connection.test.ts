@@ -18,7 +18,7 @@ function setup(llmConnections: any[]) {
   writeFileSync(
     join(workspaceRoot, 'config.json'),
     JSON.stringify({
-      id: 'ws-config-1',
+      id: 'ws-1',
       name: 'My Workspace',
       slug: 'my-workspace',
       createdAt: Date.now(),
@@ -78,27 +78,22 @@ function makeConnection(overrides: Record<string, unknown> = {}) {
   }
 }
 
-it('keeps connection resolution scoped to one catalog pass, including deleted defaults', () => {
+it('does not replace a deleted session or workspace connection with another default', () => {
   const { configDir, configPath } = setup([makeConnection()])
-  const connections = pathToFileURL(join(import.meta.dir, '..', 'connections.ts')).href
+  const connections = pathToFileURL(join(import.meta.dir, '..', '..', 'agent', 'backend', 'factory.ts')).href
   const run = Bun.spawnSync([process.execPath, '--eval', `
     import assert from 'node:assert/strict'
     import { readFileSync, writeFileSync } from 'node:fs'
-    import { sessionConnectionAvailability } from ${JSON.stringify(connections)}
+    import { resolveSessionConnection } from ${JSON.stringify(connections)}
     const file = ${JSON.stringify(configPath)}
     const config = JSON.parse(readFileSync(file, 'utf8'))
-    const before = sessionConnectionAvailability()
-    assert(before('custom-compat'))
-    assert(before('removed'))
+    assert.equal(resolveSessionConnection('custom-compat')?.slug, 'custom-compat')
+    assert.equal(resolveSessionConnection('removed', 'custom-compat'), null)
+    assert.equal(resolveSessionConnection(undefined, 'removed'), null)
     config.defaultLlmConnection = 'deleted-default'
     writeFileSync(file, JSON.stringify(config))
-    const after = sessionConnectionAvailability()
-    assert(before('removed'))
-    assert(after('custom-compat'))
-    assert(!after('removed'))
-    config.llmConnections = []
-    writeFileSync(file, JSON.stringify(config))
-    assert(!sessionConnectionAvailability()('custom-compat'))
+    assert.equal(resolveSessionConnection(), null)
+    assert.equal(resolveSessionConnection('custom-compat')?.slug, 'custom-compat')
   `], { env: { ...process.env, PHANERIS_CONFIG_DIR: configDir }, stderr: 'pipe' })
   expect(run.stderr.toString()).toBe('')
   expect(run.exitCode).toBe(0)

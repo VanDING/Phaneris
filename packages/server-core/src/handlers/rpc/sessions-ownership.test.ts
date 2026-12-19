@@ -23,7 +23,7 @@ const NOOP_LOGGER = {
 }
 
 const SESSIONS = [
-  { id: 'session-a', workspaceId: 'ws-1' },
+  { id: 'session-a', workspaceId: 'ws-1', messages: [] },
   { id: 'session-b', workspaceId: 'ws-2' },
 ]
 
@@ -81,7 +81,7 @@ function createHarness() {
     oauthFlowStore: {} as unknown as IOAuthFlowStore,
   })
 
-  const getMessages = handlers.get(RPC_CHANNELS.sessions.GET_MESSAGES)
+  const getMessages = handlers.get(RPC_CHANNELS.sessions.READ_MESSAGES)
   const getRecoveryEvidence = handlers.get(RPC_CHANNELS.sessions.GET_RECOVERY_EVIDENCE)
   const reconcileTool = handlers.get(RPC_CHANNELS.sessions.RECONCILE_TOOL)
   const queryReconcileTool = handlers.get(RPC_CHANNELS.sessions.QUERY_RECONCILE_TOOL)
@@ -104,7 +104,7 @@ describe('sessions RPC workspace ownership (M-1)', () => {
   it('allows access to sessions in the calling client workspace', async () => {
     const { getMessages, getRecoveryEvidence, reconcileTool, queryReconcileTool, reconcileModel, getFiles } = createHarness()
 
-    await expect(getMessages!(ctx('ws-1'), 'session-a')).resolves.toEqual(SESSIONS[0])
+    await expect(getMessages!(ctx('ws-1'), 'session-a')).resolves.toMatchObject({ format: 'session-jsonl-v1' })
     await expect(getRecoveryEvidence!(ctx('ws-1'), 'session-a', 'tool-op-1')).resolves.toEqual({
       sessionId: 'session-a',
       toolOperationId: 'tool-op-1',
@@ -148,10 +148,10 @@ describe('sessions RPC workspace ownership (M-1)', () => {
     await expect(exportSession!(ctx('ws-1'), 'session-b')).rejects.toThrow(/does not belong to workspace ws-1/)
   })
 
-  it('falls back to current behavior when the client has no claimed workspace', async () => {
+  it('denies access when the client has no claimed workspace', async () => {
     const { getMessages } = createHarness()
 
-    await expect(getMessages!(ctx(null), 'session-b')).resolves.toEqual(SESSIONS[1])
+    await expect(getMessages!(ctx(null), 'session-b')).rejects.toThrow(/bound workspace/)
   })
 
   it('rejects path-traversal session ids before use', async () => {

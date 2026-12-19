@@ -68,13 +68,17 @@ describe('pi-turn-anchors sidecar', () => {
     expect(index.anchors).toEqual({})
   })
 
-  it('loadPiTurnAnchors tolerates a malformed sidecar file', async () => {
-    const session = sessionDir('s6')
-    mkdirSync(join(session, 'meta'), { recursive: true })
-    writeFileSync(join(session, 'meta', 'pi-turn-anchors.json'), 'not json{')
-    const index = await loadPiTurnAnchors(session)
-    expect(index.anchors).toEqual({})
-  })
+  it.each(['not json{', '{"anchors":{"m":"old"}}', '{"version":2,"anchors":{"m":"new"}}',
+    '{"version":1,"anchors":{"m":false}}', '{"version":1,"anchors":[]}'])(
+    'rejects an invalid or unsupported anchor file without replacing it (%s)', async raw => {
+      const session = sessionDir('s6')
+      mkdirSync(join(session, 'meta'), { recursive: true })
+      const path = join(session, 'meta', 'pi-turn-anchors.json')
+      writeFileSync(path, raw)
+      await expect(loadPiTurnAnchors(session)).rejects.toThrow()
+      await expect(savePiTurnAnchor(session, 'm', 'replacement')).rejects.toThrow()
+      expect(readFileSync(path, 'utf8')).toBe(raw)
+    })
 })
 
 describe('copyPiTurnAnchorsForBranch', () => {

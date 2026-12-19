@@ -25,13 +25,15 @@ import { DismissibleLayerProvider } from '@/context/DismissibleLayerContext'
 import { useWindowCloseHandler } from '@/hooks/useWindowCloseHandler'
 import { useOnboarding } from '@/hooks/useOnboarding'
 import { useNotifications } from '@/hooks/useNotifications'
-import { useSession } from '@/hooks/useSession'
+import { useSessionSelectionStore } from '@/hooks/useSession'
+import { createInitialState as createEmptySelection } from '@/hooks/useMultiSelect'
 import { initialWorkspaceSettings } from '@/lib/initial-reads'
 import { useDraftPersistence } from '@/hooks/use-draft-persistence'
 import { flushInputDrafts } from '@/lib/input-draft-flush'
 import { useUpdateChecker } from '@/hooks/useUpdateChecker'
 import { isSessionsNavigation, NavigationProvider } from '@/context/NavigationContext'
 import { parseRouteToNavigationState } from '../shared/route-parser'
+import { SURFACE_URL_VERSION } from './context/surface-url'
 import { navigate, routes } from './lib/navigate'
 import { useRestorePendingInputRequests } from './hooks/useRestorePendingInputRequests'
 import { attachmentFromContentRef, toDraftRef } from './lib/drafts'
@@ -643,7 +645,8 @@ export default function App({ onReady }: { onReady?: () => void }) {
       if (!initialHistoryRequested.current && windowWorkspaceId) {
         initialHistoryRequested.current = true
         try {
-          const route = new URLSearchParams(window.location.search).get('route')
+          const params = new URLSearchParams(window.location.search)
+          const route = params.get('sv') === SURFACE_URL_VERSION ? params.get('route') : null
           const state = route ? parseRouteToNavigationState(route) : null
           const id = initialSessionId ?? (state && isSessionsNavigation(state) ? state.details?.sessionId : undefined)
           if (id && loadedSessions.some(session => session.id === id && session.workspaceId === windowWorkspaceId && !session.hidden)) {
@@ -881,7 +884,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
   }, [setWindowWorkspaceId])
 
   // Session selection state
-  const [sessionSelection, setSession] = useSession()
+  const { state: sessionSelection, setState: setSessionSelection } = useSessionSelectionStore()
 
   // Notification system - shows native OS notifications and badge count
   const handleNavigateToSession = useCallback((sessionId: string) => {
@@ -1014,24 +1017,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
             break
           }
           case 'permission_mode_changed': {
-            if (typeof effect.modeVersion === 'number' && effect.changedAt && effect.changedBy) {
-              applyPermissionModeState(effect.sessionId, {
-                permissionMode: effect.permissionMode,
-                previousPermissionMode: effect.previousPermissionMode,
-                modeVersion: effect.modeVersion,
-                changedAt: effect.changedAt,
-                changedBy: effect.changedBy,
-              }, 'event')
-            } else {
-              // Backward compatibility: apply mode optimistically then reconcile authoritative state.
-              setSessionOptions(prevOpts => {
-                const next = new Map(prevOpts)
-                const current = next.get(effect.sessionId) ?? defaultSessionOptions
-                next.set(effect.sessionId, { ...current, permissionMode: effect.permissionMode })
-                return next
-              })
-              void reconcilePermissionModeState(effect.sessionId)
-            }
+            applyPermissionModeState(effect.sessionId, effect, 'event')
             break
           }
           case 'credential_request': {
@@ -1289,7 +1275,6 @@ export default function App({ onReady }: { onReady?: () => void }) {
     removeSession,
     syncSessionOptionsFromSession,
     applyPermissionModeState,
-    reconcilePermissionModeState,
     resolvePendingInput,
     handleInputChange,
   ])
@@ -1948,12 +1933,12 @@ export default function App({ onReady }: { onReady?: () => void }) {
       try { flushInputDrafts(); await flushDrafts() }
       catch { toast.error(t('toast.failedToSwitchWorkspace')); return }
       // Dispose the old session's listeners before changing its RPC scope.
-      const oldSelection = sessionSelection.selected
+      const oldSelection = sessionSelection
       const oldMetadata = store.get(sessionMetaMapAtom)
       const oldIds = store.get(sessionIdsAtom)
       flushSync(() => {
         setLoadedSessionWorkspaceId(undefined)
-        setSession({ selected: null })
+        setSessionSelection(createEmptySelection())
         store.set(sessionMetaMapAtom, new Map())
         store.set(sessionIdsAtom, [])
       })
@@ -1964,7 +1949,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
           setLoadedSessionWorkspaceId(loadedSessionWorkspaceId)
           store.set(sessionMetaMapAtom, oldMetadata)
           store.set(sessionIdsAtom, oldIds)
-          setSession({ selected: oldSelection })
+          setSessionSelection(oldSelection)
         })
         toast.error(t('toast.failedToSwitchWorkspace'))
         return
@@ -1982,7 +1967,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
       setWindowWorkspaceId(workspaceId)
       await restoreWorkspaceDrafts()
     }
-  }, [windowWorkspaceId, loadedSessionWorkspaceId, sessionSelection.selected, setSession, store, flushDrafts, setWindowWorkspaceId, restoreWorkspaceDrafts, t])
+  }, [windowWorkspaceId, loadedSessionWorkspaceId, sessionSelection, setSessionSelection, store, flushDrafts, setWindowWorkspaceId, restoreWorkspaceDrafts, t])
 
   // Handle workspace switch by slug (called by NavigationContext on popstate when ?ws= changes)
   const handleSwitchWorkspaceBySlug = useCallback((slug: string) => {

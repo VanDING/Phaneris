@@ -10,14 +10,16 @@ import { shouldAllowToolInMode } from '../../agent/mode-manager.ts';
 const browserToolNames = [
   'browser_tool',
   'mcp__session__browser_tool',
-  // Legacy alias compatibility (older sessions/tests)
-  'browser_snapshot',
-  'browser_open',
-  'mcp__session__browser_snapshot',
-  'mcp__session__browser_open',
+  'session__browser_tool',
 ] as const;
 
 describe('browser tools permission mode handling', () => {
+  it('does not grant the session browser policy to retired or external names', () => {
+    for (const tool of ['browser_open', 'browser_snapshot', 'mcp__session__browser_open', 'mcp__other__browser_tool']) {
+      expect(shouldAllowToolInMode(tool, {}, 'safe').allowed).toBe(false)
+    }
+  })
+
   it('allows browser_tool in safe mode', () => {
     for (const toolName of browserToolNames) {
       const result = shouldAllowToolInMode(toolName, {}, 'safe');

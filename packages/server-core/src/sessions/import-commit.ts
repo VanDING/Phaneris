@@ -7,7 +7,7 @@ import { atomicWriteFileSync } from '@phaneris/shared/utils/files'
 import { getSessionPath, loadSession, sessionDirectoryEntries, restoreSessionBundle, makeSessionPathPortable, type StoredSession, type SessionBundle, type BundleFile } from '@phaneris/shared/sessions'
 import { storedToMessage } from '@phaneris/core/types'
 import type { DurableRuntime } from '../durable-runtime'
-import { importLegacyContext } from '../runtime-adapters/legacy-context'
+import { importHistoryContext } from '../runtime-adapters/imported-context'
 import type { Logger } from '../runtime/platform'
 
 const RECORD_FILE = '.phaneris-import.json'
@@ -58,9 +58,7 @@ export function completeSessionImport(runtime: DurableRuntime, root: string, ses
   if (!session || productDigest(session) !== record.productDigest) {
     throw new Error(`Published import ${sessionId} conflicts with its staged content; evidence retained for review`)
   }
-  importLegacyContext(runtime, root, sessionId, session.messages.map(message => ({
-    ...storedToMessage(message), timestamp: message.timestamp ?? record.importedAt,
-  })), record.importedAt)
+  importHistoryContext(runtime, root, sessionId, session.messages.map(storedToMessage), record.importedAt)
   atomicWriteFileSync(join(getSessionPath(root, sessionId), RECORD_FILE), JSON.stringify({ ...record, state: 'complete' }) + '\n', { mode: 0o600 })
 }
 

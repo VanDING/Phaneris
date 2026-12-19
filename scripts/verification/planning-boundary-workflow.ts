@@ -23,7 +23,7 @@ await verificationWorkflow('planning-boundary', async run => {
   const { WsRpcServer } = await import('../../packages/server-core/src/transport/server')
   const { CliRpcClient } = await import('../../apps/cli/src/client')
   const workspaces = ['alpha', 'beta'].map(id => ({ id, name: id, slug: id, rootPath: join(run.directory, id), createdAt: 1 }))
-  for (const ws of workspaces) createWorkspaceAtPath(ws.rootPath, ws.name)
+  for (const ws of workspaces) createWorkspaceAtPath(ws.rootPath, ws.name, undefined, ws.id)
   const ws = workspaces[0]!
   saveConfig({ workspaces, activeWorkspaceId: ws.id, activeSessionId: null })
   const preview = 'LONG_PREVIEW_'.repeat(50), tokenUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0 }

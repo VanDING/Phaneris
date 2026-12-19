@@ -3,29 +3,9 @@ import type { PiUsage, Message } from '@phaneris/core/types'
 import type { RuntimeEvent, ToolOutcome } from '@phaneris/shared/durable-runtime'
 import type { RuntimeUsageRow } from '../durable-runtime/index.js'
 
-/** Historical product IDs stay stable; a committed cursor supplies an unambiguous alias. */
-export function indexSessionMessages(events: RuntimeEvent[], messages: Message[]): Map<string, Message> {
+export function indexSessionMessages(messages: Message[]): Map<string, Message> {
   const indexed = new Map(messages.map(message => [message.id, message]))
-  const byCursor = new Map<string, Message[]>()
-  for (const message of messages) {
-    if (message.role !== 'assistant' || !message.durableOperationId || message.durableSeq === undefined) continue
-    const key = `${message.durableOperationId}:${message.durableSeq}`
-    byCursor.set(key, [...byCursor.get(key) ?? [], message])
-  }
-  const byEventId = new Map(events.map(event => [event.eventId, event]))
-  for (const event of events) {
-    if (event.type !== 'assistant_message_committed') continue
-    const payload = event.payload as { messageId?: string; modelOperationId?: string }
-    if (!payload.messageId || indexed.has(payload.messageId) || !payload.modelOperationId) continue
-    const outcome = byEventId.get(`${payload.modelOperationId}:outcome`)
-    const request = outcome?.payload as { providerRequestId?: string } | undefined
-    // commitModelOutcome returns the last event in its transaction, including usage.
-    const usage = request?.providerRequestId
-      ? byEventId.get(`model:${event.operationId}:${request.providerRequestId}:committed`) : undefined
-    const matches = new Set([event.seq, usage?.seq].flatMap(cursor =>
-      cursor === undefined ? [] : byCursor.get(`${event.operationId}:${cursor}`) ?? []))
-    if (matches.size === 1) indexed.set(payload.messageId, [...matches][0]!)
-  }
+  if (indexed.size !== messages.length) throw new Error('Duplicate session message identity')
   return indexed
 }
 
@@ -51,25 +31,26 @@ export function annotateToolSources(events: RuntimeEvent[], messages: Message[],
   }
 }
 
-/**
- * Reorder and overwrite the model-visible portion of the rich legacy UI cache
- * from canonical facts. Rich UI-only metadata remains a compatibility overlay;
- * execution order, content, tool input and settled outcome come from runtime.db.
- */
-export function projectCanonicalSessionMessages(events: RuntimeEvent[], legacy: Message[]): Message[] {
-  const byMessageId = indexSessionMessages(events, legacy)
+/** Restore committed facts by identity without consuming queued inputs or UI-only rows. */
+export function projectCanonicalSessionMessages(events: RuntimeEvent[], messages: Message[]): Message[] {
+  const byMessageId = indexSessionMessages(messages)
   const origins = new Map(events.filter(event => event.type === 'user_input_admitted').map(event => {
     const input = event.payload as { messageId: string; content?: string; inputSource?: Message['inputSource']; options?: Pick<Message, 'references' | 'badges'> }
     return [input.messageId, input] as const
   }))
-  const byToolCallId = new Map(legacy.filter(message => message.toolUseId).map(message => [message.toolUseId!, message]))
+  const byOperation = new Map<string, Message>()
+  for (const row of messages) {
+    if (row.role !== 'tool' || !row.durableOperationId || row.durableOperationId.startsWith('history-import:')) continue
+    if (byOperation.has(row.durableOperationId)) throw new Error('Ambiguous tool operation')
+    byOperation.set(row.durableOperationId, row)
+  }
   const canonical: Message[] = []
   const canonicalToolIndex = new Map<string, number>()
   const ordered = [...events].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0))
 
   for (const event of ordered) {
     if (!event.modelVisible || event.partial) continue
-    if (event.type === 'legacy_context_imported') {
+    if (event.type === 'history_context_imported') {
       const payload = event.payload as {
         kind?: unknown; messageId?: unknown; content?: unknown; toolCallId?: unknown
         body?: string; references?: Message['references']
@@ -77,15 +58,15 @@ export function projectCanonicalSessionMessages(events: RuntimeEvent[], legacy: 
       }
       if ((payload.kind === 'user' || payload.kind === 'assistant') && typeof payload.messageId === 'string' && typeof payload.content === 'string') {
         const cached = byMessageId.get(payload.messageId)
-        canonical.push({ id: payload.messageId, role: payload.kind, timestamp: event.createdAt, turnId: event.turnId,
-          ...cached, content: payload.body ?? payload.content,
+        canonical.push({ id: payload.messageId, timestamp: event.createdAt, turnId: event.turnId,
+          ...cached, role: payload.kind, content: cached?.content ?? payload.body ?? payload.content,
           ...(payload.references && { references: cached?.references ?? payload.references }),
           durableOperationId: event.operationId, durableSeq: event.seq })
       } else if (payload.kind === 'tool' && typeof payload.toolCallId === 'string' && typeof payload.toolName === 'string') {
-        const cached = byToolCallId.get(payload.toolCallId)
-        canonicalToolIndex.set(payload.toolCallId, canonical.length)
+        if (typeof payload.messageId !== 'string') throw new Error('Missing imported message identity')
+        const cached = byMessageId.get(payload.messageId)
         canonical.push({
-          id: `tool:${payload.toolCallId}`, role: 'tool', content: '', timestamp: event.createdAt,
+          id: payload.messageId, role: 'tool', content: '', timestamp: event.createdAt,
           turnId: event.turnId, toolUseId: payload.toolCallId, ...cached,
           toolName: payload.toolName,
           toolInput: payload.args && typeof payload.args === 'object' && !Array.isArray(payload.args) ? payload.args as Record<string, unknown> : cached?.toolInput,
@@ -118,7 +99,9 @@ export function projectCanonicalSessionMessages(events: RuntimeEvent[], legacy: 
         } : {}),
         // The model record includes the serialized reference context. Restore only the
         // original body from admission and keep portable/rebased file paths in the snapshot.
-        content: references ? admitted?.content ?? cached?.content ?? payload.content : payload.content,
+        content: event.type === 'user_message_committed'
+          ? cached?.content ?? admitted?.content ?? payload.content
+          : payload.content,
         durableOperationId: event.operationId,
         durableSeq: event.seq,
       })
@@ -127,26 +110,29 @@ export function projectCanonicalSessionMessages(events: RuntimeEvent[], legacy: 
     if (event.type === 'tool_call_observed') {
       const payload = event.payload as { providerToolCallId?: unknown; toolName?: unknown; args?: unknown; toolOperationId?: unknown }
       if (typeof payload.providerToolCallId !== 'string' || typeof payload.toolName !== 'string') continue
-      const cached = byToolCallId.get(payload.providerToolCallId)
-      canonicalToolIndex.set(payload.providerToolCallId, canonical.length)
+      if (typeof payload.toolOperationId !== 'string') throw new Error('Missing tool operation identity')
+      const cached = byOperation.get(payload.toolOperationId)
+      if (cached && cached.toolUseId !== payload.providerToolCallId) throw new Error('Conflicting tool call identity')
+      canonicalToolIndex.set(payload.toolOperationId, canonical.length)
       canonical.push({
-        id: `tool:${payload.toolOperationId ?? payload.providerToolCallId}`, role: 'tool', content: '',
+        id: `tool:${payload.toolOperationId}`, role: 'tool', content: '',
         timestamp: event.createdAt, turnId: event.turnId, toolStatus: 'unknown', ...cached,
         toolUseId: payload.providerToolCallId,
         toolName: payload.toolName,
         toolInput: payload.args && typeof payload.args === 'object' && !Array.isArray(payload.args)
           ? payload.args as Record<string, unknown>
           : cached?.toolInput,
-        durableOperationId: typeof payload.toolOperationId === 'string' ? payload.toolOperationId : cached?.durableOperationId,
+        durableOperationId: payload.toolOperationId,
         durableSeq: event.seq,
       })
       continue
     }
     if (event.type === 'tool_outcome_committed') {
       const outcome = event.payload as ToolOutcome
-      const index = canonicalToolIndex.get(outcome.providerToolCallId)
+      const index = canonicalToolIndex.get(outcome.operationId)
       if (index === undefined) continue
       const cached = canonical[index]!
+      if (cached.toolUseId !== outcome.providerToolCallId) throw new Error('Conflicting tool outcome identity')
       canonical[index] = {
         ...cached,
         toolResult: typeof outcome.result === 'string' ? outcome.result : JSON.stringify(outcome.result),
@@ -158,22 +144,30 @@ export function projectCanonicalSessionMessages(events: RuntimeEvent[], legacy: 
     }
   }
 
-  // Preserve UI-only messages (warnings, plans, status/compaction records) in
-  // their existing slots while replacing semantic slots in canonical order.
-  let semanticIndex = 0
+  const positions = new Map(canonical.map((message, index) => [message.id, index]))
+  if (positions.size !== canonical.length) throw new Error('Multiple committed messages share an identity')
+  // Product-only records stay after their previous stable anchor. Insert newly recovered
+  // facts before the next matching anchor, or before any trailing queued inputs.
   const merged: Message[] = []
-  for (const message of legacy) {
-    // Empty assistant records carry request usage, not model-visible text.
-    const modelVisible = message.role === 'user' || (message.role === 'assistant' && !(message.usage && !message.content)) || Boolean(message.toolUseId)
-    if (modelVisible) {
-      const replacement = canonical[semanticIndex++]
-      if (replacement) merged.push(replacement)
-    } else {
-      merged.push(message)
+  let cursor = 0
+  let afterAnchor = 0
+  for (const row of messages) {
+    const index = positions.get(row.id)
+    if (index === undefined) { merged.push(row); continue }
+    const fact = canonical[index]!
+    if (fact.role !== row.role ||
+        (row.durableOperationId && row.durableOperationId !== fact.durableOperationId)) {
+      throw new Error('Conflicting session history at message ' + row.id)
     }
+    // Concurrent resident notifications can update the snapshot in a different
+    // order from commit. The stable id has already been emitted at its ledger position.
+    if (index < cursor) continue
+    while (cursor <= index) merged.push(canonical[cursor++]!)
+    afterAnchor = merged.length
   }
-  merged.push(...canonical.slice(semanticIndex))
-  return merged
+  const queued = merged.findIndex((row, index) => index >= afterAnchor && !!row.isQueued)
+  const tail = queued < 0 ? [] : merged.splice(queued)
+  return merged.concat(canonical.slice(cursor), tail)
 }
 
 export interface DurableUsageProjection {

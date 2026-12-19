@@ -19,7 +19,7 @@ function fixture(automations: Record<string, unknown>) {
 
 test('uses stable IDs across desktop snapshots and rejects stale batches atomically', () => {
   const actions = [{ type: 'prompt', prompt: 'Fixture' }]
-  const { root, path, view } = fixture({ LabelAdd: [{ id: 'a', name: 'A', actions }, { name: 'B', actions }] })
+  const { root, path, view } = fixture({ LabelAdd: [{ id: 'a', name: 'A', actions }, { id: 'b', name: 'B', actions }] })
   const b = view().rules[1]!.id
   expect(view().rules[1]!.id).toBe(b)
   expect(readFileSync(path, 'utf8')).toContain(b)
@@ -40,7 +40,7 @@ test('shows canonical labels and diagnostics without activating invalid entries'
     LabelAdd: [{ id: 'same', actions }, { id: 'same', actions }],
   })
   const snapshot = view()
-  expect(snapshot.rules.map(({ name, event }) => [name, event])).toEqual([['Refresh page daily', 'SessionStatusChange']])
+  expect(snapshot.rules).toEqual([])
   expect(snapshot.diagnostics.join('\n')).toContain('UnrecognizedEvent')
   expect(snapshot.diagnostics.join('\n')).toContain('Duplicate rule ID same')
 })
@@ -55,9 +55,8 @@ test('retains unsupported conditions for review without enabling the rule or cha
     ],
   })
   const snapshot = view()
-  expect(snapshot.rules.map(rule => rule.enabled)).toEqual([false, true])
-  expect(snapshot.rules[0]?.permissionMode).toBe('ask')
-  expect(snapshot.diagnostics.join(' ')).toContain('retired semantic condition')
-  expect(() => changeAutomationRules(root, { type: 'setEnabled', ids: ['legacy'], enabled: true })).toThrow('retired semantic condition')
+  expect(snapshot.rules.map(rule => rule.id)).toEqual(['normal'])
+  expect(snapshot.diagnostics.join(' ')).toContain('semanticCondition')
+  expect(() => changeAutomationRules(root, { type: 'setEnabled', ids: ['legacy'], enabled: true })).toThrow()
   expect(JSON.parse(readFileSync(path, 'utf8')).automations.LabelAdd[0].semanticCondition).toEqual(semanticCondition)
 })

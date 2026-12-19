@@ -15,6 +15,7 @@ await verificationWorkflow('shell-visual', async run => {
   mkdirSync(join(config, 'themes'))
   writeFileSync(join(config, 'themes', 'startup-small.json'), JSON.stringify({ ...DEFAULT_THEME_FILE, name: 'Startup compact', fontSize: '13px' }))
   process.env.PHANERIS_CONFIG_DIR = config
+  writeFileSync(join(workspace, 'config.json'), JSON.stringify({ id: 'fixture', name: 'UI 审阅' }))
   writeFileSync(join(config, 'config.json'), JSON.stringify({
     workspaces: [{ id: 'fixture', name: 'UI 审阅', rootPath: workspace, createdAt: 1 }],
     activeWorkspaceId: 'fixture', setupDeferred: true, llmConnections: [],

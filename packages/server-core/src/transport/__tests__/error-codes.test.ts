@@ -62,6 +62,32 @@ async function startPair(opts?: { clientCapabilities?: string[]; workspaceId?: s
   return { server, client }
 }
 
+describe('Transport — protocol negotiation', () => {
+  it.each(['1.0', '2.1', '2.0', undefined])('rejects server protocol %s before sending a request', async (version) => {
+    let requests = 0
+    const server = Bun.serve({
+      hostname: '127.0.0.1', port: 0,
+      fetch(req, server) {
+        if (!server.upgrade(req)) return new Response(null, { status: 400 })
+      },
+      websocket: {
+        message(ws, data) {
+          const message = JSON.parse(data.toString())
+          if (message.type !== 'handshake') { requests++; return }
+          ws.send(JSON.stringify({ id: message.id, type: 'handshake_ack', clientId: 'fixture', protocolVersion: version,
+            registeredChannels: version === '2.0' ? undefined : [] }))
+        },
+      },
+    })
+    teardown.push(() => server.stop(true))
+    const client = new WsRpcClient('ws://127.0.0.1:' + server.port, { autoReconnect: false, connectTimeout: 2_000 })
+    teardown.push(() => client.destroy())
+    await expect(client.invoke('verification:probe')).rejects.toThrow(/Incompatible server protocol/)
+    expect(client.getConnectionState().lastError?.kind).toBe('protocol')
+    expect(requests).toBe(0)
+  })
+})
+
 describe('Transport — error code preservation', () => {
   it('reads a single 20 MiB message over bounded binary RPC chunks', async () => {
     const { server, client } = await startPair()

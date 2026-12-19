@@ -1,4 +1,5 @@
 import * as React from 'react'
+import * as storage from '@/lib/local-storage'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { CategoryGroup } from './registry'
@@ -9,30 +10,14 @@ interface SidebarProps {
   onSelect: (id: string) => void
 }
 
-const STORAGE_KEY = 'playground-expanded-categories'
-
 export function Sidebar({ categories, selectedId, onSelect }: SidebarProps) {
   const [expandedCategories, setExpandedCategories] = React.useState<Set<string>>(() => {
-    // Try to restore from localStorage, otherwise collapse all by default
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY)
-      if (stored) {
-        const parsed = JSON.parse(stored) as string[]
-        return new Set(parsed)
-      }
-    } catch {
-      // Ignore parse errors
-    }
-    return new Set<string>()
+    const saved = storage.get<string[]>(storage.KEYS.previewCategory, [])
+    return new Set(Array.isArray(saved) ? saved.filter(id => typeof id === 'string') : [])
   })
 
-  // Persist expanded categories to localStorage
   React.useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify([...expandedCategories]))
-    } catch {
-      // Ignore storage errors
-    }
+    storage.set(storage.KEYS.previewCategory, [...expandedCategories])
   }, [expandedCategories])
 
   const toggleCategory = (name: string) => {

@@ -8,18 +8,13 @@
 import { z } from 'zod';
 import type { ValidationIssue } from '../config/validators.ts';
 import { APP_EVENTS, AGENT_EVENTS } from './types.ts';
-import { THINKING_LEVEL_IDS, normalizeThinkingLevel } from '../agent/thinking-levels.ts';
+import { THINKING_LEVEL_IDS } from '../agent/thinking-levels.ts';
 
 // ============================================================================
 // Zod Schemas
 // ============================================================================
 
-// Mirrors the workspace-default pattern in `config/storage.ts` so that the
-// legacy 'think' value is silently migrated to a current thinking level.
-const ThinkingLevelInputSchema = z
-  .enum([...THINKING_LEVEL_IDS, 'think'])
-  .transform((value) => normalizeThinkingLevel(value))
-  .optional();
+const ThinkingLevelInputSchema = z.enum(THINKING_LEVEL_IDS).optional();
 
 export const PromptActionSchema = z.object({
   type: z.literal('prompt'),
@@ -116,7 +111,7 @@ export const TimeConditionSchema = z.object({
   before: z.string().regex(/^\d{2}:\d{2}$/, 'Must be HH:MM format').optional(),
   weekday: z.array(z.enum(VALID_WEEKDAYS)).optional(),
   timezone: z.string().optional(),
-});
+}).strict();
 
 export const StateConditionSchema = z.object({
   condition: z.literal('state'),
@@ -126,7 +121,7 @@ export const StateConditionSchema = z.object({
   to: z.unknown().optional(),
   contains: z.string().optional(),
   not_value: z.unknown().optional(),
-}).superRefine((data, ctx) => {
+}).strict().superRefine((data, ctx) => {
   const hasValue = data.value !== undefined;
   const hasFromOrTo = data.from !== undefined || data.to !== undefined;
   const hasContains = data.contains !== undefined;
@@ -163,7 +158,7 @@ export const AutomationConditionSchema: z.ZodType = z.lazy(() =>
     z.object({
       condition: z.enum(['and', 'or', 'not']),
       conditions: z.array(AutomationConditionSchema).min(1, 'Logical condition must have at least one sub-condition'),
-    }),
+    }).strict(),
   ])
 );
 
@@ -172,71 +167,37 @@ export const AutomationConditionSchema: z.ZodType = z.lazy(() =>
 // ============================================================================
 
 export const AutomationMatcherSchema = z.object({
-  id: z.string().optional(),
+  id: z.string().min(1).refine(id => id.trim() === id, 'Invalid rule ID'),
   name: z.string().optional(),
   matcher: z.string().optional(),
   cron: z.string().optional(),
   timezone: z.string().optional(),
   missedRuns: MissedScheduleSchema.optional(),
-  permissionMode: z.preprocess(value => value === 'guarded' ? 'ask' : value, z.enum(['safe', 'ask', 'allow-all'])).optional(),
+  permissionMode: z.enum(['safe', 'ask', 'allow-all']).optional(),
   labels: z.array(z.string()).optional(),
   enabled: z.boolean().optional(),
   conditions: z.array(AutomationConditionSchema).optional(),
-  // Keep legacy rules identifiable so a removed condition cannot broaden their scope.
-  semanticCondition: z.unknown().optional(),
   // Telegram forum-topic name (1–128 chars). Silently ignored at runtime when
   // no supergroup is paired or the Telegram adapter is not connected.
   telegramTopic: z.string().min(1).max(128).optional(),
   actions: z.array(ActionDefinitionSchema).min(1, 'At least one action required'),
-}).transform(rule => rule.semanticCondition === undefined ? rule : { ...rule, enabled: false });
+}).strict();
 
-/**
- * Deprecated event name aliases.
- * Old names are accepted during schema validation and silently rewritten to canonical names.
- * A console.warn() is emitted at runtime so users know to update their configs.
- */
-export const DEPRECATED_EVENT_ALIASES: Record<string, string> = {
-  'TodoStateChange': 'SessionStatusChange',
-};
-
-/** All valid event names: canonical events + deprecated aliases. Derived from types.ts. */
-export const VALID_EVENTS: readonly string[] = [
-  ...APP_EVENTS,
-  ...AGENT_EVENTS,
-  ...Object.keys(DEPRECATED_EVENT_ALIASES),
-];
+export const VALID_EVENTS: readonly string[] = [...APP_EVENTS, ...AGENT_EVENTS];
 
 export const AutomationsConfigSchema = z.object({
   version: z.number().optional(),
   automations: z.record(z.string(), z.array(AutomationMatcherSchema)).optional(),
-}).transform((data) => {
-  const automations = data.automations ?? {};
-
-  // Filter out invalid event names, rewrite deprecated aliases, and warn
-  const validAutomations: Record<string, z.infer<typeof AutomationMatcherSchema>[]> = {};
-  const invalidEvents: string[] = [];
-
-  for (const [event, matchers] of Object.entries(automations)) {
-    if (VALID_EVENTS.includes(event)) {
-      // Rewrite deprecated aliases to canonical names
-      const canonical = DEPRECATED_EVENT_ALIASES[event];
-      if (canonical) {
-        console.warn(`[automations] Deprecated event name "${event}" — use "${canonical}" instead`);
-        validAutomations[canonical] = [...(validAutomations[canonical] ?? []), ...matchers];
-      } else {
-        validAutomations[event] = [...(validAutomations[event] ?? []), ...matchers];
-      }
-    } else {
-      invalidEvents.push(event);
-    }
+}).strict().superRefine((data, ctx) => {
+  const ids = new Set<string>();
+  for (const [event, rules] of Object.entries(data.automations ?? {})) {
+    if (!VALID_EVENTS.includes(event)) ctx.addIssue({ code: 'custom', path: ['automations', event], message: 'Unknown event' });
+    rules.forEach(({ id }, index) => {
+      if (ids.has(id)) ctx.addIssue({ code: 'custom', path: ['automations', event, index, 'id'], message: 'Duplicate rule ID ' + id });
+      ids.add(id);
+    });
   }
-
-  if (invalidEvents.length > 0) {
-    console.warn(`[automations] Unknown event types ignored: ${invalidEvents.join(', ')}`);
-  }
-
-  return { version: data.version, automations: validAutomations };
-});
+}).transform(data => ({ ...data, automations: data.automations ?? {} }));
 
 // ============================================================================
 // Schema Utilities

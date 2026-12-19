@@ -10,7 +10,6 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.sources.GET,
   RPC_CHANNELS.sources.CREATE,
   RPC_CHANNELS.sources.DELETE,
-  RPC_CHANNELS.sources.START_OAUTH,
   RPC_CHANNELS.sources.SAVE_CREDENTIALS,
   RPC_CHANNELS.sources.GET_PERMISSIONS,
   RPC_CHANNELS.workspace.GET_PERMISSIONS,
@@ -59,15 +58,6 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
     if (config?.defaults?.enabledSourceSlugs?.includes(sourceSlug)) {
       config.defaults.enabledSourceSlugs = config.defaults.enabledSourceSlugs.filter(s => s !== sourceSlug)
       saveWorkspaceConfig(workspace.rootPath, config)
-    }
-  })
-
-  // Start OAuth flow for a source (DEPRECATED — use oauth:start + performOAuth client-side)
-  // Kept for backward compatibility with old IPC preload; WS clients use performOAuth().
-  server.handle(RPC_CHANNELS.sources.START_OAUTH, async () => {
-    return {
-      success: false,
-      error: 'Deprecated: use the client-side performOAuth() flow (oauth:start + oauth:complete) instead',
     }
   })
 

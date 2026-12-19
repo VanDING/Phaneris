@@ -61,21 +61,18 @@ function writeRootConfig(remoteServer: Record<string, unknown>): void {
 }
 
 describe('remote-server token vault', () => {
-  it('migrates a plaintext config token into the vault and strips config.json', async () => {
+  it('rejects plaintext tokens without changing the file or importing them', () => {
     writeRootConfig({ url: 'ws://host:9100', token: 'plaintext-secret', remoteWorkspaceId: 'remote-1' })
 
-    expect(await storage.migrateRemoteServerTokens()).toBe(1)
-
-    const persisted = JSON.parse(readFileSync(configPath, 'utf-8'))
-    expect(persisted.workspaces[0].remoteServer).toEqual({
-      url: 'ws://host:9100',
-      remoteWorkspaceId: 'remote-1',
-    })
-    expect(persisted.workspaces[0].remoteServer.token).toBeUndefined()
-    expect(await storage.getRemoteServerToken(WORKSPACE_ID)).toBe('plaintext-secret')
+    const before = readFileSync(configPath)
+    expect(() => storage.loadStoredConfig()).toThrow()
+    expect(readFileSync(configPath)).toEqual(before)
+    expect(storage.getRemoteServerTokenSync(WORKSPACE_ID)).toBeUndefined()
   })
 
   it('keeps the stored token when reconnect metadata omits it, then replaces it when provided', async () => {
+    writeRootConfig({ url: 'ws://host:9100', remoteWorkspaceId: 'remote-1' })
+    await storage.setRemoteServerToken(WORKSPACE_ID, 'plaintext-secret')
     await storage.updateWorkspaceRemoteServer(WORKSPACE_ID, {
       url: 'ws://host:9200',
       remoteWorkspaceId: 'remote-1',
@@ -99,6 +96,22 @@ describe('remote-server token vault', () => {
     expect(await storage.getRemoteServerToken(WORKSPACE_ID)).toBe('rotated-secret')
     persisted = JSON.parse(readFileSync(configPath, 'utf-8'))
     expect(JSON.stringify(persisted)).not.toContain('rotated-secret')
+  })
+
+  it('does not publish a remote workspace or cache a token if secure storage fails', async () => {
+    const backend = (credentialManager as unknown as { backend: { saveStoreSync: (...args: unknown[]) => void } }).backend
+    const save = backend.saveStoreSync
+    const before = readFileSync(configPath)
+    const rootPath = join(configDir, 'unpublished')
+    try {
+      backend.saveStoreSync = () => { throw new Error('vault unavailable') }
+      await expect(storage.addWorkspace({ name: 'Offline', rootPath },
+        { url: 'ws://host:9100', remoteWorkspaceId: 'test', token: 'new-secret' })).rejects.toThrow(/vault unavailable/)
+      expect(readFileSync(configPath)).toEqual(before)
+      const id = JSON.parse(readFileSync(join(rootPath, 'config.json'), 'utf8')).id
+      expect(storage.getRemoteServerTokenSync(id)).toBeUndefined()
+      expect(await storage.getRemoteServerToken(id)).toBeNull()
+    } finally { backend.saveStoreSync = save }
   })
 
   it('deletes the vault entry when the workspace is removed', async () => {

@@ -42,10 +42,16 @@ function readProof(file: string) {
   finally { database.close(); }
 }
 
+  function prepareRoot(workspace: string) {
+    mkdirSync(workspace, { recursive: true })
+    writeFileSync(join(workspace, 'config.json'), JSON.stringify({ id: 'test', name: 'Test' }))
+  }
+
 describe('workspace backup', () => {
   it('creates a verifiable backup and restores it to a new directory', () => {
     withTempDir('craft-backup-src-', (base) => {
       const workspace = join(base, 'workspace');
+      prepareRoot(workspace)
       const backup = join(base, 'backup');
       const restored = join(base, 'restored');
       mkdirSync(join(workspace, 'sessions', 's1'), { recursive: true });
@@ -53,11 +59,11 @@ describe('workspace backup', () => {
       writeFileSync(join(workspace, 'work-items.json'), '{"items":[]}');
 
       const manifest = createWorkspaceBackup(workspace, backup);
-      expect(manifest.fileCount).toBe(2);
+      expect(manifest.fileCount).toBe(3);
       expect(verifyWorkspaceBackup(backup)).toMatchObject({ ok: true });
 
       const restoredManifest = restoreWorkspaceBackup(backup, restored);
-      expect(restoredManifest.fileCount).toBe(2);
+      expect(restoredManifest.fileCount).toBe(3);
       expect(readFileSync(join(restored, 'sessions', 's1', 'session.jsonl'), 'utf8')).toBe('{"id":"s1"}\n');
       expect(readFileSync(join(restored, 'work-items.json'), 'utf8')).toBe('{"items":[]}');
     });
@@ -66,6 +72,7 @@ describe('workspace backup', () => {
   it('fails verification when a backed-up file is modified', () => {
     withTempDir('craft-backup-corrupt-', (base) => {
       const workspace = join(base, 'workspace');
+      prepareRoot(workspace)
       const backup = join(base, 'backup');
       mkdirSync(workspace, { recursive: true });
       writeFileSync(join(workspace, 'data.json'), '{"ok":true}');
@@ -86,13 +93,15 @@ describe('workspace backup recovery boundaries', () => {
   it('backs up a live SQLite store once without WAL and restores over stale files', () => {
     withTempDir('craft-backup-db-', base => {
       const workspace = join(base, 'workspace'), backup = join(base, 'backup'), target = join(base, 'target');
+      prepareRoot(workspace)
       const store = new DurableRuntimeStore(workspace);
       try {
         const manifest = createWorkspaceBackup(workspace, backup);
-        expect(manifest.files.map(f => f.path)).toEqual(['runtime/runtime.db']);
+        expect(manifest.files.map(f => f.path).sort()).toEqual(['config.json','runtime/runtime.db']);
         expect(verifyWorkspaceBackup(backup).ok).toBe(true);
         mkdirSync(join(target, 'runtime'), { recursive: true });
         writeFileSync(join(target, 'runtime/runtime.db-wal'), 'stale');
+        prepareRoot(target)
         writeFileSync(join(target, 'old.txt'), 'preserve in safety copy');
         restoreWorkspaceBackup(backup, target, { force: true });
         expect(existsSync(join(target, 'runtime/runtime.db-wal'))).toBe(false);
@@ -108,10 +117,11 @@ describe('workspace backup recovery boundaries', () => {
   it('snapshots committed WAL across workspace stores and preserves ordinary files by bytes', () => {
     withTempDir('craft-backup-owned-sqlite-', base => {
       const workspace = join(base, 'workspace'), backup = join(base, "backup's directory"), target = join(base, 'target');
+      prepareRoot(workspace)
       const databasePaths = [
-        'assistant/context.db', 'assistant/delegations.db', 'assistant/manual-automations.db',
-        'assistant/memory/memory.db', 'assistant/tasks.db', 'automation-occurrences.db', 'context.db',
-        'memory/memory.db', 'pages/overview/data/store.sqlite', 'runtime/runtime.db',
+        'assistant/foreground/delegations.db', 'assistant/manual-automations.db',
+        'assistant/memory/memory.db', 'assistant/foreground/tasks.db', 'automation-occurrences.db', 'context.db',
+        'pages/overview/data/store.sqlite', 'runtime/runtime.db',
       ];
       const databases: ReturnType<typeof openDatabaseWithWal>[] = [];
       try {
@@ -130,8 +140,8 @@ describe('workspace backup recovery boundaries', () => {
         writeFileSync(join(workspace, userFile), userBytes);
 
         const manifest = createWorkspaceBackup(workspace, backup);
-        expect(manifest.manifestVersion).toBe(2);
-        expect(manifest.files.map(file => file.path).sort()).toEqual([...databasePaths, userFile].sort());
+        expect(manifest.manifestVersion).toBe(3);
+        expect(manifest.files.map(file => file.path).sort()).toEqual([...databasePaths, userFile, 'config.json'].sort());
         expect(manifest.files.find(file => file.path === userFile)?.sha256).toBe(createHash('sha256').update(userBytes).digest('hex'));
         expect(verifyWorkspaceBackup(backup).ok).toBe(true);
         restoreWorkspaceBackup(backup, target);
@@ -154,6 +164,7 @@ describe('workspace backup recovery boundaries', () => {
   it('restores the active Runtime recovery store at its original relative path', () => {
     withTempDir('craft-backup-runtime-recovery-', base => {
       const workspace = join(base, 'workspace'), backup = join(base, 'backup'), target = join(base, 'target');
+      prepareRoot(workspace)
       const recoveredPath = 'runtime/runtime.recovery-123.db';
       const recovered = openDatabaseWithWal(join(workspace, recoveredPath));
       try {
@@ -164,7 +175,7 @@ describe('workspace backup recovery boundaries', () => {
 
         const manifest = createWorkspaceBackup(workspace, backup);
         expect(manifest.files.map(file => file.path).sort()).toEqual([
-          'runtime/recovery-storage.json', 'runtime/runtime.db', recoveredPath,
+          'config.json', 'runtime/recovery-storage.json', 'runtime/runtime.db', recoveredPath,
         ].sort());
         restoreWorkspaceBackup(backup, target);
         expect(readProof(join(target, recoveredPath))).toEqual([{ value: 'Committed through WAL' }]);
@@ -174,38 +185,25 @@ describe('workspace backup recovery boundaries', () => {
     });
   });
 
-  it('reads legacy manifests that need bundled WAL and rejects managed sidecars in new manifests', () => {
-    withTempDir('craft-backup-legacy-wal-', base => {
-      const backup = join(base, 'backup'), target = join(base, 'target');
-      const path = 'assistant/tasks.db', source = join(base, 'workspace', path);
-      const database = openDatabaseWithWal(source);
-      try {
-        mkdirSync(join(backup, 'assistant'), { recursive: true });
-        const files = ['', '-wal', '-shm'].map(suffix => {
-          const file = join(backup, path + suffix);
-          copyFileSync(source + suffix, file);
-          const bytes = readFileSync(file);
-          return { path: path + suffix, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
-        });
-        const manifest = { manifestVersion: 1, fileCount: files.length, totalBytes: files.reduce((sum, file) => sum + file.size, 0), files };
-        const manifestPath = join(backup, 'manifest.json');
-        writeFileSync(manifestPath, JSON.stringify(manifest));
-        expect(verifyWorkspaceBackup(backup).ok).toBe(true);
-        restoreWorkspaceBackup(backup, target);
-        expect(readProof(join(target, path))).toEqual([{ value: 'Committed through WAL' }]);
-
-        writeFileSync(manifestPath, JSON.stringify({ ...manifest, manifestVersion: 2 }));
-        expect(verifyWorkspaceBackup(backup).issues).toContain('Error: Duplicate or reserved path: assistant/tasks.db-wal');
-      } finally { database.close(); }
-    });
-  });
+  it('rejects both earlier manifests before publishing any files', () => {
+    withTempDir('incompatible-backup-', base => {
+      const backup = join(base, 'backup'), target = join(base, 'target')
+      mkdirSync(backup)
+      for (const manifestVersion of [1, 2]) {
+        writeFileSync(join(backup, 'manifest.json'), JSON.stringify({ manifestVersion, files: [], fileCount: 0, totalBytes: 0 }))
+        expect(() => restoreWorkspaceBackup(backup, target, { force: true })).toThrow(/verification failed/)
+        expect(existsSync(target)).toBe(false)
+      }
+    })
+  })
 
   it('refuses to publish a manifest when a managed WAL has lost its database', () => {
     withTempDir('craft-backup-orphan-wal-', base => {
       const workspace = join(base, 'workspace'), backup = join(base, 'backup');
-      mkdirSync(join(workspace, 'assistant'), { recursive: true });
-      writeFileSync(join(workspace, 'assistant/tasks.db-wal'), 'Orphaned data');
-      expect(() => createWorkspaceBackup(workspace, backup)).toThrow(/database is missing.*assistant\/tasks\.db-wal/);
+      prepareRoot(workspace)
+      mkdirSync(join(workspace, 'assistant','foreground'), { recursive: true });
+      writeFileSync(join(workspace, 'assistant/foreground/tasks.db-wal'), 'Orphaned data');
+      expect(() => createWorkspaceBackup(workspace, backup)).toThrow(/database is missing.*assistant\/foreground\/tasks\.db-wal/);
       expect(existsSync(join(backup, 'manifest.json'))).toBe(false);
     });
   });
@@ -219,9 +217,9 @@ describe('workspace backup recovery boundaries', () => {
       writeFileSync(join(base, 'source', 'outside.txt'), content);
       writeFileSync(join(backup, 'safe.txt'), content);
       const entry = { path: 'safe.txt', size: content.length, sha256: createHash('sha256').update(content).digest('hex') };
-      const manifests = [null, {}, { manifestVersion: 1, files: null },
-        ...['../outside.txt', '/outside.txt', 'a/../../outside.txt', 'C:/outside.txt', 'a\\outside.txt'].map(path => ({ manifestVersion: 1, files: [{ ...entry, path }], fileCount: 1, totalBytes: content.length })),
-        { manifestVersion: 1, files: [entry, entry], fileCount: 2, totalBytes: 2 * content.length },
+      const manifests = [null, {}, { manifestVersion: 3, files: null },
+        ...['../outside.txt', '/outside.txt', 'a/../../outside.txt', 'C:/outside.txt', 'a\\outside.txt'].map(path => ({ manifestVersion: 3, files: [{ ...entry, path }], fileCount: 1, totalBytes: content.length })),
+        { manifestVersion: 3, files: [entry, entry], fileCount: 2, totalBytes: 2 * content.length },
       ];
       for (const manifest of manifests) {
         writeFileSync(join(backup, 'manifest.json'), JSON.stringify(manifest));
@@ -231,7 +229,7 @@ describe('workspace backup recovery boundaries', () => {
       }
       // Directory junctions work without Windows symlink privileges.
       symlinkSync(join(base, 'source'), join(backup, 'linked'), process.platform === 'win32' ? 'junction' : 'dir');
-      writeFileSync(join(backup, 'manifest.json'), JSON.stringify({ manifestVersion: 1, files: [{ ...entry, path: 'linked/outside.txt' }], fileCount: 1, totalBytes: content.length }));
+      writeFileSync(join(backup, 'manifest.json'), JSON.stringify({ manifestVersion: 3, files: [{ ...entry, path: 'linked/outside.txt' }], fileCount: 1, totalBytes: content.length }));
       expect(verifyWorkspaceBackup(backup).ok).toBe(false);
     });
   });
@@ -239,6 +237,7 @@ describe('workspace backup recovery boundaries', () => {
   it('rejects nested backup destinations before creating them', () => {
     withTempDir('craft-backup-nested-', base => {
       const workspace = join(base, 'workspace'); mkdirSync(workspace);
+      prepareRoot(workspace)
       expect(() => createWorkspaceBackup(workspace, join(workspace, 'backup'))).toThrow();
       expect(existsSync(join(workspace, 'backup'))).toBe(false);
     });

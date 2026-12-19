@@ -42,7 +42,7 @@ describe('page-thumbnail-host', () => {
     const snapshot = { version: 1 as const, generatedAt: 5, kv: { total: 42 }, series: {} }
     const html = buildThumbnailHostHtml({ documentUrl: 'craft-page://test/index.html', slug: 's', kind: 'live', snapshot })
     expect(html).toContain('phaneris-pages/v1')
-    expect(html).toContain('craft-pages/v1')
+    expect(html).toContain('phaneris-pages/v1')
     expect(html).toContain("type: 'init'")
     expect(html).toContain('"total":42')
   })

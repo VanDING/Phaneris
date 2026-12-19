@@ -5,7 +5,7 @@ import { acquireWriterLease, WriterLeaseBusyError } from '../runtime/writer-leas
 import { z } from 'zod'
 
 const writerOwner = z.object({
-  version: z.literal(1).optional(), // Unversioned legacy owners remain readable.
+  version: z.literal(1),
   pid: z.number().int().positive().safe(),
   nonce: z.string().min(1),
   acquiredAt: z.number().optional(),
@@ -17,7 +17,7 @@ function readWriterOwner(file: string) {
   return parsed.data
 }
 
-/** Held for the complete assistant service lifetime, including offline migration. */
+/** Held for the complete assistant service lifetime. */
 export function acquireAssistantWriter(root: string): () => void {
   mkdirSync(join(root, 'assistant'), { recursive: true, mode: 0o700 })
   const part = relative(realpathSync(root), realpathSync(join(root, 'assistant')))
@@ -31,7 +31,7 @@ export function acquireAssistantWriter(root: string): () => void {
       try { process.kill(owner.pid, 0) } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') alive = false }
       if (alive) throw new WriterLeaseBusyError('Another active assistant writer owns this workspace')
       // The OS lease serializes stale reclamation and the writer's full lifetime.
-      // Keep the old ownership evidence, including compatibility with old Hosts.
+      // Preserve the crashed writer’s ownership evidence.
       renameSync(file, join(root, 'assistant', `.writer-stale-${nonce}.json`))
     }
     let descriptor: number

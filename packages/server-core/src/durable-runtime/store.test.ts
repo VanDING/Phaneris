@@ -155,31 +155,6 @@ describe('DurableRuntimeStore', () => {
     store.close()
   })
 
-  test('migrates a schema-v1 runtime database through the latest schema without losing canonical facts', () => {
-    const root = mkdtempSync(join(tmpdir(), 'craft-runtime-store-v1-'))
-    roots.push(root)
-    const original = new DurableRuntimeStore(root)
-    original.appendEvents([event('pre-migration', 'user_message_committed', { content: 'kept' })])
-    const databasePath = original.databasePath
-    original.close()
-
-    const legacy = openSqliteDatabase(databasePath)
-    legacy.exec('DROP TABLE projection_snapshots; PRAGMA user_version = 1;')
-    legacy.close()
-
-    const migrated = new DurableRuntimeStore(root)
-    expect(migrated.listEvents().map(item => item.eventId)).toEqual(['pre-migration'])
-    migrated.commitMaterializedProjection({
-      projection: 'ui/sessions',
-      schemaVersion: 1,
-      expectedCursor: 0,
-      nextCursor: 1,
-      snapshot: { sessions: 1 },
-    })
-    expect(migrated.getMaterializedProjection('ui/sessions')?.snapshot).toEqual({ sessions: 1 })
-    migrated.close()
-  })
-
   test('checks integrity and creates a standalone consistent backup', () => {
     const store = createStore()
     store.appendEvents([event('backed-up', 'user_message_committed', { content: 'kept' })])
@@ -282,7 +257,7 @@ describe('DurableRuntimeStore', () => {
     expect(() => new DurableRuntimeStore(root)).toThrow(expect.objectContaining({
       name: 'RuntimeDatabaseError',
       kind: 'corrupt',
-      operation: 'open/migrate',
+      operation: 'open',
     }))
   })
 })

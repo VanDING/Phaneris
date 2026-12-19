@@ -210,7 +210,7 @@ export interface SessionConfig extends SessionPlanningFields {
   llmConnection?: string;
   /** Whether the connection is locked (cannot be changed after first agent creation) */
   connectionLocked?: boolean;
-  /** Thinking level for this session ('off', 'think', 'max') */
+  /** Thinking level for this session */
   thinkingLevel?: ThinkingLevel;
   /**
    * Pending plan execution state - tracks "Accept & Compact" flow.
@@ -372,7 +372,7 @@ export interface SessionMetadata extends SessionPlanningFields {
   llmConnection?: string;
   /** Whether the connection is locked (cannot be changed after first agent creation) */
   connectionLocked?: boolean;
-  /** Thinking level for this session ('off', 'think', 'max') */
+  /** Thinking level for this session */
   thinkingLevel?: ThinkingLevel;
   /** ID of last message user has read - for unread detection */
   lastReadMessageId?: string;

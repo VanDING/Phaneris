@@ -26,7 +26,7 @@ await verificationWorkflow('task-permission', async run => {
         writeFileSync(join(workspace, `created-${options.name}.json`), JSON.stringify(options))
         return { id: `session-${options.name}` }
       },
-      async sendMessage() {}, async setSessionStatus() {}, async setKanbanColumn() {},
+      submitInput() { return { accepted: Promise.resolve({ accepted: true as const, messageId: 'fixture' }), finished: Promise.resolve() } }, async setSessionStatus() {}, async setKanbanColumn() {},
       async setTaskNodeCount() {}, async cancelProcessing() {},
       onSessionComplete(listener) { listeners.add(listener); return () => listeners.delete(listener) },
       getSessionFinalText() { return undefined }, getSessionWorkingDirectory() { return workspace },

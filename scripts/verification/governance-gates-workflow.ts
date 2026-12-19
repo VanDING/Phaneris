@@ -34,11 +34,12 @@ await verificationWorkflow('governance-gates', async run => {
   writeFileSync(missingMember, JSON.stringify(coverage))
   await reject('V09-coverage', 'scripts/check-governance.ts', [`--coverage=${missingMember}`])
   const baseline = JSON.parse(readFileSync(join(root, 'scripts/lint-warning-baseline.json'), 'utf8'))
-  assert(baseline.entries.length > 0)
-  baseline.entries.shift()
-  const missingWarning = join(run.directory, 'missing-warning.json')
-  writeFileSync(missingWarning, JSON.stringify(baseline))
-  await reject('V09-warning', 'scripts/lint-workspace.ts', [`--baseline=${missingWarning}`])
+  // Exercise the stale allowance gate even when the real workspace is warning-free.
+  baseline.entries.push({ file: 'scripts/removed-warning.ts', rule: 'unused-eslint-disable',
+    message: 'Stale warning fixture', count: 1, reason: 'Negative control', owner: 'verification/tooling' })
+  const staleWarning = join(run.directory, 'stale-warning.json')
+  writeFileSync(staleWarning, JSON.stringify(baseline))
+  await reject('V09-warning', 'scripts/lint-workspace.ts', ['--baseline=' + staleWarning])
   const metadata = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
   const missingBoundary = join(run.directory, 'missing-boundary.json')
   metadata.scripts.lint = metadata.scripts.lint.replace(' && bun run check:boundaries', '')

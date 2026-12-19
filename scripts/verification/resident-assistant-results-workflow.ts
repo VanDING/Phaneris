@@ -93,8 +93,8 @@ await verificationWorkflow('resident-assistant-results', async run => {
     for (const requested of ['DECLARE_REPORT', 'DECLARE_SCRIPT', 'DECLARE_TEXT', 'DECLARE_PRIVATE', 'DECLARE_ATTACHMENT']) {
       goal = requested
       mkdirSync(join(outputRoot, goal), { recursive: true })
-      await manager.sendMessage(assistant.id, `${goal}: produce the requested final result and keep verification/configuration files as process evidence.`, undefined,
-        goal === 'DECLARE_ATTACHMENT' ? [{ id: 'selected-user-document', type: 'text', name: 'user-document.txt', mimeType: 'text/plain', size: 34, storedPath: userAttachmentPath }] : undefined)
+      await manager.submitInput(assistant.id, { text: `${goal}: produce the requested final result and keep verification/configuration files as process evidence.`, storedAttachments:
+        goal === 'DECLARE_ATTACHMENT' ? [{ id: 'selected-user-document', type: 'text', name: 'user-document.txt', mimeType: 'text/plain', size: 34, storedPath: userAttachmentPath }] : undefined }, { kind: 'direct_user', channel: 'host' }).finished
       const assignment = await client.invoke(RPC_CHANNELS.residentAssistant.DISPATCH, 'alpha', { requestId: goal, title: goal, instructions: goal,
         config: { llmConnection: 'fixture', model: 'fixture', thinkingLevel: 'off', permissionMode: 'allow-all', workingDirectory: goal === 'DECLARE_PRIVATE' ? root : join(outputRoot, goal) } })
       assignments.push(assignment.id)

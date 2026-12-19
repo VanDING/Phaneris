@@ -19,11 +19,10 @@ import { atomicWriteFileSync, readJsonFileSync, safeJsonParse } from '../utils/f
 import { CONFIG_DIR, resolveConfigDir } from '../config/paths.ts';
 import { getBundledAssetsDir } from '../utils/paths.ts';
 import { getSourcePath } from '../sources/storage.ts';
-import { isValidPermissionsFile } from '../config/permissions-file-validation.ts';
+import { CLI_NAME } from '../identity.generated.ts';
 import { validateRegex } from './permissions-validation.ts';
 export { validatePermissionsConfig } from './permissions-validation.ts';
 import { FEATURE_FLAGS } from '../feature-flags.ts';
-import { CLI_NAME, LEGACY_IDENTITY } from '../identity.generated.ts';
 import {
   SAFE_MODE_CONFIG,
   PermissionsConfigSchema,
@@ -52,18 +51,7 @@ export function getAppPermissionsDir(): string {
   return join(resolveConfigDir(), 'permissions');
 }
 
-/**
- * Sync bundled default permissions to disk on launch.
- * Handles migrations when bundled version is newer:
- * - If file doesn't exist → copy from bundle
- * - If file exists but is invalid/corrupt → copy from bundle (auto-heal)
- * - If file exists and bundled is newer → merge new patterns, update version
- * - The CLI rename reused the same version. Migrate only unmodified legacy CLI entries.
- * - Otherwise leave same/newer installed versions untouched.
- *
- * User customizations in workspace/source permissions.json files
- * are never touched by this function.
- */
+/** Install a missing baseline. Explicit workspace and source rules remain separate. */
 export function ensureDefaultPermissions(): void {
   // Skip if already initialized this session (prevents re-init on hot reload)
   if (permissionsInitialized) {
@@ -91,8 +79,7 @@ export function ensureDefaultPermissions(): void {
     return;
   }
 
-  // New install or corrupt file - copy fresh from bundle
-  if (!existsSync(destPath) || !isValidPermissionsFile(destPath)) {
+  if (!existsSync(destPath)) {
     try {
       const content = readFileSync(srcPath, 'utf-8');
       writeFileSync(destPath, content, 'utf-8');
@@ -103,118 +90,6 @@ export function ensureDefaultPermissions(): void {
     return;
   }
 
-  // Older installations and the renamed CLI shipped with the same schema date.
-  try {
-    const installedContent = readFileSync(destPath, 'utf-8');
-    const bundledContent = readFileSync(srcPath, 'utf-8');
-
-    const installed = safeJsonParse(installedContent) as PermissionsConfigFile;
-    const bundled = safeJsonParse(bundledContent) as PermissionsConfigFile;
-
-    const installedVersion = installed.version || '2000-01-01';
-    const bundledVersion = bundled.version || '2000-01-01';
-
-    const renamed = bundledVersion >= installedVersion ? migrateLegacyCliRules(installed, bundled) : installed;
-    if (renamed !== installed || bundledVersion > installedVersion) {
-      const merged = bundledVersion > installedVersion ? migratePermissions(renamed, bundled) : renamed;
-      if (renamed !== installed) {
-        // Never replace a user's original or a backup from an earlier migration.
-        writeFileSync(`${destPath}.pre-phaneris-${Date.now()}.bak`, installedContent, { flag: 'wx', mode: 0o600 });
-      }
-      atomicWriteFileSync(destPath, JSON.stringify(merged, null, 2) + '\n', { mode: 0o600 });
-      debug('[Permissions] Migrated from', installedVersion, 'to', bundledVersion);
-    } else {
-      debug('[Permissions] Already up to date:', installedVersion);
-    }
-  } catch (error) {
-    debug('[Permissions] Migration error:', error);
-  }
-}
-
-// Match both the old regex and its stock comment against the shipped counterpart.
-// A user-edited rule, a bare string or an unrelated CLI must keep its meaning.
-function migrateLegacyCliRules(installed: PermissionsConfigFile, bundled: PermissionsConfigFile): PermissionsConfigFile {
-  const rules = installed.allowedBashPatterns;
-  const legacyCommand = LEGACY_IDENTITY.dataDirName.slice(1);
-  const legacyPrefix = `^${legacyCommand}\\s`;
-  if (!rules?.some(rule => typeof rule !== 'string' && rule.pattern.startsWith(legacyPrefix))) return installed;
-
-  const existing = new Set(rules.map(rule => typeof rule === 'string' ? rule : rule.pattern));
-  const replacements = new Map<string, { pattern: string; comment?: string }>();
-  for (const rule of bundled.allowedBashPatterns ?? []) {
-    if (typeof rule !== 'string' && rule.pattern.startsWith(CLI_BASH_PATTERN_PREFIX) && rule.comment?.startsWith(CLI_NAME + ' ')) {
-      replacements.set(rule.pattern.replace(CLI_NAME, legacyCommand), rule);
-    }
-  }
-  let changed = false;
-  const allowedBashPatterns = rules.flatMap(rule => {
-    if (typeof rule === 'string' || Object.keys(rule).length !== 2) return [rule];
-    const replacement = replacements.get(rule.pattern);
-    if (!replacement || rule.comment !== replacement.comment?.replace(CLI_NAME, legacyCommand)) return [rule];
-    changed = true;
-    if (existing.has(replacement.pattern)) return [];
-    existing.add(replacement.pattern);
-    return [replacement];
-  });
-  return changed ? { ...installed, allowedBashPatterns } : installed;
-}
-
-/**
- * Merge new patterns from bundled config into existing installed config.
- * Preserves user customizations, adds new patterns, updates version.
- */
-function migratePermissions(
-  installed: PermissionsConfigFile,
-  bundled: PermissionsConfigFile
-): PermissionsConfigFile {
-  // Get existing pattern strings for deduplication
-  const getPatternString = (p: string | { pattern: string }): string =>
-    typeof p === 'string' ? p : p.pattern;
-
-  const existingBashPatterns = new Set(
-    (installed.allowedBashPatterns || []).map(getPatternString)
-  );
-  const existingMcpPatterns = new Set(
-    (installed.allowedMcpPatterns || []).map(getPatternString)
-  );
-
-  // Find new patterns not already in installed
-  const newBashPatterns = (bundled.allowedBashPatterns || []).filter(
-    p => !existingBashPatterns.has(getPatternString(p))
-  );
-  const newMcpPatterns = (bundled.allowedMcpPatterns || []).filter(
-    p => !existingMcpPatterns.has(getPatternString(p))
-  );
-
-  // Merge blocked command hints (dedupe by command + whenNotMatching + reason)
-  const installedHints = installed.blockedCommandHints || [];
-  const installedHintKeys = new Set(
-    installedHints.map(h => `${h.command}::${h.whenNotMatching || ''}::${h.reason}`)
-  );
-  const newBlockedCommandHints = (bundled.blockedCommandHints || []).filter(
-    h => !installedHintKeys.has(`${h.command}::${h.whenNotMatching || ''}::${h.reason}`)
-  );
-
-  debug('[Permissions] Adding', newBashPatterns.length, 'new bash patterns');
-  debug('[Permissions] Adding', newMcpPatterns.length, 'new MCP patterns');
-  debug('[Permissions] Adding', newBlockedCommandHints.length, 'new blocked command hints');
-
-  return {
-    ...installed,
-    version: bundled.version,
-    allowedBashPatterns: [
-      ...(installed.allowedBashPatterns || []),
-      ...newBashPatterns,
-    ],
-    allowedMcpPatterns: [
-      ...(installed.allowedMcpPatterns || []),
-      ...newMcpPatterns,
-    ],
-    blockedCommandHints: [
-      ...installedHints,
-      ...newBlockedCommandHints,
-    ],
-  };
 }
 
 /**

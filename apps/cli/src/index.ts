@@ -8,6 +8,7 @@
  */
 
 import { resolve } from 'path'
+import { readSessionSnapshot } from '@phaneris/server-core/transport/session-read-client'
 import { CliRpcClient } from './client.ts'
 import type { LlmConnectionSetup, SessionEvent, SendMessageOptions } from '@phaneris/shared/protocol'
 
@@ -173,14 +174,14 @@ async function resolveWorkspace(
 ): Promise<string | undefined> {
   if (explicit) {
     // Bind client to the workspace so push events reach us
-    await client.invoke('window:switchWorkspace', explicit).catch(() => {})
+    await client.invoke('window:switchWorkspace', explicit)
     return explicit
   }
   try {
     const workspaces = (await client.invoke('workspaces:get'))
     if (workspaces?.length > 0) {
       const id = workspaces[0].id
-      await client.invoke('window:switchWorkspace', id).catch(() => {})
+      await client.invoke('window:switchWorkspace', id)
       return id
     }
   } catch {
@@ -360,7 +361,8 @@ async function cmdSessionMessages(client: CliRpcClient, args: CliArgs): Promise<
     process.exit(1)
   }
   await client.connect()
-  const result = await client.invoke('sessions:getMessages', sessionId)
+  if (!await resolveWorkspace(client, args.workspace)) throw new Error('No workspace available')
+  const result = await readSessionSnapshot(client, sessionId)
   out(result, args.json)
 }
 
@@ -371,6 +373,7 @@ async function cmdSessionDelete(client: CliRpcClient, args: CliArgs): Promise<vo
     process.exit(1)
   }
   await client.connect()
+  if (!await resolveWorkspace(client, args.workspace)) throw new Error('No workspace available')
   await client.invoke('sessions:delete', sessionId)
   out(args.json ? { deleted: sessionId } : `Deleted session: ${sessionId}`, args.json)
 }
@@ -544,6 +547,7 @@ async function cmdSend(client: CliRpcClient, args: CliArgs): Promise<void> {
   }
 
   await client.connect()
+  if (!await resolveWorkspace(client, args.workspace)) throw new Error('No workspace available')
   const exitCode = await sendAndStream(client, sessionId, message, args)
   client.destroy()
   process.exit(exitCode)
@@ -636,7 +640,7 @@ async function setupLlmConnection(
     if (input.model) {
       setup.models = [input.model]
       setup.defaultModel = input.model
-      setup.modelSelectionMode = 'userDefined3Tier'
+      setup.modelSelectionMode = 'manual'
     }
   } else if (provider === 'amazon-bedrock') {
     const accessKeyId = process.env.AWS_ACCESS_KEY_ID
@@ -716,7 +720,7 @@ async function cmdRun(args: CliArgs): Promise<void> {
     const workspaceId = bootstrappedWorkspaceId
       ?? await resolveWorkspace(client, args.workspace)
     if (bootstrappedWorkspaceId) {
-      await client.invoke('window:switchWorkspace', bootstrappedWorkspaceId).catch(() => {})
+      await client.invoke('window:switchWorkspace', bootstrappedWorkspaceId)
     }
     if (!workspaceId) {
       err('No workspace found on server')
@@ -793,6 +797,7 @@ async function cmdCancel(client: CliRpcClient, args: CliArgs): Promise<void> {
     process.exit(1)
   }
   await client.connect()
+  if (!await resolveWorkspace(client, args.workspace)) throw new Error('No workspace available')
   await client.invoke('sessions:cancel', sessionId)
   out(args.json ? { cancelled: sessionId } : `Cancelled: ${sessionId}`, args.json)
 }
@@ -1144,10 +1149,10 @@ export function getValidateSteps(): ValidateStep[] {
       },
     },
     {
-      name: 'sessions:getMessages',
+      name: 'sessions:readMessages',
       fn: async (client, ctx) => {
         if (!ctx.createdSessionId) return 'skipped (no session)'
-        await client.invoke('sessions:getMessages', ctx.createdSessionId)
+        await readSessionSnapshot(client, ctx.createdSessionId)
         return 'session readable'
       },
     },
@@ -1219,7 +1224,7 @@ export function getValidateSteps(): ValidateStep[] {
       name: 'sessions:branch',
       fn: async (client, ctx) => {
         if (!ctx.createdSessionId || !ctx.workspaceId) return 'skipped (no session)'
-        const r = (await client.invoke('sessions:getMessages', ctx.createdSessionId)) as ValidateMessagesResponse
+        const r = (await readSessionSnapshot(client, ctx.createdSessionId)) as ValidateMessagesResponse
         const messages = r?.messages ?? r?.conversation ?? []
         const firstAssistant = messages.find((m) => m.role === 'assistant')
         if (!firstAssistant?.id) throw new Error('No assistant message found to branch from')
@@ -1237,11 +1242,11 @@ export function getValidateSteps(): ValidateStep[] {
       name: 'sessions:branch verify',
       fn: async (client, ctx) => {
         if (!ctx.branchedSessionId) return 'skipped (no branch)'
-        const r = (await client.invoke('sessions:getMessages', ctx.branchedSessionId)) as ValidateMessagesResponse
+        const r = (await readSessionSnapshot(client, ctx.branchedSessionId)) as ValidateMessagesResponse
         const messages = r?.messages ?? r?.conversation ?? []
         const hasAssistant = messages.some((m) => m.role === 'assistant')
         if (!hasAssistant) throw new Error('Branch missing assistant message')
-        const origR = (await client.invoke('sessions:getMessages', ctx.createdSessionId!)) as ValidateMessagesResponse
+        const origR = (await readSessionSnapshot(client, ctx.createdSessionId!)) as ValidateMessagesResponse
         const origMessages = origR?.messages ?? origR?.conversation ?? []
         if (messages.length >= origMessages.length) {
           throw new Error(`Branch has ${messages.length} messages, expected fewer than original (${origMessages.length})`)
@@ -1487,7 +1492,7 @@ SKILLEOF`, 90_000, true, undefined, ctx.onEvent)
         let delay = 1000
         const deadline = Date.now() + 90_000
         while (Date.now() < deadline) {
-          const session = (await client.invoke('sessions:getMessages', ctx.automationTestSessionId)) as ValidateMessagesResponse
+          const session = (await readSessionSnapshot(client, ctx.automationTestSessionId)) as ValidateMessagesResponse
           const messages = session?.messages ?? session?.conversation ?? []
           const hasAssistant = messages.some((m) => m.role === 'assistant')
           if (hasAssistant) {
@@ -1540,22 +1545,13 @@ SKILLEOF`, 90_000, true, undefined, ctx.onEvent)
     },
     // ----- Webhook validation -----
     {
-      name: 'webhook:test (RPC)',
+      name: 'automations:test (unknown rule)',
       fn: async (client, ctx) => {
         if (!ctx.workspaceId) return 'skipped (no workspace)'
-        const r = await client.invoke('automations:test', {
-          workspaceId: ctx.workspaceId,
-          actions: [{
-            type: 'webhook',
-            url: 'http://127.0.0.1:19999/validate-test',
-            method: 'GET',
-          }],
-        })
-        const result = r?.actions?.[0]
-        if (!result || result.type !== 'webhook') throw new Error('Expected webhook result from automation probe')
-        if (result?.success) throw new Error('Expected webhook to fail (nothing listening)')
-        if (!result?.error && result?.statusCode !== 0) throw new Error('Expected error or statusCode 0 in result')
-        return `correctly failed: ${(result.error ?? `statusCode=${result.statusCode}`).slice(0, 80)}`
+        try {
+          await client.invoke('automations:test', { workspaceId: ctx.workspaceId, automationId: 'missing-rule' })
+        } catch { return 'Rejected unknown automation' }
+        throw new Error('Unknown automation was accepted')
       },
     },
     {

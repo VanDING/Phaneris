@@ -36,7 +36,7 @@ export function createAssistantTiming() {
       return {
         timingVersion: 2, timingSource: 'pi_provider_callbacks', timingUnavailableReason: reason,
         timingRecorded: reason === undefined, stepStartTime: startEpoch,
-        firstTokenTime: textEpoch, firstTextTime: textEpoch, firstOutputTime: outputEpoch, completedTime: endEpoch,
+        firstTextTime: textEpoch, firstOutputTime: outputEpoch, completedTime: endEpoch,
         requestDurationMs: total, firstOutputLatencyMs: first,
         firstTextLatencyMs: start === null || text === null ? null : text - start,
         generationDurationMs: generation, usageProvided: metering ? metering.status !== 'unavailable' : message.usage !== undefined,

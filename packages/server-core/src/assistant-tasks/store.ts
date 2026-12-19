@@ -15,10 +15,9 @@ import { checkPreservedOutput, requiredSourceChanges, sourceForNewOutput } from 
 import { reviewSynthesis, type CheckedText, type SynthesisCoverage } from './synthesis'
 import { decisionBeforeWork, requiresEarlyDecision, reservesPersonalReview } from '../resident-assistant/clarification'
 import type { ApprovalInput, ApprovalRecord, MandateInput, MandateRecord } from './authority'
-import { openSqliteDatabase, sqliteChangeToken, type SqliteDatabase } from '../runtime/sqlite'
+import { isEmptyDatabase, openSqliteDatabase, sqliteChangeToken, type SqliteDatabase } from '../runtime/sqlite'
 
 interface MaterialWatchRow { inputId: string; position: number; projectId: string; since: number; nextAt: number; item: Extract<CommissionItem,{kind:'watch'}> }
-const SCHEMA_VERSION = 10
 
 // A rejected duplicate dispatch can outlive the work it tried to start.
 // Keep the attempt in history. Unknown failures must still block review.
@@ -50,22 +49,20 @@ export class AssistantTaskStore {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
     this.db = openSqliteDatabase(path)
     try {
-      this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000')
-      this.initializeSchema()
+      this.db.exec('PRAGMA busy_timeout=5000')
+      if (isEmptyDatabase(this.db)) this.createSchema()
       const owner = this.db.prepare('SELECT workspace_id FROM owner WHERE singleton=1').get() as { workspace_id: string } | undefined
-      if (!owner) this.db.prepare('INSERT INTO owner (singleton, workspace_id) VALUES (1, ?)').run(workspace.id)
-      else if (owner.workspace_id !== workspace.id) throw new Error('Assistant task database belongs to another workspace')
+      if (owner?.workspace_id !== workspace.id) throw new Error('Assistant task database belongs to another workspace')
+      this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL')
     } catch (error) {
       this.db.close()
       throw error
     }
   }
 
-  private initializeSchema(): void {
-    const current = (this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
-    if (current !== 0 && current !== SCHEMA_VERSION) throw new Error(`Unsupported assistant task schema ${current}`)
-    if (current >= SCHEMA_VERSION) return
-    if (current === 0) this.db.exec(`BEGIN IMMEDIATE;
+  private createSchema(): void {
+    this.db.transaction(() => {
+      this.db.exec(`
       CREATE TABLE IF NOT EXISTS owner (singleton INTEGER PRIMARY KEY, workspace_id TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS goals (id TEXT PRIMARY KEY, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, goal_id TEXT NOT NULL, definition_version INTEGER NOT NULL, body TEXT NOT NULL);
@@ -105,8 +102,9 @@ export class AssistantTaskStore {
       CREATE TABLE commission_stalls(id TEXT PRIMARY KEY, reason TEXT NOT NULL);
       CREATE TABLE synthesis_coverage(task_id TEXT NOT NULL, signature TEXT NOT NULL, evidence TEXT NOT NULL,
         PRIMARY KEY(task_id,signature));
-      PRAGMA user_version=${SCHEMA_VERSION};
-      COMMIT;`)
+`)
+      this.db.prepare('INSERT INTO owner (singleton, workspace_id) VALUES (1, ?)').run(this.workspace.id)
+    })()
   }
 
   synthesisCoverage(taskId: string, pin: object): SynthesisCoverage[] {
@@ -273,20 +271,20 @@ export class AssistantTaskStore {
       .all(projectId ?? null,limit) as {goalId:string;goal:string;taskId:string|null;title:string|null}[]
   }
 
-  assertGoalScope(goalId: string, projectId: string | undefined, ownsLegacyInput: (id: string) => boolean): void {
+  assertGoalScope(goalId: string, projectId: string | undefined, ownsOrigin: (id: string) => boolean): void {
     const bound = this.db.prepare(`SELECT i.project_id FROM commission_steps s JOIN commission_inputs i ON i.input_id=s.input_id
       WHERE s.goal_id=? LIMIT 1`).get(goalId) as { project_id: string | null } | undefined
     if (bound && bound.project_id === (projectId ?? null)) return
     if (!bound) {
       const origins = this.db.prepare(`SELECT json_extract(c.body,'$.inputMessageId') AS id FROM tasks t
         JOIN changes c ON c.rowid=(SELECT MIN(rowid) FROM changes WHERE task_id=t.id) WHERE t.goal_id=?`).all(goalId) as { id: string }[]
-      if (origins.length && origins.every(row => ownsLegacyInput(row.id))) return
+      if (origins.length && origins.every(row => ownsOrigin(row.id))) return
     }
     throw new Error('Goal is unavailable in the current project')
   }
 
   /** Freeze all semantic decisions and their dispatch intents in the same transaction. */
-  acceptCommission(inputId: string, projectId: string | undefined, plan: CommissionIntake, ownsLegacyInput: (id: string) => boolean = () => false, instructionAt?: number, directText?: string) {
+  acceptCommission(inputId: string, projectId: string | undefined, plan: CommissionIntake, ownsOrigin: (id: string) => boolean = () => false, instructionAt?: number, directText?: string) {
     return this.transaction(() => {
       const prior = this.db.prepare('SELECT plan, project_id FROM commission_inputs WHERE input_id=?').get(inputId) as { plan: string; project_id: string | null } | undefined
       const frozen = prior ? this.commissionSteps({ inputId }) : []
@@ -359,7 +357,7 @@ export class AssistantTaskStore {
       }
       const citedGoals = new Set(plan.items.flatMap(item => 'taskId' in item ? [this.assertProjection(item.taskId).goal.id] : []))
       if (plan.goalId) citedGoals.add(plan.goalId)
-      for (const id of citedGoals) this.assertGoalScope(id, projectId, ownsLegacyInput)
+      for (const id of citedGoals) this.assertGoalScope(id, projectId, ownsOrigin)
       let goalId = plan.goalId ?? frozen[0]?.goalId ?? (citedGoals.size === 1 ? [...citedGoals][0] : undefined)
       if (!goalId && additions.some(item => !('taskId' in item))) {
         goalId = 'goal-' + randomUUID()
@@ -408,7 +406,7 @@ export class AssistantTaskStore {
         if (named.length) throw new Error('Several Tasks on this Goal share the prerequisite title "'+key+'". Use one of their IDs: '+named.map(task => task.id).join(', '))
         const dependency = this.projection(key)
         if (!dependency) throw new Error('Unknown prerequisite "'+key+'". Use an earlier work item title from this plan, a title from this Goal, or a scoped Task ID.')
-        this.assertGoalScope(dependency.goal.id,projectId,ownsLegacyInput)
+        this.assertGoalScope(dependency.goal.id,projectId,ownsOrigin)
         return key
       })
       if (clarify) {
@@ -488,7 +486,7 @@ export class AssistantTaskStore {
         if (item.kind === 'watch') {
           if (!projectId || item.expiresAt !== undefined && item.expiresAt <= Date.now()) throw new Error('Select an active project and a future expiry for this watch')
           if (new Set(item.materials.map(selector => canonicalJson(selector))).size !== item.materials.length) throw new Error('Select distinct material conditions')
-          for (const selector of item.materials) if (selector.kind === 'task') this.assertGoalScope(this.assertProjection(selector.id).goal.id,projectId,ownsLegacyInput)
+          for (const selector of item.materials) if (selector.kind === 'task') this.assertGoalScope(this.assertProjection(selector.id).goal.id,projectId,ownsOrigin)
           this.db.prepare("INSERT INTO commission_watches VALUES(?,?,?,?,0,'active')").run(inputId,position,projectId,instructionAt ?? Date.now())
         }
         const waitsForAnswer = item.kind === 'work' && clarify && (clarify.forWork?.includes(item.title) ?? single)
@@ -740,29 +738,24 @@ export class AssistantTaskStore {
       .map(row => JSON.parse(row.body) as AssignmentView)
   }
 
-  /** Commit a dispatch's Task, Assignment and any historical hold together,
-   * before the separate Worker journal can create a Session or submit input. */
+  /** Commit the task and assignment before admitting a new Worker. */
   ownWorker(receipt: Pick<AssistantDelegationReceipt, 'requestId' | 'originMessageId' | 'fingerprint' | 'createdAt'>,
-    title: string, request?: AssistantDispatch, historicalId?: string): AssistantTaskBinding {
+    title: string, request?: AssistantDispatch): AssistantTaskBinding {
     return this.transaction(() => {
       const key = createHash('sha256').update(receipt.requestId).digest('hex')
-      const known = historicalId ? this.assignmentForDelegation(historicalId) : undefined
-      const owner = known && this.admissionControl(known.taskId) !== 'missing' ? known : undefined
-      const definition = owner ? this.assertProjection(owner.taskId) : this.create({
+      const definition = this.create({
         requestId: 'worker-owner:' + key, goalTitle: title, title,
         requirements: request?.goalQuote ? [{ statement: request.title, scope: 'task', quote: request.goalQuote }] : [],
         acceptance: request?.acceptanceCriteria,
-      }, receipt.originMessageId, { ...receipt, historical: !!historicalId })
+      }, receipt.originMessageId, receipt)
       const taskId = definition.task.id
-      const assignmentId = owner?.id ?? 'asg-' + key
+      const assignmentId = 'asg-' + key
       if (!this.body<AssignmentView>('assignments', assignmentId)) this.recordAssignment({
-        id: assignmentId, taskId, dispatchRequestId: receipt.requestId, delegationId: historicalId,
+        id: assignmentId, taskId, dispatchRequestId: receipt.requestId,
         definitionVersion: definition.definitionVersion, state: 'admitted',
         requirementIds: definition.activeRequirements.map(item => item.id), createdAt: receipt.createdAt, updatedAt: Date.now(),
       })
-      if (historicalId && !this.admissionControl(taskId)) this.control({ requestId: 'legacy-hold:' + key,
-        taskIds: [taskId], action: 'pause', reason: 'Historical Worker receipt recovered without a Task binding; review before resuming.' })
-      return { taskId, assignmentId, definitionVersion: owner?.definitionVersion ?? definition.definitionVersion }
+      return { taskId, assignmentId, definitionVersion: definition.definitionVersion }
     })
   }
 
@@ -867,7 +860,7 @@ export class AssistantTaskStore {
    * produced them, in one transaction. An unclear target must be resolved before
    * this is called; nothing here invents a task out of a greeting.
    */
-  create(input: DelegationTaskCreate, inputMessageId?: string, dispatch?: { fingerprint: string; createdAt: number; historical?: boolean }): TaskProjectionView {
+  create(input: DelegationTaskCreate, inputMessageId?: string, dispatch?: { fingerprint: string; createdAt: number }): TaskProjectionView {
     const intentKey = dispatch ? 'dispatch:' + dispatch.fingerprint : input.goalId ? canonicalJson([input.goalId, input.title.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()]) : ''
     return this.replay(input.requestId, 'create', inputMessageId, () => this.transaction(() => {
       if (!!input.goalTitle === !!input.goalId) throw new Error('Provide a new goalTitle or an existing goalId')
@@ -880,7 +873,7 @@ export class AssistantTaskStore {
         this.db.prepare('INSERT INTO goals (id, body) VALUES (?, ?)').run(goalId, JSON.stringify(goal))
       }
       const task: TaskRecordView = { id: taskId, goalId, title: input.title, scopeIn: input.scopeIn ?? [], scopeOut: input.scopeOut ?? [],
-        origin: dispatch ? dispatch.historical ? 'historical_worker' : 'worker_dispatch' : undefined,
+        origin: dispatch ? 'worker_dispatch' : undefined,
         acceptance: (input.acceptance ?? []).map((statement, index) => ({ id: `ac-${index + 1}`, statement })),
         deliverable: input.deliverable, dependsOn: input.dependsOn ?? [], definitionVersion: 1, createdAt: now, updatedAt: now }
       this.db.prepare('INSERT INTO tasks (id, goal_id, definition_version, body) VALUES (?, ?, 1, ?)').run(taskId, goalId, JSON.stringify(task))

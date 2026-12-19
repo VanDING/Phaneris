@@ -2,14 +2,12 @@
  * ConfigStore — workspace-scoped messaging config.json persistence.
  *
  * Stored at `{storageDir}/config.json`. Shape is `MessagingConfig`.
- * One-shot migration from a legacy directory is supported (mirrors BindingStore).
  */
 
 import {
   readFileSync,
   mkdirSync,
   existsSync,
-  copyFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
 import { atomicWriteFileSync } from '@phaneris/shared/utils/files'
@@ -29,11 +27,10 @@ export class ConfigStore {
   private config: MessagingConfig
   private changeListener?: () => void
 
-  constructor(storageDir: string, legacyDir?: string, logger: MessagingLogger = NOOP_LOGGER) {
+  constructor(storageDir: string, logger: MessagingLogger = NOOP_LOGGER) {
     this.dirPath = storageDir
     this.filePath = join(storageDir, 'config.json')
     this.log = logger
-    this.migrateLegacy(legacyDir)
     this.config = this.load()
   }
 
@@ -55,38 +52,15 @@ export class ConfigStore {
     return this.get()
   }
 
-  private migrateLegacy(legacyDir?: string): void {
-    if (!legacyDir) return
-    const legacyFile = join(legacyDir, 'config.json')
-    if (existsSync(this.filePath)) return
-    if (!existsSync(legacyFile)) return
-    try {
-      if (!existsSync(this.dirPath)) mkdirSync(this.dirPath, { recursive: true })
-      copyFileSync(legacyFile, this.filePath)
-      this.log.info('messaging config migrated from legacy location', {
-        event: 'config_migrated',
-        legacyFile,
-        filePath: this.filePath,
-      })
-    } catch (err) {
-      this.log.error('messaging config migration failed', {
-        event: 'config_migration_failed',
-        legacyFile,
-        filePath: this.filePath,
-        error: err,
-      })
-    }
-  }
-
   private load(): MessagingConfig {
     try {
       if (existsSync(this.filePath)) {
         const raw = readFileSync(this.filePath, 'utf-8')
         const parsed = JSON.parse(raw) as Partial<MessagingConfig>
-        return {
-          enabled: parsed.enabled ?? DEFAULT_MESSAGING_CONFIG.enabled,
-          platforms: parsed.platforms ?? { ...DEFAULT_MESSAGING_CONFIG.platforms },
+        if (typeof parsed.enabled !== 'boolean' || !parsed.platforms || typeof parsed.platforms !== 'object' || Array.isArray(parsed.platforms)) {
+          throw new Error('Invalid messaging configuration')
         }
+        return { enabled: parsed.enabled, platforms: parsed.platforms }
       }
     } catch (err) {
       this.log.error('failed to load messaging config', {
@@ -94,6 +68,7 @@ export class ConfigStore {
         filePath: this.filePath,
         error: err,
       })
+      throw err
     }
     return { ...DEFAULT_MESSAGING_CONFIG, platforms: {} }
   }

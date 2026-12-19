@@ -15,7 +15,7 @@ function setupWorkspaceConfigDir() {
   writeFileSync(
     join(workspaceRoot, 'config.json'),
     JSON.stringify({
-      id: 'ws-config-1',
+      id: 'ws-1',
       name: 'My Workspace',
       slug: 'my-workspace',
       createdAt: Date.now(),
@@ -133,7 +133,7 @@ describe('default thinking level storage', () => {
     expect(runEval(configDir, "console.log(String(getDefaultThinkingLevel()))")).toBe(last)
   }, SUBPROCESS_TEST_TIMEOUT_MS)
 
-  it('migrates legacy "think" value to "medium"', () => {
+  it('ignores unknown thinking levels without rewriting the file', () => {
     const { configDir, configPath } = setupWorkspaceConfigDir()
     // Manually write the legacy 'think' value to config
     const config = JSON.parse(readFileSync(configPath, 'utf-8'))
@@ -141,6 +141,7 @@ describe('default thinking level storage', () => {
     writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf-8')
 
     const output = runEval(configDir, "console.log(String(getDefaultThinkingLevel()))")
-    expect(output).toBe('medium')
+    expect(output).toBe('off')
+    expect(JSON.parse(readFileSync(configPath, 'utf8')).defaultThinkingLevel).toBe('think')
   }, SUBPROCESS_TEST_TIMEOUT_MS)
 })

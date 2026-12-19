@@ -186,17 +186,6 @@ export interface ISessionManager {
 
   submitInput(sessionId: string, input: import('../sessions/input-contracts').SessionInputIntent,
     origin: import('../sessions/input-contracts').InputOrigin): import('../sessions/input-contracts').InputTurn
-  sendMessage(
-    sessionId: string,
-    message: string,
-    attachments?: FileAttachment[],
-    storedAttachments?: StoredAttachment[],
-    options?: SendMessageOptions,
-    existingMessageId?: string,
-    _isAuthRetry?: boolean,
-    onAck?: (messageId: string) => void,
-    rpcContext?: { callerClientId?: string },
-  ): Promise<void>
   cancelProcessing(sessionId: string, silent?: boolean): Promise<void>
   killShell(sessionId: string, shellId: string): Promise<{ success: boolean; error?: string }>
   getTaskOutput(taskId: string, expectedWorkspaceId?: string): Promise<string | null>

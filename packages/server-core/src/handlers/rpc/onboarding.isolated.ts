@@ -13,7 +13,6 @@ mock.module('@phaneris/shared/auth', () => ({
       hasCredentials: false,
       apiKey: null,
       claudeOAuthToken: null,
-      migrationRequired: false,
     },
     workspace: { hasWorkspace: true, active: { id: 'ws-test' } },
   }),
@@ -34,11 +33,10 @@ mock.module('@phaneris/shared/config/appearance', () => ({
   isSetupDeferred: () => deferred,
   setSetupDeferred: (value: boolean) => { deferred = value },
 
-  migrateRemoteServerTokens: async () => 0,
 }))
 
 mock.module('@phaneris/shared/credentials', () => ({
-  getCredentialManager: () => ({ setLlmOAuth: async () => {}, setClaudeOAuthCredentials: async () => {} }),
+  getCredentialManager: () => ({ setLlmOAuth: async () => {} }),
 }))
 
 mock.module('@phaneris/shared/mcp', () => ({

@@ -18,7 +18,6 @@ export function useAction(
   actionId: ActionId,
   handler: () => void,
   options?: { enabled?: () => boolean },
-  deps: unknown[] = []
 ) {
   const { register } = useActionRegistry()
   const handlerRef = useRef(handler)
@@ -28,14 +27,14 @@ export function useAction(
   useEffect(() => {
     handlerRef.current = handler
     optionsRef.current = options
-  }, [handler, options, ...deps])
+  }, [handler, options])
 
   // Register handler
   useEffect(() => {
     return register({
       actionId,
       handler: () => handlerRef.current(),
-      enabled: optionsRef.current?.enabled ? () => optionsRef.current?.enabled?.() ?? false : undefined,
+      enabled: () => optionsRef.current?.enabled?.() ?? true,
     })
   }, [actionId, register])
 }

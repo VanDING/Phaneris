@@ -134,14 +134,6 @@ export function registerOnboardingHandlers(server: RpcServer, deps: HandlerDeps)
         expiresAt: tokens.expiresAt,
       })
 
-      // Also save to legacy key for validation compatibility
-      await manager.setClaudeOAuthCredentials({
-        accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken,
-        expiresAt: tokens.expiresAt,
-        source: 'native',
-      })
-
       const expiresAtDate = tokens.expiresAt ? new Date(tokens.expiresAt).toISOString() : 'never'
       log.info(`[Onboarding] Claude OAuth saved to LLM connection (expires: ${expiresAtDate})`)
       // Forward resolved identity (issue #838) so the renderer can thread it into

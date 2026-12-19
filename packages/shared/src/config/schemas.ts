@@ -40,7 +40,8 @@ export interface ValidationResult {
 export const AssistantTasksSchema = z.object({ concurrency: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional() }).strict();
 
 export const WorkspaceSchema = z.object({
-  id: z.string().min(1),
+  id: z.string().regex(/^[a-zA-Z0-9_-]+$/),
+  rootPath: z.string().min(1),
   name: z.string().min(1),
   slug: z.string().optional(),
   createdAt: z.number().int().positive(),
@@ -50,11 +51,7 @@ export const WorkspaceSchema = z.object({
 
 // --- LLM Connection schema for config validation ---
 
-export const LlmProviderTypeSchema = z.enum([
-  'anthropic', 'openai', 'openai_compat', 'pi', 'pi_compat', 'copilot',
-  // Legacy values kept for config parsing tolerance (migrated at runtime):
-  'anthropic_compat', 'bedrock', 'vertex',
-]);
+export const LlmProviderTypeSchema = z.enum(['pi', 'pi_compat']);
 
 export const LlmAuthTypeSchema = z.enum([
   'api_key', 'api_key_with_endpoint', 'oauth', 'iam_credentials',
@@ -62,9 +59,10 @@ export const LlmAuthTypeSchema = z.enum([
 ]);
 
 export const CustomEndpointSchema = z.object({
-  api: z.enum(['openai-completions', 'openai-responses', 'anthropic-messages']),
+  api: z.enum(['openai-completions', 'anthropic-messages']),
   supportsImages: z.boolean().optional(),
-});
+  imageModelIds: z.array(z.string().trim().min(1).max(256)).optional(),
+}).strict();
 
 export const LlmConnectionSchema = z.object({
   slug: z.string().min(1),
@@ -74,7 +72,7 @@ export const LlmConnectionSchema = z.object({
   baseUrl: z.string().optional(),
   models: z.array(z.union([z.string(), z.object({ id: z.string() }).passthrough()])).optional(),
   defaultModel: z.string().optional(),
-  modelSelectionMode: z.enum(['automaticallySyncedFromProvider', 'userDefined3Tier']).optional(),
+  modelSelectionMode: z.enum(['automaticallySyncedFromProvider', 'manual']).optional(),
   accountCatalogId: z.string().optional(),
   customEndpoint: CustomEndpointSchema.optional(),
   createdAt: z.number(),
@@ -87,7 +85,7 @@ export const StoredConfigSchema = z.object({
   activeSessionId: z.string().nullable(),
   llmConnections: z.array(LlmConnectionSchema).optional(),
   defaultLlmConnection: z.string().optional(),
-  defaultThinkingLevel: z.enum([...THINKING_LEVEL_IDS, 'think'] as [string, ...string[]]).transform(v => v === 'think' ? 'medium' : v).optional(),
+  defaultThinkingLevel: z.enum(THINKING_LEVEL_IDS).optional(),
   colorTheme: z.string().min(1).optional(),
   themeMode: z.enum(['light', 'dark', 'system']).optional(),
   themeFont: z.enum(['theme', 'inter', 'system']).optional(),

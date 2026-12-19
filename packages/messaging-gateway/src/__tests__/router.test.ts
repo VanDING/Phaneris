@@ -101,7 +101,9 @@ function makeRouter() {
   store.bind('ws1', 'sess-A', 'telegram', 'chat-1')
   const sessionManager = makeFakeSessionManager()
   const commands = makeFakeCommands()
-  const router = new Router(sessionManager as any, store, commands as unknown as Commands)
+  const router = new Router(sessionManager as any, store, commands as unknown as Commands, undefined, {
+      getWorkspaceConfig: () => ({ enabled: true, platforms: { telegram: { enabled: true, accessMode: "open" } } }),
+    })
   return { router, store, sessionManager, commands }
 }
 
@@ -207,7 +209,9 @@ describe('Router', () => {
 
     const sessionManager = makeFakeSessionManager()
     const commands = makeFakeCommands()
-    const router = new Router(sessionManager as any, store, commands as unknown as Commands)
+    const router = new Router(sessionManager as any, store, commands as unknown as Commands, undefined, {
+      getWorkspaceConfig: () => ({ enabled: true, platforms: { telegram: { enabled: true, accessMode: "open" } } }),
+    })
     const adapter = makeFakeAdapter()
 
     await router.route(adapter, baseMsg({ channelId: '-1001', threadId: 5, text: 'hi from t5' }))
@@ -224,7 +228,9 @@ describe('Router', () => {
     store.bind('ws1', 'sess-A', 'telegram', '-1001', undefined, undefined, 5)
     const sessionManager = makeFakeSessionManager()
     const commands = makeFakeCommands()
-    const router = new Router(sessionManager as any, store, commands as unknown as Commands)
+    const router = new Router(sessionManager as any, store, commands as unknown as Commands, undefined, {
+      getWorkspaceConfig: () => ({ enabled: true, platforms: { telegram: { enabled: true, accessMode: "open" } } }),
+    })
 
     await router.route(makeFakeAdapter(), baseMsg({ channelId: '-1001', threadId: 7, text: '/help' }))
     expect(sessionManager.submitInput).not.toHaveBeenCalled()

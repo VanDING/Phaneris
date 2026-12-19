@@ -1,5 +1,5 @@
 import { RPC_CHANNELS } from '@phaneris/shared/protocol'
-import { deleteConfigFile } from '@phaneris/shared/config/repository'
+import { resetProfile } from '@phaneris/shared/config/repository'
 import { getCredentialManager } from '@phaneris/shared/credentials'
 import type { RpcServer } from '@phaneris/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -87,7 +87,7 @@ export function registerAuthHandlers(server: RpcServer, deps: HandlerDeps): void
       }
 
       // Delete the config file
-      deleteConfigFile()
+      resetProfile()
 
       deps.platform.logger.info('Logout complete - cleared all credentials and config')
     } catch (error) {

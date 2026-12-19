@@ -172,7 +172,7 @@ export interface BackendHostRuntimeContext {
 export interface CoreBackendConfig {
   contextPolicy?: import('../context-policy').ContextPolicy;
   /** Historical wire name; percentage overrides are represented as { percent }. */
-  compactionThresholdTokens?: CompactionThreshold;
+  compactionThreshold?: CompactionThreshold;
   /** Workspace configuration */
   workspace: Workspace;
 
@@ -277,23 +277,6 @@ export interface CoreBackendConfig {
   getExecutionRole?: () => 'worker' | 'unattended' | undefined;
   getSessionTaskContext?: () => import('../../sessions/types.ts').SessionTaskContext | undefined;
   getTaskContinuityContext?: (budgetChars?: number) => import('../core/task-continuity.ts').TaskContinuityContext;
-
-  /**
-   * Get ALL parent messages for branch fork fallback (not limited to 6).
-   * Called when SDK-level branch fork fails and we need to summarize
-   * the parent conversation for context injection via mini completion.
-   * Returns empty array for non-branched sessions.
-   */
-  getBranchFallbackMessages?: () => RecoveryMessage[];
-
-  /**
-   * Callback to get branch seed messages (up to branch cutoff) for first turn in seeded branch mode.
-   * When provided and non-empty, BaseAgent injects a hidden context block before the first user turn.
-   */
-  getBranchSeedMessages?: () => RecoveryMessage[];
-
-  /** Callback invoked after branch seed context has been injected. */
-  markBranchSeedApplied?: () => void;
 
   /** One-shot hidden summary to inject on the first turn of a transferred session. */
   getTransferredSessionSummary?: () => string | null;
@@ -747,11 +730,6 @@ export interface BackendConfig extends CoreBackendConfig {
    * Determines how credentials are retrieved and passed to the backend.
    */
   authType?: LlmAuthType;
-
-  /**
-   * @deprecated Use authType instead. Kept for backwards compatibility.
-   */
-  legacyAuthType?: 'api_key' | 'oauth_token';
 
   /** MCP token override (for testing) */
   mcpToken?: string;

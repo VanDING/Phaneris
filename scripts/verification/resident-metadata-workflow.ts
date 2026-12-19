@@ -28,7 +28,7 @@ await verificationWorkflow('resident-metadata', async run => {
   const { CHANNEL_MAP } = await import('../../apps/electron/src/transport/channel-map')
   const { sessionAtomFamily, sessionMetaMapAtom, loadedSessionsAtom, upsertSessionMetadataAtom } = await import('../../apps/electron/src/renderer/atoms/sessions')
   const workspaces = ['alpha', 'beta'].map(id => ({ id, slug: id, name: id, rootPath: join(run.directory, id), createdAt: 1 }))
-  for (const ws of workspaces) createWorkspaceAtPath(ws.rootPath, ws.name)
+  for (const ws of workspaces) createWorkspaceAtPath(ws.rootPath, ws.name, undefined, ws.id)
   const ws = workspaces[0]!
   saveConfig({ workspaces, activeWorkspaceId: ws.id, activeSessionId: null })
   const prompt = 'PRESERVED_PROMPT_SNAPSHOT_'.repeat(1000)

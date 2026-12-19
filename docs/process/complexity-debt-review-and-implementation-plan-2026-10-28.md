@@ -52,7 +52,7 @@
 
 **S7 不引入第二个 recovery 状态开关。** [host.ts](../../packages/server-core/src/durable-runtime/execution/host.ts#L345) 的 `recoverSession` 先绑定 scope，非 processing 时调用 `refreshRecovery`；后者也检查 scope/processing。因此优先删调用方多余 refresh，让 host 继续拥有完整操作，不增加 `alreadyRefreshed` 标志。第一次尚未绑定 scope 时原显式调用是空操作；已绑定时才产生重复工作，不能说所有 hydrate 都做两次有效恢复。
 
-**S8 不混同别名与配置迁移。** [normalizeConnectionModelId](../../packages/shared/src/config/migrations.ts#L252) 还有 Bedrock ID、Pi 前缀和目录可用性 fallback；迁移链还写连接列表、默认值、workspace 配置和一次性 marker。单参数 [normalizeDeprecatedModelId](../../packages/shared/src/config/models.ts#L99) 不具备这些上下文。已有 [startup migration integration](../../packages/shared/src/config/__tests__/storage-startup-migration.test.ts) 覆盖多类行为，应先盘点缺口，再补配置快照，不能从零再造一套迁移框架。
+**S8 不混同别名与配置迁移。** normalizeConnectionModelId（当时路径 `packages/shared/src/config/migrations.ts`） 还有 Bedrock ID、Pi 前缀和目录可用性 fallback；迁移链还写连接列表、默认值、workspace 配置和一次性 marker。单参数 [normalizeDeprecatedModelId](../../packages/shared/src/config/models.ts#L99) 不具备这些上下文。已有 startup migration integration（当时路径 `packages/shared/src/config/__tests__/storage-startup-migration.test.ts`） 覆盖多类行为，应先盘点缺口，再补配置快照，不能从零再造一套迁移框架。
 
 ## 3. P1–P4 的当前处置
 

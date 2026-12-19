@@ -297,7 +297,7 @@ describe('getValidateSteps', () => {
     const steps = getValidateSteps()
     const names = steps.map((s) => s.name)
     expect(names).toContain('sessions:create')
-    expect(names).toContain('sessions:getMessages')
+    expect(names).toContain('sessions:readMessages')
     expect(names).toContain('sessions:delete')
   })
 
@@ -364,7 +364,7 @@ describe('getValidateSteps', () => {
 
   it('includes webhook validation steps', () => {
     const names = getValidateSteps().map((s) => s.name)
-    expect(names).toContain('webhook:test (RPC)')
+    expect(names).toContain('automations:test (unknown rule)')
     expect(names).toContain('webhook:verify failure')
   })
 

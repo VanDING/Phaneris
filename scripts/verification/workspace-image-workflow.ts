@@ -20,7 +20,7 @@ await verificationWorkflow('workspace-image', async run => {
   const { CliRpcClient } = await import('../../apps/cli/src/client')
   const { RPC_CHANNELS: c } = await import('../../packages/shared/src/protocol')
   const workspace = { id: 'images', slug: 'images', name: 'Images', rootPath: join(run.directory, 'workspace'), createdAt: 1 }
-  createWorkspaceAtPath(workspace.rootPath, workspace.name)
+  createWorkspaceAtPath(workspace.rootPath, workspace.name, undefined, workspace.id)
   saveConfig({ workspaces: [workspace], activeWorkspaceId: workspace.id, activeSessionId: null })
   const outside = join(run.directory, 'outside')
   mkdirSync(outside)

@@ -13,6 +13,8 @@ await verificationWorkflow('native-client', async run => {
   let workspace = original
   for (const dir of [config, workspace, secondWorkspace]) mkdirSync(dir, { recursive: true })
   process.env.PHANERIS_CONFIG_DIR = config
+  writeFileSync(join(workspace, 'config.json'), JSON.stringify({ id: 'fixture', name: 'Governance workspace' }))
+  writeFileSync(join(secondWorkspace, 'config.json'), JSON.stringify({ id: 'second', name: 'Second workspace' }))
   const conversation = await seedConversationFixture(config, workspace)
   writeFileSync(join(config, 'config.json'), JSON.stringify({ workspaces: [
     { id: 'fixture', name: 'Governance workspace', rootPath: workspace, createdAt: 1 },
@@ -64,6 +66,7 @@ await verificationWorkflow('native-client', async run => {
   // Exercise desktop restoration of an explicit saved session route.
   const launchUrl = new URL('file:///index.html')
   launchUrl.searchParams.set('workspaceId', 'fixture')
+  launchUrl.searchParams.set('sv', '2')
   launchUrl.searchParams.set('route', 'allSessions/session/' + session.id)
   writeFileSync(join(config, 'window-state.json'), JSON.stringify({ lastFocusedWorkspaceId: 'fixture', windows: [
     { type: 'main', workspaceId: 'fixture', url: launchUrl.href, bounds: { x: 0, y: 0, width: 1280, height: 900 } },

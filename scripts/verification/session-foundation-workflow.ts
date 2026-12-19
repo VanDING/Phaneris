@@ -14,11 +14,10 @@ await verificationWorkflow('session-foundation', async run => {
   const { createSession, loadSession, saveSession, sessionPersistenceQueue } = await import('../../packages/shared/src/sessions/storage')
   const { SessionManager } = await import('../../packages/server-core/src/sessions/SessionManager')
   const { createDurableRuntime } = await import('../../packages/server-core/src/durable-runtime')
-  const { reportLegacyProjectionParity } = await import('../../packages/server-core/src/runtime-adapters/projection-audit')
   const rootPath = join(run.directory, 'workspace')
   mkdirSync(rootPath, { recursive: true })
   const workspace = { id: 'foundation-fixture', slug: 'foundation-fixture', createdAt: 1, name: 'Foundation fixture', rootPath }
-  createWorkspaceAtPath(rootPath, workspace.name, { permissionMode: 'ask' })
+  createWorkspaceAtPath(rootPath, workspace.name, { permissionMode: 'ask' }, workspace.id)
   saveConfig({ workspaces: [workspace], activeWorkspaceId: workspace.id, activeSessionId: null })
   const stored = await createSession(rootPath, { name: 'Committed messages', permissionMode: 'ask' })
   const user: Message = { id: 'input-1', role: 'user', content: 'Inspect the fixture', timestamp: 1 }
@@ -58,7 +57,7 @@ await verificationWorkflow('session-foundation', async run => {
     const identity = (fact.payload as { messageId: string }).messageId
     await scene('committed-model-identity', async () => {
       assert.equal(initial.messages.find(message => message.role === 'assistant')?.id, identity)
-      assert.equal(reportLegacyProjectionParity(events, initial.messages).issueCount, 0)
+      assert.equal(initial.messages.find(message => message.id === identity)?.durableSeq, fact.seq)
       assert.equal(runtime.queries.usage(rootPath, { sessionId: stored.id }).length, 1)
     })
     await runtime.execution.finish(handle, 'complete', { notify: false })
@@ -81,14 +80,10 @@ await verificationWorkflow('session-foundation', async run => {
       assert.equal(runtime.queries.usage(rootPath, { sessionId: stored.id }).length, 1)
       assert.equal(runtime.queries.events(rootPath, { sessionId: stored.id }).filter(item => item.type === 'model_dispatch_committed').length, 1)
     })
-    await scene('historical-product-id-preserved', async () => {
-      const historical = { ...full, lastReadMessageId: 'historical-product-id', messages: full.messages.map(message =>
-        message.type === 'assistant' ? { ...message, id: 'historical-product-id' } : message) }
-      await saveSession(historical)
+    await scene('queued-input-survives-recovery', async () => {
+      await saveSession({ ...full, messages: [full.messages[0]!, { ...full.messages[0]!, id: 'later', content: 'queued', isQueued: true }] })
       const restored = await reload()
-      assert.equal(restored.messages.find(message => message.role === 'assistant')?.id, 'historical-product-id')
-      assert.equal(reportLegacyProjectionParity(events, restored.messages).issueCount, 0)
-      assert.equal(restored.messages.find(message => message.role === 'assistant')?.promptSnapshot, 'Preserve rich product metadata')
+      assert.deepEqual(restored.messages.map(message => message.id), [user.id, identity, 'later'])
     })
     await scene('duplicate-provider-delivery-is-idempotent', async () => {
       await port.processEvent(port.sessions.get(stored.id)!, event)
@@ -101,17 +96,11 @@ await verificationWorkflow('session-foundation', async run => {
       const restored = await reload()
       assert.equal(restored.messages.find(message => message.id === 'unverified-history')?.content, 'Retained product history')
     })
-    await scene('hydration-does-not-persist-parity-telemetry', async () => {
+    await scene('runtime-uses-only-current-schema', async () => {
       const databasePath = join(rootPath, 'runtime', 'runtime.db')
       const database = new Database(databasePath, { readonly: true })
       try {
-        const observations = () => database.query('SELECT * FROM projection_parity_observations ORDER BY session_id, cursor').all()
-        const before = observations()
-        assert.deepEqual(before, [])
-        await reload()
-        await reload()
-        assert.deepEqual(observations(), before)
-        run.json('parity-telemetry.json', { before, after: observations() })
+        assert.deepEqual(database.query("SELECT projection, snapshot_json FROM projection_snapshots LIMIT 0").all(), [])
       } finally { database.close() }
     })
     await scene('cold-persist-keeps-memory-metadata-and-synchronous-load', async () => {
@@ -136,31 +125,12 @@ await verificationWorkflow('session-foundation', async run => {
       assert.equal(persisted.lastReadMessageId, '')
       run.json('cold-hydration.json', persisted)
     })
-    await scene('canonical-rollback-and-canary-preserve-routing', async () => {
-      const beforeMode = process.env.PHANERIS_DURABLE_SESSION_READ
-      const beforeCanary = process.env.PHANERIS_DURABLE_SESSION_CANARY
-      const results = []
-      try {
-        for (const [mode, canary, expected] of [
-          ['canonical', '', true], ['legacy', '', false], ['shadow', '', false],
-          ['canonical', 'another-session', false], ['canonical', stored.id, true],
-        ] as const) {
-          process.env.PHANERIS_DURABLE_SESSION_READ = mode
-          process.env.PHANERIS_DURABLE_SESSION_CANARY = canary
-          await saveSession({ ...full, messages: full.messages.filter(message => message.type === 'user') })
-          const restored = await reload()
-          const recovered = restored.messages.some(message => message.id === identity)
-          assert.equal(recovered, expected, `${mode}/${canary}`)
-          assert(restored.messages.some(message => message.id === user.id))
-          results.push({ mode, canary, recovered })
-        }
-      } finally {
-        if (beforeMode === undefined) delete process.env.PHANERIS_DURABLE_SESSION_READ
-        else process.env.PHANERIS_DURABLE_SESSION_READ = beforeMode
-        if (beforeCanary === undefined) delete process.env.PHANERIS_DURABLE_SESSION_CANARY
-        else process.env.PHANERIS_DURABLE_SESSION_CANARY = beforeCanary
+    await scene('repeated-recovery-is-stable', async () => {
+      await saveSession({ ...full, messages: full.messages.filter(message => message.type === 'user') })
+      for (let i = 0; i < 2; ++i) {
+        const restored = await reload()
+        assert.deepEqual(restored.messages.map(message => message.id), [user.id, identity])
       }
-      run.json('session-read-routing.json', results)
     })
     await scene('committed-tool-without-product-snapshot', async () => {
       const session = await manager.createSession(workspace.id, { name: 'Tool recovery fixture' })

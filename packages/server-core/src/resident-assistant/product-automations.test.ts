@@ -76,14 +76,14 @@ test('a retired condition cannot be bypassed with a manual run or schedule updat
     const file = join(root, 'automations.json')
     const raw = JSON.stringify({ automations: { SchedulerTick: [rule] } })
     writeFileSync(file, raw)
-    expect(inspectSchedules(root)[0]?.enabled).toBe(false)
+    expect(inspectSchedules(root)).toEqual([])
     let dispatched = false
     await expect(runSavedAutomation(root, 's', 'input', rule.id, async () => {
       dispatched = true
       return []
-    })).rejects.toThrow('retired semantic condition')
+    })).rejects.toThrow()
     expect(dispatched).toBe(false)
-    await expect(changeSchedule(root, { id: rule.id, enabled: true })).rejects.toThrow('retired semantic condition')
+    await expect(changeSchedule(root, { id: rule.id, enabled: true })).rejects.toThrow()
     expect(readFileSync(file, 'utf8')).toBe(raw)
   } finally { rmSync(root, { recursive: true, force: true }) }
 })

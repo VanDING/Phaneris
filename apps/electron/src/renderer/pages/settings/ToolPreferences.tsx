@@ -76,7 +76,10 @@ export function RtkExceptions({ disabled }: { disabled: boolean }) {
   const [saved, setSaved] = useState<string>()
   const [draft, setDraft] = useState('')
   const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
+    setFailed(false)
     let disposed = false
     window.electronAPI
       .getRtkExcludeCommands()
@@ -87,12 +90,12 @@ export function RtkExceptions({ disabled }: { disabled: boolean }) {
         setSaved(value)
       })
       .catch(() => {
-        /* Older servers may not expose command exceptions. */
+        if (!disposed) setFailed(true)
       })
     return () => {
       disposed = true
     }
-  }, [])
+  }, [attempt])
 
   const save = async () => {
     if (disabled || saving || saved === draft) return
@@ -117,6 +120,11 @@ export function RtkExceptions({ disabled }: { disabled: boolean }) {
     }
   }
 
+  if (failed) return (
+    <SettingsRow label={t('settings.extra.fullOutput')}>
+      <Button variant="outline" onClick={() => setAttempt(n => n + 1)}>{t('common.retry')}</Button>
+    </SettingsRow>
+  )
   if (saved === undefined) return null
   return (
     <div data-setting="settings.extra.fullOutput">

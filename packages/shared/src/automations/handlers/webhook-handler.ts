@@ -120,8 +120,8 @@ export class WebhookHandler implements AutomationHandler {
     this.retryScheduler = new RetryScheduler({
       workspaceRootPath: options.workspaceRootPath,
       permitsScheduledRetry: options.permitsScheduledRetry,
-      permitsMatcherRetry: id => !Object.values(configProvider.getConfig()?.automations ?? {}).some(
-        rules => rules?.some(rule => rule.id === id && rule.semanticCondition !== undefined),
+      permitsMatcherRetry: id => Object.values(configProvider.getConfig()?.automations ?? {}).some(
+        rules => rules?.some(rule => rule.id === id && rule.enabled !== false),
       ),
     });
   }

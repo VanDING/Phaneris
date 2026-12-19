@@ -14,7 +14,7 @@ export function registrationContract(server: RpcServer): void {
   // @ts-expect-error known results cannot drift to a different DTO
   register(c.residentAssistant.GET, () => ({ wrong: true }))
   // @ts-expect-error schema inference must preserve the required string
-  register(c.sessions.GET_MESSAGES, (_ctx, sessionId: number) => { void sessionId; return null })
+  register(c.sessions.READ_MESSAGES, (_ctx, sessionId: number) => { void sessionId; return null })
   // @ts-expect-error the accepted receipt has a literal true and a message id
   register(c.sessions.SEND_MESSAGE, () => ({ accepted: false, messageId: 'bad' }))
   // @ts-expect-error Pages must retain its actual content reply shape

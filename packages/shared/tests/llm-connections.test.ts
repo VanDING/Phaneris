@@ -5,7 +5,7 @@
  * model resolution used for title generation, summarization, and call_llm.
  */
 import { describe, it, expect } from 'bun:test';
-import { getMiniModel, getSummarizationModel, isDeniedMiniModelId, legacyCallLlmSelection, validateCallLlmSettings } from '../src/config/llm-connections.ts';
+import { getMiniModel, getSummarizationModel, isDeniedMiniModelId, validateCallLlmSettings } from '../src/config/llm-connections.ts';
 import type { LlmProviderType } from '../src/config/llm-connections.ts';
 
 // ============================================================
@@ -23,10 +23,13 @@ function makeConnection(providerType: LlmProviderType, models: string[], piAuthP
 describe('global call_llm selection', () => {
   const connection = { ...makeConnection('pi', ['pi/flash']), name: 'Provider', createdAt: 0,
     authType: 'api_key' as const, slug: 'auxiliary', utilityModel: 'pi/flash' };
-  it('migrates the old default and resolves bare IDs on the chosen connection only', () => {
+  it('resolves native Pi IDs on the chosen connection only', () => {
     const target = { connectionSlug: connection.slug, model: 'pi/flash' };
-    expect(legacyCallLlmSelection([connection], connection.slug)).toEqual(target);
-    expect(legacyCallLlmSelection([connection], 'other')).toBeNull();
+    for (const id of ['deepseek-v4-flash', 'claude-opus-4-5-20251101']) {
+      const custom = { ...connection, providerType: 'pi_compat' as const, models: [id] }
+      expect(validateCallLlmSettings({ ...target, model: id }, [custom])?.model).toBe(id)
+      expect(() => validateCallLlmSettings({ ...target, model: 'pi/' + id }, [custom])).toThrow('unavailable')
+    }
     expect(validateCallLlmSettings({ ...target, model: 'flash' }, [connection])).toEqual(target);
     expect(validateCallLlmSettings(null, [connection])).toBeNull();
     expect(() => validateCallLlmSettings(target, [])).toThrow('unavailable');

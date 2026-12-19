@@ -10,12 +10,11 @@ import {
   type ToolRecoveryVerdict,
 } from '@phaneris/shared/durable-runtime'
 import { canonicalJson } from './canonical-json.js'
-import { openSqliteDatabase, sqliteChangeToken, type SqliteDatabase } from './sqlite-driver.js'
+import { isEmptyDatabase, openSqliteDatabase, sqliteChangeToken, type SqliteDatabase } from '../runtime/sqlite.js'
 
 import { performDatabaseTask } from './database-maintenance.js'
 import { RUNTIME_DATABASE_PATH } from './storage-location.js'
 
-const SCHEMA_VERSION = 4
 
 interface RuntimeEventRow {
   seq: number
@@ -210,16 +209,14 @@ export class DurableRuntimeStore {
       }
       database = openSqliteDatabase(this.databasePath)
       this.db = database
-      this.db.exec('PRAGMA journal_mode = WAL')
-      this.db.exec('PRAGMA synchronous = FULL')
-      this.db.exec('PRAGMA foreign_keys = ON')
       const busyTimeoutMs = options.busyTimeoutMs ?? 5000
       if (!Number.isFinite(busyTimeoutMs) || busyTimeoutMs < 0) throw new Error('busyTimeoutMs must be non-negative')
       this.db.exec(`PRAGMA busy_timeout = ${Math.floor(busyTimeoutMs)}`)
-      this.migrate()
+      if (isEmptyDatabase(database)) this.createSchema()
+      database.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON')
     } catch (error) {
-      try { database?.close() } catch { /* preserve the classified open/migration failure */ }
-      throw new RuntimeDatabaseError(classifyRuntimeDatabaseFailure(error), 'open/migrate', error)
+      try { database?.close() } catch { /* preserve the classified open failure */ }
+      throw new RuntimeDatabaseError(classifyRuntimeDatabaseFailure(error), 'open', error)
     }
   }
 
@@ -453,10 +450,6 @@ export class DurableRuntimeStore {
     return rows.map(row => this.decodeEvent(row))
   }
 
-  deleteLegacyDecisionEvidence(sessionId: string): void {
-    this.db.prepare("DELETE FROM runtime_events WHERE session_id = ? AND event_type = 'decision_observed'").run(sessionId)
-  }
-
   getToolRecoveryEvidence(operationId: string): ToolRecoveryEvidence | undefined {
     const row = this.getToolOperationRow(operationId)
     if (!row) return undefined
@@ -688,15 +681,10 @@ export class DurableRuntimeStore {
     }
   }
 
-  private migrate(): void {
-    const currentRow = this.db.prepare('PRAGMA user_version').get() as { user_version: number }
-    const current = currentRow.user_version
-    if (current > SCHEMA_VERSION) {
-      throw new Error(`Runtime database schema ${current} is newer than supported ${SCHEMA_VERSION}`)
-    }
-    if (current < 1) this.db.exec(`
+  private createSchema(): void {
+    this.db.exec(`
       BEGIN IMMEDIATE;
-      CREATE TABLE IF NOT EXISTS runtime_events (
+      CREATE TABLE runtime_events (
         seq INTEGER PRIMARY KEY AUTOINCREMENT,
         event_id TEXT NOT NULL UNIQUE,
         session_id TEXT NOT NULL,
@@ -709,12 +697,12 @@ export class DurableRuntimeStore {
         payload_json TEXT NOT NULL,
         created_at INTEGER NOT NULL
       );
-      CREATE INDEX IF NOT EXISTS ix_runtime_events_session_seq
+      CREATE INDEX ix_runtime_events_session_seq
         ON runtime_events(session_id, seq);
-      CREATE INDEX IF NOT EXISTS ix_runtime_events_operation_seq
+      CREATE INDEX ix_runtime_events_operation_seq
         ON runtime_events(operation_id, seq);
 
-      CREATE TABLE IF NOT EXISTS operations (
+      CREATE TABLE operations (
         operation_id TEXT PRIMARY KEY,
         session_id TEXT NOT NULL,
         turn_id TEXT,
@@ -725,9 +713,9 @@ export class DurableRuntimeStore {
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
-      CREATE INDEX IF NOT EXISTS ix_operations_session ON operations(session_id, updated_at);
+      CREATE INDEX ix_operations_session ON operations(session_id, updated_at);
 
-      CREATE TABLE IF NOT EXISTS tool_operations (
+      CREATE TABLE tool_operations (
         operation_id TEXT PRIMARY KEY,
         run_operation_id TEXT NOT NULL,
         provider_tool_call_id TEXT NOT NULL,
@@ -739,12 +727,14 @@ export class DurableRuntimeStore {
         outcome_json TEXT,
         external_reference TEXT,
         prepared_at INTEGER NOT NULL,
-        settled_at INTEGER
+        settled_at INTEGER,
+        tool_batch_id TEXT,
+        tool_batch_ordinal INTEGER CHECK(tool_batch_ordinal IS NULL OR tool_batch_ordinal >= 0)
       );
-      CREATE UNIQUE INDEX IF NOT EXISTS ux_tool_operations_run_provider_call
+      CREATE UNIQUE INDEX ux_tool_operations_run_provider_call
         ON tool_operations(run_operation_id, provider_tool_call_id);
 
-      CREATE TABLE IF NOT EXISTS usage_ledger (
+      CREATE TABLE usage_ledger (
         usage_id TEXT PRIMARY KEY,
         operation_id TEXT NOT NULL,
         session_id TEXT NOT NULL,
@@ -756,74 +746,25 @@ export class DurableRuntimeStore {
         payload_json TEXT,
         created_at INTEGER NOT NULL
       );
-      CREATE INDEX IF NOT EXISTS ix_usage_session_created
+      CREATE INDEX ix_usage_session_created
         ON usage_ledger(session_id, created_at);
 
-      CREATE TABLE IF NOT EXISTS projection_cursors (
+      CREATE TABLE projection_cursors (
         projection TEXT PRIMARY KEY,
         last_seq INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
-      PRAGMA user_version = 1;
-      COMMIT;
-    `)
-    if (current < 2) this.db.exec(`
-      BEGIN IMMEDIATE;
-      CREATE TABLE IF NOT EXISTS projection_snapshots (
+      CREATE TABLE projection_snapshots (
         projection TEXT PRIMARY KEY,
         schema_version INTEGER NOT NULL,
         snapshot_json TEXT NOT NULL,
         updated_at INTEGER NOT NULL
       );
-      PRAGMA user_version = 2;
-      COMMIT;
-    `)
-    if (current < 3) this.db.exec(`
-      BEGIN IMMEDIATE;
-      CREATE TABLE IF NOT EXISTS projection_parity_observations (
-        projection TEXT NOT NULL,
-        session_id TEXT NOT NULL,
-        cursor INTEGER NOT NULL,
-        canonical_facts INTEGER NOT NULL,
-        legacy_messages INTEGER NOT NULL,
-        issue_count INTEGER NOT NULL,
-        issue_counts_json TEXT NOT NULL,
-        parity_ratio REAL NOT NULL,
-        observed_at INTEGER NOT NULL,
-        PRIMARY KEY (projection, session_id, cursor)
-      );
-      CREATE INDEX IF NOT EXISTS ix_projection_parity_observed
-        ON projection_parity_observations(observed_at DESC);
-      PRAGMA user_version = 3;
-      COMMIT;
-    `)
-    if (current < 4) {
-      const columns = new Set(
-        (this.db.prepare('PRAGMA table_info(tool_operations)').all() as Array<{ name: string }>)
-          .map(column => column.name),
-      )
-      this.db.exec('BEGIN IMMEDIATE')
-      try {
-        if (!columns.has('tool_batch_id')) {
-          this.db.exec('ALTER TABLE tool_operations ADD COLUMN tool_batch_id TEXT')
-        }
-        if (!columns.has('tool_batch_ordinal')) {
-          this.db.exec('ALTER TABLE tool_operations ADD COLUMN tool_batch_ordinal INTEGER CHECK(tool_batch_ordinal IS NULL OR tool_batch_ordinal >= 0)')
-        }
-        this.db.exec(`
-          CREATE INDEX IF NOT EXISTS ix_tool_operations_batch
-            ON tool_operations(run_operation_id, tool_batch_id, tool_batch_ordinal);
-          PRAGMA user_version = 4;
-          COMMIT;
-        `)
-      } catch (error) {
-        this.db.exec('ROLLBACK')
-        throw error
-      }
-    }
-    this.db.exec(`CREATE INDEX IF NOT EXISTS ix_runtime_input_executions ON runtime_events(session_id,json_extract(payload_json,'$.userMessageId'),seq)
+      CREATE INDEX ix_tool_operations_batch ON tool_operations(run_operation_id, tool_batch_id, tool_batch_ordinal);
+      CREATE INDEX ix_runtime_input_executions ON runtime_events(session_id,json_extract(payload_json,'$.userMessageId'),seq)
       WHERE event_type='operation_accepted' AND json_extract(payload_json,'$.kind')='agent_turn';
-      CREATE INDEX IF NOT EXISTS ix_tool_run_status ON tool_operations(run_operation_id,status);`)
+      CREATE INDEX ix_tool_run_status ON tool_operations(run_operation_id,status);
+      COMMIT;`)
   }
 
   private appendEvent(event: RuntimeEvent): number {

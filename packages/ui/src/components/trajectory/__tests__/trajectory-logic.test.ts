@@ -93,9 +93,11 @@ describe('deriveTrajectoryLayout', () => {
 
   it('carries assistant metrics onto message cells', () => {
     const metrics = {
+      timingVersion: 2 as const,
+      timingSource: 'pi_provider_callbacks' as const,
       timingRecorded: true,
       stepStartTime: 1000,
-      firstTokenTime: 1500,
+      firstTextTime: 1500,
       completedTime: 3000,
       usageProvided: true,
       outputTokens: 50,
@@ -106,7 +108,7 @@ describe('deriveTrajectoryLayout', () => {
     ])
     const messageCell = turns[0].groups.flatMap(g => g.cells).find(c => c.kind === 'message')
     expect(messageCell?.assistantMetrics?.ttft).toBeUndefined()
-    expect(messageCell?.assistantMetrics?.firstTokenTime).toBe(1500)
+    expect(messageCell?.assistantMetrics?.firstTextTime).toBe(1500)
   })
 })
 

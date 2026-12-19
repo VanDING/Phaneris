@@ -53,7 +53,7 @@ export interface DeepLinkTarget {
   actionParams?: Record<string, string>
   /** Window mode - if set, opens in a new window instead of navigating in existing */
   windowMode?: 'focused' | 'full'
-  /** Legacy sidebar param, migrated by the renderer to a Workbench item. */
+  /** Public sidebar parameter for opening a Workbench item. */
   rightSidebar?: string
 }
 

@@ -14,11 +14,11 @@ const report = { date: new Date().toISOString(), browser: browser.version(), che
 const { builtins } = JSON.parse(await readFile(resolve(root, 'docs/design/theme-contract.generated.json'), 'utf8'))
 const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } })
 await page.addInitScript(() => {
-  localStorage.setItem('playground-selected-component', 'gantt-view')
-  localStorage.setItem('playground-preview-size', JSON.stringify(
+  localStorage.setItem('phaneris-playground-selected-component', JSON.stringify('gantt-view'))
+  localStorage.setItem('phaneris-playground-preview-size', JSON.stringify(
     window.innerWidth < 1200 ? { width: 920, height: 660 } : { width: 1400, height: 850 }
   ))
-  localStorage.setItem('playground-variants-sidebar-open', 'false')
+  localStorage.setItem('phaneris-playground-variants-sidebar-open', 'false')
   localStorage.setItem('i18nextLng', 'en')
 })
 

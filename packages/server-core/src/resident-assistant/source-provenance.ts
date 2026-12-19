@@ -40,9 +40,3 @@ export function sourceContentIdentity(workspaceRootPath: string, sessionId: stri
 export function sourceContentHash(workspaceRootPath: string, sessionId: string, content: string): string {
   return digest(sourceContentIdentity(workspaceRootPath, sessionId, content))
 }
-export function sourceContentMatches(workspaceRootPath: string, sessionId: string, content: string, expectedHash: string): boolean {
-  const identity = sourceContentIdentity(workspaceRootPath, sessionId, content)
-  if (digest(identity) === expectedHash || digest(content) === expectedHash) return true
-  // Legacy hashes used expanded paths. Only the same body under known Host roots is eligible.
-  return sessionAliases(workspaceRootPath, sessionId).some(alias => digest(identity.replaceAll('{{SESSION_PATH}}', alias)) === expectedHash)
-}

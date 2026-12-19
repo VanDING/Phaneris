@@ -187,7 +187,7 @@ describe('resource-bundle', () => {
 
       const { bundle, warnings } = exportResources(wsDir, { sources: 'all' })
 
-      expect(bundle.version).toBe(1)
+      expect(bundle.version).toBe(2)
       expect(bundle.resources.sources).toHaveLength(1)
 
       const source = bundle.resources.sources![0]!
@@ -463,7 +463,7 @@ describe('resource-bundle', () => {
   describe('validateResourceBundle', () => {
     it('accepts a valid bundle', () => {
       const bundle: ResourceBundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           sources: [{
@@ -489,14 +489,14 @@ describe('resource-bundle', () => {
     })
 
     it('rejects wrong version', () => {
-      const { valid, errors } = validateResourceBundle({ version: 2, exportedAt: 1, resources: {} })
+      const { valid, errors } = validateResourceBundle({ version: 1, exportedAt: 1, resources: {} })
       expect(valid).toBe(false)
       expect(errors.some(e => e.includes('version'))).toBe(true)
     })
 
     it('rejects duplicate source slugs', () => {
       const bundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           sources: [
@@ -513,7 +513,7 @@ describe('resource-bundle', () => {
 
     it('rejects duplicate skill slugs', () => {
       const bundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           skills: [
@@ -530,7 +530,7 @@ describe('resource-bundle', () => {
 
     it('rejects skills without SKILL.md', () => {
       const bundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           skills: [
@@ -546,7 +546,7 @@ describe('resource-bundle', () => {
 
     it('rejects path traversal in files', () => {
       const bundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           sources: [{
@@ -564,7 +564,7 @@ describe('resource-bundle', () => {
 
     it('rejects source with mismatched config.slug', () => {
       const bundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           sources: [{
@@ -582,7 +582,7 @@ describe('resource-bundle', () => {
 
     it('accepts valid automation entries', () => {
       const bundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           automations: [
@@ -597,7 +597,7 @@ describe('resource-bundle', () => {
 
     it('rejects duplicate automation IDs', () => {
       const bundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           automations: [
@@ -614,7 +614,7 @@ describe('resource-bundle', () => {
 
     it('allows duplicate automation names', () => {
       const bundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           automations: [
@@ -630,7 +630,7 @@ describe('resource-bundle', () => {
 
     it('rejects automation with unknown event', () => {
       const bundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           automations: [
@@ -646,7 +646,7 @@ describe('resource-bundle', () => {
 
     it('rejects automation without actions', () => {
       const bundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           automations: [
@@ -657,12 +657,12 @@ describe('resource-bundle', () => {
 
       const { valid, errors } = validateResourceBundle(bundle)
       expect(valid).toBe(false)
-      expect(errors.some(e => e.includes('at least one action'))).toBe(true)
+      expect(errors.some(e => e.includes('.actions'))).toBe(true)
     })
 
     it('rejects duplicate file paths', () => {
       const bundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           sources: [{
@@ -691,7 +691,7 @@ describe('resource-bundle', () => {
       const wsDir = createTestWorkspace(tmpDir)
 
       const bundle: ResourceBundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           sources: [{
@@ -724,7 +724,7 @@ describe('resource-bundle', () => {
       const wsDir = createTestWorkspace(tmpDir)
 
       const bundle: ResourceBundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           skills: [{
@@ -752,7 +752,7 @@ describe('resource-bundle', () => {
       createTestSkill(wsDir, 'existing-skill')
 
       const bundle: ResourceBundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           sources: [{
@@ -783,7 +783,7 @@ describe('resource-bundle', () => {
       writeFileSync(join(wsDir, 'sources', 'target', 'old-file.txt'), 'stale')
 
       const bundle: ResourceBundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           sources: [{
@@ -825,7 +825,7 @@ describe('resource-bundle', () => {
       }
 
       const bundle: ResourceBundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           sources: [{
@@ -854,7 +854,7 @@ describe('resource-bundle', () => {
       const wsDir = createTestWorkspace(tmpDir)
 
       const bundle: ResourceBundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           automations: [
@@ -881,7 +881,7 @@ describe('resource-bundle', () => {
       })
 
       const bundle: ResourceBundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           automations: [
@@ -911,7 +911,7 @@ describe('resource-bundle', () => {
       })
 
       const bundle: ResourceBundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           automations: [
@@ -938,7 +938,7 @@ describe('resource-bundle', () => {
       })
 
       const bundle: ResourceBundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           automations: [
@@ -967,7 +967,7 @@ describe('resource-bundle', () => {
       }, 2)
 
       const bundle: ResourceBundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           automations: [
@@ -1007,7 +1007,7 @@ describe('resource-bundle', () => {
       writeFileSync(join(wsDir, 'automations-retry-queue.jsonl'), retryLines.join('\n') + '\n')
 
       const bundle: ResourceBundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           automations: [
@@ -1034,7 +1034,7 @@ describe('resource-bundle', () => {
       writeFileSync(join(wsDir, 'automations.json'), 'not valid json {{{')
 
       const bundle: ResourceBundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           automations: [
@@ -1049,12 +1049,12 @@ describe('resource-bundle', () => {
       expect(result.automations.imported).toHaveLength(0)
     })
 
-    it('starts fresh when existing automations.json is invalid in overwrite mode', async () => {
+    it('preserves damaged automations.json even in overwrite mode', async () => {
       const wsDir = createTestWorkspace(tmpDir)
       writeFileSync(join(wsDir, 'automations.json'), 'not valid json {{{')
 
       const bundle: ResourceBundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           automations: [
@@ -1065,19 +1065,19 @@ describe('resource-bundle', () => {
 
       const result = await importResources(wsDir, bundle, 'overwrite', noopDeps)
 
-      expect(result.automations.imported).toEqual(['Fresh Start'])
-      const config = JSON.parse(readFileSync(join(wsDir, 'automations.json'), 'utf-8'))
-      expect(config.version).toBe(2)
-      expect(config.automations.UserPromptSubmit[0].id).toBe('aaa111')
+      expect(result.automations.imported).toEqual([])
+      expect(result.automations.failed).toHaveLength(1)
+      expect(readFileSync(join(wsDir, 'automations.json'), 'utf8')).toBe('not valid json {{{')
     })
 
-    it('rejects import when merged config has invalid regex', async () => {
+    it('rejects an invalid matcher before importing any other resources', async () => {
       const wsDir = createTestWorkspace(tmpDir)
 
       const bundle: ResourceBundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
+          skills: [{ slug: 'never-written', files: [makeBundleFile('SKILL.md', '---\nname: Sample\ndescription: Example\n---\nSample')] }],
           automations: [{
             id: 'aaa111',
             event: 'UserPromptSubmit',
@@ -1093,7 +1093,9 @@ describe('resource-bundle', () => {
       const result = await importResources(wsDir, bundle, 'skip', noopDeps)
 
       expect(result.automations.failed).toHaveLength(1)
-      expect(result.automations.failed[0]!.error).toContain('invalid')
+      expect(result.automations.failed[0]!.error).toContain('Regex pattern rejected')
+      expect(result.skills.imported).toEqual([])
+      expect(existsSync(join(wsDir, 'skills', 'never-written'))).toBe(false)
     })
 
     it('rejects invalid bundle with error in result', async () => {
@@ -1108,7 +1110,7 @@ describe('resource-bundle', () => {
       const wsDir = createTestWorkspace(tmpDir)
 
       const bundle: ResourceBundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           sources: [
@@ -1148,7 +1150,7 @@ describe('resource-bundle', () => {
 
       // Import should complete without leaving temp dirs
       const bundle: ResourceBundle = {
-        version: 1,
+        version: 2,
         exportedAt: Date.now(),
         resources: {
           sources: [{

@@ -70,6 +70,9 @@ export const HANDLED_CHANNELS = [
 ] as const
 
 function normalizeImageModels(endpoint: LlmConnection['customEndpoint']) {
+  if (endpoint && endpoint.api !== 'openai-completions' && endpoint.api !== 'anthropic-messages') {
+    throw new Error('Unsupported custom endpoint protocol.')
+  }
   if (endpoint?.imageModelIds === undefined) return endpoint
   const ids = endpoint.imageModelIds
   if (endpoint.api !== 'openai-completions' || !Array.isArray(ids)
@@ -100,12 +103,6 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
   // Unified handler for LLM connection setup
   async function setupConnection(setup: LlmConnectionSetup, radiusLogin?: { credential: StoredCredential; signal: AbortSignal }): Promise<{ success: boolean; error?: string }> {
     try {
-      if (setup.customEndpoint?.api === 'openai-responses') {
-        return {
-          success: false,
-          error: 'OpenAI Responses is no longer available for custom endpoints. Choose OpenAI Compatible instead.',
-        }
-      }
       if (setup.customEndpoint) setup.customEndpoint = normalizeImageModels(setup.customEndpoint)
       const manager = getCredentialManager()
 
@@ -413,6 +410,10 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
     }
   }
 
+  function assertAccountUnchanged(slug: string, createdAt?: number): void {
+    if (getLlmConnection(slug)?.createdAt !== createdAt) throw new Error('Connection changed during sign-in')
+  }
+
   const pendingMutations = new Map<string, Promise<unknown>>()
   async function mutateConnection<T>(slug: string, mutate: () => Promise<T>): Promise<T> {
     const previous = pendingMutations.get(slug) ?? Promise.resolve()
@@ -592,12 +593,6 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
   // Edit an existing connection. New connections are published by setupConnection.
   server.handle(RPC_CHANNELS.llmConnections.SAVE, (_ctx, connection: LlmConnection) => mutateConnection(connection.slug, async () => {
     try {
-      if (connection.customEndpoint?.api === 'openai-responses') {
-        return {
-          success: false,
-          error: 'OpenAI Responses is no longer available for custom endpoints. Choose OpenAI Compatible instead.',
-        }
-      }
       const { slug, ...updates } = connection
       if (updates.customEndpoint) updates.customEndpoint = normalizeImageModels(updates.customEndpoint)
       if (!updateLlmConnection(slug, updates)) {
@@ -628,22 +623,18 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
     }
   }))
 
-  // Delete an LLM connection (at least one connection must remain)
+  // Serialize deletion with setup and replacement of the same connection.
   server.handle(RPC_CHANNELS.llmConnections.DELETE, (_ctx, slug: string) => mutateConnection(slug, async () => {
     try {
       const connection = getLlmConnection(slug)
       if (!connection) {
         return { success: false, error: 'Connection not found' }
       }
-      // deleteLlmConnection handles the "at least one must remain" check
+      await getCredentialManager().deleteLlmCredentials(slug)
       const success = deleteLlmConnection(slug)
       if (success) {
-        // Stop any periodic model refresh timer for this connection
         getModelRefreshService().stopConnection(slug)
-        // Also delete associated credentials
-        const credentialManager = getCredentialManager()
-        await credentialManager.deleteLlmCredentials(slug)
-        deps.platform.logger?.info(`LLM connection deleted: ${slug}`)
+        deps.platform.logger?.info('LLM connection deleted: ' + slug)
       }
       return { success }
     } catch (error) {
@@ -759,6 +750,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
     state: string
     codeVerifier: string
     connectionSlug: string
+    connectionCreatedAt?: number
     ownerClientId: string
     createdAt: number
   }
@@ -782,6 +774,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
     state: string
     flowId: string
   }> => {
+    const connectionCreatedAt = getLlmConnection(connectionSlug)?.createdAt
     cleanupExpiredChatGptFlows()
     const { prepareChatGptOAuth } = await import('@phaneris/shared/auth')
 
@@ -792,7 +785,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       flowId,
       state: prepared.state,
       codeVerifier: prepared.codeVerifier,
-      connectionSlug,
+      connectionSlug, connectionCreatedAt,
       ownerClientId: ctx.clientId,
       createdAt: Date.now(),
     })
@@ -824,6 +817,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
 
       const tokens = await exchangeChatGptTokens(code, flow.codeVerifier)
 
+      assertAccountUnchanged(flow.connectionSlug, flow.connectionCreatedAt)
       await credentialManager.setLlmOAuth(flow.connectionSlug, {
         accessToken: tokens.accessToken,
         idToken: tokens.idToken,
@@ -908,6 +902,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
     success: boolean
     error?: string
   }> => {
+    const connectionCreatedAt = getLlmConnection(connectionSlug)?.createdAt
     try {
       const { githubCopilotProvider } = await import('@earendil-works/pi-ai/providers/github-copilot')
       const oauth = githubCopilotProvider().auth.oauth
@@ -953,6 +948,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       // - accessToken = Copilot API token (contains proxy-ep for correct endpoint)
       // - refreshToken = GitHub access token (used to refresh the Copilot token)
       // - expiresAt = Copilot token expiry (short-lived, ~1 hour)
+      assertAccountUnchanged(connectionSlug, connectionCreatedAt)
       await credentialManager.setLlmOAuth(connectionSlug, {
         accessToken: credentials.access,
         refreshToken: credentials.refresh,
@@ -1021,6 +1017,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
     deviceCode?: { userCode: string; verificationUri: string }
     authUrl?: string
   }> => {
+    const connectionCreatedAt = getLlmConnection(connectionSlug)?.createdAt
     const credentialManager = getCredentialManager()
 
     try {
@@ -1047,6 +1044,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
             },
           })
           controller.signal.throwIfAborted()
+          assertAccountUnchanged(connectionSlug, connectionCreatedAt)
           await credentialManager.setLlmOAuth(connectionSlug, {
             accessToken: credential.access, refreshToken: credential.refresh, expiresAt: credential.expires,
           })
@@ -1092,6 +1090,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
               },
             })
 
+            assertAccountUnchanged(connectionSlug, connectionCreatedAt)
             await credentialManager.setLlmOAuth(connectionSlug, {
               accessToken: credential.access,
               refreshToken: credential.refresh,
@@ -1146,6 +1145,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
                 signal: controller.signal,
               }))
             }
+            assertAccountUnchanged(connectionSlug, connectionCreatedAt)
             await credentialManager.setLlmOAuth(connectionSlug, {
               accessToken: credential.access,
               refreshToken: credential.refresh,
@@ -1211,6 +1211,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
               },
             })
 
+            assertAccountUnchanged(connectionSlug, connectionCreatedAt)
             await credentialManager.setLlmOAuth(connectionSlug, {
               accessToken: credential.access,
               refreshToken: credential.refresh,
@@ -1221,14 +1222,6 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
             pendingManualOAuthCodes.delete(promptKey)
           }
         }
-
-        // ── Legacy providers ────────────────────────────────────
-        case 'chatgpt-plus':
-          return { success: false, error: 'Use ChatGPT OAuth flow' }
-        case 'claude-max':
-          return { success: false, error: 'Use Claude OAuth flow' }
-        case 'github-copilot':
-          return { success: false, error: 'Use GitHub Copilot OAuth flow' }
 
         default:
           return { success: false, error: `Unknown OAuth provider: ${connectionSlug}` }

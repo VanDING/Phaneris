@@ -663,8 +663,6 @@ export class PiAgent extends BaseAgent {
     // are valid, and non-local endpoints should fail explicitly instead of using unrelated creds.
     const piAuth = await this.getPiAuth();
     const isCustomEndpointMode = !!runtime.customEndpoint;
-    const legacyApiKey = !piAuth && !isCustomEndpointMode && !runtime.piAuthProvider && !this.config.connectionSlug
-      ? await this.getLegacyAnthropicApiKey() : undefined;
     if (isCustomEndpointMode && !piAuth) {
       this.debug('Custom endpoint mode: no provider credential configured, sending empty API key');
     }
@@ -715,7 +713,6 @@ export class PiAgent extends BaseAgent {
     let childStderr = '';
     let unexpectedExit: Record<string, unknown> | undefined;
     const diagnosticSecrets = piAuth?.credential ? Object.values(piAuth.credential).filter((value): value is string => typeof value === 'string') : [];
-    if (legacyApiKey) diagnosticSecrets.push(legacyApiKey);
 
     // Set up readline for JSONL parsing from stdout
     this.readline = createInterface({
@@ -787,7 +784,7 @@ export class PiAgent extends BaseAgent {
     // Send init command (flat structure matching subprocess InboundMessage type)
     this.send({
       type: 'init',
-      apiKey: legacyApiKey || '',
+      apiKey: '',
       model: this._model,
       cwd,
       thinkingLevel: this._thinkingLevel,
@@ -814,7 +811,7 @@ export class PiAgent extends BaseAgent {
       promptCacheWarming: getPromptCacheWarming(),
       contextPolicy: this.config.contextPolicy ?? 'compact',
       sessionKind: this.config.systemPromptPreset === 'resident_assistant' ? 'resident_assistant' : undefined,
-      compactionThresholdTokens: this.config.compactionThresholdTokens ?? null,
+      compactionThreshold: this.config.compactionThreshold ?? null,
     });
 
     // Wait for subprocess to report ready
@@ -1067,7 +1064,7 @@ export class PiAgent extends BaseAgent {
             idToken: newTokens.idToken,
             refreshToken: newTokens.refreshToken,
             expiresAt: newTokens.expiresAt,
-          });
+          }, stored.refreshToken);
         } else {
           // Audit H-11: NEVER fall back to ChatGPT's token endpoint for other
           // providers — that would POST the provider's refresh token to OpenAI
@@ -1091,7 +1088,7 @@ export class PiAgent extends BaseAgent {
             accessToken: refreshed.access,
             refreshToken: refreshed.refresh,
             expiresAt: refreshed.expires,
-          }, piAuthProvider === 'radius' ? stored.refreshToken : undefined);
+          }, stored.refreshToken);
         }
         this.debug('Token refresh successful');
 
@@ -1122,29 +1119,6 @@ export class PiAgent extends BaseAgent {
       if (PiAgent.globalRefreshMutex.get(slug) === refreshPromise) {
         PiAgent.globalRefreshMutex.delete(slug);
       }
-    }
-  }
-
-  /**
-   * Retrieve API key from the credential manager for subprocess injection.
-   * Legacy fallback when piAuthProvider is not set.
-   * The subprocess expects a single API key string (passed via init.apiKey).
-   */
-  private async getLegacyAnthropicApiKey(): Promise<string | null> {
-    try {
-      const credentialManager = getCredentialManager();
-      // Try Anthropic API key
-      const apiKey = await credentialManager.getApiKey();
-      if (apiKey) {
-        this.debug('Retrieved Anthropic API key');
-        return apiKey;
-      }
-
-      this.debug('No API keys found for Pi agent');
-      return null;
-    } catch (error) {
-      this.debug(`Failed to retrieve API key: ${error}`);
-      return null;
     }
   }
 
@@ -2427,12 +2401,11 @@ export class PiAgent extends BaseAgent {
       const manager = getCredentialManager();
       const slug = this.config.connectionSlug || 'pi';
       const stored = await manager.getLlmOAuth(slug);
-      // A running Radius session may finish rotating after the user switches accounts.
-      const previous = expected === 'radius' ? msg.previousRefreshToken : undefined;
-      if (expected === 'radius' && typeof previous !== 'string') throw new Error('Missing previous Radius credential');
+      const previous = msg.previousRefreshToken;
+      if (typeof previous !== 'string' || !previous || stored?.refreshToken !== previous) throw new Error('Account changed during rotation');
       await manager.setLlmOAuth(slug, {
         ...stored, accessToken: credential.access, refreshToken: credential.refresh, expiresAt: credential.expires,
-      }, typeof previous === 'string' ? previous : undefined);
+      }, previous);
       ok = true;
     } catch { this.debug('SDK OAuth credential persistence failed'); }
     this.send({ type: 'oauth_credential_update_response', requestId, ok });
@@ -2640,7 +2613,7 @@ export class PiAgent extends BaseAgent {
         },
       });
 
-      this.send({ type: 'set_auto_compaction', id, enabled, policy: this.config.contextPolicy ?? 'compact', compactionThresholdTokens: this.config.compactionThresholdTokens ?? null });
+      this.send({ type: 'set_auto_compaction', id, enabled, policy: this.config.contextPolicy ?? 'compact', compactionThreshold: this.config.compactionThreshold ?? null });
     });
   }
 
@@ -3174,12 +3147,12 @@ export class PiAgent extends BaseAgent {
   async updateCompactionThreshold(value: CompactionThreshold): Promise<void> {
     // JSON turns non-finite numbers into null; reject before equality/IPC.
     if (!isCompactionThreshold(value)) throw new Error('Invalid compaction threshold');
-    const previous = this.config.compactionThresholdTokens ?? null;
+    const previous = this.config.compactionThreshold ?? null;
     if (JSON.stringify(previous) === JSON.stringify(value)) return;
-    this.config.compactionThresholdTokens = value;
+    this.config.compactionThreshold = value;
     if (!this.subprocess) return;
     try { await this.requestSetAutoCompaction((this.config.contextPolicy ?? 'compact') === 'compact'); }
-    catch (error) { this.config.compactionThresholdTokens = previous; throw error; }
+    catch (error) { this.config.compactionThreshold = previous; throw error; }
   }
 
   /** Arms the next request to generate a handoff document regardless of budget. */

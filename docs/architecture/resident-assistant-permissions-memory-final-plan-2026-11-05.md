@@ -535,10 +535,10 @@ workspace 完整备份覆盖助手目录、相关 Session、Project、Runtime �
 - [角色与白名单](../../packages/shared/src/agent/resident-role.ts)、[Pi 工具注册](../../packages/pi-agent-server/src/index.ts)、[Host 工具检查](../../packages/shared/src/agent/pi-agent.ts)
 - [本次现场诊断](../verification/resident-assistant-dispatch-receipt-source-investigation-2026-11-05.md)、[委派与收件箱](../../packages/server-core/src/resident-assistant/delegation.ts)、[Runtime 终态](../../packages/server-core/src/durable-runtime/execution/host.ts)、[Source 激活前检查](../../packages/shared/src/agent/core/pre-tool-use.ts)
 - [会话位置](../../packages/shared/src/sessions/paths.ts)、[会话存储与枚举](../../packages/shared/src/sessions/storage.ts)、[助手身份恢复](../../packages/server-core/src/sessions/SessionManager.ts)
-- [记忆服务](../../packages/server-core/src/resident-assistant/service.ts)、[记忆存储](../../packages/server-core/src/resident-assistant/memory-store.ts)、[历史与提取](../../packages/server-core/src/resident-assistant/history-extraction.ts)、[上下文依赖](../../packages/server-core/src/resident-assistant/context-store.ts)
-- [记忆契约](../../packages/session-tools-core/src/memory-contracts.ts)、[维护契约](../../packages/session-tools-core/src/memory-maintenance-contracts.ts)、[工具定义](../../packages/session-tools-core/src/tool-defs.ts)
+- [记忆服务](../../packages/server-core/src/resident-assistant/service.ts)、[记忆存储](../../packages/server-core/src/resident-assistant/memory-store.ts)、历史与提取（当时路径 `packages/server-core/src/resident-assistant/history-extraction.ts`）、[上下文依赖](../../packages/server-core/src/resident-assistant/context-store.ts)
+- [记忆契约](../../packages/session-tools-core/src/memory-contracts.ts)、维护契约（当时路径 `packages/session-tools-core/src/memory-maintenance-contracts.ts`）、[工具定义](../../packages/session-tools-core/src/tool-defs.ts)
 - [项目记忆与资料](../../packages/shared/src/projects/storage.ts)、[项目 prompt](../../packages/shared/src/prompts/system.ts)、[Sources](../../packages/shared/src/sources/types.ts)、[MCP 来源访问](../../packages/server-core/src/sources/mcp-source-tool-callbacks.ts)
-- [既有记忆验证入口](../../scripts/verification/resident-assistant-memory-workflow.ts)、[原生执行验证入口](../../scripts/verification/resident-assistant-native-workflow.ts)、[历史验证入口](../../scripts/verification/resident-assistant-history-workflow.ts)、[上下文验证入口](../../scripts/verification/resident-assistant-context-workflow.ts)
+- 既有记忆验证入口（当时路径 `scripts/verification/resident-assistant-memory-workflow.ts`）、原生执行验证入口（当时路径 `scripts/verification/resident-assistant-native-workflow.ts`）、历史验证入口（当时路径 `scripts/verification/resident-assistant-history-workflow.ts`）、上下文验证入口（当时路径 `scripts/verification/resident-assistant-context-workflow.ts`）
 
 ### 已核对的外部设计
 

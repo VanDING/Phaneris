@@ -236,7 +236,8 @@ await verificationWorkflow('theme-foundation', async run => {
     await lifecycle.goto(`${base}?lifecycle=true`, { waitUntil: 'networkidle' })
     await lifecycle.getByTestId('preference-state').waitFor()
     await check('TF17-legacy-not-replayed', async () => {
-      await lifecycle.waitForFunction(() => document.querySelector('[data-testid="preference-state"]')?.textContent?.includes('"font":"system"'))
+      await lifecycle.waitForFunction(() => document.querySelector('[data-testid="preference-state"]')?.textContent?.includes('"font":"inter"'))
+      assert.equal(await lifecycle.evaluate(() => window.themePreferencesLifecycle.counts().writes), 0)
       const before = await lifecycle.evaluate(() => window.themePreferencesLifecycle.counts().writes)
       await lifecycle.evaluate(() => {
         window.themePreferencesLifecycle.setServer({ mode: 'light', colorTheme: 'default', font: 'inter' })
@@ -271,7 +272,9 @@ await verificationWorkflow('theme-foundation', async run => {
     await lifecycle.close(); await server.close()
     // Real HTTP authentication + WebSocket server + production WebUI. No fake bridge.
     const config = join(run.directory, 'config'), workspace = join(run.directory, 'workspace')
-    mkdirSync(config); mkdirSync(workspace)
+    mkdirSync(config)
+    const { createWorkspaceAtPath } = await import('../../packages/shared/src/workspaces/storage')
+    createWorkspaceAtPath(workspace, 'Theme workspace', undefined, 'theme-fixture')
     mkdirSync(join(config, 'themes'))
     writeFileSync(join(config, 'themes/ink.json'), JSON.stringify({ name: 'Local ink', accent: '#643ab7' }))
     writeFileSync(join(config, 'config.json'), JSON.stringify({ workspaces: [{ id: 'theme-fixture', name: 'Theme workspace', rootPath: workspace, createdAt: 1 }],

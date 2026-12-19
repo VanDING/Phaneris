@@ -92,10 +92,10 @@ const clickInPage = (page, selector, { label } = {}) =>
 const openPlayground = async (page, componentId, { reducedMotion = 'no-preference' } = {}) => {
   await page.emulateMedia({ reducedMotion })
   await page.addInitScript((id) => {
-    localStorage.setItem('playground-selected-component', id)
-    localStorage.setItem('playground-preview-size', JSON.stringify({ width: 1100, height: 1400 }))
-    localStorage.setItem('playground-variants-sidebar-open', 'true')
-    localStorage.setItem('playground-motion-preference', 'system')
+    localStorage.setItem('phaneris-playground-selected-component', JSON.stringify(id))
+    localStorage.setItem('phaneris-playground-preview-size', JSON.stringify({ width: 1100, height: 1400 }))
+    localStorage.setItem('phaneris-playground-variants-sidebar-open', 'true')
+    localStorage.setItem('phaneris-playground-motion-preference', JSON.stringify('system'))
     // Pinned so selectors in this file do not depend on the host's locale.
     localStorage.setItem('i18nextLng', 'en')
   }, componentId)

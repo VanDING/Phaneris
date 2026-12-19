@@ -66,20 +66,11 @@ export function SessionFilesSection({
   // Load expanded paths from storage when session changes.
   // If no value exists yet, we default to "expand all" after files load.
   useEffect(() => {
-    if (sessionId) {
-      const raw = storage.getRaw(storage.KEYS.sessionFilesExpandedFolders, expansionStorageKey)
-      if (raw !== null) {
-        const saved = storage.get<string[]>(storage.KEYS.sessionFilesExpandedFolders, [], expansionStorageKey)
-        setExpandedPaths(new Set(saved))
-        setHasSavedExpandedState(true)
-      } else {
-        setExpandedPaths(new Set())
-        setHasSavedExpandedState(false)
-      }
-    } else {
-      setExpandedPaths(new Set())
-      setHasSavedExpandedState(false)
-    }
+    const saved = sessionId
+      ? storage.get<string[] | null>(storage.KEYS.sessionFilesExpandedFolders, null, expansionStorageKey)
+      : null
+    setExpandedPaths(new Set(Array.isArray(saved) ? saved : []))
+    setHasSavedExpandedState(Array.isArray(saved))
   }, [sessionId, expansionStorageKey])
 
   // Save expanded paths to storage when they change

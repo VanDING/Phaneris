@@ -93,17 +93,7 @@ export function isValidThinkingLevel(value: unknown): value is ThinkingLevel {
   return typeof value === 'string' && (THINKING_LEVEL_IDS as readonly string[]).includes(value);
 }
 
-/**
- * Normalize a persisted thinking level value, handling legacy values.
- * Maps the old 'think' value to 'medium' for backward compatibility.
- *
- * TODO: Remove the legacy 'think' compatibility path after old persisted session
- * and workspace data has realistically aged out across upgrades.
- *
- * @returns The normalized ThinkingLevel, or undefined if the value is invalid
- */
 export function normalizeThinkingLevel(value: unknown): ThinkingLevel | undefined {
-  if (value === 'think') return 'medium';
   if (isValidThinkingLevel(value)) return value;
   return undefined;
 }

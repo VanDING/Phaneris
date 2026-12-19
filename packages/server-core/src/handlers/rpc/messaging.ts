@@ -172,9 +172,9 @@ export function registerMessagingHandlers(server: RpcServer, deps: HandlerDeps):
 
   server.handle(
     RPC_CHANNELS.messaging.DISMISS_PENDING_SENDER,
-    async (ctx, platform: string, userId: string) => {
+    async (ctx, platform: string, userId: string, entryKey: { reason: MessagingPendingRejectReason; bindingId?: string }) => {
       if (!ctx.workspaceId) throw new Error('Missing workspaceId')
-      return { success: registry.dismissPendingSender(ctx.workspaceId, platform, userId) }
+      return { success: registry.dismissPendingSender(ctx.workspaceId, platform, userId, entryKey) }
     },
   )
 
@@ -184,7 +184,7 @@ export function registerMessagingHandlers(server: RpcServer, deps: HandlerDeps):
       ctx,
       platform: string,
       userId: string,
-      entryKey?: { reason?: MessagingPendingRejectReason; bindingId?: string },
+      entryKey: { reason: MessagingPendingRejectReason; bindingId?: string },
     ) => {
       if (!ctx.workspaceId) throw new Error('Missing workspaceId')
       return registry.allowPendingSender(ctx.workspaceId, platform, userId, entryKey)

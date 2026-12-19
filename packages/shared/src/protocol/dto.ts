@@ -98,8 +98,6 @@ export interface Session extends SessionPlanningFields {
   lastMessageRole?: 'user' | 'assistant' | 'plan' | 'tool' | 'error'
   lastFinalMessageId?: string
   isAsyncOperationOngoing?: boolean
-  /** @deprecated Use isAsyncOperationOngoing instead */
-  isRegeneratingTitle?: boolean
   currentStatus?: {
     message: string
     statusType?: string
@@ -458,14 +456,13 @@ export type SessionEvent =
   | { type: 'compaction_end'; sessionId: string; reason: 'manual' | 'threshold' | 'overflow'; aborted: boolean; willRetry: boolean; errorMessage?: string }
   | { type: 'info'; sessionId: string; message: string; messageId?: string; commission?: Message['commission']; statusType?: 'compaction_complete'; level?: 'info' | 'warning' | 'error' | 'success'; timestamp?: number }
   | { type: 'title_generated'; sessionId: string; title: string }
-  | { type: 'title_regenerating'; sessionId: string; isRegenerating: boolean }
   | { type: 'async_operation'; sessionId: string; isOngoing: boolean }
   | { type: 'working_directory_changed'; sessionId: string; workingDirectory: string }
   | { type: 'permission_request'; sessionId: string; request: PermissionRequest }
   | { type: 'credential_request'; sessionId: string; request: CredentialRequest }
   | { type: 'ask_user_request'; sessionId: string; request: AskUserRequest }
   | { type: 'input_request_resolved'; sessionId: string; requestId: string }
-  | { type: 'permission_mode_changed'; sessionId: string; permissionMode: PermissionMode; previousPermissionMode?: PermissionMode; transitionDisplay?: string; modeVersion?: number; changedAt?: string; changedBy?: PermissionModeState['changedBy'] }
+  | ({ type: 'permission_mode_changed'; sessionId: string } & PermissionModeState)
   | { type: 'plan_submitted'; sessionId: string; message: Message }
   | { type: 'sources_changed'; sessionId: string; enabledSourceSlugs: string[] }
   /**
@@ -722,7 +719,7 @@ export interface LlmConnectionSetup {
   utilityModel?: string | null
   models?: string[] | null
   piAuthProvider?: string
-  modelSelectionMode?: 'automaticallySyncedFromProvider' | 'userDefined3Tier'
+  modelSelectionMode?: 'automaticallySyncedFromProvider' | 'manual'
   /** When true, reject setup if the connection doesn't already exist (reauth guard). */
   updateOnly?: boolean
   /** Custom endpoint protocol for arbitrary OpenAI/Anthropic-compatible APIs */
@@ -948,13 +945,7 @@ export type TestAutomationAction =
 
 export interface TestAutomationPayload {
   workspaceId: string
-  automationId?: string
-  automationName?: string
-  actions: TestAutomationAction[]
-  permissionMode?: PermissionMode
-  labels?: string[]
-  /** Forwarded from the matcher; routes test-run sessions into a Telegram topic when paired. */
-  telegramTopic?: string
+  automationId: string
 }
 
 export type TestAutomationActionResult =

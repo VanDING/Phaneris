@@ -232,7 +232,7 @@ await verificationWorkflow('api-connection-setup', async run => {
       assert.equal(getLlmConnections()[0]!.utilityModel, undefined)
       failSave = false
     })
-    await check('Percentage thresholds persist, scale per model, retain legacy and clear', async () => {
+    await check('Percentage thresholds scale per model, reject numeric values and clear', async () => {
       await chooseSetting('#compaction-threshold-select', '80%')
       await page.waitForFunction(() => document.querySelector('#compaction-threshold-select')?.textContent?.includes('80%'))
       const { getCompactionThreshold } = await import('../../packages/shared/src/config/appearance')
@@ -243,8 +243,10 @@ await verificationWorkflow('api-connection-setup', async run => {
       await controller.update(getCompactionThreshold(), { id: 'small', provider: 'custom', contextWindow: 200000 })
       await controller.refreshModel({ id: 'large', provider: 'custom', contextWindow: 400000 })
       assert.deepEqual(reserves, [40000, 80000]); run.json('compaction-runtime.json', { saved: getCompactionThreshold(), reserves })
-      await invoke('setCompactionThreshold', 40000); await load('view=settings')
-      assert((await page.locator('#compaction-threshold-select').innerText()).includes('40000'))
+      await assert.rejects(async () => invoke('setCompactionThreshold', 40000), /Invalid compaction threshold/)
+      assert.deepEqual(getCompactionThreshold(), { percent: 80 })
+      await load('view=settings')
+      assert((await page.locator('#compaction-threshold-select').innerText()).includes('80%'))
       await chooseSetting('#compaction-threshold-select', 'SDK default')
       await page.waitForFunction(() => document.querySelector('#compaction-threshold-select')?.textContent?.includes('SDK default'))
       assert.equal(getCompactionThreshold(), null)

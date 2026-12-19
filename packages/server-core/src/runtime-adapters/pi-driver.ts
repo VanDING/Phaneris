@@ -1,7 +1,5 @@
 import { AbortReason, type AgentBackend, type CoreBackendConfig, type ChatOptions } from '@phaneris/shared/agent/backend'
 import type { FileAttachment } from '@phaneris/shared/utils'
-import type { Message } from '@phaneris/core/types'
-import { reportLegacyProjectionParity } from './projection-audit.js'
 import { assembleContext } from '../context/assembler'
 import type { DurableRuntime, RuntimeDriver, RuntimeInputReceipt, RuntimeExecutionHandle, RuntimeScope } from '../durable-runtime/index.js'
 
@@ -68,10 +66,8 @@ export interface ModelContextPolicy {
   entered?(request: import('@phaneris/shared/durable-runtime/types').DurableModelPrepareRequest, operationId?: string): void
   committed?(request: import('@phaneris/shared/durable-runtime/types').DurableModelOutcomeRequest, valid: boolean): void
 }
-/** Protocol binding receives an explicit compatibility read port, never a product session object. */
 export function bindPiRuntime(runtime: DurableRuntime, scope: RuntimeScope, options: {
   modelContext?: ModelContextPolicy
-  compatibilityMessages?: () => readonly Message[]
   auxiliarySettled?: () => void
   observerError?: (error: unknown) => void
 } = {}): RuntimeConfig {
@@ -107,10 +103,6 @@ export function bindPiRuntime(runtime: DurableRuntime, scope: RuntimeScope, opti
       // Until a known result is backfilled, the native journal has the newer
       // working transcript. An older projection must not overwrite it.
       if (runtime.queries.hasPendingReceipts(workspace, sessionId) || runtime.queries.storageStatus(workspace).recovery) return undefined
-      if (options.compatibilityMessages) {
-        const parity = reportLegacyProjectionParity(runtime.queries.events(workspace, { sessionId }), [...options.compatibilityMessages()])
-        if (!parity.canonicalFacts || parity.issueCount) return undefined
-      }
       return assembleContext({ strategy: 'linear', canonical: runtime.queries.getCanonicalModelContext(workspace, sessionId, excludeOperationId) })
       } catch (error) { options.observerError?.(error); return undefined }
     },

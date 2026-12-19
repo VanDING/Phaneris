@@ -29,7 +29,7 @@ export function getDecisionCredentialSource(): DecisionCredentialSource {
 
 export function readDecideModelSettings(): DecideModelSettings {
   const config = loadStoredConfig();
-  return normalizeDecideModelSettings(config?.decideModel ?? config?.decisionLayer);
+  return normalizeDecideModelSettings(config?.decideModel);
 }
 
 export interface ResolvedDecisionClient {

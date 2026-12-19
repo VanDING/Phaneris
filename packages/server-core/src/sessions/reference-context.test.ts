@@ -6,7 +6,7 @@ import { buildPlanApproval } from './plan-approval'
 import { viewerMessage } from './viewer-message'
 import type { RuntimeEvent } from '@phaneris/shared/durable-runtime'
 import type { DurableRuntime } from '../durable-runtime/index'
-import { importLegacyContext } from '../runtime-adapters/legacy-context'
+import { importHistoryContext } from '../runtime-adapters/imported-context'
 import { projectDurableSession } from '../durable-runtime/projection'
 import { projectCanonicalSessionMessages } from '../runtime-adapters/session-projection'
 import { historySourceContent } from '../resident-assistant/source-provenance'
@@ -57,10 +57,10 @@ test('a branch without a local admission retains the model material and a clean 
     events.push(...inputs)
     return [1]
   } } } as unknown as DurableRuntime
-  importLegacyContext(runtime, '/fixture', 'branch', [{ id: 'u', role: 'user', timestamp: 1, content: '', references }])
+  importHistoryContext(runtime, '/fixture', 'branch', [{ id: 'u', role: 'user', timestamp: 1, content: '', references }])
   expect(projectDurableSession(events).items[0]).toMatchObject({ content: referenceContext(references) })
   expect(projectCanonicalSessionMessages(events, [])[0]).toMatchObject({ id: 'u', content: '', references })
-  expect(events[0]!.payload).toMatchObject({ dispatchEvidence: false, provenance: 'legacy_cache_unverified' })
+  expect(events[0]!.payload).toMatchObject({ dispatchEvidence: false, provenance: 'imported_history_unverified' })
 })
 
 test('host approvals keep the exact scope and hide approval routing fields in the viewer', () => {

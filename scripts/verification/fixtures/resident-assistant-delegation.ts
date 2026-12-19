@@ -193,7 +193,7 @@ try {
   assert.equal((await waitState(miniReuse.id, 'result_ready')).effectiveConfig?.systemPromptPreset, 'mini')
   scenes.push('RV01-registered-preset-reaches-actual-provider', 'RV02-compatible-reuse-preserves-preset')
   while ((await manager.getSession(assistantId))?.isProcessing) await Bun.sleep(25)
-  await manager.sendMessage(assistantId, 'List the available worker models.')
+  await manager.submitInput(assistantId, { text: 'List the available worker models.' }, { kind: 'direct_user', channel: 'host' }).finished
   while ((await manager.getSession(assistantId))?.isProcessing) await Bun.sleep(25)
   const receipt = await client.invoke(RPC_CHANNELS.residentAssistant.DISPATCH, 'alpha', nativeRequest)
   const native = await waitState(receipt.id, 'result_ready')
@@ -207,7 +207,7 @@ try {
   const continued = await manager.createSession('alpha', { name: 'Existing ordinary conversation', model: 'fixture', llmConnection: 'fixture',
     thinkingLevel: 'off', permissionMode: 'safe', workingDirectory: 'none', contextPolicy: 'compact', enabledSourceSlugs: ['direct-docs'],
     description: 'ORIGINAL_SESSION_GOAL', acceptanceCriteria: 'ORIGINAL_SESSION_CRITERIA' })
-  await manager.sendMessage(continued.id, 'ORIGINAL_SESSION_CONTEXT')
+  await manager.submitInput(continued.id, { text: 'ORIGINAL_SESSION_CONTEXT' }, { kind: 'direct_user', channel: 'host' }).finished
   const original = (await manager.getSession(continued.id))!
   const reuse = await client.invoke(RPC_CHANNELS.residentAssistant.DISPATCH, 'alpha', { requestId: 'reuse-one', title: 'Continue the original work',
     instructions: 'REUSE_SESSION_ASSIGNMENT', targetSessionId: continued.id, config: {} })
@@ -271,7 +271,9 @@ try {
   const busyTarget = await manager.createSession('alpha', { model: 'fixture', llmConnection: 'fixture', thinkingLevel: 'off', permissionMode: 'safe', workingDirectory: 'none', contextPolicy: 'compact' })
   let acknowledge!: () => void
   const acknowledged = new Promise<void>(resolve => { acknowledge = resolve })
-  const busyTurn = manager.sendMessage(busyTarget.id, 'WAIT_FOR_CANCEL_BUSY_TARGET', undefined, undefined, undefined, undefined, undefined, acknowledge)
+  const busy = manager.submitInput(busyTarget.id, { text: 'WAIT_FOR_CANCEL_BUSY_TARGET' }, { kind: 'direct_user', channel: 'host' })
+  const busyTurn = busy.finished
+  void busy.accepted.then(() => acknowledge())
   await acknowledged
   while (!(await manager.getSession(busyTarget.id))?.isProcessing) await Bun.sleep(20)
   await assert.rejects(client.invoke(RPC_CHANNELS.residentAssistant.DISPATCH, 'alpha', { requestId: 'busy-target', title: 'Busy target', instructions: 'Never execute', targetSessionId: busyTarget.id, config: {} }), /idle|busy|recovery/i)
@@ -295,7 +297,7 @@ try {
   host = await boot(); client = await connect()
   // Cold SDK reconstruction must not turn an accepted, unsubmitted input into history.
   await client.invoke(RPC_CHANNELS.residentAssistant.WORK, 'alpha', { id: pendingReuse.id })
-  await manager.sendMessage(continued.id, 'MANUAL_INTERVENING_INPUT')
+  await manager.submitInput(continued.id, { text: 'MANUAL_INTERVENING_INPUT' }, { kind: 'direct_user', channel: 'host' }).finished
   const manualRequest = requests.find(body => JSON.stringify(body).includes('MANUAL_INTERVENING_INPUT'))
   assert(manualRequest)
   assert(!JSON.stringify(manualRequest).includes('STAGED_MUST_NOT_ENTER_MANUAL_CONTEXT'))
@@ -368,7 +370,7 @@ try {
   assert.equal(loadSession(workspace.rootPath, (await client.invoke(RPC_CHANNELS.residentAssistant.WORK, 'alpha', { id: queued.id })).items[0]!.sessionId!)?.messages[0]?.inputReception?.disposition, 'rejected')
   scenes.push('RW07-configured-single-slot-and-cancel-queue', 'RW06-cancel-is-terminal')
   const cancelledSource = (await client.invoke(RPC_CHANNELS.residentAssistant.WORK, 'alpha', { id: queued.id })).items[0]!
-  await manager.sendMessage(cancelledSource.sessionId!, 'MANUAL_CONTINUATION_AFTER_CANCEL')
+  await manager.submitInput(cancelledSource.sessionId!, { text: 'MANUAL_CONTINUATION_AFTER_CANCEL' }, { kind: 'direct_user', channel: 'host' }).finished
   const continuedSource = (await client.invoke(RPC_CHANNELS.residentAssistant.WORK, 'alpha', { id: queued.id })).items[0]!
   assert.equal(continuedSource.state, 'cancelled')
   assert(continuedSource.execution?.followUp?.result, 'Manual completion must be separate attributed activity')
@@ -418,7 +420,7 @@ try {
   assert.equal(events.items.length, 1)
   assert(events.nextAfter !== null)
   scenes.push('RW10-bounded-work-page')
-  await manager.sendMessage(configuredResult.sessionId!, 'LATER_NON_ASSIGNMENT_RESULT')
+  await manager.submitInput(configuredResult.sessionId!, { text: 'LATER_NON_ASSIGNMENT_RESULT' }, { kind: 'direct_user', channel: 'host' }).finished
   assert.notEqual((await manager.getSession(configuredResult.sessionId!))!.messages.findLast(message => message.role === 'assistant' && !message.isIntermediate)?.id, configuredResult.result?.messageId)
   gate = new Promise<void>(resolve => { release = resolve })
   const retiredResource = join(workspace.rootPath, 'retired-resource'), archivedResource = join(workspace.rootPath, 'retired-resource-renamed')

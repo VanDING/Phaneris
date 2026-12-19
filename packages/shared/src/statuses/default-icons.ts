@@ -62,18 +62,6 @@ export const DEFAULT_ICON_SVGS: Record<string, string> = {
 </svg>`,
 };
 
-const LEGACY_FILLED_ICON_IDS = new Set(['done', 'cancelled', 'in-progress'])
-
-/**
- * True when the file content is one of the previous filled defaults. Those were
- * authored as `fill="currentColor" stroke="none"` around a 10-unit disc, which no
- * user-chosen icon reproduces, so a match is safe to upgrade in place.
- */
-export function isLegacyFilledDefault(content: string): boolean {
-  return content.includes('fill="currentColor" stroke="none"') && content.includes('r="10"');
-}
-
-export { LEGACY_FILLED_ICON_IDS };
 
 /**
  * Get default icon SVG by status ID

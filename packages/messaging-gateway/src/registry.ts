@@ -23,6 +23,7 @@ import type {
   MessagingConfigInfo,
 } from '@phaneris/server-core/handlers'
 
+import { readPlatformAccessMode } from './access-control'
 import { MessagingGateway } from './gateway'
 import { ConfigStore } from './config-store'
 import { PairingCodeManager } from './pairing'
@@ -83,8 +84,6 @@ export interface MessagingGatewayRegistryOptions {
   credentialManager: CredentialManager
   /** Absolute path to the messaging storage directory for the given workspace. */
   getMessagingDir: (workspaceId: string) => string
-  /** Optional legacy messaging dir (pre-relocation) for one-shot migration. */
-  getLegacyMessagingDir?: (workspaceId: string) => string | undefined
   /** Broadcasts an RPC push event to UI clients. No-op if undefined. */
   publishEvent?: (channel: string, target: PushTarget, ...args: unknown[]) => void
   telegramApiRoot?: string
@@ -1142,11 +1141,9 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
     if (existing) return existing
 
     const storageDir = this.opts.getMessagingDir(workspaceId)
-    const legacyStorageDir = this.opts.getLegacyMessagingDir?.(workspaceId)
     const baseLog = this.log.child({ workspaceId })
     const configStore = new ConfigStore(
       storageDir,
-      legacyStorageDir,
       baseLog.child({ component: 'config-store' }),
     )
     const cfg = configStore.get()
@@ -1154,7 +1151,6 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
       sessionManager: this.opts.sessionManager,
       workspaceId,
       storageDir,
-      legacyStorageDir,
       logger: baseLog,
       pairingConsumer: {
         canConsume: (platform, senderId) =>
@@ -1607,8 +1603,7 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
 
   getPlatformAccessMode(workspaceId: string, platform: PlatformType): PlatformAccessMode {
     const state = this.workspaces.get(workspaceId) ?? this.bootstrapWorkspace(workspaceId)
-    const platformCfg = state.configStore.get().platforms[platform] as { accessMode?: PlatformAccessMode } | undefined
-    return platformCfg?.accessMode ?? 'open'
+    return readPlatformAccessMode(state.configStore.get(), platform)
   }
 
   setPlatformAccessMode(
@@ -1620,13 +1615,9 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
       throw new Error('Access mode is only supported on Telegram and WeCom in this build.')
     }
     this.workspaces.get(workspaceId) ?? this.bootstrapWorkspace(workspaceId)
-    // Lock-down semantics: switching the workspace to `owner-only` must
-    // also close any binding that's still in `open` mode, otherwise the
-    // operator clicks "Lock down", the banner disappears, but legacy
-    // bindings remain public — exactly the false-sense-of-security UX
-    // the feature is supposed to prevent.
+    // Explicit lockdown must close existing public bindings as well.
     if (mode === 'owner-only') {
-      this.migrateOpenBindingsToInherit(workspaceId, platform)
+      this.closePublicBindings(workspaceId, platform)
     }
     try { this.patchAccessControlledPlatformConfig(workspaceId, platform, { accessMode: mode }) }
     catch (cause) {
@@ -1643,7 +1634,7 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
    * `accessMode === 'open'`
    * to `inherit` (the safe default). Used when locking down the workspace.
    */
-  private migrateOpenBindingsToInherit(
+  private closePublicBindings(
     workspaceId: string,
     platform: 'telegram' | 'wecom',
   ): void {
@@ -1666,10 +1657,12 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
     workspaceId: string,
     platform: PlatformType,
     userId: string,
+    entryKey: { reason: PendingSender['reason']; bindingId?: string },
   ): boolean {
     const state = this.workspaces.get(workspaceId)
     if (!state) return false
-    return state.gateway.getPendingStore().dismiss(platform, userId)
+    if (!entryKey?.reason) throw new Error('Pending request scope required')
+    return state.gateway.getPendingStore().dismiss(platform, userId, entryKey)
   }
 
   /**
@@ -1685,51 +1678,46 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
    *   denied by a single sensitive binding would have been promoted to
    *   workspace owner.
    *
-   * `entryKey` identifies the specific pending row (a sender may have
-   * multiple — one per reason/binding combination). When omitted, the
-   * earliest matching entry for the sender is used.
+   * The operator must select the exact pending row, including its scope.
    */
   allowPendingSender(
     workspaceId: string,
     platform: PlatformType,
     userId: string,
-    entryKey?: { reason?: PendingSender['reason']; bindingId?: string },
+    entryKey: { reason: PendingSender['reason']; bindingId?: string },
   ): { owners: PlatformOwner[]; bindingId?: string } {
     if (platform !== 'telegram' && platform !== 'wecom') {
       throw new Error('Owner lists are only supported on Telegram and WeCom in this build.')
     }
     const state = this.workspaces.get(workspaceId) ?? this.bootstrapWorkspace(workspaceId)
+    if (!entryKey || (entryKey.reason !== 'not-owner' && entryKey.reason !== 'not-on-binding-allowlist')) {
+      throw new Error('Pending request scope required')
+    }
     const pending = state.gateway.getPendingStore().list(platform)
-    const match = pending.find((p) =>
-      p.userId === userId &&
-      (entryKey?.reason === undefined ||
-        (p.reason ?? 'not-owner') === entryKey.reason) &&
-      (entryKey?.bindingId === undefined || p.bindingId === entryKey.bindingId),
-    )
+    const match = pending.find(p => p.userId === userId &&
+      p.reason === entryKey.reason && p.bindingId === entryKey.bindingId)
     if (!match) {
       throw new Error('Pending sender not found — they may have been dismissed.')
     }
 
-    const reason = match.reason ?? 'not-owner'
-
-    if (reason === 'not-on-binding-allowlist') {
+    if (match.reason === 'not-on-binding-allowlist') {
       // Append to that specific binding's allow-list. Don't touch owners.
       const bindingId = match.bindingId
       if (!bindingId) {
         throw new Error('Pending entry is binding-scoped but has no bindingId.')
       }
       const store = state.gateway.getBindingStore()
-      const binding = store.getAll().find((b) => b.id === bindingId)
+      const binding = store.getAll().find(b => b.id === bindingId && b.platform === platform
+        && b.config.accessMode === 'allow-list' && (!match.sessionId || b.sessionId === match.sessionId))
       if (!binding) {
         // Binding was unbound between reject and Allow. Drop the stale
         // entry and surface a meaningful error so the operator knows to
         // re-pair if needed.
-        store // (intentional no-op; keep store reference alive for tooling)
         state.gateway.getPendingStore().dismiss(platform, userId, {
           reason: 'not-on-binding-allowlist',
           bindingId,
         })
-        throw new Error('Binding no longer exists — pending entry dismissed.')
+        throw new Error('Binding no longer exists or its policy changed — pending entry dismissed.')
       }
       const next = Array.from(new Set([...binding.config.allowedSenderIds, userId]))
       store.updateBindingConfig(bindingId, {
@@ -1753,7 +1741,7 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
     } | undefined
     const existing = platformCfg?.owners ?? []
     if (existing.some((o) => o.userId === userId)) {
-      state.gateway.getPendingStore().dismiss(platform, userId)
+      state.gateway.getPendingStore().dismiss(platform, userId, entryKey)
       return { owners: existing }
     }
     const nextOwners: PlatformOwner[] = [
@@ -1769,10 +1757,8 @@ export class MessagingGatewayRegistry implements IMessagingGatewayRegistry {
       owners: nextOwners,
       accessMode: platformCfg?.accessMode ?? 'owner-only',
     })
-    // Dismiss every pending row for this sender — they're now an owner,
-    // so any binding-allow-list rejects pending against them have been
-    // superseded by the inherit path.
-    state.gateway.getPendingStore().dismiss(platform, userId)
+    // Explicit allow-lists still apply to owners. Keep those decisions separate.
+    state.gateway.getPendingStore().dismiss(platform, userId, entryKey)
     return { owners: nextOwners }
   }
 

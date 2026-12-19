@@ -20,17 +20,13 @@ const viewAccess: Record<string, 'external' | 'internal'> = {
   [projectViewRoutes.board]: 'external',
   [projectViewRoutes.calendar]: 'external',
   [projectViewRoutes.gantt]: 'external',
-  board: 'external', // Existing links resolve to the Kanban projection.
   artifact: 'external',
   archived: 'internal',
   label: 'internal',
   view: 'internal',
   plugins: 'internal',
   pages: 'internal',
-  diff: 'internal',
   files: 'internal',
-  context: 'internal',
-  preview: 'internal',
   trajectory: 'internal',
   computer: 'internal',
   terminal: 'internal',
@@ -95,8 +91,13 @@ export function parseAppDeepLink(url: string, source: 'app' | 'system'): AppDeep
     )
     if (id) params.push(['id', id])
     if (params.length) navigation.actionParams = Object.fromEntries(params)
-  } else if (prefix === 'docs' || (prefix && viewAccess[prefix] === 'external')) {
-    navigation.view = parts.join('/')
+  } else if (prefix === 'docs' || prefix === 'board' || (prefix && viewAccess[prefix] === 'external')) {
+    // Resolve published project links only at the OS/app URL boundary.
+    const path = parts.join('/')
+    if (path === 'board') navigation.view = projectViewRoutes.board
+    else if (prefix === 'projects' && parts.length === 2 && Object.hasOwn(projectViewRoutes, parts[1]!)) {
+      navigation.view = projectViewRoutes[parts[1] as keyof typeof projectViewRoutes]
+    } else navigation.view = path
   } else if (prefix || !workspaceId) {
     return null
   }

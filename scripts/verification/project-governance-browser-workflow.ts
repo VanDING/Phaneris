@@ -103,7 +103,7 @@ await verificationWorkflow('project-governance-browser', async run => {
           await page.route(pattern, route => route.fulfill(kind === 'chunk'
             ? { status: 503, body: 'Synthetic chunk failure', contentType: 'text/plain' }
             : { status: 200, body: 'export default function SyntheticRenderFailure(){throw new Error("Synthetic render failure")}', contentType: 'text/javascript' }))
-          await page.goto(origin + '/?route=allSessions/session/perf-000', { waitUntil: 'domcontentloaded' })
+          await page.goto(origin + '/?sv=2&route=allSessions/session/perf-000', { waitUntil: 'domcontentloaded' })
           const reload = page.getByRole('button', { name: 'Reload', exact: true })
           await reload.waitFor({ timeout: 10000 })
           await page.screenshot({ path: join(run.directory, kind + '-fallback.png') })

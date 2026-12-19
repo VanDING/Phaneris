@@ -237,8 +237,6 @@ export interface AutomationMatcher {
   enabled?: boolean;
   /** Optional conditions that must all pass (AND) after matcher matches, before actions fire */
   conditions?: AutomationCondition[];
-  /** Compatibility marker. These legacy matchers cannot run. */
-  semanticCondition?: unknown;
   /**
    * Optional Telegram forum-topic name. When set, sessions spawned by this
    * matcher are bound to a forum topic of this name in the workspace's paired

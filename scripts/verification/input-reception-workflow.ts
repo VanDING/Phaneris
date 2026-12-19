@@ -2,26 +2,15 @@
 import { strict as assert } from 'node:assert'
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { createServer } from 'vite'
+import { buildFixturePage } from './fixture-bundle'
 import { launchWorkflowBrowser } from './workflow-browser'
 const root = resolve('.'), output = resolve(root, '.cache/capability-integration')
 mkdirSync(output, { recursive: true })
-// Drive Playwright with Node on Windows, where Bun's native browser transport can hang.
-if (process.platform === 'win32' && process.versions.bun) {
-  const bundle = await Bun.build({ entrypoints: [import.meta.path], outdir: output,
-    naming: '[name].mjs', target: 'node', packages: 'external' })
-  if (!bundle.success) throw new Error(bundle.logs.map(log => log.message).join('\n'))
-  const child = Bun.spawn(['node', resolve(output, 'input-reception-workflow.mjs')], { stdout: 'inherit', stderr: 'inherit' })
-  process.exit(await child.exited)
-}
-writeFileSync(resolve(output, 'reception.html'), '<!doctype html><html><head><meta charset="utf-8"></head><body><div id="root"></div><script type="module" src="/scripts/verification/fixtures/input-reception.tsx"></script></body></html>')
-const server = await createServer({
-  configFile: resolve(root, 'apps/electron/vite.config.ts'), root,
-  optimizeDeps: { entries: ['scripts/verification/fixtures/input-reception.tsx'] },
-  server: { host: '127.0.0.1', port: 0, strictPort: true, open: false, watch: { ignored: ['**/.cache/**', '**/dist/**'] } },
+const fixture = await buildFixturePage({
+  runDirectory: output,
+  entry: 'scripts/verification/fixtures/input-reception.tsx',
 })
-await server.listen()
-const launched = await launchWorkflowBrowser()
+const launched = await launchWorkflowBrowser().catch(async error => { await fixture.close(); throw error })
 const { browser } = launched
 const page = await browser.newPage(), records: any[] = [], errors: string[] = []
 page.on('pageerror', error => errors.push(error.message))
@@ -29,10 +18,7 @@ async function check(id: string, action: () => Promise<void>) { try { await acti
 const message = (id: string, disposition: string) => ({ id, role: 'user', content: 'same text', timestamp: 100, inputReception: { disposition } })
 const send = async (event: any) => { await page.evaluate(event => (window as any).receiptEvent(event), event); await page.waitForTimeout(30) }
 try {
-  // A cold Vite dependency build is setup, separate from production UI budgets.
-  const address = server.httpServer?.address()
-  assert(address && typeof address === 'object')
-  await page.goto(`http://127.0.0.1:${address.port}/.cache/capability-integration/reception.html`, { waitUntil: 'domcontentloaded', timeout: 90000 })
+  await page.goto(fixture.url, { waitUntil: 'domcontentloaded', timeout: 90000 })
   await page.waitForFunction(() => typeof (window as any).receiptEvent === 'function', undefined, { timeout: 90000 })
   await check('Identical messages bind canonical receipts to their own optimistic identity', async () => {
     await page.evaluate(() => (window as any).receiptSeed({ session: { id: 'receipt', isProcessing: false, lastMessageAt: 0,
@@ -84,5 +70,5 @@ try {
   await page.screenshot({ path: resolve(output, 'input-reception.png') })
 } catch (error) {
   records.push({ id: 'Browser fixture bootstrap and screenshot', pass: false, error: String(error) })
-} finally { await launched.close(); await server.close(); writeFileSync(resolve(output, 'input-reception.json'), JSON.stringify({ records, errors }, null, 2)) }
+} finally { await launched.close(); await fixture.close(); writeFileSync(resolve(output, 'input-reception.json'), JSON.stringify({ records, errors }, null, 2)) }
 console.log(JSON.stringify({ records, errors })); process.exit(records.every(record => record.pass) && !errors.length ? 0 : 1)

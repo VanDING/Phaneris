@@ -1,7 +1,6 @@
 import type { ViewRoute } from '../../shared/routes'
-import { parseRightSidebarParam } from '../../shared/route-parser'
 import {
-  deriveSurfaceRestoreState,
+  isPrimarySurfaceRoute,
   type PrimarySurfaceState,
   type SurfaceRestoreState,
   type WorkbenchBinding,
@@ -10,22 +9,15 @@ import {
 
 export const SURFACE_URL_VERSION = '2'
 
-export type SurfaceUrlSource = 'v2' | 'legacy-panels' | 'legacy-route'
-
 export interface ParsedSurfaceUrl {
   restore: SurfaceRestoreState
-  source: SurfaceUrlSource
+  source: 'v2'
 }
 
-/**
- * Translate the discontinued right-sidebar contract into a Workbench route.
- * Unknown legacy values remain ignored instead of becoming untyped tabs.
- */
-export function legacySidebarToWorkbenchRoute(value?: string | null): ViewRoute | null {
-  if (!value) return null
-  const sidebar = parseRightSidebarParam(value)
-  if (sidebar?.type === 'files') return 'files'
-  if (sidebar?.type === 'history') return 'trajectory'
+/** Translate the public deep link sidebar parameter to a tab. */
+export function sidebarToWorkbenchRoute(value?: string | null): ViewRoute | null {
+  if (value === 'files' || value?.startsWith('files/')) return 'files'
+  if (value === 'history') return 'trajectory'
   return null
 }
 
@@ -60,83 +52,40 @@ function parseWorkbenchBindings(value: string | null): Record<string, WorkbenchB
   }
 }
 
-/** Extract legacy `route:proportion` entries without trusting layout values. */
-export function parseLegacyPanelRoutes(
-  value: string,
-  normalizeRoute: (route: string) => ViewRoute,
-): ViewRoute[] {
-  return value.split(',').filter(Boolean).map((entry) => {
-    const colonIndex = entry.lastIndexOf(':')
-    if (colonIndex > 0) {
-      const proportion = Number(entry.slice(colonIndex + 1))
-      if (Number.isFinite(proportion) && proportion > 0 && proportion < 1) {
-        return normalizeRoute(entry.slice(0, colonIndex))
-      }
-    }
-    return normalizeRoute(entry)
-  })
-}
-
 export function parseSurfaceUrlParams(
   params: URLSearchParams,
   { fallbackPrimaryRoute, normalizeRoute }: ParseSurfaceUrlOptions,
 ): ParsedSurfaceUrl | null {
   const initialRoute = params.get('route')
-  const isV2 = params.get('sv') === SURFACE_URL_VERSION || params.has('workbench')
-
-  if (isV2) {
-    const rawPrimary = initialRoute ? normalizeRoute(initialRoute) : fallbackPrimaryRoute
-    const primary = deriveSurfaceRestoreState([rawPrimary], 0, fallbackPrimaryRoute).primaryRoute
-    const workbenchRoutes = (params.get('workbench') ?? '')
-      .split('|')
-      .filter(Boolean)
-      .map(normalizeRoute)
-    const foregroundSessionIds = (params.get('fg') ?? '').split('|').filter(Boolean)
-    const workbenchBindings = parseWorkbenchBindings(params.get('wb'))
-    const sessionDock = params.has('sdo') ? {
-      open: params.get('sdo') === '1',
-      activeRoute: params.get('sda') ? normalizeRoute(params.get('sda')!) : null,
-    } : undefined
-    return {
-      source: 'v2',
-      restore: {
-        primaryRoute: primary,
-        ...(foregroundSessionIds.length > 0 ? { foregroundSessionIds } : {}),
-        workbenchRoutes,
-        activeWorkbenchRoute: params.get('wa')
-          ? normalizeRoute(params.get('wa')!)
-          : workbenchRoutes.at(-1) ?? null,
-        workbenchOpen: params.get('wo') !== '0' && workbenchRoutes.length > 0,
-        ...(params.get('we') === '1' ? { workbenchExpanded: true } : {}),
-        companionPrimaryWidth: params.get('pw') ? Number(params.get('pw')) : undefined,
-        ...(workbenchBindings ? { workbenchBindings } : {}),
-        ...(sessionDock ? { sessionDock } : {}),
-      },
-    }
+  if (params.get('sv') !== SURFACE_URL_VERSION) return null
+  const rawPrimary = initialRoute ? normalizeRoute(initialRoute) : fallbackPrimaryRoute
+  const primary = isPrimarySurfaceRoute(rawPrimary) ? rawPrimary : fallbackPrimaryRoute
+  const workbenchRoutes = (params.get('workbench') ?? '')
+    .split('|')
+    .filter(Boolean)
+    .map(normalizeRoute)
+  const foregroundSessionIds = (params.get('fg') ?? '').split('|').filter(Boolean)
+  const workbenchBindings = parseWorkbenchBindings(params.get('wb'))
+  const sessionDock = params.has('sdo') ? {
+    open: params.get('sdo') === '1',
+    activeRoute: params.get('sda') ? normalizeRoute(params.get('sda')!) : null,
+  } : undefined
+  return {
+    source: 'v2',
+    restore: {
+      primaryRoute: primary,
+      ...(foregroundSessionIds.length > 0 ? { foregroundSessionIds } : {}),
+      workbenchRoutes,
+      activeWorkbenchRoute: params.get('wa')
+        ? normalizeRoute(params.get('wa')!)
+        : workbenchRoutes.at(-1) ?? null,
+      workbenchOpen: params.get('wo') !== '0' && workbenchRoutes.length > 0,
+      ...(params.get('we') === '1' ? { workbenchExpanded: true } : {}),
+      companionPrimaryWidth: params.get('pw') ? Number(params.get('pw')) : undefined,
+      ...(workbenchBindings ? { workbenchBindings } : {}),
+      ...(sessionDock ? { sessionDock } : {}),
+    },
   }
-
-  const legacyPanels = params.get('panels')
-  if (legacyPanels) {
-    const routes = parseLegacyPanelRoutes(legacyPanels, normalizeRoute)
-    const focusedIndex = Number.parseInt(params.get('fi') ?? '0', 10) || 0
-    return {
-      source: 'legacy-panels',
-      restore: deriveSurfaceRestoreState(routes, focusedIndex, fallbackPrimaryRoute),
-    }
-  }
-
-  if (initialRoute) {
-    return {
-      source: 'legacy-route',
-      restore: deriveSurfaceRestoreState(
-        [normalizeRoute(initialRoute)],
-        0,
-        fallbackPrimaryRoute,
-      ),
-    }
-  }
-
-  return null
 }
 
 /** Mutates the provided params while preserving unrelated window parameters. */

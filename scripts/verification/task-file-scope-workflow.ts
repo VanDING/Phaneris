@@ -14,7 +14,7 @@ await verificationWorkflow('task-file-scope', async run => {
     if (alias) symlinkSync(join(workspace, 'real'), join(workspace, 'alias'), process.platform === 'win32' ? 'junction' : 'dir')
     const listeners = new Set<(event: SessionCompletionEvent) => void>(), created: string[] = []
     const host: ConductorSessionHost = {
-      async createSession(_ws, options) { created.push(options.name!); return { id: options.name! } }, async sendMessage() {}, async setSessionStatus() {}, async setKanbanColumn() {}, async setTaskNodeCount() {}, async cancelProcessing() {},
+      async createSession(_ws, options) { created.push(options.name!); return { id: options.name! } }, submitInput() { return { accepted: Promise.resolve({ accepted: true as const, messageId: 'fixture' }), finished: Promise.resolve() } }, async setSessionStatus() {}, async setKanbanColumn() {}, async setTaskNodeCount() {}, async cancelProcessing() {},
       getSessionWorkingDirectory() { return workspace }, getSessionFinalText() { return 'done' }, onSessionComplete(fn) { listeners.add(fn); return () => listeners.delete(fn) },
     }
     const spec = parseTaskSpec({ id: 'task', title: 'Scope', goal: 'Scope', cwd: workspace, defaults: { permissionMode: 'safe' }, nodes: [{ id: 'a', prompt: 'A', file_scope: left }, { id: 'b', prompt: 'B', file_scope: right }] }); assert(spec.success)
@@ -38,7 +38,7 @@ await verificationWorkflow('task-file-scope', async run => {
   for (const outcome of ['failed', 'cancelled'] as const) {
     const ws = join(run.directory, `cross-run-${outcome}`); mkdirSync(ws)
     const callbacks = new Set<(event: SessionCompletionEvent) => void>(), created: string[] = []
-    const host: ConductorSessionHost = { async createSession(_id, options) { created.push(options.name!); return { id: options.name! } }, async sendMessage() {}, async setSessionStatus() {}, async setKanbanColumn() {}, async setTaskNodeCount() {}, async cancelProcessing() {}, getSessionWorkingDirectory() { return ws }, getSessionFinalText() { return 'done' }, onSessionComplete(fn) { callbacks.add(fn); return () => callbacks.delete(fn) } }
+    const host: ConductorSessionHost = { async createSession(_id, options) { created.push(options.name!); return { id: options.name! } }, submitInput() { return { accepted: Promise.resolve({ accepted: true as const, messageId: 'fixture' }), finished: Promise.resolve() } }, async setSessionStatus() {}, async setKanbanColumn() {}, async setTaskNodeCount() {}, async cancelProcessing() {}, getSessionWorkingDirectory() { return ws }, getSessionFinalText() { return 'done' }, onSessionComplete(fn) { callbacks.add(fn); return () => callbacks.delete(fn) } }
     for (const id of ['one', 'two']) { const spec = parseTaskSpec({ id, title: id, goal: id, cwd: ws, defaults: { permissionMode: 'safe' }, nodes: [{ id, prompt: id }] }); assert(spec.success); saveTaskSpec(ws, spec.data) }
     const one = new TaskRunner({ host, workspaceRoot: ws, workspaceId: 'fixture' }), two = new TaskRunner({ host, workspaceRoot: ws, workspaceId: 'fixture' })
     try {
@@ -50,7 +50,7 @@ await verificationWorkflow('task-file-scope', async run => {
   }
   const workspace = join(run.directory, 'resume'); mkdirSync(workspace)
   const listeners = new Set<(event: SessionCompletionEvent) => void>(), created: string[] = []
-  const host: ConductorSessionHost = { async createSession(_ws, options) { created.push(options.name!); return { id: options.name! } }, async sendMessage() {}, async setSessionStatus() {}, async setKanbanColumn() {}, async setTaskNodeCount() {}, async cancelProcessing() {}, getSessionWorkingDirectory() { return workspace }, getSessionFinalText() { return 'done' }, onSessionComplete(fn) { listeners.add(fn); return () => listeners.delete(fn) } }
+  const host: ConductorSessionHost = { async createSession(_ws, options) { created.push(options.name!); return { id: options.name! } }, submitInput() { return { accepted: Promise.resolve({ accepted: true as const, messageId: 'fixture' }), finished: Promise.resolve() } }, async setSessionStatus() {}, async setKanbanColumn() {}, async setTaskNodeCount() {}, async cancelProcessing() {}, getSessionWorkingDirectory() { return workspace }, getSessionFinalText() { return 'done' }, onSessionComplete(fn) { listeners.add(fn); return () => listeners.delete(fn) } }
   const parsed = parseTaskSpec({ id: 'task', title: 'Freeze', goal: 'Freeze', cwd: workspace, max_parallel: 1, defaults: { permissionMode: 'safe' }, nodes: [{ id: 'a', prompt: 'A', file_scope: scope(['a']) }, { id: 'b', prompt: 'B', file_scope: scope(['b']) }] }); assert(parsed.success)
   saveTaskSpec(workspace, parsed.data)
   const first = new TaskRunner({ host, workspaceId: 'fixture', workspaceRoot: workspace }), second = new TaskRunner({ host, workspaceId: 'fixture', workspaceRoot: workspace })

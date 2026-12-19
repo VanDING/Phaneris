@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ResidentContextState, ResidentDependencies, ResidentSegment, ResidentSource } from '@phaneris/session-tools-core/resident-context-contracts'
-import { openSqliteDatabase, type SqliteDatabase } from '../runtime/sqlite'
+import { isEmptyDatabase, openSqliteDatabase, type SqliteDatabase } from '../runtime/sqlite'
 import type { AssistantMemoryStore } from '../resident-assistant/memory-store'
 
 interface Pointer { activeSegmentId?: string; resetAfter?: string }
@@ -12,18 +12,25 @@ export class ContextMetadataStore {
   constructor(protected readonly workspace: { id: string; rootPath: string }, protected readonly sessionId: string, protected readonly memory: AssistantMemoryStore) {
     mkdirSync(workspace.rootPath, { recursive: true })
     this.db = openSqliteDatabase(join(workspace.rootPath, 'context.db'))
-    const schema = (this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
-    if (schema > 2) { this.db.close(); throw new Error(`context_schema_unsupported: Context schema ${schema} requires a matching application/backup version`) }
-    this.db.exec(`PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
-      CREATE TABLE IF NOT EXISTS owner(singleton INTEGER PRIMARY KEY CHECK(singleton=1), workspace_id TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS pointers(session_id TEXT PRIMARY KEY, body TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS views(id TEXT PRIMARY KEY,run_id TEXT NOT NULL UNIQUE,body TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS work_admissions(operation_id TEXT PRIMARY KEY,run_id TEXT NOT NULL,provider_request_id TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS context_model_views(session_id TEXT NOT NULL,provider_request_id TEXT NOT NULL,view_id TEXT NOT NULL,PRIMARY KEY(session_id,provider_request_id));
-      CREATE TABLE IF NOT EXISTS material_refresh(session_id TEXT NOT NULL,original_input TEXT NOT NULL,state TEXT NOT NULL,input_id TEXT,attempts INTEGER NOT NULL DEFAULT 0,next_at INTEGER NOT NULL,PRIMARY KEY(session_id,original_input));`)
-    this.db.prepare('INSERT OR IGNORE INTO owner VALUES(1,?)').run(workspace.id)
-    if ((this.db.prepare('SELECT workspace_id FROM owner').get() as { workspace_id: string }).workspace_id !== workspace.id) { this.db.close(); throw new Error('context_workspace_conflict: Context metadata belongs to another workspace') }
-    this.db.exec('PRAGMA user_version=2')
+    try {
+      this.db.exec('PRAGMA busy_timeout=5000')
+      if (isEmptyDatabase(this.db)) this.db.transaction(() => {
+        this.db.exec(`
+          CREATE TABLE owner(singleton INTEGER PRIMARY KEY CHECK(singleton=1), workspace_id TEXT NOT NULL);
+          CREATE TABLE pointers(session_id TEXT PRIMARY KEY, body TEXT NOT NULL);
+          CREATE TABLE views(id TEXT PRIMARY KEY,run_id TEXT NOT NULL UNIQUE,body TEXT NOT NULL);
+          CREATE TABLE work_admissions(operation_id TEXT PRIMARY KEY,run_id TEXT NOT NULL,provider_request_id TEXT NOT NULL);
+          CREATE TABLE context_model_views(session_id TEXT NOT NULL,provider_request_id TEXT NOT NULL,view_id TEXT NOT NULL,PRIMARY KEY(session_id,provider_request_id));
+          CREATE TABLE material_refresh(session_id TEXT NOT NULL,original_input TEXT NOT NULL,state TEXT NOT NULL,input_id TEXT,attempts INTEGER NOT NULL DEFAULT 0,next_at INTEGER NOT NULL,PRIMARY KEY(session_id,original_input));`)
+        this.db.prepare('INSERT INTO owner VALUES(1,?)').run(workspace.id)
+      })()
+      const owner = this.db.prepare('SELECT workspace_id AS id FROM owner WHERE singleton=1').get() as { id: string } | undefined
+      if (owner?.id !== workspace.id) throw new Error('Context records belong to another workspace')
+      this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL')
+    } catch (error) {
+      this.db.close()
+      throw error
+    }
     this.db.prepare("UPDATE material_refresh SET state='pending' WHERE session_id=? AND state='running'").run(sessionId)
   }
   close() { this.db.close() }

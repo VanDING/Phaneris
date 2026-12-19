@@ -8,7 +8,7 @@ import { parseTaskSpec, saveTaskSpec, readRunLog } from '../../packages/shared/s
 const fixture = mkdtempSync(join(tmpdir(), 'phaneris-task-governance-')), records: any[] = []
 const listeners = new Set<(evt: any) => void>(), sent: Array<{ sessionId: string; message: string }> = [], usage = new Map<string, any>()
 const host = { async createSession(_workspace: string, options: any) { return { id: `session-${options.name}` } },
-  async sendMessage(sessionId: string, message: string) { sent.push({ sessionId, message }) }, async setSessionStatus() {}, async setKanbanColumn() {}, async setTaskNodeCount() {}, async cancelProcessing() {},
+  submitInput(sessionId: string, { text: message }: {text: string}) { sent.push({ sessionId, message }); return { accepted: Promise.resolve({ accepted: true as const, messageId: 'fixture' }), finished: Promise.resolve() } }, async setSessionStatus() {}, async setKanbanColumn() {}, async setTaskNodeCount() {}, async cancelProcessing() {},
   onSessionComplete(fn: any) { listeners.add(fn); return () => listeners.delete(fn) }, getSessionFinalText() { return undefined }, getSessionWorkingDirectory() { return fixture }, getSessionTokenUsage(id: string) { return usage.get(id) } }
 const tick = () => new Promise(resolve => setTimeout(resolve, 25))
 const complete = async (sessionId: string, finalText: string) => { for (const listener of [...listeners]) listener({ sessionId, workspaceId: 'fixture', reason: 'complete', finalText, tokenUsage: usage.get(sessionId) }); await tick() }

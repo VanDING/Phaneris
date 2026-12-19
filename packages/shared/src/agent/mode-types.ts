@@ -40,8 +40,9 @@ export function isAutonomousPermissionMode(mode: PermissionMode): boolean {
 }
 
 /** An approved plan may enter Execute unless an older stored mode requires confirmation. */
-export function planExecutionMode(previous: PermissionMode | "guarded" | undefined): PermissionMode {
-  return previous === 'guarded' ? 'ask' : 'allow-all';
+export function planExecutionMode(previous: PermissionMode | undefined): PermissionMode {
+  if (previous !== undefined && !isPermissionMode(previous)) throw new Error('Invalid permission mode');
+  return 'allow-all';
 }
 
 /** Type guard for values that arrive untyped (RPC payloads, stored files). */
@@ -87,8 +88,7 @@ export function toCanonicalPermissionMode(mode: PermissionMode): PermissionModeC
 /**
  * Parse user-facing mode names into internal mode keys.
  *
- * Accepts canonical values (explore/ask/execute) and legacy aliases
- * (safe/allow-all, ask-to-edit) for backward compatibility.
+ * Accepts current display names and internal permission modes.
  */
 export function parsePermissionMode(mode: string): PermissionMode | null {
   const normalized = mode.trim().toLowerCase();
@@ -96,11 +96,9 @@ export function parsePermissionMode(mode: string): PermissionMode | null {
   if (normalized === 'safe') return 'safe';
   if (normalized === 'ask') return 'ask';
   if (normalized === 'allow-all') return 'allow-all';
-  if (normalized === 'guarded') return 'ask'; // Legacy mode: never grant automatic execution.
 
   if (normalized === 'explore') return 'safe';
   if (normalized === 'execute') return 'allow-all';
-  if (normalized === 'ask-to-edit' || normalized === 'ask_to_edit' || normalized === 'ask to edit') return 'ask';
 
   return null;
 }

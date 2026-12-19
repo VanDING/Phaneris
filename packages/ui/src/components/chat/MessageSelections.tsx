@@ -75,9 +75,7 @@ export function MessageSelections({ view, reveal, onOpen, renderImage }: {
         </div>
         {items.map((item, i) => {
           const index = '#' + (start + i)
-          // Never open a path parsed from a pasted legacy example.
-          const canOpen = onOpen && (item.kind === 'message' ? !!item.messageId :
-            !view.legacy || !!(item.source.artifactId && item.source.revision && item.source.sourceSessionId))
+          const canOpen = onOpen && (item.kind !== 'message' || !!item.messageId)
           return <div key={index} className="flex items-start gap-2">
             {canOpen ? (
               <ActionTooltip label={t('chat.references.open')}>

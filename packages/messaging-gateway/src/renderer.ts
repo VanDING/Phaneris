@@ -215,7 +215,7 @@ export class Renderer {
       return
     }
 
-    const mode = resolveResponseMode(binding.config.responseMode, binding.config.streamResponses)
+    const mode = binding.config.responseMode
     return mode === 'streaming'
       ? this.handleStreaming(event, binding, adapter)
       : this.handleBuffered(event, binding, adapter, mode === 'progress')
@@ -745,15 +745,6 @@ Approve in the desktop app to continue.`,
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function resolveResponseMode(
-  responseMode: ResponseMode | undefined,
-  streamResponses: boolean | undefined,
-): ResponseMode {
-  if (responseMode) return responseMode
-  // Legacy configs (pre-responseMode field): honour explicit streamResponses.
-  return streamResponses === false ? 'final_only' : 'streaming'
-}
 
 function truncateForAdapter(text: string, adapter: PlatformAdapter): string {
   const maxLen = adapter.capabilities.maxMessageLength

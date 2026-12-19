@@ -20,6 +20,7 @@ async function fixturePlugins(plugins: PluginOption[]): Promise<PluginOption[]> 
 await verificationWorkflow('gantt-reschedule', async run => {
   const root = resolve(import.meta.dir, '../..'), ws = join(run.directory, 'workspace'), config = join(run.directory, 'config')
   mkdirSync(ws); mkdirSync(config); process.env.PHANERIS_CONFIG_DIR = config
+  writeFileSync(join(ws, 'config.json'), JSON.stringify({ id: 'fixture', name: 'Gantt acceptance' }))
   writeFileSync(join(config, 'config.json'), JSON.stringify({ workspaces: [{ id: 'fixture', name: 'Gantt acceptance', rootPath: ws, createdAt: 1 }], activeWorkspaceId: 'fixture' }))
   const { createDurableRuntime } = await import('../../packages/server-core/src/durable-runtime')
   const { SessionManager, createManagedSession } = await import('../../packages/server-core/src/sessions/SessionManager')

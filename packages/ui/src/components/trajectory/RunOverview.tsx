@@ -8,7 +8,7 @@
  *
  * Every number names its scope. Category values are estimates; provider usage
  * is a separate measurement. Missing samples stay empty instead of becoming
- * zero, and legacy records state what was not captured rather than guessing.
+ * zero, and incomplete records state what was not captured rather than guessing.
  */
 
 import { useMemo, useState } from 'react'
@@ -87,7 +87,6 @@ export function RunOverview({
     index > 0 && prompt !== prompts[index - 1] ? count + 1 : count
   ), 0)
   const compactions = contextEvents.filter(event => event.kind === 'compaction').length
-  const legacySamples = performance.legacyCount > 0 && performance.rateCount === 0
   const slowestTool = toolRecords.reduce<TrajectoryRenderRecord | null>((slowest, record) => {
     if (record.cell.timeSeconds === null) return slowest
     if (!slowest || slowest.cell.timeSeconds === null || record.cell.timeSeconds > slowest.cell.timeSeconds) return record
@@ -269,9 +268,7 @@ export function RunOverview({
           <section className={css.paper} data-run-performance>
             <div className={css.paperHead}>
               <h2>{t('run.overview.outputPerformance')}</h2>
-              <span className={css.paperMeta}>{legacySamples
-                ? t('run.overview.legacySamples')
-                : t('run.overview.rateSamples', { valid: performance.rateCount, total: performance.requests.length })}</span>
+              <span className={css.paperMeta}>{t('run.overview.rateSamples', { valid: performance.rateCount, total: performance.requests.length })}</span>
             </div>
             <div className={css.performanceBody}>
               <div className={css.performanceTopline}>

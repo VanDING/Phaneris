@@ -36,20 +36,20 @@ describe('active session memory', () => {
     store.set(setPrimarySurfaceRouteAtom, 'allSessions/session/s1')
     syncLastActive(store) // NavigationContext effect instead writes focused → last
 
-    store.set(openWorkbenchItemAtom, 'diff')
+    store.set(openWorkbenchItemAtom, 'files')
 
     expect(store.get(primarySessionIdAtom)).toBe('s1')
     expect(store.get(activeSessionIdAtom)).toBe('s1')
 
     // A non-session Primary falls back to last Primary Session.
-    store.set(setPrimarySurfaceRouteAtom, 'projects/calendar')
+    store.set(setPrimarySurfaceRouteAtom, 'calendar')
     expect(store.get(activeSessionIdAtom)).toBe('s1')
   })
 
   it('does not invent a session when opening Workbench before any session', () => {
     const store = createStore()
 
-    store.set(openWorkbenchItemAtom, 'diff')
+    store.set(openWorkbenchItemAtom, 'files')
     syncLastActive(store)
     expect(store.get(lastActiveSessionIdAtom)).toBeNull()
     expect(store.get(activeSessionIdAtom)).toBeNull()

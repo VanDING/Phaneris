@@ -2,7 +2,7 @@ import type { ThinkingLevel } from '../../../thinking-levels.ts';
 import { THINKING_LEVEL_IDS } from '../../../thinking-levels.ts';
 import type { ModelDefinition } from '../../../../config/models.ts';
 
-type CustomEndpointApi = 'openai-completions' | 'openai-responses' | 'anthropic-messages';
+type CustomEndpointApi = 'openai-completions' | 'anthropic-messages';
 
 interface DiscoveryOptions {
   baseUrl: string;
@@ -168,7 +168,7 @@ export function parseDiscoveredModels(
   for (const row of extractRows(payload)) {
     // Gateway catalogs can also contain Messages-only, image, or decision
     // models. Only auto-select models served by the configured chat protocol.
-    const endpoint = api === 'anthropic-messages' ? '/messages' : api === 'openai-responses' ? '/responses' : '/chat/completions';
+    const endpoint = api === 'anthropic-messages' ? '/messages' : '/chat/completions';
     if (api && Array.isArray(row.supported_endpoints)
       && !row.supported_endpoints.some(route => typeof route === 'string' && route.endsWith(endpoint))) continue;
     const idValue = row.id ?? row.model ?? row.name;

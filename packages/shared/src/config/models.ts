@@ -79,31 +79,6 @@ function bedrockToBareId(modelId: string): string {
   return BEDROCK_TO_BARE[modelId] ?? modelId;
 }
 
-const DEPRECATED_MODEL_REPLACEMENTS: Record<string, string> = {
-  'claude-opus-4-5-20251101': 'claude-opus-4-8',
-  'anthropic.claude-opus-4-5-20251101-v1:0': 'anthropic.claude-opus-4-8',
-  'anthropic.claude-opus-4-7-v1': 'anthropic.claude-opus-4-7',
-  'us.anthropic.claude-opus-4-5-20251101-v1:0': 'us.anthropic.claude-opus-4-8',
-  'us.anthropic.claude-opus-4-7-v1': 'us.anthropic.claude-opus-4-7',
-  'eu.anthropic.claude-opus-4-5-20251101-v1:0': 'eu.anthropic.claude-opus-4-8',
-  'eu.anthropic.claude-opus-4-7-v1': 'eu.anthropic.claude-opus-4-7',
-  'global.anthropic.claude-opus-4-7-v1': 'global.anthropic.claude-opus-4-7',
-  // DeepSeek retired the v4 Flash aliases; pi 0.86+ catalogs only list
-  // `deepseek-flash`. Stored ids migrate here so an existing connection pinned
-  // to either retired alias keeps working instead of dangling.
-  'deepseek-v4-flash': 'deepseek-flash',
-  'deepseek-v4-flash-vision-exp': 'deepseek-flash',
-};
-
-/** Normalize deprecated built-in model IDs to the current supported replacement. */
-export function normalizeDeprecatedModelId(modelId: string): string {
-  if (modelId.startsWith('pi/')) {
-    const normalized = normalizeDeprecatedModelId(modelId.slice(3));
-    return normalized === modelId.slice(3) ? modelId : `pi/${normalized}`;
-  }
-  return DEPRECATED_MODEL_REPLACEMENTS[modelId] ?? modelId;
-}
-
 // ============================================
 // TYPES
 // ============================================
@@ -180,11 +155,7 @@ export const MODEL_REGISTRY: ModelDefinition[] = [
     contextWindow: 1_000_000,
   },
   // Opus 5.5 and Opus 5 entered the Pi catalog in SDK 0.87.1 / 0.82.1. Both are
-  // listed AFTER 4.8 so `findModelIdByShortName('Opus')` keeps resolving to 4.8 —
-  // adding these is a catalog entry, not a default change (the storage Opus
-  // migrations target 4.8 on purpose too). Registering Opus 5 matters on its own:
-  // unregistered ids fall back to a 200K context window and would under-report
-  // the real 1M window.
+  // Catalog order keeps the short name Opus bound to the preferred model.
   {
     id: 'claude-opus-5-5',
     name: 'Opus 5.5',
@@ -212,10 +183,7 @@ export const MODEL_REGISTRY: ModelDefinition[] = [
     provider: 'pi',
     contextWindow: 1_000_000,
   },
-  // TODO(opus-4.6-sunset): remove this entry when Opus 4.6 is deprecated by
-  // Anthropic. Also drop the related 4.6 pieces in llm-connections.ts
-  // PI_PREFERRED_DEFAULTS and the restoreOpus46ToAnthropicConnections
-  // migration in migrations.ts (search for TODO(opus-4.6-sunset) to find them all).
+  // Keep the context window available while this model is in the provider catalog.
   {
     id: 'claude-opus-4-6',
     name: 'Opus 4.6',
@@ -345,9 +313,8 @@ export function getDefaultSummarizationModel(): string {
  * by reverse-mapping to the bare Anthropic ID for lookup.
  */
 export function getModelById(modelId: string): ModelDefinition | undefined {
-  const normalized = normalizeDeprecatedModelId(modelId);
-  return MODEL_REGISTRY.find(m => m.id === normalized)
-    ?? MODEL_REGISTRY.find(m => m.id === bedrockToBareId(normalized));
+  return MODEL_REGISTRY.find(m => m.id === modelId)
+    ?? MODEL_REGISTRY.find(m => m.id === bedrockToBareId(modelId));
 }
 
 /**
@@ -359,7 +326,7 @@ export function getModelDisplayName(modelId: string): string {
   if (model) return model.name;
   // Fallback: normalize deprecated/Bedrock-native IDs, then strip prefix and date suffix
   // e.g., "claude-opus-4-5-20251101" → "Opus 4.8"
-  const normalized = bedrockToBareId(normalizeDeprecatedModelId(modelId));
+  const normalized = bedrockToBareId(modelId);
   const stripped = normalized
     .replace('claude-', '')
     .replace(/-\d{8}$/, '');  // Remove date suffix
@@ -383,7 +350,7 @@ export function getModelShortName(modelId: string): string {
     return modelId.split('/').pop() || modelId;
   }
   // Fallback: normalize deprecated/Bedrock-native IDs, then humanize (same logic as getModelDisplayName)
-  const normalized = bedrockToBareId(normalizeDeprecatedModelId(modelId));
+  const normalized = bedrockToBareId(modelId);
   const stripped = normalized.replace('claude-', '').replace(/-\d{8}$/, '');
   const parts = stripped.split('-');
   const first = parts[0];

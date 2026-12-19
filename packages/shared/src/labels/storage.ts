@@ -14,7 +14,6 @@ import { join } from 'path';
 import type { WorkspaceLabelConfig, LabelConfig } from './types.ts';
 import { flattenLabels, findLabelById } from './tree.ts';
 import { readJsonFileSync } from '../utils/files.ts';
-import { migrateLabelColors } from '../colors/migrate.ts';
 import { debug } from '../utils/debug.ts';
 
 const LABEL_CONFIG_DIR = 'labels';
@@ -96,30 +95,14 @@ export function getDefaultLabelConfig(): WorkspaceLabelConfig {
 /**
  * Load workspace label configuration.
  * Returns empty config if no file exists or parsing fails.
- * Auto-migrates old Tailwind color format to EntityColor on first load.
  */
 export function loadLabelConfig(workspaceRootPath: string): WorkspaceLabelConfig {
   const configPath = join(workspaceRootPath, LABEL_CONFIG_FILE);
 
-  // If no config file exists, seed with defaults and persist to disk.
-  // This ensures existing workspaces (created before default labels existed) get populated.
-  if (!existsSync(configPath)) {
-    const defaults = getDefaultLabelConfig();
-    debug('[loadLabelConfig] No config found, seeding with default labels');
-    saveLabelConfig(workspaceRootPath, defaults);
-    return defaults;
-  }
+  if (!existsSync(configPath)) return getDefaultLabelConfig();
 
   try {
     const config = readJsonFileSync<WorkspaceLabelConfig>(configPath);
-
-    // Auto-migrate old Tailwind class colors (e.g., "text-accent") to new EntityColor format.
-    // If migration occurs, write the updated config back to disk.
-    const migrated = migrateLabelColors(config);
-    if (migrated) {
-      debug('[loadLabelConfig] Migrated old color format, writing back');
-      saveLabelConfig(workspaceRootPath, config);
-    }
 
     return config;
   } catch (error) {

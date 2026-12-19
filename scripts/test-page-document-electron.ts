@@ -38,7 +38,7 @@ app.whenReady().then(async () => {
           parent.postMessage({painted: document.getElementById('value').textContent, isolated, api: typeof window.electronAPI}, '*');
         }
       });
-      parent.postMessage({protocol:'craft-pages/v1', type:'ready'}, '*');
+      parent.postMessage({protocol:'phaneris-pages/v1', type:'ready'}, '*');
     </script>`
     function register(kind: 'live' | 'static') {
       return pageDocuments.register(win.webContents.id, { content, kind, lease: {

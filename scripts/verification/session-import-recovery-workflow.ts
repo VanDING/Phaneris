@@ -19,28 +19,29 @@ if (childRoot) {
   const { createDurableRuntime } = await import('../../packages/server-core/src/durable-runtime')
   const { AssistantMemoryStore } = await import('../../packages/server-core/src/resident-assistant/memory-store')
   const ws = { id: 'import-recovery', slug: 'import-recovery', name: 'Import recovery', rootPath: join(childRoot, 'workspace'), createdAt: 1 }
-  createWorkspaceAtPath(ws.rootPath, ws.name)
-  saveConfig({ workspaces: [ws], activeWorkspaceId: ws.id, activeSessionId: null })
+  if (scene !== 'recover') {
+    createWorkspaceAtPath(ws.rootPath, ws.name, undefined, ws.id)
+    saveConfig({ workspaces: [ws], activeWorkspaceId: ws.id, activeSessionId: null })
+  }
   const runtime = createDurableRuntime()
-  const injected = scene === 'crash-before-evidence' || scene.startsWith('crash-after-evidence')
+  const injected = scene === 'crash-before-evidence' || scene === 'crash-after-evidence'
     ? { ...runtime, evidence: { ...runtime.evidence, appendExternalFacts: (...args: Parameters<typeof runtime.evidence.appendExternalFacts>) => {
       if (scene === 'crash-before-evidence') process.exit(71)
       runtime.evidence.appendExternalFacts(...args); process.exit(72)
     } } } : runtime
   const manager = new SessionManager(injected)
   if (scene === 'recover') await manager.initialize()
-  const bundle = { version: 1 as const, session: { header: { id: 'imported-card', createdAt: 1, lastUsedAt: 1,
+  const bundle = { version: 2 as const, session: { header: { id: 'imported-card', createdAt: 1, lastUsedAt: 1,
     workspaceRootPath: '/old-workspace', messageCount: 1,
     tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0 } }, messages: [
       { id: 'historical-user', type: 'user' as const, content: 'Historical request is not fresh permission.', timestamp: 1 },
     ] }, files: [{ relativePath: 'attachments/example.txt', contentBase64: Buffer.from('attachment survives').toString('base64'), size: 19 }] }
   const target = join(ws.rootPath, 'sessions', bundle.session.header.id)
-  if (scene.endsWith('-no-timestamp')) Reflect.deleteProperty(bundle.session.messages[0]!, 'timestamp')
   const record = () => existsSync(join(target, '.phaneris-import.json')) ? JSON.parse(readFileSync(join(target, '.phaneris-import.json'), 'utf8')) : null
   const events = () => runtime.queries.events(ws.rootPath, { sessionId: bundle.session.header.id })
   const output: Record<string, unknown> = {}
   try {
-    if (scene === 'crash-before-evidence' || scene.startsWith('crash-after-evidence')) {
+    if (scene === 'crash-before-evidence' || scene === 'crash-after-evidence') {
       await manager.importSession(ws.id, bundle, 'move')
       throw new Error('Expected evidence checkpoint was not reached')
     }
@@ -87,6 +88,10 @@ if (childRoot) {
       try { output.directUser = memory.readSource({ sessionId: bundle.session.header.id, messageId: 'historical-user' }).directUser }
       finally { memory.close() }
       output.journal = record()
+    } else if (scene === 'no-timestamp') {
+      Reflect.deleteProperty(bundle.session.messages[0]!, 'timestamp')
+      await assert.rejects(manager.importSession(ws.id, bundle, 'move'))
+      output.facts = events().length; output.targetExists = existsSync(target)
     } else if (scene === 'invalid-message') {
       const malformed = { ...bundle, session: { ...bundle.session, messages: [null] } }
       await assert.rejects(manager.importSession(ws.id, malformed as unknown as typeof bundle, 'move'))
@@ -110,14 +115,14 @@ if (childRoot) {
     catch (error) { failures.push({ id, error: error instanceof Error ? error.stack ?? error.message : String(error) }) }
   }
   const read = (directory: string, name: string) => JSON.parse(readFileSync(join(directory, `${name}.json`), 'utf8'))
-  for (const [checkpoint, code] of [['crash-before-evidence', 71], ['crash-after-evidence', 72], ['crash-before-ack', 73], ['crash-after-evidence-no-timestamp', 72]] as const) {
+  for (const [checkpoint, code] of [['crash-before-evidence', 71], ['crash-after-evidence', 72], ['crash-before-ack', 73]] as const) {
     await scene(checkpoint, async directory => {
       assert.equal(await child(directory, checkpoint), code)
       assert.equal(await child(directory, 'recover'), 0)
       const recovered = read(directory, 'recover')
       assert.equal(recovered.visible, true)
       assert.equal(recovered.journal?.state, 'complete')
-      assert.equal(recovered.events.filter((event: { type: string }) => event.type === 'legacy_context_imported').length, 1)
+      assert.equal(recovered.events.filter((event: { type: string }) => event.type === 'history_context_imported').length, 1)
       assert.equal(recovered.attachment, 'attachment survives')
       assert.equal(recovered.directUser, false)
       assert.equal(await child(directory, 'recover'), 0)
@@ -151,9 +156,9 @@ if (childRoot) {
     assert.equal(await child(directory, 'imported-source-is-not-direct'), 0)
     assert.equal(read(directory, 'imported-source-is-not-direct').directUser, false)
   })
-  await scene('invalid-message', async directory => {
-    assert.equal(await child(directory, 'invalid-message'), 0)
-    const result = read(directory, 'invalid-message')
+  for (const name of ['invalid-message', 'no-timestamp']) await scene(name, async directory => {
+    assert.equal(await child(directory, name), 0)
+    const result = read(directory, name)
     assert.equal(result.facts, 0); assert.equal(result.targetExists, false)
   })
   run.json('scenarios.json', { checks, failures })

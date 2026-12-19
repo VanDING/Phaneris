@@ -90,7 +90,7 @@ describe('apiSetupMethodToConnectionSetup', () => {
       {
         credential: 'sk-pi',
         piAuthProvider: 'anthropic',
-        modelSelectionMode: 'userDefined3Tier',
+        modelSelectionMode: 'manual',
       },
       null,
       new Set(),
@@ -98,7 +98,7 @@ describe('apiSetupMethodToConnectionSetup', () => {
     expect(setup.slug).toBe('pi-api-key')
     expect(setup.credential).toBe('sk-pi')
     expect(setup.piAuthProvider).toBe('anthropic')
-    expect(setup.modelSelectionMode).toBe('userDefined3Tier')
+    expect(setup.modelSelectionMode).toBe('manual')
   })
 
   it('uses editingSlug when editing', () => {

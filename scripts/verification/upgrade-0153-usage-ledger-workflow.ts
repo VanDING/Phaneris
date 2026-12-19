@@ -87,6 +87,7 @@ try {
   const workspace = join(fixture, 'workspace')
   mkdirSync(configRoot, { recursive: true })
   mkdirSync(workspace, { recursive: true })
+  writeFileSync(join(workspace, 'config.json'), JSON.stringify({ id: 'usage-ledger', name: 'Usage ledger' }))
   writeFileSync(join(configRoot, 'config.json'), JSON.stringify({
     workspaces: [{ id: 'usage-ledger', name: 'Usage ledger', rootPath: workspace }], activeWorkspaceId: 'usage-ledger',
   }))
@@ -222,7 +223,7 @@ try {
     for (const kind of ['duplicate', 'missing', 'mismatch', 'unexpected', 'pending_outcome', 'reconciled_without_usage'])
       assert(!shape.issues.some(issue => issue.kind === kind), `${what}: unexpected ${kind} issue`)
   }
-  function assemble(sessionId: string, sdkSessionId?: string, branchFromSessionPath?: string, compactionThresholdTokens?: number) {
+  function assemble(sessionId: string, sdkSessionId?: string, branchFromSessionPath?: string, compactionThreshold?: { percent: number }) {
     mkdirSync(join(workspace, 'sessions', sessionId), { recursive: true })
     const agent = assembleSessionAgent({
       context: { provider: 'pi', authType: 'api_key', resolvedModel: 'pi/fixture', capabilities: { needsHttpPoolServer: true },
@@ -231,7 +232,7 @@ try {
           models: [{ id: 'fixture', name: 'Fixture', shortName: 'Fixture', description: 'Loopback usage fixture',
             provider: 'pi', contextWindow: 128000, maxTokens: 4096, cost: { ...COST_RATES }, promptCache: { short: 10.5 } }] } },
       hostRuntime: { appRootPath: root, isPackaged: false, nodeRuntimePath: process.execPath },
-      config: { model: 'pi/fixture', miniModel: 'pi/fixture', contextPolicy: 'manual', compactionThresholdTokens,
+      config: { model: 'pi/fixture', miniModel: 'pi/fixture', contextPolicy: 'manual', compactionThreshold,
         workspace: { id: 'usage-ledger', slug: 'usage-ledger', createdAt: 1, name: 'Usage ledger acceptance', rootPath: workspace },
         session: { id: sessionId, workspaceRootPath: workspace, createdAt: 1, lastUsedAt: 1, sdkSessionId, branchFromSessionPath }, isHeadless: true,
         envOverrides: { PHANERIS_CONFIG_DIR: configRoot, HOME: fixture, USERPROFILE: fixture, NODE_ENV: 'test' } },
@@ -703,7 +704,7 @@ try {
   evidence.json('usage-stream-abort.json', { rows: streamAbortRows, requests: seen.filter(request => request.label === 'XB'), outcomes: ofType('metering-XB', 'durable_model_outcome_request') })
   scenes.push('XB-in-stream-cancellation-retains-unknown-metering')
 
-  agents.set('metering-XC', assemble('metering-XC', undefined, undefined, 64_000))
+  agents.set('metering-XC', assemble('metering-XC', undefined, undefined, { percent: 50 }))
   await turn('metering-XC', 'metering-XC-seed', 'First history turn')
   await turn('metering-XC', 'metering-XC-bulk', 'Large history ' + 'x'.repeat(132_000))
   const priorConversation = JSON.stringify(['metering-XC-seed', 'metering-XC-bulk'].flatMap(id => factsOf(id, 'assistant_message_committed')))

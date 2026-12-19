@@ -101,7 +101,7 @@ await verificationWorkflow('resident-assistant-tasks', async run => {
      */
     const sendMain = async (text: string, expectedConsumed?: number) => {
       const before = mainTurns(), consumedBefore = consumedCalls()
-      await manager.sendMessage(assistant.id, text)
+      await manager.submitInput(assistant.id, { text: text }, { kind: 'direct_user', channel: 'host' }).finished
       await until(async () => {
         const session = (await manager.getSession(assistant.id))!
         if (session.isProcessing) return false
@@ -202,7 +202,7 @@ await verificationWorkflow('resident-assistant-tasks', async run => {
     const followup = await dispatch('human-followup')
     await until(async () => (await current(followup.id)).state === 'result_ready')
     const old = await current(followup.id)
-    await manager.sendMessage(followup.sessionId!, 'A new direct user requirement owns this Session.')
+    await manager.submitInput(followup.sessionId!, { text: 'A new direct user requirement owns this Session.' }, { kind: 'direct_user', channel: 'host' }).finished
     await manager.setSessionStatus(followup.sessionId!, 'todo')
     await acknowledge({ ...review, delegationId: followup.id, expectedSeq: old.seq, result: old.result! })
     assert.equal(await status(followup.sessionId!), 'todo')

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import * as storage from '@/lib/local-storage'
 import { Accessibility, Sparkles, Monitor } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -19,8 +20,6 @@ import { cn } from '@/lib/utils'
 
 export type PlaygroundMotionPreference = 'system' | 'normal' | 'reduced'
 
-const STORAGE_KEY = 'playground-motion-preference'
-
 const PREFERENCES: { value: PlaygroundMotionPreference; icon: typeof Sparkles; label: string }[] = [
   { value: 'system', icon: Monitor, label: 'System' },
   { value: 'normal', icon: Sparkles, label: 'Normal' },
@@ -35,24 +34,15 @@ export const MOTION_CONFIG_BY_PREFERENCE = {
 } as const satisfies Record<PlaygroundMotionPreference, 'user' | 'never' | 'always'>
 
 function loadPreference(): PlaygroundMotionPreference {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY)
-    if (saved === 'system' || saved === 'normal' || saved === 'reduced') return saved
-  } catch {
-    // Ignore storage errors — fall through to the system default.
-  }
-  return 'system'
+  const saved = storage.get<string>(storage.KEYS.previewMotion, 'system')
+  return saved === 'normal' || saved === 'reduced' ? saved : 'system'
 }
 
 export function usePlaygroundMotionPreference() {
   const [preference, setPreference] = React.useState<PlaygroundMotionPreference>(loadPreference)
 
   React.useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, preference)
-    } catch {
-      // Ignore storage errors
-    }
+    storage.set(storage.KEYS.previewMotion, preference)
   }, [preference])
 
   // Forced reduce has to reach plain CSS too: media queries cannot see this

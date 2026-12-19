@@ -491,8 +491,8 @@ interface TelegramBindingsBodyProps {
 
 function bindingToAccess(binding: MessagingBinding): BindingAccess {
   return {
-    mode: binding.accessMode ?? 'open',
-    allowedSenderIds: binding.allowedSenderIds ?? [],
+    mode: binding.accessMode,
+    allowedSenderIds: binding.allowedSenderIds,
   }
 }
 

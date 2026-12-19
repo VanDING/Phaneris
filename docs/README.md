@@ -36,6 +36,8 @@
 
 ## Architecture
 
+[Workspace assistant design](architecture/assistant-refactor-final-2026-12-18.md) and [implementation evidence](architecture/assistant-refactor-validation-2026-12-18.md) · December 2026.
+
 Historical upstream integration (October 2026): [0.15.0 / 0.15.1 non-UI implementation](verification/upstream-0.15-non-ui-implementation-2026-10-15.md), with the [pre-implementation failure matrix](verification/upstream-0.15-non-ui-failure-matrix-2026-10-15.md). The [Pi kernel guide](guides/pi-kernel.md) tracks the current runtime.
 
 | Document | Status | Scope |

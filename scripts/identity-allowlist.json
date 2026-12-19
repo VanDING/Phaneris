@@ -804,28 +804,6 @@
       ]
     },
     {
-      "glob": "packages/shared/src/automations/utils.ts",
-      "tokens": [
-        "env-prefix"
-      ],
-      "category": "read-compatibility",
-      "reason": "The deprecated legacy webhook environment prefix is read for existing user shell profiles with a deprecation notice.",
-      "lines": [
-        "/** Legacy prefix for user-defined webhook secrets (`CRAFT_WH_`). */"
-      ]
-    },
-    {
-      "glob": "packages/shared/src/config/paths.ts",
-      "tokens": [
-        "env-prefix"
-      ],
-      "category": "negative-regression",
-      "reason": "Documents that the old configuration directory variable is intentionally not honored.",
-      "lines": [
-        "* The upstream `CRAFT_CONFIG_DIR` is deliberately NOT read. Honouring it would"
-      ]
-    },
-    {
       "glob": "packages/shared/src/credentials/backends/secure-storage.ts",
       "tokens": [
         "kebab-slug"
@@ -907,20 +885,6 @@
       ]
     },
     {
-      "glob": "scripts/migrate-legacy-profile.ts",
-      "tokens": [
-        "display-name",
-        "kebab-slug"
-      ],
-      "category": "read-compatibility",
-      "reason": "The explicit one-off migration must name the old data directory and describe escaped Windows paths.",
-      "lines": [
-        "* A textual pass therefore fixed only the forward-slash values (`~/.craft-agent`)",
-        "* migrate-legacy-profile.ts — one-off, same-machine move of a Craft Agents data",
-        "* point: a Windows path inside JSON is escaped (`~\\\\\\\\.craft-agent\\\\\\\\workspaces`),"
-      ]
-    },
-    {
       "glob": "scripts/verification/packaged-client-verification.mjs",
       "tokens": [
         "scheme-or-domain"
@@ -929,23 +893,6 @@
       "reason": "Asserts the packaged application never registers the upstream protocol scheme.",
       "lines": [
         "assert(!schemes.includes('craftagents'), 'the upstream scheme must not be registered')"
-      ]
-    },
-    {
-      "glob": "packages/shared/src/config/bundled-assets.ts",
-      "tokens": [
-        "kebab-slug",
-        "display-name-singular"
-      ],
-      "category": "read-compatibility",
-      "reason": "Exact legacy default recognition and regression fixtures for the reversible tool-icon migration; new entries use Phaneris.",
-      "lines": [
-        "const legacy = config.tools?.find(tool => tool.id === 'craft-agent'",
-        "&& (tool.displayName === 'Craft Agent' || tool.displayName === 'Phaneris')",
-        "&& tool.icon === 'craft-agent.svg'",
-        "&& tool.commands.length === 1 && tool.commands[0] === 'craft-agent');",
-        "const legacyArtworkPath = join(toolIconsDir, 'craft-agent.svg');",
-        "const bundledLegacyPath = join(bundledToolIconsDir, 'craft-agent.svg');"
       ]
     },
     {

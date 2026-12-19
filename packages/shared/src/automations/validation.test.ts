@@ -11,7 +11,7 @@ describe('validation', () => {
     // The semantic warnings are produced by the content validator.
     // validateAutomationsConfig discards them (validation.ts passes `[]`).
     const content = (event: string) => JSON.stringify({
-      automations: { [event]: [{ matcher: '.*', actions: [{ type: 'script', script: 'a.sh' }] }] },
+      automations: { [event]: [{ matcher: '.*', id: 'rule-14', actions: [{ type: 'script', script: 'a.sh' }] }] },
     });
 
     it('warns that an automation on an event nobody emits will never run', () => {
@@ -33,7 +33,7 @@ describe('validation', () => {
         automations: {
           SessionStatusChange: [{
             matcher: 'done',
-            actions: [{ type: 'prompt', prompt: 'echo done' }],
+            id: 'rule-36', actions: [{ type: 'prompt', prompt: 'echo done' }],
           }],
         },
       };
@@ -66,7 +66,7 @@ describe('validation', () => {
         automations: {
           SchedulerTick: [{
             cron: '0 9 * * *',
-            actions: [{ type: 'prompt', prompt: 'Good morning!' }],
+            id: 'rule-69', actions: [{ type: 'prompt', prompt: 'Good morning!' }],
           }],
         },
       };
@@ -80,7 +80,7 @@ describe('validation', () => {
           LabelAdd: [{
             enabled: false,
             matcher: 'bug',
-            actions: [{ type: 'prompt', prompt: 'echo disabled' }],
+            id: 'rule-83', actions: [{ type: 'prompt', prompt: 'echo disabled' }],
           }],
         },
       };
@@ -94,7 +94,7 @@ describe('validation', () => {
           SchedulerTick: [{
             name: 'Daily Weather Report',
             cron: '0 8 * * *',
-            actions: [{ type: 'prompt', prompt: 'Check the weather' }],
+            id: 'rule-97', actions: [{ type: 'prompt', prompt: 'Check the weather' }],
           }],
         },
       };
@@ -107,7 +107,7 @@ describe('validation', () => {
         automations: {
           LabelAdd: [{
             matcher: 'review',
-            actions: [{ type: 'prompt', prompt: 'Audit changes', thinkingLevel: 'high' }],
+            id: 'rule-110', actions: [{ type: 'prompt', prompt: 'Audit changes', thinkingLevel: 'high' }],
           }],
         },
       };
@@ -118,31 +118,23 @@ describe('validation', () => {
     });
 
     it('PromptActionSchema rejects invalid thinkingLevel values', () => {
-      // ActionDefinitionSchema has a passthrough fallback that absorbs malformed
-      // actions (so old configs with unknown action types don't crash). To verify
-      // the schema's own contract for thinkingLevel, parse with PromptActionSchema
-      // directly — that's the strict path.
       const result = PromptActionSchema.safeParse({
         type: 'prompt', prompt: 'echo', thinkingLevel: 'extreme',
       });
       expect(result.success).toBe(false);
     });
 
-    it('should migrate legacy thinkingLevel "think" to "medium"', () => {
-      // Mirrors the workspace-default migration in config/validators.ts so persisted
-      // 'think' values from old configs don't break automation parsing.
+    it('rejects an unknown thinking level', () => {
       const config = {
         automations: {
           LabelAdd: [{
             matcher: 'review',
-            actions: [{ type: 'prompt', prompt: 'echo', thinkingLevel: 'think' }],
+            id: 'rule-132', actions: [{ type: 'prompt', prompt: 'echo', thinkingLevel: 'think' }],
           }],
         },
       };
       const result = validateAutomationsConfig(config);
-      expect(result.valid).toBe(true);
-      const action = result.config?.automations.LabelAdd?.[0]?.actions[0];
-      expect(action).toMatchObject({ thinkingLevel: 'medium' });
+      expect(result.valid).toBe(false);
     });
 
     it('should accept prompt actions without thinkingLevel (backward compat)', () => {
@@ -150,7 +142,7 @@ describe('validation', () => {
         automations: {
           LabelAdd: [{
             matcher: 'review',
-            actions: [{ type: 'prompt', prompt: 'echo' }],
+            id: 'rule-145', actions: [{ type: 'prompt', prompt: 'echo' }],
           }],
         },
       };
@@ -165,7 +157,7 @@ describe('validation', () => {
         automations: {
           LabelAdd: [{
             conditions: [{ condition: 'state', field: 'mode' }],
-            actions: [{ type: 'prompt', prompt: 'test' }],
+            id: 'rule-160', actions: [{ type: 'prompt', prompt: 'test' }],
           }],
         },
       };
@@ -179,7 +171,7 @@ describe('validation', () => {
         automations: {
           LabelAdd: [{
             conditions: [{ condition: 'state', field: 'mode', value: 'ask', not_value: 'safe' }],
-            actions: [{ type: 'prompt', prompt: 'test' }],
+            id: 'rule-174', actions: [{ type: 'prompt', prompt: 'test' }],
           }],
         },
       };
@@ -193,7 +185,7 @@ describe('validation', () => {
         automations: {
           LabelAdd: [{
             conditions: [{ condition: 'time', after: '25:61' }],
-            actions: [{ type: 'prompt', prompt: 'test' }],
+            id: 'rule-188', actions: [{ type: 'prompt', prompt: 'test' }],
           }],
         },
       };
@@ -212,7 +204,7 @@ describe('validation', () => {
         automations: {
           LabelAdd: [{
             conditions: [nested],
-            actions: [{ type: 'prompt', prompt: 'test' }],
+            id: 'rule-207', actions: [{ type: 'prompt', prompt: 'test' }],
           }],
         },
       };
@@ -228,7 +220,7 @@ describe('validation', () => {
         automations: {
           LabelAdd: [{
             matcher: 'bug',
-            actions: [{ type: 'prompt', prompt: 'echo bug' }],
+            id: 'rule-223', actions: [{ type: 'prompt', prompt: 'echo bug' }],
           }],
         },
       });
@@ -248,7 +240,7 @@ describe('validation', () => {
         automations: {
           LabelAdd: [{
             matcher: '(a+)+',
-            actions: [{ type: 'prompt', prompt: 'echo test' }],
+            id: 'rule-243', actions: [{ type: 'prompt', prompt: 'echo test' }],
           }],
         },
       });
@@ -262,7 +254,7 @@ describe('validation', () => {
         automations: {
           LabelAdd: [{
             matcher: '(a|b)+',
-            actions: [{ type: 'prompt', prompt: 'echo test' }],
+            id: 'rule-257', actions: [{ type: 'prompt', prompt: 'echo test' }],
           }],
         },
       });
@@ -275,7 +267,7 @@ describe('validation', () => {
         automations: {
           LabelAdd: [{
             matcher: '.*.*',
-            actions: [{ type: 'prompt', prompt: 'echo test' }],
+            id: 'rule-270', actions: [{ type: 'prompt', prompt: 'echo test' }],
           }],
         },
       });
@@ -288,7 +280,7 @@ describe('validation', () => {
         automations: {
           LabelAdd: [{
             matcher: '[invalid',
-            actions: [{ type: 'prompt', prompt: 'echo test' }],
+            id: 'rule-283', actions: [{ type: 'prompt', prompt: 'echo test' }],
           }],
         },
       });
@@ -302,7 +294,7 @@ describe('validation', () => {
         automations: {
           LabelAdd: [{
             matcher: 'a'.repeat(501),
-            actions: [{ type: 'prompt', prompt: 'echo test' }],
+            id: 'rule-297', actions: [{ type: 'prompt', prompt: 'echo test' }],
           }],
         },
       });
@@ -316,7 +308,7 @@ describe('validation', () => {
         automations: {
           SchedulerTick: [{
             cron: 'not a cron',
-            actions: [{ type: 'prompt', prompt: 'echo tick' }],
+            id: 'rule-311', actions: [{ type: 'prompt', prompt: 'echo tick' }],
           }],
         },
       });
@@ -331,7 +323,7 @@ describe('validation', () => {
           SchedulerTick: [{
             cron: '0 9 * * *',
             timezone: 'Not/A/Timezone',
-            actions: [{ type: 'prompt', prompt: 'echo tick' }],
+            id: 'rule-326', actions: [{ type: 'prompt', prompt: 'echo tick' }],
           }],
         },
       });
@@ -345,7 +337,7 @@ describe('validation', () => {
         automations: {
           LabelAdd: [{
             permissionMode: 'allow-all',
-            actions: [{ type: 'prompt', prompt: 'echo danger' }],
+            id: 'rule-340', actions: [{ type: 'prompt', prompt: 'echo danger' }],
           }],
         },
       });
@@ -366,7 +358,7 @@ describe('validation', () => {
         automations: {
           LabelAdd: [{
             cron: '0 9 * * *',
-            actions: [{ type: 'prompt', prompt: 'echo test' }],
+            id: 'rule-361', actions: [{ type: 'prompt', prompt: 'echo test' }],
           }],
         },
       });
@@ -379,7 +371,7 @@ describe('validation', () => {
         automations: {
           LabelAdd: [{
             matcher: 'bug|feature|fix',
-            actions: [{ type: 'prompt', prompt: 'echo matched' }],
+            id: 'rule-374', actions: [{ type: 'prompt', prompt: 'echo matched' }],
           }],
         },
       });
@@ -393,7 +385,7 @@ describe('validation', () => {
           SchedulerTick: [{
             cron: '15 16 * * *',
             timezone: 'Europe/Budapest',
-            actions: [{ type: 'prompt', prompt: 'Schedule check' }],
+            id: 'rule-388', actions: [{ type: 'prompt', prompt: 'Schedule check' }],
           }],
         },
       });
@@ -403,38 +395,10 @@ describe('validation', () => {
   });
 
   describe('deprecated event aliases', () => {
-    it('should accept TodoStateChange as deprecated alias', () => {
-      const config = JSON.stringify({
-        automations: {
-          TodoStateChange: [{
-            actions: [{ type: 'prompt', prompt: 'echo test' }],
-          }],
-        },
-      });
-      const result = validateAutomationsContent(config);
-      expect(result.valid).toBe(true);
-      expect(result.warnings).toContainEqual(
-        expect.objectContaining({
-          path: 'automations.TodoStateChange',
-          severity: 'warning',
-          suggestion: expect.stringContaining('SessionStatusChange'),
-        })
-      );
-    });
-
-    it('should rewrite TodoStateChange to SessionStatusChange in schema transform', () => {
-      const raw = {
-        automations: {
-          TodoStateChange: [{
-            actions: [{ type: 'prompt', prompt: 'echo test' }],
-          }],
-        },
-      };
-      const result = AutomationsConfigSchema.safeParse(raw);
-      expect(result.success).toBe(true);
-      if (result.success) {
-        expect(result.data.automations['SessionStatusChange']).toBeDefined();
-        expect(result.data.automations['TodoStateChange']).toBeUndefined();
+    it('rejects unknown events and matchers without an ID', () => {
+      const actions = [{ type: 'prompt', prompt: 'test' }]
+      for (const automations of [{ TodoStateChange: [{ id: 't', actions }] }, { LabelAdd: [{ actions }] }]) {
+        expect(validateAutomationsConfig({ automations }).valid).toBe(false)
       }
     });
   });

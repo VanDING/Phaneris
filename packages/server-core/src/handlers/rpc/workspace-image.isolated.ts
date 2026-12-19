@@ -17,7 +17,6 @@ mock.module('@phaneris/shared/config/workspace-selection', () => ({
   setActiveWorkspace: () => undefined,
   updateWorkspaceRemoteServer: () => undefined,
 
-  migrateRemoteServerTokens: async () => 0,
 }))
 
 function createTestHarness() {

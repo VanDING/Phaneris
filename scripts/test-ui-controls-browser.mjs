@@ -17,9 +17,9 @@ try {
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   await page.addInitScript(() => {
-    localStorage.setItem('playground-selected-component', 'control-system')
-    localStorage.setItem('playground-preview-size', JSON.stringify({ width: 800, height: 1400 }))
-    localStorage.setItem('playground-variants-sidebar-open', 'false')
+    localStorage.setItem('phaneris-playground-selected-component', JSON.stringify('control-system'))
+    localStorage.setItem('phaneris-playground-preview-size', JSON.stringify({ width: 800, height: 1400 }))
+    localStorage.setItem('phaneris-playground-variants-sidebar-open', 'false')
   })
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120_000 })
   const sample = page.getByTestId('control-system')

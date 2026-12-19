@@ -2,11 +2,11 @@
 
 Status: Accepted for incremental implementation
 
-Planning adjudication (2026-10-13): the implemented Phase 0–5 guarantees remain accepted. Target expansion and compatibility-storage retirement are outside the current execution queue; bounded continuation/reconciliation requires the concrete triggers in the [implementation value register](../process/implementation-value-register-2026-10-13.md). The invariants and migration safety rules below remain in force.
+The 2026-12-19 storage cutover supersedes the staged read and migration policy. See the [session storage contract](session-storage.md).
 
 The Kernel/Host module ownership and the production SessionManager cutover are implemented in
 [Durable Runtime boundary](./durable-runtime-boundary.md). Its independent Pi, crash and dependency
-evidence supplements the protocol guarantees below; it does not retire compatibility storage.
+evidence supplements the protocol guarantees below.
 
 ## Phase 0–5 implementation status
 
@@ -17,12 +17,7 @@ evidence supplements the protocol guarantees below; it does not retire compatibi
 | 2 — effect boundary | Runtime Host coordinator plus Pi JSONL T1/T2 protocol. Permission and argument transforms happen before T1; implementation cannot run before T1; result cannot reach the model before T2. Speculative tool prefetch is disabled. |
 | 3 — projections | Deterministic semantic/model-context reducer, committed sequence propagation, and UI start buffering until T1. Final assistant messages, tool calls and outcomes are canonical facts; renderer and persisted messages retain their durable cursor. |
 | 4 — recovery | Startup reduction terminalizes effect-free interrupted operations and parks unknown T1 tails. Unknown effects are projected as `unknown`; no startup path automatically retries them. |
-| 5 — cutover guardrails | Pi/session JSONL remains a compatibility/provider cache, is atomically fsynced without an unlink gap, and is audited against canonical facts. TaskRunner refuses to replay an in-flight node after restart. |
-
-This is the first safe vertical slice, not the removal of compatibility storage. Subsequent read-model
-cutovers must use the shadow/audit path below and may retire Pi/session caches only after measured
-parity. Existing pre-runtime sessions remain legacy inputs and are never assigned fabricated dispatch
-evidence.
+| 5 — recovery | Merge committed facts by stable message and tool operation IDs, retaining pending inputs and product metadata. |
 
 The deliberately deferred end-state is described in
 [durable-agent-runtime-target-architecture.md](../archive/durable-agent-runtime-target-architecture.md).
@@ -35,8 +30,7 @@ persistence and recovery guarantees remain in force.
 ## Decision
 
 The Phaneris Runtime Host is the single authority for durable execution. Provider sessions,
-renderer state, search indexes, task snapshots, and compatibility transcripts are projections or
-caches; none may independently decide whether an external effect happened.
+renderer state, search indexes and task snapshots cannot independently prove an external effect.
 
 The runtime persists three logical forms:
 
@@ -92,7 +86,7 @@ An undeclared tool defaults to `never_auto_retry`.
 | matching response | `completed` |
 | matching dispatch without response | `reconcile_required` |
 | call without dispatch/response under the current boundary protocol | `definitely_not_dispatched` |
-| the same shape under a legacy/unknown protocol | `indeterminate` |
+| an operation with unknown dispatch evidence | `indeterminate` |
 | mismatched identity or argument hash | `corruption` |
 
 A recovery verdict is itself a semantic event. Recovery must fail closed: `indeterminate`,
@@ -115,19 +109,11 @@ Unknown provider cost remains visible. An unknown tool effect still requires ver
 - Streaming token deltas are not permanent facts. A bounded partial snapshot may be replaced by a
   final non-partial event.
 
-## Compatibility and migration
+## Current storage boundary
 
-Migration proceeds by shadow-writing the durable runtime store, measuring divergence, switching
-read models one at a time, and finally retiring independent authority in `session.jsonl` and Pi
-session files. Compatibility exports may remain, but they are generated from committed runtime
-state.
-
-During the compatibility window:
-
-- `runtime/runtime.db` is authoritative for all runs created by the new Runtime Host path.
-- `session.jsonl` is a UI/export cache; `.pi-sessions` is provider continuation state.
-- Divergence is logged read-only. The runtime never repairs canonical facts from a cache.
-- Rollback may disable new-run routing, but must preserve `runtime.db`; deleting it is not rollback.
+- Workspace runtime databases are created at schema 5. Reject unsupported schemas before changing journal mode. Never upgrade an existing database during startup.
+- The runtime ledger owns execution evidence, usage and receipts. The session transcript owns product metadata, drafts, queued inputs and presentation. Pi files retain provider continuation state.
+- Project committed facts in sequence. Imported history supplies context only. Unknown tool effects remain unresolved until supported by matching evidence.
 - A parked operation can leave `recovery_parked` only through a durable reconciliation decision
   using the same operation identity. Tool effects require verified external evidence; model-only
   interruption may use the explicit response-abandonment policy above without resolving billing.

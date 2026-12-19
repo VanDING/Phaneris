@@ -19,6 +19,7 @@ const temporaryDirectories: string[] = [];
 function makeConfigDir(): string {
   const directory = mkdtempSync(join(tmpdir(), 'phaneris-theme-'));
   temporaryDirectories.push(directory);
+  writeFileSync(join(directory, 'config.json'), JSON.stringify({ workspaces: [] }));
   mkdirSync(join(directory, 'themes'), { recursive: true });
   return directory;
 }
@@ -190,7 +191,7 @@ describe('user theme storage', () => {
     expect(result.escapedImage).toBeNull();
   });
 
-  test('migrates the deprecated override once without deleting the source', () => {
+  test('leaves unrelated theme.json untouched', () => {
     const configDir = makeConfigDir();
     const legacyPath = join(configDir, 'theme.json');
     writeFileSync(legacyPath, JSON.stringify({ accent: '#123456' }, null, 2));
@@ -205,11 +206,8 @@ describe('user theme storage', () => {
       console.log(JSON.stringify(readdirSync(themesDir).sort()));
     `) as string[];
 
-    expect(result).toEqual(['.legacy-theme-json-migrated', 'migrated-custom.json']);
-    expect(existsSync(legacyPath)).toBe(true);
-    const migrated = JSON.parse(readFileSync(join(configDir, 'themes', 'migrated-custom.json'), 'utf-8'));
-    expect(migrated.name).toBe('Migrated Custom Theme');
-    expect(migrated.accent).toBe('#123456');
+    expect(result).toEqual([]);
+    expect(JSON.parse(readFileSync(legacyPath, 'utf-8'))).toEqual({ accent: '#123456' });
   });
 
   test('uses config.json as the authoritative preference store', () => {

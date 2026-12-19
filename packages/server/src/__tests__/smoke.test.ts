@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { Subprocess } from 'bun'
 import WebSocket from 'ws'
+import { PROTOCOL_VERSION } from '@phaneris/shared/protocol'
 
 const SERVER_ENTRY = join(import.meta.dir, '..', 'index.ts')
 const STARTUP_TIMEOUT = 15_000
@@ -30,12 +31,12 @@ async function spawnTestServer(extraEnv?: Record<string, string>): Promise<Spawn
   const token = crypto.randomUUID() + crypto.randomUUID() // 72 chars, well above 16 minimum
   const { CLAUDECODE: _, ...parentEnv } = process.env
 
-  const proc = Bun.spawn(['bun', 'run', SERVER_ENTRY], {
+  const proc = Bun.spawn(['bun', '--no-env-file', 'run', SERVER_ENTRY], {
     env: {
       ...parentEnv,
       ...extraEnv,
       PHANERIS_SERVER_TOKEN: token,
-      PHANERIS_CONFIG_DIR: join(tmpdir(), 'craft-smoke-' + Math.random().toString(36).slice(2, 8)),
+      PHANERIS_CONFIG_DIR: join(tmpdir(), 'phaneris-smoke-' + crypto.randomUUID()),
       PHANERIS_RPC_PORT: '0',
       PHANERIS_RPC_HOST: '127.0.0.1',
       PHANERIS_HEALTH_PORT: '0', // random port
@@ -106,7 +107,7 @@ function connectWs(url: string, token: string): Promise<WebSocket> {
       ws.send(JSON.stringify({
         id: crypto.randomUUID(),
         type: 'handshake',
-        protocolVersion: '1.0',
+        protocolVersion: PROTOCOL_VERSION,
         token,
       }))
     })
@@ -153,10 +154,11 @@ describe('headless server smoke test', () => {
   it('rejects short token at startup', async () => {
     const token = 'short'
     const { CLAUDECODE: _, ...parentEnv } = process.env
-    const proc = Bun.spawn(['bun', 'run', SERVER_ENTRY], {
+    const proc = Bun.spawn(['bun', '--no-env-file', 'run', SERVER_ENTRY], {
       env: {
         ...parentEnv,
         PHANERIS_SERVER_TOKEN: token,
+        PHANERIS_CONFIG_DIR: join(tmpdir(), 'phaneris-smoke-' + crypto.randomUUID()),
         PHANERIS_RPC_PORT: '0',
         PHANERIS_RPC_HOST: '127.0.0.1',
       },

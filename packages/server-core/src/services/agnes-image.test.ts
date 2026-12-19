@@ -18,7 +18,7 @@ const options = {
 
 describe('reusing the current chat connection for images', () => {
   it('recognizes an existing Agnes base without renaming the connection or changing chat defaults', async () => {
-    for (const api of ['openai-completions', 'anthropic-messages', 'openai-responses'] as const) {
+    for (const api of ['openai-completions', 'anthropic-messages'] as const) {
       const selected = await resolveConfiguredImageGeneration({ ...options, preferredConnection: { ...chat, customEndpoint: { api } } })
       expect(selected.provider).toBe('agnes')
       expect(selected.apiKey).toBe('fixture-chat-1')

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import * as storage from '@/lib/local-storage'
 import { PanelRight } from 'lucide-react'
 import { MotionConfig } from 'motion/react'
 import { PhanerisSymbol } from '@/components/icons/PhanerisSymbol'
@@ -19,9 +20,6 @@ import { ComponentPreview } from './ComponentPreview'
 import { VariantsSidebar } from './VariantsSidebar'
 import { getCategories, getComponentById, type ComponentVariant } from './registry'
 
-const SELECTED_STORAGE_KEY = 'playground-selected-component'
-const VARIANTS_SIDEBAR_KEY = 'playground-variants-sidebar-open'
-
 const FALLBACK_THEME_OPTIONS = [
   { value: 'default', label: 'Twilight' },
 ] as const
@@ -29,40 +27,19 @@ const FALLBACK_THEME_OPTIONS = [
 export function PlaygroundApp() {
   const categories = React.useMemo(() => getCategories(), [])
   const {
-    workspaceColorTheme,
     effectiveColorTheme,
     setColorTheme,
-    setWorkspaceColorTheme,
     setPreviewColorTheme,
-    activeWorkspaceId,
   } = useTheme()
   const [presetThemes, setPresetThemes] = React.useState<ThemeSummary[]>([])
   const [selectedId, setSelectedId] = React.useState<string | null>(() => {
-    // Try to restore from localStorage
-    try {
-      const stored = localStorage.getItem(SELECTED_STORAGE_KEY)
-      if (stored) {
-        // Verify the component still exists
-        const component = getComponentById(stored)
-        if (component) {
-          return stored
-        }
-      }
-    } catch {
-      // Ignore parse errors
-    }
-    return null
+    const saved = storage.get<string | null>(storage.KEYS.previewComponent, null)
+    return typeof saved === 'string' && getComponentById(saved) ? saved : null
   })
   const [props, setProps] = React.useState<Record<string, unknown>>({})
   const [selectedVariant, setSelectedVariant] = React.useState<string | null>(null)
-  const [variantsSidebarOpen, setVariantsSidebarOpen] = React.useState(() => {
-    try {
-      const stored = localStorage.getItem(VARIANTS_SIDEBAR_KEY)
-      return stored !== 'false' // Default to open
-    } catch {
-      return true
-    }
-  })
+  const [variantsSidebarOpen, setVariantsSidebarOpen] = React.useState(() =>
+    storage.get<boolean>(storage.KEYS.previewVariants, true))
 
   React.useEffect(() => {
     const loadThemes = async () => {
@@ -113,26 +90,14 @@ export function PlaygroundApp() {
     }
   }, [setPreviewColorTheme])
 
-  // Persist selected component to localStorage
   React.useEffect(() => {
-    try {
-      if (selectedId) {
-        localStorage.setItem(SELECTED_STORAGE_KEY, selectedId)
-      } else {
-        localStorage.removeItem(SELECTED_STORAGE_KEY)
-      }
-    } catch {
-      // Ignore storage errors
-    }
+    if (selectedId) storage.set(storage.KEYS.previewComponent, selectedId)
+    else storage.remove(storage.KEYS.previewComponent)
   }, [selectedId])
 
   // Persist variants sidebar state
   React.useEffect(() => {
-    try {
-      localStorage.setItem(VARIANTS_SIDEBAR_KEY, String(variantsSidebarOpen))
-    } catch {
-      // Ignore storage errors
-    }
+    storage.set(storage.KEYS.previewVariants, variantsSidebarOpen)
   }, [variantsSidebarOpen])
 
   const selectedComponent = selectedId ? (getComponentById(selectedId) ?? null) : null
@@ -172,13 +137,6 @@ export function PlaygroundApp() {
 
     // Apply immediately regardless of persistence layer
     setPreviewColorTheme(normalized)
-
-    // Respect current precedence: if a workspace override is active, update that;
-    // otherwise update app default theme.
-    if (workspaceColorTheme !== null && activeWorkspaceId) {
-      setWorkspaceColorTheme(normalized)
-      return
-    }
 
     setColorTheme(nextTheme)
   }

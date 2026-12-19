@@ -7,6 +7,7 @@
 
 import {
   PROTOCOL_VERSION,
+  isCurrentHandshakeAck,
   type MessageEnvelope,
   type RpcResult,
 } from '@phaneris/shared/protocol'
@@ -90,9 +91,14 @@ export class CliRpcClient {
 
         if (envelope.type === 'handshake_ack') {
           clearTimeout(timer)
+          if (!isCurrentHandshakeAck(envelope)) {
+            this.ws?.close(4004, 'Incompatible server protocol')
+            reject(Object.assign(new Error('Incompatible server protocol'), { code: 'PROTOCOL_VERSION_UNSUPPORTED' }))
+            return
+          }
           this.resumed = envelope.reconnected === true && envelope.stale !== true
           if (!this.resumed) this.lastSeq = 0
-          this._clientId = envelope.clientId ?? null
+          this._clientId = envelope.clientId
           this._connected = true
           // Switch to normal message handler
           this.ws!.onmessage = (e) => {

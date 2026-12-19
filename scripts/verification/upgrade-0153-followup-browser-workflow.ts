@@ -19,6 +19,7 @@ await verificationWorkflow(thresholdOnly ? 'compaction-percentage-browser' : 'up
   const config = join(run.directory, 'config'), workspace = join(run.directory, 'workspace')
   mkdirSync(config, { recursive: true }); mkdirSync(workspace, { recursive: true })
   const configFile = join(config, 'config.json')
+  writeFileSync(join(workspace, 'config.json'), JSON.stringify({ id: 'fixture', name: 'Followup' }))
   writeFileSync(configFile, JSON.stringify({ workspaces: [{ id: 'fixture', name: 'Followup', rootPath: workspace, createdAt: 1 }], activeWorkspaceId: 'fixture', setupDeferred: true }))
   const launches: { url: string; stdout: string; stderr: string }[] = []
   let host = await startProcess({ config })
@@ -35,7 +36,7 @@ await verificationWorkflow(thresholdOnly ? 'compaction-percentage-browser' : 'up
   let pendingUiWrites = 0
   let failLoad = false, failSave = false, releaseLoad!: () => void, initialRead = true, loadStarted = false
   const heldLoad = new Promise<void>(resolve => { releaseLoad = resolve })
-  const persisted = () => JSON.parse(readFileSync(configFile, 'utf8')).compactionThresholdPercent ?? JSON.parse(readFileSync(configFile, 'utf8')).compactionThresholdTokens ?? null
+  const persisted = () => JSON.parse(readFileSync(configFile, 'utf8')).compactionThresholdPercent ?? JSON.parse(readFileSync(configFile, 'utf8')).compactionThreshold ?? null
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', event => { if (event.type() === 'error') errors.push(event.text()) })
   await page.exposeFunction('followupRpc', async (method: 'get' | 'set', value?: unknown) => {
@@ -105,7 +106,7 @@ await verificationWorkflow(thresholdOnly ? 'compaction-percentage-browser' : 'up
     await choose('SDK')
     await wait(() => persisted() === null, 'SDK default restored')
     const cleared = JSON.parse(readFileSync(configFile, 'utf8'))
-    assert.equal(Object.hasOwn(cleared, 'compactionThresholdTokens'), false)
+    assert.equal(Object.hasOwn(cleared, 'compactionThreshold'), false)
     assert.equal(Object.hasOwn(cleared, 'compactionThresholdPercent'), false)
     checks.push('default-option-removes-overrides')
     await wait(async () => !await input.isDisabled(), 'clear settled')

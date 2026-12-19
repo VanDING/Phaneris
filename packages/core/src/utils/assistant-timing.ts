@@ -1,7 +1,7 @@
 import type { AssistantMetrics } from '../types/message.ts';
 
 export type AssistantTimingUnavailableReason = NonNullable<AssistantMetrics['timingUnavailableReason']>
-  | 'not_recorded' | 'legacy' | 'usage_missing' | 'generation_unavailable';
+  | 'not_recorded' | 'usage_missing' | 'generation_unavailable';
 
 export interface AssistantTimingValues {
   totalMs: number | null;
@@ -9,23 +9,18 @@ export interface AssistantTimingValues {
   firstTextMs: number | null;
   generationMs: number | null;
   tokensPerSecond: number | null;
-  legacyFirstTextMs: number | null;
   unavailableReason?: AssistantTimingUnavailableReason;
   rateUnavailableReason?: AssistantTimingUnavailableReason;
 }
 
 const duration = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
-/** Old epoch differences never silently become v2 request latency or speed. */
+/** Only compare durations measured by the provider callbacks. */
 export function readAssistantTiming(metrics: AssistantMetrics | undefined): AssistantTimingValues {
   const empty: AssistantTimingValues = { totalMs: null, ttftMs: null, firstTextMs: null,
-    generationMs: null, tokensPerSecond: null, legacyFirstTextMs: null };
-  if (!metrics) return { ...empty, unavailableReason: 'not_recorded', rateUnavailableReason: 'not_recorded' };
-  if (metrics.timingVersion !== 2 || metrics.timingSource !== 'pi_provider_callbacks') {
-    const legacy = typeof metrics.stepStartTime === 'number' && typeof metrics.firstTokenTime === 'number'
-      ? metrics.firstTokenTime - metrics.stepStartTime : null;
-    return { ...empty, legacyFirstTextMs: duration(legacy) ? legacy : null,
-      unavailableReason: 'legacy', rateUnavailableReason: 'legacy' };
+    generationMs: null, tokensPerSecond: null };
+  if (metrics?.timingVersion !== 2 || metrics.timingSource !== 'pi_provider_callbacks') {
+    return { ...empty, unavailableReason: 'not_recorded', rateUnavailableReason: 'not_recorded' };
   }
   if (metrics.timingUnavailableReason) return { ...empty,
     unavailableReason: metrics.timingUnavailableReason, rateUnavailableReason: metrics.timingUnavailableReason };

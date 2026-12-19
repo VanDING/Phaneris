@@ -59,13 +59,15 @@ try {
     const allowance = registered.get(key)
     if (!allowance || entry.count > allowance.count) changes.push(`New warning: ${entry.file} ${entry.rule}: ${entry.message}`)
   }
+  // Pruning retires stale entries only. New warnings must always fail.
+  assert.equal(changes.length, 0, changes.join('\n'))
   for (const [key, entry] of registered) {
     if ((current.get(key)?.count ?? 0) < entry.count) changes.push(`Retire stale warning allowance: ${entry.file} ${entry.rule}`)
   }
   // `--prune` is the retirement path for the message above: drop the allowances
   // that no longer fire and keep the rest byte-identical, so paying down warning
   // debt is one supported command (mirroring `check-visual-contracts --prune`)
-  // instead of a hand-edit of a 500-line JSON file.
+  // instead of a hand-edit.
   if (prune) {
     const kept = baseline.entries.filter(entry => (current.get(JSON.stringify([entry.file, entry.rule, entry.message]))?.count ?? 0) >= entry.count)
     const writeFileSync = (await import('node:fs')).writeFileSync

@@ -53,30 +53,12 @@ function usage(input: number, cacheRead: number, output: number, cost: number) {
   }
 }
 
-function metrics(requestStartMs: number, firstOutputMs: number, durationMs: number, outputTokens: number, timingVersion: 2 | null = 2) {
-  if (timingVersion === null) return legacyMetrics()
-  return modernMetrics(requestStartMs, firstOutputMs, durationMs, outputTokens)
-}
-
-function legacyMetrics() {
-  // Pre-v2 records: epoch times only, so no comparable TTFT or rate exists.
-  return {
-    timingRecorded: true,
-    stepStartTime: null,
-    firstTokenTime: null,
-    completedTime: null,
-    usageProvided: true,
-    outputTokens: null,
-  }
-}
-
 function modernMetrics(requestStartMs: number, firstOutputMs: number, durationMs: number, outputTokens: number) {
   return {
     timingVersion: 2 as const,
     timingSource: 'pi_provider_callbacks' as const,
     timingRecorded: true,
     stepStartTime: requestStartMs,
-    firstTokenTime: requestStartMs + firstOutputMs,
     firstOutputTime: requestStartMs + firstOutputMs,
     firstTextTime: requestStartMs + firstOutputMs,
     completedTime: requestStartMs + firstOutputMs + durationMs,
@@ -142,7 +124,7 @@ const assistant = (id: string, seconds: number, requestSeq: number, prompt: stri
   promptSnapshot: prompt,
   ...(withManifest ? { contextSnapshot: manifest(requestSeq, prompt.length) } : {}),
   usage: usage(input, cacheRead, outputTokens, cost),
-  assistantMetrics: metrics(at(seconds) - 700, 700 + (requestSeq % 4) * 90, 1200 + requestSeq * 60, outputTokens, timing ? 2 : null),
+  assistantMetrics: timing ? modernMetrics(at(seconds) - 700, 700 + (requestSeq % 4) * 90, 1200 + requestSeq * 60, outputTokens) : undefined,
 })
 const tool = (id: string, seconds: number, name: string, input: Record<string, unknown>, result: string, options: { isError?: boolean; duration?: number } = {}): Message => ({
   id,

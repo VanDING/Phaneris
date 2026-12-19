@@ -13,6 +13,8 @@ await verificationWorkflow('client-platform', async run => {
   const config = join(run.directory, 'config'), workspace = join(run.directory, 'workspace'), secondWorkspace = join(run.directory, 'second-workspace')
   mkdirSync(config, { recursive: true }); mkdirSync(workspace, { recursive: true }); mkdirSync(secondWorkspace, { recursive: true })
   process.env.PHANERIS_CONFIG_DIR = config
+  writeFileSync(join(workspace, 'config.json'), JSON.stringify({ id: 'fixture', name: 'Governance workspace' }))
+  writeFileSync(join(secondWorkspace, 'config.json'), JSON.stringify({ id: 'second', name: 'Second workspace' }))
   const conversation = await seedConversationFixture(config, workspace)
   writeFileSync(join(config, 'config.json'), JSON.stringify({
     workspaces: [{ id: 'fixture', name: 'Governance workspace', rootPath: workspace, createdAt: 1 },
@@ -82,7 +84,7 @@ await verificationWorkflow('client-platform', async run => {
       await delayed
       await route.fulfill({ status: 200, json: {} })
     }, { times: 1 })
-    await page.goto(base + '/?route=projects', { waitUntil: 'domcontentloaded' })
+    await page.goto(base + '/?sv=2&route=projects', { waitUntil: 'domcontentloaded' })
     assert.equal((await workspaceFound).status(), 200)
     checks.push('workspace lookup finishes independently of delayed transport configuration')
     assert.equal(await page.evaluate(() => document.documentElement.dataset.clientPlatform), undefined)

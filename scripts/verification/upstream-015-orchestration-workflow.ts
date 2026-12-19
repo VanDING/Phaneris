@@ -43,7 +43,7 @@ await verificationWorkflow('upstream-015-orchestration', async run => {
     const created: string[] = []
     const host: import('../../packages/server-core/src/tasks/TaskRunner').ConductorSessionHost = {
       async createSession(_workspace, options) { const id = `${options.name}-${created.length}`; created.push(id); return { id } },
-      async sendMessage(sessionId, text) { dispatched.push({ sessionId, text }) },
+      submitInput(sessionId, { text }) { dispatched.push({ sessionId, text }); return { accepted: Promise.resolve({ accepted: true as const, messageId: 'fixture' }), finished: Promise.resolve() } },
       async setSessionStatus() {}, async setKanbanColumn() {}, async setTaskNodeCount() {}, async cancelProcessing() {},
       getSessionFinalText() { return 'OLD TURN MUST NOT BE REUSED' }, getSessionWorkingDirectory() { return workspace },
       onSessionComplete(listener) { listeners.add(listener); return () => listeners.delete(listener) },

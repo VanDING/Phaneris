@@ -18,7 +18,6 @@ mock.module('@phaneris/shared/config', () => ({
   getDefaultThinkingLevel: getDefaultThinkingLevelMock,
   setDefaultThinkingLevel: setDefaultThinkingLevelMock,
 
-  migrateRemoteServerTokens: async () => 0,
 }))
 
 mock.module('@phaneris/shared/config/connections', () => ({

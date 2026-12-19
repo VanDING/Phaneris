@@ -13,7 +13,7 @@ import { OAuthFlowStore } from '@phaneris/shared/auth'
 
 const config = process.env.PHANERIS_CONFIG_DIR!, root = join(config, 'workspace')
 if (!existsSync(join(config, 'config.json'))) {
-  mkdirSync(config, { recursive: true }); createWorkspaceAtPath(root, 'Publication recovery')
+  createWorkspaceAtPath(root, 'Publication recovery', undefined, 'publication')
   saveConfig({ workspaces: [{ id: 'publication', name: 'Publication recovery', slug: 'workspace', rootPath: root, createdAt: 1 }], activeWorkspaceId: 'publication', activeSessionId: null })
 }
 const manager = new SessionManager(createDurableRuntime()), oauthFlowStore = new OAuthFlowStore(); oauthFlowStore.dispose()

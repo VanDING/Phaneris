@@ -35,6 +35,7 @@ function runScript(configDir: string, script: string): RunResult {
 
 function setupDir(): { configDir: string; prefsFile: string } {
   const configDir = mkdtempSync(join(tmpdir(), 'preferences-ui-lang-'));
+  writeFileSync(join(configDir, 'config.json'), JSON.stringify({workspaces: []}));
   return { configDir, prefsFile: join(configDir, 'preferences.json') };
 }
 
@@ -232,43 +233,6 @@ describe('preferences.uiLanguage', () => {
         `);
         expect(r.exitCode).toBe(0);
         expect(JSON.parse(r.stdout)).toEqual({ value: null });
-      } finally {
-        rmSync(configDir, { recursive: true, force: true });
-      }
-    });
-  });
-
-  describe('legacy `language` field scrubbing', () => {
-    it('loadPreferences strips legacy free-text language on read', () => {
-      const { configDir, prefsFile } = setupDir();
-      try {
-        writeRawPrefs(prefsFile, { name: 'Alice', language: 'Hungarian' });
-        const r = runScript(configDir, `
-          import { loadPreferences } from '${PREFS_MODULE}';
-          console.log(JSON.stringify(loadPreferences()));
-        `);
-        expect(r.exitCode).toBe(0);
-        const prefs = JSON.parse(r.stdout);
-        expect(prefs).not.toHaveProperty('language');
-        expect(prefs.name).toBe('Alice');
-      } finally {
-        rmSync(configDir, { recursive: true, force: true });
-      }
-    });
-
-    it('the next write drops the legacy language field from disk', () => {
-      const { configDir, prefsFile } = setupDir();
-      try {
-        writeRawPrefs(prefsFile, { name: 'Alice', language: 'Hungarian' });
-        const r = runScript(configDir, `
-          import { setPersistedUiLanguage } from '${PREFS_MODULE}';
-          setPersistedUiLanguage('hu');
-        `);
-        expect(r.exitCode).toBe(0);
-        const raw = JSON.parse(readFileSync(prefsFile, 'utf-8'));
-        expect(raw).not.toHaveProperty('language');
-        expect(raw.uiLanguage).toBe('hu');
-        expect(raw.name).toBe('Alice');
       } finally {
         rmSync(configDir, { recursive: true, force: true });
       }

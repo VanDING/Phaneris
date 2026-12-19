@@ -11,7 +11,6 @@ import type { ViewRoute } from '../../shared/routes'
 
 /**
  * Flat top-bar launcher kinds (browser is not a DOM surface — handled separately).
- * Legacy URLs are normalized at the navigation boundary into Run and Files.
  */
 export type SurfaceLauncherKind =
   | 'sessions'

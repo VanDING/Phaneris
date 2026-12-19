@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, unlinkSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { verificationWorkflow } from './verification-artifacts'
 
 await verificationWorkflow('session-artifacts', async run => {
@@ -16,7 +16,7 @@ await verificationWorkflow('session-artifacts', async run => {
   const workspaces = ['source', 'target'].map(id => ({ id, slug: id, name: id, createdAt: 1, rootPath: join(run.directory, id) }))
   for (const workspace of workspaces) {
     mkdirSync(workspace.rootPath, { recursive: true })
-    createWorkspaceAtPath(workspace.rootPath, workspace.name, { permissionMode: 'ask' })
+    createWorkspaceAtPath(workspace.rootPath, workspace.name, { permissionMode: 'ask' }, workspace.id)
   }
   saveConfig({ workspaces, activeWorkspaceId: 'source', activeSessionId: null })
   const manager = new SessionManager(), receiver = new SessionManager(), checks: string[] = []
@@ -61,38 +61,16 @@ await verificationWorkflow('session-artifacts', async run => {
     assert.equal(targetArtifacts[0]!.artifact.lease, undefined)
     checks.push('portable-artifact-copy-with-independent-identity')
 
-    const legacySession = await manager.createSession('source', { name: 'Legacy artifact owner' })
-    const legacyId = randomUUID(), text = 'Legacy private draft', hash = createHash('sha256').update(text).digest('hex')
-    const revisionPath = `artifacts/revisions/${legacyId}/${hash}.txt`, checkoutPath = `artifacts/checkouts/${legacyId}/draft.txt`
-    for (const path of [revisionPath, checkoutPath]) {
-      const absolute = join(workspace.rootPath, path)
-      mkdirSync(join(absolute, '..'), { recursive: true }); writeFileSync(absolute, text)
-    }
-    const old = { version: 1, artifacts: [{ ...draft.artifact, id: legacyId, sessionId: legacySession.id,
-      lease: undefined, currentRevision: null, baseRevision: null, draftRevision: hash, previews: [],
-      revisions: [{ id: hash, contentHash: hash, size: Buffer.byteLength(text), createdAt: 1, origin: 'create', relativePath: revisionPath }],
-      checkoutRelativePath: checkoutPath }] }
-    const oldBytes = JSON.stringify(old, null, 2) + '\n'
-    mkdirSync(join(workspace.rootPath, 'artifacts'), { recursive: true })
-    writeFileSync(join(workspace.rootPath, 'artifacts/manifest.json'), oldBytes)
-    const conflictingTarget = join(getSessionPath(workspace.rootPath, legacySession.id), revisionPath)
-    mkdirSync(join(conflictingTarget, '..'), { recursive: true })
-    writeFileSync(conflictingTarget, 'Existing target must not be overwritten')
-    await assert.rejects(manager.exportSession(legacySession.id, 'source'), /migration content conflict/)
-    assert.equal(readFileSync(join(workspace.rootPath, 'artifacts/manifest.json'), 'utf8'), oldBytes)
-    assert.equal(readFileSync(join(workspace.rootPath, revisionPath), 'utf8'), text)
-    assert.equal(readFileSync(conflictingTarget, 'utf8'), 'Existing target must not be overwritten')
-    unlinkSync(conflictingTarget) // Only the conflicting file created by this fixture.
-    checks.push('failed-artifact-migration-preserves-both-copies')
-    await manager.exportSession(legacySession.id, 'source')
-    const migrated = artifacts.getArtifact(scope, legacyId)
-    assert(migrated.activePath!.startsWith(getSessionPath(workspace.rootPath, legacySession.id)))
-    assert.equal(readFileSync(migrated.activePath!, 'utf8'), text)
-    const backups = join(workspace.rootPath, 'artifacts/legacy-manifests')
-    assert(readdirSync(backups).some(file => readFileSync(join(backups, file), 'utf8') === oldBytes))
-    checks.push('legacy-artifact-migrates-with-backup')
+    const another = await manager.createSession('source', { name: 'Independent artifact owner' })
+    const abandoned = join(workspace.rootPath, 'artifacts', 'manifest.json')
+    mkdirSync(dirname(abandoned), { recursive: true })
+    writeFileSync(abandoned, '{invalid')
+    await manager.exportSession(another.id, 'source')
+    assert.equal(readFileSync(abandoned, 'utf8'), '{invalid')
+    assert(!existsSync(join(workspace.rootPath, 'artifacts/legacy-manifests')))
+    checks.push('global-manifest-is-never-opened')
     const acceptedPath = join(run.directory, 'accepted-user-file.txt')
-    const acceptedDraft = artifacts.createArtifactDraft(scope, { sessionId: legacySession.id, sourcePath: acceptedPath,
+    const acceptedDraft = artifacts.createArtifactDraft(scope, { sessionId: another.id, sourcePath: acceptedPath,
       kind: 'text', initialText: 'Accepted external file' })
     artifacts.submitArtifact(scope, acceptedDraft.artifact.id, { expectedRevision: acceptedDraft.artifact.draftRevision! })
     assert(artifacts.acceptArtifact(scope, acceptedDraft.artifact.id).accepted)
@@ -122,13 +100,13 @@ await verificationWorkflow('session-artifacts', async run => {
     checks.push('relative-artifact-rpc-defaults-to-session-directory')
     await manager.deleteSession(defaultOwner.id)
     await manager.deleteSession(session.id)
-    await manager.deleteSession(legacySession.id)
+    await manager.deleteSession(another.id)
     assert(!existsSync(sessionDir))
     assert.equal(artifacts.listArtifacts(scope).length, 0)
     assert.equal(readFileSync(sourcePath, 'utf8'), 'Original user file')
-    assert.equal(readFileSync(join(workspace.rootPath, revisionPath), 'utf8'), text, 'Legacy rollback bytes remain archived')
+    assert.equal(readFileSync(abandoned, 'utf8'), '{invalid')
     checks.push('delete-removes-active-records-and-preserves-external-file')
-    run.json('artifacts.json', { checks, imported, importedArtifacts: targetArtifacts, legacyRevisionSha256: hash })
+    run.json('artifacts.json', { checks, imported, importedArtifacts: targetArtifacts })
     run.complete(checks, ['live Office rendering', 'native Linux filesystem semantics'])
   } finally { await manager.cleanup(); await receiver.cleanup() }
 })

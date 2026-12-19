@@ -1,11 +1,11 @@
-import { writeFileSync, readFileSync, unlinkSync, existsSync, readlinkSync } from 'node:fs'
+import { mkdirSync, writeFileSync, readFileSync, unlinkSync, existsSync, readlinkSync } from 'node:fs'
 import { timingSafeEqual } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { uptime as osUptime } from 'node:os'
 import { join, basename } from 'node:path'
-import { lockHolderMatchesLock, parseTasklistImageName, type LockIdentity } from './lock-identity.ts'
+import { parseLockContent, lockHolderMatchesLock, parseTasklistImageName, type LockIdentity } from './lock-identity.ts'
 import { OAuthFlowStore } from '@phaneris/shared/auth'
-import { ensureConfigDir, loadStoredConfig, saveConfig } from '@phaneris/shared/config/repository';
+import { ensureConfigDir } from '@phaneris/shared/config/repository';
 import { CONFIG_DIR } from '@phaneris/shared/config/paths'
 import { createDurableRuntime, type DurableRuntime } from '../durable-runtime/index'
 
@@ -141,32 +141,13 @@ function isProcessAlive(pid: number): boolean {
   try {
     process.kill(pid, 0)
     return true
-  } catch {
-    return false
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'ESRCH'
   }
 }
 
 const PROCESS_PROBE_OPTS: import('node:child_process').ExecFileSyncOptionsWithStringEncoding = {
   encoding: 'utf-8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'],
-}
-
-/**
- * Best-effort read of a live PID's command line (POSIX) / tasklist row (Windows).
- * Returns null when it can't be inspected (process gone, permission, platform
- * quirk). Only used for LEGACY locks that predate `execName` — see
- * lockHolderLooksLikeSameServer.
- */
-function describeProcessCommand(pid: number): string | null {
-  try {
-    if (process.platform === 'win32') {
-      const out = execFileSync('tasklist', ['/FI', `PID eq ${pid}`, '/NH', '/FO', 'CSV'], PROCESS_PROBE_OPTS)
-      return out.trim() || null
-    }
-    const out = execFileSync('ps', ['-p', String(pid), '-o', 'command='], PROCESS_PROBE_OPTS)
-    return out.trim() || null
-  } catch {
-    return null
-  }
 }
 
 /**
@@ -194,55 +175,11 @@ function getLiveExecName(pid: number): string | null {
 }
 
 /**
- * Whether the process currently holding the lock's PID looks like the server
- * that wrote the lock.
- *
- * After a reboot (or plain PID churn) a lock's still-alive PID can belong to an
- * unrelated process (the reported case was macOS `swcd`), and a false "already
- * running" silently and permanently bricks the app (#978). Locks record the
- * writer's executable name since 0.11.3, so the check is name-to-name; legacy
- * locks fall back to a craft-substring scan of the command line. Both fail OPEN
- * (overwrite) when the process can't be inspected — decision logic + rationale
- * live in lock-identity.ts.
- */
-function lockHolderLooksLikeSameServer(lock: LockPayload): boolean {
-  return lockHolderMatchesLock(
-    lock,
-    lock.execName ? getLiveExecName(lock.pid) : null,
-    lock.execName ? null : describeProcessCommand(lock.pid)
-  )
-}
-
-/**
- * Parse the lock file content. Supports both the new JSON format
- * (`{pid, startedAt}`) and the legacy plain-PID format for backwards
- * compatibility during upgrades.
- */
-function parseLockContent(raw: string): LockPayload | null {
-  const trimmed = raw.trim()
-  // Try JSON first (new format)
-  if (trimmed.startsWith('{')) {
-    try {
-      const parsed = JSON.parse(trimmed) as Record<string, unknown>
-      const pid = typeof parsed.pid === 'number' ? parsed.pid : NaN
-      const startedAt = typeof parsed.startedAt === 'number' ? parsed.startedAt : 0
-      const execName = typeof parsed.execName === 'string' && parsed.execName ? parsed.execName : undefined
-      if (!isNaN(pid)) return { pid, startedAt, execName }
-    } catch { /* fall through to legacy parse */ }
-  }
-  // Legacy format: plain PID number
-  const pid = parseInt(trimmed, 10)
-  if (!isNaN(pid)) return { pid, startedAt: 0 }
-  return null
-}
-
-/**
  * Returns true if the lock's `startedAt` timestamp predates the most recent
  * system boot. This means the lock was written in a previous boot cycle and
  * the PID has been reused by an unrelated process.
  */
 function isLockFromPreviousBoot(startedAt: number): boolean {
-  if (startedAt <= 0) return false // legacy lock without timestamp — can't tell
   const bootTime = Date.now() - osUptime() * 1000
   return startedAt < bootTime
 }
@@ -264,7 +201,7 @@ function acquireServerLock(logger: PlatformServices['logger']): void {
           // recycled the PID and the process is unrelated.
           if (isLockFromPreviousBoot(lock.startedAt)) {
             logger.warn(`[bootstrap] Lock PID ${lock.pid} is alive but lock predates current boot (stale due to PID reuse), overwriting`)
-          } else if (!lockHolderLooksLikeSameServer(lock)) {
+          } else if (!lockHolderMatchesLock(lock, getLiveExecName(lock.pid))) {
             // PID is alive but the process is not the server that wrote the lock —
             // almost certainly a recycled PID (e.g. macOS swcd after a reboot).
             // Overwrite instead of throwing, which would silently and permanently
@@ -281,18 +218,19 @@ function acquireServerLock(logger: PlatformServices['logger']): void {
           logger.warn(`[bootstrap] Stale lock file found (PID ${lock.pid}), overwriting`)
         }
       } else {
-        logger.warn('[bootstrap] Could not parse lock file, overwriting')
+        throw new Error('Unreadable or incomplete server lock: ' + LOCK_FILE)
       }
+      // Only remove a lock identified as stale above. Never truncate a concurrent writer.
+      if (readFileSync(LOCK_FILE, 'utf-8') !== content) throw new Error('Server lock changed during startup')
+      unlinkSync(LOCK_FILE)
     } catch (err) {
-      if (err instanceof Error && err.message.includes('Another server instance')) throw err
-      logger.warn('[bootstrap] Could not read lock file, overwriting')
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
     }
   }
 
   const payload: LockPayload = { pid: process.pid, startedAt: Date.now(), execName: basename(process.execPath) }
-  writeFileSync(LOCK_FILE, JSON.stringify(payload), 'utf-8')
+  writeFileSync(LOCK_FILE, JSON.stringify(payload), { flag: 'wx', mode: 0o600 })
 
-  // Safety net: release the lock on unexpected exits (SIGKILL, uncaught exceptions, etc.).
   // process.on('exit') only allows synchronous code — releaseServerLock is fully sync.
   process.on('exit', () => { releaseServerLock() })
 }
@@ -325,21 +263,6 @@ function bootstrapConfigArtifacts(platform: PlatformServices): void {
   platform.logger.info('[bootstrap] Config artifacts initialized')
 }
 
-function ensureGlobalConfigExists(platform: PlatformServices): void {
-  const config = loadStoredConfig()
-  if (config) {
-    platform.logger.info('[bootstrap] Global config found')
-    return
-  }
-
-  saveConfig({
-    workspaces: [],
-    activeWorkspaceId: null,
-    activeSessionId: null,
-  })
-  platform.logger.info('[bootstrap] Initialized missing global config')
-}
-
 export async function bootstrapServer<TSessionManager, THandlerDeps>(
   options: ServerBootstrapOptions<TSessionManager, THandlerDeps>,
 ): Promise<ServerInstance<TSessionManager>> {
@@ -366,12 +289,12 @@ export async function bootstrapServer<TSessionManager, THandlerDeps>(
 
   options.applyPlatformToSubsystems?.(platform)
 
-  bootstrapConfigArtifacts(platform)
-  ensureGlobalConfigExists(platform)
+  mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 })
   acquireServerLock(platform.logger)
 
   const startupCleanup: Array<() => void | Promise<void>> = []
   try {
+    bootstrapConfigArtifacts(platform)
     const modelRefreshService = options.initModelRefreshService()
     startupCleanup.push(() => modelRefreshService.stopAll?.())
     const runtime = createDurableRuntime()

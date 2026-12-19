@@ -20,7 +20,8 @@ if (!stage || !root) {
   const config=join(root,'config'),workspace={id:'audit',slug:'audit',name:'audit',rootPath:join(root,'workspace'),createdAt:1}
   mkdirSync(config,{recursive:true});mkdirSync(workspace.rootPath,{recursive:true})
   process.env.NODE_ENV='test';process.env.PHANERIS_CONFIG_DIR=config
-  writeFileSync(join(config,'config.json'),JSON.stringify({workspaces:[workspace],activeWorkspaceId:'audit',llmConnections:[]}))
+  if (stage === 'writer') writeFileSync(join(workspace.rootPath, 'config.json'), JSON.stringify({ ...workspace }))
+  writeFileSync(join(config,'config.json'),JSON.stringify({ workspaces:[workspace],activeWorkspaceId:'audit',llmConnections:[]}))
   const {SessionManager,createManagedSession}=await import('../../packages/server-core/src/sessions/SessionManager')
   const {createSession,loadSession}=await import('@phaneris/shared/sessions')
   const manager:any=new SessionManager()

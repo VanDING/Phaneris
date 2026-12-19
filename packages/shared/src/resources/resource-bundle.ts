@@ -34,7 +34,6 @@ import { validateSourceConfig } from '../config/validators.ts'
 import { AUTOMATIONS_CONFIG_FILE, AUTOMATIONS_HISTORY_FILE, AUTOMATIONS_RETRY_QUEUE_FILE } from '../automations/constants.ts'
 import { validateAutomationsConfig } from '../automations/validation.ts'
 import { describeAutomationRules, readAutomationConfig, writeAutomationConfig } from '../automations/config-store.ts'
-import { generateShortId } from '../automations/resolve-config-path.ts'
 import { VALID_EVENTS } from '../automations/schemas.ts'
 import { debug } from '../utils/debug.ts'
 
@@ -128,7 +127,7 @@ export function exportResources(
 ): ExportResult {
   const warnings: string[] = []
   const bundle: ResourceBundle = {
-    version: 1,
+    version: 2,
     exportedAt: Date.now(),
     resources: {},
   }
@@ -444,7 +443,7 @@ export function validateResourceBundle(bundle: unknown): { valid: boolean; error
 
   const b = bundle as Record<string, unknown>
 
-  if (b.version !== 1) {
+  if (b.version !== 2) {
     errors.push(`Unsupported bundle version: ${b.version}`)
   }
 
@@ -584,7 +583,7 @@ export function validateResourceBundle(bundle: unknown): { valid: boolean; error
 
         const e = entry as Record<string, unknown>
 
-        if (typeof e.id !== 'string' || !e.id) {
+        if (typeof e.id !== 'string' || !e.id.trim()) {
           errors.push(`${prefix}: missing or invalid id`)
           continue
         }
@@ -604,8 +603,10 @@ export function validateResourceBundle(bundle: unknown): { valid: boolean; error
           errors.push(`${prefix}: missing or invalid matcher`)
         } else {
           const m = e.matcher as Record<string, unknown>
-          if (!Array.isArray(m.actions) || m.actions.length === 0) {
-            errors.push(`${prefix}: matcher must have at least one action`)
+          if (m.id !== e.id) errors.push(prefix + ': matcher id must match the automation id')
+          if (typeof e.event === 'string' && VALID_EVENTS.includes(e.event)) {
+            const validation = validateAutomationsConfig({ automations: { [e.event]: [m] } })
+            for (const error of validation.errors) errors.push(prefix + ': ' + error)
           }
         }
       }
@@ -929,12 +930,7 @@ function importAutomations(
           version: (raw as Record<string, unknown>).version as number | undefined,
           automations: validation.config.automations as Record<string, AutomationMatcher[]>,
         }
-      } else if (mode === 'overwrite') {
-        // Existing config is invalid but we're overwriting — start fresh
-        result.warnings.push('Existing automations.json is invalid, starting fresh in overwrite mode')
-        existingConfig = { version: 2, automations: {} }
       } else {
-        // Skip mode + invalid existing config — can't safely merge
         const errorMsg = `Cannot merge into invalid existing automations.json: ${validation.errors.join('; ')}`
         for (const entry of entries) {
           result.failed.push({ id: automationLabel(entry), error: errorMsg })
@@ -942,16 +938,11 @@ function importAutomations(
         return result
       }
     } catch (err) {
-      if (mode === 'overwrite') {
-        result.warnings.push(`Existing automations.json is unreadable (${err}), starting fresh in overwrite mode`)
-        existingConfig = { version: 2, automations: {} }
-      } else {
         const errorMsg = `Cannot read existing automations.json: ${err}`
         for (const entry of entries) {
           result.failed.push({ id: automationLabel(entry), error: errorMsg })
         }
         return result
-      }
     }
   } else {
     // No existing file — create new
@@ -962,9 +953,7 @@ function importAutomations(
 
   // Merge entries
   for (const entry of entries) {
-    // Backfill ID if missing
-    const id = entry.id || generateShortId()
-    const matcher: AutomationMatcher = { ...entry.matcher, id }
+    const { id, matcher } = entry
     const label = entry.name ?? id
 
     // Check if automation with this ID already exists

@@ -14,11 +14,9 @@ import type {
   SessionFilter,
   SourceFilter,
   AutomationFilter,
-  RightSidebarPanel,
   BoundPanelType,
   ProjectManagementView,
 } from './types'
-import { isProjectManagementView } from './types'
 import { projectViewRoutes, isCompoundRoute } from '@phaneris/shared/navigation'
 export { isCompoundRoute } from '@phaneris/shared/navigation'
 import { isValidSettingsSubpage, type SettingsSubpage } from './settings-registry'
@@ -27,10 +25,7 @@ import { isValidSettingsSubpage, type SettingsSubpage } from './settings-registr
 // Route Types
 // =============================================================================
 
-export type RouteType = 'action' | 'view'
-
-export interface ParsedRoute {
-  type: RouteType
+export interface ParsedActionRoute {
   name: string
   id?: string
   params: Record<string, string>
@@ -72,7 +67,6 @@ const directProjectViews = {
   [projectViewRoutes.board]: 'board',
   [projectViewRoutes.calendar]: 'calendar',
   [projectViewRoutes.gantt]: 'gantt',
-  board: 'board',
 } as const
 
 /**
@@ -107,17 +101,8 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
 
   // Bound content-workbench panels — standalone single-segment routes that
   // carry no session id (content follows the active session).
-  if (first === 'diff' || first === 'preview') {
-    return {
-      navigator: 'other',
-      panel: 'files',
-      details: null,
-    }
-  }
-  if (first === 'context') {
-    return { navigator: 'other', panel: 'trajectory', details: null }
-  }
   if (first === 'files' || first === 'trajectory' || first === 'terminal' || first === 'computer') {
+    if (segments.length !== 1) return null
     return {
       navigator: 'other',
       panel: first as BoundPanelType,
@@ -229,7 +214,7 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
     if (segments.length === 1) {
       return { navigator: 'projects', projectView: 'overview', details: null }
     }
-    if (segments.length === 2 && isProjectManagementView(segments[1])) {
+    if (segments.length === 2 && segments[1] === 'list') {
       return {
         navigator: 'projects',
         projectView: segments[1],
@@ -448,160 +433,13 @@ export function buildCompoundRoute(parsed: ParsedCompoundRoute): string {
 // Route Parsing
 // =============================================================================
 
-/**
- * Parse a route string into structured navigation
- *
- * Examples:
- *   'allSessions' -> { type: 'view', name: 'allSessions', params: {} }
- *   'allSessions/session/abc123' -> { type: 'view', name: 'session', id: 'abc123', params: { filter: 'allSessions' } }
- *   'settings/shortcuts' -> { type: 'view', name: 'shortcuts', params: {} }
- *   'action/new-session' -> { type: 'action', name: 'new-session', params: {} }
- */
-export function parseRoute(route: string): ParsedRoute | null {
-  try {
-    // Check if this is a compound route (preferred format)
-    if (isCompoundRoute(route)) {
-      const compound = parseCompoundRoute(route)
-      if (compound) {
-        return convertCompoundToViewRoute(compound)
-      }
-    }
-
-    // Parse action routes: action/{name}[/{id}]
-    const [pathPart, queryPart] = route.split('?')
-    const segments = pathPart.split('/').filter(Boolean)
-
-    if (segments.length < 2) {
-      return null
-    }
-
-    const type = segments[0]
-    if (type !== 'action') {
-      return null
-    }
-
-    const name = segments[1]
-    const id = segments[2]
-
-    // Parse query params
-    const params: Record<string, string> = {}
-    if (queryPart) {
-      const searchParams = new URLSearchParams(queryPart)
-      searchParams.forEach((value, key) => {
-        params[key] = value
-      })
-    }
-
-    return { type: 'action', name, id, params }
-  } catch {
-    return null
-  }
+export function parseActionRoute(route: string): ParsedActionRoute | null {
+  if (!route.startsWith('action/')) return null
+  const [path, query] = route.split('?')
+  const [, name, id, extra] = path.split('/')
+  if (!name || extra !== undefined) return null
+  return { name, id, params: Object.fromEntries(new URLSearchParams(query)) }
 }
-
-/**
- * Convert a parsed compound route to ParsedRoute format (type: 'view')
- */
-function convertCompoundToViewRoute(compound: ParsedCompoundRoute): ParsedRoute {
-  // Bound workbench panels — parsed as compound routes with 'other' navigator.
-  if (compound.navigator === 'other') {
-    return {
-      type: 'view',
-      name: compound.panel ?? 'files',
-      id: compound.details?.type === 'artifact' ? compound.details.id : undefined,
-      params: {},
-    }
-  }
-
-  // Settings
-  if (compound.navigator === 'settings') {
-    const subpage = compound.details?.type || 'app'
-    if (subpage === 'app') {
-      return { type: 'view', name: 'settings', params: {} }
-    }
-    return { type: 'view', name: subpage, params: {} }
-  }
-
-  // Sources
-  if (compound.navigator === 'sources') {
-    if (!compound.details) {
-      return { type: 'view', name: 'sources', params: {} }
-    }
-    return { type: 'view', name: 'source-info', id: compound.details.id, params: {} }
-  }
-
-  // Skills
-  if (compound.navigator === 'skills') {
-    if (!compound.details) {
-      return { type: 'view', name: 'skills', params: {} }
-    }
-    return { type: 'view', name: 'skill-info', id: compound.details.id, params: {} }
-  }
-
-  // Plugins
-  if (compound.navigator === 'plugins') {
-    if (!compound.details) {
-      return { type: 'view', name: 'plugins', params: {} }
-    }
-    return { type: 'view', name: 'plugin-info', id: compound.details.id, params: {} }
-  }
-
-  // Automations
-  if (compound.navigator === 'automations') {
-    if (!compound.details) {
-      return { type: 'view', name: 'automations', params: {} }
-    }
-    return { type: 'view', name: 'automation-info', id: compound.details.id, params: {} }
-  }
-
-  // Projects
-  if (compound.navigator === 'projects') {
-    if (compound.projectView && compound.projectView !== 'overview') {
-      return { type: 'view', name: compound.projectView, params: {} }
-    }
-    if (!compound.details) {
-      return { type: 'view', name: 'projects', params: {} }
-    }
-    return { type: 'view', name: 'project-info', id: compound.details.id, params: {} }
-  }
-
-  // Pages
-  if (compound.navigator === 'pages') {
-    if (!compound.details) {
-      return { type: 'view', name: 'pages', params: {} }
-    }
-    return { type: 'view', name: 'page-info', id: compound.details.id, params: {} }
-  }
-
-  // Sessions
-  if (compound.sessionFilter) {
-    const filter = compound.sessionFilter
-    if (compound.details) {
-      return {
-        type: 'view',
-        name: 'session',
-        id: compound.details.id,
-        params: {
-          filter: filter.kind,
-          ...(filter.kind === 'state' ? { stateId: filter.stateId } : {}),
-          ...(filter.kind === 'label' ? { labelId: filter.labelId } : {}),
-          ...(filter.kind === 'view' ? { viewId: filter.viewId } : {}),
-        },
-      }
-    }
-    return {
-      type: 'view',
-      name: filter.kind,
-      id: filter.kind === 'state' ? filter.stateId : (filter.kind === 'label' ? filter.labelId : (filter.kind === 'view' ? filter.viewId : undefined)),
-      params: {},
-    }
-  }
-
-  return { type: 'view', name: 'allSessions', params: {} }
-}
-
-// =============================================================================
-// NavigationState Parsing (new unified system)
-// =============================================================================
 
 /**
  * Parse a route string directly to NavigationState (the unified state)
@@ -614,23 +452,9 @@ function convertCompoundToViewRoute(compound: ParsedCompoundRoute): ParsedRoute 
  * Returns null for action routes (they don't map to a navigation state) and invalid routes.
  */
 export function parseRouteToNavigationState(route: string): NavigationState | null {
-  // Parse compound routes
-  if (isCompoundRoute(route)) {
-    const compound = parseCompoundRoute(route)
-    if (compound) {
-      return convertCompoundToNavigationState(compound)
-    }
-  }
-
-  // Parse as route (may be action or view)
-  const parsed = parseRoute(route)
-  if (!parsed) return null
-
-  // Actions don't map to navigation state
-  if (parsed.type === 'action') return null
-
-  // Convert view routes to NavigationState
-  return convertParsedRouteToNavigationState(parsed)
+  if (!isCompoundRoute(route)) return null
+  const compound = parseCompoundRoute(route)
+  return compound ? convertCompoundToNavigationState(compound) : null
 }
 
 /**
@@ -750,176 +574,6 @@ function convertCompoundToNavigationState(compound: ParsedCompoundRoute): Naviga
 }
 
 /**
- * Convert a ParsedRoute (view type) to NavigationState
- */
-function convertParsedRouteToNavigationState(parsed: ParsedRoute): NavigationState | null {
-  // Only handle view routes (compound routes converted to view type)
-  if (parsed.type !== 'view') {
-    return null
-  }
-
-  switch (parsed.name) {
-    case 'settings':
-      return { navigator: 'settings', subpage: 'app' }
-    case 'workspace':
-      return { navigator: 'settings', subpage: 'workspace' }
-    case 'permissions':
-      return { navigator: 'settings', subpage: 'permissions' }
-    case 'labels':
-      return { navigator: 'settings', subpage: 'labels' }
-    case 'shortcuts':
-      return { navigator: 'settings', subpage: 'shortcuts' }
-    case 'preferences':
-      return { navigator: 'settings', subpage: 'preferences' }
-    case 'sources':
-      return { navigator: 'sources', details: null }
-    case 'source-info':
-      if (parsed.id) {
-        return {
-          navigator: 'sources',
-          details: {
-            type: 'source',
-            sourceSlug: parsed.id,
-          },
-        }
-      }
-      return { navigator: 'sources', details: null }
-    case 'skills':
-      return { navigator: 'skills', details: null }
-    case 'skill-info':
-      if (parsed.id) {
-        return {
-          navigator: 'skills',
-          details: {
-            type: 'skill',
-            skillSlug: parsed.id,
-          },
-        }
-      }
-      return { navigator: 'skills', details: null }
-    case 'plugins':
-      return { navigator: 'plugins', details: null }
-    case 'plugin-info':
-      if (parsed.id) {
-        return {
-          navigator: 'plugins',
-          details: {
-            type: 'plugin',
-            pluginName: parsed.id,
-          },
-        }
-      }
-      return { navigator: 'plugins', details: null }
-    case 'automations':
-      return { navigator: 'automations', details: null }
-    case 'automation-info':
-      if (parsed.id) {
-        return {
-          navigator: 'automations',
-          details: {
-            type: 'automation',
-            automationId: parsed.id,
-          },
-        }
-      }
-      return { navigator: 'automations', details: null }
-    case 'projects':
-      return { navigator: 'projects', view: 'overview', details: null }
-    case 'board':
-      return { navigator: 'projects', view: 'board', details: null }
-    case 'calendar':
-      return { navigator: 'projects', view: 'calendar', details: null }
-    case 'project-info':
-      if (parsed.id) {
-        return {
-          navigator: 'projects',
-          view: 'overview',
-          details: { type: 'project', projectSlug: parsed.id },
-        }
-      }
-      return { navigator: 'projects', view: 'overview', details: null }
-    case 'pages':
-      return { navigator: 'pages', details: null }
-    case 'page-info':
-      if (parsed.id) {
-        return {
-          navigator: 'pages',
-          details: { type: 'page', pageSlug: parsed.id },
-        }
-      }
-      return { navigator: 'pages', details: null }
-    case 'session':
-      if (parsed.id) {
-        // Reconstruct filter from params
-        const filterKind = (parsed.params.filter || 'allSessions') as SessionFilter['kind']
-        let filter: SessionFilter
-        if (filterKind === 'state' && parsed.params.stateId) {
-          filter = { kind: 'state', stateId: parsed.params.stateId }
-        } else if (filterKind === 'label' && parsed.params.labelId) {
-          filter = { kind: 'label', labelId: parsed.params.labelId }
-        } else if (filterKind === 'view' && parsed.params.viewId) {
-          filter = { kind: 'view', viewId: parsed.params.viewId }
-        } else {
-          filter = { kind: filterKind as 'allSessions' | 'flagged' | 'archived' }
-        }
-        return {
-          navigator: 'sessions',
-          filter,
-          details: { type: 'session', sessionId: parsed.id },
-        }
-      }
-      return { navigator: 'sessions', filter: { kind: 'allSessions' }, details: null }
-    case 'allSessions':
-      return {
-        navigator: 'sessions',
-        filter: { kind: 'allSessions' },
-        details: null,
-      }
-    case 'flagged':
-      return {
-        navigator: 'sessions',
-        filter: { kind: 'flagged' },
-        details: null,
-      }
-    case 'archived':
-      return {
-        navigator: 'sessions',
-        filter: { kind: 'archived' },
-        details: null,
-      }
-    case 'state':
-      if (parsed.id) {
-        return {
-          navigator: 'sessions',
-          filter: { kind: 'state', stateId: parsed.id },
-          details: null,
-        }
-      }
-      return { navigator: 'sessions', filter: { kind: 'allSessions' }, details: null }
-    case 'label':
-      if (parsed.id) {
-        return {
-          navigator: 'sessions',
-          filter: { kind: 'label', labelId: parsed.id },
-          details: null,
-        }
-      }
-      return { navigator: 'sessions', filter: { kind: 'allSessions' }, details: null }
-    case 'view':
-      if (parsed.id) {
-        return {
-          navigator: 'sessions',
-          filter: { kind: 'view', viewId: parsed.id },
-          details: null,
-        }
-      }
-      return { navigator: 'sessions', filter: { kind: 'allSessions' }, details: null }
-    default:
-      return null
-  }
-}
-
-/**
  * Convert NavigationState to ParsedCompoundRoute
  */
 function navigationStateToCompoundRoute(state: NavigationState): ParsedCompoundRoute {
@@ -1003,36 +657,4 @@ function navigationStateToCompoundRoute(state: NavigationState): ParsedCompoundR
  */
 export function buildRouteFromNavigationState(state: NavigationState): string {
   return buildCompoundRoute(navigationStateToCompoundRoute(state))
-}
-
-// =============================================================================
-// Legacy Right Sidebar Param Parsing
-// =============================================================================
-
-/**
- * Parse a discontinued right-sidebar query value for Workbench migration.
- *
- * Examples:
- *   'history' -> { type: 'history' }
- *   'files' -> { type: 'files' }
- *   'files/src/main.ts' -> { type: 'files', path: 'src/main.ts' }
- *   'none' -> { type: 'none' }
- */
-export function parseRightSidebarParam(sidebarStr?: string): RightSidebarPanel | undefined {
-  if (!sidebarStr) return undefined
-
-  if (sidebarStr === 'history') {
-    return { type: 'history' }
-  }
-  if (sidebarStr === 'files') {
-    return { type: 'files' }
-  }
-  if (sidebarStr.startsWith('files/')) {
-    return { type: 'files', path: sidebarStr.substring(6) }
-  }
-  if (sidebarStr === 'none') {
-    return { type: 'none' }
-  }
-
-  return undefined
 }

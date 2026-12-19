@@ -16,7 +16,7 @@ await verificationWorkflow('session-metadata', async run => {
   const { createDurableRuntime } = await import('../../packages/server-core/src/durable-runtime')
   const workspace = { id: 'metadata', slug: 'metadata', name: 'Metadata', createdAt: 1, rootPath: join(run.directory, 'workspace') }
   mkdirSync(workspace.rootPath, { recursive: true })
-  createWorkspaceAtPath(workspace.rootPath, workspace.name, { permissionMode: 'ask' })
+  createWorkspaceAtPath(workspace.rootPath, workspace.name, { permissionMode: 'ask' }, workspace.id)
   saveConfig({ workspaces: [workspace], activeWorkspaceId: workspace.id, activeSessionId: null })
   const runtime = createDurableRuntime(), manager = new SessionManager(runtime)
   const checks: string[] = [], failures: Array<{ id: string; error: string }> = []

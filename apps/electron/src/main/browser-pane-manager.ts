@@ -25,8 +25,6 @@ import {
 import { DEFAULT_THEME } from '@phaneris/shared/config';
 import type { HostThemeInput } from '@phaneris/shared/config/theme-runtime'
 import { getAllowRemoteEvaluate, getThemePreferences, loadPresetTheme } from '@phaneris/shared/config/appearance';
-import { getWorkspaceByNameOrId } from '@phaneris/shared/config/workspace-selection';
-import { getWorkspaceColorTheme } from '@phaneris/shared/workspaces'
 import { DEEPLINK_SCHEME_PREFIX } from '@phaneris/shared'
 import { CodedError } from '@phaneris/shared/protocol'
 import { getBrowserLiveFxCornerRadii } from '../shared/browser-live-fx'
@@ -2104,9 +2102,7 @@ export class BrowserPaneManager implements IBrowserPaneManager {
 
   private loadHostTheme(instance: BrowserInstance): HostThemeInput {
     const preferences = getThemePreferences()
-    const workspace = instance.workspaceId ? getWorkspaceByNameOrId(instance.workspaceId) : null
-    const workspaceTheme = workspace ? getWorkspaceColorTheme(workspace.rootPath) : undefined
-    const requestedId = workspaceTheme ?? preferences.colorTheme
+    const requestedId = preferences.colorTheme
     return { sequence: ++this.themeSequence, requestedId, preferences, preset: loadPresetTheme(requestedId) }
   }
 

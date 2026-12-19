@@ -113,15 +113,14 @@ export function createDurableRuntime(options: { shutdownDeadlineMs?: number } = 
     completedToolObservation: guarded((workspace: string, operationId: string) => kernel.storeFor(workspace).getCompletedToolObservation(operationId)),
     getRecoveryEvidence: bind('getRecoveryEvidence'), reconcileTool: bind('reconcileTool'), reconcileModel: bind('reconcileModel'),
     queryAndReconcileTool: bind('queryAndReconcileTool'), registerReconciliationAdapter: bind('registerReconciliationAdapter'),
-    deleteLegacyDecisionEvidence: guarded((workspace: string, sessionId: string) => kernel.storeFor(workspace).deleteLegacyDecisionEvidence(sessionId)),
     // Extension facts cannot synthesize dispatch, outcome, usage or terminal evidence.
     appendExternalFacts: guarded((workspace: string, events: RuntimeEvent[]) => {
       for (const event of events) {
-        if (!['task_fact_committed', 'legacy_context_imported'].includes(event.type) || event.partial
-          || (event.type !== 'legacy_context_imported' && event.modelVisible)) throw new Error('Invalid external Runtime fact')
-        if (event.type === 'legacy_context_imported') {
+        if (!['task_fact_committed', 'history_context_imported'].includes(event.type) || event.partial
+          || (event.type !== 'history_context_imported' && event.modelVisible)) throw new Error('Invalid external Runtime fact')
+        if (event.type === 'history_context_imported') {
           const payload = event.payload as { provenance?: string; dispatchEvidence?: boolean }
-          if (payload.provenance !== 'legacy_cache_unverified' || payload.dispatchEvidence !== false) throw new Error('Legacy facts must declare unverified provenance')
+          if (payload.provenance !== 'imported_history_unverified' || payload.dispatchEvidence !== false) throw new Error('Imported history must declare unverified provenance')
         }
       }
       return kernel.storeFor(workspace).appendEvents(events)

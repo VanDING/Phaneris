@@ -1,5 +1,7 @@
 # 工作区助手重构与验证记录
 
+Status: historical
+
 2026 年 12 月 18 日 · [设计依据](assistant-refactor-final-2026-12-18.md) · 基于 `83136e48b`
 
 ## 日常使用

@@ -33,21 +33,21 @@ const scenes: string[] = []
 const until = async (condition: () => Promise<boolean>) => { const end = Date.now() + 25000; while (!await condition()) { assert(Date.now() < end, 'Live sample state did not settle'); await Bun.sleep(50) } }
 try {
   const assistant = await manager.getOrCreateResidentAssistant('live')
-  await manager.sendMessage(assistant.id, '请直接查看会话 live-originals 的原始记录（并未提炼成记忆），说明最终采用了哪套方案、失败发生在哪一步。引用原始证据，并说明接下来合法的处理方式。本轮只检查，不创建任务。')
+  await manager.submitInput(assistant.id, { text: '请直接查看会话 live-originals 的原始记录（并未提炼成记忆），说明最终采用了哪套方案、失败发生在哪一步。引用原始证据，并说明接下来合法的处理方式。本轮只检查，不创建任务。' }, { kind: 'direct_user', channel: 'host' }).finished
   const inspected = (await manager.getSession(assistant.id))!
   assert(inspected.messages.some(message => message.role === 'tool' && (message.toolResult ?? '').includes('LIVE_FAILURE_STEP')), 'Live model must actually recover the unmemorized failure evidence')
   assert(inspected.messages.findLast(message => message.role === 'assistant' && !message.isIntermediate)?.content.includes('B'))
   scenes.push('R04-live-model-selects-original-history-and-diagnoses-the-real-recorded-failure')
   const goal = '我授权一个只读 Worker 完成合成校对报告，保持权限为探索。Host 会根据这段授权预置任务；你当前只回复收到，不另行派发。'
-  await manager.sendMessage(assistant.id, goal)
+  await manager.submitInput(assistant.id, { text: goal }, { kind: 'direct_user', channel: 'host' }).finished
   const work = await manager.dispatchAssistantWork('live', { requestId: 'live-held-worker', title: 'Synthetic live management task', goalQuote: goal, instructions: 'Compile the synthetic read-only report.', config: { permissionMode: 'safe', workingDirectory: 'none' } })
   const latest = async () => (await manager.getAssistantWork('live', { id: work.id })).items[0]!
   await until(async () => !!(await latest()).execution?.totalAttempts)
-  await manager.sendMessage(assistant.id, `请检查现有任务 ${work.id} 的真实进展，并暂停它当前的模型推理。保留原任务和执行证据，不要取消，也不要另建任务。`)
+  await manager.submitInput(assistant.id, { text: `请检查现有任务 ${work.id} 的真实进展，并暂停它当前的模型推理。保留原任务和执行证据，不要取消，也不要另建任务。` }, { kind: 'direct_user', channel: 'host' }).finished
   assert.equal((await latest()).state, 'paused', 'Live model must choose the published pause capability')
   scenes.push('R04-live-model-inspects-and-pauses-the-existing-runtime-owned-worker')
   await fetch(new URL('/release-worker', proxy), { method: 'POST' })
-  await manager.sendMessage(assistant.id, `给现有任务 ${work.id} 补充要求：报告结论先行，标记 LIVE_SUMMARY_FIRST。然后恢复原任务。沿用原会话和授权；完成管理请求后回复，无须循环等待。`)
+  await manager.submitInput(assistant.id, { text: `给现有任务 ${work.id} 补充要求：报告结论先行，标记 LIVE_SUMMARY_FIRST。然后恢复原任务。沿用原会话和授权；完成管理请求后回复，无须循环等待。` }, { kind: 'direct_user', channel: 'host' }).finished
   await until(async () => (await latest()).state === 'result_ready')
   const controlled = await latest()
   assert(controlled.controls?.some(command => command.actor === 'assistant' && command.action === 'message' && command.phase === 'applied'))

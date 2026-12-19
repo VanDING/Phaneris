@@ -90,7 +90,7 @@ it('preserves the last queue snapshot when writing its replacement fails', async
   }
 });
 
-it('blocks pre-upgrade retries of retired rules while still delivering ordinary queued requests', async () => {
+it('blocks retries of absent rules while still delivering ordinary queued requests', async () => {
   const root = mkdtempSync(join(tmpdir(), 'retired-retry-'));
   const sent: string[] = [];
   const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(request) {
@@ -103,10 +103,7 @@ it('blocks pre-upgrade retries of retired rules while still delivering ordinary 
       expandedUrl: url, deferredAttempt: 0, nextRetryAt: 0, createdAt: 0 } satisfies RetryQueueEntry;
   });
   const handler = new WebhookHandler({ workspaceRootPath: root, workspaceId: 'test' }, {
-    getConfig: () => ({ automations: { LabelAdd: entries.map(entry => ({
-      id: entry.matcherId, actions: [entry.action],
-      ...(entry.id === 'legacy' ? { semanticCondition: { question: 'Should this run?' } } : {}),
-    })) } }),
+    getConfig: () => ({ automations: { LabelAdd: [{ id: 'current', actions: [entries[1]!.action] }] } }),
     getMatchersForEvent: () => [],
   });
   const scheduler = (handler as any).retryScheduler;

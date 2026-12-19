@@ -54,6 +54,7 @@ const SAMPLE_PENDING: PendingSender[] = [
     displayName: 'Alex Müller',
     username: 'alex_m',
     lastAttemptAt: Date.now() - 2 * 60 * 1000,
+    reason: 'not-owner',
     attemptCount: 3,
   },
   {
@@ -62,6 +63,7 @@ const SAMPLE_PENDING: PendingSender[] = [
     displayName: 'Sara Park',
     username: 'sarap',
     lastAttemptAt: Date.now() - 30 * 60 * 1000,
+    reason: 'not-owner',
     attemptCount: 1,
   },
   {
@@ -69,6 +71,7 @@ const SAMPLE_PENDING: PendingSender[] = [
     userId: '777888999',
     displayName: 'Random Spammer',
     lastAttemptAt: Date.now() - 4 * 60 * 60 * 1000,
+    reason: 'not-owner',
     attemptCount: 14,
   },
 ]
@@ -195,7 +198,7 @@ export function AllowListPreview({
         (s) =>
           !(
             s.userId === sender.userId &&
-            (s.reason ?? 'not-owner') === (sender.reason ?? 'not-owner') &&
+            s.reason === sender.reason &&
             (s.bindingId ?? null) === (sender.bindingId ?? null)
           ),
       ),

@@ -13,7 +13,7 @@ export type PiCredential =
   | { type: 'oauth'; access: string; refresh: string; expires: number }
   | { type: 'iam'; accessKeyId: string; secretAccessKey: string; region?: string; sessionToken?: string };
 
-export type CustomEndpointApi = 'openai-completions' | 'openai-responses' | 'anthropic-messages';
+export type CustomEndpointApi = 'openai-completions' | 'anthropic-messages';
 
 export interface InitMessage {
   type: 'init';
@@ -47,7 +47,7 @@ export interface InitMessage {
   cacheRetention?: CacheRetention;
   promptCacheWarming?: boolean;
   contextPolicy?: ContextPolicy;
-  compactionThresholdTokens?: CompactionThreshold;
+  compactionThreshold?: CompactionThreshold;
 }
 
 export interface RuntimeConfigUpdateMessage {
@@ -82,7 +82,7 @@ export type InboundMessage =
   | { type: 'set_model'; model: string }
   | { type: 'set_thinking_level'; level: string }
   | { type: 'compact'; id: string; customInstructions?: string; durableRunOperationId?: string; durableTurnId?: string }
-  | { type: 'set_auto_compaction'; id: string; enabled: boolean; policy?: ContextPolicy; compactionThresholdTokens?: CompactionThreshold }
+  | { type: 'set_auto_compaction'; id: string; enabled: boolean; policy?: ContextPolicy; compactionThreshold?: CompactionThreshold }
   | { type: 'force_context_handoff' }
   | { type: 'set_browser_tool_enabled'; enabled: boolean }
   | { type: 'set_cache_retention'; cacheRetention: CacheRetention }
@@ -267,7 +267,7 @@ export interface OutboundError { type: 'error'; message: string; code?: string; 
 
 export type OutboundMessage =
   | { type: 'abort_result'; id: string; success: boolean; errorMessage?: string }
-  | { type: 'oauth_credential_update_request'; requestId: string; provider: string; credential: OAuthCredential; previousRefreshToken?: string }
+  | { type: 'oauth_credential_update_request'; requestId: string; provider: string; credential: OAuthCredential; previousRefreshToken: string }
   | PiInputReception
   | { type: 'context_handoff'; signal: HandoffSignal }
   | OutboundReady

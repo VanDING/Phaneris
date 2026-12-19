@@ -57,9 +57,7 @@ export interface ConductorSessionHost {
   /** Creates the child session AND announces it to the renderer (createSession emits
    *  session_created by default), so the subtask appears on the board with its real title. */
   createSession(workspaceId: string, options: CreateSessionOptions): Promise<{ id: string }>;
-  /** Legacy published Host port; modern hosts additionally expose submitInput. */
-  sendMessage(sessionId: string, message: string): Promise<void>;
-  submitInput?(sessionId: string, input: import('../sessions/input-contracts').SessionInputIntent, origin: import('../sessions/input-contracts').InputOrigin): import('../sessions/input-contracts').InputTurn;
+  submitInput(sessionId: string, input: import('../sessions/input-contracts').SessionInputIntent, origin: import('../sessions/input-contracts').InputOrigin): import('../sessions/input-contracts').InputTurn;
   setSessionStatus(sessionId: string, status: string): Promise<void>;
   setKanbanColumn(sessionId: string, column: string | null): Promise<void>;
   /** Records the total DAG node count on the orchestrator session for a stable board progress denominator. */
@@ -71,7 +69,7 @@ export interface ConductorSessionHost {
   /** Resolved working directory of a session, so children inherit the orchestrator's cwd. */
   getSessionWorkingDirectory(sessionId: string): string | undefined;
   /** Resolve an existing child from persisted identity/history, never by replaying its work. */
-  findTaskNodeSession?(input: { workspaceId: string; taskSlug: string; runId: string; nodeId: string; dispatchId: string; sessionId?: string; allowLegacy?: boolean }): Promise<{
+  findTaskNodeSession?(input: { workspaceId: string; taskSlug: string; runId: string; nodeId: string; dispatchId: string; sessionId?: string }): Promise<{
     id: string; hasInput: boolean; processing: boolean; finalText?: string;
   } | undefined>;
   /** Optional Runtime Host boundary around child-session creation + first dispatch. */
@@ -198,20 +196,16 @@ interface NodeStateEntry {
   lastFailure?: string;
 }
 
-/** Keep legacy YAML readable, but never execute control semantics we do not implement. */
+/** Validate in-memory task definitions before acquiring a dispatch lease. */
 function assertExecutableTask(spec: TaskSpec): void {
   const unsupported: string[] = [];
   if (spec.runner !== 'conduct') unsupported.push('runner');
   for (const node of spec.nodes) {
     const prefix = `nodes.${node.id}`;
     if (node.kind !== 'session') unsupported.push(`${prefix}.kind (${node.kind})`);
-    for (const field of ['when', 'aggregate', 'loop', 'for_each', 'max_parallel', 'timeout'] as const) {
-      if (node[field] !== undefined) unsupported.push(`${prefix}.${field}`);
+    for (const field of ['when', 'aggregate', 'loop', 'for_each', 'max_parallel', 'timeout', 'cache', 'approval', 'replicas', 'trigger']) {
+      if (field in node) unsupported.push(prefix + '.' + field);
     }
-    if (node.approval) unsupported.push(`${prefix}.approval`);
-    if (node.cache && node.cache !== 'off') unsupported.push(`${prefix}.cache`);
-    if (node.replicas !== undefined && node.replicas !== 1) unsupported.push(`${prefix}.replicas`);
-    if (node.trigger && node.trigger !== 'all_success') unsupported.push(`${prefix}.trigger`);
     if (node.retry?.limit) {
       if (node.retry.backoff) unsupported.push(`${prefix}.retry.backoff`);
       if (node.retry.when && node.retry.when !== 'error') unsupported.push(`${prefix}.retry.when`);
@@ -584,13 +578,25 @@ class ActiveRun {
       };
       // createSession announces the child to the renderer by default, so it nests under the task
       // tile with its real title instead of a fabricated "New Chat" (or never appearing).
-      const recovered = await this.deps.host.findTaskNodeSession?.({ workspaceId: this.deps.workspaceId, taskSlug: this.slug,
-        runId: this.runId, nodeId: node.id, dispatchId, sessionId: this.recoveringNodes.has(node.id) ? st.sessionId : undefined,
-        allowLegacy: this.recoveringNodes.has(node.id) || durableDispatch?.created === false });
       const recovering = this.recoveringNodes.has(node.id);
-      const existing = recovered ?? (!this.deps.host.findTaskNodeSession && recovering && st.sessionId ? { id: st.sessionId, hasInput: true, processing: false } : undefined);
-      const previousSessionId = recovering ? st.sessionId : undefined;
-      if (!existing && previousSessionId) options.handoffFromSessionId = previousSessionId;
+      let existing: Awaited<ReturnType<NonNullable<ConductorSessionHost['findTaskNodeSession']>>>;
+      try {
+        existing = await this.deps.host.findTaskNodeSession?.({ workspaceId: this.deps.workspaceId, taskSlug: this.slug,
+          runId: this.runId, nodeId: node.id, dispatchId, sessionId: recovering ? st.sessionId : undefined });
+        if (!existing && (recovering || durableDispatch?.created === false)) throw new Error('Cannot verify previous dispatch ownership');
+        if (existing && !existing.processing && existing.hasInput && existing.finalText === undefined) {
+          throw new Error('Previous dispatch outcome is unknown');
+        }
+      } catch (error) {
+        // Unknown work must not enter cancellation, retry, or the fresh dispatch path.
+        this.pause();
+        st.lastFailure = String(error);
+        st.state = 'pending';
+        this.inFlight -= 1;
+        this.recoveringNodes.add(node.id);
+        console.error('[conductor] Dispatch paused for review', dispatchId, error);
+        return;
+      }
       const child = existing ?? await this.deps.host.createSession(this.deps.workspaceId, options);
       this.recoveringNodes.delete(node.id);
       st.sessionId = child.id;
@@ -601,9 +607,7 @@ class ActiveRun {
       if (existing?.finalText !== undefined) {
         this.onSessionComplete({ sessionId: child.id, workspaceId: this.deps.workspaceId, reason: 'complete', finalText: existing.finalText });
       } else if (!existing?.processing) {
-        await this.sendTaskInput(child.id, existing?.hasInput || previousSessionId
-          ? `Resume this task from its prior execution${previousSessionId ? ` (session ${previousSessionId})` : ''}. Inspect prior messages, tool results and produced files first. Continue only unfinished work; an interrupted result is unknown, so do not blindly repeat non-idempotent effects.\n\nOriginal task scope:\n${prompt}`
-          : prompt);
+        await this.sendTaskInput(child.id, prompt);
       }
       if (durableDispatch && commitDurableDispatch) {
         try { await commitDurableDispatch.call(this.deps.host, {
@@ -886,12 +890,8 @@ class ActiveRun {
     });
   }
 
-  /** Preserve the published legacy Host port without using it in our Host. */
   private sendTaskInput(sessionId: string, text: string): Promise<void> {
-    const host = this.deps.host;
-    return host.submitInput
-      ? host.submitInput(sessionId, { text }, { kind: 'task', taskRunId: this.runId }).finished
-      : host.sendMessage(sessionId, text);
+    return this.deps.host.submitInput(sessionId, { text }, { kind: 'task', taskRunId: this.runId }).finished;
   }
 
   /** Send to the orchestrator, failing the run (rather than hanging in `verifying`) if the send rejects. */

@@ -52,6 +52,7 @@ const api = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
   return new Response(stream, { headers: { 'Content-Type': 'text/event-stream', 'x-request-id': `native-${seq}` } })
 } })
 const workspace = { id: 'fixture', name: 'Acceptance', rootPath: workspaceRoot, createdAt: Date.now() }
+writeFileSync(join(workspace.rootPath, 'config.json'), JSON.stringify({ ...workspace }))
 writeFileSync(join(configRoot, 'config.json'), JSON.stringify({ workspaces: [workspace], activeWorkspaceId: 'fixture',
   decideModel: { enabled: true, provider: 'openrouter', baseUrl: api.url.href, model: 'inception/mercury-decide:free' } }))
 const sdk = await import('@earendil-works/pi-ai')
@@ -79,7 +80,7 @@ async function session(name: string) {
   const managed = createManagedSession(stored, workspace as never, { messagesLoaded: true }) as any
   manager.registerManagedSession(managed); return managed
 }
-const main = await session('Controlled provider acceptance'), legacy = await session('Historical format acceptance'), empty = await session('Empty acceptance')
+const main = await session('Controlled provider acceptance'), empty = await session('Empty acceptance')
 const large = await session('Replayed controlled metrics · 1001 requests')
 const run = runtime.execution.begin({ workspaceRootPath: workspaceRoot, sessionId: main.id })
 runtime.execution.accept(run, { operationId: 'observability-run', userMessageId: 'source-user', userMessage: 'Inspect the recorded AI behavior.' })
@@ -184,12 +185,8 @@ try {
   })
   for (let index = 0; index < 18; index++) await modelCall(index % 5 === 0 ? 'tool' : 'text')
   const seed = main.messages.find((message: any) => message.assistantMetrics?.timingVersion === 2)
-  const oldMetrics = { timingRecorded: true, stepStartTime: 1000, firstTokenTime: 2000, completedTime: 1000, usageProvided: true, outputTokens: 5 }
-  legacy.messages.push({ id: 'legacy-user', role: 'user', content: 'Review historical evidence.', turnId: 'legacy-turn', timestamp: 1000 },
-    { ...seed, id: 'legacy-assistant', timestamp: 1001, turnId: 'legacy-turn', requestSeq: 1, assistantMetrics: oldMetrics,
-      contextSnapshot: { version: 1, system: { chars: 100 } } })
-  main.messages.splice(1, 0, { ...seed, id: 'mixed-legacy', requestSeq: 1,
-    assistantMetrics: { ...oldMetrics, firstTokenTime: null }, timestamp: seed.timestamp - 1 })
+  main.messages.splice(1, 0, { ...seed, id: 'missing-timing', requestSeq: 1,
+    assistantMetrics: undefined, timestamp: seed.timestamp - 1 })
   main.messages.push({ id: 'late-tool-error', role: 'tool', content: 'Controlled late failure', toolName: 'read_file', toolUseId: 'late-error',
     toolResult: 'Fixture failure', isError: true, toolDuration: 2000, timestamp: Date.now(), turnId: 'source-turn' })
   large.messages.push({ id: 'large-user', role: 'user', content: 'Replay captured metrics to verify long-history rendering.', timestamp: seed.timestamp, turnId: 'large-turn' })
@@ -204,10 +201,8 @@ try {
       timestamp: seed.timestamp + index, turnId: 'large-turn', requestSeq: index + 1, assistantMetrics: metrics })
   }
   manager.persistSession(main)
-  manager.persistSession(legacy)
   manager.persistSession(large)
   await manager.flushSession(main.id)
-  await manager.flushSession(legacy.id)
   await manager.flushSession(large.id)
   await runtime.execution.finish(run, 'complete')
   await check('R08 save/reload preserves metrics and matches durable evidence', async () => {
@@ -257,11 +252,12 @@ try {
     assert(report.state !== 'unavailable')
     return report
   })
-  await check('R09 mixed legacy samples are excluded and the weighted rate is reproducible', async () => {
+  await check('R09 missing samples are excluded and the weighted rate is reproducible', async () => {
     const snapshot = buildTrajectorySnapshot({ messages: main.messages })
     const records = flattenTurnRecords(deriveTrajectoryLayout(snapshot))
     const summary = deriveTrajectoryPerformance(snapshot, records)
-    assert.equal(summary.legacyCount, 1); assert.equal(summary.ttftCount, ordinal)
+    assert.equal(summary.requests.filter(r => r.timing.unavailableReason === 'not_recorded').length, 1)
+    assert.equal(summary.ttftCount, ordinal)
     assert.equal(summary.rateCount, main.messages.filter((message: any) => readAssistantTiming(message.assistantMetrics).tokensPerSecond !== null).length)
     const measured = summary.requests.filter(request => request.timing.tokensPerSecond !== null)
     const expected = measured.reduce((sum, request) => sum + request.outputTokens!, 0)

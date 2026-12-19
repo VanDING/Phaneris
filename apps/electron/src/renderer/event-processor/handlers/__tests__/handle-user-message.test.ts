@@ -31,6 +31,16 @@ function processingEvent(timestamp: number): UserMessageEvent {
 }
 
 describe('handleUserMessage queued replay', () => {
+  it('keeps a separate submission with identical text when no identity matches', () => {
+    const event = { ...processingEvent(300), optimisticMessageId: undefined }
+    const local = { ...event.message, timestamp: 200, id: 'optimistic', isPending: true }
+    const result = handleUserMessage(makeState([local]), event)
+    expect(result.state.session.messages.map(m => m.id)).toEqual(['optimistic', event.message.id])
+    const replay = handleUserMessage(result.state, event)
+    expect(replay.state.session.messages).toHaveLength(2)
+    expect(replay.state.session.messages[0]?.isPending).toBe(true)
+  })
+
   it('reconciles selection-only receipts by identity and never merges two empty bodies by time', () => {
     const event = processingEvent(300)
     event.message.content = ''

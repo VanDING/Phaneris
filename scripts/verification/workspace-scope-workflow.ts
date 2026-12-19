@@ -24,7 +24,7 @@ await verificationWorkflow('workspace-scope', async run => {
   const { OAuthFlowStore } = await import('../../packages/shared/src/auth')
   const oauthFlowStore = new OAuthFlowStore(); oauthFlowStore.dispose()
   const workspaces = ['a', 'b'].map(id => ({ id, slug: id, name: id, rootPath: join(run.directory, id), createdAt: 1 }))
-  for (const ws of workspaces) createWorkspaceAtPath(ws.rootPath, ws.name)
+  for (const ws of workspaces) createWorkspaceAtPath(ws.rootPath, ws.name, undefined, ws.id)
   const a = workspaces[0]!, b = workspaces[1]!
   saveConfig({ workspaces, activeWorkspaceId: a.id, activeSessionId: null })
   const platform = createHeadlessPlatform(); setSearchPlatform(platform)
@@ -37,13 +37,13 @@ await verificationWorkflow('workspace-scope', async run => {
   registerSessionsHandlers(server, deps); registerWorkspaceCoreHandlers(server, deps)
   await server.listen()
   const clients = [a.id, b.id, undefined].map(workspaceId => new CliRpcClient(`ws://127.0.0.1:${server.port}`, { token, workspaceId }))
-  const [clientA, clientB, legacy] = clients as [InstanceType<typeof CliRpcClient>, InstanceType<typeof CliRpcClient>, InstanceType<typeof CliRpcClient>]
+  const [clientA, clientB, unbound] = clients as [InstanceType<typeof CliRpcClient>, InstanceType<typeof CliRpcClient>, InstanceType<typeof CliRpcClient>]
   const checks: string[] = [], failures: Array<{ id: string; error: string }> = []
   const scene = async (id: string, verify: () => Promise<void>) => {
     try { await verify(); checks.push(id) }
     catch (error) { failures.push({ id, error: error instanceof Error ? error.stack ?? error.message : String(error) }) }
   }
-  const bundle = (id: string) => ({ version: 1 as const, session: { header: { id, createdAt: 1, lastUsedAt: 1,
+  const bundle = (id: string) => ({ version: 2 as const, session: { header: { id, createdAt: 1, lastUsedAt: 1,
     workspaceRootPath: b.rootPath, messageCount: 1,
     tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0 } }, messages: [
     { id: 'input', type: 'user' as const, content: 'scopeprobeuniquephrase', timestamp: 1 },
@@ -78,14 +78,13 @@ await verificationWorkflow('workspace-scope', async run => {
       assert.equal(await clientB.invoke(c.tasks.GET_OUTPUT, 'owned-output'), 'owned by b: owned-output')
       assert.equal(await clientB.invoke(c.tasks.GET_OUTPUT, 'owned-output'), null)
     })
-    await scene('unbound-explicit-target-compatibility', async () => {
-      const hits = await legacy.invoke(c.sessions.SEARCH_CONTENT, b.id, 'scopeprobeuniquephrase') as Array<{ sessionId: string }>
-      assert(hits.some(hit => hit.sessionId === 'scope-b'))
+    await scene('unbound-explicit-target-rejected', async () => {
+      await assert.rejects(unbound.invoke(c.sessions.SEARCH_CONTENT, b.id, 'scopeprobeuniquephrase'), /workspace/)
       await manager.markSessionUnread('scope-b')
-      await legacy.invoke(c.sessions.MARK_ALL_READ, b.id)
-      assert.equal(manager.getUnreadSummary().byWorkspace[b.id] ?? 0, 0)
-      await task('legacy-output')
-      assert.equal(await legacy.invoke(c.tasks.GET_OUTPUT, 'legacy-output'), 'owned by b: legacy-output')
+      await assert.rejects(unbound.invoke(c.sessions.MARK_ALL_READ, b.id), /workspace/)
+      assert((manager.getUnreadSummary().byWorkspace[b.id] ?? 0) > 0)
+      await task('unbound-output')
+      await assert.rejects(unbound.invoke(c.tasks.GET_OUTPUT, 'unbound-output'), /workspace/)
     })
     await scene('global-unread-summary-remains-global', async () => {
       await manager.markSessionUnread('scope-b')

@@ -65,9 +65,6 @@ export async function readFileHistoryPage(file: string, cursor?: FileCursor): Pr
         fragments.length = 0
         const stored = JSON.parse(expandSessionPath(bytes.toString('utf8').trim(), dirname(file))) as StoredMessage
           & { __craftSnapshotRefs?: unknown }
-        if (typeof stored.id !== 'string' || typeof stored.type !== 'string' || typeof stored.content !== 'string') {
-          throw new Error('Malformed session history record')
-        }
         // These diagnostics can reference definitions outside the page. Run and
         // export use the complete snapshot, where the definitions are available.
         const { promptSnapshot: _prompt, contextSnapshot: _context, __craftSnapshotRefs: _refs, ...message } = stored

@@ -1,6 +1,12 @@
-import { beforeEach, describe, expect, it, mock } from 'bun:test'
+import { afterAll, beforeEach, describe, expect, it, mock } from 'bun:test'
 
-const workspaceRootPath = '/tmp/ws-rollback'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pickSessionFields } from '../../../../../packages/shared/src/sessions/utils'
+
+const workspaceRootPath = mkdtempSync(join(tmpdir(), 'ws-rollback-'))
+afterAll(() => rmSync(workspaceRootPath, { recursive: true, force: true }))
 const workspace = {
   id: 'ws-1',
   name: 'Workspace',
@@ -123,7 +129,6 @@ mock.module('@phaneris/shared/config', () => ({
   isCompatProvider: () => false,
   isPiProvider: () => true,
 
-  migrateRemoteServerTokens: async () => 0,
 }))
 
 mock.module('@phaneris/shared/workspaces', () => ({
@@ -249,35 +254,21 @@ mock.module('@phaneris/shared/sessions', () => ({
   markCompactionComplete: async () => {},
   clearPendingPlanExecution: async () => {},
   getPendingPlanExecution: async () => null,
-  getSessionAttachmentsPath: () => '/tmp/attachments',
+  getSessionAttachmentsPath: () => join(workspaceRootPath, 'attachments'),
   getSessionPath: (_root: string, id: string) => `${workspaceRootPath}/sessions/${id}`,
   getOrCreateLatestSession: async () => null,
   sessionPersistenceQueue: { flush: async () => {} },
-  pickSessionFields: (s: any) => {
-    // Must match SESSION_PERSISTENT_FIELDS to prevent contamination of persistence tests
-    const fields = [
-      'id','workspaceRootPath','sdkSessionId','sdkCwd',
-      'createdAt','lastUsedAt','lastMessageAt',
-      'name','isFlagged','sessionStatus','labels','hidden',
-      'lastReadMessageId','hasUnread',
-      'enabledSourceSlugs','permissionMode','previousPermissionMode','workingDirectory',
-      'model','llmConnection','connectionLocked','thinkingLevel',
-      'sharedUrl','sharedId','pendingPlanExecution',
-      'isArchived','archivedAt',
-      'branchFromMessageId','branchFromSdkSessionId','branchFromSessionPath',
-    ]
-    const result: Record<string, unknown> = {}
-    for (const f of fields) if (f in s) result[f] = (s as Record<string, unknown>)[f]
-    return result
-  },
+  pickSessionFields,
   validateSessionId: () => true,
 }))
 
 const { SessionManager } = await import('@phaneris/server-core/sessions')
+const { savePiTurnAnchor } = await import('../../../../../packages/server-core/src/sessions/SessionManager')
 const { PiRuntimeDriver } = await import('../../../../../packages/server-core/src/runtime-adapters/pi-driver')
 
 describe('session branch rollback on preflight failure', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await savePiTurnAnchor(join(workspaceRootPath, 'sessions', 'source-1'), 'm1', 'entry-1')
     mockedProvider = 'pi'
     idCounter = 0
     storedById.clear()

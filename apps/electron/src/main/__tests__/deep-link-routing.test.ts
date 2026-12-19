@@ -110,9 +110,9 @@ describe('handleDeepLink routing', () => {
 
 describe('parseDeepLink Project Management routes', () => {
   it('accepts canonical project projections and automation routes', () => {
-    expect(parseDeepLink('phaneris://projects/board')).toMatchObject({ view: 'projects/board' })
+    expect(parseDeepLink('phaneris://projects/board')).toMatchObject({ view: 'kanban' })
     expect(parseDeepLink('phaneris://projects/list')).toMatchObject({ view: 'projects/list' })
-    expect(parseDeepLink('phaneris://projects/calendar')).toMatchObject({ view: 'projects/calendar' })
+    expect(parseDeepLink('phaneris://projects/calendar')).toMatchObject({ view: 'calendar' })
     expect(parseDeepLink('phaneris://automations/scheduled')).toMatchObject({ view: 'automations/scheduled' })
   })
 
@@ -142,7 +142,7 @@ describe('parseDeepLink Project Management routes', () => {
   })
 
   it('keeps legacy standalone project aliases parseable for migration', () => {
-    expect(parseDeepLink('phaneris://board')).toMatchObject({ view: 'board' })
+    expect(parseDeepLink('phaneris://board')).toMatchObject({ view: 'kanban' })
     expect(parseDeepLink('phaneris://calendar')).toMatchObject({ view: 'calendar' })
   })
 })

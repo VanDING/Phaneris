@@ -25,7 +25,7 @@ await verificationWorkflow('personal-usage', async run => {
   const usage: PiUsage = { input: 80, cacheRead: 20, cacheWrite: 0, output: 15, totalTokens: 115,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }
   const timing: AssistantMetrics = { timingVersion: 2, timingSource: 'pi_provider_callbacks', timingRecorded: true,
-    stepStartTime: newer, firstTokenTime: newer + 400, completedTime: newer + 1400, requestDurationMs: 1400,
+    stepStartTime: newer, firstTextTime: newer + 400, completedTime: newer + 1400, requestDurationMs: 1400,
     firstOutputLatencyMs: 400, generationDurationMs: 1000, outputTokens: 15, usageProvided: true }
   const request = { id: 'm1', type: 'assistant', content: 'private transcript', timestamp: newer, usage,
     requestSeq: 1, durableOperationId: 'run1', assistantMetrics: timing,

@@ -44,12 +44,12 @@ export const kanbanEditorTargetAtom = atom<TaskEditorTarget | null>(null)
  * column in Settings deletes its key here.
  */
 export const kanbanColumnColorsAtom = atomWithStorage<Partial<Record<KanbanColumnId, string>>>(
-  'craft-kanban-column-colors',
+  'phaneris-kanban-column-colors',
   {}
 )
 
 /** Whether active (in-progress) tiles get the live-pulse treatment. Default on. */
-export const kanbanLivePulseAtom = atomWithStorage<boolean>('craft-kanban-live-pulse', true)
+export const kanbanLivePulseAtom = atomWithStorage<boolean>('phaneris-kanban-live-pulse', true)
 
 /**
  * Per-column status auto-applied when a task is dropped into that column. A
@@ -57,6 +57,6 @@ export const kanbanLivePulseAtom = atomWithStorage<boolean>('craft-kanban-live-p
  * leaves the task's status untouched on move.
  */
 export const kanbanColumnStatusAtom = atomWithStorage<Partial<Record<KanbanColumnId, string>>>(
-  'craft-kanban-column-status',
+  'phaneris-kanban-column-status',
   {}
 )

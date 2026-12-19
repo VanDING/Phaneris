@@ -16,11 +16,8 @@ export interface MessagingBindingInfo {
   channelName?: string
   enabled: boolean
   createdAt: number
-  /**
-   * Older bindings may lack an access policy. Settings displays those bindings as open.
-   */
-  accessMode?: 'inherit' | 'allow-list' | 'open'
-  allowedSenderIds?: string[]
+  accessMode: 'inherit' | 'allow-list' | 'open'
+  allowedSenderIds: string[]
 }
 
 /**
@@ -73,9 +70,7 @@ export interface MessagingPendingSenderInfo {
   username?: string
   lastAttemptAt: number
   attemptCount: number
-  /** Why the sender was rejected. Optional for back-compat with persisted
-   *  entries written by an earlier build that lacked the field. */
-  reason?: MessagingPendingRejectReason
+  reason: MessagingPendingRejectReason
   /** Binding context (only for 'not-on-binding-allowlist' rejects). */
   bindingId?: string
   sessionId?: string
@@ -258,7 +253,8 @@ export interface IMessagingGatewayRegistry {
   getPendingSenders(workspaceId: string, platform?: string): MessagingPendingSenderInfo[]
 
   /** Drop a pending sender without promoting them. */
-  dismissPendingSender(workspaceId: string, platform: string, userId: string): boolean
+  dismissPendingSender(workspaceId: string, platform: string, userId: string,
+    entryKey: { reason: MessagingPendingRejectReason; bindingId?: string }): boolean
 
   /**
    * Allow a pending sender. Branches on the entry's `reason`:
@@ -275,7 +271,7 @@ export interface IMessagingGatewayRegistry {
     workspaceId: string,
     platform: string,
     userId: string,
-    entryKey?: { reason?: MessagingPendingRejectReason; bindingId?: string },
+    entryKey: { reason: MessagingPendingRejectReason; bindingId?: string },
   ): { owners: MessagingPlatformOwnerInfo[]; bindingId?: string }
 
   /** Update the access policy on a single binding. */

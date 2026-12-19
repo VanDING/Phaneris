@@ -84,7 +84,7 @@ function toolAggregateData(
   const previous = state.data && typeof state.data === 'object'
     ? state.data as Record<string, unknown>
     : {}
-  const { currentTool: _legacyCurrentTool, unsettledToolOperationIds: _previousIds, ...rest } = previous
+  const { unsettledToolOperationIds: _previousIds, ...rest } = previous
   return unsettledToolOperationIds.length > 0
     ? { ...rest, unsettledToolOperationIds }
     : rest
@@ -276,9 +276,7 @@ export class DurableRuntimeCoordinator {
       this.projectionCursors.set(revision, cursors)
       return projection.cursor === 0 ? undefined : projection
     } catch (error) {
-      // Materialized projections are disposable. A reducer/schema upgrade must
-      // rebuild from immutable runtime facts instead of permanently forcing the
-      // online path back to the legacy cache.
+      // A derived projection can always be rebuilt from committed facts.
       if (error instanceof ProjectionSchemaMismatchError) {
         return runner.rebuild().snapshot
       }
@@ -760,7 +758,7 @@ export class DurableRuntimeCoordinator {
         }]
       : [assistantEvent]
     const committed = store.commitFactsAndUsage({ events, usage })
-    return committed.eventSeqs.at(-1) ?? 0
+    return committed.eventSeqs[0] ?? 0
   }
 
   boundaryFor(workspaceRootPath: string): DurableToolBoundary {
@@ -998,7 +996,8 @@ export class DurableRuntimeCoordinator {
       operationState: checkpoint!,
       expectedStateVersion: runState!.stateVersion,
     })
-    return { committedSeq: committed.eventSeqs.at(-1) ?? 0 }
+    const messageIndex = events.findIndex(event => event.type === 'assistant_message_committed')
+    return { committedSeq: committed.eventSeqs[messageIndex < 0 ? 0 : messageIndex] ?? 0 }
   }
 
   async prepareTool(

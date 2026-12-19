@@ -25,7 +25,7 @@ export function projectDurableSession(events: RuntimeEvent[]): DurableSessionPro
     cursor = Math.max(cursor, seq)
     if (!event.modelVisible || event.partial) continue
 
-    if (event.type === 'legacy_context_imported') {
+    if (event.type === 'history_context_imported') {
       const payload = event.payload as {
         kind?: unknown; content?: unknown; toolCallId?: unknown
         toolName?: unknown; args?: unknown; result?: unknown; isError?: unknown; hasOutcome?: unknown
@@ -35,13 +35,13 @@ export function projectDurableSession(events: RuntimeEvent[]): DurableSessionPro
       } else if (payload.kind === 'tool' && typeof payload.toolCallId === 'string' && typeof payload.toolName === 'string') {
         items.push({
           kind: 'tool_call', eventId: `${event.eventId}:call`, seq, operationId: event.operationId,
-          toolOperationId: `legacy:${payload.toolCallId}`, toolCallId: payload.toolCallId,
+          toolOperationId: event.eventId, toolCallId: payload.toolCallId,
           toolName: payload.toolName,
           args: payload.args && typeof payload.args === 'object' && !Array.isArray(payload.args) ? payload.args as DurableJsonObject : {},
         })
         if (payload.hasOutcome === true) items.push({
           kind: 'tool_outcome', eventId: `${event.eventId}:outcome`, seq, operationId: event.operationId,
-          toolOperationId: `legacy:${payload.toolCallId}`, toolCallId: payload.toolCallId,
+          toolOperationId: event.eventId, toolCallId: payload.toolCallId,
           toolName: payload.toolName, result: payload.result, isError: payload.isError === true,
         })
       }

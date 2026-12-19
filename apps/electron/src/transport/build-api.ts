@@ -62,7 +62,7 @@ export function buildClientApi(
           if (historyReads.get(id) === controller) historyReads.delete(id)
         }
       }
-    } else if (entry.channel === RPC_CHANNELS.sessions.GET_MESSAGES) {
+    } else if (entry.channel === RPC_CHANNELS.sessions.READ_MESSAGES) {
       fn = (...args: unknown[]) => {
         if (typeof args[0] !== 'string') throw new TypeError('Session id must be a string')
         return readSessionSnapshot(client, args[0], isChannelAvailable)

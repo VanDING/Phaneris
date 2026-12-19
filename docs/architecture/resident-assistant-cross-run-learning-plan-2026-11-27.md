@@ -4,9 +4,9 @@ Status: accepted
 
 跨运行学习已接入常驻助手运行时。评审基线为 2026-11-27 的 main `36ffda9d4`（0.6.11）。
 
-在仓库根目录运行 `bun run verify:assistant-cross-run-learning`。该命令在隔离工作区启动真实 Host、SQLite、RPC 和 Pi，使用确定性回环模型驱动工具请求。每次运行生成独立的 `manifest.json`、`abc.json` 和 `quotes/`。清单记录场景、退出码与文件指纹；业务证据保存 A 的前后成果、B 的版本和请求回执、C 的派工以及停用、遗忘和恢复结果。[可复跑的验收入口](../../scripts/verification/assistant-cross-run-learning-workflow.ts)
+在仓库根目录运行 `bun run verify:assistant-cross-run-learning`。该命令在隔离工作区启动真实 Host、SQLite、RPC 和 Pi，使用确定性回环模型驱动工具请求。每次运行生成独立的 `manifest.json`、`abc.json` 和 `quotes/`。清单记录场景、退出码与文件指纹；业务证据保存 A 的前后成果、B 的版本和请求回执、C 的派工以及停用、遗忘和恢复结果。可复跑的验收入口（当时路径 `scripts/verification/assistant-cross-run-learning-workflow.ts`）
 
-**产品入口。** 自动学习由任务变更或带证据的验收触发，使用既有后台维护预算。用户可以在常驻助手中要求查看待发布方法、检查依据、启用、修订或停用指定版本。助手规划查询只返回候选元数据，真正选用要在对应的 Worker 派工中同时指定技能、方法修订和理由。任务详情展示所选方法和理由，方法详情可查已提交的请求、正文覆盖范围、验收和成果修订。普通对话继续沿用显式选择及清空入口。[方法存储](../../packages/server-core/src/resident-assistant/learned-methods.ts) · [常驻助手入口](../../packages/server-core/src/resident-assistant/service.ts) · [任务详情](../../apps/electron/src/renderer/components/resident-assistant/TaskCardDetails.tsx)
+**产品入口。** 自动学习由任务变更或带证据的验收触发，使用既有后台维护预算。用户可以在常驻助手中要求查看待发布方法、检查依据、启用、修订或停用指定版本。助手规划查询只返回候选元数据，真正选用要在对应的 Worker 派工中同时指定技能、方法修订和理由。任务详情展示所选方法和理由，方法详情可查已提交的请求、正文覆盖范围、验收和成果修订。普通对话继续沿用显式选择及清空入口。方法存储（当时路径 `packages/server-core/src/resident-assistant/learned-methods.ts`） · [常驻助手入口](../../packages/server-core/src/resident-assistant/service.ts) · [任务详情](../../apps/electron/src/renderer/components/resident-assistant/TaskCardDetails.tsx)
 
 ## 1. 交付定义
 
@@ -44,7 +44,7 @@ Status: accepted
 ## 4. 从任务 A 到任务 B
 
 1. **取证。** 监听有明确依据的用户纠正、返工与验收。由宿主提供持久事件和版本；模型提出对原因的解释。把直接要求、材料缺失、方法失误和系统故障区分开。证据不足可结束为「无候选」，用户沉默和 Worker 自称完成均不能证明方法有效。
-2. **提炼。** 将材料放入现有有预算的工作区维护队列，前台任务优先。模型给出方法、适用条件、反例和原文引用。宿主核对来源归属、修订、学习策略。相同来源重试复用同一候选；同一方法遇到新证据可补证或提议新修订。恢复未消费的已登记事件，不默认扫描并发布历史方法。[维护队列](../../packages/server-core/src/resident-assistant/memory-maintenance-queue.ts)
+2. **提炼。** 将材料放入现有有预算的工作区维护队列，前台任务优先。模型给出方法、适用条件、反例和原文引用。宿主核对来源归属、修订、学习策略。相同来源重试复用同一候选；同一方法遇到新证据可补证或提议新修订。恢复未消费的已登记事件，不默认扫描并发布历史方法。维护队列（当时路径 `packages/server-core/src/resident-assistant/memory-maintenance-queue.ts`）
 3. **发布。** 候选先经机械检查：来源有效，作用域明确，有适用与排除条件，技能格式合法，目标位置和依赖可解析。满足既有授权后发布为可供委派选用的版本。有单次或持续的项目发布授权即可按其范围办理；只有记忆学习授权时先保留候选，可由用户从助手中启用。自动生成的方法首版承载说明与检查要求，已有人工技能、脚本和插件仍走各自的维护入口。使用「技术检查通过」表述，避免把发布解释为质量认证。
 4. **规划。** 在常驻角色提供受限的只读查询。主助手识别出真实业务委托后，以已归属的直接输入或当前 Task、项目和预期交付物查询已启用方法，在第一次拆工或修订派工说明前取得有界摘要。宿主先筛作用域、状态和来源，再依现有检索能力召回，由主助手按适用与排除条件选择。新委托可以在创建第一个 Task 前查询，后续由 Host 将本轮选中的方法绑定到实际创建的 Task；普通会话没有该入口。记录选择/跳过及理由。普通寒暄、只读问答、取消任务及后台维护均跳过。用户当次要求与旧经验冲突时，以当前要求为准；候选未命中不阻塞普通委派。
 5. **派工。** 主助手有意识地在 Worker 配置里选择技能，宿主把已发布方法引用解析为确切的来源、版本和 slug。保留人工显式选择与显式清空语义。已有实现会将技能声明的 requiredSources 纳入配置；学习方法不得借此新增未经当前任务授权的数据源或扩大权限。执行时按现有授权、来源状态与任务定义重新核对。对流程性经验可以同时调整本次派工说明，但不能把历史经验写成用户的新要求。[Worker 配置](../../packages/server-core/src/resident-assistant/worker-config.ts) · [任务定义与派工](../../packages/server-core/src/resident-assistant/service.ts)

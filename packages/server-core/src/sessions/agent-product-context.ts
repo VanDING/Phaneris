@@ -3,7 +3,7 @@ import type { CoreBackendConfig } from '@phaneris/shared/agent/backend'
 import type { SessionTaskContext } from '@phaneris/shared/sessions'
 
 type AgentSessionConfig = NonNullable<CoreBackendConfig['session']>
-export type AgentProductContext = AgentSessionConfig & { readonly branchContextStrategy?: string }
+export type AgentProductContext = AgentSessionConfig
 
 /** Copy a finite product view; never expose Manager or mutable execution state. */
 export function buildSessionTaskContext(product: Readonly<SessionTaskContext>): SessionTaskContext {
@@ -16,7 +16,10 @@ export function buildSessionTaskContext(product: Readonly<SessionTaskContext>): 
 }
 
 export function buildAgentSessionSnapshot(product: Readonly<AgentProductContext>): AgentSessionConfig {
-  const fork = product.branchContextStrategy === 'sdk-fork'
+  const fork = Boolean(product.branchFromMessageId && !product.sdkSessionId)
+  if (fork && (!product.branchFromSdkSessionId || !product.branchFromSessionPath || !product.branchFromSdkTurnId)) {
+    throw new Error('Incomplete branch identity. Cannot resume this branch.')
+  }
   return {
     ...buildSessionTaskContext(product), sessionKind: product.sessionKind, workspaceRootPath: product.workspaceRootPath, sdkSessionId: product.sdkSessionId,
     branchFromSdkSessionId: fork ? product.branchFromSdkSessionId : undefined,

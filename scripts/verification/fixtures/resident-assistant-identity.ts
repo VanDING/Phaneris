@@ -1,3 +1,4 @@
+import { readSessionSnapshot } from '@phaneris/server-core/transport/session-read-client'
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -57,7 +58,7 @@ try {
   assert.equal((await alpha.invoke(RPC_CHANNELS.residentAssistant.GET, 'alpha')).id, assistant.id)
   const bundle = await alpha.invoke(RPC_CHANNELS.sessions.EXPORT, assistant.id)
   const imported = await alpha.invoke(RPC_CHANNELS.sessions.IMPORT, 'alpha', bundle, 'fork') as { sessionId: string }
-  assert.equal((await alpha.invoke(RPC_CHANNELS.sessions.GET_MESSAGES, imported.sessionId))?.sessionKind, undefined)
+  assert.equal((await readSessionSnapshot(alpha, imported.sessionId))?.sessionKind, undefined)
   assert.notEqual(loadSession(workspaces[0]!.rootPath, imported.sessionId)?.systemPromptPreset, 'resident_assistant')
   scenes.push('RA03-role-forgery')
   await assert.rejects(alpha.invoke(RPC_CHANNELS.sessions.DELETE, assistant.id), /resident|assistant/i)

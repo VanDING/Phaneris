@@ -108,8 +108,8 @@ import { createApplicationMenu, rebuildMenu } from './menu'
 import { WindowManager } from './window-manager'
 import { loadWindowState, saveWindowState, type WindowState } from './window-state'
 import { getWorkspaces, getWorkspaceByNameOrId, addWorkspace, getRemoteServerTokenSync, hydrateRemoteServerTokenCache } from '@phaneris/shared/config/workspace-selection';
-import { loadStoredConfig, saveConfig } from '@phaneris/shared/config/repository';
-import { getDefaultWorkspacesDir } from '@phaneris/shared/workspaces'
+import { loadStoredConfig } from '@phaneris/shared/config/repository';
+import { generateUniqueWorkspacePath, getDefaultWorkspacesDir } from '@phaneris/shared/workspaces'
 import { initializeDocs } from '@phaneris/shared/docs'
 import { initializeReleaseNotes } from '@phaneris/shared/release-notes'
 import { ensureDefaultPermissions } from '@phaneris/shared/agent/permissions-config'
@@ -491,12 +491,8 @@ async function createInitialWindows(savedState: WindowState | null): Promise<voi
 
   // If no workspaces exist, create default "My Workspace" on first run
   if (workspaces.length === 0) {
-    // Ensure config file exists (addWorkspace requires it)
-    if (!loadStoredConfig()) {
-      saveConfig({ workspaces: [], activeWorkspaceId: null, activeSessionId: null })
-    }
-    const defaultPath = join(getDefaultWorkspacesDir(), 'my-workspace')
-    addWorkspace({ rootPath: defaultPath, name: 'My Workspace' })
+    const defaultPath = generateUniqueWorkspacePath('My Workspace', getDefaultWorkspacesDir())
+    await addWorkspace({ rootPath: defaultPath, name: 'My Workspace' })
     workspaces = getWorkspaces() // Refresh after creation
     mainLog.info('Created default workspace on first run')
   }
@@ -593,8 +589,6 @@ app.whenReady().then(async () => {
   // Seed tool icons to ~/.phaneris/tool-icons/ (copies bundled SVGs on first run)
   ensureToolIcons()
 
-  // Initialize the user-owned theme directory and migrate the deprecated
-  // theme.json override without copying or overwriting any user themes.
   initializeThemeStorage()
 
   // Register thumbnail:// protocol handler (scheme was registered earlier, before app.whenReady)
@@ -1007,10 +1001,6 @@ app.whenReady().then(async () => {
             credentialManager: getCredentialManager(),
             telegramApiRoot: labTelegram,
             getMessagingDir: (wsId: string) => join(workspaceDir(wsId), 'messaging'),
-            getLegacyMessagingDir: (wsId: string) => {
-              const ws = getWorkspaces().find((w) => w.id === wsId)
-              return ws ? join(ws.rootPath, 'messaging') : undefined
-            },
             // Route messaging diagnostics through the dedicated messaging log
             // in the app log directory (see main/logger.ts).
             logger: messagingGatewayLog,

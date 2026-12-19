@@ -226,7 +226,7 @@ describe('WsRpcServer lifecycle', () => {
 
   // -- Protocol version tests --
 
-  it('rejects wrong protocol major version', async () => {
+  it.each(['1.0', '2.1', '99.0', '', undefined])('rejects incompatible or missing protocol %s', async (version) => {
     server = createServer()
     await server.listen()
     const url = `ws://127.0.0.1:${server.port}`
@@ -239,7 +239,7 @@ describe('WsRpcServer lifecycle', () => {
         ws.send(JSON.stringify({
           id: crypto.randomUUID(),
           type: 'handshake',
-          protocolVersion: '99.0',
+          protocolVersion: version,
           token: TEST_TOKEN,
         }))
       })

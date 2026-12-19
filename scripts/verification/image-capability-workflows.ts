@@ -10,6 +10,7 @@ mkdirSync(join(configRoot, 'permissions'), { recursive: true }); mkdirSync(works
 copyFileSync(join(root, 'apps/electron/resources/permissions/default.json'), join(configRoot, 'permissions/default.json'))
 process.env.PHANERIS_CONFIG_DIR = configRoot; process.env.NODE_ENV = 'test'
 const workspace = { id: 'fixture', name: 'Fixture', rootPath: workspaceRoot, createdAt: Date.now() }
+writeFileSync(join(workspace.rootPath, 'config.json'), JSON.stringify({ ...workspace }))
 writeFileSync(join(configRoot, 'config.json'), JSON.stringify({ workspaces: [workspace], activeWorkspaceId: workspace.id }))
 const image = await sharp({ create: { width: 320, height: 240, channels: 3, background: '#3485a8' } }).png().toBuffer()
 const imagesEndpointModel = 'black-forest-labs/flux.2-pro'

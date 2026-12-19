@@ -12,7 +12,7 @@ export type {
   LoadedWorkspace,
   WorkspaceSummary,
 } from './types.ts';
-export { parseAssistantMemoryPolicy, readAssistantMemoryPolicy, initializeAssistantMemoryPolicy } from './assistant-memory-policy';
+export { parseAssistantMemoryPolicy, readAssistantMemoryPolicy } from './assistant-memory-policy';
 export type { AssistantMemoryPolicyStatus } from './assistant-memory-policy';
 
 // Chat starters (workspace-level prompt chips) — type, limits and validation
@@ -38,8 +38,6 @@ export {
   // Config operations
   loadWorkspaceConfig,
   saveWorkspaceConfig,
-  getWorkspaceColorTheme,
-  setWorkspaceColorTheme,
   // Load operations
   loadWorkspace,
   getWorkspaceSummary,
@@ -47,11 +45,9 @@ export {
   generateSlug,
   generateUniqueWorkspacePath,
   createWorkspaceAtPath,
-  deleteWorkspaceFolder,
   isValidWorkspace,
   renameWorkspaceFolder,
   // Auto-discovery
-  discoverWorkspacesInDefaultLocation,
   // Constants
   CONFIG_DIR,
   DEFAULT_WORKSPACES_DIR,

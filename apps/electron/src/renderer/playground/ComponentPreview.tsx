@@ -1,7 +1,8 @@
 import * as React from 'react'
+import * as storage from '@/lib/local-storage'
 import { cn } from '@/lib/utils'
 import type { ComponentEntry } from './registry'
-import { TooltipProvider } from '@phaneris/ui'
+import { Button, TooltipProvider } from '@phaneris/ui'
 
 interface ComponentPreviewProps {
   component: ComponentEntry
@@ -12,22 +13,11 @@ const MIN_WIDTH = 100
 const MIN_HEIGHT = 100
 const DEFAULT_WIDTH = 800
 const DEFAULT_HEIGHT = 600
-const STORAGE_KEY = 'playground-preview-size'
 
 function loadSavedSize(): { width: number; height: number } {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY)
-    if (saved) {
-      const parsed = JSON.parse(saved)
-      if (typeof parsed.width === 'number' && typeof parsed.height === 'number') {
-        return {
-          width: Math.max(MIN_WIDTH, parsed.width),
-          height: Math.max(MIN_HEIGHT, parsed.height),
-        }
-      }
-    }
-  } catch {
-    // Ignore parse errors
+  const saved = storage.get<{ width: number; height: number } | null>(storage.KEYS.previewSize, null)
+  if (saved && Number.isFinite(saved.width) && Number.isFinite(saved.height)) {
+    return { width: Math.max(MIN_WIDTH, saved.width), height: Math.max(MIN_HEIGHT, saved.height) }
   }
   return { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT }
 }
@@ -84,9 +74,8 @@ export function ComponentPreview({ component, props }: ComponentPreviewProps) {
 
     const handleMouseUp = () => {
       if (isDraggingRef.current) {
-        // Save size to localStorage when drag ends
         setSize(currentSize => {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(currentSize))
+          storage.set(storage.KEYS.previewSize, currentSize)
           return currentSize
         })
       }
@@ -119,15 +108,14 @@ export function ComponentPreview({ component, props }: ComponentPreviewProps) {
             <span className="text-xs font-mono">
               {Math.round(size.width)} × {Math.round(size.height)}
             </span>
-            <button
+            <Button size="sm" variant="ghost"
               onClick={() => {
                 setSize({ width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT })
-                localStorage.removeItem(STORAGE_KEY)
+                storage.remove(storage.KEYS.previewSize)
               }}
-              className="px-2 py-1 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-foreground/5 transition-colors"
             >
               Reset
-            </button>
+            </Button>
           </div>
         </div>
       </div>

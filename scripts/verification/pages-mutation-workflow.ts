@@ -24,7 +24,7 @@ await verificationWorkflow('pages-mutation', async run => {
   const { WsRpcServer } = await import('../../packages/server-core/src/transport/server')
   const { CliRpcClient } = await import('../../apps/cli/src/client')
   const ws = { id: 'pages', name: 'Pages', slug: 'pages', rootPath: join(run.directory, 'workspace'), createdAt: 1 }
-  createWorkspaceAtPath(ws.rootPath, ws.name)
+  createWorkspaceAtPath(ws.rootPath, ws.name, undefined, ws.id)
   saveConfig({ workspaces: [ws], activeWorkspaceId: ws.id, activeSessionId: null })
   const manager = new SessionManager(createDurableRuntime()), oauthFlowStore = new OAuthFlowStore(); oauthFlowStore.dispose()
   const token = crypto.randomUUID(), disconnected = Promise.withResolvers<void>()

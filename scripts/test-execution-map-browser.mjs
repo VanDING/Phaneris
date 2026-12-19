@@ -16,9 +16,9 @@ try {
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   await page.addInitScript(() => {
-    localStorage.setItem('playground-selected-component', 'execution-map')
-    localStorage.setItem('playground-preview-size', JSON.stringify({ width: 1100, height: 800 }))
-    localStorage.setItem('playground-variants-sidebar-open', 'false')
+    localStorage.setItem('phaneris-playground-selected-component', JSON.stringify('execution-map'))
+    localStorage.setItem('phaneris-playground-preview-size', JSON.stringify({ width: 1100, height: 800 }))
+    localStorage.setItem('phaneris-playground-variants-sidebar-open', 'false')
     localStorage.setItem('craft.trajectory.view', 'map')
   })
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 })

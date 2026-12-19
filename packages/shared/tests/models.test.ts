@@ -10,7 +10,6 @@ import {
   getModelById,
   ANTHROPIC_MODELS,
   getModelIdByShortName,
-  normalizeDeprecatedModelId,
 } from '../src/config/models.ts';
 
 // Pi is an internal routing prefix. Formatting it first produced "Pi/MiniMax"
@@ -146,26 +145,13 @@ describe('Opus registry', () => {
     expect(getModelById('us.anthropic.claude-opus-4-8')?.id).toBe('claude-opus-4-8');
   });
 
-  it('normalizes deprecated Opus IDs to Opus 4.8 without migrating Opus 4.7 or 4.6', () => {
-    expect(normalizeDeprecatedModelId('claude-opus-4-5-20251101')).toBe('claude-opus-4-8');
-    expect(normalizeDeprecatedModelId('claude-opus-4-7')).toBe('claude-opus-4-7');
-    expect(normalizeDeprecatedModelId('claude-opus-4-6')).toBe('claude-opus-4-6');
-    expect(normalizeDeprecatedModelId('pi/claude-opus-4-6')).toBe('pi/claude-opus-4-6');
-    expect(normalizeDeprecatedModelId('us.anthropic.claude-opus-4-6-v1')).toBe('us.anthropic.claude-opus-4-6-v1');
-    // Opus 5.5 / 5 are current, never migration targets.
-    expect(normalizeDeprecatedModelId('claude-opus-5-5')).toBe('claude-opus-5-5');
-    expect(normalizeDeprecatedModelId('claude-opus-5')).toBe('claude-opus-5');
-  });
-
-  it('migrates the retired DeepSeek v4 Flash aliases to deepseek-flash (pi 0.86+ catalog)', () => {
-    expect(normalizeDeprecatedModelId('deepseek-v4-flash')).toBe('deepseek-flash');
-    expect(normalizeDeprecatedModelId('pi/deepseek-v4-flash')).toBe('pi/deepseek-flash');
-    expect(normalizeDeprecatedModelId('deepseek-v4-flash-vision-exp')).toBe('deepseek-flash');
-    expect(normalizeDeprecatedModelId('pi/deepseek-v4-flash-vision-exp')).toBe('pi/deepseek-flash');
-    // A current id passes through untouched.
-    expect(normalizeDeprecatedModelId('deepseek-v4-pro')).toBe('deepseek-v4-pro');
-    expect(normalizeDeprecatedModelId('deepseek-flash')).toBe('deepseek-flash');
-  });
+  it('does not redirect unknown catalog IDs to a replacement', () => {
+    for (const id of ['deepseek-v4-flash', 'claude-opus-4-5-20251101']) {
+      const model = getModelById(id)
+      if (model) expect(model.id).toBe(id)
+      else expect(getModelContextWindow(id)).toBeUndefined()
+    }
+  })
 });
 
 describe('Sonnet registry', () => {

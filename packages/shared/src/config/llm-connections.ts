@@ -14,7 +14,6 @@
 import {
   BEDROCK_TO_BARE,
   type ModelDefinition,
-  normalizeDeprecatedModelId,
 } from './models';
 
 // ============================================================
@@ -23,13 +22,6 @@ import {
 
 /** Null selects automatic routing on the active session connection. */
 export type CallLlmSettings = { connectionSlug: string; model: string } | null;
-
-/** Migrate the previous default connection's explicit choice once. A saved
- * null is intentional automatic mode, including after the default changes. */
-export function legacyCallLlmSelection(connections: readonly LlmConnection[] = [], defaultSlug?: string): CallLlmSettings {
-  const connection = connections.find(c => c.slug === defaultSlug) ?? (!defaultSlug ? connections[0] : undefined);
-  return connection?.utilityModel ? { connectionSlug: connection.slug, model: connection.utilityModel } : null;
-}
 
 export function validateCallLlmSettings(input: unknown, connections: readonly LlmConnection[]): CallLlmSettings {
   if (input === null) return null;
@@ -41,7 +33,7 @@ export function validateCallLlmSettings(input: unknown, connections: readonly Ll
   // but must resolve within the same account's catalog.
   const ids = models.map(m => typeof m === 'string' ? m : m.id);
   const selected = typeof model === 'string' && (ids.includes(model) ? model
-    : ids.find(id => id.replace(/^pi\//, '') === model.replace(/^pi\//, '')));
+    : connection.providerType === 'pi' && ids.includes('pi/' + model) ? 'pi/' + model : undefined);
   if (!selected || isDeniedMiniModelId(selected, connection.piAuthProvider)) {
     throw new Error('The selected call_llm model is unavailable on this connection. Update AI Settings.');
   }
@@ -71,19 +63,10 @@ export function registerPiModelResolver(resolver: PiModelResolver): void {
  * - 'pi': Pi unified LLM API (20+ providers via @earendil-works/pi-ai)
  * - 'pi_compat': Pi with custom endpoint (Ollama, self-hosted models, Anthropic-compat endpoints)
  *
- * Legacy values (bedrock, vertex, anthropic_compat) are migrated on startup
- * by migrateLegacyProviderTypes() in storage.ts.
  */
 export type LlmProviderType =
   | 'pi'
   | 'pi_compat';
-
-/**
- * @deprecated Use LlmProviderType instead. Kept for migration compatibility.
- * Remains for legacy config parsing tolerance (D2): old stored configs can
- * still carry a `type` field on LlmConnection until migration data is known.
- */
-export type LlmConnectionType = 'anthropic' | 'openai' | 'openai-compat';
 
 /**
  * Authentication mechanism for the connection.
@@ -118,9 +101,9 @@ export type LlmAuthType =
 /**
  * Ownership mode for a connection's model list.
  * - automaticallySyncedFromProvider: provider defaults are synced automatically.
- * - userDefined3Tier: legacy value retained only for config compatibility.
+ * - manual: only the explicitly selected models are available.
  */
-export type ModelSelectionMode = 'automaticallySyncedFromProvider' | 'userDefined3Tier';
+export type ModelSelectionMode = 'automaticallySyncedFromProvider' | 'manual';
 
 /**
  * Protocol for custom API endpoints.
@@ -128,8 +111,6 @@ export type ModelSelectionMode = 'automaticallySyncedFromProvider' | 'userDefine
  */
 export type CustomEndpointApi =
   | 'openai-completions'
-  /** @deprecated Legacy custom configs remain readable but new setup is rejected. */
-  | 'openai-responses'
   | 'anthropic-messages';
 
 /**
@@ -174,12 +155,6 @@ export interface LlmConnection {
   /** Provider type determines backend/SDK implementation */
   providerType: LlmProviderType;
 
-  /**
-   * @deprecated Use providerType instead. Kept for migration compatibility.
-   * Will be removed in a future version.
-   */
-  type?: LlmConnectionType;
-
   /** Custom base URL (required for *_compat providers, optional override for others) */
   baseUrl?: string;
 
@@ -201,7 +176,7 @@ export interface LlmConnection {
   /**
    * Ownership mode for the model list.
    * - automaticallySyncedFromProvider: provider defaults are kept in sync.
-   * - userDefined3Tier: legacy value migrated to automatic synchronization.
+   * - manual: do not overwrite the catalog during a provider refresh.
    */
   modelSelectionMode?: ModelSelectionMode;
   /** Local identifier for the account catalog, replaced on sign-in even when the model IDs match. */
@@ -223,9 +198,7 @@ export interface LlmConnection {
 
   /**
    * Behavior when the user sends a message while the agent is still streaming.
-   * Optional for backward compat with config.json from before this field existed —
-   * read via {@link resolveMidStreamBehavior} which falls back to a per-provider
-   * default ({@link defaultMidStreamBehavior}).
+   * When omitted, resolveMidStreamBehavior uses the provider default.
    */
   midStreamBehavior?: MidStreamBehavior;
 
@@ -449,18 +422,6 @@ export function authTypeToCredentialStorageType(authType: LlmAuthType): LlmCrede
 }
 
 /**
- * @deprecated Use authTypeToCredentialStorageType instead.
- * Kept for backwards compatibility during migration.
- */
-export function authTypeToCredentialType(authType: LlmAuthType): 'api_key' | 'oauth_token' | null {
-  const storageType = authTypeToCredentialStorageType(authType);
-  if (storageType === 'api_key' || storageType === 'oauth_token') {
-    return storageType;
-  }
-  return null;
-}
-
-/**
  * Check if an auth type requires a custom endpoint URL.
  * @param authType - LLM auth type
  * @returns true if endpoint URL field should be shown in UI
@@ -512,11 +473,6 @@ export function defaultMidStreamBehavior(_providerType: LlmProviderType): MidStr
 
 /**
  * Read the effective mid-stream behavior for a connection.
- *
- * Single source of truth — every call site that needs to decide steer-vs-queue
- * should go through here so legacy connections (created before the field
- * existed) and connections with corrupt/unexpected values fall through to the
- * provider-appropriate default.
  */
 export function resolveMidStreamBehavior(
   connection: Pick<LlmConnection, 'midStreamBehavior' | 'providerType'>,
@@ -614,11 +570,9 @@ export function getModelsForProviderType(providerType: LlmProviderType, piAuthPr
 
 export const RADIUS_DEFAULT_MODEL = 'deepseek-v4.1-flash';
 
-/** An account's empty model list is authoritative. Legacy empty seeds still use their registry fallback. */
+/** An explicitly saved catalog, including an empty one, is authoritative. */
 export function getStoredModelCatalog(connection?: Pick<LlmConnection, 'models' | 'accountCatalogId'> | null) {
-  return connection && (connection.models?.length || connection.accountCatalogId)
-    ? connection.models ?? []
-    : undefined;
+  return connection?.models ?? (connection?.accountCatalogId ? [] : undefined);
 }
 
 /**
@@ -644,12 +598,7 @@ export const PI_PREFERRED_DEFAULTS: Record<string, string[]> = {
   radius: [RADIUS_DEFAULT_MODEL],
   // TODO(opus-4.6-sunset): drop 'claude-opus-4-6' from anthropic and amazon-bedrock
   // when Opus 4.6 is deprecated.
-  // Opus 5 entered the Pi catalog in SDK 0.82.1; rank it right below the
-  // Opus 4.8 default so it surfaces near the top without changing the default.
-  // Opus 5.5 entered the catalog in SDK 0.87.1 (craft-agents-oss#1032 follow-up).
-  // It is deliberately NOT the new-connection default: existing and new
-  // connections keep resolving to Opus 4.8 unless the user picks 5.5, matching
-  // the storage migrations that target 4.8 on purpose.
+  // Preferred order for a newly configured account.
   anthropic: ['claude-opus-4-8', 'claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-7', 'claude-opus-4-6', 'claude-fable-5-1', 'claude-fable-5', 'claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6', 'claude-haiku-5-5', 'claude-haiku-4-5'],
   // GPT-6 Astra entered the Pi catalog in SDK 0.85.1 for both the API-key and
   // the ChatGPT-account (openai-codex) flows; new connections default to it.
@@ -689,7 +638,6 @@ export const PI_PREFERRED_MINI_MODELS: Record<string, string[]> = {
 
 export function preferredModelRank(id: string, preferred: readonly string[]): number {
   const bare = id.startsWith('pi/') ? id.slice(3) : id;
-  if (normalizeDeprecatedModelId(bare) !== bare) return -1;
   const rank = (candidate: string) => preferred.findIndex(value => candidate === value || candidate.startsWith(`${value}-`));
   const direct = rank(bare);
   return direct >= 0 ? direct : rank(fromBedrockNativeId(bare));
@@ -711,12 +659,6 @@ export function getDefaultModelsForConnection(providerType: LlmProviderType, piA
         preferred.findIndex(p => candidate === p || candidate.startsWith(`${p}-`))
       const preferredRank = (id: string): number => {
         const bare = id.startsWith('pi/') ? id.slice(3) : id
-        // Deprecated IDs normalize to their replacement for stored-config
-        // migration. Rank them explicitly as unranked: fromBedrockNativeId()
-        // below applies the same normalization, and letting a retired snapshot
-        // (e.g. claude-opus-4-5-20251101) inherit its replacement's rank made
-        // the stable sort pick it as the connection default.
-        if (normalizeDeprecatedModelId(bare) !== bare) return UNRANKED
         // Direct match (non-Bedrock providers)
         const direct = matchIndex(bare)
         if (direct >= 0) return direct
@@ -843,7 +785,7 @@ const BEDROCK_MODEL_MAP: Record<string, string> = {
   'claude-sonnet-5': 'us.anthropic.claude-sonnet-5',
   'claude-sonnet-4-6': 'us.anthropic.claude-sonnet-4-6',
   'claude-haiku-4-5-20251001': 'us.anthropic.claude-haiku-4-5-20251001-v1:0',
-  // Older models (for migration of existing connections)
+  // Provider inference profile IDs.
   'claude-opus-4-6': 'us.anthropic.claude-opus-4-6-v1',
   'claude-opus-4-5-20251101': 'us.anthropic.claude-opus-4-5-20251101-v1:0',
   'claude-sonnet-4-5-20250929': 'us.anthropic.claude-sonnet-4-5-20250929-v1:0',
@@ -882,9 +824,8 @@ export function deriveBedrockRegionPrefix(awsRegion?: string): string {
  * Pass-through if already native or unknown.
  */
 export function toBedrockNativeId(modelId: string, regionPrefix?: string): string {
-  const normalizedModelId = normalizeDeprecatedModelId(modelId)
-  const nativeId = BEDROCK_MODEL_MAP[normalizedModelId]
-  if (!nativeId) return normalizedModelId
+  const nativeId = BEDROCK_MODEL_MAP[modelId]
+  if (!nativeId) return modelId
   if (!regionPrefix || regionPrefix === 'us') return nativeId
   // BEDROCK_MODEL_MAP stores us.* variants — swap the region prefix
   return nativeId.replace(/^us\./, `${regionPrefix}.`)
@@ -892,8 +833,7 @@ export function toBedrockNativeId(modelId: string, regionPrefix?: string): strin
 
 /** Map a Bedrock-native model ID back to its bare Anthropic equivalent. Pass-through if already bare or unknown. */
 export function fromBedrockNativeId(modelId: string): string {
-  const normalizedModelId = normalizeDeprecatedModelId(modelId)
-  return BEDROCK_TO_BARE[normalizedModelId] ?? normalizedModelId
+  return BEDROCK_TO_BARE[modelId] ?? modelId
 }
 
 /**

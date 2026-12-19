@@ -61,13 +61,6 @@ export async function createSessionToken(secret: string): Promise<string> {
 // ---------------------------------------------------------------------------
 
 const SESSION_COOKIE_NAME = 'phaneris_session'
-/**
- * Pre-rename cookie name. Still accepted on read: the rename must not sign every
- * existing session out. Writing uses the new name only, so old cookies age out
- * with their own 24h expiry.
- */
-const LEGACY_SESSION_COOKIE_NAME = 'craft_session'
-
 export function buildSessionCookie(jwt: string, secure: boolean): string {
   const parts = [
     `${SESSION_COOKIE_NAME}=${jwt}`,
@@ -96,7 +89,7 @@ export function extractSessionCookie(cookieHeader: string | null): string | null
   if (!cookieHeader) return null
   for (const pair of cookieHeader.split(';')) {
     const [name, ...rest] = pair.trim().split('=')
-    if (name === SESSION_COOKIE_NAME || name === LEGACY_SESSION_COOKIE_NAME) return rest.join('=')
+    if (name === SESSION_COOKIE_NAME) return rest.join('=')
   }
   return null
 }

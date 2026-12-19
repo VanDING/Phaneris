@@ -57,15 +57,6 @@ function accountFilePath(accountId: string, stateRoot?: string): string {
   return path.join(dir, `${accountId}.json`);
 }
 
-/**
- * Legacy credentials file used as a fallback during migration.
- *
- * @param stateRoot - Optional workspace-scoped state root.
- */
-function legacyCredentialsPath(stateRoot?: string): string {
-  return path.join(stateRoot ?? resolveStateDir(), 'credentials', 'openclaw-weixin', 'credentials.json');
-}
-
 // ---------------------------------------------------------------------------
 // Normalization
 // ---------------------------------------------------------------------------
@@ -265,37 +256,19 @@ export interface WeixinAccountData {
 
 /**
  * Load persisted data for a given account.
- *
- * Tries the per-account file first, then falls back to the legacy flat
- * credentials file for backward compatibility. Returns `null` when no data
- * can be found.
  */
 export function loadWeixinAccount(
   accountId: string,
   stateRoot?: string,
 ): WeixinAccountData | null {
-  // 1. Try the per-account file.
   const file = accountFilePath(accountId, stateRoot);
   try {
     const data = fs.readFileSync(file, 'utf-8');
     const parsed: WeixinAccountData = JSON.parse(data);
     return parsed;
   } catch {
-    // Not found or unreadable — continue to fallback.
+    return null;
   }
-
-  // 2. Try the legacy credentials file (scoped to the same state root).
-  const legacy: WeixinAccountData | null = loadLegacyCredentials(stateRoot);
-  if (legacy) {
-    logger.info('Migrating account data from legacy credentials file', { accountId });
-    // Persist the migrated data to the new location so the next read is fast.
-    saveWeixinAccountImmediate(accountId, legacy, stateRoot);
-    // Clear the legacy file so it is not re-read.
-    clearLegacyCredentials(stateRoot);
-    return legacy;
-  }
-
-  return null;
 }
 
 /**
@@ -367,37 +340,6 @@ function saveWeixinAccountImmediate(
   const tmp = `${file}.tmp.${process.pid}`;
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { encoding: 'utf-8', mode: 0o600 });
   fs.renameSync(tmp, file);
-}
-
-// ---------------------------------------------------------------------------
-// Legacy credentials migration
-// ---------------------------------------------------------------------------
-
-/**
- * Read and parse the legacy flat credentials file.
- * Returns `null` when the file is missing or unparseable.
- */
-function loadLegacyCredentials(stateRoot?: string): WeixinAccountData | null {
-  const file = legacyCredentialsPath(stateRoot);
-  try {
-    const data = fs.readFileSync(file, 'utf-8');
-    const parsed: WeixinAccountData = JSON.parse(data);
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Remove the legacy credentials file so migration runs only once.
- */
-function clearLegacyCredentials(stateRoot?: string): void {
-  const file = legacyCredentialsPath(stateRoot);
-  try {
-    fs.unlinkSync(file);
-  } catch {
-    // Already gone or unwritable — not fatal.
-  }
 }
 
 // ---------------------------------------------------------------------------

@@ -8,7 +8,7 @@ export * from './model-fetcher.ts';
 // The root every other path derives from. Previously `CONFIG_DIR` reached the
 // barrel only through storage.ts's convenience re-export; exporting the resolver
 // here (OSS #1062) keeps the single-root contract visible from the barrel.
-export { CONFIG_DIR, CONFIG_DIR_ENV_VAR, DATA_DIR_NAME, resolveConfigDir, warnIfLegacyRoot } from './paths.ts';
+export { CONFIG_DIR, CONFIG_DIR_ENV_VAR, DATA_DIR_NAME, resolveConfigDir } from './paths.ts';
 export * from './preferences.ts';
 export * from './storage.ts';
 export * from './theme.ts';

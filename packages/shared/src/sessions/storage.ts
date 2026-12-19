@@ -323,8 +323,7 @@ export function listSessions(workspaceRootPath: string, scan?: OrdinarySessionHe
     const header = index ? index.read(jsonlFile) : existsSync(jsonlFile) ? readSessionHeader(jsonlFile) : null;
     if (!header) continue;
     if (header.sessionKind === 'resident_assistant' && (entry.id !== assistantId || header.id !== assistantId)) continue;
-    // A legacy header may name a session in a different directory.
-    if (include && header.id === entry.id && !include(header.id, entry.path)) continue;
+    if (header.id !== entry.id || (include && !include(header.id, entry.path))) continue;
     const metadata = headerToMetadata(header, entry, workspaceRootPath, validateStatus);
     if (metadata) sessions.push(metadata);
   }
@@ -349,18 +348,14 @@ function headerToMetadata(
   validateStatus: (status: string | undefined) => string,
 ): SessionMetadata | null {
   try {
-    // Migration: accept old 'todoState' field from pre-rename session files
-    const rawStatus = header.sessionStatus ?? (header as unknown as { todoState?: string }).todoState;
-    const validatedStatus = validateStatus(rawStatus);
-
-    const plansDir = header.id === entry.id ? join(entry.path, 'plans') : getSessionPlansPath(workspaceRootPath, header.id);
+    const validatedStatus = validateStatus(header.sessionStatus);
+    const plansDir = join(entry.path, 'plans');
     const planCount = readPlanNames(plansDir).length;
 
-    // Migration: For sessions created before sdkCwd was added, use workingDirectory as fallback.
     // Preserve explicit "no project directory" intent in startup metadata. The
     // execution resolver maps it to the owned Session folder, never a cwd/none path.
     const workingDir = header.workingDirectory === 'none' ? 'none' : header.workingDirectory ? expandPath(header.workingDirectory) : undefined;
-    const sdkCwd = header.sdkCwd ? expandPath(header.sdkCwd) : workingDir;
+    const sdkCwd = header.sdkCwd ? expandPath(header.sdkCwd) : undefined;
 
     // Destructure fields that don't exist on SessionMetadata or need overrides
     const {

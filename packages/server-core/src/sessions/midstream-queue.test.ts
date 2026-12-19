@@ -133,7 +133,7 @@ describe('mid-stream queue runtime invariants', () => {
     const redirectCalls = setAgent(managed, { compactionInFlight: true })
     const events = captureEvents()
 
-    await sm.sendMessage(sessionId, 'queued behind the compaction')
+    await sm.submitInput(sessionId, { text: 'queued behind the compaction' }, { kind: 'direct_user', channel: 'host' }).finished
 
     // redirect() never runs: the subprocess has no agent loop to consume a steer
     // (compact() aborts the live operation), so a "successful" steer would be lost.
@@ -153,14 +153,14 @@ describe('mid-stream queue runtime invariants', () => {
     const references = { version: 1 as const, items: [{ kind: 'message' as const, role: 'assistant' as const,
       messageId: 'reply', id: 'annotation', quote: 'selected passage', note: 'expand' }] }
     const options = { clientInputId: 'stable-id', references }
-    await sm.sendMessage(managed.id, '', undefined, undefined, options)
-    await sm.sendMessage(managed.id, '', undefined, undefined, options)
+    await sm.submitInput(managed.id, { text: '', options }, { kind: 'direct_user', channel: 'host' }).finished
+    await sm.submitInput(managed.id, { text: '', options }, { kind: 'direct_user', channel: 'host' }).finished
     expect(redirects).toEqual([])
     expect(managed.runtime.messageQueue).toHaveLength(1)
     expect(managed.runtime.messageQueue[0]?.options?.references).toEqual(references)
     expect(managed.messages.at(-1)).toMatchObject({ content: '', references, isQueued: true })
     const changed = { ...references, items: references.items.map(item => ({ ...item, quote: 'different' })) }
-    await expect(sm.sendMessage(managed.id, '', undefined, undefined, { ...options, references: changed })).rejects.toThrow('different input')
+    await expect(sm.submitInput(managed.id, { text: '', options: { ...options, references: changed } }, { kind: 'direct_user', channel: 'host' }).finished).rejects.toThrow('different input')
   })
 
   it('non-compacting mid-stream send keeps the resolved behavior and stays non-interrupting', async () => {
@@ -170,7 +170,7 @@ describe('mid-stream queue runtime invariants', () => {
     const redirectCalls = setAgent(managed, { compactionInFlight: false })
     const events = captureEvents()
 
-    await sm.sendMessage(sessionId, 'steer me')
+    await sm.submitInput(sessionId, { text: 'steer me' }, { kind: 'direct_user', channel: 'host' }).finished
 
     if (midStreamMode() === 'steer') {
       // Nothing changed for a normal in-flight turn: redirect() is attempted and
@@ -196,7 +196,7 @@ describe('mid-stream queue runtime invariants', () => {
     const redirectCalls = setAgent(managed, {})
     const events = captureEvents()
 
-    await sm.sendMessage(sessionId, 'legacy steer')
+    await sm.submitInput(sessionId, { text: 'legacy steer' }, { kind: 'direct_user', channel: 'host' }).finished
 
     if (midStreamMode() === 'steer') {
       expect(redirectCalls).toEqual(['legacy steer'])
@@ -213,7 +213,7 @@ describe('mid-stream queue runtime invariants', () => {
     setAgent(managed, { compactionInFlight: false, redirectResult: false })
     captureEvents()
 
-    await sm.sendMessage(sessionId, 'lost steer')
+    await sm.submitInput(sessionId, { text: 'lost steer' }, { kind: 'direct_user', channel: 'host' }).finished
 
     expect(managed.runtime.messageQueue).toHaveLength(1)
     if (midStreamMode() === 'steer') {

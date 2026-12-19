@@ -116,7 +116,7 @@ flowchart LR
 
 | 边界 | 改造内容 |
 |---|---|
-| 会话输入与模型工具 | 复用可信输入来源。切换新路径后，模型提交业务层的变更、查询和控制；就绪准入脱离前台分支和准备代次。接入来源激活续接与内部事件分流。[输入来源](../../packages/server-core/src/sessions/input-contracts.ts) · [现有工作准备](../../packages/server-core/src/context/work-preparation.ts) · [常驻角色](../../packages/shared/src/agent/resident-role.ts) |
+| 会话输入与模型工具 | 复用可信输入来源。切换新路径后，模型提交业务层的变更、查询和控制；就绪准入脱离前台分支和准备代次。接入来源激活续接与内部事件分流。[输入来源](../../packages/server-core/src/sessions/input-contracts.ts) · 现有工作准备（当时路径 `packages/server-core/src/context/work-preparation.ts`） · [常驻角色](../../packages/shared/src/agent/resident-role.ts) |
 | 执行适配 | Task 领域语义集中在任务服务。SessionManager 与 Runtime 提供任务和派工绑定、当前授权、输入身份、交接和取消回执。复用满足新契约的 Worker 控制、配置、文件租约与完成通知。隔离新派工的输出目录，现有流程的文件范围根据其声明继续校验。[SessionManager](../../packages/server-core/src/sessions/SessionManager.ts) · [Runtime](../../packages/server-core/src/durable-runtime/index.ts) · [TaskRunner](../../packages/server-core/src/tasks/TaskRunner.ts) |
 | 看板与结果 | 新的助手任务视图使用 Task ID，能显示尚无 Session 或关联多 Session 的任务。普通 Session 和既有流程保持自己的执行身份。沿用结果清单与 Artifact 版本，在任务层增设逐项验收和结果通知。[现有看板投影](../../packages/server-core/src/planning/workspace-planning.ts) · [结果清单](../../packages/server-core/src/resident-assistant/task-results.ts) |
 

@@ -16,7 +16,6 @@ import type { ISessionManager } from '../session-manager-interface'
 import { setTransferableHandler } from './transfer'
 import { SessionReadStore } from './session-read-store'
 import { DirectoryChanges, SessionDirectoryReads, hiddenFile } from './session-directory'
-import { projectLegacyAutomationRun } from '../../sessions/legacy-automation-run'
 import type { SessionHistoryCursor, SessionReadCursor } from '@phaneris/shared/protocol'
 import { cancelSessionSearchesForClient } from '../../services/search'
 
@@ -83,7 +82,6 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.sessions.MARK_ALL_READ,
   RPC_CHANNELS.sessions.CREATE,
   RPC_CHANNELS.sessions.DELETE,
-  RPC_CHANNELS.sessions.GET_MESSAGES,
   RPC_CHANNELS.sessions.READ_MESSAGES,
   RPC_CHANNELS.sessions.READ_HISTORY,
   RPC_CHANNELS.sessions.CLOSE_MESSAGES_READ,
@@ -116,15 +114,7 @@ export const HANDLED_CHANNELS = [
 ] as const
 
 /**
- * M-1: enforce session→workspace ownership at the RPC layer.
- *
- * When the calling client has a claimed workspace (ctx.workspaceId — set at
- * handshake and kept current by SWITCH_WORKSPACE via updateClientWorkspace),
- * reject access to sessions that belong to a different workspace. Clients
- * without a claimed workspace (null — e.g. legacy single-user desktop flows)
- * fall back to the previous behavior so they are never broken.
- *
- * Also validates the sessionId format (path-traversal defense) before use.
+ * Session commands require a bound workspace, set at handshake or by SWITCH_WORKSPACE.
  */
 function assertSessionWorkspaceOwnership(
   sessionManager: ISessionManager,
@@ -133,7 +123,7 @@ function assertSessionWorkspaceOwnership(
 ): void {
   validateSessionId(sessionId)
   const claimedWorkspace = ctx.workspaceId
-  if (!claimedWorkspace) return
+  if (!claimedWorkspace) throw new Error('A bound workspace is required')
 
   const sessionWorkspaceId = sessionManager.getSessionWorkspaceId(sessionId)
   if (sessionWorkspaceId !== null && sessionWorkspaceId !== claimedWorkspace) {
@@ -145,12 +135,11 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
   const { sessionManager, platform } = deps
   const log = platform.logger
 
-  // Bound clients may only operate on their current workspace for these
-  // commands. Unbound legacy clients retain explicit-target compatibility.
-  const currentWorkspace = (ctx: RequestContext, requested?: string): string | undefined => {
+  const currentWorkspace = (ctx: RequestContext, requested?: string): string => {
     const bound = ctx.workspaceId ?? (ctx.webContentsId != null ? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId) : undefined)
     if (bound && requested && bound !== requested) throw new Error(`Request does not belong to workspace ${bound}`)
-    return bound ?? requested
+    if (!bound) throw new Error('A bound workspace is required')
+    return bound
   }
 
   // Get all sessions for the calling window's workspace
@@ -165,9 +154,8 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
     const windowWorkspaceId = ctx.webContentsId != null
       ? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId)
       : undefined
-    const workspaceId = ctx.workspaceId ?? windowWorkspaceId
-    const sessions = sessionManager.getSessions(workspaceId ?? undefined)
-    end()
+    const workspaceId = currentWorkspace(ctx)
+    const sessions = sessionManager.getSessions(workspaceId)
 
     log.info('[sessions:get] result', {
       ctxWorkspaceId: ctx.workspaceId,
@@ -196,24 +184,15 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
     return sessionManager.markAllSessionsRead(currentWorkspace(ctx, workspaceId)!)
   })
 
-  // Get a single session with messages (for lazy loading)
-  server.handle(RPC_CHANNELS.sessions.GET_MESSAGES, async (ctx, sessionId: string) => {
-    assertSessionWorkspaceOwnership(sessionManager, ctx, sessionId)
-    const end = perf.start('rpc.getSessionMessages')
-    const session = await projectLegacyAutomationRun(await sessionManager.getSession(sessionId))
-    end()
-    return session
-  })
-
   server.handle(RPC_CHANNELS.sessions.READ_MESSAGES, async (ctx, sessionId: string, cursor?: SessionReadCursor) => {
     assertSessionWorkspaceOwnership(sessionManager, ctx, sessionId)
     if (cursor) return sessionReads.read(ctx, sessionId, cursor.readId, cursor.offset)
-    const session = await projectLegacyAutomationRun(await sessionManager.getSession(sessionId))
+    const session = await sessionManager.getSession(sessionId)
     return session ? sessionReads.start(ctx, session, server.hasClientCapability(ctx.clientId, SESSION_GZIP_CAPABILITY)) : null
   })
   server.handle(RPC_CHANNELS.sessions.READ_HISTORY, async (ctx, sessionId: string, before?: SessionHistoryCursor) => {
     assertSessionWorkspaceOwnership(sessionManager, ctx, sessionId)
-    const page = await projectLegacyAutomationRun(await sessionManager.getSessionHistoryPage?.(sessionId, before ?? undefined))
+    const page = await sessionManager.getSessionHistoryPage?.(sessionId, before ?? undefined)
     return page ? sessionReads.start(ctx, page, server.hasClientCapability(ctx.clientId, SESSION_GZIP_CAPABILITY)) : null
   })
   server.handle(RPC_CHANNELS.sessions.CLOSE_MESSAGES_READ, async (ctx, sessionId: string, readId: string) => {
@@ -284,6 +263,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
 
   // Create a new session
   server.handle(RPC_CHANNELS.sessions.CREATE, async (_ctx, workspaceId: string, options?: import('@phaneris/shared/protocol').CreateSessionOptions) => {
+    currentWorkspace(_ctx, workspaceId)
     const end = perf.start('rpc.createSession', { workspaceId })
     // The renderer adds the session synchronously from this return value (App.tsx handleCreateSession),
     // so suppress the broadcast to avoid a redundant hydrate round-trip.

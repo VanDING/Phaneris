@@ -56,8 +56,6 @@ export interface SessionMeta {
   lastMessageRole?: 'user' | 'assistant' | 'plan' | 'tool' | 'error'
   /** Whether an async operation is ongoing (sharing, updating share, revoking, title regeneration) */
   isAsyncOperationOngoing?: boolean
-  /** @deprecated Use isAsyncOperationOngoing instead */
-  isRegeneratingTitle?: boolean
   /** Model override for this session */
   model?: string
   /** LLM connection slug for this session */
@@ -142,7 +140,7 @@ export function extractSessionMeta(session: Omit<Session, 'messages'> & { messag
   const {
     messages: _msgs, sessionFolderPath: _sf, supportsBranching: _sb,
     workspaceName: _wn, thinkingLevel: _tl, currentStatus: _cs,
-    isAsyncOperationOngoing, isRegeneratingTitle,
+    isAsyncOperationOngoing,
     messageCount, lastFinalMessageId: sessionLastFinal,
     ...sessionFields
   } = session
@@ -155,8 +153,7 @@ export function extractSessionMeta(session: Omit<Session, 'messages'> & { messag
     // load/creation) must never shadow the live length. Meta-only sessions
     // (empty `messages`) keep the server/header count.
     messageCount: messageCount === undefined && session.messages === undefined ? undefined : Math.max(messageCount ?? 0, messages.length),
-    isAsyncOperationOngoing: isAsyncOperationOngoing ?? isRegeneratingTitle,
-    isRegeneratingTitle,
+    isAsyncOperationOngoing: isAsyncOperationOngoing,
   } as SessionMeta
 }
 
