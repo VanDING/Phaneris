@@ -1,7 +1,8 @@
 /** Runtime checks at the untrusted RPC boundary. */
 import { z } from 'zod'
 import { RPC_CHANNELS as c } from './channels'
-import type { SendMessageOptions, FileAttachment, CredentialResponse } from './dto'
+import type { SendMessageOptions, FileAttachment, FileAttachmentInput, CredentialResponse, PermissionResponseOptions, TaskCreateRequest, TaskPlanningInput } from './dto'
+import type { ContentBadge } from '@phaneris/core/types'
 import { LlmConnectionSchema } from '../config/schemas'
 import { THINKING_LEVEL_IDS } from '../agent/thinking-levels'
 import { MemorySuppressionQuerySchema, MemorySuppressionMergeSchema } from './assistant-memory'
@@ -17,26 +18,32 @@ const text = z.string()
 const id = text.min(1)
 const object = z.record(z.string(), z.unknown())
 const strings = z.array(text)
-const attachment: z.ZodType<FileAttachment> = z.object({
+// A ZodType<T> annotation alone doesn't catch an omitted optional DTO key.
+// Every field, including optional ones, must be accounted for in a strict shape.
+type FieldsOf<T> = { [K in keyof T]-?: z.ZodType<T[K]> }
+const upload = z.object({
   type: z.enum(['image', 'text', 'pdf', 'office', 'audio', 'unknown']), path: text, name: text,
   mimeType: text, size: z.number().nonnegative(), base64: text.optional(), text: text.optional(),
   thumbnailBase64: text.optional(),
-}).strict()
+} satisfies FieldsOf<FileAttachmentInput>).strict()
+const attachment = z.object({
+  ...upload.shape, storedPath: text.min(1).optional(), markdownPath: text.min(1).optional(),
+} satisfies FieldsOf<FileAttachment>).strict()
 const sendOptions: z.ZodType<SendMessageOptions> = z.object({
   skillSlugs: strings.optional(), clientInputId: text.min(1).max(512).optional(), optimisticMessageId: text.optional(), hidden: z.boolean().optional(),
   badges: z.array(z.object({
     type: z.enum(['source', 'skill', 'context', 'command', 'file', 'folder']),
     label: text, rawText: text, start: z.number().int(), end: z.number().int(),
     iconDataUrl: text.optional(), collapsedLabel: text.optional(), filePath: text.optional(),
-  }).strict()).optional(),
+  } satisfies FieldsOf<ContentBadge>).strict()).optional(),
   thinkingLevel: z.enum(THINKING_LEVEL_IDS).optional(),
   readerFollowUps: submittedReaderFollowUpsSchema.optional(),
   references: messageReferencesSchema.optional(),
-}).strict()
+} satisfies FieldsOf<SendMessageOptions>).strict()
 const credential: z.ZodType<CredentialResponse> = z.object({
   type: z.literal('credential'), cancelled: z.boolean(), value: text.optional(), username: text.optional(),
   password: text.optional(), headers: z.record(z.string(), text).optional(),
-}).strict()
+} satisfies FieldsOf<CredentialResponse>).strict()
 const scope = z.enum(['session', 'working']).optional()
 // JSON represents skipped optional positional parameters as null. Only
 // positions declared by the active method can appear in a frame.
@@ -56,8 +63,8 @@ export const RPC_INPUT_CONTRACTS = {
     yaml: text, operationId: text.min(1).max(256).optional(), orchestratorSessionId: text.optional(), attachToExistingSession: text.optional(),
     planning: z.object({ startAt: text.nullish(), dueAt: text.nullish(), statusId: text.optional(),
       progress: z.number().nullish(), isMilestone: z.boolean().optional(), parentId: text.nullish(), dependencyIds: strings.optional(),
-    }).strict().optional(),
-  }).strict()),
+    } satisfies FieldsOf<TaskPlanningInput>).strict().optional(),
+  } satisfies FieldsOf<TaskCreateRequest>).strict()),
   [c.residentAssistant.GET]: tuple(id),
   [c.residentAssistant.CONTEXT]: tuple(id, ResidentContextSchema),
   [c.residentAssistant.EVENTS]: tuple(id, ResidentEventsQuerySchema),
@@ -83,7 +90,7 @@ export const RPC_INPUT_CONTRACTS = {
   [c.sessions.KILL_SHELL]: tuple(id, id),
   [c.sessions.RESPOND_TO_PERMISSION]: tuple(id, id, z.boolean(), z.boolean(), z.object({
     rememberForMinutes: z.number().finite().int().min(1).max(60).optional(),
-  }).strict().optional()),
+  } satisfies FieldsOf<PermissionResponseOptions>).strict().optional()),
   [c.sessions.RESPOND_TO_CREDENTIAL]: tuple(id, id, credential),
   [c.sessions.RESPOND_TO_ASK_USER]: tuple(id, id, object),
   [c.sessions.COMMAND]: tuple(id, object),
@@ -116,7 +123,7 @@ export const RPC_INPUT_CONTRACTS = {
   [c.file.OPEN_DIALOG]: tuple(),
   [c.file.READ_ATTACHMENT]: tuple(text),
   [c.file.READ_USER_ATTACHMENT]: tuple(text),
-  [c.file.STORE_ATTACHMENT]: tuple(id, attachment),
+  [c.file.STORE_ATTACHMENT]: tuple(id, upload),
   [c.file.GENERATE_THUMBNAIL]: tuple(text, text),
   [c.plugins.LIST]: tuple(id),
   [c.plugins.ANALYZE_INSTALL]: tuple(id, text),

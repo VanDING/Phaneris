@@ -662,16 +662,7 @@ export interface DirectoryListingResult {
 // File types
 // ---------------------------------------------------------------------------
 
-export interface FileAttachment {
-  type: 'image' | 'text' | 'pdf' | 'office' | 'audio' | 'unknown'
-  path: string
-  name: string
-  mimeType: string
-  base64?: string
-  text?: string
-  size: number
-  thumbnailBase64?: string
-}
+export type { FileAttachment, FileAttachmentInput } from '@phaneris/core/types'
 
 export interface SessionFile {
   name: string

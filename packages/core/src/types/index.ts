@@ -33,6 +33,8 @@ export type {
   ToolDisplayMeta,
   AttachmentType,
   MessageAttachment,
+  FileAttachmentInput,
+  FileAttachment,
   RequestContextSnapshot,
   StoredAttachment,
   ContentBadge,

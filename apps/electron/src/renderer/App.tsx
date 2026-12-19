@@ -1540,7 +1540,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
         // - All: Include storedPath so agent knows where files are stored
         // - Resized images: Use resizedBase64 instead of original large base64
         processedAttachments = await Promise.all(
-          attachments.map(async (att, i) => {
+          attachments.map(async (att, i): Promise<FileAttachment> => {
             const stored = storedAttachments?.[i]
             if (!stored) {
               console.error(`Missing stored attachment at index ${i}`)

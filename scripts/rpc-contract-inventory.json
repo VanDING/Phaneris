@@ -2069,7 +2069,7 @@
           "line": 279,
           "args": [
             "sessionId: string",
-            "attachment: FileAttachment"
+            "attachment: FileAttachmentInput"
           ],
           "result": "Promise<StoredAttachment>",
           "owner": "explicit destination workspace"

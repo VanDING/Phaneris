@@ -79,6 +79,19 @@ export interface MessageAttachment {
   base64?: string;  // For images - enables thumbnail rendering
 }
 
+/** File bytes and metadata before the host stores the attachment. */
+export interface FileAttachmentInput extends MessageAttachment {
+  path: string;
+  text?: string;
+  thumbnailBase64?: string;
+}
+
+/** A submitted message may also carry the paths returned by storage. */
+export interface FileAttachment extends FileAttachmentInput {
+  storedPath?: string;
+  markdownPath?: string;
+}
+
 /** Compact, request-time manifest of the actual model context composition. */
 export interface RequestContextSnapshot {
   version: 1;

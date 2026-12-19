@@ -6,7 +6,7 @@ import { isAbsolute, join, resolve, dirname, parse as parsePath } from 'path'
 import { homedir } from 'os'
 import { validatePathFormat } from '../../utils/path-validation'
 import { randomUUID } from 'crypto'
-import { RPC_CHANNELS, type FileAttachment, type DirectoryListingResult } from '@phaneris/shared/protocol'
+import { RPC_CHANNELS, type FileAttachmentInput, type DirectoryListingResult } from '@phaneris/shared/protocol'
 import type { StoredAttachment } from '@phaneris/core/types'
 import { readFileAttachment, validateImageForClaudeAPI, IMAGE_LIMITS } from '@phaneris/shared/utils'
 import { getSessionAttachmentsPath, resolveSessionWorkingDirectory, validateSessionId } from '@phaneris/shared/sessions'
@@ -188,7 +188,7 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
           resize: { width: 200, height: 200 },
           format: 'png',
         })
-        ;(attachment as { thumbnailBase64?: string }).thumbnailBase64 = thumbBuffer.toString('base64')
+        attachment.thumbnailBase64 = thumbBuffer.toString('base64')
       } catch (thumbError) {
         // Thumbnail generation failed (non-image file or corrupt) — icon fallback
         deps.platform.logger.info('Thumbnail generation failed (using fallback):', thumbError instanceof Error ? thumbError.message : thumbError)
@@ -248,7 +248,7 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
           resize: { width: 200, height: 200 },
           format: 'png',
         })
-        ;(attachment as { thumbnailBase64?: string }).thumbnailBase64 = thumbBuffer.toString('base64')
+        attachment.thumbnailBase64 = thumbBuffer.toString('base64')
       } catch {
         // Non-image or corrupt — icon fallback, same as readFileAttachment
       }
@@ -276,7 +276,7 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
 
   // Store an attachment to disk and generate thumbnail/markdown conversion
   // This is the core of the persistent file attachment system
-  server.handle(RPC_CHANNELS.file.STORE_ATTACHMENT, async (ctx, sessionId: string, attachment: FileAttachment): Promise<StoredAttachment> => {
+  server.handle(RPC_CHANNELS.file.STORE_ATTACHMENT, async (ctx, sessionId: string, attachment: FileAttachmentInput): Promise<StoredAttachment> => {
     // Track files we've written for cleanup on error
     const filesToCleanup: string[] = []
 

@@ -24,14 +24,14 @@ await verificationWorkflow('upgrade-0153-native-attachments', async run => {
   } })
   writeFileSync(join(workspace, 'config.json'), JSON.stringify({ id: 'attachments', name: 'Attachment acceptance' }))
   writeFileSync(join(profile, 'config.json'), JSON.stringify({ setupDeferred: true,
-    workspaces: [{ id: 'attachments', name: 'Attachment acceptance', rootPath: workspace, createdAt: 1 }], activeWorkspaceId: 'attachments',
+    workspaces: [{ id: 'attachments', name: 'Attachment acceptance', rootPath: workspace, createdAt: 1 }], activeWorkspaceId: 'attachments', activeSessionId: null,
     defaultLlmConnection: 'fixture', llmConnections: [{ slug: 'fixture', name: 'Loopback', providerType: 'pi_compat', authType: 'api_key', createdAt: 1,
-      baseUrl: new URL('v1', provider.url).href, customEndpoint: { api: 'openai-completions', supportsImages: true }, defaultModel: 'pi/fixture',
+      baseUrl: new URL('v1', provider.url).href, customEndpoint: { api: 'openai-completions', supportsImages: true }, defaultModel: 'fixture',
       models: [{ id: 'fixture', name: 'Fixture', provider: 'pi', supportsImages: true, contextWindow: 128000, maxTokens: 4096 }] }] }))
   const { getCredentialManager } = await import('../../packages/shared/src/credentials')
   await getCredentialManager().setLlmApiKey('fixture', 'native-loopback-only')
   const { createSession } = await import('../../packages/shared/src/sessions/storage')
-  const session = await createSession(workspace, { name: 'Attachment session', model: 'pi/fixture', llmConnection: 'fixture' })
+  const session = await createSession(workspace, { name: 'Attachment session', model: 'fixture', llmConnection: 'fixture' })
   const launchUrl = new URL('file:///index.html')
   launchUrl.searchParams.set('workspaceId', 'attachments')
   launchUrl.searchParams.set('sv', '2')
@@ -41,7 +41,8 @@ await verificationWorkflow('upgrade-0153-native-attachments', async run => {
   ] }))
   const fixture = join(run.directory, 'fixture.json')
   writeFileSync(fixture, JSON.stringify({ root, executable, cwd: executable ? profile : root, config: profile, output: run.directory,
-    session: session.id, workspace, heic: join(root, '.cache/upgrade-20261018/fixtures/small.heic'), photo: join(root, '.cache/upgrade-20261018/fixtures/photo.heic'), broken: join(root, '.cache/upgrade-20261018/fixtures/truncated.heic') }))
+    session: session.id, workspace, png: join(root, '.cache/upgrade-20261018/fixtures/small-source.png'),
+    heic: join(root, '.cache/upgrade-20261018/fixtures/small.heic'), photo: join(root, '.cache/upgrade-20261018/fixtures/photo.heic'), broken: join(root, '.cache/upgrade-20261018/fixtures/truncated.heic') }))
   const child = Bun.spawn(['node', join(import.meta.dir, 'fixtures/native-attachments.cjs'), fixture], { stdout: 'pipe', stderr: 'pipe' })
   const timer = setTimeout(() => child.kill(), 300_000)
   try {
@@ -49,15 +50,24 @@ await verificationWorkflow('upgrade-0153-native-attachments', async run => {
     writeFileSync(join(run.directory, 'native.log'), stdout + stderr)
     assert.equal(code, 0, (stdout + stderr).slice(-5000))
     const report = JSON.parse(readFileSync(join(run.directory, 'native-attachments.json'), 'utf8')) as { checks: string[]; stores: any[]; sends: any[] }
-    assert.equal(report.checks.length, 7)
-    const imageRequests = requests.filter((request: any) => JSON.stringify(request.messages).includes('image_url'))
-    assert.equal(imageRequests.length, 4, 'three ingress paths and the pending-draft turn must each reach the real provider once')
-    for (const request of imageRequests) {
-      assert(JSON.stringify(request).includes('data:image/jpeg;base64,/9j/'), 'the provider must receive actual normalized JPEG bytes')
-      assert(!JSON.stringify(request).includes('data:image/heic;'))
-    }
-    assert.equal(report.sends.length, 4, 'the damaged attachment must not dispatch a text-only request')
-    for (const call of report.sends) {
+    assert.equal(report.checks.length, 8)
+    const turns = requests.map((request: any) => JSON.stringify(request.messages.at(-1))).filter(turn => turn.includes('image_url'))
+    assert.equal(turns.length, 5, 'every successful attachment submission reaches the provider once')
+    assert.equal(report.sends.length, 5, 'the damaged attachment must not dispatch a text-only request')
+    for (const [i, call] of report.sends.entries()) {
+      const turn = turns[i]!
+      assert(turn.includes(call[1]))
+      assert(!turn.includes('data:image/heic;'))
+      for (const [index, file] of call[2].entries()) {
+        assert(file.storedPath)
+        assert.equal(file.storedPath, call[3][index].storedPath)
+      }
+      if (call[1] === 'NATIVE_MIXED_ATTACHMENTS') {
+        assert(turn.includes('data:image/png;base64,iVBOR'))
+        assert(turn.includes('NATIVE_OFFICE_CONTENT'))
+        continue
+      }
+      assert(turn.includes('data:image/jpeg;base64,/9j/'), 'the provider must receive actual normalized JPEG bytes')
       const attachment = call[2][0]
       assert.equal(attachment.type, 'image'); assert.equal(attachment.mimeType, 'image/jpeg')
       assert(attachment.name.endsWith('.jpg')); assert.equal(attachment.size, Buffer.from(attachment.base64, 'base64').length)

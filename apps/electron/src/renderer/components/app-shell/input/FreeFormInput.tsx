@@ -414,20 +414,19 @@ export function FreeFormInput({
   }, [attachments])
 
   // Seed from parent when `attachmentsValue` changes (e.g., switching sessions).
-  // `skipPersistRef` tells the save effect below that the next `attachments` change
-  // is a prop-driven seed, not user intent — otherwise we'd echo the seed back to
-  // the parent and risk persisting A's attachments under B's sessionId.
+  // Track the actual seed. The parent echoes our own array after each edit,
+  // which React can skip rendering. A one-shot flag would then swallow the next edit.
   const attachmentsRefsKey = React.useMemo(() => {
     if (!attachmentsValue) return ''
     return attachmentsValue.map(a => a.path).join('|')
   }, [attachmentsValue])
   const prevAttachmentsRefsKey = React.useRef(attachmentsRefsKey)
-  const skipPersistRef = React.useRef(true) // treat initial mount as a prop-seed
+  const attachmentSeedRef = React.useRef(attachments)
   React.useEffect(() => {
     if (attachmentsValue === undefined) return
     if (attachmentsRefsKey === prevAttachmentsRefsKey.current) return
     prevAttachmentsRefsKey.current = attachmentsRefsKey
-    skipPersistRef.current = true
+    attachmentSeedRef.current = attachmentsValue
     setAttachments(attachmentsValue)
   }, [attachmentsValue, attachmentsRefsKey])
 
@@ -437,10 +436,7 @@ export function FreeFormInput({
   const onAttachmentsChangeRef = React.useRef(onAttachmentsChange)
   onAttachmentsChangeRef.current = onAttachmentsChange
   React.useEffect(() => {
-    if (skipPersistRef.current) {
-      skipPersistRef.current = false
-      return
-    }
+    if (attachments === attachmentSeedRef.current) return
     onAttachmentsChangeRef.current?.(attachments)
   }, [attachments])
 

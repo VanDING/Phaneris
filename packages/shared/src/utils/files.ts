@@ -5,6 +5,8 @@ import { extname, basename, resolve, join, relative, dirname, sep } from 'path';
 import { execSync } from 'child_process';
 import { tmpdir } from 'os';
 import { randomBytes } from 'crypto';
+import type { FileAttachment } from '@phaneris/core/types';
+export type { FileAttachment };
 
 
 
@@ -61,20 +63,6 @@ export function atomicWriteFileSync(
     try { unlinkSync(tmpPath); } catch { /* preserve original error */ }
     throw error;
   }
-}
-
-export interface FileAttachment {
-  type: 'image' | 'text' | 'pdf' | 'office' | 'audio' | 'unknown';
-  path: string;
-  name: string;
-  mimeType: string;
-  base64?: string;
-  text?: string;
-  size: number;
-  /** Path where file is stored in session attachments folder (set by Electron app) */
-  storedPath?: string;
-  /** Path to converted markdown version (for office files) */
-  markdownPath?: string;
 }
 
 // Supported image types for Claude API
