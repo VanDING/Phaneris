@@ -784,7 +784,6 @@
   "editor.noLanguagesFound": "No languages found",
   "editor.searchLanguages": "Search languages...",
   "editor.strikethrough": "Strikethrough",
-  "emptyState.nothingYet": "Nothing here yet.",
   "emptyState.selectItem": "Select an item in the list to see its details.",
   "errors.failedToLoadItems": "Could not load this list.",
   "errors.failedToLoadSession": "Failed to load session",

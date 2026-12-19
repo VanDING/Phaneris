@@ -784,7 +784,6 @@
   "editor.noLanguagesFound": "Nem található nyelv",
   "editor.searchLanguages": "Nyelvek keresése...",
   "editor.strikethrough": "Áthúzott",
-  "emptyState.nothingYet": "Itt még nincs semmi.",
   "emptyState.selectItem": "Válassz ki egy elemet a listából a részletek megtekintéséhez.",
   "errors.failedToLoadItems": "A lista nem tölthető be.",
   "errors.failedToLoadSession": "A munkamenet betöltése sikertelen",

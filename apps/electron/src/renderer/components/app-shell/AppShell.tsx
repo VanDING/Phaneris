@@ -125,7 +125,7 @@ import { toast } from '@phaneris/ui/ui/toast'
 import { navigate, routes } from "@/lib/navigate"
 import { useWorkspaceChatStarters } from '@/hooks/useWorkspaceChatStarters'
 import { InputPreferencesProvider } from '@/hooks/useInputPreferences'
-import { buildNavigatorRootRoute, hasNavigator, fitNavigatorWidth } from "@/lib/nav-helpers"
+import { buildNavigatorRootRoute, hasNavigator, fitNavigatorWidth, mainEmptyResource } from "@/lib/nav-helpers"
 import { navigatorOwnsHeadingOne as navigatorOwnsH1 } from "@/lib/navigator-heading"
 import {
   ARCHIVED_FILTER_ID, FLAGGED_FILTER_ID, filterSessions, filtersForNewProjectSession,
@@ -1160,13 +1160,13 @@ function AppShellContent({
     }
   }, [activeWorkspace?.id, t])
 
-  const sourcesReady = resources.sources.loaded && !resources.sources.failed
-  const projectEmptyInMain = !isAutoCompact && projectsStatus === 'ready' && projects.length === 0
-    && isProjectsNavigation(navState) && navState.view === 'overview' && !navState.details
-  const sourceEmptyInMain = !isAutoCompact && sourcesReady && sources.length === 0
-    && isSourcesNavigation(navState) && !navState.details && !navState.filter
-  const automationEmptyInMain = !isAutoCompact && automationsReady && automations.length === 0
-    && isAutomationsNavigation(navState) && !navState.details && !navState.filter
+  const emptyInMain = mainEmptyResource(navState, isAutoCompact, {
+    sources: resources.sources.loaded && !resources.sources.failed && sources.length === 0,
+    skills: resources.skills.loaded && !resources.skills.failed && skills.length === 0,
+    plugins: resources.plugins.status === 'ready' && plugins.length === 0 && pluginLoadErrors.length === 0,
+    projects: projectsStatus === 'ready' && projects.length === 0,
+    automations: automationsReady && automations.length === 0 && automationDiagnostics.length === 0,
+  })
 
   // Persist navigator (session list) visibility to localStorage
   React.useEffect(() => {
@@ -1754,8 +1754,7 @@ function AppShellContent({
     onSessionSourcesChange: handleSessionSourcesChange,
     onJumpToTaskSessions: handleJumpToTaskSessions,
     isCompactMode: isAutoCompact,
-    sourcesReady,
-    automationsReady,
+    mainEmptyResource: emptyInMain,
     onAddProject: openAddProject,
     // Search state for ChatDisplay highlighting
     sessionListSearchQuery: searchActive ? searchQuery : undefined,
@@ -1769,7 +1768,7 @@ function AppShellContent({
     automationTestResults,
     getAutomationHistory,
     onReplayAutomation: handleReplayAutomation,
-  }), [contextValue, openSessionTool, openSessionBrowser, browserAvailable, handleDeleteSession, sources, skills, plugins, handleSessionActivePluginChange, activeSessionWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, enabledModes, sessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation, chatStarters, sourcesReady, automationsReady, openAddProject])
+  }), [contextValue, openSessionTool, openSessionBrowser, browserAvailable, handleDeleteSession, sources, skills, plugins, handleSessionActivePluginChange, activeSessionWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, enabledModes, sessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation, chatStarters, emptyInMain, openAddProject])
 
   return (
     <AppShellProvider value={appShellContextValue}>
@@ -1890,8 +1889,10 @@ function AppShellContent({
             <div className="h-full w-full flex flex-col min-w-0 relative z-panel">
             <PanelHeader
               title={listTitle}
-              centerTitleInPanel={!!resourceTab}
-              headingLevel={navigatorOwnsH1(navState, { isSessionsListVisible, isWorkbenchFullWidth }) ? 1 : 2}
+              centerTitleInPanel={!!resourceTab || isProjectsNavigation(navState)}
+              headingLevel={navigatorOwnsH1(navState, {
+                isSessionsListVisible, isWorkbenchFullWidth, projectListOnly: isAutoCompact || emptyInMain === 'projects',
+              }) ? 1 : 2}
               compensateForStoplight={effectiveSidebarWidth === 0}
               badge={automationType === 'scheduled' ? (
                 <Tooltip>
@@ -2658,45 +2659,46 @@ function AppShellContent({
                 projectGroup={{ filters: projectFilter, update: setProjectFilter }}
               />
             )}
-            {isSourcesNavigation(navState) && (
+            {isSourcesNavigation(navState) && !emptyInMain && (
               <SourcesListPanel
                 sources={sources}
                 loading={!resources.sources.loaded}
                 loadFailed={resources.sources.failed}
                 onRetry={resources.sources.retry}
-                emptyInMain={sourceEmptyInMain}
                 sourceFilter={sourceFilter}
-                workspaceRootPath={activeWorkspace?.rootPath}
                 onDeleteSource={handleDeleteSource}
                 onSourceClick={handleSourceSelect}
                 selectedSourceSlug={isSourcesNavigation(navState) && navState.details ? navState.details.sourceSlug : null}
                 localMcpEnabled={localMcpEnabled}
               />
             )}
-            {isSkillsNavigation(navState) && activeWorkspaceId && (
+            {isSkillsNavigation(navState) && activeWorkspaceId && !emptyInMain && (
               /* Skills List */
               <SkillsListPanel
                 skills={skills}
                 loading={!resources.skills.loaded}
+                loadFailed={resources.skills.failed}
+                onRetry={resources.skills.retry}
                 workspaceId={activeWorkspaceId}
-                workspaceRootPath={activeWorkspace?.rootPath}
                 onSkillClick={handleSkillSelect}
                 onDeleteSkill={handleDeleteSkill}
                 selectedSkillSlug={isSkillsNavigation(navState) && navState.details?.type === 'skill' ? navState.details.skillSlug : null}
               />
             )}
-            {isPluginsNavigation(navState) && activeWorkspaceId && (
+            {isPluginsNavigation(navState) && activeWorkspaceId && !emptyInMain && (
               /* Plugins List — installed bundles, including ones that failed to load */
               <PluginsListPanel
                 workspaceId={activeWorkspaceId}
                 plugins={plugins}
+                loading={resources.plugins.status === 'loading'}
+                loadFailed={resources.plugins.status === 'error'}
                 loadErrors={pluginLoadErrors}
                 onReload={() => reloadPlugins(activeWorkspaceId)}
                 onPluginClick={handlePluginSelect}
                 selectedPluginName={isPluginsNavigation(navState) && navState.details?.type === 'plugin' ? navState.details.pluginName : null}
               />
             )}
-            {isProjectsNavigation(navState) && activeWorkspaceId && (
+            {isProjectsNavigation(navState) && activeWorkspaceId && !emptyInMain && (
               /* Projects List */
               <ProjectsListPanel
                 projects={projects}
@@ -2704,17 +2706,14 @@ function AppShellContent({
                 onRetry={refreshProjects}
                 workspaceId={activeWorkspaceId}
                 onProjectClick={(slug) => navigate(routes.view.projects(slug))}
-                onAddProject={openAddProject}
-                emptyInMain={projectEmptyInMain}
                 onJumpToSessions={handleJumpToProjectSessions}
                 selectedProjectSlug={isProjectsNavigation(navState) && navState.details?.type === 'project' ? navState.details.projectSlug : null}
               />
             )}
-            {isAutomationsNavigation(navState) && (
+            {isAutomationsNavigation(navState) && !emptyInMain && (
               <AutomationsListPanel
                 automations={automations}
                 diagnostics={automationDiagnostics}
-                emptyInMain={automationEmptyInMain}
                 loading={!automationsReady && !automationsFailed}
                 loadFailed={automationsFailed}
                 onRetry={reloadAutomations}

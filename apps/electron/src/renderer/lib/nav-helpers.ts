@@ -10,6 +10,28 @@ import { buildRouteFromNavigationState } from '../../shared/route-parser'
 import type { ViewRoute } from '../../shared/routes'
 import type { NavigationState } from '../../shared/types'
 
+export type ResourceSection = 'sources' | 'skills' | 'plugins' | 'projects' | 'automations'
+
+/** A type tab is also the default route into Sources and Automations. Only a
+ * detail or project projection needs the main pane for something else. */
+export function mainEmptyResource(
+  state: NavigationState,
+  compact: boolean,
+  confirmedEmpty: Record<ResourceSection, boolean>,
+): ResourceSection | null {
+  if (compact || isDetailNavState(state)) return null
+  switch (state.navigator) {
+    case 'sources':
+    case 'skills':
+    case 'plugins':
+    case 'projects':
+    case 'automations':
+      return confirmedEmpty[state.navigator] ? state.navigator : null
+    default:
+      return null
+  }
+}
+
 /**
  * Returns true when the focused panel's nav state is in "detail" mode —
  * i.e. the user has drilled past the navigator into a specific item.

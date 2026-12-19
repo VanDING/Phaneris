@@ -784,7 +784,6 @@
   "editor.noLanguagesFound": "未找到语言",
   "editor.searchLanguages": "搜索语言...",
   "editor.strikethrough": "删除线",
-  "emptyState.nothingYet": "这里还没有内容。",
   "emptyState.selectItem": "在列表中选择一项以查看详情。",
   "errors.failedToLoadItems": "无法读取此列表。",
   "errors.failedToLoadSession": "无法加载会话",

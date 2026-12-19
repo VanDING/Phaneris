@@ -1,11 +1,11 @@
 import { revealCurrentFile } from '@/platform/file-actions'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Shapes } from 'lucide-react'
+import { ErrorState } from '@phaneris/ui'
 import { TriangleAlert } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import { EntityPanel } from '@/components/ui/entity-panel'
-import { EntityListEmptyScreen } from '@/components/ui/entity-list-empty'
+import { ResourceEmptyState } from './ResourceEmptyState'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -57,6 +57,7 @@ export interface PluginsListPanelProps {
   className?: string
   /** Data still loading: withhold the empty state instead of claiming none exist. */
   loading?: boolean
+  loadFailed?: boolean
 }
 
 function errorMessage(error: unknown): string {
@@ -81,6 +82,7 @@ export function PluginsListPanel({
   selectedPluginName,
   className,
   loading,
+  loadFailed,
 }: PluginsListPanelProps) {
   const { t } = useTranslation()
   const activeWorkspace = useActiveWorkspace()
@@ -148,6 +150,12 @@ export function PluginsListPanel({
     }
   }, [workspaceId, uninstallPlan, onReload, t])
 
+  if (loadFailed && !rows.length) {
+    return <ErrorState title={t('errors.failedToLoadItems')} compact actions={
+      <Button size="sm" variant="outline" onClick={onReload}>{t('common.retry')}</Button>
+    } />
+  }
+
   return (
     <>
     <EntityPanel<PluginRow>
@@ -163,14 +171,7 @@ export function PluginsListPanel({
       className={className}
       loading={loading}
       containerProps={{ 'data-list-role': 'plugins', 'aria-label': t('sidebar.allPlugins') }}
-      emptyState={
-        <EntityListEmptyScreen
-          icon={<Shapes />}
-          title={t('pluginsList.noPluginsConfigured')}
-          description={t('pluginsList.emptyDescription')}
-          docKey="plugins"
-        />
-      }
+      emptyState={<ResourceEmptyState resource="plugins" />}
       mapItem={(row) => {
         if (row.kind === 'error') {
           return {

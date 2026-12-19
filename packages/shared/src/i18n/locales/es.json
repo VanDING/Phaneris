@@ -784,7 +784,6 @@
   "editor.noLanguagesFound": "No se encontraron lenguajes",
   "editor.searchLanguages": "Buscar lenguajes...",
   "editor.strikethrough": "Tachado",
-  "emptyState.nothingYet": "Todavía no hay nada aquí.",
   "emptyState.selectItem": "Selecciona un elemento de la lista para ver sus detalles.",
   "errors.failedToLoadItems": "No se pudo cargar esta lista.",
   "errors.failedToLoadSession": "No se pudo cargar la sesión",

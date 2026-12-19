@@ -33,6 +33,7 @@ import type { SessionOptions, SessionOptionUpdates } from '../hooks/useSessionOp
 import { defaultSessionOptions } from '../hooks/useSessionOptions'
 import { sessionAtomFamily } from '../atoms/sessions'
 import type { ContextWorkbenchLauncherKind } from '@/lib/surface-launchers'
+import type { ResourceSection } from '@/lib/nav-helpers'
 
 export interface AppShellContextType {
   // Data
@@ -180,11 +181,12 @@ export interface AppShellContextType {
   /** Callback when ChatDisplay match info changes (for immediate UI updates) */
   onChatMatchInfoChange?: (info: { sessionId: string | null; count: number; index: number; isHighlighting: boolean }) => void
 
+  /** Only one pane owns the first-use guidance for the current resource. */
+  mainEmptyResource?: ResourceSection | null
+  onAddProject?: () => void
+
   // Automation management
   /** Test an automation by ID — executes its actions and returns results */
-  sourcesReady?: boolean
-  automationsReady?: boolean
-  onAddProject?: () => void
   onTestAutomation?: (automationId: string) => void
   /** Toggle an automation's enabled state by ID */
   onToggleAutomation?: (automationId: string) => void

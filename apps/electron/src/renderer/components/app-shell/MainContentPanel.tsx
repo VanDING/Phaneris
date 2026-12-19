@@ -21,12 +21,10 @@ import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { Panel } from './Panel'
 import { PanelHeader } from './PanelHeader'
+import { ResourceEmptyState } from './ResourceEmptyState'
 import { PanelEmptyState } from '../content-panels/PanelEmptyState'
 import { MultiSelectPanel } from './MultiSelectPanel'
-import { Button } from '@phaneris/ui'
-import { openDocs } from '@/atoms/docs'
-import { getDocSlug } from '@phaneris/shared/docs/doc-links'
-import { EditPopover, getEditConfig } from '@/components/ui/EditPopover'
+import { isDetailNavState } from '@/lib/nav-helpers'
 import { MessagesSquare, Shapes } from '@phaneris/ui/icons'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
@@ -91,9 +89,8 @@ export function MainContentPanel({
   const {
     activeWorkspaceId,
     workspaces,
-    sourcesReady,
-    automationsReady,
-    isCompactMode,
+    mainEmptyResource,
+    plugins,
     sessionStatuses,
     labels,
     onTestAutomation,
@@ -110,13 +107,8 @@ export function MainContentPanel({
     selectedIds, activeStatusId, appliedLabelIds, handleBatchSetStatus, handleBatchToggleLabel,
     handleBatchArchive, clearMultiSelect,
   } = useSessionBatchActions()
-  const workspaceRoot = workspaces.find(workspace => workspace.id === activeWorkspaceId)?.rootPath
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
   const automations = useAtomValue(automationsAtom)
-  // The detail pane used to repeat the navigator's "nothing configured" sentence,
-  // so an empty section said the same thing twice in one screen. Which sentence is
-  // true depends on whether the list itself is empty: "select an item" when items
-  // exist, "nothing here yet" when they do not.
   const sources = useAtomValue(sourcesAtom)
   const skills = useAtomValue(skillsAtom)
 
@@ -219,6 +211,19 @@ export function MainContentPanel({
     )
   }
 
+  // The shell determines which pane owns an empty list. Check the slot's route
+  // as well so an explicit detail or project projection always keeps its page.
+  if (mainEmptyResource === navState.navigator && !isDetailNavState(navState)) {
+    return wrapWithStoplight(
+      <Panel variant="grow" className={className}>
+        <ResourceEmptyState
+          resource={mainEmptyResource}
+          sourceType={isSourcesNavigation(navState) ? navState.filter?.sourceType : undefined}
+        />
+      </Panel>
+    )
+  }
+
   // Sources navigator - show source info, multi-select panel, or empty state
   if (isSourcesNavigation(navState)) {
     if (isSourceMultiSelectActive) {
@@ -246,16 +251,7 @@ export function MainContentPanel({
     // No source selected - empty state
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
-        {workspaceRoot && !isCompactMode && sourcesReady && sources.length === 0 && !navState.filter ? (
-          <PanelEmptyState
-            title={t('sourcesList.noSourcesConfigured')}
-            hint={t('sourcesList.emptyDescription')}
-            action={<>
-              <EditPopover trigger={<Button>{t('sourcesList.addSource')}</Button>} {...getEditConfig('add-source', workspaceRoot)} />
-              <Button variant="link" onClick={() => openDocs(getDocSlug('sources'))}>{t('common.learnMore')}</Button>
-            </>}
-          />
-        ) : sources.length > 0 ? <PanelEmptyState title={t('emptyState.selectItem')} /> : null}
+        {sources.length > 0 && <PanelEmptyState title={t('emptyState.selectItem')} />}
       </Panel>
     )
   }
@@ -288,7 +284,7 @@ export function MainContentPanel({
     // No skill selected - empty state
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
-        <PanelEmptyState title={t(skills.length === 0 ? "emptyState.nothingYet" : "emptyState.selectItem")} />
+        {skills.length > 0 && <PanelEmptyState title={t('emptyState.selectItem')} />}
       </Panel>
     )
   }
@@ -306,15 +302,14 @@ export function MainContentPanel({
         </Panel>
       )
     }
-    // Nothing selected yet — say what the section is for rather than showing a
-    // bare panel.
+    // The bundle explanation belongs to an installed, unselected collection.
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
-        <PanelEmptyState
+        {!!plugins?.length && <PanelEmptyState
           icon={<Shapes className="h-6 w-6" />}
           title={t("pluginsList.sectionHint")}
           hint={t("pluginsList.sectionHintDetail")}
-        />
+        />}
       </Panel>
     )
   }
@@ -354,16 +349,7 @@ export function MainContentPanel({
     }
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
-        {workspaceRoot && !isCompactMode && automationsReady && automations.length === 0 && !navState.filter ? (
-          <PanelEmptyState
-            title={t('automations.noAutomationsConfigured')}
-            hint={t('automations.emptyDescription')}
-            action={<>
-              <EditPopover trigger={<Button>{t('automations.addAutomation')}</Button>} {...getEditConfig('automation-config', workspaceRoot)} />
-              <Button variant="link" onClick={() => openDocs(getDocSlug('automations'))}>{t('common.learnMore')}</Button>
-            </>}
-          />
-        ) : automations.length > 0 ? <PanelEmptyState title={t('emptyState.selectItem')} /> : null}
+        {automations.length > 0 && <PanelEmptyState title={t('emptyState.selectItem')} />}
       </Panel>
     )
   }

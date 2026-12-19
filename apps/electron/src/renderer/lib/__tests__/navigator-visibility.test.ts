@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { buildNavigatorRootRoute, fitNavigatorWidth, hasNavigator, isDetailNavState, shouldRevealNavigator } from '../nav-helpers'
+import { buildNavigatorRootRoute, fitNavigatorWidth, hasNavigator, isDetailNavState, mainEmptyResource, shouldRevealNavigator } from '../nav-helpers'
 import { parseRouteToNavigationState } from '../../../shared/route-parser'
 
 describe('navigator visibility intent', () => {
@@ -30,6 +30,34 @@ describe('navigator visibility intent', () => {
   it('does not reveal a nonexistent navigator for full-width pages or tools', () => {
     for (const route of ['kanban', 'calendar', 'projects/board', 'projects/calendar', 'pages', 'files', 'terminal']) {
       expect(hasNavigator(parseRouteToNavigationState(route))).toBe(false)
+    }
+  })
+})
+
+describe('resource empty states', () => {
+  const empty = { sources: true, plugins: true, skills: true, projects: true, automations: true }
+
+  it('keeps first-use guidance in the visible pane, including default and remembered type tabs', () => {
+    for (const [route, section] of [
+      ['sources', 'sources'], ['sources/api', 'sources'], ['sources/mcp', 'sources'], ['sources/local', 'sources'],
+      ['plugins', 'plugins'], ['skills', 'skills'], ['projects', 'projects'],
+      ['automations', 'automations'], ['automations/scheduled', 'automations'],
+      ['automations/event', 'automations'], ['automations/agentic', 'automations'],
+    ] as const) {
+      const state = parseRouteToNavigationState(route)!
+      expect(mainEmptyResource(state, false, empty)).toBe(section)
+      expect(mainEmptyResource(state, true, empty)).toBeNull()
+      expect(mainEmptyResource(state, false, { ...empty, [section]: false })).toBeNull()
+    }
+  })
+
+  it('preserves detail links, project projections and other sections', () => {
+    for (const route of [
+      'sources/api/source/test', 'plugins/plugin/test', 'skills/skill/test', 'projects/project/test',
+      'automations/scheduled/automation/test', 'kanban', 'calendar', 'gantt', 'pages', 'allSessions', 'settings',
+    ]) {
+      const state = parseRouteToNavigationState(route)!
+      expect(mainEmptyResource(state, false, empty)).toBeNull()
     }
   })
 })

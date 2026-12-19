@@ -784,7 +784,6 @@
   "editor.noLanguagesFound": "Keine Sprachen gefunden",
   "editor.searchLanguages": "Sprachen suchen...",
   "editor.strikethrough": "Durchgestrichen",
-  "emptyState.nothingYet": "Hier ist noch nichts.",
   "emptyState.selectItem": "Wähle ein Element in der Liste, um Details zu sehen.",
   "errors.failedToLoadItems": "Diese Liste konnte nicht geladen werden.",
   "errors.failedToLoadSession": "Sitzung konnte nicht geladen werden",

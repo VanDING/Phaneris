@@ -84,27 +84,35 @@ export function useWorkspaceResources(
   const skills = useWorkspaceResource(workspaceId, skillsAtom, readSkills, subscribeToSkills, 'skill', Boolean(workingDirectory))
   const [plugins, setPlugins] = useAtom(pluginsAtom)
   const [pluginLoadErrors, setPluginLoadErrors] = useAtom(pluginLoadErrorsAtom)
+  const [pluginStatus, setPluginStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const pluginGeneration = useRef(0)
   const active = useRef<string | null | undefined>(undefined)
   const applyPlugins = useCallback((payload: PluginsListResult) => {
     setPlugins(payload.plugins)
     setPluginLoadErrors(payload.errors)
+    setPluginStatus('ready')
   }, [setPlugins, setPluginLoadErrors])
 
   const reloadPlugins = useCallback(async (id: string) => {
     if (id !== active.current) return
     const version = ++pluginGeneration.current
+    setPluginStatus('loading')
     try {
       const payload = await readAfterReconnect(() => window.electronAPI.getPlugins(id))
       if (active.current === id && pluginGeneration.current === version) applyPlugins(payload)
     } catch (error) {
-      if (active.current === id && pluginGeneration.current === version) console.error('[Plugins] Failed to load plugins:', error)
+      if (active.current === id && pluginGeneration.current === version) {
+        setPluginStatus('error')
+        console.error('[Plugins] Failed to load plugins:', error)
+      }
     }
   }, [applyPlugins])
 
   useLayoutEffect(() => {
     active.current = workspaceId
-    applyPlugins({ plugins: [], errors: [] })
+    setPlugins([])
+    setPluginLoadErrors([])
+    setPluginStatus('loading')
     if (!workspaceId) return
     const unsubscribe = window.electronAPI.onPluginsChanged((id, payload) => {
       if (id !== workspaceId) {
@@ -120,7 +128,7 @@ export function useWorkspaceResources(
       active.current = undefined
       unsubscribe()
     }
-  }, [workspaceId, applyPlugins, reloadPlugins])
+  }, [workspaceId, applyPlugins, reloadPlugins, setPlugins, setPluginLoadErrors])
 
-  return { sources, skills, plugins: { items: plugins }, pluginLoadErrors, reloadPlugins }
+  return { sources, skills, plugins: { items: plugins, status: pluginStatus }, pluginLoadErrors, reloadPlugins }
 }

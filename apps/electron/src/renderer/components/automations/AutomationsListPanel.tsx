@@ -13,10 +13,9 @@ import { Button, ErrorState } from '@phaneris/ui'
 import * as React from 'react'
 import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Webhook } from '@phaneris/ui/icons'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@phaneris/ui'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { EntityListEmptyScreen } from '@/components/ui/entity-list-empty'
+import { ResourceEmptyState } from '@/components/app-shell/ResourceEmptyState'
 import { EntityRow } from '@/components/ui/entity-row'
 import { EditPopover, getEditConfig } from '@/components/ui/EditPopover'
 import { AutomationMenu } from './AutomationMenu'
@@ -164,7 +163,6 @@ function AutomationItem({
 export interface AutomationsListPanelProps {
   automations: AutomationListItem[]
   diagnostics?: readonly string[]
-  emptyInMain?: boolean
   loadFailed?: boolean
   onRetry?: () => void
   loading?: boolean
@@ -182,7 +180,6 @@ export interface AutomationsListPanelProps {
 export function AutomationsListPanel({
   automations,
   diagnostics = [],
-  emptyInMain,
   loadFailed,
   onRetry,
   loading,
@@ -252,30 +249,7 @@ export function AutomationsListPanel({
 
   // Empty state
   if (automations.length === 0 && !diagnostics.length) {
-    if (emptyInMain) return null
-    return (
-      <div className={cn('flex flex-col flex-1 min-h-0', className)}>
-        <EntityListEmptyScreen
-          icon={<Webhook />}
-          title={t('automations.noAutomationsConfigured')}
-          description={t('automations.emptyDescription')}
-          docKey="automations"
-          prioritizeAction
-        >
-          {workspaceRootPath && (
-            <EditPopover
-              align="center"
-              trigger={
-                <Button>
-                  {t('automations.addAutomation')}
-                </Button>
-              }
-              {...getEditConfig('automation-config', workspaceRootPath)}
-            />
-          )}
-        </EntityListEmptyScreen>
-      </div>
-    )
+    return <ResourceEmptyState resource="automations" />
   }
 
   return (

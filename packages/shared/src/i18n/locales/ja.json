@@ -784,7 +784,6 @@
   "editor.noLanguagesFound": "言語が見つかりません",
   "editor.searchLanguages": "言語を検索...",
   "editor.strikethrough": "取り消し線",
-  "emptyState.nothingYet": "まだ何もありません。",
   "emptyState.selectItem": "一覧から項目を選択すると詳細が表示されます。",
   "errors.failedToLoadItems": "この一覧を読み込めませんでした。",
   "errors.failedToLoadSession": "セッションの読み込みに失敗しました",

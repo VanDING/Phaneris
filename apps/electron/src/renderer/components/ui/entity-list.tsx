@@ -196,7 +196,7 @@ export function EntityList<T>({
   // empty list, and saying so is worse than saying nothing.
   if (isEmpty && emptyState && !loading) {
     return (
-      <div className={cn('flex flex-col flex-1', className)}>
+      <div className={cn('flex flex-col flex-1 min-h-0', className)}>
         {header}
         {emptyState}
       </div>

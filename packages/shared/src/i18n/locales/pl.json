@@ -784,7 +784,6 @@
   "editor.noLanguagesFound": "Nie znaleziono języków",
   "editor.searchLanguages": "Szukaj języków...",
   "editor.strikethrough": "Przekreślenie",
-  "emptyState.nothingYet": "Nic tu jeszcze nie ma.",
   "emptyState.selectItem": "Wybierz element z listy, aby zobaczyć szczegóły.",
   "errors.failedToLoadItems": "Nie udało się wczytać tej listy.",
   "errors.failedToLoadSession": "Nie udało się załadować sesji",

@@ -8,13 +8,13 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { FolderKanban, MessageSquare, Plus, Trash2 } from '@phaneris/ui/icons'
+import { FolderKanban, MessageSquare, Trash2 } from '@phaneris/ui/icons'
 import { toast } from '@phaneris/ui/ui/toast'
 import { cn } from '@/lib/utils'
 import { confirmDialog } from '@/components/ConfirmDialogHost'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { EntityRow } from '@/components/ui/entity-row'
-import { EntityListEmptyScreen } from '@/components/ui/entity-list-empty'
+import { ResourceEmptyState } from './ResourceEmptyState'
 import { useMenuComponents, ContextMenuProvider } from '@/components/ui/menu-context'
 import {
   ContextMenu,
@@ -29,8 +29,6 @@ export interface ProjectsListPanelProps {
   status: 'loading' | 'ready' | 'error'
   onRetry: () => void
   onProjectClick: (slug: string) => void
-  onAddProject?: () => void
-  emptyInMain?: boolean
   /** Jump to All Sessions filtered by this project's id. */
   onJumpToSessions?: (projectId: string) => void
   selectedProjectSlug?: string | null
@@ -43,8 +41,6 @@ export function ProjectsListPanel({
   status,
   onRetry,
   onProjectClick,
-  onAddProject,
-  emptyInMain,
   onJumpToSessions,
   selectedProjectSlug,
   className,
@@ -82,27 +78,7 @@ export function ProjectsListPanel({
   }
 
   if (projects.length === 0) {
-    if (emptyInMain) return null
-    return (
-      <div className={cn('flex flex-col flex-1 min-h-0', className)}>
-        <EntityListEmptyScreen
-          icon={<FolderKanban />}
-          title={t('projectsList.empty')}
-          description={t('projectsList.emptyDescription')}
-        >
-          {onAddProject && (
-            <button
-              type="button"
-              onClick={onAddProject}
-              className="inline-flex items-center gap-1 h-7 px-3 text-meta font-medium rounded-shape-lg bg-background shadow-minimal hover:bg-foreground/[0.04] transition-colors"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              {t('projectsList.addProject')}
-            </button>
-          )}
-        </EntityListEmptyScreen>
-      </div>
-    )
+    return <ResourceEmptyState resource="projects" />
   }
 
   return (

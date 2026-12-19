@@ -24,6 +24,7 @@ export type DocFeature =
   | 'sources-local'
   | 'skills'
   | 'plugins'
+  | 'projects'
   | 'statuses'
   | 'permissions'
   | 'labels'
@@ -79,6 +80,11 @@ export const DOCS: Record<DocFeature, DocInfo> = {
     title: 'Plugins',
     summary:
       'Capability bundles that package skills, sources, and standing instructions together. Invoke one with /name and it stays active for the session.',
+  },
+  projects: {
+    slug: 'core-concepts/projects',
+    title: 'Projects',
+    summary: 'Group related sessions and assets in a project and share a working directory and instructions across its sessions.',
   },
   statuses: {
     slug: 'statuses/overview',

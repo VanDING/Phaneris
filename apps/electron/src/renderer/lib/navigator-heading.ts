@@ -26,7 +26,7 @@ import {
 
 export function navigatorOwnsHeadingOne(
   navState: NavigationState,
-  flags: { isSessionsListVisible: boolean; isWorkbenchFullWidth: boolean },
+  flags: { isSessionsListVisible: boolean; isWorkbenchFullWidth: boolean; projectListOnly: boolean },
 ): boolean {
   if (flags.isSessionsListVisible) return false          // the chat header owns it
   if (isSettingsNavigation(navState)) return false       // every settings page titles itself
@@ -34,7 +34,9 @@ export function navigatorOwnsHeadingOne(
   // A full-width workbench hides the primary surface, so the navigator is the
   // only thing left that can carry the screen's heading.
   if (flags.isWorkbenchFullWidth) return true
-  if (isProjectsNavigation(navState)) return false       // ProjectManagementSurface titles itself
+  if (isProjectsNavigation(navState)) {
+    return flags.projectListOnly && navState.view === 'overview' && !navState.details
+  }
   if (isSourcesNavigation(navState)) return !navState.details
   if (isSkillsNavigation(navState)) return navState.details?.type !== 'skill'
   if (isPluginsNavigation(navState)) return navState.details?.type !== 'plugin'

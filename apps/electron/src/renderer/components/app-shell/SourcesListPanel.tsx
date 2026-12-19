@@ -2,17 +2,15 @@ import { revealCurrentFile } from '@/platform/file-actions'
 import { Button, ErrorState } from '@phaneris/ui'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { DatabaseZap } from 'lucide-react'
 import { SourceAvatar } from '@/components/ui/source-avatar'
 import { deriveConnectionStatus } from '@/components/ui/source-status-indicator'
 import { EntityPanel } from '@/components/ui/entity-panel'
 import { EntityListBadge } from '@/components/ui/entity-list-badge'
-import { EntityListEmptyScreen } from '@/components/ui/entity-list-empty'
+import { ResourceEmptyState } from './ResourceEmptyState'
 import { sourceSelection } from '@/hooks/useEntitySelection'
 import { SourceMenu } from './SourceMenu'
 import { SendResourceToWorkspaceDialog } from './SendResourceToWorkspaceDialog'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { EditPopover, getEditConfig, type EditContextKey } from '@/components/ui/EditPopover'
 import type { LoadedSource, SourceConnectionStatus, SourceFilter } from '../../../shared/types'
 
 const SOURCE_TYPE_CONFIG: Record<string, { labelKey: string; colorClass: string }> = {
@@ -29,16 +27,9 @@ const SOURCE_STATUS_CONFIG: Record<string, { labelKey: string; colorClass: strin
   local_disabled: { labelKey: 'sourcesList.statusDisabled', colorClass: 'bg-foreground/10 text-text-secondary' },
 }
 
-const SOURCE_TYPE_FILTER_LABEL_KEYS: Record<string, string> = {
-  api: 'sourcesList.filterApi',
-  mcp: 'sourcesList.filterMcp',
-  local: 'sourcesList.filterLocalFolder',
-}
-
 export interface SourcesListPanelProps {
   sources: LoadedSource[]
   sourceFilter?: SourceFilter | null
-  workspaceRootPath?: string
   onDeleteSource: (sourceSlug: string) => void
   onSourceClick: (source: LoadedSource) => void
   selectedSourceSlug?: string | null
@@ -46,7 +37,6 @@ export interface SourcesListPanelProps {
   className?: string
   /** Data still loading: withhold the empty state instead of claiming none exist. */
   loading?: boolean
-  emptyInMain?: boolean
   loadFailed?: boolean
   onRetry?: () => void
 }
@@ -54,14 +44,12 @@ export interface SourcesListPanelProps {
 export function SourcesListPanel({
   sources,
   sourceFilter,
-  workspaceRootPath,
   onDeleteSource,
   onSourceClick,
   selectedSourceSlug,
   localMcpEnabled = true,
   className,
   loading,
-  emptyInMain,
   loadFailed,
   onRetry,
 }: SourcesListPanelProps) {
@@ -78,15 +66,6 @@ export function SourcesListPanel({
     if (!sourceFilter) return sources
     return sources.filter(s => s.config.type === sourceFilter.sourceType)
   }, [sources, sourceFilter])
-
-  const emptyMessage = React.useMemo(() => {
-    if (sourceFilter?.kind === 'type') {
-      const filterLabelKey = SOURCE_TYPE_FILTER_LABEL_KEYS[sourceFilter.sourceType]
-      const filterLabel = filterLabelKey ? t(filterLabelKey) : sourceFilter.sourceType
-      return t('sourcesList.noSourcesOfType', { type: filterLabel })
-    }
-    return t('sourcesList.noSourcesConfigured')
-  }, [sourceFilter, t])
 
   if (loadFailed) {
     return <ErrorState title={t('errors.failedToLoadItems')} compact actions={
@@ -105,30 +84,7 @@ export function SourcesListPanel({
       className={className}
       loading={loading}
       containerProps={{ 'data-list-role': 'sources', 'aria-label': t('sidebar.sources') }}
-      emptyState={emptyInMain ? <div /> : (
-        <EntityListEmptyScreen
-          icon={<DatabaseZap />}
-          title={emptyMessage}
-          description={t('sourcesList.emptyDescription')}
-          docKey="sources"
-          prioritizeAction
-        >
-          {workspaceRootPath && (
-            <EditPopover
-              align="center"
-              trigger={
-                <Button>
-                  {t('sourcesList.addSource')}
-                </Button>
-              }
-              {...getEditConfig(
-                sourceFilter?.kind === 'type' ? `add-source-${sourceFilter.sourceType}` as EditContextKey : 'add-source',
-                workspaceRootPath
-              )}
-            />
-          )}
-        </EntityListEmptyScreen>
-      )}
+      emptyState={<ResourceEmptyState resource="sources" sourceType={sourceFilter?.sourceType} />}
       mapItem={(source) => {
         const connectionStatus = deriveConnectionStatus(source, localMcpEnabled)
         const typeConfig = SOURCE_TYPE_CONFIG[source.config.type]

@@ -1,8 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { useAtomValue } from 'jotai'
-import { Button } from '@phaneris/ui'
-import { useAppShellContext } from '@/context/AppShellContext'
 import { PanelEmptyState } from '@/components/content-panels/PanelEmptyState'
 import { projectsStateAtom } from '@/atoms/projects'
 import type { ProjectsNavigationState } from '../../../shared/types'
@@ -33,7 +31,6 @@ function assertNeverProjectManagementView(view: never): never {
 export function ProjectManagementSurface({ state }: ProjectManagementSurfaceProps) {
   const { t } = useTranslation()
   const { projects, status } = useAtomValue(projectsStateAtom)
-  const { onAddProject, isCompactMode } = useAppShellContext()
   /*
    * Detail routes now fall through to their projection. The two full-page editors
    * they used to render were replaced by the shared Task Definition overlay, so
@@ -68,15 +65,9 @@ export function ProjectManagementSurface({ state }: ProjectManagementSurfaceProp
             title={t('sidebar.projects')}
             centerTitleInPanel
           />
-          {status === 'ready' && (
+          {status === 'ready' && projects.length > 0 && (
             <div className="min-h-0 flex-1">
-              {projects.length ? <PanelEmptyState title={t('projectsList.noProjectSelected')} /> : !isCompactMode && (
-                <PanelEmptyState
-                  title={t('projectsList.empty')}
-                  hint={t('projectsList.emptyDescription')}
-                  action={onAddProject && <Button onClick={onAddProject}>{t('projectsList.addProject')}</Button>}
-                />
-              )}
+              <PanelEmptyState title={t('projectsList.noProjectSelected')} />
             </div>
           )}
         </div>
